@@ -4,7 +4,7 @@ Mon premier projet en **VibeCoding**.
 
 L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je veux à une IA, puis itérer — en créant des **assets pour mes futurs projets WPF** : une librairie de contrôles custom, prêts à copier-coller.
 
-> **Version actuelle : v32** — 21 contrôles, 305 exemples + 21 blocs de code dans la vitrine.
+> **Version actuelle : v35** — 21 contrôles, 312 exemples + 21 blocs de code dans la vitrine. Librairie découpée en 23 fichiers (un par contrôle + Common.cs + Version.cs).
 
 ---
 
@@ -121,7 +121,7 @@ C'est tout. **Pas de package NuGet, pas de DLL à référencer, pas de dossier d
 
 ## La vitrine (démo)
 
-Le projet `Vitrine/` montre **tous les contrôles** avec une navigation : **une page par contrôle, un exemple par propriété** (305 exemples), avec des cas d'utilisation concrets (quantité, note sur 10, prix, courriel, téléphone...).
+Le projet `Vitrine/` montre **tous les contrôles** avec une navigation : **une page par contrôle, un exemple par propriété** (312 exemples), avec des cas d'utilisation concrets (quantité, note sur 10, prix, courriel, téléphone...).
 
 Pour la lancer :
 
@@ -314,6 +314,10 @@ Un curseur (piste + pastille). La valeur, le minimum et le maximum sont les prop
 | `TrackCornerRadius` | `CornerRadius` | `1000` (pilule) | La forme de la piste : `0` = rectangle, grande valeur = pilule. |
 | `ThumbCornerRadius` | `CornerRadius` | `1000` (rond) | La forme de la pastille : `0` = carré, grande valeur = rond. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `ValueTooltip` | `bool` | `False` | Affiche une bulle avec la valeur pendant qu'on glisse la pastille (drag seulement). La bulle suit la souris (repositionnée à chaque mouvement). |
+| `ValueTooltipFormat` | `string` | `"0.##"` | Format de la valeur dans la bulle (ex. : `"0.0"`, `"0 %"`). `"0.##"` = 2 décimales max, pour ne pas afficher un méga-float quand on glisse. `null` = la valeur telle quelle. Un format invalide est ignoré. |
+| `ValueTooltipBackground` | `Brush` | gris très sombre `#FF333333` | Le fond de la bulle. |
+| `ValueTooltipForeground` | `Brush` | blanc | La couleur du texte de la bulle. |
 
 ```xml
 <custom:SliderCustom Value="30" Minimum="0" Maximum="100" Width="320" />
@@ -614,6 +618,7 @@ Un anneau de progression : une piste circulaire + un arc de remplissage + un pou
 | `RingThickness` | `double` | `8` | L'épaisseur de l'anneau, en px. |
 | `StartAngle` | `double` | `-90` (en haut) | L'angle de départ de l'arc, en degrés, sens horaire. `0` = à droite, `90` = en bas. |
 | `ShowPercentage` | `bool` | `True` | Affiche le pourcentage au centre de l'anneau (arrondi à l'entier : « 42 % »). |
+| `IsIndeterminate` | `bool` | `False` | Mode chargement : un arc qui tourne en boucle, sans % (la `Value` est ignorée). Pour un chargement dont on ne connaît pas la durée. Même animation que `ButtonCustom.IsLoading` (refaite en v34, l'ancien Storyboard ne tournait pas). |
 | `PercentageForeground` | `Brush` | Noir | La couleur du texte du pourcentage. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur (sur la piste, le texte reste net). |
 
@@ -745,13 +750,14 @@ Une note par étoiles : clique sur une étoile pour choisir la note, survole pou
 | `IsReadOnly` | `bool` | `False` | Affichage seul : pas de clic, pas de prévisualisation au survol, pas de clavier. |
 | `StarSize` | `double` | `24` | La taille d'une étoile, en px (largeur = hauteur). |
 | `StarSpacing` | `double` | `4` | L'espacement horizontal entre deux étoiles, en px (pas d'espacement après la dernière). |
+| `StarShape` | `RatingShape` | `Star` | La forme des icônes : `Star` (étoile), `Heart` (cœur), `Circle` (rond), `Diamond` (losange), `Chili` (piment), `Flame` (flamme), `Lightning` (éclair). Pour autre chose que du ranking (des cœurs pour des favoris, des piments pour le niveau d'épice). |
 | `FilledBrush` | `Brush` | `null` = or | La couleur des étoiles remplies. |
 | `EmptyBrush` | `Brush` | `null` = gris clair | La couleur des étoiles vides. |
 | `HoverBrush` | `Brush` | `null` = `FilledBrush`, sinon or | La couleur de la prévisualisation au survol. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour des étoiles. |
 | `ValueChanged` | événement | — | Se déclenche quand `Value` change (clic, clavier, ou code), avec l'ancienne et la nouvelle valeur. |
 
-**Pas de `CornerRadius` (volontaire, RA4.5.a)** : ce contrôle n'a pas de rectangle à arrondir (que des étoiles). **Pas de `Watermark` (RA4.5)** : il n'y a pas de texte à saisir. **Pas de `Foreground` / `Background` par défaut** : les étoiles ont leurs propres retombées neutres (or / gris clair) et le fond reste transparent pour que toute la surface reçoive les clics.
+**Pas de `CornerRadius` (volontaire, RA4.5.a)** : ce contrôle n'a pas de rectangle à arrondir (que des étoiles). **Pas de `Watermark` (RA4.5)** : il n'y a pas de texte à saisir. **Pas de `Foreground` / `Background` par défaut** : les étoiles ont leurs propres retombées neutres (or / gris clair) et le fond reste transparent pour que toute la surface reçoive les clics. **`BorderBrush` = le contour de chaque icône** (`null` par défaut = pas de contour), `BorderThickness` = son épaisseur (1 si `BorderBrush` posée mais épaisseur à 0) — il suit la forme de l'icône, même un cœur.
 
 **Clavier** (en plus de la souris) : flèches droite / haut = +1 (ou +0,5 avec `AllowHalfStars`), flèches gauche / bas = −1, Début = 0, Fin = `Maximum`. Bloqué quand `IsReadOnly`.
 
@@ -760,6 +766,8 @@ Une note par étoiles : clique sur une étoile pour choisir la note, survole pou
 <custom:RatingCustom Value="3.5" Maximum="5" AllowHalfStars="True" />
 <custom:RatingCustom Value="4" IsReadOnly="True" />
 <custom:RatingCustom Value="4" FilledBrush="Orange" EmptyBrush="#FF777777" HoverBrush="Red" ValueChanged="MaNote_ValueChanged" />
+<custom:RatingCustom Value="4" StarShape="Heart" BorderBrush="Red" BorderThickness="2" />
+<custom:RatingCustom Value="3" StarShape="Chili" /> <!-- piment, flamme : StarShape="Flame", éclair : StarShape="Lightning" -->
 ```
 
 ```csharp
@@ -782,11 +790,14 @@ Un champ qui affiche le chemin d'un fichier + un bouton « Parcourir… » qui o
 |---|---|---|---|
 | `SelectedFilePath` | `string` | `""` | Le chemin complet du fichier choisi. TwoWay : lisible, modifiable en code, bindable. `null` est ramené à `""`. |
 | `Filter` | `string` | `"Tous les fichiers\|*.*"` | Filtre de la boîte de dialogue, au format Windows (`"Nom\|*.ext\|Nom\|*.ext"`). |
-| `DialogTitle` | `string` | `"Choisir un fichier"` | Titre de la boîte de dialogue. |
+| `DialogTitle` | `string` | `"Choisir un fichier"` | Titre qui s'affiche en haut de la fenêtre Windows quand on clique sur « Parcourir… » (la barre de titre de la boîte de dialogue). |
 | `Mode` | `FilePickerMode` | `Open` | `Open` = OpenFileDialog (choisir un fichier qui existe), `Save` = SaveFileDialog (« Enregistrer sous... »). |
+| `DefaultExt` | `string` | `null` | Extension proposée en mode Save (ex. : `"json"` — avec ou sans le point). Si le nom tapé n'a pas d'extension, Windows ajoute celle-ci (si `AddExtension` est vrai). `null` = Windows propose `.txt`. |
+| `AddExtension` | `bool` | `True` | En mode Save, ajoute automatiquement l'extension si le nom tapé n'en a pas (comportement standard de Windows). |
 | `ButtonContent` | `object` | `"Parcourir…"` | Contenu du bouton. `object` : un texte, ou une image. |
 | `InitialDirectory` | `string` | `null` | Dossier ouvert par la boîte de dialogue au départ. `null` = Windows choisit, ou le dossier du fichier déjà choisi. |
 | `IsEditable` | `bool` | `False` | `True` = on peut taper / coller un chemin à la main (SelectedFilePath se met à jour à chaque lettre). `False` = lecture seule, choix par la boîte de dialogue. |
+| `ShowTextBox` | `bool` | `True` | `False` = on cache la zone de texte, il ne reste que le bouton (il s'étire sur toute la largeur, marge à 0, cadre du champ masqué, CornerRadius complet). Pratique pour « Enregistrer sous... ». |
 | `Watermark` | `string` | `"Aucun fichier choisi"` | Texte d'aide quand aucun fichier n'est choisi. |
 | `WatermarkColor` | `Brush` | gris `#FF808080` | Couleur du texte d'aide. |
 | `CornerRadius` | `CornerRadius` | `10` | Coins arrondis du champ. Le bouton suit les coins de droite. |
@@ -807,6 +818,8 @@ Propriétés héritées de `Control` (déjà dans WPF, pas de doublon — RA4.1)
 <custom:FilePickerCustom Filter="Images|*.png;*.jpg;*.jpeg" DialogTitle="Choisis une image" />
 <custom:FilePickerCustom Mode="Save" DialogTitle="Enregistrer sous..." Filter="Texte|*.txt|Tous les fichiers|*.*" />
 <custom:FilePickerCustom ButtonContent="Choisir..." IsEditable="True" />
+<custom:FilePickerCustom Mode="Save" DefaultExt="json" Filter="Fichiers JSON|*.json" />
+<custom:FilePickerCustom Mode="Save" ShowTextBox="False" ButtonContent="Enregistrer sous..." />
 ```
 
 **Récupérer le chemin en code :**
@@ -1000,6 +1013,9 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Correctifs d'après le test visuel de Samuel. `ButtonCustom` : nouvelle propriété `LoadingColor` (`Brush`, `null` = `Foreground`) — la couleur de l'arc de chargement (avant, c'était toujours la couleur du texte). `DatePickerCustom` : le `Calendar` suit maintenant `CalendarBackground` — avant, son fond interne blanc restait visible comme une bordure blanche autour du calendrier quand on changeait le fond de la Popup (quand `CalendarBackground` n'est pas définie, le calendrier reste transparent). `TabControlCustom` : `TabSpacing` ne met plus de marge en haut ni en bas — la marge uniforme coupait les onglets (la `TabPanel` ne tient pas compte de la marge verticale dans sa hauteur) ; le converter est renommé `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 à gauche et à droite, 0 en haut et en bas).
 - **v29** — `TabControlCustom` : les onglets n'étaient plus coupés, mais leurs 4 coins arrondis laissaient une encoche sombre côté contenu. Les coins côté contenu sont maintenant carrés (`TabCornerRadiusConverter`) : l'onglet se pose à plat sur la zone de contenu.
 - **v30** — `TabControlCustom` : onglets coupés à droite et en bas, et mal incrustés. La marge `TabSpacing` passe du `TabItem` au `tabBorder` (dans le template, donc dans la taille souhaitée) ; l'onglet sélectionné n'a plus de bordure côté contenu et chevauche de 1 px la bordure de sa page (une seule surface).
+- **v35** — DÉCOUPAGE de la librairie en un fichier par contrôle (23 fichiers : un par contrôle + `Common.cs` (helpers et converters partagés) + `Version.cs` (VERSION + historique, un seul endroit) ; même namespace `CustomObjectWPF.Model`, même API — aucun changement pour le code qui utilise les contrôles ; le `.csproj` SDK-style prend tous les `.cs` du dossier automatiquement, donc on supprime juste l'ancien `CustomObjectWPF.cs` et on met les 23 fichiers à la place). `FilePickerCustom` : en mode bouton seul (`ShowTextBox` = faux), le bouton prend le `CornerRadius` COMPLET du contrôle (avant, coins de droite seulement, il paraissait carré) ; appliqué au `Loaded` du bouton (son template s'applique après celui du contrôle). Vitrine : 312 exemples + 21 blocs de code (aucune nouvelle carte). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (bouton seul du FilePicker avec ses coins arrondis, Popup du ColorPicker, boîte de dialogue du FilePicker, animation indéterminée).
+- **v34** — Correctifs d'après le 2e test visuel de Samuel : `SliderCustom` : la bulle `ValueTooltip` suit maintenant la souris (placement en coordonnées écran, repositionnée à chaque mouvement — `PlacementTarget` ne suivait pas) ; `CircularProgressBarCustom.IsIndeterminate` refait comme `ButtonCustom.IsLoading` (`BeginAnimation` direct, plus de `Storyboard` qui ne tournait pas) ; `RatingCustom.StarShape` gagne `Chili` (piment), `Flame` (flamme), `Lightning` (éclair) ; `FilePickerCustom.ShowTextBox` = faux = vraiment juste le bouton (cadre du champ masqué, marge à 0). Vitrine : 1 label expiré retiré (RA2.2.2.1 : à la v34, v28 et moins), 1 nouvelle carte (les 3 nouvelles formes). Vitrine : 312 exemples + 21 blocs de code. **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (bulle du Slider, spinner circulaire, nouvelles formes, bouton seul du FilePicker, Popup du ColorPicker, boîte de dialogue du FilePicker, animation indéterminée).
+- **v33** — Correctifs d'après le test visuel de Samuel : `SearchBoxCustom` : le X apparaît quand on tape (visibilité gérée en code, plus seulement par trigger) ; `RatingCustom` : `BorderBrush` = contour de chaque icône (+ `BorderThickness` = épaisseur) et `StarShape` (`Star` / `Heart` / `Circle` / `Diamond`) ; `CircularProgressBarCustom.IsIndeterminate` (arc animé qui tourne, sans %) ; `SliderCustom.ValueTooltipFormat` par défaut `"0.##"` (2 décimales max, plus de méga-float) ; `FilePickerCustom` : `DefaultExt` + `AddExtension` (choisir l'extension en Save) et `ShowTextBox` (bouton seul). Vitrine : barre latérale en Grid (la liste défile enfin), recherche élargie, 43 labels expirés retirés (RA2.2.2.1), chemins d'exemple génériques (`C:\Users\Public\Documents`). Vitrine : 311 exemples + 21 blocs de code. **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (Popup du ColorPicker, boîte de dialogue du FilePicker, bulle du Slider, animation indéterminée, spinner circulaire).
 - **v32** — 4 nouveaux contrôles : `RatingCustom` (note par étoiles : `Value` TwoWay, `Maximum` = 5, `AllowHalfStars`, `IsReadOnly`, `StarSize` / `StarSpacing`, `FilledBrush` / `EmptyBrush` / `HoverBrush`, événement `ValueChanged`, clavier flèches / Début / Fin) ; `CircularProgressBarCustom` (anneau : `Value` / `Minimum` / `Maximum`, `RingThickness` = 8, `StartAngle` = -90, `ShowPercentage` vrai par défaut, `PercentageForeground`) ; `FilePickerCustom` (choix de fichier : `SelectedFilePath` TwoWay, `Filter`, `Mode` Open/Save, `ButtonContent`, événement `FilePicked`) ; `ColorPickerCustom` (sélecteur de couleur : `SelectedColor` TwoWay, `PresetColors`, `IsDropDownOpen`, champ Hex, événement `ColorChanged`). `ProgressBarCustom.IsIndeterminate` (bloc animé + `IndeterminateBlockWidth` = 0,4) ; `SliderCustom.ValueTooltip` (bulle pendant le drag + `ValueTooltipFormat` / `Background` / `Foreground`). Harmonisation `NeonRadius` à 20 partout (RA5.8.1 : les 5 contrôles récents étaient à 12). Vitrine : 305 exemples + 21 blocs de code. **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (Popup du ColorPicker, boîte de dialogue du FilePicker, bulle du Slider, animation indéterminée).
 - **v31** — Revue de code + exemples manquants. `TabControlCustom` : `TabSpacing` suit maintenant le sens de la barre (`TabSpacingMarginConverter` : gauche / droite en `Top` / `Bottom`, haut / bas en `Left` / `Right` — avant, en `Left` / `Right`, pas de jour entre les onglets empilés et un vide de `TabSpacing / 2` côté contenu) ; coins bas-gauche / bas-droite inversés corrigés en position `Bottom`. `DatePickerCustom` : un champ vide **efface** la date (`SelectedDate = null`, avant l'ancienne date revenait toujours) et le champ est reformaté après une saisie valide. `NumericUpDownCustom` : le texte « NaN » n'est plus accepté. Vitrine : 41 nouvelles cartes d'exemples (246 au total, une par propriété — `TabPosition = Right`, les couleurs des onglets, les couleurs de sélection du `ComboBoxCustom`, `NeonColor` / `NeonRadius` partout, etc.) et blocs « Code à copier-coller » complétés. **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel des onglets (surtout `Left` / `Right`) reste à faire sous Windows.
 

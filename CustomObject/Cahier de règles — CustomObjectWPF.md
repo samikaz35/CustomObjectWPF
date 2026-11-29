@@ -1,10 +1,10 @@
 # Cahier de règles — CustomObjectWPF
 
-*Version 2.3 · 2026-11-28 · Projet WPF (C#, .NET 10, Windows) · état du code : v31*
+*Version 2.4 · 2026-11-29 · Projet WPF (C#, .NET 10, Windows) · état du code : v35*
 
-*Historique : v2.3 écrit par Muse (avec l'accord de Samuel) · v2.2 écrit par Samuel · v2.1 écrit par Muse · v2.0 écrit par Muse · v1.0 écrit par Claude · v0.1 écrit par Samuel*
+*Historique : v2.4 écrit par Muse (avec l'accord de Samuel — découpage de la librairie approuvé le 2026-11-29) · v2.3 écrit par Muse (avec l'accord de Samuel) · v2.2 écrit par Samuel · v2.1 écrit par Muse · v2.0 écrit par Muse · v1.0 écrit par Claude · v0.1 écrit par Samuel*
 
-*Changements de la v2.3 : clarification et correction de la numérotation (avec l'accord de Samuel). Aucune règle de fond ajoutée ou retirée. Ce qui a changé : la section « Comment lire les numéros » explique le préfixe RA ; les renvois RA1.2 et RA4.1 sont écrits au long ; la numérotation 2.2.1a / 2.2.1b / 2.2.1b.1 / 2.2.1b.1a est corrigée en 2.2.1 / 2.2.2 / 2.2.2.1 / 2.2.2.1.1 ; les règles 1.4.1, 2.2.2, 2.2.2.1, 2.2.2.1.1, 3.3.1, 4.5, 4.5.a, 9.1.1 et 9.2.a sont reformulées avec les réponses de Samuel du 2026-11-28 ; fautes de frappe corrigées.*
+*Changements de la v2.4 : la librairie est découpée en un fichier par contrôle (23 fichiers, v35, à la demande de Samuel). Ce qui a changé : règle 2.4 (un fichier par contrôle au lieu d'un seul fichier), 9.1 (livraison = fichiers modifiés, le zip complet seulement pour la migration v35), 9.4 (fins de ligne : tous les `.cs` de la librairie en CRLF), 10.2 (relecture des fichiers modifiés), 11.1 (`VERSION` dans `Version.cs`), section 14 (état v35). Aucune autre règle de fond ajoutée ou retirée.*
 
 ## Comment lire les numéros
 
@@ -40,7 +40,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
     - **2.2.2.1** Le label expire après 5 versions : on le supprime. (Exemple : on est à la V32, on supprime donc les labels disant V26 et moins.) Cela sert à la lisibilité et à repérer facilement les nouveautés dans la navigation.
       - **2.2.2.1.1** Exception : si on modifie un élément qui date d'une vieille version, on lui met le label de la nouvelle version. (Exemple : on modifie le système de CornerRadius du bouton, qui date d'une vieille version → on lui met le label V32.)
 - **2.3** Les propriétés **déjà dans WPF mais importantes au fonctionnement** (et difficiles à trouver) ont aussi leur carte, marquée « propriété de base de WPF » (ex. `GroupName`, `MaxLength`, `DisplayMemberPath`, `IsDropDownOpen`).
-- **2.4** Un seul fichier autonome pour la librairie : `CustomObjectWPF.cs`, aucune dépendance, aucun NuGet. Les icônes (œil, loupe, X) restent en base64 dans le `.cs`, **TOUT** doit se trouver dans le `.cs`.
+- **2.4** **Un fichier par contrôle pour la librairie** (depuis la v35, à la demande de Samuel) : `ButtonCustom.cs`, `RatingCustom.cs`, etc. (21 fichiers), + `Common.cs` (helpers et converters partagés : `NeonHelper`, `FirstNonNullBrushConverter`…) + `Version.cs` (`VERSION` + historique, un seul endroit). Même namespace `CustomObjectWPF.Model`, même API, aucune dépendance, aucun NuGet. Les icônes (œil, loupe, X) restent en base64 dans les `.cs`, **TOUT** doit se trouver dans les `.cs`. L'enum d'un contrôle va dans le fichier du contrôle (ex. `RatingShape` dans `RatingCustom.cs`). Le `.csproj` SDK-style prend tous les `.cs` du dossier automatiquement : pas besoin de toucher au `.csproj` pour ajouter un fichier.
 - **2.5** Les contrôles gardent le comportement normal de WPF : `Style`, `Trigger` et `Binding` doivent continuer à marcher.
 - **2.6** Honnêteté d'abord : on dit toujours ce qui est vérifié et ce qui ne l'est pas (section 10).
 
@@ -107,12 +107,12 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 
 ## 9. Livraison des fichiers
 
-- **9.1** On livre **seulement les fichiers modifiés**, **un par un** (pas de zip), **complets, sans ellipses**, à télécharger. On précise quels fichiers n'ont **pas** changé et on ne les envoie pas.
+- **9.1** On livre **seulement les fichiers modifiés**, **un par un** (pas de zip), **complets, sans ellipses**, à télécharger. On précise quels fichiers n'ont **pas** changé et on ne les envoie pas. (Depuis le découpage v35, « les fichiers modifiés » = les petits fichiers des contrôles touchés, pas toute la librairie. Exception : la migration v35, livrée une seule fois en zip avec les 23 fichiers — après ça, on revient aux fichiers modifiés un par un.)
   - **9.1.1** On ne renvoie pas le fichier des règles, sauf si une modification est demandée.
 - **9.2** Si le `.csproj` est touché, on l'inclut, plus les nouvelles images.
   - **9.2.a** Si on ne l'a pas, on le demande à Samuel avant de remettre la version finale.
 - **9.3** **Jamais de copier-coller depuis l'aperçu** : ça recrée un espace + BOM invisible au début du fichier (erreur MC3000). Toujours le fichier complet à télécharger.
-- **9.4** On conserve **l'encodage et les fins de ligne** de chaque fichier tels que fournis : UTF-8 sans BOM ; `CustomObjectWPF.cs`, `MainWindow.xaml` et `README.md` en CRLF ; `MainWindow.xaml.cs` en LF.
+- **9.4** On conserve **l'encodage et les fins de ligne** de chaque fichier tels que fournis : UTF-8 sans BOM ; les fichiers `.cs` de la librairie, `MainWindow.xaml` et `README.md` en CRLF ; `MainWindow.xaml.cs` en LF.
 - **9.5** Mark of the Web : l'enlever des fichiers extraits avant de builder, sinon le build refuse les fichiers Resources. Les noms de fichiers accentués sont identiques sur disque et en XAML.
 - **9.6** Un dossier neuf a besoin de `App.xaml` + `App.xaml.cs` (point d'entrée) et du dossier `Images/` (5 PNG chargés depuis le disque en XAML).
 - **9.7** Un seul message consolidé. Pour le téléphone de Samuel (il ne peut pas ouvrir le XAML), on donne des aperçus quand c'est utile ; on ne peut pas produire un vrai rendu WPF, donc toute image faite par l'IA est **une maquette, étiquetée comme telle**.
@@ -121,7 +121,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 ## 10. Vérification
 
 - **10.1** **Compiler pour vrai quand c'est possible.** Si l'IA ne peut pas compiler (pas de SDK .NET, pas de Windows), elle le dit **au début** de sa réponse : la livraison est « relue, non compilée », et le README l'indique pour cette version. *(Note : Muse a le SDK .NET 10 et compile les projets WPF pour vrai — la v31 a été compilée par Muse le 2026-11-28 : 0 erreur.)*
-- **10.2** On relit le fichier complet de haut en bas avant de l'envoyer : items de ce cahier, flags commentés, resets d'état manquants, désabonnements d'événements, divisions par zéro.
+- **10.2** On relit les fichiers modifiés de haut en bas avant de les envoyer : items de ce cahier, flags commentés, resets d'état manquants, désabonnements d'événements, divisions par zéro.
 - **10.3** Sans compilation, on fait **systématiquement** ces contrôles statiques et on donne le résultat :
   - **10.3.a** accolades et parenthèses équilibrées (avant / après) ;
   - **10.3.b** XAML bien formé (XML) ;
@@ -139,7 +139,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 
 ## 11. À mettre à jour à chaque modification
 
-- **11.1** `CustomObjectWPF.cs` : `VERSION` **+1** et une ligne d'historique au format `vNN (AAAA-MM-JJ) : …`, qui explique aussi le **pourquoi**.
+- **11.1** `Version.cs` : `VERSION` **+1** et une ligne d'historique au format `vNN (AAAA-MM-JJ) : …`, qui explique aussi le **pourquoi**. (La `VERSION` et l'historique complet vivent dans `Version.cs` depuis le découpage v35 ; la constante `LibraryVersion.Version` porte le même numéro.)
 - **11.2** `MainWindow.xaml` : titre `Vitrine CustomObjectWPF — vNN` et barre latérale `vNN — N contrôles`.
 - **11.3** Nouvelle propriété : une carte d'exemple (titre = nom de la propriété, avec `(nouveau vNN)` si elle est nouvelle ; description = ce que ça fait + la valeur par défaut ; un seul contrôle), le bloc « Code à copier-coller » complété, le tableau du contrôle dans le README, l'historique.
 - **11.4** Nouveau contrôle : entrée dans `_navItems`, page `page_<Nom>` (`Visibility="Collapsed"`), `TextBox` `code_<Nom>` rempli dans `RemplirCodesCopierColler()`, carte sur l'accueil, et dans le README : tableau de présentation, section détaillée, recette si utile, compteur de contrôles.
@@ -169,10 +169,10 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 
 ## 14. État du projet et questions ouvertes
 
-**État (v31)** : 17 contrôles + page d'accueil ; 246 exemples + 17 blocs « Code à copier-coller » ; `CustomObjectWPF.cs` de 12 556 lignes. **Compilée par Muse le 2026-11-28 : 0 erreur** (32 avertissements nullable préexistants). Reste à vérifier visuellement sous Windows : onglets entiers à droite et en bas, onglet sélectionné fusionné avec sa page, `TabPosition` `Left` / `Right` avec `TabSpacing`, et la possible encoche au coin de la zone de contenu.
+**État (v35)** : 21 contrôles + page d'accueil ; 312 exemples + 21 blocs « Code à copier-coller » ; librairie découpée en 23 fichiers (un par contrôle + `Common.cs` + `Version.cs`). **Compilée par Muse le 2026-11-29 : 0 erreur** (13 avertissements nullable préexistants, zéro dans le nouveau code). Reste à vérifier visuellement sous Windows : le bouton seul du `FilePickerCustom` avec ses coins arrondis, la Popup du `ColorPicker`, la boîte de dialogue du `FilePicker`, l'animation indéterminée du `ProgressBarCustom`, et les onglets `Left` / `Right` du `TabControlCustom`.
 
 **Questions ouvertes :**
-- Règle 5.8 adoptée (`NeonRadius` 20 partout) — reste à l'appliquer dans le code : les 5 contrôles récents (RadioButton, ProgressBar, DatePicker, TabControl, Expander) sont encore à 12. (À faire dans la prochaine version, v32, à la demande de Samuel.)
+- Règle 5.8 (`NeonRadius` 20 partout) : appliquée dans le code en v32. Fait.
 - Pinceaux par défaut créés avec `new SolidColorBrush` sans `Freeze()` (47 occurrences, 7 `Freeze()`) : correction repoussée.
 - Le README (section Stack) dit « compile sans erreur, vérifiée à chaque modification » : à nuancer tant qu'une version n'est pas compilée (vrai pour la v31 depuis le 2026-11-28).
 

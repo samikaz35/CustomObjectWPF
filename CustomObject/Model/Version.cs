@@ -1,0 +1,254 @@
+// ============================================================================
+// CustomObjectWPF — version de la librairie (un seul endroit)
+// VERSION : 35
+// RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
+// (même une petite), et ajouter une ligne dans l'historique ci-dessous.
+// Ça permet de savoir quelle version de la librairie on a sous les yeux.
+// Historique des modifications :
+//   v1 — Ajout de TextBoxCustom, PasswordBoxCustom, PasswordRevealCustom.
+//   v2 — PasswordBoxCustom : ne peut pas hériter de PasswordBox (scellé,
+//        CS0509) -> réécrit en wrapper Control autour d'un vrai PasswordBox.
+//   v3 — BuildEyeButtonTemplate : nameof(Content) ne compile pas (CS0103)
+//        -> "Content" en littéral.
+//   v4 — Images de l'œil intégrées en base64 dans le .cs (plus de /Image/).
+//   v5 — Avertissements nullable corrigés dans le nouveau code (champs ?).
+//   v6 — Néon sur les 3 contrôles + taille de base et bordure sur les 2
+//        mots de passe + œil en haute qualité + tentative EyeColor
+//        (FindEyePart — n'a pas marché, voir v7).
+//   v7 — Fond blanc par défaut sur les 2 mots de passe + œil sorti du
+//        Contenu du bouton (EyeColor et changement d'œil réparés).
+//   v8 — Œil teinté en recolorant l'image (même taille et position que
+//        l'œil noir) + EyeHoverColor + le champ ne grandit plus avec
+//        le texte (MeasureOverride plafonné à MinWidth).
+//   v9 — Ajout de SearchBoxCustom (loupe + X + Watermark + événement
+//        Search) et NumericUpDownCustom (Value/Minimum/Maximum/
+//        Increment, boutons +/−, molette, flèches).
+//   v10 — Ajout de ComboBoxCustom (ItemsSource/SelectedItem/
+//        DisplayMemberPath/Placeholder, liste en Popup, fermeture sur
+//        clic/Entrée/Échap/clic ailleurs) + passe de vérification
+//        complète de la librairie.
+//   v11 — Watermark (+ WatermarkColor) sur TextBoxCustom,
+//        PasswordBoxCustom et PasswordRevealCustom (texte d'aide quand
+//        le champ est vide, même taille que le texte, couleur pleine
+//        sans opacité) + SearchBoxCustom : ClearIconColor (couleur du X
+//        seule), SearchIcon/ClearIcon (images perso à la place de la
+//        loupe et du X, comme les yeux).
+//   v12 — Loupe + X INTÉGRÉS en base64 dans le .cs (comme les yeux) :
+//        les formes dessinées sont retirées, les icônes sont des images
+//        noires 512x512 teintables par IconColor/ClearIconColor.
+//   v13 — Néon sur CardCustom + watermark toujours un peu transparent
+//        (0,6, comme un vrai placeholder) + texte noir par défaut sur
+//        les champs (le texte, le curseur et les points étaient
+//        invisibles dans une fenêtre sombre) + watermark derrière le
+//        texte (le curseur reste visible) + IconHoverColor /
+//        ClearIconHoverColor sur SearchBoxCustom (comme EyeHoverColor).
+//   v14 — Thème blanc : sélection de la liste déroulante lisible
+//        (SelectedItemBackground/Foreground/BorderBrush, comme
+//        ListBoxCustom) + la liste suit le champ quand on défile +
+//        titre de CardCustom noir par défaut + survol des lignes de
+//        ListBoxCustom + voiles de survol gris (le voile blanc était
+//        invisible sur les champs blancs).
+//   v15 — Bouton avec icône (Icon/IconWidth/IconSpacing) + clic sur la
+//        loupe de la recherche (événement SearchIconClicked, sa propre
+//        action) + Format d'affichage du nombre (décimales, prix, %)
+//        + graisse du titre des cartes (TitleFontWeight).
+//   v16 — Le survol ne cache plus la sélection (ListBox + liste du
+//        ComboBox) : quand on survole un élément choisi, c'est son fond
+//        (et son texte) qui restent. Watermark aligné avec le curseur
+//        (décalé d'un Padding vers la droite). Texte du champ du
+//        ComboBox lié au Foreground (noir par défaut).
+//   v17 — Défauts nettoyés (fini le gris pâle sur gris pâle) : fond
+//        blanc + texte noir par défaut sur les 12 contrôles (le bouton
+//        était gris clair, la liste / la carte / la case /
+//        l'interrupteur / le curseur n'avaient pas de défaut et
+//        héritaient une couleur claire illisible sur fond blanc).
+//   v18 — Le survol met le texte en noir (ListBox + liste du
+//        ComboBox) : le survol ne changeait que le fond (bleu très
+//        clair) et laissait le texte tel quel — un texte blanc (ex. :
+//        la navigation, Foreground="White" sur fond sombre) restait
+//        blanc sur le fond clair = illisible.
+//   v19 — NumericUpDown : symboles des boutons +/− modifiables
+//        (UpText / DownText, défaut "▲" / "▼") : mets "+" / "-" pour
+//        des plus/moins, "˄" / "˅" pour des chevrons, "↑" / "↓" pour
+//        des flèches... C'est du texte : n'importe quelle chaîne.
+//   v20 — UpText / DownText RETIRÉS, remplacés par Symbols (enum
+//        StepSymbols, comme Visibility en WPF : des options
+//        prédéfinies, pas du texte libre — les triangles ne se tapent
+//        pas facilement) : Triangles (▲/▼, défaut), PlusMinus (+/-),
+//        Chevrons (˄/˅), Arrows (↑/↓).
+//   v21 — Foreground noir par défaut POSÉ à la création (SetValue,
+//        pas SetCurrentValue) : l'héritage du Foreground clair de la
+//        fenêtre écrasait le SetCurrentValue, le texte restait clair
+//        sur fond blanc (il fallait écrire Foreground="Black" en XAML
+//        pour le corriger). Un attribut en XAML reprend le dessus ;
+//        un Setter de Style, non (valeur locale). Cartes d'exemple de
+//        la vitrine redevenues sombres ; watermark du PasswordBox /
+//        PasswordReveal recalé (le Padding v16 le poussait trop à
+//        droite) ; hover rond pour la loupe du SearchBox (nouveaux
+//        DP SearchIconHoverBackground / ClearIconHoverBackground).
+//   v22 — ToggleSwitchCustom : images pour la piste et la pastille
+//        (OnTrackImage / OffTrackImage / OnThumbImage / OffThumbImage,
+//        ImageSource, null = la couleur) : une image remplace la
+//        couleur pour cet état (ex. : ciel jour/nuit + soleil/lune).
+//        La piste et la pastille sont maintenant mises à jour en code
+//        (RefreshTrackAndThumb, ImageBrush UniformToFill, découpé par
+//        le CornerRadius) au lieu des bindings + trigger.
+//   v23 — ComboBox IsEditable (taper pour filtrer) ; PasswordReveal
+//        RevealOnHover (bool, faux par défaut ; l'œil disparaît quand
+//        c'est actif) ; ToggleSwitch OnContent / OffContent (null par
+//        défaut) ; ListBox EmptyText ; NumericUpDown ShowUpDownButtons
+//        (vrai par défaut) + IsMouseWheelEnabled (vrai par défaut) +
+//        ShowButtonsOnHover ; Card HeaderBackground (null par défaut) ;
+//        Button IconPosition (enum, Left par défaut). IsReadOnly (mots
+//        de passe) et ClearClicked (recherche) NON implémentés : en
+//        attente de la décision de Samuel.
+//   v24 — Button : l'icône est collée au bord (IconSpacing = distance
+//        au bord), le texte reste centré (grille au lieu du StackPanel
+//        centré) ; Card : HeaderBackground suit le CornerRadius de la
+//        carte ; SearchBox : le survol loupe/X s'affichait pas (les
+//        bordures n'existaient pas encore au OnApplyTemplate — retrouvées
+//        à la demande) et le rond de survol suit le CornerRadius de la
+//        barre ; ComboBox : le Placeholder devient un watermark dans le
+//        champ IsEditable (gris, comme le TextBoxCustom).
+//   v25 — Button : l'icône est « entre les deux » — à IconSpacing du
+//        texte (plus collée au bord comme en v24, plus en groupe centré
+//        comme en v23), le texte reste centré : la rangée est décalée
+//        de la moitié de (IconWidth + IconSpacing). IconSpacing redevient
+//        l'espacement icône/texte, défaut 16. ComboBox : RefreshDisplayText
+//        n'écrit plus le Placeholder dans le champ éditable (il restait
+//        en texte noir par-dessus le watermark) ; le champ est vide
+//        quand rien n'est choisi, le watermark s'affiche.
+//   v26 (2026-11-18) : 5 nouveaux contrôles (RadioButton, ProgressBar,
+//        DatePicker, TabControl, Expander) + 2 enums (TabPosition,
+//        ExpandDirection). Nouvelles propriétés : Button IconColor (teinte,
+//        monochrome seulement) + IsLoading (arc qui tourne, clic ignoré) ;
+//        NumericUpDown Prefix / Suffix ; TextBox ShowClearButton +
+//        ClearIcon / ClearIconColor / ClearIconHoverColor /
+//        ClearIconHoverBackground (comme la recherche) ; PasswordReveal
+//        ShowPasswordStrength + enum PasswordStrength (Weak/Fair/Good/
+//        Strong, lisible en code via Strength). DatePicker : fond image
+//        déjà possible (Background = ImageBrush), documenté, pas de
+//        propriété ajoutée.
+//   v27 (2026-11-18) : correctifs d'après le test visuel de Samuel.
+//        Button IsLoading : le RotateTransform du template est GELÉ
+//        (WPF gèle les Freezable d'un template) — animer son Angle
+//        levait InvalidOperationException (l'exception en cliquant sur
+//        ButtonCustom dans la nav). La rotation est créée en code dans
+//        RefreshLoading (non gelée, garde IsFrozen). RadioButton : le
+//        point ne s'affichait jamais (sa Visibility posée en code dans
+//        OnApplyTemplate bloquait le trigger IsChecked — valeur locale
+//        prioritaire) : le point utilise l'Opacité comme la coche de
+//        CheckBox (0 caché, 1 visible), et sa taille suit BoxSize
+//        (diamètre = BoxSize / 2). ProgressBar : CornerRadius par
+//        défaut 1000 (pilule) -> 6 (rectangle, coins légèrement
+//        arrondis). DatePicker : la flèche ▼ devient une icône
+//        calendrier dessinée en code (BuildCalendarIcon, 7 rectangles)
+//        + CalendarIconColor (null = Foreground) + CalendarBackground
+//        (fond de la Popup, null = blanc, accepte ImageBrush) ;
+//        FirstDayOfWeek expliqué (première colonne du calendrier).
+//        TabControl : TabHeight (32, MinHeight de l'onglet — les
+//        onglets ne sont plus coupés) + TabBackground (fond de la
+//        barre) + TabFontWeight + SelectedTabBorderBrush (null =
+//        TabBorderBrush) + TabSpacing (4, jour entre onglets, via
+//        DoubleToUniformMarginConverter) ; la barre d'onglets touche
+//        la zone de contenu (plus de jour de 4 px).
+//   v28 (2026-11-18) : correctifs d'après le test visuel de Samuel.
+//        Button : LoadingColor (Brush, null = Foreground) — la couleur
+//        de l'arc de chargement (MultiBinding LoadingColor / Foreground).
+//        DatePicker : le Calendar suit CalendarBackground (son fond
+//        interne blanc restait visible comme une bordure blanche autour
+//        du calendrier quand on changeait le fond de la Popup ;
+//        TargetNullValue = Transparent quand CalendarBackground n'est
+//        pas définie). TabControl : TabSpacing ne met plus de marge
+//        haut/bas — la marge uniforme coupait les onglets (la TabPanel
+//        ne tient pas compte de la marge verticale dans sa hauteur) :
+//        le converter est renommé DoubleToHorizontalMarginConverter
+//        (TabSpacing / 2 à gauche et à droite, 0 en haut et en bas).
+//   v29 (2026-11-18) : TabControl, suite du test visuel de Samuel —
+//        les onglets n'étaient plus coupés, mais leurs 4 coins arrondis
+//        laissaient une encoche sombre à chaque coin côté contenu
+//        (l'onglet avait l'air d'une pilule flottante). Nouveau converter
+//        TabCornerRadiusConverter : les coins côté contenu sont carrés
+//        (Top : bas à 0 ; Bottom : haut à 0 ; Left : droite à 0 ;
+//        Right : gauche à 0), le bord de l'onglet se pose à plat sur
+//        la zone de contenu.
+//   v30 (2026-11-18) : TabControl, onglets coupés à droite et en bas +
+//        mal incrustés (analyse de la capture zoomée de Samuel). La marge
+//        TabSpacing était sur le TabItem : la TabPanel ne tient pas bien
+//        compte de la Margin des onglets et rogne le fond à droite —
+//        la marge est déplacée sur le tabBorder, dans le template (elle
+//        fait partie de la taille souhaitée, la TabPanel réserve toute
+//        la place). Onglet sélectionné incrusté dans sa page : plus de
+//        bordure côté contenu (TabSelectedBorderThicknessConverter) et
+//        chevauchement de 1 px par-dessus la bordure du contenu
+//        (TabSelectedMarginConverter, TabPanel ZIndex = 1) — l'onglet et
+//        sa page ne font plus qu'une seule surface.
+//   v31 (2026-11-28) : revue de code (relecture du fichier entier).
+//        TabControl : TabSpacing tient maintenant compte de TabPosition
+//        (nouveau converter TabSpacingMarginConverter : jour horizontal
+//        en Top / Bottom, vertical en Left / Right — avant, en Left /
+//        Right, l'espacement n'apparaissait pas entre les onglets
+//        empilés et la marge horizontale laissait un vide de
+//        TabSpacing / 2 entre l'onglet et sa page) ;
+//        TabCornerRadiusConverter : en position Bottom, les coins
+//        bas-gauche et bas-droite étaient inversés (visible seulement
+//        avec des rayons différents d'un coin à l'autre).
+//        DatePicker : on peut maintenant EFFACER la date en vidant le
+//        champ (SelectedDate = null ; avant, l'ancienne date revenait
+//        toujours) et le champ est reformaté après une saisie valide
+//        (ex. : « 5/1/2026 » devient « 05/01/2026 »), via une méthode
+//        commune CommitText pour Entrée et la perte de focus.
+//        NumericUpDown : un texte « NaN » n'est plus accepté (la valeur
+//        devenait NaN, Math.Clamp ne la borne pas).
+//   v32 (2026-11-28) : 4 nouveaux contrôles — RatingCustom (note par
+//        étoiles, Value récupérable), CircularProgressBarCustom (anneau
+//        de progression), FilePickerCustom (choix de fichier, Open/Save),
+//        ColorPickerCustom (sélecteur de couleur, SelectedColor) ;
+//        ProgressBarCustom.IsIndeterminate (bloc animé, +
+//        IndeterminateBlockWidth) ; SliderCustom.ValueTooltip (bulle
+//        pendant le drag, + ValueTooltipFormat / Background / Foreground) ;
+//        harmonisation NeonRadius à 20 partout (RA5.8.1 : RadioButton,
+//        ProgressBar, DatePicker, TabControl et Expander étaient à 12).
+//   v33 (2026-11-29) : correctifs d'après le test visuel de Samuel —
+//        SearchBoxCustom : le X apparaît maintenant quand on tape
+//        (visibilité gérée en code, plus seulement par trigger) ;
+//        RatingCustom : BorderBrush = contour de chaque icône (+
+//        BorderThickness = épaisseur) et StarShape (Star / Heart /
+//        Circle / Diamond) pour changer l'icône ; CircularProgressBarCustom :
+//        IsIndeterminate (arc animé qui tourne, sans %) ; SliderCustom :
+//        ValueTooltipFormat par défaut « 0.## » (2 décimales max, plus
+//        de méga-float) ; FilePickerCustom : DefaultExt + AddExtension
+//        (choisir l'extension en Save) et ShowTextBox (bouton seul).
+//   v34 (2026-11-29) : correctifs d'après le 2e test visuel de Samuel —
+//        SliderCustom : la bulle ValueTooltip suit maintenant la souris
+//        (PlacementMode.Absolute + repositionnée à chaque DragDelta —
+//        PlacementTarget ne suivait pas) ; CircularProgressBarCustom :
+//        IsIndeterminate refait comme ButtonCustom.IsLoading
+//        (BeginAnimation direct, plus de Storyboard qui ne tournait pas) ;
+//        RatingCustom : StarShape gagne Chili (piment), Flame (flamme),
+//        Lightning (éclair) ; FilePickerCustom : ShowTextBox = faux =
+//        vraiment juste le bouton (cadre du champ masqué, marge à 0).
+//   v35 (2026-11-29) : DÉCOUPAGE de la librairie en un fichier par contrôle
+//        (23 fichiers, même namespace CustomObjectWPF.Model, même API —
+//        aucun changement pour le code qui utilise les contrôles) ;
+//        VERSION + historique déplacés dans Version.cs (un seul endroit).
+//        FilePickerCustom : en mode bouton seul (ShowTextBox = faux), le
+//        bouton prend le CornerRadius COMPLET du contrôle (avant, il
+//        gardait les coins de droite seulement, donc il paraissait carré) ;
+//        appliqué au Loaded du bouton (son template s'applique après
+//        celui du contrôle, donc au OnApplyTemplate la bordure n'existe
+//        pas encore — même piège que le fond du bouton, v24).
+// ============================================================================
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Version actuelle de la librairie CustomObjectWPF (un seul endroit).
+/// La librairie est découpée en un fichier par contrôle depuis la v35 ;
+/// ce fichier est le seul qui porte le numéro de version.
+/// </summary>
+public static class LibraryVersion
+{
+    public const int Version = 35;
+}
+

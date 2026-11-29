@@ -1,0 +1,981 @@
+// CustomObjectWPF — DatePickerCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Champ de date dans le style de la librairie : un TextBox (la date
+/// tapée ou affichée, au format DateFormat) + un bouton avec une
+/// icône calendrier qui ouvre un calendrier (Popup) pour choisir
+/// la date à la souris. L'icône est dessinée en code (formes WPF) :
+/// sa couleur se change avec CalendarIconColor (null = Foreground).
+/// SelectedDate = la date choisie (null = rien, bindable dans les
+/// deux sens) ; DisplayDate = le mois affiché quand le calendrier
+/// s'ouvre ; DateFormat = le format d'affichage (défaut
+/// "dd/MM/yyyy") ; Watermark = le texte d'aide quand le champ est
+/// vide ; FirstDayOfWeek = le premier jour du calendrier (lundi).
+/// Le calendrier est un vrai Calendar WPF (pas un calendrier
+/// redessiné) : navigation par mois, flèches clavier, date du jour
+/// mise en évidence.
+/// NOTE — fond avec une image : pas besoin d'une propriété pour le
+/// champ, le Background hérité accepte déjà un ImageBrush (la bordure
+/// découpe l'image à ses coins arrondis, comme les images de piste
+/// du ToggleSwitch) :
+///   Background = new ImageBrush(new BitmapImage(
+///       new Uri("pack://application:,,,/Images/fond.png")));
+/// Pour le calendrier (la Popup), c'est CalendarBackground : la même
+/// chose, mais pour le fond derrière le calendrier :
+///   CalendarBackground = new ImageBrush(new BitmapImage(
+///       new Uri("pack://application:,,,/Images/fond.png")));
+/// </summary>
+public class DatePickerCustom : Control
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// La date choisie (null = rien). Bindable dans les deux sens.
+    /// </summary>
+    public static readonly DependencyProperty SelectedDateProperty =
+        DependencyProperty.Register(
+            nameof(SelectedDate),
+            typeof(DateTime?),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(null, OnSelectedDateChanged));
+
+    /// <summary>
+    /// Le mois affiché dans le calendrier quand il s'ouvre (la date
+    /// elle-même est SelectedDate). Défaut : aujourd'hui (évalué une
+    /// fois, au premier chargement de la classe — comme le DatePicker
+    /// de WPF).
+    /// </summary>
+    public static readonly DependencyProperty DisplayDateProperty =
+        DependencyProperty.Register(
+            nameof(DisplayDate),
+            typeof(DateTime),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(DateTime.Today, OnDisplayDateChanged));
+
+    /// <summary>
+    /// Format d'affichage de la date dans le champ (et format
+    /// reconnu en priorité quand on tape une date). Défaut :
+    /// "dd/MM/yyyy" (ex. : 18/11/2026).
+    /// </summary>
+    public static readonly DependencyProperty DateFormatProperty =
+        DependencyProperty.Register(
+            nameof(DateFormat),
+            typeof(string),
+            typeof(DatePickerCustom),
+            new PropertyMetadata("dd/MM/yyyy", OnDateFormatChanged));
+
+    /// <summary>
+    /// Texte affiché quand le champ est vide (ex. "Choisir une date...").
+    /// </summary>
+    public static readonly DependencyProperty WatermarkProperty =
+        DependencyProperty.Register(
+            nameof(Watermark),
+            typeof(string),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(string.Empty, OnWatermarkChanged));
+
+    /// <summary>
+    /// Couleur du Watermark. Défaut : gris #FF808080.
+    /// </summary>
+    public static readonly DependencyProperty WatermarkColorProperty =
+        DependencyProperty.Register(
+            nameof(WatermarkColor),
+            typeof(Brush),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+
+    /// <summary>
+    /// Coins arrondis du champ (et du cadre du calendrier).
+    /// 0 = rectangle vif.
+    /// </summary>
+    public static readonly DependencyProperty CornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(CornerRadius),
+            typeof(CornerRadius),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(new CornerRadius(10)));
+
+    /// <summary>
+    /// Couleur de la bordure quand le champ a le focus (clavier).
+    /// null (défaut) = garde BorderBrush.
+    /// </summary>
+    public static readonly DependencyProperty FocusedBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(FocusedBorderBrush),
+            typeof(Brush),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur de l'icône calendrier du bouton (dessinée en code).
+    /// null (défaut) = la couleur du Foreground. Une image n'est pas
+    /// concernée : l'icône est un dessin, pas une image externe.
+    /// </summary>
+    public static readonly DependencyProperty CalendarIconColorProperty =
+        DependencyProperty.Register(
+            nameof(CalendarIconColor),
+            typeof(Brush),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond du calendrier (la Popup qui s'ouvre). null (défaut) =
+    /// blanc. Accepte un ImageBrush pour mettre une image en fond
+    /// du calendrier, comme Background le fait pour le champ :
+    ///   CalendarBackground = new ImageBrush(new BitmapImage(
+    ///       new Uri("pack://application:,,,/Images/fond.png")));
+    /// </summary>
+    public static readonly DependencyProperty CalendarBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(CalendarBackground),
+            typeof(Brush),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Premier jour de la semaine dans le calendrier = la PREMIÈRE
+    /// COLONNE (à gauche). Monday (défaut) = la semaine commence
+    /// lundi : lun. mar. mer. jeu. ven. sam. dim. Sunday = elle
+    /// commence dimanche : dim. lun. mar. mer. jeu. ven. sam.
+    /// En français, lundi est déjà le premier jour par défaut, donc
+    /// avec le défaut on ne voit pas de différence — c'est pour ça
+    /// qu'on a l'impression que ça ne fait rien. Pour voir l'effet,
+    /// essaie Sunday.
+    /// </summary>
+    public static readonly DependencyProperty FirstDayOfWeekProperty =
+        DependencyProperty.Register(
+            nameof(FirstDayOfWeek),
+            typeof(DayOfWeek),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(DayOfWeek.Monday));
+
+    /// <summary>
+    /// Le calendrier est-il ouvert ? (lecture/écriture en code/XAML).
+    /// </summary>
+    public static readonly DependencyProperty IsDropDownOpenProperty =
+        DependencyProperty.Register(
+            nameof(IsDropDownOpen),
+            typeof(bool),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(false));
+
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(DatePickerCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(DatePickerCustom),
+            new PropertyMetadata((Color)ColorConverter.ConvertFromString("#FF00D1FF"), OnNeonPropertyChanged));
+    #endregion
+
+    #region Propriétés
+
+    public DateTime? SelectedDate
+    {
+        get => (DateTime?)GetValue(SelectedDateProperty);
+        set => SetValue(SelectedDateProperty, value);
+    }
+
+    public DateTime DisplayDate
+    {
+        get => (DateTime)GetValue(DisplayDateProperty);
+        set => SetValue(DisplayDateProperty, value);
+    }
+
+    public string DateFormat
+    {
+        get => (string)GetValue(DateFormatProperty);
+        set => SetValue(DateFormatProperty, value);
+    }
+
+    public string Watermark
+    {
+        get => (string)GetValue(WatermarkProperty);
+        set => SetValue(WatermarkProperty, value);
+    }
+
+    public Brush WatermarkColor
+    {
+        get => (Brush)GetValue(WatermarkColorProperty);
+        set => SetValue(WatermarkColorProperty, value);
+    }
+
+    public CornerRadius CornerRadius
+    {
+        get => (CornerRadius)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
+    }
+
+    public Brush FocusedBorderBrush
+    {
+        get => (Brush)GetValue(FocusedBorderBrushProperty);
+        set => SetValue(FocusedBorderBrushProperty, value);
+    }
+
+    public Brush CalendarIconColor
+    {
+        get => (Brush)GetValue(CalendarIconColorProperty);
+        set => SetValue(CalendarIconColorProperty, value);
+    }
+
+    public Brush CalendarBackground
+    {
+        get => (Brush)GetValue(CalendarBackgroundProperty);
+        set => SetValue(CalendarBackgroundProperty, value);
+    }
+
+    public DayOfWeek FirstDayOfWeek
+    {
+        get => (DayOfWeek)GetValue(FirstDayOfWeekProperty);
+        set => SetValue(FirstDayOfWeekProperty, value);
+    }
+
+    public bool IsDropDownOpen
+    {
+        get => (bool)GetValue(IsDropDownOpenProperty);
+        set => SetValue(IsDropDownOpenProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    #endregion
+
+    #region Champs
+
+    private Controls.TextBox? _dateTextBox;
+    private Controls.Button? _calendarButton;
+    private Popup? _calendarPopup;
+    private Controls.Calendar? _calendar;
+    private Controls.TextBlock? _watermark;
+
+    // Bordure du champ, pour la lueur néon (voir RefreshNeon).
+    private Border? _glowBorder;
+
+    #endregion
+
+    #region Constructeur
+
+    public DatePickerCustom()
+    {
+        // Mêmes défauts classiques que les autres champs (fond blanc,
+        // bordure grise, taille de base). Posés avec SetCurrentValue :
+        // un Style ou une valeur en XAML reprend le dessus normalement.
+        SetCurrentValue(BackgroundProperty, Media.Brushes.White);
+        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        SetCurrentValue(BorderThicknessProperty, new Thickness(1));
+        SetCurrentValue(MinWidthProperty, 160.0);
+        SetCurrentValue(MinHeightProperty, 32.0);
+        SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
+        SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
+        // Texte noir par défaut : le fond du champ est blanc par défaut,
+        // donc le texte doit être sombre, sinon il est invisible dans
+        // une fenêtre sombre (Foreground clair hérité sur fond blanc).
+        // Posé avec SetValue (valeur locale) : SetCurrentValue perd
+        // contre l'héritage, il fallait écrire Foreground="Black" en
+        // XAML pour le corriger. Un attribut en XAML reprend le dessus
+        // (posé après le constructeur) ; un Setter de Style, non.
+        SetValue(ForegroundProperty, Media.Brushes.Black);
+
+        Template = BuildTemplate();
+        RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Callbacks
+
+    private static void OnSelectedDateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is DatePickerCustom c)
+        {
+            c.SyncText();
+            c.RefreshCalendar();
+        }
+    }
+
+    private static void OnDisplayDateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is DatePickerCustom c)
+        {
+            c.RefreshCalendar();
+        }
+    }
+
+    private static void OnDateFormatChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is DatePickerCustom c)
+        {
+            c.SyncText();
+        }
+    }
+
+    private static void OnWatermarkChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is DatePickerCustom c)
+        {
+            c.RefreshWatermark();
+        }
+    }
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is DatePickerCustom c)
+        {
+            c.RefreshNeon();
+        }
+    }
+
+    #endregion
+
+    #region Synchronisation
+
+    /// <summary>
+    /// Écrit la date dans le champ, au format DateFormat ("18/11/2026").
+    /// Le texte est posé en code, pas bindé : c'est ce qui permet de le
+    /// réécrire proprement quand la frappe est invalide (retour à la
+    /// date actuelle) ou quand le format change.
+    /// </summary>
+    private void SyncText()
+    {
+        if (_dateTextBox == null) return;
+        string format = string.IsNullOrEmpty(DateFormat) ? "dd/MM/yyyy" : DateFormat;
+        _dateTextBox.Text = SelectedDate.HasValue
+            ? SelectedDate.Value.ToString(format, CultureInfo.InvariantCulture)
+            : string.Empty;
+        RefreshWatermark();
+    }
+
+    /// <summary>
+    /// Recale le calendrier sur les propriétés : la date choisie et le
+    /// mois affiché. Les gardes évitent de reposer une valeur identique
+    /// (reposer SelectedDate relancerait SelectedDatesChanged).
+    /// </summary>
+    private void RefreshCalendar()
+    {
+        if (_calendar == null) return;
+        if (_calendar.SelectedDate != SelectedDate) _calendar.SelectedDate = SelectedDate;
+        if (_calendar.DisplayDate != DisplayDate) _calendar.DisplayDate = DisplayDate;
+    }
+
+    /// <summary>
+    /// Le watermark (texte d'aide) s'affiche seulement quand le champ
+    /// est vide et qu'un texte d'aide est défini.
+    /// </summary>
+    private void RefreshWatermark()
+    {
+        if (_watermark == null || _dateTextBox == null) return;
+        _watermark.Visibility = string.IsNullOrEmpty(_dateTextBox.Text) && !string.IsNullOrEmpty(Watermark)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Lit une date tapée : d'abord le format exact (DateFormat), puis
+    /// une analyse libre en secours (ex. : "18 novembre 2026").
+    /// Le format exact utilise InvariantCulture : avec la culture
+    /// fr-CA, le "/" du format serait remplacé par "-" (le séparateur
+    /// de la culture) et "18/11/2026" ne serait plus reconnu.
+    /// </summary>
+    private bool TryParseDate(string text, out DateTime date)
+    {
+        string format = string.IsNullOrEmpty(DateFormat) ? "dd/MM/yyyy" : DateFormat;
+        if (DateTime.TryParseExact(text, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+        {
+            return true;
+        }
+        return DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out date);
+    }
+
+    #endregion
+
+    #region Néon (lueur sur la bordure, texte net)
+
+    private void RefreshNeon()
+    {
+        if (_glowBorder != null)
+        {
+            NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
+            Effect = null; // pas de double lueur : elle est sur la couche interne
+        }
+        else
+        {
+            // Template pas encore appliqué (constructeur) : fallback temporaire
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        }
+    }
+
+    #endregion
+
+    #region Template et événements
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        // On se désabonne d'abord (sécurité si le template est réappliqué).
+        if (_calendarButton != null) _calendarButton.Click -= OnButtonClick;
+        if (_calendar != null) _calendar.SelectedDatesChanged -= OnCalendarSelected;
+        if (_dateTextBox != null)
+        {
+            _dateTextBox.LostFocus -= OnTextBoxLostFocus;
+            _dateTextBox.KeyDown -= OnTextBoxKeyDown;
+            _dateTextBox.TextChanged -= OnTextBoxTextChanged;
+        }
+
+        _dateTextBox = Template.FindName("dateTextBox", this) as Controls.TextBox;
+        _calendarButton = Template.FindName("calendarButton", this) as Controls.Button;
+        _calendarPopup = Template.FindName("calendarPopup", this) as Popup;
+        _calendar = Template.FindName("calendar", this) as Controls.Calendar;
+        _watermark = Template.FindName("watermark", this) as Controls.TextBlock;
+        _glowBorder = Template.FindName("glowBorder", this) as Border;
+
+        if (_calendarButton != null) _calendarButton.Click += OnButtonClick;
+        if (_calendar != null) _calendar.SelectedDatesChanged += OnCalendarSelected;
+        if (_dateTextBox != null)
+        {
+            _dateTextBox.LostFocus += OnTextBoxLostFocus;
+            _dateTextBox.KeyDown += OnTextBoxKeyDown;
+            _dateTextBox.TextChanged += OnTextBoxTextChanged;
+        }
+        if (_calendarPopup != null) _calendarPopup.PlacementTarget = this;
+
+        SyncText();
+        RefreshCalendar();
+        RefreshNeon();
+    }
+
+    private void OnButtonClick(object sender, RoutedEventArgs e)
+    {
+        IsDropDownOpen = !IsDropDownOpen;
+
+        if (IsDropDownOpen && _calendar != null)
+        {
+            // Le calendrier s'ouvre sur le mois de la date choisie
+            // (sinon sur DisplayDate). Posé sur le Calendar (pas sur
+            // le DP) : la liaison TwoWay remonte la valeur dans
+            // DisplayDate.
+            _calendar.DisplayDate = SelectedDate ?? DisplayDate;
+            // Le focus va au calendrier : les flèches naviguent
+            // dedans tout de suite (comme la liste du ComboBox à
+            // l'ouverture).
+            _calendar.Focus();
+        }
+    }
+
+    // Date choisie à la souris dans le calendrier : on la prend, on
+    // ferme, et le focus revient dans le champ.
+    private void OnCalendarSelected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_calendar == null || _calendarPopup == null) return;
+        // Si le calendrier est fermé, le changement vient du code (la
+        // liaison a recopié SelectedDate) : rien à faire, surtout pas
+        // fermer un calendrier déjà fermé.
+        if (!_calendarPopup.IsOpen) return;
+        if (_calendar.SelectedDate == null) return;
+
+        SelectedDate = _calendar.SelectedDate;
+        IsDropDownOpen = false;
+        _dateTextBox?.Focus();
+    }
+
+    // Valide le texte tapé dans le champ (Entrée ou perte de focus) :
+    //   - champ vide  -> la date est EFFACÉE (SelectedDate = null) ;
+    //   - date lisible -> elle devient SelectedDate ;
+    //   - sinon        -> la frappe invalide est jetée : on remet le
+    //     texte de la date actuellement choisie (celle de
+    //     SelectedDate, pas celle d'aujourd'hui).
+    // SyncText() à la fin reformate le champ avec DateFormat même quand
+    // la date n'a pas changé (ex. : « 5/1/2026 » -> « 05/01/2026 »).
+    private void CommitText()
+    {
+        if (_dateTextBox == null) return;
+        if (string.IsNullOrWhiteSpace(_dateTextBox.Text))
+        {
+            SelectedDate = null;
+        }
+        else if (TryParseDate(_dateTextBox.Text, out DateTime date))
+        {
+            SelectedDate = date;
+        }
+        SyncText();
+    }
+
+    // Date tapée : validée quand on quitte le champ (voir CommitText).
+    private void OnTextBoxLostFocus(object sender, RoutedEventArgs e)
+    {
+        CommitText();
+    }
+
+    // Entrée = valider la date tapée (pareil que quand on quitte le
+    // champ, voir CommitText).
+    private void OnTextBoxKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        if (_dateTextBox == null) return;
+        CommitText();
+        e.Handled = true;
+    }
+
+    // Le watermark suit le contenu du champ en direct (il réapparaît
+    // dès qu'on efface tout, sans attendre de quitter le champ).
+    private void OnTextBoxTextChanged(object sender, TextChangedEventArgs e)
+    {
+        RefreshWatermark();
+    }
+
+    /// <summary>
+    /// Couleur de l'icône calendrier : CalendarIconColor si elle est
+    /// définie, sinon Foreground (même mécanisme que FocusedBorderBrush :
+    /// FirstNonNullBrushConverter = premier Brush non nul).
+    /// </summary>
+    private static MultiBinding CalendarIconBrushBinding()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+        MultiBinding binding = new() { Converter = new FirstNonNullBrushConverter() };
+        binding.Bindings.Add(new WPF.Data.Binding(nameof(CalendarIconColor)) { RelativeSource = templatedParent });
+        binding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        return binding;
+    }
+
+    /// <summary>
+    /// Icône calendrier 16x16, dessinée en code (que des formes, pas
+    /// d'image externe) : un cadre aux coins légèrement arrondis, 2
+    /// petits anneaux en haut (ils dépassent du cadre), une ligne
+    /// horizontale sous les anneaux, et 3 petits carrés pour les jours.
+    /// Toutes les parties prennent la couleur de l'icône
+    /// (CalendarIconColor, sinon Foreground). Centrée dans le bouton
+    /// 28x28 par le ContentPresenter du template du bouton.
+    /// </summary>
+    private static FrameworkElementFactory BuildCalendarIcon()
+    {
+        FrameworkElementFactory canvas = new(typeof(Controls.Canvas));
+        canvas.SetValue(FrameworkElement.WidthProperty, 16.0);
+        canvas.SetValue(FrameworkElement.HeightProperty, 16.0);
+
+        // Les 2 anneaux (2x4, en haut, ils dépassent du cadre).
+        FrameworkElementFactory ring1 = new(typeof(WPF.Shapes.Rectangle));
+        ring1.SetValue(FrameworkElement.WidthProperty, 2.0);
+        ring1.SetValue(FrameworkElement.HeightProperty, 4.0);
+        ring1.SetValue(Controls.Canvas.LeftProperty, 4.0);
+        ring1.SetValue(Controls.Canvas.TopProperty, 0.0);
+        ring1.SetBinding(WPF.Shapes.Shape.FillProperty, CalendarIconBrushBinding());
+        canvas.AppendChild(ring1);
+
+        FrameworkElementFactory ring2 = new(typeof(WPF.Shapes.Rectangle));
+        ring2.SetValue(FrameworkElement.WidthProperty, 2.0);
+        ring2.SetValue(FrameworkElement.HeightProperty, 4.0);
+        ring2.SetValue(Controls.Canvas.LeftProperty, 10.0);
+        ring2.SetValue(Controls.Canvas.TopProperty, 0.0);
+        ring2.SetBinding(WPF.Shapes.Shape.FillProperty, CalendarIconBrushBinding());
+        canvas.AppendChild(ring2);
+
+        // Le cadre (16x12, coins légèrement arrondis, bordure fine,
+        // fond transparent : on voit le fond du bouton à travers).
+        FrameworkElementFactory frame = new(typeof(WPF.Shapes.Rectangle));
+        frame.SetValue(FrameworkElement.WidthProperty, 16.0);
+        frame.SetValue(FrameworkElement.HeightProperty, 12.0);
+        frame.SetValue(Controls.Canvas.LeftProperty, 0.0);
+        frame.SetValue(Controls.Canvas.TopProperty, 2.0);
+        frame.SetValue(WPF.Shapes.Rectangle.RadiusXProperty, 2.0);
+        frame.SetValue(WPF.Shapes.Rectangle.RadiusYProperty, 2.0);
+        frame.SetValue(WPF.Shapes.Shape.StrokeThicknessProperty, 1.0);
+        frame.SetValue(WPF.Shapes.Shape.FillProperty, Media.Brushes.Transparent);
+        frame.SetBinding(WPF.Shapes.Shape.StrokeProperty, CalendarIconBrushBinding());
+        canvas.AppendChild(frame);
+
+        // La ligne horizontale sous les anneaux (dans le cadre).
+        FrameworkElementFactory line = new(typeof(WPF.Shapes.Rectangle));
+        line.SetValue(FrameworkElement.WidthProperty, 14.0);
+        line.SetValue(FrameworkElement.HeightProperty, 1.0);
+        line.SetValue(Controls.Canvas.LeftProperty, 1.0);
+        line.SetValue(Controls.Canvas.TopProperty, 6.0);
+        line.SetBinding(WPF.Shapes.Shape.FillProperty, CalendarIconBrushBinding());
+        canvas.AppendChild(line);
+
+        // Les 3 jours (petits carrés 2x2 dans le bas du cadre).
+        double[] dayLeft = { 3.0, 7.0, 11.0 };
+        foreach (double left in dayLeft)
+        {
+            FrameworkElementFactory day = new(typeof(WPF.Shapes.Rectangle));
+            day.SetValue(FrameworkElement.WidthProperty, 2.0);
+            day.SetValue(FrameworkElement.HeightProperty, 2.0);
+            day.SetValue(Controls.Canvas.LeftProperty, left);
+            day.SetValue(Controls.Canvas.TopProperty, 10.0);
+            day.SetBinding(WPF.Shapes.Shape.FillProperty, CalendarIconBrushBinding());
+            canvas.AppendChild(day);
+        }
+
+        return canvas;
+    }
+
+    /// <summary>
+    /// Template du bouton calendrier : fond transparent, léger voile
+    /// gris au survol (comme le bouton œil). Le contenu (l'icône
+    /// calendrier, dessinée en code) est affiché par le
+    /// ContentPresenter.
+    /// </summary>
+    private static Controls.ControlTemplate BuildCalendarButtonTemplate()
+    {
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "calendarButtonBorder";
+        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+
+        // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
+        // DatePickerCustom n'a pas de propriété Content (c'est le
+        // Button, le TemplatedParent de ce template, qui l'a).
+        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding("Content")
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+        border.AppendChild(presenter);
+
+        Controls.ControlTemplate template = new(typeof(Controls.Button));
+        template.VisualTree = border;
+
+        // Survol : léger voile gris (visible sur fond clair : le champ est blanc par défaut).
+        Trigger hoverTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        hoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "calendarButtonBorder",
+            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+        });
+        template.Triggers.Add(hoverTrigger);
+
+        return template;
+    }
+
+    /// <summary>
+    /// Largeur désirée : si le conteneur ne donne pas de largeur (Canvas,
+    /// colonne Auto, StackPanel...), la largeur désirée serait celle du
+    /// texte tapé et le champ grandirait avec. On plafonne à MinWidth
+    /// (160 par défaut) : le champ garde sa taille, comme un champ
+    /// classique dans une grille.
+    /// </summary>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        Size size = base.MeasureOverride(availableSize);
+
+        if (double.IsInfinity(availableSize.Width))
+        {
+            size.Width = MinWidth;
+        }
+        return size;
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        // Grille racine : DEUX couches superposées.
+        // - "glowBorder" : le fond + la bordure du champ (c'est elle
+        //   qui porte la lueur néon).
+        // - le contenu (champ de frappe + bouton calendrier), SANS
+        //   effet -> reste net et lisible.
+        // - "calendarPopup" : le calendrier (fenêtre flottante, ne
+        //   prend pas de place dans la mise en page).
+        // NOTE — fond avec une image : pour le champ, pas de
+        // propriété pour ça, le Background hérité accepte déjà un
+        // ImageBrush (la bordure découpe l'image à ses coins arrondis,
+        // comme les images de piste du ToggleSwitch). Pour le
+        // calendrier (la Popup), c'est CalendarBackground (même
+        // principe, voir le dropBorder plus bas).
+        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
+        rootGrid.Name = "fieldGrid";
+
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "glowBorder";
+        border.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        // Contenu : [champ de frappe | bouton calendrier]. Marge = le Padding
+        // du contrôle (rien ne touche les coins arrondis).
+        FrameworkElementFactory contentGrid = new(typeof(Controls.Grid));
+        contentGrid.SetBinding(
+            FrameworkElement.MarginProperty,
+            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory colText = new(typeof(ColumnDefinition));
+        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+        FrameworkElementFactory colButton = new(typeof(ColumnDefinition));
+        colButton.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+        contentGrid.AppendChild(colText);
+        contentGrid.AppendChild(colButton);
+
+        // Texte d'aide : visible seulement quand le champ est vide
+        // (RefreshWatermark). DERIÈRE le champ (ajouté avant) pour que
+        // le texte tapé passe toujours dessus, et il ne capte pas les
+        // clics : on clique « à travers » pour mettre le focus dans
+        // le champ.
+        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
+        watermark.Name = "watermark";
+        watermark.SetValue(Controls.Grid.ColumnProperty, 0);
+        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        // Toujours un peu transparente (0,6), comme un vrai placeholder :
+        // la couleur se choisit avec WatermarkColor, la transparence est fixe.
+        watermark.SetValue(UIElement.OpacityProperty, 0.6);
+        watermark.SetBinding(
+            Controls.TextBlock.TextProperty,
+            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
+        watermark.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
+        watermark.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
+        // Le champ de frappe : le texte est posé en code (SyncText),
+        // pas bindé. Fond transparent, sans bordure : c'est la
+        // glowBorder qui fait le cadre. La marge du contenu (Padding)
+        // le cale déjà : pas de marge en plus ici (sinon le texte
+        // serait décalé deux fois, comme le watermark du PasswordBox
+        // en v16).
+        FrameworkElementFactory dateTextBox = new(typeof(Controls.TextBox));
+        dateTextBox.Name = "dateTextBox";
+        dateTextBox.SetValue(Controls.Grid.ColumnProperty, 0);
+        dateTextBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
+        dateTextBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+        dateTextBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
+        dateTextBox.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
+        dateTextBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        dateTextBox.SetValue(Controls.Control.VerticalContentAlignmentProperty, VerticalAlignment.Center);
+        dateTextBox.SetBinding(
+            Controls.Control.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        dateTextBox.SetBinding(
+            Controls.Control.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
+        // Le bouton calendrier : 28x28, icône calendrier dessinée
+        // en code, à droite du champ.
+        FrameworkElementFactory calendarButton = new(typeof(Controls.Button));
+        calendarButton.Name = "calendarButton";
+        calendarButton.SetValue(Controls.Grid.ColumnProperty, 1);
+        calendarButton.SetValue(FrameworkElement.WidthProperty, 28.0);
+        calendarButton.SetValue(FrameworkElement.HeightProperty, 28.0);
+        calendarButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Right);
+        calendarButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        calendarButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
+        calendarButton.SetValue(Controls.Button.TemplateProperty, BuildCalendarButtonTemplate());
+
+        calendarButton.AppendChild(BuildCalendarIcon());
+
+        contentGrid.AppendChild(watermark);
+        contentGrid.AppendChild(dateTextBox);
+        contentGrid.AppendChild(calendarButton);
+
+        rootGrid.AppendChild(border);
+        rootGrid.AppendChild(contentGrid);
+
+        // Le calendrier : une Popup (fenêtre flottante) avec un vrai
+        // Calendar WPF dedans. StaysOpen=false : un clic ailleurs la
+        // ferme. Sa largeur n'est PAS liée à celle du champ
+        // (contrairement à la liste du ComboBox) : un calendrier a sa
+        // propre largeur naturelle (~190 px), le champ serait trop
+        // étroit pour lui.
+        FrameworkElementFactory popup = new(typeof(Popup));
+        popup.Name = "calendarPopup";
+        popup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
+        popup.SetValue(Popup.VerticalOffsetProperty, 2.0);
+        popup.SetValue(Popup.StaysOpenProperty, false);
+        popup.SetValue(Popup.AllowsTransparencyProperty, true);
+        popup.SetBinding(
+            Popup.IsOpenProperty,
+            new WPF.Data.Binding(nameof(IsDropDownOpen))
+            {
+                RelativeSource = templatedParent,
+                Mode = WPF.Data.BindingMode.TwoWay
+            });
+
+        FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
+        // Fond du calendrier : CalendarBackground, ou blanc si non
+        // définie (TargetNullValue). Accepte un ImageBrush pour une
+        // image en fond de la Popup (comme Background pour le champ).
+        dropBorder.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(CalendarBackground))
+            {
+                RelativeSource = templatedParent,
+                TargetNullValue = Media.Brushes.White
+            });
+        dropBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
+            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+        dropBorder.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory calendar = new(typeof(Controls.Calendar));
+        calendar.Name = "calendar";
+        // Fond du calendrier : il suit CalendarBackground (le fond de la
+        // Popup). Sinon, le fond interne blanc du Calendar restait visible
+        // comme une bordure blanche autour du calendrier quand on changeait
+        // le fond de la Popup. Quand CalendarBackground n'est pas définie,
+        // le calendrier reste transparent (et c'est le blanc de la Popup
+        // qui se voit, comme avant).
+        calendar.SetBinding(
+            Controls.Control.BackgroundProperty,
+            new WPF.Data.Binding(nameof(CalendarBackground))
+            {
+                RelativeSource = templatedParent,
+                TargetNullValue = Media.Brushes.Transparent
+            });
+        calendar.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+        calendar.SetBinding(
+            Controls.Calendar.SelectedDateProperty,
+            new WPF.Data.Binding(nameof(SelectedDate))
+            {
+                RelativeSource = templatedParent,
+                Mode = WPF.Data.BindingMode.TwoWay
+            });
+        calendar.SetBinding(
+            Controls.Calendar.DisplayDateProperty,
+            new WPF.Data.Binding(nameof(DisplayDate))
+            {
+                RelativeSource = templatedParent,
+                Mode = WPF.Data.BindingMode.TwoWay
+            });
+        calendar.SetBinding(
+            Controls.Calendar.FirstDayOfWeekProperty,
+            new WPF.Data.Binding(nameof(FirstDayOfWeek)) { RelativeSource = templatedParent });
+
+        dropBorder.AppendChild(calendar);
+        popup.AppendChild(dropBorder);
+        rootGrid.AppendChild(popup);
+
+        Controls.ControlTemplate template = new(typeof(DatePickerCustom));
+        template.VisualTree = rootGrid;
+
+        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
+        Trigger focusTrigger = new()
+        {
+            Property = UIElement.IsKeyboardFocusWithinProperty,
+            Value = true
+        };
+        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        focusTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = focusBinding
+        });
+        template.Triggers.Add(focusTrigger);
+
+        // Calendrier ouvert : on garde la bordure de focus tant qu'il
+        // est ouvert (le focus est dans la Popup, donc
+        // IsKeyboardFocusWithin ne le voit plus).
+        Trigger openTrigger = new()
+        {
+            Property = IsDropDownOpenProperty,
+            Value = true
+        };
+        MultiBinding openBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        openTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = openBinding
+        });
+        template.Triggers.Add(openTrigger);
+
+        // Désactivé : champ estompé.
+        Trigger disabledTrigger = new()
+        {
+            Property = UIElement.IsEnabledProperty,
+            Value = false
+        };
+        disabledTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.OpacityProperty,
+            TargetName = "fieldGrid",
+            Value = 0.5
+        });
+        template.Triggers.Add(disabledTrigger);
+
+        return template;
+    }
+
+    #endregion
+}

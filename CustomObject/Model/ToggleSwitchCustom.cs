@@ -1,0 +1,474 @@
+// CustomObjectWPF — ToggleSwitchCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Interrupteur on/off style mobile.
+/// Hérite de CheckBox : IsChecked, Checked/Unchecked, bindings TwoWay
+/// et clavier (Espace) fonctionnent sans aucun code supplémentaire.
+/// </summary>
+public class ToggleSwitchCustom : Controls.CheckBox
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// Couleur de la piste quand l'interrupteur est ON.
+    /// </summary>
+    public static readonly DependencyProperty OnBrushProperty =
+        DependencyProperty.Register(
+            nameof(OnBrush),
+            typeof(Brush),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), OnVisualChanged));
+
+    /// <summary>
+    /// Couleur de la piste quand l'interrupteur est OFF.
+    /// </summary>
+    public static readonly DependencyProperty OffBrushProperty =
+        DependencyProperty.Register(
+            nameof(OffBrush),
+            typeof(Brush),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF555555")), OnVisualChanged));
+
+    /// <summary>
+    /// Couleur de la pastille mobile.
+    /// </summary>
+    public static readonly DependencyProperty ThumbBrushProperty =
+        DependencyProperty.Register(
+            nameof(ThumbBrush),
+            typeof(Brush),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(Media.Brushes.White, OnVisualChanged));
+
+    /// <summary>
+    /// Image de la piste quand l'interrupteur est ON (ex. : ciel de
+    /// nuit). null (défaut) = la couleur OnBrush. Une image remplace
+    /// la couleur pour cet état (découpée par la forme pilule).
+    /// </summary>
+    public static readonly DependencyProperty OnTrackImageProperty =
+        DependencyProperty.Register(
+            nameof(OnTrackImage),
+            typeof(Media.ImageSource),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(null, OnVisualChanged));
+
+    public Media.ImageSource? OnTrackImage
+    {
+        get => (Media.ImageSource?)GetValue(OnTrackImageProperty);
+        set => SetValue(OnTrackImageProperty, value);
+    }
+
+    /// <summary>
+    /// Image de la piste quand l'interrupteur est OFF (ex. : ciel de
+    /// jour). null (défaut) = la couleur OffBrush.
+    /// </summary>
+    public static readonly DependencyProperty OffTrackImageProperty =
+        DependencyProperty.Register(
+            nameof(OffTrackImage),
+            typeof(Media.ImageSource),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(null, OnVisualChanged));
+
+    public Media.ImageSource? OffTrackImage
+    {
+        get => (Media.ImageSource?)GetValue(OffTrackImageProperty);
+        set => SetValue(OffTrackImageProperty, value);
+    }
+
+    /// <summary>
+    /// Image de la pastille quand l'interrupteur est ON (ex. : lune).
+    /// null (défaut) = la couleur ThumbBrush. Une image remplace la
+    /// couleur pour cet état (découpée en cercle par la pastille).
+    /// </summary>
+    public static readonly DependencyProperty OnThumbImageProperty =
+        DependencyProperty.Register(
+            nameof(OnThumbImage),
+            typeof(Media.ImageSource),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(null, OnVisualChanged));
+
+    public Media.ImageSource? OnThumbImage
+    {
+        get => (Media.ImageSource?)GetValue(OnThumbImageProperty);
+        set => SetValue(OnThumbImageProperty, value);
+    }
+
+    /// <summary>
+    /// Image de la pastille quand l'interrupteur est OFF (ex. : soleil).
+    /// null (défaut) = la couleur ThumbBrush.
+    /// </summary>
+    public static readonly DependencyProperty OffThumbImageProperty =
+        DependencyProperty.Register(
+            nameof(OffThumbImage),
+            typeof(Media.ImageSource),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(null, OnVisualChanged));
+
+    public Media.ImageSource? OffThumbImage
+    {
+        get => (Media.ImageSource?)GetValue(OffThumbImageProperty);
+        set => SetValue(OffThumbImageProperty, value);
+    }
+
+    private static void OnVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ToggleSwitchCustom control) control.RefreshTrackAndThumb();
+    }
+
+    /// <summary>
+    /// Texte affiché à droite de l'interrupteur quand il est ON (ex. :
+    /// "Oui", "Activé"). null (défaut) = pas de texte : c'est Content
+    /// qui s'affiche (comportement actuel).
+    /// </summary>
+    public static readonly DependencyProperty OnContentProperty =
+        DependencyProperty.Register(
+            nameof(OnContent),
+            typeof(object),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(null, OnContentChanged));
+
+    public object? OnContent
+    {
+        get => GetValue(OnContentProperty);
+        set => SetValue(OnContentProperty, value);
+    }
+
+    /// <summary>
+    /// Texte affiché à droite de l'interrupteur quand il est OFF (ex. :
+    /// "Non", "Désactivé"). null (défaut) = pas de texte : c'est Content
+    /// qui s'affiche.
+    /// </summary>
+    public static readonly DependencyProperty OffContentProperty =
+        DependencyProperty.Register(
+            nameof(OffContent),
+            typeof(object),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(null, OnContentChanged));
+
+    public object? OffContent
+    {
+        get => GetValue(OffContentProperty);
+        set => SetValue(OffContentProperty, value);
+    }
+
+    private static void OnContentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ToggleSwitchCustom control) control.RefreshContent();
+    }
+
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
+
+    #endregion
+
+    #region Propriétés
+
+    public Brush OnBrush
+    {
+        get => (Brush)GetValue(OnBrushProperty);
+        set => SetValue(OnBrushProperty, value);
+    }
+
+    public Brush OffBrush
+    {
+        get => (Brush)GetValue(OffBrushProperty);
+        set => SetValue(OffBrushProperty, value);
+    }
+
+    public Brush ThumbBrush
+    {
+        get => (Brush)GetValue(ThumbBrushProperty);
+        set => SetValue(ThumbBrushProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    #endregion
+
+    #region Constructeur
+
+    public ToggleSwitchCustom()
+    {
+        Template = BuildTemplate();
+        // Texte noir par défaut (même raison que CheckBoxCustom :
+        // SetValue, pas SetCurrentValue — l'héritage l'écrase).
+        SetValue(ForegroundProperty, Media.Brushes.Black);
+        RefreshNeon();
+    }
+
+    #endregion
+
+    #region Callbacks
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ToggleSwitchCustom toggle)
+        {
+            toggle.RefreshNeon();
+        }
+    }
+
+    #endregion
+
+    #region Néon (lueur sur la piste, libellé net)
+
+    // La lueur est appliquée sur la piste ("switchTrack"), pas sur le contrôle
+    // entier : le libellé à côté reste net et lisible.
+    private Border _glowTrack;
+    private Border _thumb;
+    private ContentPresenter? _contentPresenter;
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        _glowTrack = Template.FindName("switchTrack", this) as Border;
+        _thumb = Template.FindName("switchThumb", this) as Border;
+        _contentPresenter = Template.FindName("contentPresenter", this) as ContentPresenter;
+        RefreshNeon();
+        RefreshContent();
+
+        // FIX (2026-11-05) : position initiale de la pastille.
+        // Les EnterActions/ExitActions du trigger ne se déclenchent que sur
+        // une TRANSITION de IsChecked, pas au chargement quand IsChecked
+        // vaut déjà True : les setters du trigger, eux, s'appliquent dès
+        // le départ (piste cyan), mais l'animation de glisse ne part pas.
+        // Résultat sans ce fix : dans la Vitrine, les 3 toggles avec
+        // IsChecked="True" affichent une piste cyan avec la pastille
+        // restée à gauche — incohérent, et ça ne se répare qu'au premier
+        // clic (décoche puis recoche). On place donc la pastille ici,
+        // sans animation (c'est l'état initial, pas un mouvement) ; les
+        // clics suivants passent toujours par les animations du trigger.
+        if (_thumb != null)
+        {
+            _thumb.Margin = IsChecked == true
+                ? new Thickness(23, 0, 0, 0)
+                : new Thickness(3, 0, 0, 0);
+        }
+        RefreshTrackAndThumb();
+    }
+
+    private void RefreshNeon()
+    {
+        if (_glowTrack != null)
+        {
+            NeonHelper.ApplyEffect(_glowTrack, Neon, NeonColor, NeonRadius);
+            Effect = null;
+        }
+        else
+        {
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        }
+    }
+
+    // Piste + pastille : l'image (si elle est définie pour cet état)
+    // remplace la couleur ; sinon c'est la couleur. L'ImageBrush est
+    // en UniformToFill (remplit, rogne ce qui dépasse) et le
+    // CornerRadius de la piste / pastille découpe l'image à la forme
+    // (pilule / cercle). Appelé au chargement, à chaque changement
+    // d'état et quand une couleur ou une image change.
+    private void RefreshTrackAndThumb()
+    {
+        if (_glowTrack != null)
+        {
+            if (IsChecked == true)
+            {
+                _glowTrack.Background = OnTrackImage != null
+                    ? new ImageBrush(OnTrackImage) { Stretch = Stretch.UniformToFill }
+                    : OnBrush;
+            }
+            else
+            {
+                _glowTrack.Background = OffTrackImage != null
+                    ? new ImageBrush(OffTrackImage) { Stretch = Stretch.UniformToFill }
+                    : OffBrush;
+            }
+        }
+        if (_thumb != null)
+        {
+            if (IsChecked == true)
+            {
+                _thumb.Background = OnThumbImage != null
+                    ? new ImageBrush(OnThumbImage) { Stretch = Stretch.UniformToFill }
+                    : ThumbBrush;
+            }
+            else
+            {
+                _thumb.Background = OffThumbImage != null
+                    ? new ImageBrush(OffThumbImage) { Stretch = Stretch.UniformToFill }
+                    : ThumbBrush;
+            }
+        }
+    }
+
+    protected override void OnChecked(RoutedEventArgs e)
+    {
+        base.OnChecked(e);
+        RefreshTrackAndThumb();
+        RefreshContent();
+    }
+
+    protected override void OnUnchecked(RoutedEventArgs e)
+    {
+        base.OnUnchecked(e);
+        RefreshTrackAndThumb();
+        RefreshContent();
+    }
+
+    // Libellé à droite : OnContent quand c'est ON, OffContent quand
+    // c'est OFF, et Content quand le texte de l'état est null (c'est
+    // le comportement actuel). Le contenu est posé en code (pas de
+    // binding) pour pouvoir basculer selon l'état.
+    private void RefreshContent()
+    {
+        if (_contentPresenter == null) return;
+        _contentPresenter.Content = IsChecked == true
+            ? (OnContent ?? Content)
+            : (OffContent ?? Content);
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
+        panel.SetValue(Controls.StackPanel.OrientationProperty, Controls.Orientation.Horizontal);
+        panel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+        // Piste (46x26, forme pilule)
+        FrameworkElementFactory track = new(typeof(Controls.Border));
+        track.Name = "switchTrack";
+        track.SetValue(Controls.Border.WidthProperty, 46.0);
+        track.SetValue(Controls.Border.HeightProperty, 26.0);
+        track.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(13));
+        // Le fond de la piste est posé en code (RefreshTrackAndThumb) :
+        // couleur ou image selon l'état. Pas de binding ici, sinon il
+        // écraserait la mise à jour en code.
+
+        // Pastille mobile (20px, centrée verticalement, à gauche par défaut)
+        FrameworkElementFactory thumb = new(typeof(Controls.Border));
+        thumb.Name = "switchThumb";
+        thumb.SetValue(Controls.Border.WidthProperty, 20.0);
+        thumb.SetValue(Controls.Border.HeightProperty, 20.0);
+        thumb.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(10));
+        // Le fond de la pastille est posé en code (RefreshTrackAndThumb),
+        // comme celui de la piste.
+        thumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+        thumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        thumb.SetValue(FrameworkElement.MarginProperty, new Thickness(3, 0, 0, 0));
+
+        track.AppendChild(thumb);
+
+        // Libellé optionnel à droite : le contenu est posé en code
+        // (RefreshContent : OnContent / OffContent / Content selon l'état).
+        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        presenter.Name = "contentPresenter";
+        presenter.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
+        presenter.SetValue(Controls.ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+        panel.AppendChild(track);
+        panel.AppendChild(presenter);
+
+        Controls.ControlTemplate template = new(typeof(ToggleSwitchCustom));
+        template.VisualTree = panel;
+
+        // ON : la pastille GLISSE vers la droite (mini animation de
+        // 150 ms au lieu de se téléporter). La couleur / l'image de la
+        // piste et de la pastille sont posées en code
+        // (RefreshTrackAndThumb, appelé par OnChecked/OnUnchecked) :
+        // le trigger ne gère plus que le mouvement. Les triggers se
+        // désactivent seuls quand IsChecked=false -> retour à l'état OFF.
+        Trigger onTrigger = new()
+        {
+            Property = ToggleButton.IsCheckedProperty,
+            Value = true
+        };
+
+        // Glisse vers la droite : marge gauche 3 -> 23 (46 piste - 20 pastille - 3 marge).
+        // Sans "From" : l'animation part de la valeur actuelle, donc ça marche
+        // dans tous les cas (clic, binding, état initial).
+        Storyboard slideOn = new();
+        ThicknessAnimation animOn = new()
+        {
+            To = new Thickness(23, 0, 0, 0),
+            Duration = new Duration(TimeSpan.FromMilliseconds(150))
+        };
+        Storyboard.SetTargetName(animOn, "switchThumb");
+        Storyboard.SetTargetProperty(animOn, new PropertyPath(FrameworkElement.MarginProperty));
+        slideOn.Children.Add(animOn);
+        onTrigger.EnterActions.Add(new BeginStoryboard { Storyboard = slideOn });
+
+        // Retour vers la gauche quand on décoche
+        Storyboard slideOff = new();
+        ThicknessAnimation animOff = new()
+        {
+            To = new Thickness(3, 0, 0, 0),
+            Duration = new Duration(TimeSpan.FromMilliseconds(150))
+        };
+        Storyboard.SetTargetName(animOff, "switchThumb");
+        Storyboard.SetTargetProperty(animOff, new PropertyPath(FrameworkElement.MarginProperty));
+        slideOff.Children.Add(animOff);
+        onTrigger.ExitActions.Add(new BeginStoryboard { Storyboard = slideOff });
+
+        template.Triggers.Add(onTrigger);
+
+        return template;
+    }
+
+    #endregion
+}

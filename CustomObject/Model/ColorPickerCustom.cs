@@ -1,0 +1,1202 @@
+// CustomObjectWPF — ColorPickerCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Convertit une Color en SolidColorBrush (pour l'aperçu et les fonds
+/// liés à SelectedColor). ConvertBack : non supporté.
+/// </summary>
+public class ColorToBrushConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is Media.Color couleur)
+        {
+            SolidColorBrush pinceau = new(couleur);
+            pinceau.Freeze();
+            return pinceau;
+        }
+        return Media.Brushes.Transparent;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+
+/// <summary>
+/// Convertit une Color en texte hex "#RRGGBB" (pour l'affichage à
+/// côté de l'aperçu). ConvertBack : non supporté (la saisie hex
+/// passe par TryParseHex, dans le contrôle).
+/// </summary>
+public class ColorToHexConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is Media.Color couleur)
+            return ColorPickerCustom.ToHex(couleur);
+        return string.Empty;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+
+/// <summary>
+/// Arguments de l'événement ColorChanged : l'ancienne et la nouvelle
+/// couleur. La couleur courante est aussi lisible via SelectedColor.
+/// </summary>
+public class ColorChangedEventArgs : RoutedEventArgs
+{
+    public ColorChangedEventArgs(RoutedEvent routedEvent, Media.Color ancienneCouleur, Media.Color nouvelleCouleur)
+        : base(routedEvent)
+    {
+        OldColor = ancienneCouleur;
+        NewColor = nouvelleCouleur;
+    }
+
+    public Media.Color OldColor { get; }
+
+    public Media.Color NewColor { get; }
+}
+
+public delegate void ColorChangedEventHandler(object sender, ColorChangedEventArgs e);
+
+/// <summary>
+/// Sélecteur de couleur : un champ qui montre la couleur choisie
+/// (aperçu + code hex, visibles même quand la Popup est fermée) et
+/// une Popup qui s'ouvre au clic : palette prédéfinie, trois
+/// curseurs R / V / B (0-255) et un champ Hex (#RRGGBB).
+///
+/// Récupérer la valeur :
+/// - en XAML : SelectedColor="{Binding MaCouleur, Mode=TwoWay}" ou
+///   Background="{Binding SelectedColor, ElementName=monPicker,
+///   Converter={StaticResource CouleurVersPinceau}}" ;
+/// - en code-behind : monPicker.SelectedColor (Color) ou
+///   monPicker.ColorChanged += ... (e.NewColor).
+/// </summary>
+public class ColorPickerCustom : Control
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// La couleur choisie. Bindable dans les deux sens (TwoWay par
+    /// défaut). Défaut : noir — sur le fond blanc du champ (RA5.7),
+    /// le noir est la seule couleur sombre évidente : un défaut blanc
+    /// serait invisible sur le fond blanc. Changer la valeur en code
+    /// met à jour les curseurs, le champ Hex et l'aperçu.
+    /// </summary>
+    public static readonly DependencyProperty SelectedColorProperty =
+        DependencyProperty.Register(
+            nameof(SelectedColor),
+            typeof(Media.Color),
+            typeof(ColorPickerCustom),
+            new FrameworkPropertyMetadata(
+                Media.Colors.Black,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnSelectedColorChanged));
+
+    /// <summary>
+    /// La palette de couleurs prédéfinies (cliquables dans la Popup).
+    /// ObservableCollection : on peut ajouter / retirer des couleurs
+    /// en code, la palette se reconstruit toute seule. Défaut : 16
+    /// couleurs (noir, blanc, gris, rouge, orange, jaune, lime,
+    /// vert, cyan, bleu, marine, violet, magenta, rose, brun,
+    /// sarcelle). Chaque contrôle a SA propre collection (créée dans
+    /// le constructeur) : modifier la palette d'un picker ne touche
+    /// pas celle des autres.
+    /// </summary>
+    public static readonly DependencyProperty PresetColorsProperty =
+        DependencyProperty.Register(
+            nameof(PresetColors),
+            typeof(ObservableCollection<Media.Color>),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(null, OnPresetColorsChanged));
+
+    /// <summary>
+    /// La Popup est-elle ouverte ? (lecture/écriture en code/XAML).
+    /// Même nom que le ComboBox WPF (RA2.3 : propriété de base).
+    /// </summary>
+    public static readonly DependencyProperty IsDropDownOpenProperty =
+        DependencyProperty.Register(
+            nameof(IsDropDownOpen),
+            typeof(bool),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>
+    /// Coins arrondis du champ (et de la Popup). 0 = rectangle vif.
+    /// </summary>
+    public static readonly DependencyProperty CornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(CornerRadius),
+            typeof(CornerRadius),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(new CornerRadius(10)));
+
+    /// <summary>
+    /// Couleur de la bordure quand le champ a le focus (clavier) ou
+    /// quand la Popup est ouverte. null (défaut) = garde BorderBrush.
+    /// </summary>
+    public static readonly DependencyProperty FocusedBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(FocusedBorderBrush),
+            typeof(Brush),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Texte d'aide du champ Hex, dans la Popup (ex. "#RRGGBB").
+    /// Il apparaît seulement quand le champ Hex est vide (quand on
+    /// efface son contenu pour taper un nouveau code).
+    /// </summary>
+    public static readonly DependencyProperty HexWatermarkProperty =
+        DependencyProperty.Register(
+            nameof(HexWatermark),
+            typeof(string),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata("#RRGGBB", OnHexWatermarkChanged));
+
+    /// <summary>
+    /// Couleur du texte d'aide du champ Hex. Défaut : gris #FF808080.
+    /// </summary>
+    public static readonly DependencyProperty HexWatermarkColorProperty =
+        DependencyProperty.Register(
+            nameof(HexWatermarkColor),
+            typeof(Brush),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
+
+    #endregion
+
+    #region Propriétés
+
+    public Media.Color SelectedColor
+    {
+        get => (Media.Color)GetValue(SelectedColorProperty);
+        set => SetValue(SelectedColorProperty, value);
+    }
+
+    public ObservableCollection<Media.Color>? PresetColors
+    {
+        get => (ObservableCollection<Media.Color>?)GetValue(PresetColorsProperty);
+        set => SetValue(PresetColorsProperty, value);
+    }
+
+    public bool IsDropDownOpen
+    {
+        get => (bool)GetValue(IsDropDownOpenProperty);
+        set => SetValue(IsDropDownOpenProperty, value);
+    }
+
+    public CornerRadius CornerRadius
+    {
+        get => (CornerRadius)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
+    }
+
+    public Brush? FocusedBorderBrush
+    {
+        get => (Brush?)GetValue(FocusedBorderBrushProperty);
+        set => SetValue(FocusedBorderBrushProperty, value);
+    }
+
+    public string HexWatermark
+    {
+        get => (string)GetValue(HexWatermarkProperty);
+        set => SetValue(HexWatermarkProperty, value);
+    }
+
+    public Brush HexWatermarkColor
+    {
+        get => (Brush)GetValue(HexWatermarkColorProperty);
+        set => SetValue(HexWatermarkColorProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    #endregion
+
+    #region Événement ColorChanged
+
+    /// <summary>
+    /// Déclenché quand la couleur change, d'où que vienne le
+    /// changement : palette, curseur, champ Hex, code ou binding.
+    /// e.OldColor / e.NewColor donnent l'ancienne et la nouvelle.
+    /// Levée une seule fois par changement, dans le callback de
+    /// SelectedColor (pas dans chaque handler) : pas de doublon quand
+    /// un curseur et le champ Hex se mettent à jour ensemble.
+    /// </summary>
+    public static readonly RoutedEvent ColorChangedEvent = EventManager.RegisterRoutedEvent(
+        nameof(ColorChanged), RoutingStrategy.Bubble, typeof(ColorChangedEventHandler), typeof(ColorPickerCustom));
+
+    public event ColorChangedEventHandler ColorChanged
+    {
+        add => AddHandler(ColorChangedEvent, value);
+        remove => RemoveHandler(ColorChangedEvent, value);
+    }
+
+    #endregion
+
+    #region Champs
+
+    private Controls.Button? _fieldButton;
+    private Popup? _popup;
+    private UniformGrid? _presetGrid;
+    private Controls.Slider? _sliderR;
+    private Controls.Slider? _sliderV;
+    private Controls.Slider? _sliderB;
+    private Controls.TextBlock? _valueR;
+    private Controls.TextBlock? _valueV;
+    private Controls.TextBlock? _valueB;
+    private Controls.TextBox? _hexBox;
+    private Controls.TextBlock? _hexWatermark;
+
+    // Bordure du champ, pour la lueur néon (voir RefreshNeon).
+    private Border? _glowBorder;
+
+    // Dernière position du contrôle à l'écran (pour faire suivre la Popup).
+    private Point _dernierePosition;
+
+    // Drapeau de réentrance : pendant qu'on recopie SelectedColor
+    // vers les curseurs / le champ Hex, on ne doit pas relire ces
+    // mêmes curseurs pour réécrire SelectedColor (boucle infinie).
+    private bool _isSyncing;
+
+    #endregion
+
+    #region Constructeur
+
+    public ColorPickerCustom()
+    {
+        // Mêmes défauts classiques que les autres champs (fond blanc,
+        // bordure grise, taille de base). Posés avec SetCurrentValue :
+        // un Style ou une valeur en XAML reprend le dessus normalement.
+        SetCurrentValue(BackgroundProperty, Media.Brushes.White);
+        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        SetCurrentValue(BorderThicknessProperty, new Thickness(1));
+        SetCurrentValue(MinWidthProperty, 200.0);
+        SetCurrentValue(MinHeightProperty, 32.0);
+        SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
+        SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
+        // Texte noir par défaut : le fond du champ est blanc par défaut,
+        // donc le texte (le code hex) doit être sombre, sinon il est
+        // invisible dans une fenêtre sombre (Foreground clair hérité
+        // sur fond blanc). Posé avec SetValue (valeur locale, RA5.4) :
+        // SetCurrentValue perd contre l'héritage. Un attribut en XAML
+        // reprend le dessus (posé après le constructeur) ; un Setter
+        // de Style, non.
+        SetValue(ForegroundProperty, Media.Brushes.Black);
+
+        // Chaque contrôle a SA palette par défaut (une collection
+        // neuve) : si la palette par défaut était partagée entre tous
+        // les pickers, ajouter une couleur à l'un l'ajouterait à tous.
+        if (PresetColors == null)
+            SetCurrentValue(PresetColorsProperty, DefaultPresetColors());
+
+        Template = BuildTemplate();
+        RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    /// <summary>
+    /// La palette par défaut : 16 couleurs, une collection neuve à
+    /// chaque appel (voir le constructeur).
+    /// </summary>
+    public static ObservableCollection<Media.Color> DefaultPresetColors()
+    {
+        return new ObservableCollection<Media.Color>
+        {
+            Media.Colors.Black, Media.Colors.White,
+            Media.Colors.Gray, Media.Colors.Red,
+            Media.Colors.Orange, Media.Colors.Yellow,
+            Media.Colors.Lime, Media.Colors.Green,
+            Media.Colors.Cyan, Media.Colors.Blue,
+            Media.Colors.Navy, Media.Colors.Purple,
+            Media.Colors.Magenta, Media.Colors.Pink,
+            Media.Colors.Brown, Media.Colors.Teal
+        };
+    }
+
+    #endregion
+
+    #region Callbacks
+
+    private static void OnSelectedColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ColorPickerCustom picker)
+        {
+            Media.Color ancienne = e.OldValue is Media.Color a ? a : Media.Colors.Black;
+            Media.Color nouvelle = e.NewValue is Media.Color n ? n : Media.Colors.Black;
+            picker.RefreshFromColor();
+            picker.RaiseEvent(new ColorChangedEventArgs(ColorChangedEvent, ancienne, nouvelle));
+        }
+    }
+
+    private static void OnPresetColorsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ColorPickerCustom picker)
+        {
+            if (e.OldValue is ObservableCollection<Media.Color> ancienne)
+                ancienne.CollectionChanged -= picker.PresetColors_CollectionChanged;
+            if (e.NewValue is ObservableCollection<Media.Color> nouvelle)
+                nouvelle.CollectionChanged += picker.PresetColors_CollectionChanged;
+            picker.RefreshPresets();
+        }
+    }
+
+    private void PresetColors_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        RefreshPresets();
+    }
+
+    private static void OnHexWatermarkChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ColorPickerCustom picker) picker.RefreshHexWatermark();
+    }
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ColorPickerCustom picker) picker.RefreshNeon();
+    }
+
+    #endregion
+
+    #region Synchronisation (SelectedColor <-> curseurs / Hex)
+
+    /// <summary>
+    /// Recopie SelectedColor vers les curseurs, leurs valeurs et le
+    /// champ Hex. Appelée par le callback de SelectedColor et dans
+    /// OnApplyTemplate (RA6.2 : état initial). Le drapeau _isSyncing
+    /// empêche les handlers des curseurs de réécrire SelectedColor
+    /// pendant la recopie (boucle de mise à jour).
+    /// </summary>
+    private void RefreshFromColor()
+    {
+        if (_isSyncing) return;
+        _isSyncing = true;
+        try
+        {
+            Media.Color couleur = SelectedColor;
+            if (_sliderR != null) _sliderR.Value = couleur.R;
+            if (_sliderV != null) _sliderV.Value = couleur.G;
+            if (_sliderB != null) _sliderB.Value = couleur.B;
+            if (_valueR != null) _valueR.Text = couleur.R.ToString(CultureInfo.InvariantCulture);
+            if (_valueV != null) _valueV.Text = couleur.G.ToString(CultureInfo.InvariantCulture);
+            if (_valueB != null) _valueB.Text = couleur.B.ToString(CultureInfo.InvariantCulture);
+            // On n'écrase pas la frappe en cours : si l'utilisateur
+            // est en train de taper dans le champ Hex, son texte
+            // reste tel quel jusqu'à Entrée / perte de focus.
+            if (_hexBox != null && !_hexBox.IsFocused)
+                _hexBox.Text = ToHex(couleur);
+            RefreshHexWatermark();
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+    }
+
+    /// <summary>
+    /// Watermark du champ Hex : visible seulement quand le champ est
+    /// vide (RA6.1 : null guard, TextChanged se déclenche au parsing).
+    /// </summary>
+    private void RefreshHexWatermark()
+    {
+        if (_hexWatermark == null || _hexBox == null) return;
+        _hexWatermark.Visibility = string.IsNullOrEmpty(_hexBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Reconstruit la palette cliquable à partir de PresetColors.
+    /// Chaque pastille est un vrai Button (clavier + Tab) avec un
+    /// template simple (bordure + fond = la couleur).
+    /// </summary>
+    private void RefreshPresets()
+    {
+        if (_presetGrid == null) return;
+        _presetGrid.Children.Clear();
+        if (PresetColors == null) return;
+        foreach (Media.Color couleur in PresetColors)
+        {
+            Controls.Button pastille = new()
+            {
+                Tag = couleur,
+                Width = 24,
+                Height = 24,
+                Margin = new Thickness(2),
+                FocusVisualStyle = null,
+                Background = new SolidColorBrush(couleur),
+                BorderBrush = new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FFABADB3")),
+                BorderThickness = new Thickness(1),
+                Template = BuildPresetButtonTemplate()
+            };
+            pastille.Click += PresetButton_Click;
+            _presetGrid.Children.Add(pastille);
+        }
+    }
+
+    // Clic sur une pastille : la couleur est choisie et la Popup se
+    // referme (le clic a déjà posé la sélection via SelectedColor).
+    private void PresetButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Controls.Button pastille && pastille.Tag is Media.Color couleur)
+        {
+            SelectedColor = couleur;
+            IsDropDownOpen = false;
+            Focus();
+        }
+    }
+
+    #endregion
+
+    #region Curseurs R / V / B et champ Hex
+
+    // Un curseur a bougé : on reconstruit la couleur à partir des
+    // trois curseurs. RA6.1 : null guards (ValueChanged se déclenche
+    // pendant le parsing, avant que les trois curseurs existent).
+    // Le drapeau _isSyncing ignore les mouvements qu'on vient juste
+    // de poser nous-mêmes dans RefreshFromColor.
+    private void Slider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isSyncing) return;
+        if (_sliderR == null || _sliderV == null || _sliderB == null) return;
+        Media.Color couleur = Media.Color.FromRgb(
+            (byte)_sliderR.Value,
+            (byte)_sliderV.Value,
+            (byte)_sliderB.Value);
+        if (couleur != SelectedColor)
+            SelectedColor = couleur;
+    }
+
+    // Frappe dans le champ Hex : le watermark apparaît / disparaît.
+    private void HexBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
+    {
+        RefreshHexWatermark();
+    }
+
+    // Entrée = valider le code hex, Échap = annuler la frappe et
+    // refermer la Popup (le champ reprend la couleur courante).
+    private void HexBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (_hexBox == null) return;
+        if (e.Key == Key.Enter)
+        {
+            CommitHex();
+            IsDropDownOpen = false;
+            Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            _hexBox.Text = ToHex(SelectedColor);
+            IsDropDownOpen = false;
+            Focus();
+            e.Handled = true;
+        }
+    }
+
+    // Perte de focus = valider aussi (comme le DatePickerCustom :
+    // Entrée et perte de focus partagent la même méthode).
+    private void HexBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        CommitHex();
+    }
+
+    /// <summary>
+    /// Valide le contenu du champ Hex : si c'est un code valide, la
+    /// couleur change (et ColorChanged se déclenche) ; sinon le champ
+    /// reprend la couleur courante (l'ancienne valeur revient, rien
+    /// n'est perdu). RA6.1 : null guard.
+    /// </summary>
+    private void CommitHex()
+    {
+        if (_hexBox == null) return;
+        if (TryParseHex(_hexBox.Text, out Media.Color couleur))
+        {
+            if (couleur != SelectedColor)
+                SelectedColor = couleur;
+            else
+                _hexBox.Text = ToHex(couleur);
+        }
+        else
+        {
+            _hexBox.Text = ToHex(SelectedColor);
+        }
+        RefreshHexWatermark();
+    }
+
+    /// <summary>
+    /// Formate une couleur en "#RRGGBB" (majuscules, invariant).
+    /// </summary>
+    public static string ToHex(Media.Color couleur)
+    {
+        return string.Create(CultureInfo.InvariantCulture,
+            $"#{couleur.R:X2}{couleur.G:X2}{couleur.B:X2}");
+    }
+
+    /// <summary>
+    /// Lit un code hex : "#RRGGBB" ou "RRGGBB", et aussi la forme
+    /// courte "#RGB" (chaque chiffre est doublé : "#F0A" = "#FF00AA").
+    /// Espaces autour tolérés, casse indifférente. Tout le reste est
+    /// refusé (le champ reprend alors la couleur courante).
+    /// </summary>
+    public static bool TryParseHex(string? texte, out Media.Color couleur)
+    {
+        couleur = Media.Colors.Black;
+        if (string.IsNullOrWhiteSpace(texte)) return false;
+        string hex = texte.Trim();
+        if (hex.StartsWith("#", StringComparison.Ordinal))
+            hex = hex[1..];
+        if (hex.Length == 3)
+        {
+            hex = new string(new[]
+            {
+                hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]
+            });
+        }
+        if (hex.Length != 6) return false;
+        if (!int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int valeur))
+            return false;
+        couleur = Media.Color.FromRgb(
+            (byte)((valeur >> 16) & 0xFF),
+            (byte)((valeur >> 8) & 0xFF),
+            (byte)(valeur & 0xFF));
+        return true;
+    }
+
+    #endregion
+
+    #region Néon (lueur sur la bordure, texte net)
+
+    private void RefreshNeon()
+    {
+        if (_glowBorder != null)
+        {
+            NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
+            Effect = null; // pas de double lueur : elle est sur la couche interne
+        }
+        else
+        {
+            // Template pas encore appliqué (constructeur) : fallback temporaire
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        }
+    }
+
+    #endregion
+
+    #region Template et événements
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        // On se désabonne d'abord (sécurité si le template est réappliqué, RA6.3).
+        if (_fieldButton != null) _fieldButton.Click -= FieldButton_Click;
+        if (_popup != null) _popup.Opened -= Popup_Opened;
+        if (_popup != null) _popup.Closed -= Popup_Closed;
+        if (_sliderR != null) _sliderR.ValueChanged -= Slider_ValueChanged;
+        if (_sliderV != null) _sliderV.ValueChanged -= Slider_ValueChanged;
+        if (_sliderB != null) _sliderB.ValueChanged -= Slider_ValueChanged;
+        if (_hexBox != null)
+        {
+            _hexBox.TextChanged -= HexBox_TextChanged;
+            _hexBox.KeyDown -= HexBox_KeyDown;
+            _hexBox.LostFocus -= HexBox_LostFocus;
+        }
+
+        _fieldButton = Template.FindName("fieldButton", this) as Controls.Button;
+        _popup = Template.FindName("popup", this) as Popup;
+        _presetGrid = Template.FindName("presetGrid", this) as UniformGrid;
+        _sliderR = Template.FindName("sliderR", this) as Controls.Slider;
+        _sliderV = Template.FindName("sliderV", this) as Controls.Slider;
+        _sliderB = Template.FindName("sliderB", this) as Controls.Slider;
+        _valueR = Template.FindName("valueR", this) as Controls.TextBlock;
+        _valueV = Template.FindName("valueV", this) as Controls.TextBlock;
+        _valueB = Template.FindName("valueB", this) as Controls.TextBlock;
+        _hexBox = Template.FindName("hexBox", this) as Controls.TextBox;
+        _hexWatermark = Template.FindName("hexWatermark", this) as Controls.TextBlock;
+        _glowBorder = Template.FindName("glowBorder", this) as Border;
+
+        if (_fieldButton != null) _fieldButton.Click += FieldButton_Click;
+        if (_popup != null)
+        {
+            _popup.PlacementTarget = this;
+            _popup.Opened += Popup_Opened;
+            _popup.Closed += Popup_Closed;
+        }
+        if (_sliderR != null) _sliderR.ValueChanged += Slider_ValueChanged;
+        if (_sliderV != null) _sliderV.ValueChanged += Slider_ValueChanged;
+        if (_sliderB != null) _sliderB.ValueChanged += Slider_ValueChanged;
+        if (_hexBox != null)
+        {
+            _hexBox.TextChanged += HexBox_TextChanged;
+            _hexBox.KeyDown += HexBox_KeyDown;
+            _hexBox.LostFocus += HexBox_LostFocus;
+        }
+
+        // État initial (RA6.2) : la palette, les curseurs et le champ
+        // Hex reflètent SelectedColor dès l'affichage.
+        RefreshPresets();
+        RefreshFromColor();
+        RefreshNeon();
+    }
+
+    private void FieldButton_Click(object sender, RoutedEventArgs e)
+    {
+        IsDropDownOpen = !IsDropDownOpen;
+    }
+
+    // La Popup vient de s'ouvrir : le focus va au champ Hex (on peut
+    // taper un code tout de suite) et on commence à suivre le champ.
+    private void Popup_Opened(object? sender, EventArgs e)
+    {
+        _hexBox?.Focus();
+
+        // La Popup doit suivre le champ quand on défile (un Popup ne
+        // le fait pas tout seul : c'est une fenêtre à part). On
+        // surveille la position tant que la Popup est ouverte.
+        _dernierePosition = PointToScreen(new Point(0, 0));
+        LayoutUpdated += SuivreCible;
+    }
+
+    private void Popup_Closed(object? sender, EventArgs e)
+    {
+        LayoutUpdated -= SuivreCible;
+        // La Popup se referme : une frappe hex non validée est
+        // annulée, le champ reprend la couleur courante.
+        if (_hexBox != null && !_hexBox.IsFocused)
+            _hexBox.Text = ToHex(SelectedColor);
+    }
+
+    private void SuivreCible(object? sender, EventArgs e)
+    {
+        if (_popup == null || !_popup.IsOpen) return;
+
+        Point position = PointToScreen(new Point(0, 0));
+        if (position != _dernierePosition)
+        {
+            _dernierePosition = position;
+            // Force le Popup à se repositionner sous son champ : on
+            // bouge le décalage de 1 px puis on le remet (sans clignotement).
+            double decalage = _popup.HorizontalOffset;
+            _popup.HorizontalOffset = decalage + 1;
+            _popup.HorizontalOffset = decalage;
+        }
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (!IsDropDownOpen && (e.Key == Key.Down || e.Key == Key.Enter || e.Key == Key.Space))
+        {
+            IsDropDownOpen = true;
+            e.Handled = true;
+        }
+        else if (IsDropDownOpen && e.Key == Key.Escape)
+        {
+            IsDropDownOpen = false;
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Largeur désirée : si le conteneur ne donne pas de largeur
+    /// (Canvas, colonne Auto, StackPanel...), la largeur désirée
+    /// serait celle du texte hex et le champ grandirait avec.
+    /// On plafonne à MinWidth (200 par défaut) : le champ garde sa
+    /// taille, comme un ComboBox classique dans une grille.
+    /// </summary>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        Size size = base.MeasureOverride(availableSize);
+
+        if (double.IsInfinity(availableSize.Width))
+        {
+            size.Width = MinWidth;
+        }
+        return size;
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        // Grille racine : DEUX couches superposées.
+        // - "glowBorder" : le fond + la bordure du champ (c'est elle
+        //   qui porte la lueur néon).
+        // - "fieldButton" : le champ cliquable (aperçu + hex + flèche),
+        //   SANS effet -> reste net et lisible.
+        // - "popup" : la palette + curseurs + champ Hex (fenêtre
+        //   flottante, ne prend pas de place dans la mise en page).
+        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
+        rootGrid.Name = "fieldGrid";
+
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "glowBorder";
+        border.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        // Bouton du champ : transparent, il couvre tout le champ.
+        // (Le focus reste sur lui : c'est l'arrêt Tab du contrôle.)
+        FrameworkElementFactory fieldButton = new(typeof(Controls.Button));
+        fieldButton.Name = "fieldButton";
+        fieldButton.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
+        fieldButton.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+        fieldButton.SetValue(Controls.Control.TemplateProperty, BuildFieldButtonTemplate());
+
+        // Contenu du bouton : [aperçu | code hex | flèche ▼].
+        // Marge = le Padding du contrôle (rien ne touche les coins arrondis).
+        FrameworkElementFactory contentGrid = new(typeof(Controls.Grid));
+        contentGrid.SetBinding(
+            FrameworkElement.MarginProperty,
+            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory colSwatch = new(typeof(ColumnDefinition));
+        colSwatch.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+        FrameworkElementFactory colHex = new(typeof(ColumnDefinition));
+        colHex.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+        FrameworkElementFactory colArrow = new(typeof(ColumnDefinition));
+        colArrow.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+        contentGrid.AppendChild(colSwatch);
+        contentGrid.AppendChild(colHex);
+        contentGrid.AppendChild(colArrow);
+
+        // L'aperçu : un rectangle qui montre la couleur choisie,
+        // visible même quand la Popup est fermée. Ses coins suivent
+        // le CornerRadius du champ.
+        FrameworkElementFactory swatch = new(typeof(Controls.Border));
+        swatch.Name = "swatchBorder";
+        swatch.SetValue(Controls.Grid.ColumnProperty, 0);
+        swatch.SetValue(FrameworkElement.WidthProperty, 28.0);
+        swatch.SetValue(FrameworkElement.HeightProperty, 28.0);
+        swatch.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        swatch.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+        swatch.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        swatch.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+        swatch.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(SelectedColor))
+            {
+                RelativeSource = templatedParent,
+                Converter = new ColorToBrushConverter()
+            });
+
+        // Le code hex de la couleur choisie, à côté de l'aperçu.
+        FrameworkElementFactory hexText = new(typeof(Controls.TextBlock));
+        hexText.SetValue(Controls.Grid.ColumnProperty, 1);
+        hexText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        hexText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
+        hexText.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        hexText.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+        hexText.SetBinding(
+            Controls.TextBlock.TextProperty,
+            new WPF.Data.Binding(nameof(SelectedColor))
+            {
+                RelativeSource = templatedParent,
+                Converter = new ColorToHexConverter()
+            });
+
+        FrameworkElementFactory arrow = new(typeof(Controls.TextBlock));
+        arrow.SetValue(Controls.Grid.ColumnProperty, 2);
+        arrow.SetValue(Controls.TextBlock.TextProperty, "▼");
+        arrow.SetValue(Controls.TextBlock.FontSizeProperty, 10.0);
+        arrow.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        arrow.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 2, 0));
+        arrow.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+
+        contentGrid.AppendChild(swatch);
+        contentGrid.AppendChild(hexText);
+        contentGrid.AppendChild(arrow);
+        fieldButton.AppendChild(contentGrid);
+
+        rootGrid.AppendChild(border);
+        rootGrid.AppendChild(fieldButton);
+
+        // La Popup : StaysOpen=false, un clic ailleurs la ferme.
+        // (Une Popup peut être enfant de la grille du template : elle
+        // ne prend pas de place dans la mise en page, elle s'affiche
+        // comme une fenêtre séparée.)
+        FrameworkElementFactory popup = new(typeof(Popup));
+        popup.Name = "popup";
+        popup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
+        popup.SetValue(Popup.VerticalOffsetProperty, 2.0);
+        popup.SetValue(Popup.StaysOpenProperty, false);
+        popup.SetValue(Popup.AllowsTransparencyProperty, true);
+        popup.SetBinding(
+            Popup.WidthProperty,
+            new WPF.Data.Binding(nameof(ActualWidth)) { RelativeSource = templatedParent });
+        popup.SetBinding(
+            Popup.IsOpenProperty,
+            new WPF.Data.Binding(nameof(IsDropDownOpen))
+            {
+                RelativeSource = templatedParent,
+                Mode = WPF.Data.BindingMode.TwoWay
+            });
+
+        FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
+        dropBorder.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.White);
+        dropBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
+            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+        dropBorder.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory popupPanel = new(typeof(Controls.StackPanel));
+        popupPanel.SetValue(FrameworkElement.MarginProperty, new Thickness(10));
+
+        // Palette prédéfinie : 8 pastilles par rangée, remplies en
+        // code (RefreshPresets) à partir de PresetColors.
+        FrameworkElementFactory presetGrid = new(typeof(UniformGrid));
+        presetGrid.Name = "presetGrid";
+        presetGrid.SetValue(UniformGrid.ColumnsProperty, 8);
+        presetGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
+        popupPanel.AppendChild(presetGrid);
+
+        // Les trois curseurs R / V / B, chacun avec sa valeur 0-255.
+        popupPanel.AppendChild(BuildSliderRow(templatedParent, "R", "sliderR", "valueR"));
+        popupPanel.AppendChild(BuildSliderRow(templatedParent, "V", "sliderV", "valueV"));
+        popupPanel.AppendChild(BuildSliderRow(templatedParent, "B", "sliderB", "valueB"));
+
+        // Champ Hex : le TextBox par-dessus son watermark (comme le
+        // mode éditable du ComboBoxCustom). Le watermark est DERRIÈRE
+        // le champ et ne capte pas les clics : on clique « à travers »
+        // pour mettre le focus dans le champ.
+        FrameworkElementFactory hexGrid = new(typeof(Controls.Grid));
+        hexGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 8, 0, 0));
+
+        FrameworkElementFactory hexWatermark = new(typeof(Controls.TextBlock));
+        hexWatermark.Name = "hexWatermark";
+        hexWatermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        hexWatermark.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+        hexWatermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        hexWatermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        hexWatermark.SetValue(UIElement.OpacityProperty, 0.6);
+        hexWatermark.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 0, 0));
+        hexWatermark.SetBinding(
+            Controls.TextBlock.TextProperty,
+            new WPF.Data.Binding(nameof(HexWatermark)) { RelativeSource = templatedParent });
+        hexWatermark.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(HexWatermarkColor)) { RelativeSource = templatedParent });
+        hexWatermark.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory hexBox = new(typeof(Controls.TextBox));
+        hexBox.Name = "hexBox";
+        hexBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
+        hexBox.SetValue(Controls.Control.BorderBrushProperty, new SolidColorBrush(
+            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        hexBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(1));
+        hexBox.SetValue(Controls.Control.PaddingProperty, new Thickness(4, 2, 4, 2));
+        hexBox.SetValue(Controls.TextBox.MaxLengthProperty, 7);
+        hexBox.SetValue(Controls.Control.FontFamilyProperty, new FontFamily("Consolas"));
+        hexBox.SetBinding(
+            Controls.Control.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        hexBox.SetBinding(
+            Controls.Control.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
+        hexGrid.AppendChild(hexWatermark);
+        hexGrid.AppendChild(hexBox);
+        popupPanel.AppendChild(hexGrid);
+
+        dropBorder.AppendChild(popupPanel);
+        popup.AppendChild(dropBorder);
+        rootGrid.AppendChild(popup);
+
+        Controls.ControlTemplate template = new(typeof(ColorPickerCustom));
+        template.VisualTree = rootGrid;
+
+        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
+        Trigger focusTrigger = new()
+        {
+            Property = UIElement.IsKeyboardFocusWithinProperty,
+            Value = true
+        };
+        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        focusTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = focusBinding
+        });
+        template.Triggers.Add(focusTrigger);
+
+        // Popup ouverte : on garde la bordure de focus tant qu'elle
+        // est ouverte (le focus est dans la Popup, donc
+        // IsKeyboardFocusWithin ne le voit plus).
+        Trigger openTrigger = new()
+        {
+            Property = IsDropDownOpenProperty,
+            Value = true
+        };
+        MultiBinding openBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        openTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = openBinding
+        });
+        template.Triggers.Add(openTrigger);
+
+        // Désactivé : champ estompé.
+        Trigger disabledTrigger = new()
+        {
+            Property = UIElement.IsEnabledProperty,
+            Value = false
+        };
+        disabledTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.OpacityProperty,
+            TargetName = "fieldGrid",
+            Value = 0.5
+        });
+        template.Triggers.Add(disabledTrigger);
+
+        return template;
+    }
+
+    /// <summary>
+    /// Une rangée de curseur : [lettre R/V/B | Slider 0-255 | valeur].
+    /// La valeur du Slider est posée en code (RefreshFromColor) et lue
+    /// dans Slider_ValueChanged ; la base Slider gère déjà le clavier
+    /// (flèches, Début, Fin...) : on ne touche pas à OnKeyDown (RA4.3).
+    /// </summary>
+    private static FrameworkElementFactory BuildSliderRow(
+        WPF.Data.RelativeSource templatedParent, string lettre, string nomCurseur, string nomValeur)
+    {
+        FrameworkElementFactory rangee = new(typeof(Controls.Grid));
+        rangee.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 0, 2));
+
+        FrameworkElementFactory colLettre = new(typeof(ColumnDefinition));
+        colLettre.SetValue(ColumnDefinition.WidthProperty, new GridLength(16));
+        FrameworkElementFactory colCurseur = new(typeof(ColumnDefinition));
+        colCurseur.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+        FrameworkElementFactory colValeur = new(typeof(ColumnDefinition));
+        colValeur.SetValue(ColumnDefinition.WidthProperty, new GridLength(32));
+        rangee.AppendChild(colLettre);
+        rangee.AppendChild(colCurseur);
+        rangee.AppendChild(colValeur);
+
+        FrameworkElementFactory etiquette = new(typeof(Controls.TextBlock));
+        etiquette.SetValue(Controls.Grid.ColumnProperty, 0);
+        etiquette.SetValue(Controls.TextBlock.TextProperty, lettre);
+        etiquette.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        etiquette.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        rangee.AppendChild(etiquette);
+
+        FrameworkElementFactory curseur = new(typeof(Controls.Slider));
+        curseur.Name = nomCurseur;
+        curseur.SetValue(Controls.Grid.ColumnProperty, 1);
+        curseur.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        curseur.SetValue(Controls.Slider.MinimumProperty, 0.0);
+        curseur.SetValue(Controls.Slider.MaximumProperty, 255.0);
+        curseur.SetValue(Controls.Slider.TickFrequencyProperty, 1.0);
+        curseur.SetValue(Controls.Slider.IsSnapToTickEnabledProperty, true);
+        curseur.SetBinding(
+            Controls.Control.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        rangee.AppendChild(curseur);
+
+        FrameworkElementFactory valeur = new(typeof(Controls.TextBlock));
+        valeur.Name = nomValeur;
+        valeur.SetValue(Controls.Grid.ColumnProperty, 2);
+        valeur.SetValue(Controls.TextBlock.TextProperty, "0");
+        valeur.SetValue(Controls.TextBlock.TextAlignmentProperty, TextAlignment.Right);
+        valeur.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        valeur.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 0, 0));
+        valeur.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        rangee.AppendChild(valeur);
+
+        return rangee;
+    }
+
+    /// <summary>
+    /// Template du bouton du champ : fond transparent, léger voile
+    /// gris au survol (comme le bouton œil). Le contenu (aperçu +
+    /// hex + flèche) est affiché par le ContentPresenter.
+    /// </summary>
+    private static Controls.ControlTemplate BuildFieldButtonTemplate()
+    {
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "fieldButtonBorder";
+        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+
+        // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
+        // ColorPickerCustom n'a pas de propriété Content (c'est le Button,
+        // le TemplatedParent de ce template, qui l'a).
+        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding("Content")
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+
+        border.AppendChild(presenter);
+
+        Controls.ControlTemplate template = new(typeof(Controls.Button));
+        template.VisualTree = border;
+
+        // Survol : léger voile gris (visible sur fond clair : le champ est blanc par défaut).
+        Trigger hoverTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        hoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "fieldButtonBorder",
+            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+        });
+        template.Triggers.Add(hoverTrigger);
+
+        return template;
+    }
+
+    /// <summary>
+    /// Template d'une pastille de la palette : une bordure dont le
+    /// fond est la couleur (Background du Button), bordure grise,
+    /// coins à 4 px. Au survol, la bordure devient noire.
+    /// </summary>
+    private static Controls.ControlTemplate BuildPresetButtonTemplate()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "presetBorder";
+        border.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(4));
+
+        Controls.ControlTemplate template = new(typeof(Controls.Button));
+        template.VisualTree = border;
+
+        Trigger hoverTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        hoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "presetBorder",
+            Value = Media.Brushes.Black
+        });
+        template.Triggers.Add(hoverTrigger);
+
+        return template;
+    }
+
+    #endregion
+}

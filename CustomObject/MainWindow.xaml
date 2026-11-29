@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:custom="clr-namespace:CustomObjectWPF.Model"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v32" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v35" Width="1020" Height="860"
         Background="#FF1E1E1E" Foreground="#FFEDEDED">
     <Window.Resources>
         <!-- Carte d'un exemple (nom de la propriété + explication + contrôle) -->
@@ -55,21 +55,28 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="230" />
+            <ColumnDefinition Width="250" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <!-- ============ Barre latérale ============ -->
         <Border Grid.Column="0" Background="#FF232323" BorderBrush="#FF333333" BorderThickness="0,0,1,0">
-            <StackPanel Margin="16">
-                <TextBlock Text="CustomObjectWPF" FontSize="20" FontWeight="Bold" Foreground="#FF00D1FF" />
-                <TextBlock Text="v32 — 21 contrôles" FontSize="12" Foreground="#FFAAAAAA" Margin="0,2,0,0" />
-                <custom:SearchBoxCustom x:Name="navSearch" Watermark="Rechercher un contrôle..." CornerRadius="8" Height="38" FontSize="14" Margin="0,14,0,10" Width="174" />
-                <custom:ListBoxCustom x:Name="navList" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="White"
+            <Grid Margin="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="CustomObjectWPF" FontSize="20" FontWeight="Bold" Foreground="#FF00D1FF" />
+                <TextBlock Grid.Row="1" Text="v35 — 21 contrôles" FontSize="12" Foreground="#FFAAAAAA" Margin="0,2,0,0" />
+                <custom:SearchBoxCustom Grid.Row="2" x:Name="navSearch" Watermark="Rechercher..." CornerRadius="8" Height="38" FontSize="14" Margin="0,14,0,10" />
+                <custom:ListBoxCustom Grid.Row="3" x:Name="navList" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="White"
                                       SelectedItemBackground="#FF00D1FF" SelectedItemForeground="Black"
                                       CornerRadius="8" ItemCornerRadius="6" />
-                <TextBlock Text="Clique un contrôle pour voir ses exemples. La recherche filtre la liste." FontSize="11" Foreground="#FF888888" TextWrapping="Wrap" Margin="0,14,0,0" />
-            </StackPanel>
+                <TextBlock Grid.Row="4" Text="Clique un contrôle pour voir ses exemples. La recherche filtre la liste." FontSize="11" Foreground="#FF888888" TextWrapping="Wrap" Margin="0,14,0,0" />
+            </Grid>
         </Border>
 
         <!-- ============ Contenu ============ -->
@@ -212,7 +219,7 @@
                             </StackPanel>
                         </Border>
                     </UniformGrid>
-                    <TextBlock Text="Librairie v32 — copie CustomObjectWPF.cs dans ton projet, ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model&quot; et c'est prêt." FontSize="12" Foreground="#FF888888" TextWrapping="Wrap" Margin="6,10,6,0" />
+                    <TextBlock Text="Librairie v35 — 23 fichiers (un par contrôle) à copier dans ton projet dans ton projet, ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model&quot; et c'est prêt." FontSize="12" Foreground="#FF888888" TextWrapping="Wrap" Margin="6,10,6,0" />
                 </StackPanel>
 
                 <!-- ===== ButtonCustom ===== -->
@@ -277,7 +284,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Icon (nouveau v15)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Icon" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Une image à gauche du texte : un bouton avec icône. L'image se met dans Icon (ta propre image, ou une image intégrée). Ici, la loupe est noire. Sans Icon, le bouton est normal, rien ne change." Style="{StaticResource Description}" />
                             <custom:ButtonCustom x:Name="btnIconDemo" Content="Rechercher" Width="200" Height="42" FontSize="16" />
                         </StackPanel>
@@ -298,35 +305,35 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IconPosition = Right (nouveau v23)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IconPosition = Right" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'icône passe à droite du texte : elle est à IconSpacing du texte (l'entre-deux entre collée au texte et collée au bord), et le texte reste centré. Par défaut, elle est à gauche du texte." Style="{StaticResource Description}" />
                             <custom:ButtonCustom x:Name="btnIconDroiteDemo" Content="Rechercher" IconPosition="Right" Width="180" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IconColor (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IconColor" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La couleur de l'icône (teinte). Ça ne marche que si l'icône est monochrome (une seule couleur, comme cette loupe noire) : une image en couleurs s'affiche telle quelle, sans teinte. Ici, la loupe noire est teintée en rouge." Style="{StaticResource Description}" />
                             <custom:ButtonCustom Content="Rechercher" Icon="Images/loupe-noir.png" IconWidth="20" IconColor="Red" Width="180" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IsLoading (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsLoading" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Quand c'est vrai, le contenu est remplacé par un arc qui tourne, et le clic est ignoré tant que ça charge. Ici, il est toujours en chargement." Style="{StaticResource Description}" />
                             <custom:ButtonCustom Content="Chargement..." IsLoading="True" Width="180" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LoadingColor (nouveau v28)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="LoadingColor" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La couleur de l'arc qui tourne. Défaut : la couleur du texte (noir). Ici, un arc rouge." Style="{StaticResource Description}" />
                             <custom:ButtonCustom Content="Chargement..." IsLoading="True" LoadingColor="Red" Width="180" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IsLoading en action : Enregistrer (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsLoading en action : Enregistrer" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le cas typique : tu cliques sur Enregistrer, le bouton tourne pendant que ça sauvegarde (dans ton API, ta base...), puis il redevient normal. Clique pour essayer." Style="{StaticResource Description}" />
                             <custom:ButtonCustom x:Name="btnSaveDemo" Content="Enregistrer" Width="180" Height="42" FontSize="16" Click="BtnSaveDemo_Click" />
                             <TextBlock x:Name="txtSaveDemo" Text="" FontSize="12" Foreground="#FFCCCCCC" Margin="0,8,0,0" />
@@ -334,7 +341,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IsLoading en action : Télécharger (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsLoading en action : Télécharger" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Même idée pour un téléchargement : le bouton tourne pendant que le fichier descend, puis il redevient normal. Clique pour essayer." Style="{StaticResource Description}" />
                             <custom:ButtonCustom x:Name="btnDownloadDemo" Content="Télécharger" Width="180" Height="42" FontSize="16" Click="BtnDownloadDemo_Click" />
                             <TextBlock x:Name="txtDownloadDemo" Text="" FontSize="12" Foreground="#FFCCCCCC" Margin="0,8,0,0" />
@@ -477,28 +484,28 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="OnTrackImage / OffTrackImage (nouveau v22)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="OnTrackImage / OffTrackImage" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Une image pour la piste à la place de la couleur : le ciel de jour quand c'est éteint, le ciel de nuit quand c'est allumé. L'image est découpée par la forme pilule." Style="{StaticResource Description}" />
                             <custom:ToggleSwitchCustom OffTrackImage="Images/jour.png" OnTrackImage="Images/nuit.png" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="OnThumbImage / OffThumbImage (nouveau v22)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="OnThumbImage / OffThumbImage" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Une image pour la pastille à la place de la couleur : le soleil quand c'est éteint, la lune quand c'est allumé. L'image est découpée en cercle par la pastille." Style="{StaticResource Description}" />
                             <custom:ToggleSwitchCustom OffThumbImage="Images/soleil.png" OnThumbImage="Images/lune.png" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Jour / nuit (nouveau v22)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Jour / nuit" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La combinaison des deux exemples ci-dessus : les images de piste + celles de la pastille ensemble. Le jour (soleil + ciel bleu) quand c'est éteint, la nuit (lune + ciel étoilé) quand c'est allumé. Clique pour basculer." Style="{StaticResource Description}" />
                             <custom:ToggleSwitchCustom OffTrackImage="Images/jour.png" OnTrackImage="Images/nuit.png" OffThumbImage="Images/soleil.png" OnThumbImage="Images/lune.png" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="OnContent / OffContent (nouveau v23)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="OnContent / OffContent" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un texte à droite de l'interrupteur, qui change selon l'état : « Activé » quand c'est ON, « Désactivé » quand c'est OFF. Par défaut, pas de texte." Style="{StaticResource Description}" />
                             <custom:ToggleSwitchCustom IsChecked="True" OnContent="Activé" OffContent="Désactivé" />
                         </StackPanel>
@@ -568,7 +575,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="HeaderBackground (nouveau v23)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="HeaderBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un bandeau coloré derrière le titre. Par défaut, il n'y en a pas (le titre est sur le fond de la carte). Ici, un bandeau cyan sur une carte arrondie : le bandeau suit les coins arrondis de la carte." Style="{StaticResource Description}" />
                             <custom:CardCustom Title="Paramètres" HeaderBackground="#FF00D1FF" CornerRadius="10" Width="320">
                                 <TextBlock Text="Contenu de la carte..." />
@@ -625,7 +632,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TitleFontWeight (nouveau v15)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TitleFontWeight" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La graisse du titre : Normal, SemiBold ou Bold. Ici, Bold : un titre bien gras. Défaut : SemiBold." Style="{StaticResource Description}" />
                             <custom:CardCustom Title="Titre gras" TitleFontWeight="Bold" CornerRadius="10" Width="320">
                                 <TextBlock Text="Le titre est en gras, le reste ne change pas." TextWrapping="Wrap" />
@@ -758,7 +765,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ValueTooltipFormat (nouveau v32)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le format de la valeur dans la bulle. Ici, « 0.0 » : une décimale. Défaut : null (la valeur telle quelle). Un format invalide est ignoré." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le format de la valeur dans la bulle. Ici, « 0.0 » : une décimale. Défaut : « 0.## » (2 décimales max, pour ne pas afficher un méga-float quand on glisse). Null = la valeur telle quelle. Un format invalide est ignoré." Style="{StaticResource Description}" />
                             <custom:SliderCustom Value="42.5" ValueTooltip="True" ValueTooltipFormat="0.0" Width="320" Height="42" />
                         </StackPanel>
                     </Border>
@@ -877,7 +884,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="EmptyText (nouveau v23)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="EmptyText" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Texte affiché au centre quand la liste est vide. Ici, la liste n'a aucun élément : elle affiche « Aucun élément »." Style="{StaticResource Description}" />
                             <custom:ListBoxCustom EmptyText="Aucun élément" Width="320" Height="100" />
                         </StackPanel>
@@ -999,21 +1006,21 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowClearButton (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowClearButton" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Affiche un X à droite du champ pour tout effacer d'un coup. Faux par défaut (il faut l'activer). Le X apparaît seulement quand le champ n'est pas vide — essaie d'effacer le texte, le X disparaît." Style="{StaticResource Description}" />
                             <custom:TextBoxCustom Text="Quelque chose" ShowClearButton="True" Width="260" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ClearIconColor (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ClearIconColor" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La couleur du X. Défaut : noir." Style="{StaticResource Description}" />
                             <custom:TextBoxCustom Text="Quelque chose" ShowClearButton="True" ClearIconColor="Red" Width="260" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ClearIconHoverBackground (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ClearIconHoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le fond derrière le X quand la souris est dessus. Survole le X pour voir." Style="{StaticResource Description}" />
                             <custom:TextBoxCustom Text="Quelque chose" ShowClearButton="True" ClearIconHoverBackground="LightBlue" Width="260" />
                         </StackPanel>
@@ -1148,7 +1155,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="RevealOnHover (nouveau v23)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="RevealOnHover" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le mot de passe se révèle tant que la souris survole le champ (sans cliquer). L'œil disparaît (il ne sert plus à rien). Survole le champ pour voir." Style="{StaticResource Description}" />
                             <custom:PasswordRevealCustom Password="secret123" RevealOnHover="True" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
@@ -1246,14 +1253,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowPasswordStrength (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowPasswordStrength" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Affiche 4 segments sous le champ : la force du mot de passe (rouge = faible, orange = moyen, jaune-vert = bon, vert = fort). Faux par défaut. Ici, un mot de passe faible : 1 segment rouge. Tape un mot de passe plus fort pour voir les segments se remplir." Style="{StaticResource Description}" />
                             <custom:PasswordRevealCustom Password="abc" ShowPasswordStrength="True" Width="260" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowPasswordStrength : fort (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowPasswordStrength : fort" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le même indicateur avec un mot de passe fort (long, majuscules + minuscules, chiffre, caractère spécial) : les 4 segments sont verts." Style="{StaticResource Description}" />
                             <custom:PasswordRevealCustom Password="Soleil-2026!" ShowPasswordStrength="True" Width="260" />
                         </StackPanel>
@@ -1324,14 +1331,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SearchIconHoverBackground (nouveau v21)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="SearchIconHoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le fond derrière la loupe quand la souris est dessus. Ici, bleu clair. Par défaut, un voile gris. Le survol suit les coins arrondis de la barre (il n'est plus un cercle parfait). Mets Transparent pour l'enlever." Style="{StaticResource Description}" />
                             <custom:SearchBoxCustom Width="320" Height="42" FontSize="16" SearchIconHoverBackground="LightBlue" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ClearIconHoverBackground (nouveau v21)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ClearIconHoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le fond derrière le X quand la souris est dessus. Ici, rouge clair. Par défaut, un voile gris. Le survol suit les coins arrondis de la barre." Style="{StaticResource Description}" />
                             <custom:SearchBoxCustom Text="Tape pour voir le X" Width="320" Height="42" FontSize="16" ClearIconHoverBackground="LightCoral" />
                         </StackPanel>
@@ -1396,7 +1403,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SearchIconClicked (nouveau v15)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="SearchIconClicked" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Cliquer sur la loupe déclenche ta propre action : c'est un événement à part, séparé de Search (Entrée). Ici, la loupe lance la même recherche que Entrée (elle filtre la liste ci-dessus). Essaie : tape un mot, puis clique la loupe." Style="{StaticResource Description}" />
                             <custom:SearchBoxCustom x:Name="searchLoupeDemo" Watermark="Tape un mot puis clique la loupe..." CornerRadius="10" Height="42" FontSize="16" SearchIconClicked="SearchLoupeDemo_SearchIconClicked" />
                             <TextBlock x:Name="txtLoupeStatut" Text="Clique sur la loupe pour lancer la recherche." FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap" />
@@ -1503,7 +1510,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Format = prix (nouveau v15)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Format = prix" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le Format, c'est l'affichage seulement : « C2 » montre un prix (2 décimales + symbole de la monnaie). La valeur reste un nombre : quand on tape, on tape 9,99, pas 9,99 $." Style="{StaticResource Description}" />
                             <custom:NumericUpDownCustom Value="9.99" Minimum="0" Maximum="100" Increment="0.5" Format="C2" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
@@ -1524,7 +1531,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Symbols = PlusMinus (nouveau v20)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Symbols = PlusMinus" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Les symboles des boutons : un plus et un moins à la place des triangles. Des options prédéfinies (comme Visibility), pas du texte libre." Style="{StaticResource Description}" />
                             <custom:NumericUpDownCustom Value="5" Width="200" Height="42" FontSize="16" Symbols="PlusMinus" />
                         </StackPanel>
@@ -1545,35 +1552,35 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowUpDownButtons = False (nouveau v23)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowUpDownButtons = False" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Cache les boutons + / − : il ne reste que le champ (molette et clavier pour changer la valeur). Par défaut, on les voit." Style="{StaticResource Description}" />
                             <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="100" ShowUpDownButtons="False" Width="200" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IsMouseWheelEnabled = False (nouveau v23)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsMouseWheelEnabled = False" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La molette ne change plus la valeur (elle défile la page à la place). Utile quand on cache les boutons, pour que ce soit « équitable ». Par défaut, la molette change la valeur — ça marche maintenant dans la vitrine (elle avalait la molette et défilait la page à la place)." Style="{StaticResource Description}" />
                             <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="100" IsMouseWheelEnabled="False" Width="200" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowButtonsOnHover (nouveau v23)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowButtonsOnHover" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Les boutons + / − n'apparaissent que quand la souris survole le champ, et disparaissent quand elle part. Survole le champ pour les voir." Style="{StaticResource Description}" />
                             <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="100" ShowButtonsOnHover="True" Width="200" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Prefix (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Prefix" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un texte affiché AVANT le nombre (ex. : $, ≈). Affichage seulement : quand tu tapes, tu tapes juste le nombre." Style="{StaticResource Description}" />
                             <custom:NumericUpDownCustom Value="50" Prefix="$" Width="160" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Suffix (nouveau v26)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Suffix" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un texte affiché APRÈS le nombre (ex. : kg, %, €). Affichage seulement : quand tu tapes, tu tapes juste le nombre." Style="{StaticResource Description}" />
                             <custom:NumericUpDownCustom Value="25" Suffix="kg" Width="160" />
                         </StackPanel>
@@ -1609,7 +1616,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IsEditable (nouveau v23)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsEditable" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le champ devient éditable : tape pour filtrer la liste (ex. : tape « co » pour ne garder que « Code »). Le Placeholder (« Tape pour filtrer... ») s'affiche en gris dans le champ tant qu'il est vide, comme un watermark. La flèche à droite déroule toujours la liste complète." Style="{StaticResource Description}" />
                             <custom:ComboBoxCustom x:Name="comboDemo12" IsEditable="True" Placeholder="Tape pour filtrer..." Width="320" Height="42" FontSize="16" />
                         </StackPanel>
@@ -1717,7 +1724,7 @@
                     </Border>
                 </StackPanel>
 
-                <!-- ===== RadioButtonCustom (nouveau v26) ===== -->
+                <!-- ===== RadioButtonCustom ===== -->
                 <StackPanel x:Name="page_RadioButtonCustom" Visibility="Collapsed">
                     <TextBlock Text="RadioButtonCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un bouton radio : un cercle + un libellé. Un seul choix possible dans un groupe (même GroupName). Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
@@ -1799,7 +1806,7 @@
                     </Border>
                 </StackPanel>
 
-                <!-- ===== ProgressBarCustom (nouveau v26) ===== -->
+                <!-- ===== ProgressBarCustom ===== -->
                 <StackPanel x:Name="page_ProgressBarCustom" Visibility="Collapsed">
                     <TextBlock Text="ProgressBarCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Une barre de progression : une piste + un remplissage + un pourcentage optionnel. Pour les téléchargements, les chargements, les objectifs. En code : maBarre.Value = 75; — la barre se remplit toute seule. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
@@ -1840,7 +1847,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Pilule (CornerRadius = 1000) (nouveau v27)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Pilule (CornerRadius = 1000)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'ancien défaut : des coins très arrondis, une pilule. Mets CornerRadius=&quot;1000&quot; pour la retrouver." Style="{StaticResource Description}" />
                             <custom:ProgressBarCustom Value="42" CornerRadius="1000" Width="300" />
                         </StackPanel>
@@ -2016,6 +2023,13 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="IsIndeterminate (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Mode chargement : un arc qui tourne en boucle, comme un gif de chargement en cercle — sans %, la Value est ignorée. Défaut : faux. Pour un chargement dont on ne connaît pas la durée." Style="{StaticResource Description}" />
+                            <custom:CircularProgressBarCustom IsIndeterminate="True" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Toutes les propriétés du contrôle, prêtes à copier-coller dans ton XAML." Style="{StaticResource Description}" />
                             <TextBox x:Name="code_CircularProgressBarCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -2025,7 +2039,7 @@
                     </Border>
                 </StackPanel>
 
-                <!-- ===== DatePickerCustom (nouveau v26) ===== -->
+                <!-- ===== DatePickerCustom ===== -->
                 <StackPanel x:Name="page_DatePickerCustom" Visibility="Collapsed">
                     <TextBlock Text="DatePickerCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un champ de date : tape la date au clavier, ou clique sur l'icône calendrier pour choisir dans le calendrier. Le fond avec une image est déjà possible sans nouvelle propriété : Background = un ImageBrush (voir l'exemple en bas). Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
@@ -2087,14 +2101,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="CalendarIconColor (nouveau v27)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="CalendarIconColor" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La couleur de l'icône calendrier (le petit calendrier à droite). Défaut : la couleur du texte (noir)." Style="{StaticResource Description}" />
                             <custom:DatePickerCustom Width="220" CalendarIconColor="Red" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="CalendarBackground (nouveau v27)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="CalendarBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le fond du calendrier qui s'ouvre. Défaut : blanc. Accepte aussi une image (ImageBrush), comme le fond du champ." Style="{StaticResource Description}" />
                             <custom:DatePickerCustom Width="220" CalendarBackground="LightBlue" />
                         </StackPanel>
@@ -2176,7 +2190,7 @@
                     </Border>
                 </StackPanel>
 
-                <!-- ===== TabControlCustom (nouveau v26) ===== -->
+                <!-- ===== TabControlCustom ===== -->
                 <StackPanel x:Name="page_TabControlCustom" Visibility="Collapsed">
                     <TextBlock Text="TabControlCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Des onglets : une barre d'onglets + une zone de contenu. Tu ajoutes des onglets en XAML avec &lt;TabItem Header=&quot;...&quot;&gt;...&lt;/TabItem&gt;, comme un TabControl normal. L'onglet sélectionné s'affiche, les autres sont cachés. Change l'onglet en code avec SelectedIndex (0 = le premier) ou SelectedItem. TabPosition place la barre en haut, en bas, à gauche ou à droite. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
@@ -2252,7 +2266,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TabHeight (nouveau v27)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TabHeight" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La hauteur des onglets, en px. Défaut : 32. Les onglets ne sont plus coupés." Style="{StaticResource Description}" />
                             <custom:TabControlCustom Width="400" Height="150" TabHeight="48">
                                 <TabItem Header="Accueil">
@@ -2266,7 +2280,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TabBackground (nouveau v27)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TabBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le fond de la barre d'onglets. Défaut : transparent." Style="{StaticResource Description}" />
                             <custom:TabControlCustom Width="400" Height="150" TabBackground="#FF404040">
                                 <TabItem Header="Accueil">
@@ -2280,7 +2294,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TabFontWeight (nouveau v27)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TabFontWeight" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La graisse du texte des onglets. Défaut : Normal." Style="{StaticResource Description}" />
                             <custom:TabControlCustom Width="400" Height="150" TabFontWeight="Bold">
                                 <TabItem Header="Accueil">
@@ -2294,7 +2308,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SelectedTabBorderBrush (nouveau v27)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="SelectedTabBorderBrush" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La bordure de l'onglet sélectionné. Défaut : la même que les autres (TabBorderBrush)." Style="{StaticResource Description}" />
                             <custom:TabControlCustom Width="400" Height="150" SelectedTabBorderBrush="Red">
                                 <TabItem Header="Accueil">
@@ -2308,7 +2322,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TabSpacing (nouveau v27)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TabSpacing" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'espace entre deux onglets, en px. Défaut : 4." Style="{StaticResource Description}" />
                             <custom:TabControlCustom Width="400" Height="150" TabSpacing="12">
                                 <TabItem Header="Accueil">
@@ -2513,7 +2527,7 @@
                     </Border>
                 </StackPanel>
 
-                <!-- ===== ExpanderCustom (nouveau v26) ===== -->
+                <!-- ===== ExpanderCustom ===== -->
                 <StackPanel x:Name="page_ExpanderCustom" Visibility="Collapsed">
                     <TextBlock Text="ExpanderCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Une section repliable : clique sur l'en-tête (titre + flèche) pour déplier ou replier le contenu. Pour les paramètres, les détails, les sections avancées. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
@@ -2708,6 +2722,36 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="StarShape (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La forme des icônes : Star (étoile, défaut), Heart (cœur), Circle (rond), Diamond (losange), Chili (piment), Flame (flamme) ou Lightning (éclair). Pratique pour autre chose que du ranking — des cœurs pour des favoris, des piments pour le niveau d'épice, par exemple. Défaut : Star." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal">
+                                <custom:RatingCustom Value="3" StarShape="Star" Margin="0,0,16,0" />
+                                <custom:RatingCustom Value="3" StarShape="Heart" Margin="0,0,16,0" />
+                                <custom:RatingCustom Value="3" StarShape="Circle" Margin="0,0,16,0" />
+                                <custom:RatingCustom Value="3" StarShape="Diamond" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="StarShape — Piment, Flamme, Éclair (nouveau v34)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Les nouvelles formes de la v34 : Chili (piment — parfait pour un niveau d'épice), Flame (flamme) et Lightning (éclair). Même fonctionnement que les étoiles : clic = note, survol = aperçu." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal">
+                                <custom:RatingCustom Value="3" StarShape="Chili" Margin="0,0,16,0" />
+                                <custom:RatingCustom Value="3" StarShape="Flame" Margin="0,0,16,0" />
+                                <custom:RatingCustom Value="3" StarShape="Lightning" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="BorderBrush / BorderThickness (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le contour de chaque icône : BorderBrush = la couleur du contour, BorderThickness = son épaisseur. Par défaut (null), pas de contour. Ici, un contour rouge de 2 px — il suit la forme de l'icône, même un cœur." Style="{StaticResource Description}" />
+                            <custom:RatingCustom Value="4" StarShape="Heart" BorderBrush="Red" BorderThickness="2" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Toutes les propriétés du contrôle, prêtes à copier-coller dans ton XAML." Style="{StaticResource Description}" />
                             <TextBox x:Name="code_RatingCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -2732,7 +2776,7 @@
                         <StackPanel>
                             <TextBlock Text="SelectedFilePath (nouveau v32)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le chemin choisi, en lecture et en écriture (TwoWay). Ici, il est déjà rempli en XAML : le champ affiche le chemin tout de suite. Mets-le à vide en code (SelectedFilePath = &quot;&quot;) pour effacer." Style="{StaticResource Description}" />
-                            <custom:FilePickerCustom SelectedFilePath="C:\Users\coucou\Documents\Rapport.docx" Width="320" Height="42" FontSize="16" />
+                            <custom:FilePickerCustom SelectedFilePath="C:\Users\Public\Documents\Rapport.docx" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2754,7 +2798,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="DialogTitle (nouveau v32)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le titre de la boîte de dialogue. Ici, un titre qui dit quoi choisir : une photo de profil." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le titre qui s'affiche en haut de la fenêtre Windows quand tu cliques sur « Parcourir… » (la barre de titre de la boîte de dialogue). Par défaut : « Choisir un fichier ». Ici, un titre qui dit quoi choisir : une photo de profil." Style="{StaticResource Description}" />
                             <custom:FilePickerCustom DialogTitle="Choisis ta photo de profil" Filter="Images|*.png;*.jpg;*.jpeg" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
@@ -2860,7 +2904,7 @@
                         <StackPanel>
                             <TextBlock Text="InitialDirectory (nouveau v32)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le dossier ouvert par la boîte de dialogue au départ. Ici, le dossier Documents. Par défaut (null), Windows choisit — ou le dossier du fichier déjà choisi, s'il y en a un." Style="{StaticResource Description}" />
-                            <custom:FilePickerCustom InitialDirectory="C:\Users\Samuel\Documents" Width="320" Height="42" FontSize="16" />
+                            <custom:FilePickerCustom InitialDirectory="C:\Users\Public\Documents" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2870,6 +2914,27 @@
                             <custom:FilePickerCustom x:Name="pickerValeurDemo" Width="320" Height="42" FontSize="16" />
                             <custom:ButtonCustom x:Name="btnLireChemin" Content="Afficher le chemin choisi" Width="240" Height="36" Margin="0,10,0,0" Click="BtnLireChemin_Click" />
                             <TextBlock x:Name="txtCheminLu" Text="Aucun fichier choisi pour l'instant." FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="DefaultExt (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'extension proposée en mode Save (Enregistrer sous). Ici, « json » : si tu tapes un nom sans extension, Windows ajoute .json tout seul (si AddExtension est vrai). Par défaut (null), Windows propose .txt. Avec ou sans le point, les deux marchent (« json » ou « .json »)." Style="{StaticResource Description}" />
+                            <custom:FilePickerCustom Mode="Save" DialogTitle="Enregistrer les données sous..." Filter="Fichiers JSON|*.json|Tous les fichiers|*.*" DefaultExt="json" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="AddExtension (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="En mode Save, ajoute automatiquement l'extension si le nom tapé n'en a pas (comportement standard de Windows). Défaut : vrai. Ici, faux : si tu tapes « rapport » sans extension, le fichier s'appelle juste « rapport »." Style="{StaticResource Description}" />
+                            <custom:FilePickerCustom Mode="Save" Filter="Texte|*.txt" DefaultExt="txt" AddExtension="False" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ShowTextBox (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Faux = on cache la zone de texte, il ne reste que le bouton (il s'étire sur toute la largeur). Pratique pour « Enregistrer sous... », où c'est le bouton qui compte. Défaut : vrai." Style="{StaticResource Description}" />
+                            <custom:FilePickerCustom Mode="Save" ShowTextBox="False" ButtonContent="Enregistrer sous..." Filter="Fichiers JSON|*.json" DefaultExt="json" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">

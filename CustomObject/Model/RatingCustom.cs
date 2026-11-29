@@ -1,0 +1,957 @@
+// CustomObjectWPF — RatingCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Forme des icônes du RatingCustom (comme Visibility en WPF : des
+/// options prédéfinies, pas du texte libre). Star = étoile (défaut),
+/// Heart = cœur, Circle = rond, Diamond = losange, Chili = piment,
+/// Flame = flamme, Lightning = éclair. Utile pour autre chose que
+/// du ranking (ex. : des cœurs pour des favoris, des piments pour
+/// le niveau d'épice d'un plat).
+/// </summary>
+public enum RatingShape
+{
+    Star,      // Étoile (défaut)
+    Heart,     // Cœur
+    Circle,    // Rond
+    Diamond,   // Losange
+    Chili,     // Piment
+    Flame,     // Flamme
+    Lightning  // Éclair
+}
+
+/// <summary>
+/// Note par étoiles : des étoiles dessinées en code (Path + géométrie
+/// d'étoile, pas d'image externe), cliquables pour choisir la note.
+/// Survol = prévisualisation (HoverBrush), clic = Value, demi-étoile
+/// si AllowHalfStars (clic sur la moitié gauche).
+///
+/// Classe de base (RA4.1) : Control. WPF n'a pas de contrôle de note
+/// (pas de Rating, pas de Slider qui fasse ça) : rien d'hérité ne
+/// fait le travail, donc on part de Control et on dessine tout.
+/// Le clavier (flèches, Début, Fin) est géré ici : la base Control
+/// ne touche pas aux flèches, donc pas de double déplacement (RA4.3).
+///
+/// NOTE — pas de CornerRadius (RA4.5.a) : ce contrôle n'a pas de
+/// rectangle à arrondir (que des étoiles), c'est volontaire, pas un
+/// oubli. Pas de Watermark non plus (RA4.5) : il n'y a pas de texte
+/// à saisir, un texte d'aide n'aurait aucun sens ici.
+/// Le Néon, lui, est présent : la lueur autour des étoiles a du sens
+/// visuellement (elle est appliquée sur le panneau des étoiles, pas
+/// sur le contrôle entier, RA8.1 / RA8.2).
+///
+/// Utilisation de base (XAML) :
+///   <custom:RatingCustom Value="3" Maximum="5" />
+///   <custom:RatingCustom Value="3.5" Maximum="5" AllowHalfStars="True" />
+///   <custom:RatingCustom Value="4" IsReadOnly="True" />
+/// En code : maNote.Value = 4; double note = maNote.Value;
+/// </summary>
+public class RatingCustom : Control
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// La note actuelle (0 par défaut, entre 0 et Maximum, bindable
+    /// dans les deux sens : on récupère la valeur ET on met la nôtre).
+    /// Une valeur hors bornes est bornée (0..Maximum) ; un NaN devient
+    /// 0 (comme NumericUpDown en v31, Math.Clamp ne borne pas NaN).
+    /// Sans AllowHalfStars, la valeur est arrondie à l'entier le plus
+    /// proche ; avec, au 0,5 le plus proche. Le changement lève
+    /// l'événement ValueChanged (ancien / nouveau).
+    /// </summary>
+    public static readonly DependencyProperty ValueProperty =
+        DependencyProperty.Register(
+            nameof(Value),
+            typeof(double),
+            typeof(RatingCustom),
+            new FrameworkPropertyMetadata(
+                0.0,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnValueChanged));
+
+    private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RatingCustom control)
+        {
+            control.OnValueChangedInternal((double)e.OldValue, (double)e.NewValue);
+        }
+    }
+
+    /// <summary>
+    /// Le nombre d'étoiles. Défaut : 5. Minimum 1 (une valeur plus
+    /// petite est ramenée à 1). Si Maximum descend sous Value, Value
+    /// est bornée à Maximum.
+    /// </summary>
+    public static readonly DependencyProperty MaximumProperty =
+        DependencyProperty.Register(
+            nameof(Maximum),
+            typeof(int),
+            typeof(RatingCustom),
+            new PropertyMetadata(5, OnMaximumChanged));
+
+    private static void OnMaximumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RatingCustom control) control.OnMaximumChangedInternal();
+    }
+
+    /// <summary>
+    /// Autorise les demi-étoiles (faux par défaut). Vrai : un clic
+    /// sur la moitié gauche d'une étoile vaut +0,5, et Value est
+    /// arrondie au 0,5 le plus proche. Faux : que des étoiles
+    /// entières (clic n'importe où sur l'étoile = +1).
+    /// </summary>
+    public static readonly DependencyProperty AllowHalfStarsProperty =
+        DependencyProperty.Register(
+            nameof(AllowHalfStars),
+            typeof(bool),
+            typeof(RatingCustom),
+            new PropertyMetadata(false, OnDisplayChanged));
+
+    /// <summary>
+    /// Affichage seul (faux par défaut). Vrai : pas de clic, pas de
+    /// prévisualisation au survol, pas de clavier — juste l'affichage
+    /// de Value. (IsEnabled = False grise en plus le contrôle.)
+    /// </summary>
+    public static readonly DependencyProperty IsReadOnlyProperty =
+        DependencyProperty.Register(
+            nameof(IsReadOnly),
+            typeof(bool),
+            typeof(RatingCustom),
+            new PropertyMetadata(false, OnIsReadOnlyChanged));
+
+    private static void OnIsReadOnlyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RatingCustom control && control.IsReadOnly) control.ClearHover();
+    }
+
+    /// <summary>
+    /// La taille d'une étoile, en px (largeur = hauteur). Défaut : 24.
+    /// </summary>
+    public static readonly DependencyProperty StarSizeProperty =
+        DependencyProperty.Register(
+            nameof(StarSize),
+            typeof(double),
+            typeof(RatingCustom),
+            new PropertyMetadata(24.0, OnLayoutChanged));
+
+    /// <summary>
+    /// L'espacement horizontal entre deux étoiles, en px. Défaut : 4.
+    /// (Pas d'espacement après la dernière étoile.)
+    /// </summary>
+    public static readonly DependencyProperty StarSpacingProperty =
+        DependencyProperty.Register(
+            nameof(StarSpacing),
+            typeof(double),
+            typeof(RatingCustom),
+            new PropertyMetadata(4.0, OnLayoutChanged));
+
+    /// <summary>
+    /// Forme des icônes (Star par défaut). Changer la forme reconstruit
+    /// les icônes (RebuildStars).
+    /// </summary>
+    public static readonly DependencyProperty StarShapeProperty =
+        DependencyProperty.Register(
+            nameof(StarShape),
+            typeof(RatingShape),
+            typeof(RatingCustom),
+            new PropertyMetadata(RatingShape.Star, OnLayoutChanged));
+
+    private static void OnLayoutChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RatingCustom control) control.RebuildStars();
+    }
+
+    private static void OnDisplayChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RatingCustom control) control.RefreshStars();
+    }
+
+    /// <summary>
+    /// Couleur des étoiles remplies. Défaut : null = or (Brushes.Gold),
+    /// via FirstNonNullBrushConverter (RA5.1 : le défaut reste null,
+    /// la retombée vit dans la résolution, pas dans le DP — un Style
+    /// peut donc toujours poser FilledBrush).
+    /// </summary>
+    public static readonly DependencyProperty FilledBrushProperty =
+        DependencyProperty.Register(
+            nameof(FilledBrush),
+            typeof(Brush),
+            typeof(RatingCustom),
+            new PropertyMetadata(null, OnBrushChanged));
+
+    /// <summary>
+    /// Couleur des étoiles vides. Défaut : null = gris clair
+    /// (Brushes.LightGray), via FirstNonNullBrushConverter (RA5.1).
+    /// </summary>
+    public static readonly DependencyProperty EmptyBrushProperty =
+        DependencyProperty.Register(
+            nameof(EmptyBrush),
+            typeof(Brush),
+            typeof(RatingCustom),
+            new PropertyMetadata(null, OnBrushChanged));
+
+    /// <summary>
+    /// Couleur de la prévisualisation au survol. Défaut : null =
+    /// FilledBrush, sinon or (via FirstNonNullBrushConverter, RA5.1).
+    /// Sans survol, les étoiles gardent FilledBrush.
+    /// </summary>
+    public static readonly DependencyProperty HoverBrushProperty =
+        DependencyProperty.Register(
+            nameof(HoverBrush),
+            typeof(Brush),
+            typeof(RatingCustom),
+            new PropertyMetadata(null, OnBrushChanged));
+
+    private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RatingCustom control) control.RefreshStars();
+    }
+
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(RatingCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(RatingCustom),
+            new PropertyMetadata(
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF"),
+                OnNeonPropertyChanged));
+
+    /// <summary>
+    /// Rayon de flou du néon. Défaut : 20 (RA5.8.1 — harmonisé, comme
+    /// les 12 premiers contrôles ; jamais 12).
+    /// </summary>
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(RatingCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RatingCustom control) control.RefreshNeon();
+    }
+
+    #endregion
+
+    #region Événement ValueChanged
+
+    /// <summary>
+    /// Se déclenche quand Value change (clic, clavier, ou code),
+    /// avec l'ancienne et la nouvelle valeur (bornée et arrondie).
+    /// En XAML : ValueChanged="MaNote_ValueChanged".
+    /// En code : maNote.ValueChanged += (s, e) => { double n = e.NewValue; };
+    /// </summary>
+    public static readonly RoutedEvent ValueChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(ValueChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedPropertyChangedEventHandler<double>),
+            typeof(RatingCustom));
+
+    public event RoutedPropertyChangedEventHandler<double> ValueChanged
+    {
+        add => AddHandler(ValueChangedEvent, value);
+        remove => RemoveHandler(ValueChangedEvent, value);
+    }
+
+    #endregion
+
+    #region Propriétés
+
+    public double Value
+    {
+        get => (double)GetValue(ValueProperty);
+        set => SetValue(ValueProperty, value);
+    }
+
+    public int Maximum
+    {
+        get => (int)GetValue(MaximumProperty);
+        set => SetValue(MaximumProperty, value);
+    }
+
+    public bool AllowHalfStars
+    {
+        get => (bool)GetValue(AllowHalfStarsProperty);
+        set => SetValue(AllowHalfStarsProperty, value);
+    }
+
+    public bool IsReadOnly
+    {
+        get => (bool)GetValue(IsReadOnlyProperty);
+        set => SetValue(IsReadOnlyProperty, value);
+    }
+
+    public double StarSize
+    {
+        get => (double)GetValue(StarSizeProperty);
+        set => SetValue(StarSizeProperty, value);
+    }
+
+    public double StarSpacing
+    {
+        get => (double)GetValue(StarSpacingProperty);
+        set => SetValue(StarSpacingProperty, value);
+    }
+
+    /// <summary>
+    /// Forme des icônes : Star (étoile, défaut), Heart (cœur),
+    /// Circle (rond), Diamond (losange), Chili (piment),
+    /// Flame (flamme), Lightning (éclair).
+    /// </summary>
+    public RatingShape StarShape
+    {
+        get => (RatingShape)GetValue(StarShapeProperty);
+        set => SetValue(StarShapeProperty, value);
+    }
+
+    public Brush? FilledBrush
+    {
+        get => (Brush?)GetValue(FilledBrushProperty);
+        set => SetValue(FilledBrushProperty, value);
+    }
+
+    public Brush? EmptyBrush
+    {
+        get => (Brush?)GetValue(EmptyBrushProperty);
+        set => SetValue(EmptyBrushProperty, value);
+    }
+
+    public Brush? HoverBrush
+    {
+        get => (Brush?)GetValue(HoverBrushProperty);
+        set => SetValue(HoverBrushProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    #endregion
+
+    #region Constructeur
+
+    public RatingCustom()
+    {
+        Template = BuildTemplate();
+        // Clavier : le contrôle doit pouvoir prendre le focus pour que
+        // les flèches marchent après un clic (le clic donne aussi le
+        // focus, voir le handler). Assignation directe : c'est un
+        // comportement, aucun Style n'est censé le définir (RA5.5).
+        Focusable = true;
+        // NOTE (RA5.4, volontairement non appliqué) : on ne pose PAS
+        // Foreground / Background par défaut ici. Les étoiles ont leurs
+        // propres retombées neutres (or / gris clair) et le fond doit
+        // rester transparent : la grille racine doit recevoir les
+        // clics partout (RA7.1), et un fond blanc peinturlurerait un
+        // rectangle derrière les étoiles sur une fenêtre sombre.
+        RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Valeur : bornage + arrondi + événement
+
+    // Borne à [0, Maximum], refuse NaN (il devient 0), puis arrondit
+    // au pas (1 sans demi-étoiles, 0,5 avec). L'arrondi utilise
+    // AwayFromZero : 2,5 -> 3 (pas 2, comme le ferait l'arrondi
+    // bancaire par défaut) — une note de 2,5 tapée en code donne 3
+    // étoiles, pas 2.
+    private double ClampAndSnap(double value)
+    {
+        double max = Math.Max(0, Maximum);
+        double clamped = double.IsNaN(value) ? 0 : Math.Max(0, Math.Min(max, value));
+        double step = AllowHalfStars ? 0.5 : 1.0;
+        double snapped = Math.Round(clamped / step, MidpointRounding.AwayFromZero) * step;
+        return Math.Max(0, Math.Min(max, snapped));
+    }
+
+    private void OnValueChangedInternal(double oldValue, double newValue)
+    {
+        // Valeur hors bornes ou non arrondie : on repose la valeur
+        // corrigée (ça redéclenche ce callback une fois, avec la
+        // valeur déjà corrigée, donc sans boucle — même pattern que
+        // NumericUpDownCustom en v31).
+        double corrected = ClampAndSnap(newValue);
+        if (corrected != newValue)
+        {
+            Value = corrected;
+            return;
+        }
+
+        RefreshStars();
+        if (oldValue != newValue)
+        {
+            RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
+                oldValue, newValue, ValueChangedEvent));
+        }
+    }
+
+    private void OnMaximumChangedInternal()
+    {
+        // Maximum < 1 : ramené à 1 (ça redéclenche ce callback une
+        // fois, avec 1, donc sans boucle).
+        if (Maximum < 1)
+        {
+            Maximum = 1;
+            return;
+        }
+
+        // Si Maximum descend sous Value, Value est bornée (son propre
+        // callback rafraîchit déjà les étoiles, mais le nombre
+        // d'étoiles, lui, doit être reconstruit).
+        if (Value > Maximum) Value = Maximum;
+        RebuildStars();
+    }
+
+    #endregion
+
+    #region Néon (lueur sur les étoiles, pas de texte à flouter)
+
+    // La lueur est appliquée sur le panneau des étoiles ("starsPanel"),
+    // PAS sur le contrôle entier (RA8.1 / RA8.2 : un effet sur le
+    // contrôle entier désactive ClearType — ici il n'y a pas de texte,
+    // mais la règle reste la même et ça évite une double lueur).
+    private Grid? _rootGrid;
+    private StackPanel? _starsPanel;
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        // On se désabonne d'abord (sécurité si le template est
+        // réappliqué — RA6.3, même pattern que NumericUpDownCustom et
+        // DatePickerCustom).
+        if (_rootGrid != null)
+        {
+            _rootGrid.MouseLeftButtonDown -= RootGrid_MouseLeftButtonDown;
+            _rootGrid.MouseMove -= RootGrid_MouseMove;
+            _rootGrid.MouseLeave -= RootGrid_MouseLeave;
+        }
+
+        _rootGrid = Template.FindName("rootGrid", this) as Grid;
+        _starsPanel = Template.FindName("starsPanel", this) as StackPanel;
+
+        if (_rootGrid != null)
+        {
+            // Handlers souris sur la grille RACINE (RA7.1) : toute la
+            // surface du contrôle réagit, pas juste les étoiles (les
+            // espacements entre étoiles comptent aussi — un clic dans
+            // l'espacement vaut l'étoile entière à gauche).
+            _rootGrid.MouseLeftButtonDown += RootGrid_MouseLeftButtonDown;
+            _rootGrid.MouseMove += RootGrid_MouseMove;
+            _rootGrid.MouseLeave += RootGrid_MouseLeave;
+        }
+
+        RefreshNeon();
+        // État visuel initial à partir de la valeur actuelle (RA6.2) :
+        // Value a pu être posée en XAML avant que le template existe.
+        RebuildStars();
+    }
+
+    // BorderBrush / BorderThickness sont héritées de Control (pas de
+    // callback possible) : on passe par OnPropertyChanged pour
+    // rafraîchir le contour des icônes quand elles changent.
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == BorderBrushProperty || e.Property == BorderThicknessProperty)
+            RefreshStars();
+    }
+
+    private void RefreshNeon()
+    {
+        if (_starsPanel != null)
+        {
+            NeonHelper.ApplyEffect(_starsPanel, Neon, NeonColor, NeonRadius);
+            Effect = null; // pas de double lueur : elle est sur la couche interne
+        }
+        else
+        {
+            // Template pas encore appliqué (constructeur) : fallback temporaire
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        }
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        // Grille racine : fond Transparent (pas null) pour que toute
+        // sa surface reçoive les clics (RA7.1) — une grille sans fond
+        // ne capte pas la souris dans ses zones vides.
+        FrameworkElementFactory grid = new(typeof(Controls.Grid));
+        grid.Name = "rootGrid";
+        grid.SetValue(Controls.Grid.BackgroundProperty, Media.Brushes.Transparent);
+        grid.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+        grid.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+
+        // Panneau des étoiles : rempli en code (RebuildStars), pas en
+        // XAML — le nombre d'étoiles dépend de Maximum, qui change.
+        FrameworkElementFactory starsPanel = new(typeof(Controls.StackPanel));
+        starsPanel.Name = "starsPanel";
+        starsPanel.SetValue(Controls.StackPanel.OrientationProperty, Orientation.Horizontal);
+        starsPanel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+        starsPanel.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+
+        grid.AppendChild(starsPanel);
+
+        Controls.ControlTemplate template = new(typeof(RatingCustom));
+        template.VisualTree = grid;
+
+        // Désactivé : contrôle estompé (comme RadioButtonCustom).
+        Trigger disabledTrigger = new()
+        {
+            Property = UIElement.IsEnabledProperty,
+            Value = false
+        };
+        disabledTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.OpacityProperty,
+            TargetName = "rootGrid",
+            Value = 0.5
+        });
+        template.Triggers.Add(disabledTrigger);
+
+        return template;
+    }
+
+    #endregion
+
+    #region Étoiles : construction + remplissage
+
+    // Une étoile = une cellule (Grid) avec deux Path superposés qui
+    // partagent la même géométrie : l'étoile vide en dessous (toujours
+    // entière) et l'étoile remplie par-dessus, découpée par un Clip
+    // rectangulaire (largeur = fraction remplie × StarSize). Ça donne
+    // les étoiles pleines, les demi-étoiles (Clip à 50 %) et même
+    // n'importe quelle fraction — sans image externe.
+    private readonly List<Path> _emptyPaths = new();
+    private readonly List<Path> _filledPaths = new();
+    private readonly List<RectangleGeometry> _filledClips = new();
+
+    // Survol en cours : la valeur prévisualisée (null = pas de survol).
+    private double? _hoverValue;
+    private bool _isHovering;
+
+    // Premier pinceau non nul (RA5.1) : FilledBrush, sinon or ; etc.
+    // Le convertisseur est sans état, une seule instance suffit.
+    private static readonly FirstNonNullBrushConverter FirstNonNullConverter = new();
+
+    private static Brush ResolveBrush(params object?[] values)
+    {
+        object result = FirstNonNullConverter.Convert(
+            values!, typeof(Brush), null!, CultureInfo.InvariantCulture);
+        if (result is Brush brush) return brush;
+        return Media.Brushes.Gray; // ne doit pas arriver (chaque chaîne finit par un pinceau)
+    }
+
+    private Brush EffectiveFilledBrush() =>
+        ResolveBrush(FilledBrush, Media.Brushes.Gold);
+
+    private Brush EffectiveEmptyBrush() =>
+        ResolveBrush(EmptyBrush, Media.Brushes.LightGray);
+
+    private Brush EffectiveHoverBrush() =>
+        ResolveBrush(HoverBrush, FilledBrush, Media.Brushes.Gold);
+
+    // Géométrie d'une étoile à 5 branches dans un carré size × size :
+    // 10 sommets, angles tous les 36° en partant du haut (-90°),
+    // rayon extérieur = size / 2, rayon intérieur = 0,382 × extérieur
+    // (le rapport classique d'une étoile régulière).
+    // Géométrie d'une icône selon StarShape (Star = étoile à 10 sommets,
+    // Heart = cœur en courbes de Bézier, Circle = rond, Diamond = losange).
+    // Toutes les formes tiennent dans un carré de `size` px.
+    private static Geometry BuildShapeGeometry(RatingShape shape, double size)
+    {
+        double centerX = size / 2.0;
+        double centerY = size / 2.0;
+
+        if (shape == RatingShape.Circle)
+        {
+            EllipseGeometry circle = new(new Point(centerX, centerY), size / 2.0, size / 2.0);
+            if (circle.CanFreeze) circle.Freeze();
+            return circle;
+        }
+
+        if (shape == RatingShape.Diamond)
+        {
+            StreamGeometry diamond = new();
+            using (StreamGeometryContext context = diamond.Open())
+            {
+                context.BeginFigure(new Point(centerX, 0), true, true);
+                context.LineTo(new Point(size, centerY), true, false);
+                context.LineTo(new Point(centerX, size), true, false);
+                context.LineTo(new Point(0, centerY), true, false);
+            }
+            if (diamond.CanFreeze) diamond.Freeze();
+            return diamond;
+        }
+
+        if (shape == RatingShape.Heart)
+        {
+            // Cœur : deux lobes en haut (Bézier), pointe en bas.
+            StreamGeometry heart = new();
+            using (StreamGeometryContext context = heart.Open())
+            {
+                context.BeginFigure(new Point(0.50 * size, 0.35 * size), true, true);
+                // Lobe gauche : du creux jusqu'à la pointe, par le côté gauche.
+                context.BezierTo(new Point(0.28 * size, 0.12 * size), new Point(0.02 * size, 0.22 * size), new Point(0.02 * size, 0.45 * size), true, false);
+                context.BezierTo(new Point(0.02 * size, 0.68 * size), new Point(0.28 * size, 0.85 * size), new Point(0.50 * size, 0.95 * size), true, false);
+                // Lobe droit : miroir.
+                context.BezierTo(new Point(0.72 * size, 0.85 * size), new Point(0.98 * size, 0.68 * size), new Point(0.98 * size, 0.45 * size), true, false);
+                context.BezierTo(new Point(0.98 * size, 0.22 * size), new Point(0.72 * size, 0.12 * size), new Point(0.50 * size, 0.35 * size), true, false);
+            }
+            if (heart.CanFreeze) heart.Freeze();
+            return heart;
+        }
+
+        if (shape == RatingShape.Flame)
+        {
+            // Flamme : base large et arrondie, pointe en haut qui
+            // penche légèrement (Bézier).
+            StreamGeometry flame = new();
+            using (StreamGeometryContext context = flame.Open())
+            {
+                context.BeginFigure(new Point(0.50 * size, 0.98 * size), true, true);
+                // Côté gauche : de la base jusqu'à la pointe.
+                context.BezierTo(new Point(0.20 * size, 0.85 * size), new Point(0.08 * size, 0.55 * size), new Point(0.22 * size, 0.32 * size), true, false);
+                context.BezierTo(new Point(0.30 * size, 0.20 * size), new Point(0.42 * size, 0.12 * size), new Point(0.55 * size, 0.02 * size), true, false);
+                // Côté droit : de la pointe jusqu'à la base.
+                context.BezierTo(new Point(0.62 * size, 0.15 * size), new Point(0.68 * size, 0.28 * size), new Point(0.72 * size, 0.42 * size), true, false);
+                context.BezierTo(new Point(0.85 * size, 0.62 * size), new Point(0.82 * size, 0.85 * size), new Point(0.50 * size, 0.98 * size), true, false);
+            }
+            if (flame.CanFreeze) flame.Freeze();
+            return flame;
+        }
+
+        if (shape == RatingShape.Chili)
+        {
+            // Piment : cosse courbée + petite tige, en deux figures
+            // groupées (GeometryGroup).
+            StreamGeometry pod = new();
+            using (StreamGeometryContext context = pod.Open())
+            {
+                context.BeginFigure(new Point(0.30 * size, 0.18 * size), true, true);
+                // Côté extérieur (gauche) : jusqu'à la pointe, en bas à droite.
+                context.BezierTo(new Point(0.15 * size, 0.32 * size), new Point(0.10 * size, 0.58 * size), new Point(0.28 * size, 0.76 * size), true, false);
+                context.BezierTo(new Point(0.40 * size, 0.90 * size), new Point(0.60 * size, 0.96 * size), new Point(0.78 * size, 0.88 * size), true, false);
+                // Côté intérieur (droite) : on remonte vers le haut.
+                context.BezierTo(new Point(0.62 * size, 0.78 * size), new Point(0.45 * size, 0.72 * size), new Point(0.38 * size, 0.55 * size), true, false);
+                context.BezierTo(new Point(0.32 * size, 0.40 * size), new Point(0.35 * size, 0.26 * size), new Point(0.42 * size, 0.18 * size), true, false);
+            }
+            // Tige : petit trait courbé en haut de la cosse.
+            StreamGeometry stem = new();
+            using (StreamGeometryContext context = stem.Open())
+            {
+                context.BeginFigure(new Point(0.32 * size, 0.16 * size), true, true);
+                context.BezierTo(new Point(0.34 * size, 0.08 * size), new Point(0.38 * size, 0.04 * size), new Point(0.44 * size, 0.02 * size), true, false);
+                context.BezierTo(new Point(0.46 * size, 0.06 * size), new Point(0.44 * size, 0.10 * size), new Point(0.40 * size, 0.14 * size), true, false);
+            }
+            if (pod.CanFreeze) pod.Freeze();
+            if (stem.CanFreeze) stem.Freeze();
+            GeometryGroup chili = new();
+            chili.Children.Add(pod);
+            chili.Children.Add(stem);
+            if (chili.CanFreeze) chili.Freeze();
+            return chili;
+        }
+
+        if (shape == RatingShape.Lightning)
+        {
+            // Éclair : polygone en zigzag (6 sommets).
+            StreamGeometry bolt = new();
+            using (StreamGeometryContext context = bolt.Open())
+            {
+                context.BeginFigure(new Point(0.58 * size, 0.00 * size), true, true);
+                context.LineTo(new Point(0.25 * size, 0.55 * size), true, false);
+                context.LineTo(new Point(0.42 * size, 0.55 * size), true, false);
+                context.LineTo(new Point(0.35 * size, 1.00 * size), true, false);
+                context.LineTo(new Point(0.78 * size, 0.40 * size), true, false);
+                context.LineTo(new Point(0.58 * size, 0.40 * size), true, false);
+            }
+            if (bolt.CanFreeze) bolt.Freeze();
+            return bolt;
+        }
+
+        // Star (défaut) : étoile à 10 sommets (5 pointes).
+        double outer = size / 2.0;
+        double inner = outer * 0.382;
+
+        StreamGeometry geometry = new();
+        using (StreamGeometryContext context = geometry.Open())
+        {
+            for (int i = 0; i < 10; i++)
+            {
+                double angle = (-90.0 + i * 36.0) * Math.PI / 180.0;
+                double radius = i % 2 == 0 ? outer : inner;
+                Point point = new(
+                    centerX + radius * Math.Cos(angle),
+                    centerY + radius * Math.Sin(angle));
+                if (i == 0) context.BeginFigure(point, true, true);
+                else context.LineTo(point, true, false);
+            }
+        }
+        if (geometry.CanFreeze) geometry.Freeze();
+        return geometry;
+    }
+
+    // Reconstruit les icônes (nombre, taille, espacement, forme). Appelée au
+    // OnApplyTemplate et quand Maximum / StarSize / StarSpacing / StarShape change.
+    private void RebuildStars()
+    {
+        if (_starsPanel == null) return;
+
+        _starsPanel.Children.Clear();
+        _emptyPaths.Clear();
+        _filledPaths.Clear();
+        _filledClips.Clear();
+
+        int count = Math.Max(0, Maximum);
+        double size = Math.Max(1.0, StarSize);
+        double spacing = Math.Max(0.0, StarSpacing);
+        Geometry starGeometry = BuildShapeGeometry(StarShape, size);
+
+        for (int i = 0; i < count; i++)
+        {
+            Grid cell = new()
+            {
+                Width = size,
+                Height = size,
+                // Espacement à droite, sauf après la dernière étoile.
+                Margin = new Thickness(0, 0, i < count - 1 ? spacing : 0, 0)
+            };
+
+            Path empty = new()
+            {
+                Data = starGeometry,
+                Width = size,
+                Height = size,
+                Stretch = Stretch.None
+            };
+            Path filled = new()
+            {
+                Data = starGeometry,
+                Width = size,
+                Height = size,
+                Stretch = Stretch.None
+            };
+            RectangleGeometry clip = new();
+            filled.Clip = clip;
+
+            cell.Children.Add(empty);
+            cell.Children.Add(filled);
+            _starsPanel.Children.Add(cell);
+
+            _emptyPaths.Add(empty);
+            _filledPaths.Add(filled);
+            _filledClips.Add(clip);
+        }
+
+        RefreshStars();
+    }
+
+    // Recalcule les couleurs et les découpes selon la valeur affichée
+    // (Value, ou la prévisualisation au survol). Appelée à chaque
+    // changement de Value / couleurs / survol / template.
+    private void RefreshStars()
+    {
+        // Template pas encore appliqué (Value posée en XAML pendant le
+        // parsing, RA6.1 / RA6.4) : rien à dessiner pour l'instant,
+        // RebuildStars au OnApplyTemplate s'en occupera.
+        if (_filledPaths.Count == 0) return;
+
+        double display = _isHovering && _hoverValue.HasValue
+            ? _hoverValue.Value
+            : Value;
+        display = ClampAndSnap(display);
+
+        Brush filledBrush = EffectiveFilledBrush();
+        Brush emptyBrush = EffectiveEmptyBrush();
+        Brush hoverBrush = EffectiveHoverBrush();
+        double size = Math.Max(1.0, StarSize);
+        bool preview = _isHovering && _hoverValue.HasValue;
+        // Contour des icônes : BorderBrush (null par défaut = pas de
+        // contour), épaisseur = BorderThickness.Left (1 si BorderBrush
+        // posée mais épaisseur à 0).
+        Brush? contour = BorderBrush;
+        double epaisseurContour = contour == null ? 0
+            : (BorderThickness.Left > 0 ? BorderThickness.Left : 1.0);
+
+        for (int i = 0; i < _filledPaths.Count; i++)
+        {
+            // Fraction remplie de cette étoile : 1 = pleine, 0,5 =
+            // moitié, 0 = vide. (Value = 3,5 : étoiles 0-2 pleines,
+            // étoile 3 à moitié, étoile 4 vide.)
+            double fraction = Math.Max(0, Math.Min(1, display - i));
+            _emptyPaths[i].Fill = emptyBrush;
+            _filledPaths[i].Fill = preview ? hoverBrush : filledBrush;
+            _filledClips[i].Rect = new Rect(0, 0, size * fraction, size);
+            _emptyPaths[i].Stroke = contour;
+            _emptyPaths[i].StrokeThickness = epaisseurContour;
+            _filledPaths[i].Stroke = contour;
+            _filledPaths[i].StrokeThickness = epaisseurContour;
+        }
+    }
+
+    #endregion
+
+    #region Souris : survol + clic (sur la grille racine, RA7.1)
+
+    // Convertit une position (relative au panneau des étoiles) en
+    // valeur : chaque étoile occupe StarSize + StarSpacing de large.
+    // Un clic dans l'espacement après une étoile vaut l'étoile entière
+    // (on ne laisse pas de « trou » incliquable entre deux étoiles).
+    // À gauche de la première étoile : 0 (désélection).
+    private double ValueFromPosition(Point position)
+    {
+        if (Maximum <= 0) return 0;
+
+        double size = Math.Max(1.0, StarSize);
+        double spacing = Math.Max(0.0, StarSpacing);
+        double cell = size + spacing;
+
+        if (position.X <= 0) return 0;
+
+        int index = (int)Math.Floor(position.X / cell);
+        if (index >= Maximum) return Maximum;
+
+        double localX = position.X - index * cell;
+        if (localX >= size) return index + 1;
+        if (AllowHalfStars) return index + (localX < size / 2.0 ? 0.5 : 1.0);
+        return index + 1.0;
+    }
+
+    private void RootGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_starsPanel == null) return;
+        if (IsReadOnly || !IsEnabled) return;
+
+        // Le focus au clic (RA7.2) : les flèches marchent tout de
+        // suite après, sans Tab d'abord.
+        Focus();
+
+        // La position est prise ici (pas besoin d'avoir bougé la
+        // souris avant : MouseMove n'a pas forcément eu lieu).
+        double value = ValueFromPosition(e.GetPosition(_starsPanel));
+        if (value != Value) Value = value;
+        else RefreshStars();
+        e.Handled = true;
+    }
+
+    private void RootGrid_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_starsPanel == null) return;
+        if (IsReadOnly || !IsEnabled)
+        {
+            ClearHover();
+            return;
+        }
+
+        double value = ValueFromPosition(e.GetPosition(_starsPanel));
+        if (!_hoverValue.HasValue || _hoverValue.Value != value)
+        {
+            _hoverValue = value;
+            _isHovering = true;
+            RefreshStars();
+        }
+    }
+
+    private void RootGrid_MouseLeave(object sender, MouseEventArgs e)
+    {
+        ClearHover();
+    }
+
+    private void ClearHover()
+    {
+        if (_isHovering || _hoverValue.HasValue)
+        {
+            _isHovering = false;
+            _hoverValue = null;
+            RefreshStars();
+        }
+    }
+
+    #endregion
+
+    #region Clavier : flèches, Début, Fin (la base ne les gère pas, RA4.3)
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (IsReadOnly || !IsEnabled)
+        {
+            base.OnKeyDown(e);
+            return;
+        }
+
+        double step = AllowHalfStars ? 0.5 : 1.0;
+        switch (e.Key)
+        {
+            case Key.Right:
+            case Key.Up:
+                Value = ClampAndSnap(Value + step);
+                e.Handled = true;
+                break;
+            case Key.Left:
+            case Key.Down:
+                Value = ClampAndSnap(Value - step);
+                e.Handled = true;
+                break;
+            case Key.Home:
+                Value = 0;
+                e.Handled = true;
+                break;
+            case Key.End:
+                Value = Maximum;
+                e.Handled = true;
+                break;
+            default:
+                base.OnKeyDown(e);
+                break;
+        }
+    }
+
+    #endregion
+}

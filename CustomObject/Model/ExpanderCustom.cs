@@ -1,0 +1,587 @@
+// CustomObjectWPF — ExpanderCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Sens dans lequel le contenu de l'ExpanderCustom se déplie
+/// (comme Visibility en WPF : des options prédéfinies).
+/// Down = le contenu s'ouvre sous l'en-tête (défaut),
+/// Up = le contenu s'ouvre au-dessus de l'en-tête.
+/// </summary>
+public enum ExpandDirection
+{
+    Down,
+    Up
+}
+
+/// <summary>
+/// Section repliable : un en-tête cliquable (titre + flèche ▸/▾) et un
+/// contenu qui se déplie / se replie. Le contenu peut se déplier vers le
+/// bas (défaut) ou vers le haut (ExpandDirection = Up).
+/// <example>
+/// <code>
+/// &lt;custom:ExpanderCustom Header="Détails" IsExpanded="True"&gt;
+///     &lt;TextBlock Text="Contenu de la section..." /&gt;
+/// &lt;/custom:ExpanderCustom&gt;
+/// </code>
+/// </example>
+/// Néon disponible comme sur les autres contrôles.
+/// </summary>
+public class ExpanderCustom : ContentControl
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// Titre de l'en-tête (texte ou contenu quelconque). null = pas de titre
+    /// (la flèche reste cliquable).
+    /// </summary>
+    public static readonly DependencyProperty HeaderProperty =
+        DependencyProperty.Register(
+            nameof(Header),
+            typeof(object),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur du bandeau derrière l'en-tête. null par défaut (pas de
+    /// bandeau : le titre est sur le fond de l'expandeur).
+    /// </summary>
+    public static readonly DependencyProperty HeaderBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(HeaderBackground),
+            typeof(Brush),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(null));
+
+    public static readonly DependencyProperty HeaderForegroundProperty =
+        DependencyProperty.Register(
+            nameof(HeaderForeground),
+            typeof(Brush),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(Media.Brushes.Black));
+
+    public static readonly DependencyProperty HeaderFontSizeProperty =
+        DependencyProperty.Register(
+            nameof(HeaderFontSize),
+            typeof(double),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(14.0));
+
+    /// <summary>
+    /// Graisse du titre. Défaut : SemiBold.
+    /// </summary>
+    public static readonly DependencyProperty HeaderFontWeightProperty =
+        DependencyProperty.Register(
+            nameof(HeaderFontWeight),
+            typeof(FontWeight),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(FontWeights.SemiBold));
+
+    /// <summary>
+    /// Vrai = le contenu est déplié (visible). TwoWay par défaut : un
+    /// Binding en XAML met à jour la propriété liée quand l'utilisateur
+    /// clique sur l'en-tête.
+    /// </summary>
+    public static readonly DependencyProperty IsExpandedProperty =
+        DependencyProperty.Register(
+            nameof(IsExpanded),
+            typeof(bool),
+            typeof(ExpanderCustom),
+            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnIsExpandedChanged));
+
+    /// <summary>
+    /// Sens du dépliage : Down (défaut, le contenu s'ouvre sous
+    /// l'en-tête) ou Up (le contenu s'ouvre au-dessus).
+    /// </summary>
+    public static readonly DependencyProperty ExpandDirectionProperty =
+        DependencyProperty.Register(
+            nameof(ExpandDirection),
+            typeof(ExpandDirection),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(ExpandDirection.Down, OnExpandDirectionChanged));
+
+    /// <summary>
+    /// Couleur de la flèche (▸/▾/▴). Défaut : noir.
+    /// </summary>
+    public static readonly DependencyProperty ArrowColorProperty =
+        DependencyProperty.Register(
+            nameof(ArrowColor),
+            typeof(Brush),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(Media.Brushes.Black));
+
+    /// <summary>
+    /// Marge du contenu déplié (autour du contenu, dans l'expandeur).
+    /// Défaut : "0,8,0,0" (8 px entre l'en-tête et le contenu).
+    /// </summary>
+    public static readonly DependencyProperty ContentPaddingProperty =
+        DependencyProperty.Register(
+            nameof(ContentPadding),
+            typeof(Thickness),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(new Thickness(0, 8, 0, 0)));
+
+    public static readonly DependencyProperty CornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(CornerRadius),
+            typeof(CornerRadius),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(new CornerRadius(10)));
+
+    /// <summary>
+    /// Lueur autour de l'expandeur. Défaut : false (pas de lueur).
+    /// </summary>
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    /// <summary>
+    /// Portée de la lueur (flou, en px). Défaut : 12.
+    /// </summary>
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    /// <summary>
+    /// Couleur de la lueur. Défaut : Cyan (#FF00D1FF, comme le reste
+    /// de la librairie).
+    /// </summary>
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(Media.Color.FromRgb(0x00, 0xD1, 0xFF), OnNeonPropertyChanged));
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ExpanderCustom expander)
+        {
+            expander.RefreshNeon();
+        }
+    }
+
+    private static void OnIsExpandedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ExpanderCustom expander)
+        {
+            expander.RefreshExpanded();
+        }
+    }
+
+    private static void OnExpandDirectionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ExpanderCustom expander)
+        {
+            expander.RefreshDirection();
+        }
+    }
+
+    #endregion
+
+    #region Propriétés
+
+    public object? Header
+    {
+        get => GetValue(HeaderProperty);
+        set => SetValue(HeaderProperty, value);
+    }
+
+    public Brush? HeaderBackground
+    {
+        get => (Brush?)GetValue(HeaderBackgroundProperty);
+        set => SetValue(HeaderBackgroundProperty, value);
+    }
+
+    public Brush HeaderForeground
+    {
+        get => (Brush)GetValue(HeaderForegroundProperty);
+        set => SetValue(HeaderForegroundProperty, value);
+    }
+
+    public double HeaderFontSize
+    {
+        get => (double)GetValue(HeaderFontSizeProperty);
+        set => SetValue(HeaderFontSizeProperty, value);
+    }
+
+    public FontWeight HeaderFontWeight
+    {
+        get => (FontWeight)GetValue(HeaderFontWeightProperty);
+        set => SetValue(HeaderFontWeightProperty, value);
+    }
+
+    public bool IsExpanded
+    {
+        get => (bool)GetValue(IsExpandedProperty);
+        set => SetValue(IsExpandedProperty, value);
+    }
+
+    public ExpandDirection ExpandDirection
+    {
+        get => (ExpandDirection)GetValue(ExpandDirectionProperty);
+        set => SetValue(ExpandDirectionProperty, value);
+    }
+
+    public Brush ArrowColor
+    {
+        get => (Brush)GetValue(ArrowColorProperty);
+        set => SetValue(ArrowColorProperty, value);
+    }
+
+    public Thickness ContentPadding
+    {
+        get => (Thickness)GetValue(ContentPaddingProperty);
+        set => SetValue(ContentPaddingProperty, value);
+    }
+
+    public CornerRadius CornerRadius
+    {
+        get => (CornerRadius)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    #endregion
+
+    #region Constructeur
+
+    public ExpanderCustom()
+    {
+        Template = BuildTemplate();
+        // Fond blanc + texte noir par défaut (comme CardCustom) : sans ça,
+        // le contenu hériterait la couleur claire de la fenêtre — illisible
+        // sur fond blanc. Posés avec SetValue (valeur locale) : l'héritage
+        // du Foreground clair de la fenêtre écraserait un SetCurrentValue
+        // (voir v21). Un attribut en XAML reprend le dessus ; un Setter de
+        // Style, non — pour Background comme pour Foreground.
+        SetValue(BackgroundProperty, Media.Brushes.White);
+        SetValue(ForegroundProperty, Media.Brushes.Black);
+        RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Néon (lueur derrière le contenu)
+
+    // La lueur est appliquée sur le Border externe ("glowBorder"), PAS sur le
+    // contrôle entier : le titre et le contenu restent nets (sinon ClearType
+    // désactivé + flou).
+    private Border? _glowBorder;
+    private Controls.Border? _headerBand;
+    private Controls.Button? _headerButton;
+    private Controls.Border? _contentHost;
+    private Controls.ContentPresenter? _contentPresenter;
+    private Controls.TextBlock? _arrowText;
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        // On se désabonne d'abord (sécurité si le template est réappliqué).
+        if (_headerButton != null) _headerButton.Click -= OnHeaderClick;
+
+        _glowBorder = Template.FindName("glowBorder", this) as Border;
+        _headerBand = Template.FindName("headerBand", this) as Controls.Border;
+        _headerButton = Template.FindName("headerButton", this) as Controls.Button;
+        _contentHost = Template.FindName("contentHost", this) as Controls.Border;
+        _contentPresenter = Template.FindName("contentPresenter", this) as Controls.ContentPresenter;
+        _arrowText = Template.FindName("arrowText", this) as Controls.TextBlock;
+
+        if (_headerButton != null) _headerButton.Click += OnHeaderClick;
+
+        RefreshNeon();
+        RefreshExpanded();
+        RefreshDirection();
+    }
+
+    private void RefreshNeon()
+    {
+        if (_glowBorder != null)
+        {
+            NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
+            Effect = null; // pas de double lueur : elle est sur la couche interne
+        }
+        else
+        {
+            // Template pas encore appliqué (constructeur) : fallback temporaire
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        }
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        // Grille racine : DEUX couches superposées.
+        // - "glowBorder" : le fond + la bordure (c'est elle qui porte la
+        //   lueur néon, sur les 2 rangées).
+        // - le reste : l'en-tête + le contenu, SANS effet -> reste net
+        //   et lisible.
+        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
+
+        FrameworkElementFactory row0 = new(typeof(RowDefinition));
+        row0.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
+        FrameworkElementFactory row1 = new(typeof(RowDefinition));
+        row1.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
+        rootGrid.AppendChild(row0);
+        rootGrid.AppendChild(row1);
+
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "glowBorder";
+        border.SetValue(Controls.Grid.RowSpanProperty, 2);
+        border.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        // Bandeau de l'en-tête : sa couleur est HeaderBackground (null =
+        // transparent, invisible). Il suit les coins arrondis du contrôle
+        // (comme CardCustom).
+        FrameworkElementFactory headerBand = new(typeof(Controls.Border));
+        headerBand.Name = "headerBand";
+        headerBand.SetValue(Controls.Grid.RowProperty, 0);
+        headerBand.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(HeaderBackground)) { RelativeSource = templatedParent });
+        headerBand.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        // Le bouton de l'en-tête : transparent, il couvre tout le bandeau
+        // et c'est lui qui capte le clic (toute la largeur, pas juste le
+        // titre). Sans focus (comme les boutons internes des autres
+        // contrôles) : le clic souris suffit.
+        FrameworkElementFactory headerButton = new(typeof(Controls.Button));
+        headerButton.Name = "headerButton";
+        headerButton.SetValue(FrameworkElement.FocusableProperty, false);
+        headerButton.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
+        headerButton.SetValue(Controls.Control.TemplateProperty, BuildHeaderButtonTemplate());
+        // La police du titre est posée sur le bouton : elle est héritée
+        // par le TextBlock généré pour un Header en texte (un
+        // ContentPresenter n'a pas de propriétés de police).
+        headerButton.SetBinding(
+            Controls.Control.FontSizeProperty,
+            new WPF.Data.Binding(nameof(HeaderFontSize)) { RelativeSource = templatedParent });
+        headerButton.SetBinding(
+            Controls.Control.FontWeightProperty,
+            new WPF.Data.Binding(nameof(HeaderFontWeight)) { RelativeSource = templatedParent });
+        headerButton.SetBinding(
+            Controls.Control.ForegroundProperty,
+            new WPF.Data.Binding(nameof(HeaderForeground)) { RelativeSource = templatedParent });
+
+        // Grille de l'en-tête : [titre | flèche]. Marge 12 px sur les
+        // côtés (comme le contenu, pour aligner titre et contenu).
+        FrameworkElementFactory headerGrid = new(typeof(Controls.Grid));
+        headerGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 8, 12, 8));
+        FrameworkElementFactory colTitle = new(typeof(ColumnDefinition));
+        colTitle.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+        FrameworkElementFactory colArrow = new(typeof(ColumnDefinition));
+        colArrow.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+        headerGrid.AppendChild(colTitle);
+        headerGrid.AppendChild(colArrow);
+
+        FrameworkElementFactory headerPresenter = new(typeof(Controls.ContentPresenter));
+        headerPresenter.Name = "headerPresenter";
+        headerPresenter.SetValue(Controls.Grid.ColumnProperty, 0);
+        headerPresenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        headerPresenter.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding(nameof(Header)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory arrowText = new(typeof(Controls.TextBlock));
+        arrowText.Name = "arrowText";
+        arrowText.SetValue(Controls.Grid.ColumnProperty, 1);
+        arrowText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        arrowText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
+        arrowText.SetValue(Controls.TextBlock.TextProperty, "▸"); // état initial : replié (RefreshExpanded corrige au chargement)
+        arrowText.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(HeaderFontSize)) { RelativeSource = templatedParent });
+        arrowText.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(ArrowColor)) { RelativeSource = templatedParent });
+
+        headerGrid.AppendChild(headerPresenter);
+        headerGrid.AppendChild(arrowText);
+        headerButton.AppendChild(headerGrid);
+        headerBand.AppendChild(headerButton);
+
+        // Hôte du contenu : il porte les marges latérales (12 px, pour
+        // aligner le contenu avec le titre) et l'espace extérieur du côté
+        // opposé à l'en-tête ; le presenter porte ContentPadding. Ses
+        // marges verticales sont ajustées en code par RefreshDirection
+        // (le sens change quel côté est dehors).
+        FrameworkElementFactory contentHost = new(typeof(Controls.Border));
+        contentHost.Name = "contentHost";
+        contentHost.SetValue(Controls.Grid.RowProperty, 1);
+        contentHost.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 0, 12, 12));
+
+        FrameworkElementFactory contentPresenter = new(typeof(Controls.ContentPresenter));
+        contentPresenter.Name = "contentPresenter";
+        contentPresenter.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed); // état initial : replié (RefreshExpanded corrige au chargement)
+        contentPresenter.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding(nameof(Content)) { RelativeSource = templatedParent });
+        contentPresenter.SetBinding(
+            FrameworkElement.MarginProperty,
+            new WPF.Data.Binding(nameof(ContentPadding)) { RelativeSource = templatedParent });
+
+        contentHost.AppendChild(contentPresenter);
+
+        rootGrid.AppendChild(border);
+        rootGrid.AppendChild(headerBand);
+        rootGrid.AppendChild(contentHost);
+
+        Controls.ControlTemplate template = new(typeof(ExpanderCustom));
+        template.VisualTree = rootGrid;
+
+        return template;
+    }
+
+    // Bouton transparent de l'en-tête (comme le bouton du champ du
+    // ComboBox) : un Border transparent + le contenu étiré, avec un
+    // léger voile gris au survol (l'en-tête est cliquable).
+    private static Controls.ControlTemplate BuildHeaderButtonTemplate()
+    {
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "headerButtonBorder";
+        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+
+        // NOTE : "Content" en chaîne, pas nameof(Content) : le
+        // TemplatedParent de ce template est le Button (headerButton),
+        // pas l'ExpanderCustom.
+        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding("Content")
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+
+        border.AppendChild(presenter);
+
+        Controls.ControlTemplate template = new(typeof(Controls.Button));
+        template.VisualTree = border;
+
+        // Survol : léger voile gris (visible sur fond clair : l'en-tête
+        // est blanc par défaut, et sur un HeaderBackground coloré).
+        Trigger hoverTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        hoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "headerButtonBorder",
+            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+        });
+        template.Triggers.Add(hoverTrigger);
+
+        return template;
+    }
+
+    // Clic sur l'en-tête : on bascule l'état, RefreshExpanded (via le
+    // callback du DP) met à jour le contenu et la flèche.
+    private void OnHeaderClick(object sender, RoutedEventArgs e)
+    {
+        IsExpanded = !IsExpanded;
+    }
+
+    private void RefreshExpanded()
+    {
+        if (_contentPresenter == null || _arrowText == null || _contentHost == null) return;
+
+        // Le contenu apparaît / disparaît. On cache aussi l'hôte :
+        // sans ça, sa marge (12 px en bas) laisserait du vide sous
+        // l'en-tête quand c'est replié.
+        _contentPresenter.Visibility = IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        _contentHost.Visibility = IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+
+        // Flèche : ▸ replié, ▾ déplié vers le bas, ▴ déplié vers le haut.
+        _arrowText.Text = IsExpanded
+            ? (ExpandDirection == ExpandDirection.Up ? "▴" : "▾")
+            : "▸";
+    }
+
+    private void RefreshDirection()
+    {
+        if (_headerBand == null || _contentHost == null) return;
+
+        // Down (défaut) : l'en-tête en haut (rangée 0), le contenu en
+        // dessous (rangée 1). Up : l'inverse, le contenu se déplie
+        // vers le haut.
+        int headerRow = ExpandDirection == ExpandDirection.Up ? 1 : 0;
+        int contentRow = ExpandDirection == ExpandDirection.Up ? 0 : 1;
+        _headerBand.SetValue(Controls.Grid.RowProperty, headerRow);
+        _contentHost.SetValue(Controls.Grid.RowProperty, contentRow);
+
+        // ContentPadding.Top (8 par défaut) est l'espace entre l'en-tête
+        // et le contenu en mode Down, mais l'espace extérieur en mode Up :
+        // on compense ici pour garder 12 px dehors et 8 px entre
+        // l'en-tête et le contenu dans les deux sens.
+        _contentHost.Margin = ExpandDirection == ExpandDirection.Up
+            ? new Thickness(12, 4, 12, 8)
+            : new Thickness(12, 0, 12, 12);
+
+        RefreshExpanded(); // la flèche dépend de la direction
+    }
+
+    #endregion
+}

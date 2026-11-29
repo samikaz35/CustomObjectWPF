@@ -69,6 +69,13 @@ VITRINE
     Un champ pour filtrer les contrôles et les propriétés,
     avec autocomplétion (246 exemples, ça commence à être long à parcourir).
 
+
+
+
+    Sa serais bien de pouvoir custom les scroll bar de chaque compostant qui en contient quon a créé, et créé un viewscroller custom pour ce cas, et le rendre plus custom (donner des idées avant d'implémenté)
+
+
+
 ------------------------------------------------
 DÉJÀ FAIT / PAS DANS LA V33
 ------------------------------------------------

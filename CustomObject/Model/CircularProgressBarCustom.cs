@@ -1,0 +1,674 @@
+// CustomObjectWPF — CircularProgressBarCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Anneau de progression custom : une piste circulaire + un arc de
+/// remplissage + un pourcentage optionnel centré. Tout est fait en
+/// code (pas de ProgressBar WPF dessous : on contrôle le style à
+/// 100 %, comme ProgressBarCustom, le modèle direct de ce contrôle).
+///
+/// Utilisation de base (XAML) :
+///   <custom:CircularProgressBarCustom Value="42" Maximum="100"
+///                                  ShowPercentage="True" />
+///   — Value : la progression (0 par défaut, entre Minimum et Maximum).
+///   — Maximum : la valeur qui correspond à un anneau plein (100 par
+///     défaut). Ex. : pour un téléchargement, Maximum = taille totale
+///     en octets, Value = octets déjà reçus.
+///   — ShowPercentage : True pour afficher "42 %" au centre de
+///     l'anneau (vrai par défaut : l'anneau sans texte, c'est juste
+///     un cercle — le texte est l'intérêt du contrôle).
+///   — StartAngle : l'angle de départ de l'arc, en degrés, sens
+///     horaire, -90 = en haut (défaut). 0 = à droite, 90 = en bas.
+/// En code : monAnneau.Value = 75; — l'arc suit tout seul.
+/// L'arc est recalculé à chaque changement de Value / Minimum /
+/// Maximum / RingThickness / StartAngle et à chaque redimensionnement
+/// (SizeChanged). L'anneau s'adapte à la taille du contrôle (120x120
+/// par défaut, mais Width / Height en XAML reprennent le dessus).
+///
+/// NOTE — pas de CornerRadius (RA4.5.a) : un anneau n'a pas de coins,
+/// la propriété n'aurait aucun sens ici. C'est volontaire, pas un oubli.
+/// NOTE — pas de Watermark (RA4.5) : un texte d'aide n'a pas de sens
+/// sur un indicateur de progression (ce n'est pas un champ de saisie).
+/// </summary>
+public class CircularProgressBarCustom : Control
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// Valeur courante (la progression). Entre Minimum et Maximum :
+    /// 0 = anneau vide, Maximum = anneau plein. L'arc suit tout seul
+    /// quand elle change (callback -> RefreshRing). Une valeur hors
+    /// bornes est juste bornée à l'affichage (l'arc ne déborde pas
+    /// de la piste). Bindable dans les deux sens (TwoWay par défaut).
+    /// </summary>
+    public static readonly DependencyProperty ValueProperty =
+        DependencyProperty.Register(
+            nameof(Value),
+            typeof(double),
+            typeof(CircularProgressBarCustom),
+            new FrameworkPropertyMetadata(
+                0.0,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnValueChanged));
+
+    private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is CircularProgressBarCustom control) control.RefreshRing();
+    }
+
+    /// <summary>
+    /// Valeur minimale. Défaut : 0.
+    /// </summary>
+    public static readonly DependencyProperty MinimumProperty =
+        DependencyProperty.Register(
+            nameof(Minimum),
+            typeof(double),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(0.0, OnRangeChanged));
+
+    /// <summary>
+    /// Valeur maximale : la valeur qui correspond à un anneau plein.
+    /// Défaut : 100.
+    /// </summary>
+    public static readonly DependencyProperty MaximumProperty =
+        DependencyProperty.Register(
+            nameof(Maximum),
+            typeof(double),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(100.0, OnRangeChanged));
+
+    private static void OnRangeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is CircularProgressBarCustom control) control.RefreshRing();
+    }
+
+    /// <summary>
+    /// Couleur de la piste (l'anneau de fond, cercle complet).
+    /// Défaut : null = retombée sur le gris #FF555555 (la même que
+    /// ProgressBarCustom, via FirstNonNullBrushConverter, RA5.1).
+    /// </summary>
+    public static readonly DependencyProperty TrackBrushProperty =
+        DependencyProperty.Register(
+            nameof(TrackBrush),
+            typeof(Brush),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(null, OnBrushChanged));
+
+    /// <summary>
+    /// Couleur de l'arc de remplissage.
+    /// Défaut : null = retombée sur le cyan #FF00D1FF (la même que
+    /// ProgressBarCustom, via FirstNonNullBrushConverter, RA5.1).
+    /// </summary>
+    public static readonly DependencyProperty FillBrushProperty =
+        DependencyProperty.Register(
+            nameof(FillBrush),
+            typeof(Brush),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(null, OnBrushChanged));
+
+    private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is CircularProgressBarCustom control) control.RefreshRing();
+    }
+
+    /// <summary>
+    /// Épaisseur de l'anneau (piste + arc), en px. Défaut : 8.
+    /// Une valeur négative est ramenée à 0 (anneau invisible).
+    /// </summary>
+    public static readonly DependencyProperty RingThicknessProperty =
+        DependencyProperty.Register(
+            nameof(RingThickness),
+            typeof(double),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(8.0, OnRingGeometryChanged));
+
+    /// <summary>
+    /// Angle de départ de l'arc, en degrés, sens horaire.
+    /// Défaut : -90 = en haut (comme une horloge à midi). 0 = à
+    /// droite, 90 = en bas, 180 / -180 = à gauche.
+    /// </summary>
+    public static readonly DependencyProperty StartAngleProperty =
+        DependencyProperty.Register(
+            nameof(StartAngle),
+            typeof(double),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(-90.0, OnRingGeometryChanged));
+
+    private static void OnRingGeometryChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is CircularProgressBarCustom control) control.RefreshRing();
+    }
+
+    /// <summary>
+    /// Affiche le pourcentage centré dans l'anneau (ex. : "42 %").
+    /// Vrai par défaut (contrairement à ProgressBarCustom, où il est
+    /// faux par défaut : une barre sans texte reste une barre, un
+    /// anneau sans texte reste un cercle — le texte est l'intérêt du
+    /// contrôle).
+    /// </summary>
+    public static readonly DependencyProperty ShowPercentageProperty =
+        DependencyProperty.Register(
+            nameof(ShowPercentage),
+            typeof(bool),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(true, OnShowPercentageChanged));
+
+    private static void OnShowPercentageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is CircularProgressBarCustom control) control.RefreshRing();
+    }
+
+    /// <summary>
+    /// Vrai = mode indéterminé : un arc animé qui tourne en boucle
+    /// (comme un gif de chargement), sans %. La Value est ignorée.
+    /// Défaut : faux.
+    /// </summary>
+    public static readonly DependencyProperty IsIndeterminateProperty =
+        DependencyProperty.Register(
+            nameof(IsIndeterminate),
+            typeof(bool),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(false, OnIsIndeterminateChanged));
+
+    private static void OnIsIndeterminateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is CircularProgressBarCustom control)
+        {
+            control.RefreshRing();
+            control.RefreshSpin();
+        }
+    }
+
+    /// <summary>
+    /// Couleur du texte du pourcentage. Défaut : noir (comme
+    /// ProgressBarCustom).
+    /// </summary>
+    public static readonly DependencyProperty PercentageForegroundProperty =
+        DependencyProperty.Register(
+            nameof(PercentageForeground),
+            typeof(Brush),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(Media.Brushes.Black));
+
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF"),
+                OnNeonPropertyChanged));
+
+    /// <summary>
+    /// Rayon de flou de la lueur néon. Défaut : 20 (RA5.8.1,
+    /// harmonisé avec tous les autres contrôles — jamais 12).
+    /// </summary>
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is CircularProgressBarCustom control) control.RefreshNeon();
+    }
+
+    #endregion
+
+    #region Propriétés
+
+    public double Value
+    {
+        get => (double)GetValue(ValueProperty);
+        set => SetValue(ValueProperty, value);
+    }
+
+    public double Minimum
+    {
+        get => (double)GetValue(MinimumProperty);
+        set => SetValue(MinimumProperty, value);
+    }
+
+    public double Maximum
+    {
+        get => (double)GetValue(MaximumProperty);
+        set => SetValue(MaximumProperty, value);
+    }
+
+    public Brush? TrackBrush
+    {
+        get => (Brush?)GetValue(TrackBrushProperty);
+        set => SetValue(TrackBrushProperty, value);
+    }
+
+    public Brush? FillBrush
+    {
+        get => (Brush?)GetValue(FillBrushProperty);
+        set => SetValue(FillBrushProperty, value);
+    }
+
+    public double RingThickness
+    {
+        get => (double)GetValue(RingThicknessProperty);
+        set => SetValue(RingThicknessProperty, value);
+    }
+
+    public double StartAngle
+    {
+        get => (double)GetValue(StartAngleProperty);
+        set => SetValue(StartAngleProperty, value);
+    }
+
+    public bool ShowPercentage
+    {
+        get => (bool)GetValue(ShowPercentageProperty);
+        set => SetValue(ShowPercentageProperty, value);
+    }
+
+    /// <summary>
+    /// Mode indéterminé : arc animé qui tourne, sans %. Défaut : faux.
+    /// </summary>
+    public bool IsIndeterminate
+    {
+        get => (bool)GetValue(IsIndeterminateProperty);
+        set => SetValue(IsIndeterminateProperty, value);
+    }
+
+    public Brush PercentageForeground
+    {
+        get => (Brush)GetValue(PercentageForegroundProperty);
+        set => SetValue(PercentageForegroundProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    #endregion
+
+    #region Constructeur
+
+    public CircularProgressBarCustom()
+    {
+        Template = BuildTemplate();
+        // Taille par défaut 120x120, en SetCurrentValue (RA5.3) : un
+        // attribut Width / Height en XAML ou un Setter de Style
+        // reprend le dessus (une assignation directe créerait une
+        // valeur locale qui battrait le Style).
+        SetCurrentValue(WidthProperty, 120.0);
+        SetCurrentValue(HeightProperty, 120.0);
+        // Fond blanc + texte noir par défaut (cohérence avec les autres
+        // contrôles). Le fond n'est pas visible (le template ne lie pas
+        // Background : seul l'anneau est dessiné), mais il garde le
+        // contrôle cohérent dans un Style sombre. Background n'est pas
+        // hérité : SetCurrentValue marche (RA5.3). Foreground EST
+        // hérité : SetValue, comme ProgressBarCustom (RA5.4) — un
+        // attribut en XAML reprend le dessus, un Setter de Style non.
+        SetCurrentValue(BackgroundProperty, Media.Brushes.White);
+        SetValue(ForegroundProperty, Media.Brushes.Black);
+        RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Néon (lueur sur la piste, texte net)
+
+    // La lueur est appliquée sur l'Ellipse de la piste ("trackEllipse"),
+    // PAS sur le contrôle entier : le texte du pourcentage reste net
+    // (sinon ClearType désactivé + flou). L'arc et le texte sont des
+    // frères de la piste (rendus par-dessus) : la lueur ne se voit
+    // qu'en halo autour de l'anneau, c'est ce qu'on veut.
+    // Les 3 parties nommées du template (retrouvées au OnApplyTemplate).
+    private Ellipse? _trackEllipse;
+    private Path? _fillPath;
+    private TextBlock? _percentageText;
+
+    // Animation du mode indéterminé (spinner) : voir RefreshSpin
+    // (même pattern que ButtonCustom.IsLoading : BeginAnimation
+    // direct sur le RotateTransform, pas de Storyboard — la v33
+    // avec Storyboard ne tournait pas). Pas de champ : la rotation
+    // est créée en code dans RefreshSpin.
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        _trackEllipse = Template.FindName("trackEllipse", this) as Ellipse;
+        _fillPath = Template.FindName("fillPath", this) as Path;
+        _percentageText = Template.FindName("percentageText", this) as TextBlock;
+
+        // On se désabonne d'abord (sécurité si le template est réappliqué).
+        SizeChanged -= OnSizeChanged;
+        SizeChanged += OnSizeChanged;
+
+        RefreshNeon();
+        // Premier calcul de l'arc (ActualWidth / ActualHeight sont
+        // connus ici, et SizeChanged recalculera à chaque
+        // redimensionnement). État initial posé ici, pas par un
+        // trigger (RA6.2).
+        RefreshRing();
+        RefreshSpin();
+    }
+
+    private void RefreshNeon()
+    {
+        if (_trackEllipse != null)
+        {
+            NeonHelper.ApplyEffect(_trackEllipse, Neon, NeonColor, NeonRadius);
+            Effect = null; // pas de double lueur : elle est sur la couche interne
+        }
+        else
+        {
+            // Template pas encore appliqué (constructeur) : fallback temporaire
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        }
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        FrameworkElementFactory grid = new(typeof(Controls.Grid));
+
+        // Piste : le cercle complet, en fond (c'est elle qui porte le
+        // néon). Son Stroke est posé en code (RefreshRing) : la
+        // retombée null -> gris passe par FirstNonNullBrushConverter.
+        FrameworkElementFactory track = new(typeof(Ellipse));
+        track.Name = "trackEllipse";
+        track.SetBinding(
+            Shape.StrokeThicknessProperty,
+            new WPF.Data.Binding(nameof(RingThickness))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        track.SetValue(Shape.FillProperty, Media.Brushes.Transparent);
+
+        // Arc de remplissage : un Path dont la géométrie est calculée
+        // en code (RefreshRing) — elle dépend de ActualWidth /
+        // ActualHeight, connus seulement après le layout. Caps plates
+        // (Flat) : aux extrémités, l'arc ne dépasse pas de son angle.
+        FrameworkElementFactory fill = new(typeof(Path));
+        fill.Name = "fillPath";
+        fill.SetBinding(
+            Shape.StrokeThicknessProperty,
+            new WPF.Data.Binding(nameof(RingThickness))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        fill.SetValue(Shape.StrokeStartLineCapProperty, PenLineCap.Flat);
+        fill.SetValue(Shape.StrokeEndLineCapProperty, PenLineCap.Flat);
+
+        // Pourcentage : centré dans l'anneau, caché tant que
+        // ShowPercentage est faux (RefreshRing gère le texte + la visibilité).
+        // Sa taille suit FontSize (hérité) : pour un gros anneau, mettre
+        // FontSize="24" par exemple.
+        FrameworkElementFactory percentage = new(typeof(Controls.TextBlock));
+        percentage.Name = "percentageText";
+        percentage.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(PercentageForeground))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        percentage.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        percentage.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        percentage.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+        percentage.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+
+        grid.AppendChild(track);
+        grid.AppendChild(fill);
+        grid.AppendChild(percentage);
+
+        Controls.ControlTemplate template = new(typeof(CircularProgressBarCustom));
+        template.VisualTree = grid;
+
+        return template;
+    }
+
+    // La taille a changé : l'arc (en px) doit suivre. La rotation,
+    // elle, ne dépend pas de la taille (RenderTransformOrigin 0,5) :
+    // pas besoin de la relancer, elle continue.
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        RefreshRing();
+    }
+
+    #endregion
+
+    #region Arc (géométrie + texte)
+
+    // Pinceaux de retombée quand FillBrush / TrackBrush sont null
+    // (défaut neutre, RA5.1) : les mêmes que les défauts concrets de
+    // ProgressBarCustom (cyan pour le remplissage, gris pour la piste).
+    private static readonly Brush DefaultFillBrush = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FF00D1FF"));
+    private static readonly Brush DefaultTrackBrush = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FF555555"));
+
+    // Le converter de la librairie : "premier Brush non nul gagne".
+    // Il est fait pour les MultiBinding XAML, mais ici la géométrie
+    // est calculée en code (RefreshRing) : on l'appelle en code avec
+    // (valeur, repli) — même règle, même résultat.
+    private static readonly FirstNonNullBrushConverter FirstNonNullConverter = new();
+
+    private static Brush ResolveBrush(Brush? value, Brush fallback)
+    {
+        object[] values = new object[2];
+        values[0] = value!;
+        values[1] = fallback;
+        object result = FirstNonNullConverter.Convert(
+            values, typeof(Brush), null!, CultureInfo.InvariantCulture);
+        return result is Brush brush ? brush : fallback;
+    }
+
+    // Point sur le cercle pour un angle en degrés, sens horaire,
+    // 0 = à droite, -90 = en haut. En WPF, Y grandit vers le bas :
+    // x = cx + r * sin(a), y = cy - r * cos(a).
+    private static Point PointOnCircle(double centreX, double centreY, double rayon, double angleDegres)
+    {
+        double angle = angleDegres * Math.PI / 180.0;
+        return new Point(
+            centreX + rayon * Math.Sin(angle),
+            centreY - rayon * Math.Cos(angle));
+    }
+
+    // Calcule l'arc de remplissage + le texte du pourcentage.
+    // Appelée par les callbacks Value / Minimum / Maximum /
+    // FillBrush / TrackBrush / RingThickness / StartAngle /
+    // ShowPercentage, par le SizeChanged et au OnApplyTemplate.
+    private void RefreshRing()
+    {
+        if (_trackEllipse == null || _fillPath == null) return;
+
+        // Couleurs effectives (retombée si null).
+        _trackEllipse.Stroke = ResolveBrush(TrackBrush, DefaultTrackBrush);
+        _fillPath.Stroke = ResolveBrush(FillBrush, DefaultFillBrush);
+
+        // Ratio de progression entre 0 et 1. Maximum == Minimum (ou
+        // Maximum < Minimum) : division par 0 impossible -> anneau
+        // vide (RA7.4). NaN / Infini : anneau vide aussi (Math.Clamp
+        // ne borne pas NaN — même piège que NumericUpDown en v31).
+        // Indéterminé : arc fixe de 90° (ratio 0,25) — c'est la rotation
+        // (RefreshSpin) qui donne l'impression de chargement, pas la valeur.
+        double ratio;
+        if (IsIndeterminate)
+        {
+            ratio = 0.25;
+        }
+        else if (!double.IsFinite(Value) || !double.IsFinite(Minimum) || !double.IsFinite(Maximum))
+        {
+            ratio = 0;
+        }
+        else
+        {
+            double range = Maximum - Minimum;
+            ratio = range <= 0 ? 0 : (Value - Minimum) / range;
+        }
+        // Une valeur hors bornes (ex. : Value > Maximum) ne doit pas
+        // faire déborder l'arc de la piste.
+        ratio = Math.Max(0, Math.Min(1, ratio));
+
+        // Géométrie : l'anneau s'adapte à la taille du contrôle (le
+        // plus petit côté gagne, pour rester un cercle). Le rayon est
+        // mesuré au CENTRE du trait : (taille - épaisseur) / 2.
+        double epaisseur = double.IsFinite(RingThickness) ? Math.Max(0, RingThickness) : 0;
+        double taille = Math.Min(ActualWidth, ActualHeight);
+        double rayon = (taille - epaisseur) / 2;
+
+        if (ratio <= 0 || rayon <= 0 || !double.IsFinite(rayon))
+        {
+            // Anneau vide (ou contrôle trop petit / pas encore mesuré) :
+            // pas d'arc du tout, juste la piste.
+            _fillPath.Data = null;
+        }
+        else if (ratio >= 1)
+        {
+            // Anneau plein : un seul ArcSegment dont départ = arrivée
+            // ne dessine rien de fiable en WPF — on fait le cercle en
+            // deux demi-arcs (180° + 180°).
+            double centreX = ActualWidth / 2;
+            double centreY = ActualHeight / 2;
+            double depart = double.IsFinite(StartAngle) ? StartAngle : -90;
+            Point pointDepart = PointOnCircle(centreX, centreY, rayon, depart);
+            Point pointMilieu = PointOnCircle(centreX, centreY, rayon, depart + 180);
+            PathFigure figure = new()
+            {
+                StartPoint = pointDepart,
+                IsFilled = false
+            };
+            figure.Segments.Add(new ArcSegment(
+                pointMilieu, new Size(rayon, rayon), 0, false,
+                SweepDirection.Clockwise, true));
+            figure.Segments.Add(new ArcSegment(
+                pointDepart, new Size(rayon, rayon), 0, false,
+                SweepDirection.Clockwise, true));
+            PathGeometry geometrie = new();
+            geometrie.Figures.Add(figure);
+            _fillPath.Data = geometrie;
+        }
+        else
+        {
+            // Arc partiel : un seul segment, de StartAngle à
+            // StartAngle + 360 * ratio (sens horaire).
+            double centreX = ActualWidth / 2;
+            double centreY = ActualHeight / 2;
+            double depart = double.IsFinite(StartAngle) ? StartAngle : -90;
+            Point pointDepart = PointOnCircle(centreX, centreY, rayon, depart);
+            Point pointArrivee = PointOnCircle(centreX, centreY, rayon, depart + 360 * ratio);
+            PathFigure figure = new()
+            {
+                StartPoint = pointDepart,
+                IsFilled = false
+            };
+            figure.Segments.Add(new ArcSegment(
+                pointArrivee, new Size(rayon, rayon), 0, ratio > 0.5,
+                SweepDirection.Clockwise, true));
+            PathGeometry geometrie = new();
+            geometrie.Figures.Add(figure);
+            _fillPath.Data = geometrie;
+        }
+
+        if (_percentageText != null)
+        {
+            // Arrondi à l'entier le plus proche ("42 %", pas "42,3 %").
+            // Indéterminé : pas de % du tout (juste l'arc qui tourne).
+            _percentageText.Text = ((int)Math.Round(ratio * 100)).ToString(CultureInfo.InvariantCulture) + " %";
+            _percentageText.Visibility = (!IsIndeterminate && ShowPercentage)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+    }
+
+    // Animation du mode indéterminé : fait tourner l'arc (un quart de
+    // cercle) autour du centre, en boucle. Même pattern que
+    // ButtonCustom.IsLoading (RefreshLoading) : une DoubleAnimation
+    // lancée directement sur le RotateTransform (BeginAnimation).
+    // La v33 utilisait un Storyboard : aucune animation visible,
+    // donc on reprend le pattern du bouton, qui lui marche.
+    // Appelée par le callback IsIndeterminate et par OnApplyTemplate.
+    // RenderTransformOrigin (0,5, 0,5) = centre du contrôle : pas
+    // besoin de ActualWidth, ça marche même avant le layout et ça
+    // survit aux redimensionnements sans relancer l'animation.
+    private void RefreshSpin()
+    {
+        if (_fillPath == null) return;
+        if (IsIndeterminate)
+        {
+            // La rotation est créée en code (pas dans le template, un
+            // RotateTransform de template est gelé et ne peut pas être
+            // animé — même raison que dans RefreshLoading du bouton).
+            Media.RotateTransform rotate;
+            if (_fillPath.RenderTransform is Media.RotateTransform r && !r.IsFrozen)
+            {
+                rotate = r;
+            }
+            else
+            {
+                rotate = new Media.RotateTransform();
+                _fillPath.RenderTransform = rotate;
+                _fillPath.RenderTransformOrigin = new Point(0.5, 0.5);
+            }
+            var anim = new Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromSeconds(1))
+            {
+                RepeatBehavior = Media.Animation.RepeatBehavior.Forever
+            };
+            rotate.BeginAnimation(Media.RotateTransform.AngleProperty, anim);
+        }
+        else
+        {
+            if (_fillPath.RenderTransform is Media.RotateTransform rotate && !rotate.IsFrozen)
+                rotate.BeginAnimation(Media.RotateTransform.AngleProperty, null);
+            _fillPath.RenderTransform = null;
+        }
+    }
+
+    #endregion
+}

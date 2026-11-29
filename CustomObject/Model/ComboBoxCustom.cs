@@ -1,0 +1,1169 @@
+// CustomObjectWPF — ComboBoxCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Liste déroulante dans le style de la librairie : un champ qui montre
+/// la valeur choisie (ou le Placeholder si rien n'est choisi), une
+/// flèche ▼, et une liste qui se déroule en dessous (Popup).
+/// ItemsSource = la liste, SelectedItem = l'élément choisi (bindable),
+/// DisplayMemberPath = la propriété à afficher (sinon ToString()).
+/// La liste se ferme sur un clic sur un élément, sur Entrée/Échap,
+/// ou sur un clic ailleurs (Popup StaysOpen=false).
+/// </summary>
+public class ComboBoxCustom : Control
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// La liste des éléments à proposer.
+    /// </summary>
+    public static readonly DependencyProperty ItemsSourceProperty =
+        DependencyProperty.Register(
+            nameof(ItemsSource),
+            typeof(System.Collections.IEnumerable),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(null, OnItemsSourceChanged));
+
+    /// <summary>
+    /// L'élément choisi (null = rien). Bindable dans les deux sens.
+    /// </summary>
+    public static readonly DependencyProperty SelectedItemProperty =
+        DependencyProperty.Register(
+            nameof(SelectedItem),
+            typeof(object),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(null, OnSelectedItemChanged));
+
+    /// <summary>
+    /// Couleur de fond de l'élément choisi dans la liste déroulante.
+    /// Défaut : cyan (comme ListBoxCustom), lisible sur fond blanc.
+    /// </summary>
+    public static readonly DependencyProperty SelectedItemBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(SelectedItemBackground),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+
+    /// <summary>
+    /// Couleur du texte de l'élément choisi dans la liste déroulante.
+    /// Défaut : noir (lisible sur le fond cyan).
+    /// </summary>
+    public static readonly DependencyProperty SelectedItemForegroundProperty =
+        DependencyProperty.Register(
+            nameof(SelectedItemForeground),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(Media.Brushes.Black));
+
+    /// <summary>
+    /// Couleur de la bordure de l'élément choisi dans la liste déroulante.
+    /// Défaut : cyan (comme ListBoxCustom).
+    /// </summary>
+    public static readonly DependencyProperty SelectedItemBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(SelectedItemBorderBrush),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+
+    /// <summary>
+    /// Nom de la propriété à afficher pour chaque élément
+    /// (ex. "Nom"). null (défaut) = ToString() de l'élément.
+    /// </summary>
+    public static readonly DependencyProperty DisplayMemberPathProperty =
+        DependencyProperty.Register(
+            nameof(DisplayMemberPath),
+            typeof(string),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(null, OnDisplayMemberPathChanged));
+
+    /// <summary>
+    /// La liste est-elle déroulée ? (lecture/écriture en code/XAML).
+    /// </summary>
+    public static readonly DependencyProperty IsDropDownOpenProperty =
+        DependencyProperty.Register(
+            nameof(IsDropDownOpen),
+            typeof(bool),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>
+    /// Le champ est-il éditable : on peut taper dedans pour filtrer
+    /// la liste (au lieu de juste la dérouler et choisir). Faux par
+    /// défaut (comportement actuel : champ en lecture seule).
+    /// </summary>
+    public static readonly DependencyProperty IsEditableProperty =
+        DependencyProperty.Register(
+            nameof(IsEditable),
+            typeof(bool),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(false, OnEditableChanged));
+
+    public bool IsEditable
+    {
+        get => (bool)GetValue(IsEditableProperty);
+        set => SetValue(IsEditableProperty, value);
+    }
+
+    private static void OnEditableChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom combo) combo.RefreshEditable();
+    }
+
+    /// <summary>
+    /// Texte affiché quand rien n'est choisi (ex. "Choisir...").
+    /// </summary>
+    public static readonly DependencyProperty PlaceholderProperty =
+        DependencyProperty.Register(
+            nameof(Placeholder),
+            typeof(string),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata("Choisir..."));
+
+    /// <summary>
+    /// Couleur du Placeholder. Défaut : gris #FF808080.
+    /// </summary>
+    public static readonly DependencyProperty PlaceholderColorProperty =
+        DependencyProperty.Register(
+            nameof(PlaceholderColor),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+
+    /// <summary>
+    /// Hauteur max de la liste déroulée (au-delà, elle défile).
+    /// Défaut : 200.
+    /// </summary>
+    public static readonly DependencyProperty MaxDropDownHeightProperty =
+        DependencyProperty.Register(
+            nameof(MaxDropDownHeight),
+            typeof(double),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(200.0));
+
+    /// <summary>
+    /// Coins arrondis du champ (et de la liste). 0 = rectangle vif.
+    /// </summary>
+    public static readonly DependencyProperty CornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(CornerRadius),
+            typeof(CornerRadius),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(new CornerRadius(10)));
+
+    /// <summary>
+    /// Couleur de la bordure quand le champ a le focus (clavier).
+    /// null (défaut) = garde BorderBrush.
+    /// </summary>
+    public static readonly DependencyProperty FocusedBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(FocusedBorderBrush),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(null));
+
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
+    #endregion
+
+    #region Propriétés
+
+    public System.Collections.IEnumerable ItemsSource
+    {
+        get => (System.Collections.IEnumerable)GetValue(ItemsSourceProperty);
+        set => SetValue(ItemsSourceProperty, value);
+    }
+
+    public object SelectedItem
+    {
+        get => GetValue(SelectedItemProperty);
+        set => SetValue(SelectedItemProperty, value);
+    }
+
+    public Brush SelectedItemBackground
+    {
+        get => (Brush)GetValue(SelectedItemBackgroundProperty);
+        set => SetValue(SelectedItemBackgroundProperty, value);
+    }
+
+    public Brush SelectedItemForeground
+    {
+        get => (Brush)GetValue(SelectedItemForegroundProperty);
+        set => SetValue(SelectedItemForegroundProperty, value);
+    }
+
+    public Brush SelectedItemBorderBrush
+    {
+        get => (Brush)GetValue(SelectedItemBorderBrushProperty);
+        set => SetValue(SelectedItemBorderBrushProperty, value);
+    }
+
+    public string DisplayMemberPath
+    {
+        get => (string)GetValue(DisplayMemberPathProperty);
+        set => SetValue(DisplayMemberPathProperty, value);
+    }
+
+    public bool IsDropDownOpen
+    {
+        get => (bool)GetValue(IsDropDownOpenProperty);
+        set => SetValue(IsDropDownOpenProperty, value);
+    }
+
+    public string Placeholder
+    {
+        get => (string)GetValue(PlaceholderProperty);
+        set => SetValue(PlaceholderProperty, value);
+    }
+
+    public Brush PlaceholderColor
+    {
+        get => (Brush)GetValue(PlaceholderColorProperty);
+        set => SetValue(PlaceholderColorProperty, value);
+    }
+
+    public double MaxDropDownHeight
+    {
+        get => (double)GetValue(MaxDropDownHeightProperty);
+        set => SetValue(MaxDropDownHeightProperty, value);
+    }
+
+    public CornerRadius CornerRadius
+    {
+        get => (CornerRadius)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
+    }
+
+    public Brush FocusedBorderBrush
+    {
+        get => (Brush)GetValue(FocusedBorderBrushProperty);
+        set => SetValue(FocusedBorderBrushProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    #endregion
+
+    #region Champs
+
+    private Controls.Button? _fieldButton;
+    private Popup? _popup;
+    private Controls.ListBox? _listBox;
+    private Controls.TextBlock? _displayText;
+    private Controls.TextBox? _editBox;
+    private Controls.TextBlock? _editWatermark;
+    private bool _isUpdatingEditBox;
+
+    // Bordure du champ, pour la lueur néon (voir RefreshNeon).
+    private Border? _glowBorder;
+
+    // Dernière position du contrôle à l'écran (pour faire suivre la liste).
+    private Point _dernierePosition;
+
+    #endregion
+
+    #region Constructeur
+
+    public ComboBoxCustom()
+    {
+        // Mêmes défauts classiques que les autres champs (fond blanc,
+        // bordure grise, taille de base). Posés avec SetCurrentValue :
+        // un Style ou une valeur en XAML reprend le dessus normalement.
+        SetCurrentValue(BackgroundProperty, Media.Brushes.White);
+        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        SetCurrentValue(BorderThicknessProperty, new Thickness(1));
+        SetCurrentValue(MinWidthProperty, 200.0);
+        SetCurrentValue(MinHeightProperty, 32.0);
+        SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
+        SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
+        // Texte noir par défaut : le fond du champ est blanc par défaut,
+        // donc le texte (et le curseur, et les points du mot de passe)
+        // doit être sombre, sinon il est invisible dans une fenêtre
+        // sombre (Foreground clair hérité sur fond blanc). Posé avec
+        // SetValue (valeur locale) : SetCurrentValue perd contre
+        // l'héritage, il fallait écrire Foreground="Black" en XAML
+        // pour le corriger. Un attribut en XAML reprend le dessus
+        // (posé après le constructeur) ; un Setter de Style, non.
+        SetValue(ForegroundProperty, Media.Brushes.Black);
+
+        Template = BuildTemplate();
+        RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Callbacks
+
+    private static void OnItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom c)
+        {
+            c.RefreshDisplayText();
+        }
+    }
+
+    private static void OnSelectedItemChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom c)
+        {
+            c.RefreshDisplayText();
+        }
+    }
+
+    private static void OnDisplayMemberPathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom c)
+        {
+            c.RefreshDisplayText();
+        }
+    }
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom c)
+        {
+            c.RefreshNeon();
+        }
+    }
+
+    #endregion
+
+    #region Affichage
+
+    /// <summary>
+    /// Texte à afficher pour un élément : la propriété DisplayMemberPath
+    /// si elle est définie, sinon ToString().
+    /// </summary>
+    private string GetDisplayText(object? item)
+    {
+        if (item == null) return string.Empty;
+        if (!string.IsNullOrEmpty(DisplayMemberPath))
+        {
+            object? value = item.GetType().GetProperty(DisplayMemberPath)?.GetValue(item);
+            return value?.ToString() ?? string.Empty;
+        }
+        return item.ToString() ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Met à jour le texte du champ : le Placeholder (en gris) si rien
+    /// n'est choisi, sinon le texte de l'élément choisi.
+    /// </summary>
+    private void RefreshDisplayText()
+    {
+        if (_displayText == null) return;
+        if (SelectedItem == null)
+        {
+            _displayText.Text = Placeholder;
+            _displayText.Foreground = PlaceholderColor;
+        }
+        else
+        {
+            _displayText.Text = GetDisplayText(SelectedItem);
+            _displayText.Foreground = Foreground;
+        }
+        // En mode éditable, le champ de frappe suit la sélection — sauf
+        // pendant que l'utilisateur tape (IsFocused) : on n'écraserait
+        // pas sa frappe en cours. Le drapeau _isUpdatingEditBox évite
+        // que cette mise à jour relance le filtre (TextChanged).
+        // En mode éditable, le champ de frappe suit la sélection — sauf
+        // pendant que l'utilisateur tape (IsFocused). Et quand rien n'est
+        // choisi, le champ est VIDE : on n'y recopie pas le Placeholder
+        // (c'était le bug — le Placeholder se retrouvait écrit en noir
+        // dans le champ, par-dessus le watermark gris). Le Placeholder
+        // est le travail du watermark, pas du texte du champ.
+        if (IsEditable && _editBox != null && !_editBox.IsFocused && !_isUpdatingEditBox)
+        {
+            _isUpdatingEditBox = true;
+            _editBox.Text = SelectedItem == null ? string.Empty : _displayText.Text;
+            _isUpdatingEditBox = false;
+        }
+        RefreshEditWatermark();
+    }
+
+    // Bascule affichage / frappe selon IsEditable. La marge du champ
+    // de frappe laisse 22 px à droite pour la flèche (qui reste
+    // cliquable pour dérouler la liste).
+    // Watermark du mode éditable : visible seulement quand le champ
+    // est éditable ET vide (le Placeholder s'affiche en gris, comme le
+    // Watermark du TextBoxCustom).
+    private void RefreshEditWatermark()
+    {
+        if (_editWatermark == null || _editBox == null) return;
+        _editWatermark.Visibility = IsEditable && string.IsNullOrEmpty(_editBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void RefreshEditable()
+    {
+        if (_editBox == null || _displayText == null) return;
+        _editBox.Margin = new Thickness(Padding.Left, Padding.Top, Padding.Right + 22, Padding.Bottom);
+        if (_editWatermark != null)
+            _editWatermark.Margin = new Thickness(Padding.Left, Padding.Top, Padding.Right + 22, Padding.Bottom);
+        if (IsEditable)
+        {
+            _displayText.Visibility = Visibility.Collapsed;
+            _editBox.Visibility = Visibility.Visible;
+            _isUpdatingEditBox = true;
+            _editBox.Text = SelectedItem == null ? string.Empty : GetDisplayText(SelectedItem);
+            _isUpdatingEditBox = false;
+        }
+        else
+        {
+            _editBox.Visibility = Visibility.Collapsed;
+            _displayText.Visibility = Visibility.Visible;
+            ClearFilter();
+        }
+        RefreshEditWatermark();
+    }
+
+    // Clic dans le champ de frappe : la liste s'ouvre pour voir les choix.
+    private void EditBox_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (IsEditable) IsDropDownOpen = true;
+    }
+
+    // Frappe : on filtre la liste (contient le texte, insensible à la
+    // casse) et on s'assure que la liste est ouverte.
+    private void EditBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
+    {
+        if (!IsEditable || _isUpdatingEditBox) return;
+        IsDropDownOpen = true;
+        ApplyFilter();
+        RefreshEditWatermark();
+    }
+
+    // Entrée = valider le premier élément visible (ou celui qui est
+    // surligné), Échap = annuler la frappe et refermer, Bas = aller
+    // dans la liste pour naviguer aux flèches.
+    private void EditBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (!IsEditable || _editBox == null) return;
+        if (e.Key == Key.Enter)
+        {
+            object? choix = _listBox?.SelectedItem ?? FirstVisibleItem();
+            if (choix != null) SelectedItem = choix;
+            IsDropDownOpen = false;
+            Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            _isUpdatingEditBox = true;
+            _editBox.Text = SelectedItem == null ? string.Empty : GetDisplayText(SelectedItem);
+            _isUpdatingEditBox = false;
+            IsDropDownOpen = false;
+            Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down && IsDropDownOpen)
+        {
+            _listBox?.Focus();
+            e.Handled = true;
+        }
+    }
+
+    // Premier élément visible (après filtre) : celui qu'Entrée valide
+    // quand rien n'est surligné.
+    private object? FirstVisibleItem()
+    {
+        if (_listBox == null) return null;
+        foreach (object? item in _listBox.Items)
+        {
+            if (_listBox.ItemContainerGenerator.ContainerFromItem(item) != null) return item;
+            // Sans conteneur généré, l'élément est visible si le filtre
+            // ne l'a pas exclu : on reteste le filtre ici.
+            if (IsItemVisible(item)) return item;
+        }
+        return null;
+    }
+
+    private bool IsItemVisible(object? item)
+    {
+        string texte = _editBox?.Text ?? string.Empty;
+        if (string.IsNullOrEmpty(texte)) return true;
+        return GetDisplayText(item).IndexOf(texte, StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    // Filtre la vue de la liste sur le texte tapé. Le filtre agit sur
+    // la vue par défaut de la collection : il est retiré à la fermeture
+    // (Popup_Closed) et quand on repasse en non éditable.
+    private void ApplyFilter()
+    {
+        if (_listBox == null) return;
+        System.ComponentModel.ICollectionView? vue =
+            WPF.Data.CollectionViewSource.GetDefaultView(_listBox.ItemsSource);
+        if (vue == null) return;
+        string filtre = _editBox?.Text ?? string.Empty;
+        if (string.IsNullOrEmpty(filtre)) vue.Filter = null;
+        else vue.Filter = item => IsItemVisible(item);
+        vue.Refresh();
+    }
+
+    private void ClearFilter()
+    {
+        if (_listBox == null) return;
+        System.ComponentModel.ICollectionView? vue =
+            WPF.Data.CollectionViewSource.GetDefaultView(_listBox.ItemsSource);
+        if (vue == null) return;
+        vue.Filter = null;
+        vue.Refresh();
+    }
+
+    #endregion
+
+    #region Néon (lueur sur la bordure, texte net)
+
+    private void RefreshNeon()
+    {
+        if (_glowBorder != null)
+        {
+            NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
+            Effect = null; // pas de double lueur : elle est sur la couche interne
+        }
+        else
+        {
+            // Template pas encore appliqué (constructeur) : fallback temporaire
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        }
+    }
+
+    #endregion
+
+    #region Template et événements
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        // On se désabonne d'abord (sécurité si le template est réappliqué).
+        if (_fieldButton != null) _fieldButton.Click -= FieldButton_Click;
+        if (_popup != null) _popup.Opened -= Popup_Opened;
+        if (_popup != null) _popup.Closed -= Popup_Closed;
+        if (_listBox != null)
+        {
+            _listBox.PreviewMouseLeftButtonUp -= ListBox_PreviewMouseLeftButtonUp;
+            _listBox.KeyDown -= ListBox_KeyDown;
+        }
+        if (_editBox != null)
+        {
+            _editBox.GotFocus -= EditBox_GotFocus;
+            _editBox.TextChanged -= EditBox_TextChanged;
+            _editBox.KeyDown -= EditBox_KeyDown;
+        }
+
+        _fieldButton = Template.FindName("fieldButton", this) as Controls.Button;
+        _popup = Template.FindName("popup", this) as Popup;
+        _listBox = Template.FindName("listBox", this) as Controls.ListBox;
+        _displayText = Template.FindName("displayText", this) as Controls.TextBlock;
+        _editBox = Template.FindName("editBox", this) as Controls.TextBox;
+        _editWatermark = Template.FindName("editWatermark", this) as Controls.TextBlock;
+        _glowBorder = Template.FindName("glowBorder", this) as Border;
+
+        if (_editBox != null)
+        {
+            _editBox.GotFocus += EditBox_GotFocus;
+            _editBox.TextChanged += EditBox_TextChanged;
+            _editBox.KeyDown += EditBox_KeyDown;
+        }
+        RefreshEditable();
+        RefreshEditWatermark();
+
+        if (_fieldButton != null) _fieldButton.Click += FieldButton_Click;
+        if (_popup != null)
+        {
+            _popup.PlacementTarget = this;
+            _popup.Opened += Popup_Opened;
+            _popup.Closed += Popup_Closed;
+        }
+        if (_listBox != null)
+        {
+            _listBox.PreviewMouseLeftButtonUp += ListBox_PreviewMouseLeftButtonUp;
+            _listBox.KeyDown += ListBox_KeyDown;
+            // Style des lignes : couleurs de sélection lisibles (voir
+            // BuildDropDownItemStyle) — posé ici, pas dans le template,
+            // parce que les bindings ont besoin de ce ComboBox-ci.
+            _listBox.ItemContainerStyle = BuildDropDownItemStyle();
+        }
+
+        RefreshDisplayText();
+        RefreshNeon();
+    }
+
+    private void FieldButton_Click(object sender, RoutedEventArgs e)
+    {
+        IsDropDownOpen = !IsDropDownOpen;
+    }
+
+    // La liste vient de s'ouvrir : on donne le focus à la ListBox
+    // pour que les flèches naviguent tout de suite.
+    private void Popup_Opened(object? sender, EventArgs e)
+    {
+        // En mode éditable, le focus reste sur le champ de frappe (sinon
+        // l'utilisateur ne pourrait pas taper) ; sinon, il va à la liste
+        // pour naviguer aux flèches tout de suite.
+        if (!IsEditable) _listBox?.Focus();
+
+        // La liste doit suivre le champ quand on défile (un Popup ne le
+        // fait pas tout seul : c'est une fenêtre à part). On surveille
+        // la position tant que la liste est ouverte.
+        _dernierePosition = PointToScreen(new Point(0, 0));
+        LayoutUpdated += SuivreCible;
+    }
+
+    private void Popup_Closed(object? sender, EventArgs e)
+    {
+        LayoutUpdated -= SuivreCible;
+        // La liste se referme : on retire le filtre pour la prochaine
+        // ouverture (tous les éléments reviennent).
+        ClearFilter();
+    }
+
+    private void SuivreCible(object? sender, EventArgs e)
+    {
+        if (_popup == null || !_popup.IsOpen) return;
+
+        Point position = PointToScreen(new Point(0, 0));
+        if (position != _dernierePosition)
+        {
+            _dernierePosition = position;
+            // Force le Popup à se repositionner sous son champ : on
+            // bouge le décalage de 1 px puis on le remet (sans clignotement).
+            double decalage = _popup.HorizontalOffset;
+            _popup.HorizontalOffset = decalage + 1;
+            _popup.HorizontalOffset = decalage;
+        }
+    }
+
+    // Style des lignes de la liste déroulante : même principe que
+    // ListBoxCustom (Border + ContentPresenter + trigger de sélection),
+    // mais les couleurs viennent de CE ComboBox-ci (Source = this) :
+    // la liste est dans un Popup, un FindAncestor ne traverserait pas
+    // sa frontière, et les couleurs par défaut de WPF (bleu clair du
+    // système) ne sont pas lisibles sur fond blanc.
+    private Style BuildDropDownItemStyle()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        Style style = new(typeof(Controls.ListBoxItem));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.BackgroundProperty,
+            Media.Brushes.Transparent));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.BorderThicknessProperty,
+            new Thickness(1)));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.PaddingProperty,
+            new Thickness(8, 6, 8, 6)));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.MarginProperty,
+            new Thickness(0, 0, 0, 4)));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.HorizontalContentAlignmentProperty,
+            WPF.HorizontalAlignment.Stretch));
+
+        Controls.ControlTemplate itemTemplate = new(typeof(Controls.ListBoxItem));
+
+        FrameworkElementFactory itemBorder = new(typeof(Controls.Border));
+        itemBorder.Name = "itemBorder";
+        itemBorder.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        itemBorder.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        itemBorder.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        // Les lignes suivent le CornerRadius du ComboBox (comme le cadre
+        // de la liste) : fini le rectangle dans le rectangle.
+        itemBorder.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { Source = this });
+        itemBorder.SetBinding(
+            Controls.Border.PaddingProperty,
+            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding("Content") { RelativeSource = templatedParent });
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentTemplateProperty,
+            new WPF.Data.Binding("ContentTemplate") { RelativeSource = templatedParent });
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentTemplateSelectorProperty,
+            new WPF.Data.Binding("ContentTemplateSelector") { RelativeSource = templatedParent });
+        presenter.SetBinding(
+            Controls.ContentPresenter.HorizontalAlignmentProperty,
+            new WPF.Data.Binding(nameof(HorizontalContentAlignment)) { RelativeSource = templatedParent });
+        presenter.SetValue(
+            Controls.ContentPresenter.VerticalAlignmentProperty,
+            VerticalAlignment.Center);
+
+        itemBorder.AppendChild(presenter);
+        itemTemplate.VisualTree = itemBorder;
+
+        // Sélectionné : fond + bordure + texte pilotés par les 3
+        // propriétés du ComboBox (cyan + texte noir par défaut).
+        Trigger selectedTrigger = new()
+        {
+            Property = Controls.ListBoxItem.IsSelectedProperty,
+            Value = true
+        };
+        selectedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "itemBorder",
+            Value = new WPF.Data.Binding(nameof(SelectedItemBackground)) { Source = this }
+        });
+        selectedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "itemBorder",
+            Value = new WPF.Data.Binding(nameof(SelectedItemBorderBrush)) { Source = this }
+        });
+        selectedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Control.ForegroundProperty,
+            Value = new WPF.Data.Binding(nameof(SelectedItemForeground)) { Source = this }
+        });
+        // Survolé : fond bleu très clair + texte noir. Le texte DOIT
+        // devenir noir : sinon un texte blanc (ex. : la navigation,
+        // Foreground="White" sur fond sombre) resterait blanc sur le
+        // fond clair du survol = illisible. Quand la souris part, le
+        // texte reprend sa couleur normale (le setter se retire tout
+        // seul). La sélection gagne toujours sur le survol (v16) : un
+        // élément choisi survolé garde son fond et son texte.
+        Trigger hoverTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        hoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "itemBorder",
+            Value = new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FFE5F1FB"))
+        });
+        hoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Control.ForegroundProperty,
+            Value = Media.Brushes.Black
+        });
+        itemTemplate.Triggers.Add(hoverTrigger);
+
+        // La sélection gagne sur le survol : quand on survole un élément
+        // choisi, c'est son fond (et son texte) qui restent — sinon un
+        // texte blanc deviendrait illisible sur le fond clair du survol.
+        itemTemplate.Triggers.Add(selectedTrigger);
+
+        style.Setters.Add(new Setter(Controls.Control.TemplateProperty, itemTemplate));
+
+        return style;
+    }
+
+    // Clic dans la liste : si c'est sur un élément, on ferme (la
+    // sélection est déjà posée par le clic). Un clic dans le vide
+    // (sous les éléments) ne ferme pas.
+    private void ListBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_listBox == null) return;
+        DependencyObject? clicked = e.OriginalSource as DependencyObject;
+        if (clicked != null && ItemsControl.ContainerFromElement(_listBox, clicked) != null)
+        {
+            IsDropDownOpen = false;
+            Focus();
+        }
+    }
+
+    // Entrée = valider la sélection, Échap = fermer sans changer.
+    private void ListBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter || e.Key == Key.Escape)
+        {
+            IsDropDownOpen = false;
+            Focus();
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (!IsDropDownOpen && (e.Key == Key.Down || e.Key == Key.Enter || e.Key == Key.Space))
+        {
+            IsDropDownOpen = true;
+            e.Handled = true;
+        }
+        else if (IsDropDownOpen && e.Key == Key.Escape)
+        {
+            IsDropDownOpen = false;
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Largeur désirée : si le conteneur ne donne pas de largeur
+    /// (Canvas, colonne Auto, StackPanel...), la largeur désirée
+    /// serait celle du texte choisi et le champ grandirait avec.
+    /// On plafonne à MinWidth (200 par défaut) : le champ garde sa
+    /// taille, comme un ComboBox classique dans une grille.
+    /// </summary>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        Size size = base.MeasureOverride(availableSize);
+
+        if (double.IsInfinity(availableSize.Width))
+        {
+            size.Width = MinWidth;
+        }
+        return size;
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        // Grille racine : DEUX couches superposées.
+        // - "glowBorder" : le fond + la bordure du champ (c'est elle
+        //   qui porte la lueur néon).
+        // - "fieldButton" : le champ cliquable (texte + flèche),
+        //   SANS effet -> reste net et lisible.
+        // - "popup" : la liste déroulée (fenêtre flottante, ne prend
+        //   pas de place dans la mise en page).
+        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
+        rootGrid.Name = "fieldGrid";
+
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "glowBorder";
+        border.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        // Bouton du champ : transparent, il couvre tout le champ.
+        // (Le focus reste sur lui : c'est l'arrêt Tab du contrôle.)
+        FrameworkElementFactory fieldButton = new(typeof(Controls.Button));
+        fieldButton.Name = "fieldButton";
+        fieldButton.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
+        fieldButton.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+        fieldButton.SetValue(Controls.Control.TemplateProperty, BuildFieldButtonTemplate());
+
+        // Contenu du bouton : [texte choisi | flèche ▼].
+        // Marge = le Padding du contrôle (rien ne touche les coins arrondis).
+        FrameworkElementFactory contentGrid = new(typeof(Controls.Grid));
+        contentGrid.SetBinding(
+            FrameworkElement.MarginProperty,
+            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory colText = new(typeof(ColumnDefinition));
+        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+        FrameworkElementFactory colArrow = new(typeof(ColumnDefinition));
+        colArrow.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+        contentGrid.AppendChild(colText);
+        contentGrid.AppendChild(colArrow);
+
+        // Le texte affiché est posé en code (RefreshDisplayText) :
+        // Placeholder ou texte de l'élément choisi.
+        FrameworkElementFactory displayText = new(typeof(Controls.TextBlock));
+        displayText.Name = "displayText";
+        displayText.SetValue(Controls.Grid.ColumnProperty, 0);
+        displayText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        displayText.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory arrow = new(typeof(Controls.TextBlock));
+        arrow.SetValue(Controls.Grid.ColumnProperty, 1);
+        arrow.SetValue(Controls.TextBlock.TextProperty, "▼");
+        arrow.SetValue(Controls.TextBlock.FontSizeProperty, 10.0);
+        arrow.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        arrow.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 2, 0));
+        arrow.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+
+        contentGrid.AppendChild(displayText);
+        contentGrid.AppendChild(arrow);
+        fieldButton.AppendChild(contentGrid);
+
+        rootGrid.AppendChild(border);
+        rootGrid.AppendChild(fieldButton);
+
+        // Champ éditable (IsEditable) : un vrai TextBox posé PAR-DESSUS
+        // le bouton du champ, dans la zone du texte (il laisse la flèche
+        // visible à droite). Caché par défaut (Collapsed) : c'est
+        // RefreshEditable qui l'affiche quand IsEditable est vrai.
+        // Il est dans la grille racine (pas dans le bouton) pour que le
+        // clic et le clavier aillent vraiment au TextBox. La marge
+        // (Padding + 22 px à droite pour la flèche) est posée en code.
+        FrameworkElementFactory editBox = new(typeof(Controls.TextBox));
+        editBox.Name = "editBox";
+        editBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
+        editBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+        editBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
+        editBox.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
+        editBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        editBox.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+        editBox.SetValue(Controls.Control.VerticalContentAlignmentProperty, VerticalAlignment.Center);
+        editBox.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        editBox.SetBinding(
+            Controls.Control.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        editBox.SetBinding(
+            Controls.Control.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+        // Watermark du mode éditable : le Placeholder s'affiche en gris
+        // dans le champ de frappe tant qu'il est vide (comme le Watermark
+        // du TextBoxCustom). Il est DERIÈRE le champ (ajouté avant) pour
+        // que le texte tapé passe toujours dessus, et il ne capte pas
+        // les clics : on clique « à travers » pour mettre le focus.
+        FrameworkElementFactory editWatermark = new(typeof(Controls.TextBlock));
+        editWatermark.Name = "editWatermark";
+        editWatermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        editWatermark.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+        editWatermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        editWatermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        editWatermark.SetValue(UIElement.OpacityProperty, 0.6);
+        editWatermark.SetBinding(
+            Controls.TextBlock.TextProperty,
+            new WPF.Data.Binding(nameof(Placeholder)) { RelativeSource = templatedParent });
+        editWatermark.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(PlaceholderColor)) { RelativeSource = templatedParent });
+        rootGrid.AppendChild(editWatermark);
+        rootGrid.AppendChild(editBox);
+
+        // La liste déroulée : une Popup (fenêtre flottante) avec un
+        // ListBox dedans. StaysOpen=false : un clic ailleurs la ferme.
+        // (Une Popup peut être enfant de la grille du template : elle
+        // ne prend pas de place dans la mise en page, elle s'affiche
+        // comme une fenêtre séparée.)
+        FrameworkElementFactory popup = new(typeof(Popup));
+        popup.Name = "popup";
+        popup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
+        popup.SetValue(Popup.VerticalOffsetProperty, 2.0);
+        popup.SetValue(Popup.StaysOpenProperty, false);
+        popup.SetValue(Popup.AllowsTransparencyProperty, true);
+        popup.SetBinding(
+            Popup.WidthProperty,
+            new WPF.Data.Binding(nameof(ActualWidth)) { RelativeSource = templatedParent });
+        popup.SetBinding(
+            Popup.IsOpenProperty,
+            new WPF.Data.Binding(nameof(IsDropDownOpen))
+            {
+                RelativeSource = templatedParent,
+                Mode = WPF.Data.BindingMode.TwoWay
+            });
+
+        FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
+        dropBorder.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.White);
+        dropBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
+            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+        dropBorder.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory listBox = new(typeof(Controls.ListBox));
+        listBox.Name = "listBox";
+        listBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
+        listBox.SetBinding(
+            Controls.Control.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        listBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+        listBox.SetBinding(
+            Controls.ItemsControl.ItemsSourceProperty,
+            new WPF.Data.Binding(nameof(ItemsSource)) { RelativeSource = templatedParent });
+        listBox.SetBinding(
+            Controls.ItemsControl.DisplayMemberPathProperty,
+            new WPF.Data.Binding(nameof(DisplayMemberPath)) { RelativeSource = templatedParent });
+        listBox.SetBinding(
+            Selector.SelectedItemProperty,
+            new WPF.Data.Binding(nameof(SelectedItem))
+            {
+                RelativeSource = templatedParent,
+                Mode = WPF.Data.BindingMode.TwoWay
+            });
+        listBox.SetBinding(
+            FrameworkElement.MaxHeightProperty,
+            new WPF.Data.Binding(nameof(MaxDropDownHeight)) { RelativeSource = templatedParent });
+
+        dropBorder.AppendChild(listBox);
+        popup.AppendChild(dropBorder);
+        rootGrid.AppendChild(popup);
+
+        Controls.ControlTemplate template = new(typeof(ComboBoxCustom));
+        template.VisualTree = rootGrid;
+
+        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
+        Trigger focusTrigger = new()
+        {
+            Property = UIElement.IsKeyboardFocusWithinProperty,
+            Value = true
+        };
+        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        focusTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = focusBinding
+        });
+        template.Triggers.Add(focusTrigger);
+
+        // Liste déroulée : on garde la bordure de focus tant qu'elle
+        // est ouverte (le focus est dans la Popup, donc
+        // IsKeyboardFocusWithin ne le voit plus).
+        Trigger openTrigger = new()
+        {
+            Property = IsDropDownOpenProperty,
+            Value = true
+        };
+        MultiBinding openBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        openTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = openBinding
+        });
+        template.Triggers.Add(openTrigger);
+
+        // Désactivé : champ estompé.
+        Trigger disabledTrigger = new()
+        {
+            Property = UIElement.IsEnabledProperty,
+            Value = false
+        };
+        disabledTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.OpacityProperty,
+            TargetName = "fieldGrid",
+            Value = 0.5
+        });
+        template.Triggers.Add(disabledTrigger);
+
+        return template;
+    }
+
+    /// <summary>
+    /// Template du bouton du champ : fond transparent, léger voile
+    /// blanc au survol (comme le bouton œil). Le contenu (texte +
+    /// flèche) est affiché par le ContentPresenter.
+    /// </summary>
+    private static Controls.ControlTemplate BuildFieldButtonTemplate()
+    {
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "fieldButtonBorder";
+        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+
+        // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
+        // ComboBoxCustom n'a pas de propriété Content (c'est le Button,
+        // le TemplatedParent de ce template, qui l'a).
+        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding("Content")
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+
+        border.AppendChild(presenter);
+
+        Controls.ControlTemplate template = new(typeof(Controls.Button));
+        template.VisualTree = border;
+
+        // Survol : léger voile gris (visible sur fond clair : le champ est blanc par défaut).
+        Trigger hoverTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        hoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "fieldButtonBorder",
+            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+        });
+        template.Triggers.Add(hoverTrigger);
+
+        return template;
+    }
+
+    #endregion
+}

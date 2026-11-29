@@ -169,7 +169,8 @@ namespace Vitrine
                      TrackCornerRadius=""1000"" ThumbCornerRadius=""1000""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
 <!-- Bulle de valeur (nouveau v32, pendant le drag) : ValueTooltip=""True"" -->
-<!-- + ValueTooltipFormat=""0.0"" + ValueTooltipBackground=""#FF333333"" + ValueTooltipForeground=""White"". -->";
+<!-- + ValueTooltipFormat=""0.0"" (défaut : ""0.##"", 2 décimales max) + ValueTooltipBackground=""#FF333333"" + ValueTooltipForeground=""White"". -->
+<!-- La bulle suit la souris (nouveau v34) : placée en coordonnées écran, repositionnée à chaque mouvement. -->";
             code_ListBoxCustom.Text = @"<custom:ListBoxCustom Width=""320"" Height=""140"" CornerRadius=""10"" ItemCornerRadius=""8""
                       SelectedItemBackground=""#FF00D1FF"" SelectedItemForeground=""Black""
                       SelectedItemBorderBrush=""#FF00D1FF"" SelectedItem=""Code"" EmptyText=""Aucun élément"">
@@ -230,7 +231,9 @@ namespace Vitrine
                           Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
 <!-- FillBrush / TrackBrush : null par défaut = cyan / gris (retombée automatique). -->
 <!-- Pas de CornerRadius : un anneau n'a pas de coins (volontaire). -->
-<!-- Taille par défaut 120x120 : Width / Height en XAML reprennent le dessus. -->";
+<!-- Taille par défaut 120x120 : Width / Height en XAML reprennent le dessus. -->
+<!-- Mode indéterminé (nouveau v33) : IsIndeterminate=""True"" (arc animé qui tourne, sans %, Value ignorée). -->
+<!-- Animation refaite en v34 comme ButtonCustom.IsLoading (BeginAnimation direct, plus de Storyboard). -->";
             code_DatePickerCustom.Text = @"<custom:DatePickerCustom SelectedDate=""2026-12-25"" DisplayDate=""2026-12-01"" DateFormat=""dd/MM/yyyy""
                          Watermark=""Choisir une date..."" WatermarkColor=""#FF808080"" FirstDayOfWeek=""Monday""
                          CalendarIconColor=""Black"" CalendarBackground=""White"" IsDropDownOpen=""False""
@@ -273,18 +276,33 @@ namespace Vitrine
                      ValueChanged=""Rating_ValueChanged"" />
 <!-- Note : Value = 3,5 avec AllowHalfStars=""True"" : -->
 <!-- <custom:RatingCustom Value=""3.5"" Maximum=""5"" AllowHalfStars=""True"" /> -->
-<!-- Affichage seul : IsReadOnly=""True"" (pas de clic, pas de survol). -->";
+<!-- Affichage seul : IsReadOnly=""True"" (pas de clic, pas de survol). -->
+<!-- Forme des icônes (nouveau v33) : StarShape=""Heart"" (Star / Heart / Circle / Diamond). -->
+<!-- Nouvelles formes (nouveau v34) : StarShape=""Chili"" (piment) / ""Flame"" (flamme) / ""Lightning"" (éclair). -->
+<!-- Contour de chaque icône (nouveau v33) : BorderBrush=""Red"" BorderThickness=""2"" (null par défaut = pas de contour). -->";
 
-            code_FilePickerCustom.Text = @"<custom:FilePickerCustom SelectedFilePath="""" Filter=""Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*""
+            code_FilePickerCustom.Text = @"<custom:FilePickerCustom x:Name=""monPicker"" SelectedFilePath="""" Filter=""Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*""
                           DialogTitle=""Choisir un fichier"" Mode=""Open"" ButtonContent=""Parcourir…""
-                          InitialDirectory=""C:\Users\Samuel\Documents"" IsEditable=""False""
+                          InitialDirectory=""C:\Users\Public\Documents"" IsEditable=""False""
                           Watermark=""Aucun fichier choisi"" WatermarkColor=""#FF808080""
                           CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                           HoverBackground=""#FFE8F4FF"" HoverBorderBrush=""Green""
                           ButtonBackground=""#FFF0F0F0"" ButtonHoverBackground=""#FFE0E0E0""
                           ButtonForeground=""Black""
                           Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                          FilePicked=""MonPicker_FilePicked"" />";
+                          FilePicked=""MonPicker_FilePicked"" />
+<!-- Extension en Save (nouveau v33) : DefaultExt=""json"" + AddExtension=""True"" (ajoute .json si le nom n'en a pas). -->
+<!-- Bouton seul (nouveau v33) : ShowTextBox=""False"" (cache la zone de texte, le bouton s'étire). -->
+<!-- En v34, vraiment juste le bouton : le cadre du champ est masqué aussi, marge du bouton à 0. -->
+<!-- En v35, le bouton prend le CornerRadius COMPLET du contrôle (avant, coins de droite seulement, il paraissait carré). -->
+<!-- FilePicked : le code à mettre dans ta fenêtre (MainWindow.xaml.cs) : -->
+<!-- private void MonPicker_FilePicked(object sender, RoutedEventArgs e) -->
+<!-- { -->
+<!--     string chemin = monPicker.SelectedFilePath; // le chemin choisi -->
+<!--     if (string.IsNullOrEmpty(chemin)) return; // annulé : rien à faire -->
+<!--     // Ex. : afficher l'image choisie : -->
+<!--     // monImage.Source = new BitmapImage(new Uri(chemin)); -->
+<!-- } -->";
 
             code_ColorPickerCustom.Text = @"<custom:ColorPickerCustom SelectedColor=""Red"" IsDropDownOpen=""False""
                      CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""

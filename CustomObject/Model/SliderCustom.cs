@@ -1,0 +1,688 @@
+// CustomObjectWPF — SliderCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Slider custom : glisser de la pastille, clic sur la piste pour sauter,
+/// flèches du clavier. Value/Minimum/Maximum/Ticks hérités de Slider.
+/// Le template est reconstruit si Orientation change.
+/// </summary>
+public class SliderCustom : Slider
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// Couleur de la piste.
+    /// </summary>
+    public static readonly DependencyProperty TrackBrushProperty =
+        DependencyProperty.Register(
+            nameof(TrackBrush),
+            typeof(Brush),
+            typeof(SliderCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF555555"))));
+
+    /// <summary>
+    /// Couleur de la pastille.
+    /// </summary>
+    public static readonly DependencyProperty ThumbBrushProperty =
+        DependencyProperty.Register(
+            nameof(ThumbBrush),
+            typeof(Brush),
+            typeof(SliderCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+
+    /// <summary>
+    /// Diamètre (en px) de la pastille.
+    /// </summary>
+    public static readonly DependencyProperty ThumbSizeProperty =
+        DependencyProperty.Register(
+            nameof(ThumbSize),
+            typeof(double),
+            typeof(SliderCustom),
+            new PropertyMetadata(18.0));
+
+    /// <summary>
+    /// Épaisseur (en px) de la piste.
+    /// </summary>
+    public static readonly DependencyProperty TrackHeightProperty =
+        DependencyProperty.Register(
+            nameof(TrackHeight),
+            typeof(double),
+            typeof(SliderCustom),
+            new PropertyMetadata(6.0));
+
+    /// <summary>
+    /// Forme de la piste : 0 = rectangle aux coins vifs,
+    /// petite valeur = coins légèrement arrondis,
+    /// grande valeur = pilule (défaut).
+    /// </summary>
+    public static readonly DependencyProperty TrackCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(TrackCornerRadius),
+            typeof(CornerRadius),
+            typeof(SliderCustom),
+            new PropertyMetadata(new CornerRadius(1000)));
+
+    /// <summary>
+    /// Forme de la pastille : 0 = carré, grande valeur = rond (défaut).
+    /// </summary>
+    public static readonly DependencyProperty ThumbCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ThumbCornerRadius),
+            typeof(CornerRadius),
+            typeof(SliderCustom),
+            new PropertyMetadata(new CornerRadius(1000)));
+
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(SliderCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(SliderCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(SliderCustom),
+            new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
+
+    /// <summary>
+    /// Affiche une bulle avec la valeur pendant qu'on glisse la
+    /// pastille. Faux par défaut (pas de bulle).
+    /// </summary>
+    public static readonly DependencyProperty ValueTooltipProperty =
+        DependencyProperty.Register(
+            nameof(ValueTooltip),
+            typeof(bool),
+            typeof(SliderCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>
+    /// Format de la valeur dans la bulle (ex. : "0.0", "0 %").
+    /// « 0.## » par défaut : 2 décimales max (ex. : « 42,5 »),
+    /// pour ne pas afficher un méga-float quand on glisse le
+    /// curseur. Null = la valeur telle quelle. Un format invalide
+    /// est ignoré (la valeur telle quelle est affichée).
+    /// </summary>
+    public static readonly DependencyProperty ValueTooltipFormatProperty =
+        DependencyProperty.Register(
+            nameof(ValueTooltipFormat),
+            typeof(string),
+            typeof(SliderCustom),
+            new PropertyMetadata("0.##"));
+
+    /// <summary>
+    /// Fond de la bulle de valeur. Défaut : gris très sombre #FF333333.
+    /// </summary>
+    public static readonly DependencyProperty ValueTooltipBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ValueTooltipBackground),
+            typeof(Brush),
+            typeof(SliderCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF333333"))));
+
+    /// <summary>
+    /// Couleur du texte de la bulle de valeur. Défaut : blanc.
+    /// </summary>
+    public static readonly DependencyProperty ValueTooltipForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ValueTooltipForeground),
+            typeof(Brush),
+            typeof(SliderCustom),
+            new PropertyMetadata(Media.Brushes.White));
+
+    #endregion
+
+    #region Propriétés
+
+    public Brush TrackBrush
+    {
+        get => (Brush)GetValue(TrackBrushProperty);
+        set => SetValue(TrackBrushProperty, value);
+    }
+
+    public Brush ThumbBrush
+    {
+        get => (Brush)GetValue(ThumbBrushProperty);
+        set => SetValue(ThumbBrushProperty, value);
+    }
+
+    public double ThumbSize
+    {
+        get => (double)GetValue(ThumbSizeProperty);
+        set => SetValue(ThumbSizeProperty, value);
+    }
+
+    public double TrackHeight
+    {
+        get => (double)GetValue(TrackHeightProperty);
+        set => SetValue(TrackHeightProperty, value);
+    }
+
+    public CornerRadius TrackCornerRadius
+    {
+        get => (CornerRadius)GetValue(TrackCornerRadiusProperty);
+        set => SetValue(TrackCornerRadiusProperty, value);
+    }
+
+    public CornerRadius ThumbCornerRadius
+    {
+        get => (CornerRadius)GetValue(ThumbCornerRadiusProperty);
+        set => SetValue(ThumbCornerRadiusProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    public bool ValueTooltip
+    {
+        get => (bool)GetValue(ValueTooltipProperty);
+        set => SetValue(ValueTooltipProperty, value);
+    }
+
+    public string? ValueTooltipFormat
+    {
+        get => (string?)GetValue(ValueTooltipFormatProperty);
+        set => SetValue(ValueTooltipFormatProperty, value);
+    }
+
+    public Brush ValueTooltipBackground
+    {
+        get => (Brush)GetValue(ValueTooltipBackgroundProperty);
+        set => SetValue(ValueTooltipBackgroundProperty, value);
+    }
+
+    public Brush ValueTooltipForeground
+    {
+        get => (Brush)GetValue(ValueTooltipForegroundProperty);
+        set => SetValue(ValueTooltipForegroundProperty, value);
+    }
+
+    #endregion
+
+    #region Champs
+
+    private Border _track;
+    private Thumb _thumb;
+    private Grid _grid;
+
+    #endregion
+
+    #region Constructeur
+
+    public SliderCustom()
+    {
+        Template = BuildTemplate();
+        // Texte noir par défaut (cohérence avec les autres contrôles :
+        // SetValue, pas SetCurrentValue — l'héritage l'écrase).
+        SetValue(ForegroundProperty, Media.Brushes.Black);
+        NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+    }
+
+    #endregion
+
+    #region Callbacks
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SliderCustom slider)
+        {
+            NeonHelper.ApplyEffect(slider, slider.Neon, slider.NeonColor, slider.NeonRadius);
+        }
+    }
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        // Le layout dépend de l'orientation : on reconstruit le template.
+        // (Changement rare, aucun impact en utilisation normale.)
+        if (e.Property == OrientationProperty)
+        {
+            Template = BuildTemplate();
+        }
+
+        // ThumbSize influence la course de la pastille : on la repositionne
+        // (sinon elle reste décalée jusqu'au prochain changement de valeur).
+        if (e.Property == ThumbSizeProperty)
+        {
+            PositionThumb();
+        }
+    }
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        // On se désabonne d'abord (sécurité si le template est réappliqué)
+        if (_thumb != null)
+        {
+            _thumb.DragDelta -= Thumb_DragDelta;
+            _thumb.DragStarted -= Thumb_DragStarted;
+            _thumb.DragCompleted -= Thumb_DragCompleted;
+        }
+        if (_grid != null) _grid.MouseLeftButtonDown -= Track_MouseDown;
+
+        _track = Template.FindName("trackBorder", this) as Border;
+        _thumb = Template.FindName("sliderThumb", this) as Thumb;
+        // (Repli : si FindName ne retrouvait pas la grille racine,
+        // on la prend comme premier enfant visuel — c'est elle.)
+        _grid = Template.FindName("sliderGrid", this) as Grid
+            ?? (VisualTreeHelper.GetChildrenCount(this) > 0
+                ? VisualTreeHelper.GetChild(this, 0) as Grid
+                : null);
+
+        if (_thumb != null)
+        {
+            _thumb.DragDelta += Thumb_DragDelta;
+            _thumb.DragStarted += Thumb_DragStarted;
+            _thumb.DragCompleted += Thumb_DragCompleted;
+        }
+        // FIX (2026-11-05) : le clic est écouté sur la grille entière,
+        // pas juste sur la piste de 6 px (voir Track_MouseDown).
+        if (_grid != null) _grid.MouseLeftButtonDown += Track_MouseDown;
+
+        PositionThumb();
+    }
+
+    protected override void OnValueChanged(double oldValue, double newValue)
+    {
+        base.OnValueChanged(oldValue, newValue);
+        PositionThumb();
+        // Bulle ouverte (pendant un drag) : son texte suit la valeur.
+        if (_valuePopup != null && _valuePopup.IsOpen && _valuePopupText != null)
+        {
+            _valuePopupText.Text = FormatTooltipValue();
+        }
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        PositionThumb();
+    }
+
+    #endregion
+
+    #region Positionnement
+
+    private double TrackLength()
+    {
+        if (_track == null) return 0;
+        return Orientation == Orientation.Horizontal ? _track.ActualWidth : _track.ActualHeight;
+    }
+
+    /// <summary>
+    /// Place la pastille selon Value. Appelé à chaque changement de
+    /// valeur, de taille ou de template.
+    /// </summary>
+    private void PositionThumb()
+    {
+        if (_track == null || _thumb == null) return;
+
+        double range = Maximum - Minimum;
+        double ratio = range <= 0 ? 0 : (Value - Minimum) / range;
+        ratio = Math.Max(0, Math.Min(1, ratio)); // clamp 0..1
+
+        // La pastille voyage sur (piste - sa propre taille)
+        double pos = ratio * Math.Max(0, TrackLength() - ThumbSize);
+
+        if (Orientation == Orientation.Horizontal)
+        {
+            _thumb.Margin = new Thickness(pos, 0, 0, 0);
+        }
+        else
+        {
+            // Vertical : 0 en bas. Avec VerticalAlignment=Bottom,
+            // une marge basse = pos place la pastille en haut quand Value = max.
+            _thumb.Margin = new Thickness(0, 0, 0, pos);
+        }
+    }
+
+    private void Thumb_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        double travel = Math.Max(0, TrackLength() - ThumbSize);
+        if (travel <= 0) return;
+
+        double range = Maximum - Minimum;
+        double newValue;
+
+        if (Orientation == Orientation.Horizontal)
+        {
+            newValue = Value + e.HorizontalChange / travel * range;
+        }
+        else
+        {
+            // Vers le haut (VerticalChange négatif) = augmenter
+            newValue = Value - e.VerticalChange / travel * range;
+        }
+
+        Value = ApplySnap(newValue);
+
+        // Bulle ouverte : elle suit la souris (repositionnée à
+        // chaque mouvement, pas seulement à l'ouverture).
+        PositionValuePopup();
+    }
+
+    private void Track_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_track == null) return;
+
+        // FIX (2026-11-05) : le handler est sur la grille entière, donc
+        // un clic sur la pastille arrive aussi ici — on l'ignore, sinon
+        // la valeur sauterait avant même que le drag commence.
+        if (_thumb != null && _thumb.IsMouseOver) return;
+
+        // Le clic donne le focus au slider : les flèches ← → marchent
+        // juste après, sans avoir à faire Tab d'abord.
+        Focus();
+
+        double travel = Math.Max(0, TrackLength() - ThumbSize);
+        if (travel <= 0) return;
+
+        Point p = e.GetPosition(_track);
+        double ratio;
+
+        if (Orientation == Orientation.Horizontal)
+        {
+            ratio = (p.X - ThumbSize / 2) / travel;
+        }
+        else
+        {
+            ratio = 1 - (p.Y - ThumbSize / 2) / travel;
+        }
+
+        ratio = Math.Max(0, Math.Min(1, ratio));
+        Value = ApplySnap(Minimum + ratio * (Maximum - Minimum));
+    }
+
+    /// <summary>
+    /// Applique le snap sur les ticks quand IsSnapToTickEnabled.
+    /// Fait explicitement ici car la valeur est posée par code (drag, clic,
+    /// clavier) et on ne peut pas compter sur la coercition de la base.
+    /// Idempotent : snapper une valeur déjà snappée ne change rien, donc
+    /// aucun risque si la base le fait aussi.
+    /// </summary>
+    private double ApplySnap(double value)
+    {
+        if (!IsSnapToTickEnabled) return value;
+
+        double freq = TickFrequency;
+        if (freq <= 0) return value;
+
+        double snapped = Math.Round((value - Minimum) / freq, MidpointRounding.AwayFromZero) * freq + Minimum;
+        return Math.Max(Minimum, Math.Min(Maximum, snapped));
+    }
+
+    #endregion
+
+    #region Bulle de valeur (ValueTooltip)
+
+    // Bulle qui montre la valeur pendant qu'on glisse la pastille.
+    // C'est une Popup à part (pas dans le template), placée en
+    // coordonnées écran (PlacementMode.Absolute) et repositionnée à
+    // chaque DragDelta (PositionValuePopup) : elle suit la souris,
+    // centrée au-dessus (horizontal) ou à gauche (vertical). Créée
+    // une seule fois, à la première utilisation. Montrée seulement
+    // pendant le drag (DragStarted -> DragCompleted) ; un clic sur
+    // la piste ou les flèches du clavier ne l'ouvrent pas.
+    private Popup? _valuePopup;
+    private TextBlock? _valuePopupText;
+
+    private void EnsureValuePopup()
+    {
+        if (_valuePopup != null) return;
+
+        _valuePopupText = new TextBlock
+        {
+            FontSize = 12,
+            Margin = new Thickness(6, 3, 6, 3)
+        };
+        _valuePopupText.SetBinding(
+            TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(ValueTooltipForeground)) { Source = this });
+
+        Border bulle = new()
+        {
+            CornerRadius = new CornerRadius(4),
+            Child = _valuePopupText
+        };
+        bulle.SetBinding(
+            Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(ValueTooltipBackground)) { Source = this });
+
+        _valuePopup = new Popup
+        {
+            Child = bulle,
+            AllowsTransparency = true,
+            StaysOpen = false
+        };
+    }
+
+    private string FormatTooltipValue()
+    {
+        if (!string.IsNullOrEmpty(ValueTooltipFormat))
+        {
+            try
+            {
+                return Value.ToString(ValueTooltipFormat, CultureInfo.InvariantCulture);
+            }
+            catch (FormatException)
+            {
+                // Format invalide : on affiche la valeur telle quelle.
+            }
+        }
+        return Value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void ShowValuePopup()
+    {
+        if (!ValueTooltip) return;
+        EnsureValuePopup();
+        if (_valuePopup == null || _valuePopupText == null || _thumb == null) return;
+
+        _valuePopupText.Text = FormatTooltipValue();
+        // Placement ABSOLU (coordonnées écran) : la position est
+        // calculée par PositionValuePopup, juste après l'ouverture.
+        // (PlacementTarget + PlacementMode.Top ne suivaient pas la
+        // souris : une Popup WPF ne se repositionne pas quand sa
+        // cible bouge — la bulle restait là où le drag avait commencé.)
+        _valuePopup.Placement = PlacementMode.Absolute;
+        _valuePopup.IsOpen = true;
+        PositionValuePopup();
+    }
+
+    // Repositionne la bulle sur la souris (coordonnées écran),
+    // centrée au-dessus (horizontal) ou à gauche (vertical).
+    // Appelée à l'ouverture et à chaque DragDelta : la bulle suit
+    // la souris, pas seulement la pastille. Le texte suit la valeur.
+    private void PositionValuePopup()
+    {
+        if (_valuePopup == null || _valuePopupText == null) return;
+        if (!_valuePopup.IsOpen || !IsLoaded) return;
+        if (_valuePopup.Child == null) return;
+
+        _valuePopupText.Text = FormatTooltipValue();
+
+        // Position de la souris, en coordonnées écran.
+        Point ecran = PointToScreen(Mouse.GetPosition(this));
+        // Taille réelle de la bulle (mesurée à la volée, sinon
+        // DesiredSize serait 0 avant le premier affichage).
+        _valuePopup.Child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Size taille = _valuePopup.Child.DesiredSize;
+
+        if (Orientation == Orientation.Vertical)
+        {
+            _valuePopup.HorizontalOffset = ecran.X - taille.Width - 10;
+            _valuePopup.VerticalOffset = ecran.Y - taille.Height / 2;
+        }
+        else
+        {
+            _valuePopup.HorizontalOffset = ecran.X - taille.Width / 2;
+            _valuePopup.VerticalOffset = ecran.Y - taille.Height - 10;
+        }
+    }
+
+    private void HideValuePopup()
+    {
+        if (_valuePopup != null) _valuePopup.IsOpen = false;
+    }
+
+    private void Thumb_DragStarted(object sender, DragStartedEventArgs e)
+    {
+        ShowValuePopup();
+    }
+
+    private void Thumb_DragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        HideValuePopup();
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        bool vertical = Orientation == Orientation.Vertical;
+
+        // Binding "remonte d'un niveau" : utilisé pour les propriétés
+        // de la pastille, dont le TemplatedParent est le Thumb lui-même.
+        RelativeSource ancestor =
+            new(RelativeSourceMode.FindAncestor, typeof(SliderCustom), 1);
+        RelativeSource templatedParent =
+            new(RelativeSourceMode.TemplatedParent);
+
+        FrameworkElementFactory grid = new(typeof(Grid));
+        grid.Name = "sliderGrid";
+        grid.SetValue(Grid.BackgroundProperty, Brushes.Transparent); // zone cliquable
+
+        if (vertical)
+        {
+            grid.SetBinding(
+                FrameworkElement.MinWidthProperty,
+                new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
+        }
+        else
+        {
+            grid.SetBinding(
+                FrameworkElement.MinHeightProperty,
+                new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
+        }
+
+        // Piste
+        FrameworkElementFactory track = new(typeof(Border));
+        track.Name = "trackBorder";
+        // Forme pilotée par TrackCornerRadius (binding dynamique)
+        track.SetBinding(
+            Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(TrackCornerRadius)) { RelativeSource = templatedParent });
+        track.SetBinding(
+            Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(TrackBrush)) { RelativeSource = templatedParent });
+
+        if (vertical)
+        {
+            track.SetBinding(
+                Border.WidthProperty,
+                new WPF.Data.Binding(nameof(TrackHeight)) { RelativeSource = templatedParent });
+            track.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            track.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+        }
+        else
+        {
+            track.SetBinding(
+                Border.HeightProperty,
+                new WPF.Data.Binding(nameof(TrackHeight)) { RelativeSource = templatedParent });
+            track.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            track.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+        }
+
+        // Pastille : template avec bindings vers le SliderCustom
+        Controls.ControlTemplate thumbTemplate = new(typeof(Thumb));
+        FrameworkElementFactory thumbBorder = new(typeof(Border));
+        // Forme pilotée par ThumbCornerRadius (binding dynamique)
+        thumbBorder.SetBinding(
+            Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(ThumbCornerRadius)) { RelativeSource = ancestor });
+        thumbBorder.SetBinding(
+            Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(ThumbBrush)) { RelativeSource = ancestor });
+        thumbBorder.SetBinding(
+            Border.WidthProperty,
+            new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });
+        thumbBorder.SetBinding(
+            Border.HeightProperty,
+            new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });
+        thumbTemplate.VisualTree = thumbBorder;
+
+        FrameworkElementFactory thumb = new(typeof(Thumb));
+        thumb.Name = "sliderThumb";
+        thumb.SetValue(Thumb.TemplateProperty, thumbTemplate);
+        thumb.SetValue(FrameworkElement.FocusableProperty, false); // le focus reste sur le slider (clavier)
+
+        if (vertical)
+        {
+            thumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            thumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Bottom);
+        }
+        else
+        {
+            thumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+            thumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        }
+
+        grid.AppendChild(track);
+        grid.AppendChild(thumb);
+
+        Controls.ControlTemplate template = new(typeof(SliderCustom));
+        template.VisualTree = grid;
+
+        return template;
+    }
+
+    #endregion
+}

@@ -1,0 +1,748 @@
+// CustomObjectWPF — TextBoxCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// TextBox classique avec coins arrondis (CornerRadius) et bordure
+/// qui change au focus (FocusedBorderBrush).
+/// Tout le reste est hérité de TextBox : Text, MaxLength, sélection,
+/// clavier, copier/coller, etc.
+/// </summary>
+public class TextBoxCustom : Controls.TextBox
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// Coins arrondis du champ. 0 = rectangle vif.
+    /// </summary>
+    public static readonly DependencyProperty CornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(CornerRadius),
+            typeof(CornerRadius),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(new CornerRadius(10)));
+
+    /// <summary>
+    /// Couleur de la bordure quand le champ a le focus (clavier).
+    /// null (défaut) = garde BorderBrush.
+    /// </summary>
+    public static readonly DependencyProperty FocusedBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(FocusedBorderBrush),
+            typeof(Brush),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Texte d'aide affiché quand le champ est vide (ex. "Mot de passe").
+    /// Vide (défaut) = pas de texte d'aide.
+    /// </summary>
+    public static readonly DependencyProperty WatermarkProperty =
+        DependencyProperty.Register(
+            nameof(Watermark),
+            typeof(string),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(""));
+
+    /// <summary>
+    /// Couleur du texte d'aide. Défaut : gris #FF808080.
+    /// (Couleur pleine, sans opacité : c'est elle qui fait la
+    /// différence avec le texte tapé.)
+    /// </summary>
+    public static readonly DependencyProperty WatermarkColorProperty =
+        DependencyProperty.Register(
+            nameof(WatermarkColor),
+            typeof(Brush),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+    /// <summary>
+    /// Affiche le bouton X (effacer) à droite du champ. Faux par défaut
+    /// (il faut l'activer explicitement, comme le Néon). Quand il est
+    /// vrai, le X apparaît seulement quand le champ n'est pas vide.
+    /// </summary>
+    public static readonly DependencyProperty ShowClearButtonProperty =
+        DependencyProperty.Register(
+            nameof(ShowClearButton),
+            typeof(bool),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(false, OnShowClearButtonChanged));
+
+    public bool ShowClearButton
+    {
+        get => (bool)GetValue(ShowClearButtonProperty);
+        set => SetValue(ShowClearButtonProperty, value);
+    }
+
+    private static void OnShowClearButtonChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom control) control.RefreshClearButton();
+    }
+
+    /// <summary>
+    /// Image du X (effacer). Défaut = le X noir intégré en base64.
+    /// Mets ton propre PNG pour le remplacer. Teintée par
+    /// ClearIconColor. null = pas de X du tout.
+    /// </summary>
+    public static readonly DependencyProperty ClearIconProperty =
+        DependencyProperty.Register(
+            nameof(ClearIcon),
+            typeof(Media.ImageSource),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(EmbeddedClearIcon(ClearIconBase64), OnClearIconChanged));
+
+    public Media.ImageSource? ClearIcon
+    {
+        get => (Media.ImageSource?)GetValue(ClearIconProperty);
+        set => SetValue(ClearIconProperty, value);
+    }
+
+    private static void OnClearIconChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom control) control.RefreshClearIcon();
+    }
+
+    /// <summary>
+    /// Couleur du X (teinte). null (défaut) = noire.
+    /// </summary>
+    public static readonly DependencyProperty ClearIconColorProperty =
+        DependencyProperty.Register(
+            nameof(ClearIconColor),
+            typeof(Brush),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null, OnClearIconColorChanged));
+
+    public Brush? ClearIconColor
+    {
+        get => (Brush?)GetValue(ClearIconColorProperty);
+        set => SetValue(ClearIconColorProperty, value);
+    }
+
+    private static void OnClearIconColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom control) control.RefreshClearIcon();
+    }
+
+    /// <summary>
+    /// Couleur du X quand la souris est dessus. null (défaut) =
+    /// ClearIconColor.
+    /// </summary>
+    public static readonly DependencyProperty ClearIconHoverColorProperty =
+        DependencyProperty.Register(
+            nameof(ClearIconHoverColor),
+            typeof(Brush),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null, OnClearIconHoverColorChanged));
+
+    public Brush? ClearIconHoverColor
+    {
+        get => (Brush?)GetValue(ClearIconHoverColorProperty);
+        set => SetValue(ClearIconHoverColorProperty, value);
+    }
+
+    private static void OnClearIconHoverColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom control) control.RefreshClearIcon();
+    }
+
+    /// <summary>
+    /// Fond du cercle derrière le X quand la souris est dessus.
+    /// null (défaut) = le voile gris par défaut (noir à 12 %).
+    /// </summary>
+    public static readonly DependencyProperty ClearIconHoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ClearIconHoverBackground),
+            typeof(Brush),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null, OnClearIconHoverBackgroundChanged));
+
+    public Brush? ClearIconHoverBackground
+    {
+        get => (Brush?)GetValue(ClearIconHoverBackgroundProperty);
+        set => SetValue(ClearIconHoverBackgroundProperty, value);
+    }
+
+    private static void OnClearIconHoverBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom control) control.RefreshClearButtonBackground();
+    }
+
+
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
+    #endregion
+
+    #region Propriétés
+
+    public CornerRadius CornerRadius
+    {
+        get => (CornerRadius)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
+    }
+
+    public Brush FocusedBorderBrush
+    {
+        get => (Brush)GetValue(FocusedBorderBrushProperty);
+        set => SetValue(FocusedBorderBrushProperty, value);
+    }
+
+    public string Watermark
+    {
+        get => (string)GetValue(WatermarkProperty);
+        set => SetValue(WatermarkProperty, value);
+    }
+
+    public Brush WatermarkColor
+    {
+        get => (Brush)GetValue(WatermarkColorProperty);
+        set => SetValue(WatermarkColorProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    #endregion
+
+    #region Constructeur
+
+    public TextBoxCustom()
+    {
+        // Défauts neutres posés avec SetCurrentValue (pas d'affectation
+        // directe) : un Style qui définit Padding ou
+        // VerticalContentAlignment reprend le dessus normalement.
+        // Padding 8,2 : le texte ne touche pas les coins arrondis.
+        // VerticalContentAlignment Center : le texte est centré
+        // verticalement dans un champ haut (ex : 42 px, comme ton login).
+        SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
+        SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
+        // Texte noir par défaut : le fond du champ est blanc par défaut,
+        // donc le texte (et le curseur, et les points du mot de passe)
+        // doit être sombre, sinon il est invisible dans une fenêtre
+        // sombre (Foreground clair hérité sur fond blanc). Posé avec
+        // SetValue (valeur locale) : SetCurrentValue perd contre
+        // l'héritage, il fallait écrire Foreground="Black" en XAML
+        // pour le corriger. Un attribut en XAML reprend le dessus
+        // (posé après le constructeur) ; un Setter de Style, non.
+        SetValue(ForegroundProperty, Media.Brushes.Black);
+
+        Template = BuildTemplate();
+        RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Callbacks
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom txt)
+        {
+            txt.RefreshNeon();
+        }
+    }
+
+    #endregion
+
+    #region Néon (lueur sur la bordure, texte net)
+
+    // La lueur est appliquée sur la bordure du champ ("glowBorder"),
+    // PAS sur le contrôle entier : le texte reste net (sinon ClearType
+    // désactivé + flou).
+    private Border? _glowBorder;
+    private Controls.Button? _clearButton;
+    private Controls.Border? _clearButtonBorder;
+    private Controls.Image? _clearImage;
+    private bool _isClearHovered;
+
+
+    #region Images intégrées (base64)
+
+    // X noir (512x512, fond transparent) — la MÊME image que le X de
+    // la SearchBox, intégrée dans le .cs pour que le fichier voyage
+    // seul, sans dossier d'images.
+    private const string ClearIconBase64 =
+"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" +
+        "AAAAgM7+C00hSJwYqkBDAAAAAElFTkSuQmCC";
+
+    // Crée une image à partir d'une chaîne base64.
+    private static Media.ImageSource EmbeddedClearIcon(string base64)
+    {
+        byte[] bytes = System.Convert.FromBase64String(base64);
+        using System.IO.MemoryStream stream = new(bytes);
+        Media.Imaging.BitmapImage image = new();
+        image.BeginInit();
+        image.CacheOption = Media.Imaging.BitmapCacheOption.OnLoad;
+        image.StreamSource = stream;
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
+    // Teinte une image : tous les pixels opaques prennent la couleur
+    // donnée (l'alpha est conservé). Une image non bitmap s'affiche
+    // telle quelle, non teintée.
+    private static Media.ImageSource? TintedClearIcon(Media.ImageSource? source, Brush? brush)
+    {
+        if (source == null) return null;
+        if (source is not Media.Imaging.BitmapSource bitmap) return source;
+        if (brush is not SolidColorBrush solid) return bitmap;
+        Media.Imaging.FormatConvertedBitmap converted =
+            new(bitmap, Media.PixelFormats.Bgra32, null, 0);
+        int width = converted.PixelWidth;
+        int height = converted.PixelHeight;
+        int stride = width * 4;
+        byte[] pixels = new byte[height * stride];
+        converted.CopyPixels(pixels, stride, 0);
+        Media.Color tint = solid.Color;
+        for (int n = 0; n < pixels.Length; n += 4)
+        {
+            if (pixels[n + 3] > 0)
+            {
+                pixels[n] = tint.B;
+                pixels[n + 1] = tint.G;
+                pixels[n + 2] = tint.R;
+            }
+        }
+        Media.Imaging.BitmapSource tinted = Media.Imaging.BitmapSource.Create(
+            width, height, converted.DpiX, converted.DpiY,
+            Media.PixelFormats.Bgra32, null, pixels, stride);
+        tinted.Freeze();
+        return tinted;
+    }
+
+    // Voile gris par défaut derrière le X au survol (noir à 12 %).
+    private static readonly Brush DefaultClearHoverBackground =
+        new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
+
+    #endregion
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        if (_clearButton != null)
+        {
+            _clearButton.Click -= ClearButton_Click;
+            _clearButton.MouseEnter -= ClearButton_MouseEnter;
+            _clearButton.MouseLeave -= ClearButton_MouseLeave;
+        }
+        TextChanged -= TextBox_TextChanged;
+        _glowBorder = Template.FindName("glowBorder", this) as Border;
+        _clearButton = Template.FindName("clearButton", this) as Controls.Button;
+        _clearImage = Template.FindName("clearImage", this) as Controls.Image;
+        if (_clearButton != null)
+        {
+            _clearButton.Click += ClearButton_Click;
+            _clearButton.MouseEnter += ClearButton_MouseEnter;
+            _clearButton.MouseLeave += ClearButton_MouseLeave;
+        }
+        TextChanged += TextBox_TextChanged;
+        RefreshNeon();
+        RefreshClearButton();
+        RefreshClearIcon();
+        RefreshClearButtonBackground();
+        RefreshClearButtonCornerRadius();
+    }
+
+    private void RefreshNeon()
+    {
+        if (_glowBorder != null)
+        {
+            NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
+            Effect = null; // pas de double lueur : elle est sur la couche interne
+        }
+        else
+        {
+            // Template pas encore appliqué (constructeur) : fallback temporaire
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        }
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        // Grille racine : DEUX couches superposées.
+        // - "glowBorder" : le fond + la bordure du champ (c'est elle
+        //   qui porte la lueur néon).
+        // - le ScrollViewer PART_ContentHost : le texte, SANS effet
+        //   -> reste net et lisible. (Si l'effet était sur la bordure
+        //   qui contient le texte, le ClearType serait désactivé.)
+        FrameworkElementFactory grid = new(typeof(Controls.Grid));
+        grid.Name = "fieldGrid";
+        // Deux colonnes : le texte (Star) et le bouton X (Auto, 28 px).
+        // Sans ça, le X recouvrirait les derniers caractères tapés.
+        FrameworkElementFactory colText = new(typeof(ColumnDefinition));
+        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+        FrameworkElementFactory colClear = new(typeof(ColumnDefinition));
+        colClear.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+        grid.AppendChild(colText);
+        grid.AppendChild(colClear);
+
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "glowBorder";
+        border.SetValue(Controls.Grid.ColumnSpanProperty, 2);
+        border.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        // PART_ContentHost : partie obligatoire de TextBoxBase.
+        // C'est ce ScrollViewer qui affiche et édite le texte ;
+        // sans lui (ou avec un autre nom), le champ reste vide.
+        FrameworkElementFactory scroll = new(typeof(Controls.ScrollViewer));
+        scroll.Name = "PART_ContentHost";
+        scroll.SetValue(FrameworkElement.FocusableProperty, false);
+        // Marge = le Padding du contrôle : le texte ne touche pas
+        // les coins arrondis.
+        scroll.SetBinding(
+            FrameworkElement.MarginProperty,
+            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+
+
+        // Texte d'aide : visible seulement quand le champ est vide
+        // (trigger sur Text/Password = ""). Ne capte pas les clics :
+        // on peut cliquer "à travers" pour mettre le focus dans le champ.
+        // Taille = celle du texte (FontSize du contrôle), couleur =
+        // WatermarkColor, toujours un peu transparente (0,6) : la couleur
+        // se choisit, la transparence est fixe (pas de propriété pour ça).
+        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
+        watermark.Name = "watermark";
+        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        // Toujours un peu transparente (0,6), comme un vrai placeholder :
+        // la couleur se choisit avec WatermarkColor, la transparence est fixe.
+        watermark.SetValue(UIElement.OpacityProperty, 0.6);
+        watermark.SetBinding(
+            FrameworkElement.MarginProperty,
+            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+        watermark.SetBinding(
+            Controls.TextBlock.TextProperty,
+            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
+        watermark.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
+        watermark.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+        // Aligné avec le curseur : le texte est décalé d'un Padding vers
+        // la droite (le champ applique son Padding deux fois : une fois
+        // par la marge du modèle, une fois en interne), alors que le
+        // watermark n'en a qu'un. On lui ajoute donc un Padding à gauche
+        // égal au Padding du champ, sinon le curseur tombe au milieu de
+        // la première lettre du texte d'aide.
+        watermark.SetBinding(
+            Controls.TextBlock.PaddingProperty,
+            new WPF.Data.Binding("Padding.Left")
+            {
+                RelativeSource = templatedParent,
+                Converter = new DoubleToLeftMarginConverter()
+            });
+
+        // Bouton X (effacer) : à droite du champ, 28x28, dans la
+        // 2e colonne. Caché par défaut (RefreshClearButton l'affiche
+        // quand ShowClearButton est vrai ET que le champ n'est pas vide).
+        FrameworkElementFactory clearButton = new(typeof(Controls.Button));
+        clearButton.Name = "clearButton";
+        clearButton.SetValue(Controls.Grid.ColumnProperty, 1);
+        clearButton.SetValue(FrameworkElement.WidthProperty, 28.0);
+        clearButton.SetValue(FrameworkElement.HeightProperty, 28.0);
+        clearButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Right);
+        clearButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        clearButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
+        clearButton.SetValue(Controls.Button.TemplateProperty, BuildClearButtonTemplate());
+        clearButton.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        // Contenu du bouton : l'image du X (teintée en code).
+        FrameworkElementFactory clearImage = new(typeof(Controls.Image));
+        clearImage.Name = "clearImage";
+        clearImage.SetValue(FrameworkElement.WidthProperty, 14.0);
+        clearImage.SetValue(FrameworkElement.HeightProperty, 14.0);
+        clearImage.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        clearImage.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        clearImage.SetValue(Controls.Image.StretchProperty, Stretch.Uniform);
+        clearImage.SetValue(RenderOptions.BitmapScalingModeProperty, BitmapScalingMode.HighQuality);
+        clearButton.AppendChild(clearImage);
+
+        // Le watermark est DERRIÈRE le texte : le curseur (peint par le
+        // ScrollViewer) reste visible, juste devant la première lettre.
+        grid.AppendChild(border);
+        grid.AppendChild(watermark);
+        grid.AppendChild(scroll);
+        grid.AppendChild(clearButton);
+
+        Controls.ControlTemplate template = new(typeof(TextBoxCustom));
+        template.VisualTree = grid;
+
+        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
+        Trigger focusTrigger = new()
+        {
+            Property = UIElement.IsKeyboardFocusWithinProperty,
+            Value = true
+        };
+        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        focusTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = focusBinding
+        });
+        template.Triggers.Add(focusTrigger);
+
+        // Champ vide : le texte d'aide apparaît.
+        Trigger emptyTrigger = new()
+        {
+            Property = TextProperty,
+            Value = ""
+        };
+        emptyTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.VisibilityProperty,
+            TargetName = "watermark",
+            Value = Visibility.Visible
+        });
+        template.Triggers.Add(emptyTrigger);
+
+        // Désactivé : champ estompé.
+        Trigger disabledTrigger = new()
+        {
+            Property = UIElement.IsEnabledProperty,
+            Value = false
+        };
+        disabledTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.OpacityProperty,
+            TargetName = "fieldGrid",
+            Value = 0.5
+        });
+        template.Triggers.Add(disabledTrigger);
+
+        return template;
+    }
+
+    // Template du bouton X : une bordure (le fond de survol, posé en
+    // code) + le contenu (l'image du X). Le CornerRadius suit celui
+    // du champ (RefreshClearButtonCornerRadius), pas un cercle fixe.
+    private static Controls.ControlTemplate BuildClearButtonTemplate()
+    {
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "clearButtonBorder";
+        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(1000));
+
+        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding("Content")
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+        border.AppendChild(presenter);
+        Controls.ControlTemplate template = new(typeof(Controls.Button));
+        template.VisualTree = border;
+        return template;
+    }
+
+    // Visibilité du X : seulement si ShowClearButton est vrai ET que
+    // le champ n'est pas vide.
+    private void RefreshClearButton()
+    {
+        if (_clearButton == null) return;
+        _clearButton.Visibility = ShowClearButton && !string.IsNullOrEmpty(Text)
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // Couleur du X (teinte). Au survol, ClearIconHoverColor gagne.
+    private void RefreshClearIcon()
+    {
+        if (_clearImage == null) return;
+        Brush? couleur = _isClearHovered && ClearIconHoverColor != null ? ClearIconHoverColor : ClearIconColor;
+        _clearImage.Source = TintedClearIcon(ClearIcon, couleur);
+        _clearImage.Visibility = ClearIcon == null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // Fond derrière le X au survol (voile gris par défaut).
+    private void RefreshClearButtonBackground()
+    {
+        RefreshClearButtonCornerRadius();
+        if (_clearButtonBorder == null) return;
+        _clearButtonBorder.Background = _isClearHovered
+            ? (ClearIconHoverBackground ?? DefaultClearHoverBackground)
+            : Media.Brushes.Transparent;
+    }
+
+    // Le survol suit les coins arrondis du champ.
+    private void RefreshClearButtonCornerRadius()
+    {
+        EnsureClearButtonBorder();
+        if (_clearButtonBorder != null)
+            _clearButtonBorder.CornerRadius = CornerRadius;
+    }
+
+    // La bordure du bouton n'existe que quand son template est appliqué
+    // (après OnApplyTemplate) : on la cherche paresseusement.
+    private void EnsureClearButtonBorder()
+    {
+        _clearButtonBorder ??= _clearButton?.Template?.FindName("clearButtonBorder", _clearButton) as Controls.Border;
+    }
+
+    // Clic sur le X : on efface le texte et on remet le focus.
+    private void ClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        Text = string.Empty;
+        Focus();
+    }
+
+    private void ClearButton_MouseEnter(object sender, WPF.Input.MouseEventArgs e)
+    {
+        _isClearHovered = true;
+        RefreshClearIcon();
+        RefreshClearButtonBackground();
+    }
+
+    private void ClearButton_MouseLeave(object sender, WPF.Input.MouseEventArgs e)
+    {
+        _isClearHovered = false;
+        RefreshClearIcon();
+        RefreshClearButtonBackground();
+    }
+
+    // Le texte a changé (tapé, collé, effacé) : le X apparaît/disparaît.
+    private void TextBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
+    {
+        RefreshClearButton();
+    }
+
+    #endregion
+}
