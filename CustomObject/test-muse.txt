@@ -1,0 +1,4 @@
+Test de Muse - 2026-11-29.
+Ce fichier est dans le dossier du projet (CustomObject/) pour qu'il apparaisse dans l'explorateur de solution de Visual Studio.
+Si tu le vois dans l'explorateur de solution, ca marche.
+- Muse
