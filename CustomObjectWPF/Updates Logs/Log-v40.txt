@@ -1,0 +1,71 @@
+Log — version 40 (CustomObjectWPF) — 2026-11-29
+================================================
+
+RAISON
+------
+Demande de Samuel (2026-11-29 18:52) : « oui go pour les 30 icone ».
+Il veut une icône par contrôle dans la boîte à outils de Visual
+Studio. Il a précisé ensuite (18:54) : icônes en formes géométriques
+propres, PAS en génération IA, et ça doit être « propre et poussé ».
+
+CE QUI A CHANGÉ (fichiers)
+---------------------------
+Bibliothèque (CustomObjectWPF/) :
+- Model/ : 30 nouveaux fichiers .bmp (un par contrôle), 16x16,
+  32 bits, fond transparent, formes géométriques dessinées en code
+  (PIL, rectangles / cercles / lignes / polygones — aucune image
+  générée par IA) : glyphe sombre (#1F1F1F) en aplats + traits
+  épais (2 px) + accent bleu (#0078D4) pour la partie active.
+  ColorPickerCustom : 4 quadrants de couleur.
+- CustomObjectWPF.csproj : + EmbeddedResource Model\*.bmp
+  (les icônes sont embarquées dans la DLL, convention Visual
+  Studio : CustomObjectWPF.Model.<NomDuControle>.bmp).
+- Version.cs : VERSION 39 -> 40 + historique.
+
+Vitrine (CustomObject/) :
+- MainWindow.xaml : titre « v40 », barre latérale « v40 — 30
+  contrôles », texte d'accueil « Librairie v40 » ; 1 label
+  « (nouveau v34) » retiré (RA2.2.2.1 : à la v40, v34 et moins).
+- MainWindow.xaml.cs : commentaire « Vitrine de navigation v40 ».
+
+Racine du repo :
+- README.md : v40 ; mention des icônes (section « Un fichier par
+  contrôle » + ligne de version) ; historique v40 ajouté.
+- CustomObjectWPF/Updates Logs/ : Updates-v40.txt -> Updates-v41.txt
+  (les questions ouvertes roulent à la v41) ; Log-v40.txt (ce fichier).
+
+VÉRIFICATION (faite ici, SDK .NET 10, avant le push)
+---------------------------------------------------
+- dotnet build CustomObject.slnx : Build succeeded, 0 erreur.
+  Les 13 avertissements uniques préexistants (CS8601/CS8618) sont
+  identiques à la v39 ; zéro dans le nouveau code.
+  DLL bibliothèque : 627 712 octets (v39 : 593 408 — la hausse
+  correspond aux 30 .bmp embarqués).
+- Ressources embarquées vérifiées pour vrai (petit programme C#
+  qui charge la DLL et liste GetManifestResourceNames()) :
+  30 / 30, toutes nommées CustomObjectWPF.Model.<Nom>.bmp.
+- Les .bmp sont bien 16x16, 32 bits, avec canal alpha (fond
+  transparent vérifié octet par octet : alpha = 0 hors glyphe,
+  alpha = 255 sur le glyphe).
+- Planche de prévisualisation des 30 icônes vérifiée visuellement
+  (formes nettes, lisibles, style cohérent).
+- Parse XML de MainWindow.xaml : 31 pages, toutes enfants
+  directes de la Grille (0 imbriquée) ; 568 cartes CarteExemple
+  (538 exemples + 30 blocs) ; 80 labels « (nouveau v38) »,
+  0 « (nouveau v34) » ; titre v40.
+- Fins de ligne : tous les .cs en CRLF, MainWindow.xaml en CRLF,
+  MainWindow.xaml.cs en LF, README/Updates/Log en CRLF,
+  UTF-8 sans BOM (sauf les .csproj du repo qui gardent leur BOM).
+
+CE QUI RESTE À VÉRIFIER (Windows, par Samuel)
+---------------------------------------------
+- Les 30 icônes s'affichent dans la boîte à outils (après un Reset
+  de la boîte à outils si elles n'apparaissent pas toutes seules —
+  la DLL a changé, le contenu de la boîte suit la DLL).
+- Si une icône ne s'affiche pas ou si une icône ne ressemble pas
+  au contrôle, me dire laquelle.
+
+PUSH
+----
+1 seul commit sur master (RA18.1 : chaque version = 1 push),
+par-dessus le commit 5fcfd15 (v39).

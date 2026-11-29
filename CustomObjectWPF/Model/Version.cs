@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 39
+// VERSION : 40
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -286,6 +286,13 @@
 //        les logs déménagent dans CustomObjectWPF/Updates Logs/
 //        (Log-v39.txt = log détaillé RA17.6) ; labels v33 retirés
 //        (RA2.2.2.1 : à la v39, v33 et moins).
+//   v40 (2026-11-29) : icônes 16x16 pour la boîte à outils —
+//        une icône par contrôle (30 fichiers .bmp, formes
+//        géométriques propres dessinées en code, fond transparent,
+//        embarquées dans la DLL comme EmbeddedResource
+//        (Model\*.bmp, convention Visual Studio :
+//        CustomObjectWPF.Model.<Nom>.bmp) ; 1 label v34 retiré
+//        (RA2.2.2.1 : à la v40, v34 et moins).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -297,6 +304,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 39;
+    public const int Version = 40;
 }
 
