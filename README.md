@@ -4,7 +4,7 @@ Mon premier projet en **VibeCoding**.
 
 L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je veux à une IA, puis itérer — en créant des **assets pour mes futurs projets WPF** : une librairie de contrôles custom, prêts à copier-coller.
 
-> **Version actuelle : v31** — 17 contrôles, 246 exemples + 17 blocs de code dans la vitrine.
+> **Version actuelle : v32** — 21 contrôles, 305 exemples + 21 blocs de code dans la vitrine.
 
 ---
 
@@ -18,7 +18,7 @@ L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je 
   - [Le Néon](#le-néon)
   - [Le Watermark (texte d'aide)](#le-watermark-texte-daide)
   - [Les défauts neutres (thème blanc)](#les-défauts-neutres-thème-blanc)
-- [Les 17 contrôles, en détail](#les-17-contrôles-en-détail)
+- [Les 21 contrôles, en détail](#les-21-contrôles-en-détail)
   - [ButtonCustom](#buttoncustom)
   - [CheckBoxCustom](#checkboxcustom)
   - [ToggleSwitchCustom](#toggleswitchcustom)
@@ -33,9 +33,13 @@ L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je 
   - [ComboBoxCustom](#comboboxcustom)
   - [RadioButtonCustom](#radiobuttoncustom)
   - [ProgressBarCustom](#progressbarcustom)
+  - [CircularProgressBarCustom](#circularprogressbarcustom)
   - [DatePickerCustom](#datepickercustom)
   - [TabControlCustom](#tabcontrolcustom)
   - [ExpanderCustom](#expandercustom)
+  - [RatingCustom](#ratingcustom)
+  - [FilePickerCustom](#filepickercustom)
+  - [ColorPickerCustom](#colorpickercustom)
 - [Les événements](#les-événements)
 - [Cas d'utilisation (recettes)](#cas-dutilisation-recettes)
 - [Historique des versions](#historique-des-versions)
@@ -45,7 +49,7 @@ L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je 
 
 ## C'est quoi ?
 
-Une librairie de **17 contrôles WPF custom** dans **un seul fichier C#** (`CustomObjectWPF.cs`), sans aucune dépendance externe. Les images (œil, loupe, X) sont intégrées directement dans le fichier en base64 : **le fichier voyage seul**, pas besoin de dossier d'images.
+Une librairie de **21 contrôles WPF custom** dans **un seul fichier C#** (`CustomObjectWPF.cs`), sans aucune dépendance externe. Les images (œil, loupe, X) sont intégrées directement dans le fichier en base64 : **le fichier voyage seul**, pas besoin de dossier d'images.
 
 Chaque contrôle a ses propres propriétés utiles (coins arrondis, néon, texte d'aide, icônes...) et **garde le comportement normal de WPF** : les `Style`, les `Trigger` et les `Binding` marchent comme d'habitude.
 
@@ -65,9 +69,13 @@ Chaque contrôle a ses propres propriétés utiles (coins arrondis, néon, texte
 | `ComboBoxCustom` | Liste déroulante avec Placeholder et sélection lisible. |
 | `RadioButtonCustom` | Bouton radio : cercle + libellé, un seul choix par `GroupName`. |
 | `ProgressBarCustom` | Barre de progression avec remplissage coloré et pourcentage optionnel. |
+| `CircularProgressBarCustom` | Anneau de progression : piste circulaire + arc + pourcentage au centre. |
 | `DatePickerCustom` | Champ de date : saisie au clavier ou calendrier, format et Watermark. |
 | `TabControlCustom` | Onglets stylés : position de la barre, couleurs sélectionné / non sélectionné. |
 | `ExpanderCustom` | Section repliable : en-tête cliquable et flèche. |
+| `RatingCustom` | Note par étoiles, cliquable, avec demi-étoiles et lecture seule. |
+| `FilePickerCustom` | Choisir un fichier : champ + bouton « Parcourir… », boîte de dialogue Windows. |
+| `ColorPickerCustom` | Sélecteur de couleur : aperçu + palette, curseurs R / V / B et champ Hex. |
 
 ---
 
@@ -113,7 +121,7 @@ C'est tout. **Pas de package NuGet, pas de DLL à référencer, pas de dossier d
 
 ## La vitrine (démo)
 
-Le projet `Vitrine/` montre **tous les contrôles** avec une navigation : **une page par contrôle, un exemple par propriété** (246 exemples), avec des cas d'utilisation concrets (quantité, note sur 10, prix, courriel, téléphone...).
+Le projet `Vitrine/` montre **tous les contrôles** avec une navigation : **une page par contrôle, un exemple par propriété** (305 exemples), avec des cas d'utilisation concrets (quantité, note sur 10, prix, courriel, téléphone...).
 
 Pour la lancer :
 
@@ -191,7 +199,7 @@ Et la plupart des valeurs par défaut **ne bloquent rien** : elles sont posées 
 
 ---
 
-## Les 17 contrôles, en détail
+## Les 21 contrôles, en détail
 
 > Dans les tableaux, **Défaut** = la valeur quand tu ne mets rien. Les propriétés de base héritées de WPF (ex. : `IsEnabled`, `Width`, `Height`, `FontSize`, `Background`, `BorderBrush`) ne sont pas listées : elles marchent comme d'habitude.
 
@@ -558,7 +566,7 @@ Un bouton radio : un cercle + un libellé. Un seul choix possible dans un groupe
 | `BoxSize` | `double` | `16` | La taille du cercle, en px. La pastille au centre grandit avec (la moitié de `BoxSize` : 8 px pour 16, 12 px pour 24). |
 | `BoxSpacing` | `double` | `5` | L'espace entre le cercle et le texte, en px. |
 | `BorderHover` | `Brush` | `#FF2997DE` | La couleur de la bordure du cercle au survol. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `12` / `Cyan` | La lueur. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
 
 ```xml
 <custom:RadioButtonCustom Content="Petit" GroupName="Taille" IsChecked="True" />
@@ -583,11 +591,40 @@ Une barre de progression : une piste + un remplissage + un pourcentage optionnel
 | `ShowPercentage` | `bool` | `False` | Affiche le pourcentage au centre de la barre (arrondi à l'entier : « 42 % »). |
 | `PercentageForeground` | `Brush` | Noir | La couleur du texte du pourcentage. |
 | `BarHeight` | `double` | `18` | La hauteur de la barre, en px. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `12` / `Cyan` | La lueur. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
 
 ```xml
 <custom:ProgressBarCustom Value="42" Maximum="100" ShowPercentage="True" Width="300" />
 <custom:ProgressBarCustom Value="30" Maximum="50" FillBrush="Green" TrackBrush="#FFDDDDDD" />
+```
+
+### CircularProgressBarCustom
+
+Un anneau de progression : une piste circulaire + un arc de remplissage + un pourcentage optionnel au centre. Pour les téléchargements, les chargements, les objectifs — quand une barre ne suffit pas et qu'on veut un indicateur rond.
+
+**Utilisation de base** : tu poses `Maximum` (la valeur qui vaut 100 %, ex. : la taille totale du fichier) puis tu mets à jour `Value` en code (`monAnneau.Value = 75;`) — l'arc se remplit tout seul. Pour un téléchargement : `Maximum` = la taille totale en octets, `Value` = les octets reçus. `Value` est bindable dans les deux sens (TwoWay par défaut) : un `Slider` peut piloter l'anneau par binding, ou par `ValueChanged` en code-behind.
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `Value` | `double` | `0` | La valeur actuelle (bindable, TwoWay). Une valeur hors bornes ne fait pas déborder l'arc (elle est bornée 0–100 %). |
+| `Minimum` | `double` | `0` | La borne basse. |
+| `Maximum` | `double` | `100` | La borne haute (la valeur qui vaut 100 %). Si `Maximum` = `Minimum`, l'anneau est vide (pas de division par zéro). |
+| `TrackBrush` | `Brush` | `null` → gris `#FF555555` | La couleur de la piste (le cercle de fond). |
+| `FillBrush` | `Brush` | `null` → cyan `#FF00D1FF` | La couleur de l'arc de remplissage. |
+| `RingThickness` | `double` | `8` | L'épaisseur de l'anneau, en px. |
+| `StartAngle` | `double` | `-90` (en haut) | L'angle de départ de l'arc, en degrés, sens horaire. `0` = à droite, `90` = en bas. |
+| `ShowPercentage` | `bool` | `True` | Affiche le pourcentage au centre de l'anneau (arrondi à l'entier : « 42 % »). |
+| `PercentageForeground` | `Brush` | Noir | La couleur du texte du pourcentage. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur (sur la piste, le texte reste net). |
+
+**Taille** : 120x120 par défaut. L'anneau s'adapte à la taille du contrôle — mets `Width` / `Height` en XAML pour changer (propriétés de base de WPF). Le texte du centre suit `FontSize` (hérité) : pour un gros anneau, mets `FontSize="24"` par exemple.
+
+**Pas de `CornerRadius`** : un anneau n'a pas de coins — la propriété n'existe pas sur ce contrôle, c'est volontaire (note dans le `.cs`, RA4.5.a). **Pas de `Watermark`** non plus : un texte d'aide n'a pas de sens sur un indicateur de progression (RA4.5).
+
+```xml
+<custom:CircularProgressBarCustom Value="42" Maximum="100" ShowPercentage="True" />
+<custom:CircularProgressBarCustom Value="30" Maximum="50" FillBrush="Green" TrackBrush="#FFDDDDDD" RingThickness="16" />
+<custom:CircularProgressBarCustom Value="75" ShowPercentage="False" Width="180" Height="180" FontSize="24" />
 ```
 
 ### DatePickerCustom
@@ -627,7 +664,7 @@ Un champ de date : tape la date au clavier, ou clique sur l'icône calendrier po
 | `CalendarIconColor` | `Brush` | `null` (= `Foreground`) | La couleur de l'icône calendrier (le petit calendrier à droite du champ). |
 | `CalendarBackground` | `Brush` | `null` (blanc) | Le fond du calendrier qui s'ouvre (la Popup). Le calendrier lui-même suit aussi ce fond (plus de bordure blanche quand on change la couleur). Accepte aussi une image (`ImageBrush`), comme le fond du champ. |
 | `IsDropDownOpen` | `bool` | `False` | Ouvre/ferme le calendrier (bindable, en code). |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `12` / `Cyan` | La lueur. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
 
 ```xml
 <custom:DatePickerCustom SelectedDate="2026-12-25" DateFormat="dd/MM/yyyy" Watermark="Choisir une date..." />
@@ -657,7 +694,7 @@ Des onglets : une barre d'onglets + une zone de contenu. C'est un vrai `TabContr
 | `TabBackground` | `Brush` | `null` (transparent) | Le fond de la barre d'onglets. |
 | `TabSpacing` | `double` | `4` | L'espace entre deux onglets, en px, **dans le sens de la barre** : à gauche et à droite de chaque onglet en `Top` / `Bottom`, en haut et en bas en `Left` / `Right` (la taille des onglets n'est pas touchée, ils ne sont plus coupés). |
 | `SelectedTabBorderBrush` | `Brush` | `null` (= `TabBorderBrush`) | La bordure de l'onglet sélectionné. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `12` / `Cyan` | La lueur (sur la zone de contenu, pas sur les onglets). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur (sur la zone de contenu, pas sur les onglets). |
 
 ```xml
 <custom:TabControlCustom TabPosition="Top" SelectedTabBackground="#FF00D1FF">
@@ -686,7 +723,7 @@ Une section repliable : un en-tête cliquable (titre + flèche ▸ / ▾) et un 
 | `ArrowColor` | `Brush` | Noir | La couleur de la flèche (▸ / ▾ / ▴). |
 | `ContentPadding` | `Thickness` | `0,8,0,0` | La marge autour du contenu déplié. |
 | `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis de la section. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `12` / `Cyan` | La lueur. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
 
 ```xml
 <custom:ExpanderCustom Header="Détails" IsExpanded="True">
@@ -694,12 +731,166 @@ Une section repliable : un en-tête cliquable (titre + flèche ▸ / ▾) et un 
 </custom:ExpanderCustom>
 ```
 
+### RatingCustom
+
+Une note par étoiles : clique sur une étoile pour choisir la note, survole pour prévisualiser (HoverBrush). Pour les avis, les sondages, les favoris. Les étoiles sont dessinées en code (pas d'image) : elles suivent StarSize.
+
+**Utilisation de base** : tu poses `Maximum` (le nombre d'étoiles) puis tu lis ou tu mets `Value` en code (`maNote.Value = 4;` — les étoiles suivent toutes seules). Pour récupérer la note quand l'utilisateur clique, écoute `ValueChanged`.
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `Value` | `double` | `0` | La note actuelle (bindable dans les deux sens). Bornée à 0–Maximum, arrondie à l'entier (ou au 0,5 si `AllowHalfStars`). Un NaN devient 0. |
+| `Maximum` | `int` | `5` | Le nombre d'étoiles (minimum 1). Si `Maximum` descend sous `Value`, `Value` est bornée. |
+| `AllowHalfStars` | `bool` | `False` | Autorise les demi-étoiles : clic sur la moitié gauche d'une étoile = +0,5. |
+| `IsReadOnly` | `bool` | `False` | Affichage seul : pas de clic, pas de prévisualisation au survol, pas de clavier. |
+| `StarSize` | `double` | `24` | La taille d'une étoile, en px (largeur = hauteur). |
+| `StarSpacing` | `double` | `4` | L'espacement horizontal entre deux étoiles, en px (pas d'espacement après la dernière). |
+| `FilledBrush` | `Brush` | `null` = or | La couleur des étoiles remplies. |
+| `EmptyBrush` | `Brush` | `null` = gris clair | La couleur des étoiles vides. |
+| `HoverBrush` | `Brush` | `null` = `FilledBrush`, sinon or | La couleur de la prévisualisation au survol. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour des étoiles. |
+| `ValueChanged` | événement | — | Se déclenche quand `Value` change (clic, clavier, ou code), avec l'ancienne et la nouvelle valeur. |
+
+**Pas de `CornerRadius` (volontaire, RA4.5.a)** : ce contrôle n'a pas de rectangle à arrondir (que des étoiles). **Pas de `Watermark` (RA4.5)** : il n'y a pas de texte à saisir. **Pas de `Foreground` / `Background` par défaut** : les étoiles ont leurs propres retombées neutres (or / gris clair) et le fond reste transparent pour que toute la surface reçoive les clics.
+
+**Clavier** (en plus de la souris) : flèches droite / haut = +1 (ou +0,5 avec `AllowHalfStars`), flèches gauche / bas = −1, Début = 0, Fin = `Maximum`. Bloqué quand `IsReadOnly`.
+
+```xml
+<custom:RatingCustom Value="3" Maximum="5" />
+<custom:RatingCustom Value="3.5" Maximum="5" AllowHalfStars="True" />
+<custom:RatingCustom Value="4" IsReadOnly="True" />
+<custom:RatingCustom Value="4" FilledBrush="Orange" EmptyBrush="#FF777777" HoverBrush="Red" ValueChanged="MaNote_ValueChanged" />
+```
+
+```csharp
+// En code : mettre la note, ou la récupérer.
+maNote.Value = 4;
+double note = maNote.Value;
+
+// Réagir quand l'utilisateur clique sur une étoile.
+private void MaNote_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+{
+    txtResultat.Text = "Note : " + e.NewValue;
+}
+```
+
+### FilePickerCustom
+
+Un champ qui affiche le chemin d'un fichier + un bouton « Parcourir… » qui ouvre la boîte de dialogue Windows. Si tu annules la boîte de dialogue, rien ne change. Le chemin choisi est dans `SelectedFilePath` (lisible et modifiable en code, bindable), et l'événement `FilePicked` est déclenché quand un fichier est choisi.
+
+| Propriété | Type | Défaut | Ce que ça fait |
+|---|---|---|---|
+| `SelectedFilePath` | `string` | `""` | Le chemin complet du fichier choisi. TwoWay : lisible, modifiable en code, bindable. `null` est ramené à `""`. |
+| `Filter` | `string` | `"Tous les fichiers\|*.*"` | Filtre de la boîte de dialogue, au format Windows (`"Nom\|*.ext\|Nom\|*.ext"`). |
+| `DialogTitle` | `string` | `"Choisir un fichier"` | Titre de la boîte de dialogue. |
+| `Mode` | `FilePickerMode` | `Open` | `Open` = OpenFileDialog (choisir un fichier qui existe), `Save` = SaveFileDialog (« Enregistrer sous... »). |
+| `ButtonContent` | `object` | `"Parcourir…"` | Contenu du bouton. `object` : un texte, ou une image. |
+| `InitialDirectory` | `string` | `null` | Dossier ouvert par la boîte de dialogue au départ. `null` = Windows choisit, ou le dossier du fichier déjà choisi. |
+| `IsEditable` | `bool` | `False` | `True` = on peut taper / coller un chemin à la main (SelectedFilePath se met à jour à chaque lettre). `False` = lecture seule, choix par la boîte de dialogue. |
+| `Watermark` | `string` | `"Aucun fichier choisi"` | Texte d'aide quand aucun fichier n'est choisi. |
+| `WatermarkColor` | `Brush` | gris `#FF808080` | Couleur du texte d'aide. |
+| `CornerRadius` | `CornerRadius` | `10` | Coins arrondis du champ. Le bouton suit les coins de droite. |
+| `FocusedBorderBrush` | `Brush` | `null` (= BorderBrush) | Bordure quand le champ a le focus. |
+| `HoverBackground` | `Brush` | `null` (= Background) | Fond du champ quand la souris est dessus. |
+| `HoverBorderBrush` | `Brush` | `null` (= BorderBrush) | Bordure du champ quand la souris est dessus. |
+| `ButtonBackground` | `Brush` | gris clair `#FFF0F0F0` | Fond du bouton « Parcourir… ». |
+| `ButtonHoverBackground` | `Brush` | `null` (= gris `#FFE0E0E0`) | Fond du bouton quand la souris est dessus. |
+| `ButtonForeground` | `Brush` | `null` (= Foreground) | Couleur du texte du bouton. |
+| `Neon` | `bool` | `False` | Lueur autour du champ (sur la bordure, le texte reste net). |
+| `NeonColor` | `Color` | `Cyan` | Couleur de la lueur. |
+| `NeonRadius` | `double` | `20` | Taille de la lueur. |
+
+Propriétés héritées de `Control` (déjà dans WPF, pas de doublon — RA4.1) : `Background` (blanc par défaut), `BorderBrush` (`#FFABADB3`), `BorderThickness` (`1`), `Foreground` (noir par défaut — posé avec `SetValue`, RA5.4 : un attribut XAML reprend le dessus, un `Setter` de `Style` non), `FontSize`, `Padding`, `IsEnabled`.
+
+```xml
+<custom:FilePickerCustom Watermark="Aucun fichier choisi" FilePicked="MonPicker_FilePicked" />
+<custom:FilePickerCustom Filter="Images|*.png;*.jpg;*.jpeg" DialogTitle="Choisis une image" />
+<custom:FilePickerCustom Mode="Save" DialogTitle="Enregistrer sous..." Filter="Texte|*.txt|Tous les fichiers|*.*" />
+<custom:FilePickerCustom ButtonContent="Choisir..." IsEditable="True" />
+```
+
+**Récupérer le chemin en code :**
+
+```csharp
+// Dans le handler FilePicked (choix dans la boîte de dialogue) :
+private void MonPicker_FilePicked(object sender, RoutedEventArgs e)
+{
+    string chemin = monPicker.SelectedFilePath;
+    // ... ouvrir le fichier, l'afficher, le copier, etc.
+}
+
+// Ou n'importe quand (bouton, sauvegarde, ...) :
+string chemin = monPicker.SelectedFilePath;
+if (string.IsNullOrEmpty(chemin)) { /* aucun fichier choisi */ }
+```
+
+**Cas d'application — choisir une image de profil et l'afficher :** un `FilePickerCustom` avec `Filter="Images|*.png;*.jpg;*.jpeg"`, `DialogTitle="Choisis ta photo de profil"`, et dans le handler `FilePicked`, on met le chemin dans un contrôle `Image` (`new BitmapImage(new Uri(chemin))`). Le filtre empêche de choisir autre chose qu'une image, l'annulation ne change rien, et le chemin reste disponible dans `SelectedFilePath` pour l'enregistrer ensuite (en base de données, par exemple). Voir la page `FilePickerCustom` de la vitrine (carte « Filter + FilePicked »).
+
+**Ce que le contrôle n'a volontairement PAS (RA4.5.a) :** pas de bouton X pour effacer — un chemin s'efface en choisissant un autre fichier, ou en mettant `SelectedFilePath = ""` en code. Pas de propriété d'icône — `ButtonContent` accepte déjà n'importe quel contenu (texte ou image). **Note :** un chemin tapé à la main (`IsEditable="True"`) ne déclenche **pas** `FilePicked` : cet événement veut dire « un fichier a été choisi dans la boîte de dialogue ». Pour réagir à un chemin tapé, observe `SelectedFilePath` (binding ou callback).
+
+### ColorPickerCustom
+
+Un sélecteur de couleur. Le champ montre la couleur choisie — un aperçu (rectangle) et son code hex — visibles même quand la Popup est fermée. Au clic, une `Popup` s'ouvre (une fenêtre flottante) : une palette de couleurs prédéfinies (cliquables), trois curseurs R / V / B (0-255, avec leur valeur) et un champ Hex (`#RRGGBB`). La Popup suit le champ quand on défile, se ferme sur Échap / clic ailleurs / sélection d'une couleur prédéfinie, et on peut naviguer au clavier dès l'ouverture (Bas / Entrée / Espace pour ouvrir, Échap pour fermer).
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `SelectedColor` | `Color` | Noir | La couleur choisie (bindable dans les deux sens). Changer la valeur en code met à jour les curseurs, le champ Hex et l'aperçu. |
+| `PresetColors` | `ObservableCollection<Color>` | 16 couleurs | La palette de couleurs prédéfinies (cliquables dans la Popup). On peut ajouter / retirer des couleurs en code, la palette se reconstruit toute seule. Chaque picker a sa propre collection. |
+| `IsDropDownOpen` | `bool` | `False` | Ouvre/ferme la Popup (bindable, en code). |
+| `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis du champ, de la Popup et de l'aperçu. |
+| `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | La couleur de la bordure quand le champ a le focus (gardée tant que la Popup est ouverte). |
+| `HexWatermark` | `string` | `"#RRGGBB"` | Le texte d'aide du champ Hex, dans la Popup. Il apparaît seulement quand le champ Hex est vide (quand on efface son contenu pour taper un nouveau code). |
+| `HexWatermarkColor` | `Brush` | Gris `#FF808080` | La couleur du texte d'aide du champ Hex. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+
+**Événement :** `ColorChanged` — déclenché quand la couleur change, d'où que vienne le changement (palette, curseur, champ Hex, code ou binding). `e.OldColor` / `e.NewColor` donnent l'ancienne et la nouvelle couleur. Levée une seule fois par changement.
+
+**Pas de `Watermark` sur le champ principal — c'est volontaire** (RA4.5.a) : le champ montre toujours une couleur (aperçu + hex), il n'est jamais « vide », un texte d'aide n'y aurait aucun sens. Le Watermark est sur le champ Hex de la Popup (`HexWatermark`).
+
+```xml
+<custom:ColorPickerCustom SelectedColor="Red" Width="320" Height="42" />
+<custom:ColorPickerCustom x:Name="picker" SelectedColor="#FF00D1FF" ColorChanged="Picker_ColorChanged" />
+```
+
+**Récupérer la valeur en XAML** (le fond d'un autre contrôle suit la couleur — il faut le converter, en ressource de la fenêtre) :
+
+```xml
+<Window.Resources>
+    <custom:ColorToBrushConverter x:Key="CouleurVersPinceau" />
+</Window.Resources>
+
+<Border Background="{Binding SelectedColor, ElementName=picker, Converter={StaticResource CouleurVersPinceau}}" />
+```
+
+**Récupérer / poser la valeur en code-behind :**
+
+```csharp
+Color couleur = picker.SelectedColor;          // lire
+picker.SelectedColor = Colors.Green;           // écrire (les curseurs, le Hex et l'aperçu suivent)
+picker.ColorChanged += (s, e) => { /* e.NewColor, e.OldColor */ };
+string hex = ColorPickerCustom.ToHex(picker.SelectedColor); // "#RRGGBB"
+```
+
+**Palette prédéfinie custom** (en code, pas en XAML) :
+
+```csharp
+picker.PresetColors = new ObservableCollection<Color>
+{
+    Colors.Red, Colors.Green, Colors.Blue, Colors.Yellow
+};
+```
+
+**Champ Hex :** on tape `#RRGGBB` (ou `RRGGBB`, ou la forme courte `#RGB`), Entrée ou perte de focus pour valider. Un code invalide est refusé : le champ reprend la couleur courante, rien n'est perdu. Échap annule la frappe et referme la Popup.
+
 ## Les événements
 
 | Événement | Contrôle | Déclenché quand... | En XAML |
 | --- | --- | --- | --- |
 | `Search` | `SearchBoxCustom` | On appuie sur **Entrée** dans la barre. | `Search="MaMethode"` |
 | `SearchIconClicked` | `SearchBoxCustom` | On **clique sur la loupe**. Sa propre action, séparée de `Search` : tu y attaches ce que tu veux (ex. : lancer la recherche). | `SearchIconClicked="MaMethode"` |
+| `ValueChanged` | `RatingCustom` | On **clique sur une étoile** (ou flèches / code) : la note change, avec l'ancienne et la nouvelle valeur. | `ValueChanged="MaMethode"` |
+| `FilePicked` | `FilePickerCustom` | On choisit un fichier dans la boîte de dialogue (clic sur « Ouvrir » / « Enregistrer »). Pas levé si on annule, pas levé pour un chemin tapé à la main. | `FilePicked="MaMethode"` |
+| `ColorChanged` | `ColorPickerCustom` | La couleur choisie **change** (palette, curseurs, champ Hex, code ou binding), avec l'ancienne et la nouvelle couleur. | `ColorChanged="MaMethode"` |
 
 ```csharp
 // Entrée : lancer la recherche.
@@ -776,6 +967,8 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 
 **Une section avancée repliable** — `ExpanderCustom` avec `Header="Options avancées"` et `IsExpanded="False"` par défaut.
 
+**Choisir un fichier et l'afficher** — `FilePickerCustom` + `Filter` (ne montrer que le bon type) + `FilePicked` (réagir au choix). Voir [FilePickerCustom](#filepickercustom).
+
 ---
 
 ## Historique des versions
@@ -807,7 +1000,8 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Correctifs d'après le test visuel de Samuel. `ButtonCustom` : nouvelle propriété `LoadingColor` (`Brush`, `null` = `Foreground`) — la couleur de l'arc de chargement (avant, c'était toujours la couleur du texte). `DatePickerCustom` : le `Calendar` suit maintenant `CalendarBackground` — avant, son fond interne blanc restait visible comme une bordure blanche autour du calendrier quand on changeait le fond de la Popup (quand `CalendarBackground` n'est pas définie, le calendrier reste transparent). `TabControlCustom` : `TabSpacing` ne met plus de marge en haut ni en bas — la marge uniforme coupait les onglets (la `TabPanel` ne tient pas compte de la marge verticale dans sa hauteur) ; le converter est renommé `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 à gauche et à droite, 0 en haut et en bas).
 - **v29** — `TabControlCustom` : les onglets n'étaient plus coupés, mais leurs 4 coins arrondis laissaient une encoche sombre côté contenu. Les coins côté contenu sont maintenant carrés (`TabCornerRadiusConverter`) : l'onglet se pose à plat sur la zone de contenu.
 - **v30** — `TabControlCustom` : onglets coupés à droite et en bas, et mal incrustés. La marge `TabSpacing` passe du `TabItem` au `tabBorder` (dans le template, donc dans la taille souhaitée) ; l'onglet sélectionné n'a plus de bordure côté contenu et chevauche de 1 px la bordure de sa page (une seule surface).
-- **v31** — Revue de code + exemples manquants. `TabControlCustom` : `TabSpacing` suit maintenant le sens de la barre (`TabSpacingMarginConverter` : gauche / droite en `Top` / `Bottom`, haut / bas en `Left` / `Right` — avant, en `Left` / `Right`, pas de jour entre les onglets empilés et un vide de `TabSpacing / 2` côté contenu) ; coins bas-gauche / bas-droite inversés corrigés en position `Bottom`. `DatePickerCustom` : un champ vide **efface** la date (`SelectedDate = null`, avant l'ancienne date revenait toujours) et le champ est reformaté après une saisie valide. `NumericUpDownCustom` : le texte « NaN » n'est plus accepté. Vitrine : 41 nouvelles cartes d'exemples (246 au total, une par propriété — `TabPosition = Right`, les couleurs des onglets, les couleurs de sélection du `ComboBoxCustom`, `NeonColor` / `NeonRadius` partout, etc.) et blocs « Code à copier-coller » complétés. **Relue mais pas encore compilée** : compiler (F5) et vérifier les onglets à l'œil (surtout `Left` / `Right`) avant de valider.
+- **v32** — 4 nouveaux contrôles : `RatingCustom` (note par étoiles : `Value` TwoWay, `Maximum` = 5, `AllowHalfStars`, `IsReadOnly`, `StarSize` / `StarSpacing`, `FilledBrush` / `EmptyBrush` / `HoverBrush`, événement `ValueChanged`, clavier flèches / Début / Fin) ; `CircularProgressBarCustom` (anneau : `Value` / `Minimum` / `Maximum`, `RingThickness` = 8, `StartAngle` = -90, `ShowPercentage` vrai par défaut, `PercentageForeground`) ; `FilePickerCustom` (choix de fichier : `SelectedFilePath` TwoWay, `Filter`, `Mode` Open/Save, `ButtonContent`, événement `FilePicked`) ; `ColorPickerCustom` (sélecteur de couleur : `SelectedColor` TwoWay, `PresetColors`, `IsDropDownOpen`, champ Hex, événement `ColorChanged`). `ProgressBarCustom.IsIndeterminate` (bloc animé + `IndeterminateBlockWidth` = 0,4) ; `SliderCustom.ValueTooltip` (bulle pendant le drag + `ValueTooltipFormat` / `Background` / `Foreground`). Harmonisation `NeonRadius` à 20 partout (RA5.8.1 : les 5 contrôles récents étaient à 12). Vitrine : 305 exemples + 21 blocs de code. **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (Popup du ColorPicker, boîte de dialogue du FilePicker, bulle du Slider, animation indéterminée).
+- **v31** — Revue de code + exemples manquants. `TabControlCustom` : `TabSpacing` suit maintenant le sens de la barre (`TabSpacingMarginConverter` : gauche / droite en `Top` / `Bottom`, haut / bas en `Left` / `Right` — avant, en `Left` / `Right`, pas de jour entre les onglets empilés et un vide de `TabSpacing / 2` côté contenu) ; coins bas-gauche / bas-droite inversés corrigés en position `Bottom`. `DatePickerCustom` : un champ vide **efface** la date (`SelectedDate = null`, avant l'ancienne date revenait toujours) et le champ est reformaté après une saisie valide. `NumericUpDownCustom` : le texte « NaN » n'est plus accepté. Vitrine : 41 nouvelles cartes d'exemples (246 au total, une par propriété — `TabPosition = Right`, les couleurs des onglets, les couleurs de sélection du `ComboBoxCustom`, `NeonColor` / `NeonRadius` partout, etc.) et blocs « Code à copier-coller » complétés. **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel des onglets (surtout `Left` / `Right`) reste à faire sous Windows.
 
 Le compteur `VERSION` est en tête de `CustomObjectWPF.cs`, avec l'historique : **+1 à chaque modification**.
 

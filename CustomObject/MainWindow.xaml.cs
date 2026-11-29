@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -26,8 +28,9 @@ namespace Vitrine
             "CardCustom", "SliderCustom", "ListBoxCustom", "TextBoxCustom",
             "PasswordBoxCustom", "PasswordRevealCustom", "SearchBoxCustom",
             "NumericUpDownCustom", "ComboBoxCustom",
-            "RadioButtonCustom", "ProgressBarCustom", "DatePickerCustom",
-            "TabControlCustom", "ExpanderCustom"
+            "RadioButtonCustom", "ProgressBarCustom", "CircularProgressBarCustom",
+            "DatePickerCustom", "TabControlCustom", "ExpanderCustom",
+            "RatingCustom", "FilePickerCustom", "ColorPickerCustom"
         };
 
         private readonly Dictionary<string, UIElement> _pages = new();
@@ -105,6 +108,14 @@ namespace Vitrine
                 new("Documents"), new("Images"), new("Code"), new("Notes")
             };
 
+            // Palette prédéfinie custom de l'exemple PresetColors du
+            // ColorPicker (4 couleurs seulement, la palette par défaut en
+            // a 16) — nouveau v32.
+            colorDemoPalette.PresetColors = new ObservableCollection<Color>
+            {
+                Colors.Red, Colors.Green, Colors.Blue, Colors.Yellow
+            };
+
             // Images des exemples : intégrées en base64 (voir ci-dessous).
             searchIconDemo.SearchIcon = ImageFromBase64(DemoLoupeBase64);
             searchClearDemo.ClearIcon = ImageFromBase64(DemoXBase64);
@@ -156,7 +167,9 @@ namespace Vitrine
             code_SliderCustom.Text = @"<custom:SliderCustom Value=""30"" Minimum=""0"" Maximum=""100"" TrackBrush=""#FF555555""
                      ThumbBrush=""#FF00D1FF"" TrackHeight=""6"" ThumbSize=""18""
                      TrackCornerRadius=""1000"" ThumbCornerRadius=""1000""
-                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
+<!-- Bulle de valeur (nouveau v32, pendant le drag) : ValueTooltip=""True"" -->
+<!-- + ValueTooltipFormat=""0.0"" + ValueTooltipBackground=""#FF333333"" + ValueTooltipForeground=""White"". -->";
             code_ListBoxCustom.Text = @"<custom:ListBoxCustom Width=""320"" Height=""140"" CornerRadius=""10"" ItemCornerRadius=""8""
                       SelectedItemBackground=""#FF00D1FF"" SelectedItemForeground=""Black""
                       SelectedItemBorderBrush=""#FF00D1FF"" SelectedItem=""Code"" EmptyText=""Aucun élément"">
@@ -206,7 +219,18 @@ namespace Vitrine
                           TrackBrush=""#FF555555"" FillBrush=""#FF00D1FF"" CornerRadius=""6""
                           ShowPercentage=""True"" PercentageForeground=""Black"" BarHeight=""18""
                           Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
-<!-- Pilule (l'ancien défaut) : CornerRadius=""1000"" -->";
+<!-- Pilule (l'ancien défaut) : CornerRadius=""1000"" -->
+<!-- Mode indéterminé (nouveau v32) : IsIndeterminate=""True"" (bloc animé, Value ignorée) -->
+<!-- + IndeterminateBlockWidth=""0.4"" (40 % de la piste, entre 0,05 et 1). -->";
+
+            code_CircularProgressBarCustom.Text = @"<custom:CircularProgressBarCustom Value=""42"" Minimum=""0"" Maximum=""100""
+                          TrackBrush=""#FF555555"" FillBrush=""#FF00D1FF""
+                          RingThickness=""8"" StartAngle=""-90""
+                          ShowPercentage=""True"" PercentageForeground=""Black""
+                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
+<!-- FillBrush / TrackBrush : null par défaut = cyan / gris (retombée automatique). -->
+<!-- Pas de CornerRadius : un anneau n'a pas de coins (volontaire). -->
+<!-- Taille par défaut 120x120 : Width / Height en XAML reprennent le dessus. -->";
             code_DatePickerCustom.Text = @"<custom:DatePickerCustom SelectedDate=""2026-12-25"" DisplayDate=""2026-12-01"" DateFormat=""dd/MM/yyyy""
                          Watermark=""Choisir une date..."" WatermarkColor=""#FF808080"" FirstDayOfWeek=""Monday""
                          CalendarIconColor=""Black"" CalendarBackground=""White"" IsDropDownOpen=""False""
@@ -241,6 +265,40 @@ namespace Vitrine
                       Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"">
     <TextBlock Text=""Le contenu caché."" />
 </custom:ExpanderCustom>";
+
+            code_RatingCustom.Text = @"<custom:RatingCustom Value=""3"" Maximum=""5"" AllowHalfStars=""False""
+                     IsReadOnly=""False"" StarSize=""24"" StarSpacing=""4""
+                     FilledBrush=""Gold"" EmptyBrush=""#FFD3D3D3"" HoverBrush=""Orange""
+                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
+                     ValueChanged=""Rating_ValueChanged"" />
+<!-- Note : Value = 3,5 avec AllowHalfStars=""True"" : -->
+<!-- <custom:RatingCustom Value=""3.5"" Maximum=""5"" AllowHalfStars=""True"" /> -->
+<!-- Affichage seul : IsReadOnly=""True"" (pas de clic, pas de survol). -->";
+
+            code_FilePickerCustom.Text = @"<custom:FilePickerCustom SelectedFilePath="""" Filter=""Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*""
+                          DialogTitle=""Choisir un fichier"" Mode=""Open"" ButtonContent=""Parcourir…""
+                          InitialDirectory=""C:\Users\Samuel\Documents"" IsEditable=""False""
+                          Watermark=""Aucun fichier choisi"" WatermarkColor=""#FF808080""
+                          CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
+                          HoverBackground=""#FFE8F4FF"" HoverBorderBrush=""Green""
+                          ButtonBackground=""#FFF0F0F0"" ButtonHoverBackground=""#FFE0E0E0""
+                          ButtonForeground=""Black""
+                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
+                          FilePicked=""MonPicker_FilePicked"" />";
+
+            code_ColorPickerCustom.Text = @"<custom:ColorPickerCustom SelectedColor=""Red"" IsDropDownOpen=""False""
+                     CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
+                     HexWatermark=""#RRGGBB"" HexWatermarkColor=""#FF808080""
+                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
+                     ColorChanged=""Picker_ColorChanged"" />
+<!-- Palette prédéfinie custom (en code, pas en XAML) : -->
+<!-- picker.PresetColors = new ObservableCollection<Color> -->
+<!-- { Colors.Red, Colors.Green, Colors.Blue, Colors.Yellow }; -->
+<!-- Récupérer la valeur en XAML (fond d'un autre contrôle) : -->
+<!-- <Border Background=""{Binding SelectedColor, ElementName=""picker"", -->
+<!--         Converter={StaticResource CouleurVersPinceau}}"" /> -->
+<!-- + dans Window.Resources : -->
+<!-- <custom:ColorToBrushConverter x:Key=""CouleurVersPinceau"" /> -->";
         }
 
         private void ShowPage(string nom)
@@ -282,6 +340,65 @@ namespace Vitrine
         private void SliderDemo_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (txtSliderValeur != null) txtSliderValeur.Text = $"Valeur: {sliderDemo.Value:0}";
+        }
+
+        private void RatingDemo_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (txtValeurRating != null)
+            {
+                txtValeurRating.Text = "Valeur : " + e.NewValue.ToString(CultureInfo.InvariantCulture);
+            }
+        }
+        private void BtnMettre4Rating_Click(object sender, RoutedEventArgs e)
+        {
+            ratingDemo.Value = 4;
+        }
+
+        private void SliderCirculaireDemo_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (anneauCirculaireDemo != null && sender is SliderCustom slider)
+            {
+                anneauCirculaireDemo.Value = slider.Value;
+            }
+        }
+
+        private void PickerImageDemo_FilePicked(object sender, RoutedEventArgs e)
+        {
+            if (pickerImageDemo == null || imgApercu == null || txtImageChemin == null) return;
+            string chemin = pickerImageDemo.SelectedFilePath ?? string.Empty;
+            if (string.IsNullOrEmpty(chemin))
+            {
+                txtImageChemin.Text = "Aucune image choisie.";
+                return;
+            }
+            txtImageChemin.Text = "Image choisie : " + chemin;
+            try
+            {
+                imgApercu.Source = new BitmapImage(new Uri(chemin));
+            }
+            catch (Exception)
+            {
+                imgApercu.Source = null;
+                txtImageChemin.Text = "Impossible d'afficher cette image : " + chemin;
+            }
+        }
+        private void BtnLireChemin_Click(object sender, RoutedEventArgs e)
+        {
+            if (pickerValeurDemo == null || txtCheminLu == null) return;
+            txtCheminLu.Text = string.IsNullOrEmpty(pickerValeurDemo.SelectedFilePath)
+                ? "Aucun fichier choisi pour l'instant."
+                : "Chemin choisi : " + pickerValeurDemo.SelectedFilePath;
+        }
+
+        private void ColorDemoCouleur_ColorChanged(object sender, ColorChangedEventArgs e)
+        {
+            if (txtColorDemoCouleur != null)
+                txtColorDemoCouleur.Text = "Hex : " + ColorPickerCustom.ToHex(e.NewColor);
+        }
+        private void BtnAppliquerCouleur_Click(object sender, RoutedEventArgs e)
+        {
+            if (apercuColorCode != null && colorDemoCouleur != null)
+                apercuColorCode.Background = new SolidColorBrush(colorDemoCouleur.SelectedColor);
         }
 
         private void SearchDemo_TextChanged(object sender, TextChangedEventArgs e)
