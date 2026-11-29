@@ -21,4 +21,8 @@
 	</ItemGroup>
 
 
+  <ItemGroup>
+    <ProjectReference Include="..\CustomObjectWPF\CustomObjectWPF.csproj" />
+  </ItemGroup>
+
 </Project>

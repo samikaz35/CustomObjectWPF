@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 38
+// VERSION : 39
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -273,6 +273,19 @@
 //        qui montre comment interagir ; thème par ToggleSwitch
 //        (Sombre / Clair) au lieu du bouton ; molette : la page ne
 //        défile plus quand on survole une ListBox / ComboBox.
+//   v39 (2026-11-29) : la librairie devient un vrai projet de
+//        bibliothèque de classes WPF (CustomObjectWPF.csproj,
+//        net10.0-windows + UseWPF) réutilisable dans d'autres
+//        projets ; les 32 fichiers (30 contrôles + Common.cs +
+//        Version.cs) déménagent de CustomObject/Model/ vers
+//        CustomObjectWPF/Model/ (même namespace
+//        CustomObjectWPF.Model, aucun changement de code) ;
+//        Class1.cs (gabarit vide) supprimé ; la vitrine référence
+//        la bibliothèque par ProjectReference ; le xmlns devient
+//        clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF ;
+//        les logs déménagent dans CustomObjectWPF/Updates Logs/
+//        (Log-v39.txt = log détaillé RA17.6) ; labels v33 retirés
+//        (RA2.2.2.1 : à la v39, v33 et moins).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -284,6 +297,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 38;
+    public const int Version = 39;
 }
 

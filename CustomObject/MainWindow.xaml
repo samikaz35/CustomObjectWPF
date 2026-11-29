@@ -3,11 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:custom="clr-namespace:CustomObjectWPF.Model"
+        xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v38" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v39" Width="1020" Height="860"
         Background="{DynamicResource VitrineFondFenetre}" Foreground="{DynamicResource VitrineTexte}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -109,7 +109,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" Text="CustomObjectWPF" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource VitrineAccent}" />
-                <TextBlock Grid.Row="1" Text="v38 — 30 contrôles" FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" Margin="0,2,0,0" />
+                <TextBlock Grid.Row="1" Text="v39 — 30 contrôles" FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" Margin="0,2,0,0" />
                 <custom:SearchBoxCustom Grid.Row="2" x:Name="navSearch" Watermark="Rechercher..." CornerRadius="8" Height="38" FontSize="14" Margin="0,14,0,10" />
                 <custom:ListBoxCustom Grid.Row="3" x:Name="navList" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource VitrineTexte}"
                                       SelectedItemBackground="{DynamicResource VitrineAccent}" SelectedItemForeground="Black"
@@ -341,7 +341,7 @@
                             </StackPanel>
                         </Border>
                     </UniformGrid>
-                    <TextBlock Text="Librairie v37 — 34 fichiers (un par contrôle) à copier dans ton projet dans ton projet, ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model&quot; et c'est prêt." FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" TextWrapping="Wrap" Margin="6,10,6,0" />
+                    <TextBlock Text="Librairie v39 — projet CustomObjectWPF à référencer dans ton projet (ProjectReference), ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF&quot; et c'est prêt." FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" TextWrapping="Wrap" Margin="6,10,6,0" />
                 </StackPanel>
 
                 <!-- ===== ButtonCustom ===== -->
@@ -2856,7 +2856,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IsIndeterminate (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsIndeterminate" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Mode chargement : un arc qui tourne en boucle, comme un gif de chargement en cercle — sans %, la Value est ignorée. Défaut : faux. Pour un chargement dont on ne connaît pas la durée." Style="{StaticResource Description}" />
                             <custom:CircularProgressBarCustom IsIndeterminate="True" />
                         </StackPanel>
@@ -3608,7 +3608,7 @@
                     </Border>
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="StarShape (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="StarShape" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La forme des icônes : Star (étoile, défaut), Heart (cœur), Circle (rond), Diamond (losange), Chili (piment), Flame (flamme) ou Lightning (éclair). Pratique pour autre chose que du ranking — des cœurs pour des favoris, des piments pour le niveau d'épice, par exemple. Défaut : Star." Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal">
                                 <custom:RatingCustom Value="3" StarShape="Star" Margin="0,0,16,0" />
@@ -3631,7 +3631,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="BorderBrush / BorderThickness (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="BorderBrush / BorderThickness" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le contour de chaque icône : BorderBrush = la couleur du contour, BorderThickness = son épaisseur. Par défaut (null), pas de contour. Ici, un contour rouge de 2 px — il suit la forme de l'icône, même un cœur." Style="{StaticResource Description}" />
                             <custom:RatingCustom Value="4" StarShape="Heart" BorderBrush="Red" BorderThickness="2" />
                         </StackPanel>
@@ -3815,21 +3815,21 @@
                     </Border>
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="DefaultExt (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="DefaultExt" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'extension proposée en mode Save (Enregistrer sous). Ici, « json » : si tu tapes un nom sans extension, Windows ajoute .json tout seul (si AddExtension est vrai). Par défaut (null), Windows propose .txt. Avec ou sans le point, les deux marchent (« json » ou « .json »)." Style="{StaticResource Description}" />
                             <custom:FilePickerCustom Mode="Save" DialogTitle="Enregistrer les données sous..." Filter="Fichiers JSON|*.json|Tous les fichiers|*.*" DefaultExt="json" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="AddExtension (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="AddExtension" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="En mode Save, ajoute automatiquement l'extension si le nom tapé n'en a pas (comportement standard de Windows). Défaut : vrai. Ici, faux : si tu tapes « rapport » sans extension, le fichier s'appelle juste « rapport »." Style="{StaticResource Description}" />
                             <custom:FilePickerCustom Mode="Save" Filter="Texte|*.txt" DefaultExt="txt" AddExtension="False" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowTextBox (nouveau v33)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowTextBox" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Faux = on cache la zone de texte, il ne reste que le bouton (il s'étire sur toute la largeur). Pratique pour « Enregistrer sous... », où c'est le bouton qui compte. Défaut : vrai." Style="{StaticResource Description}" />
                             <custom:FilePickerCustom Mode="Save" ShowTextBox="False" ButtonContent="Enregistrer sous..." Filter="Fichiers JSON|*.json" DefaultExt="json" Width="320" Height="42" FontSize="16" />
                         </StackPanel>

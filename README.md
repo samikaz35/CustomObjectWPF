@@ -2,9 +2,9 @@
 
 Mon premier projet en **VibeCoding**.
 
-L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je veux à une IA, puis itérer — en créant des **assets pour mes futurs projets WPF** : une librairie de contrôles custom, prêts à copier-coller.
+L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je veux à une IA, puis itérer — en créant des **assets pour mes futurs projets WPF** : une librairie de contrôles custom, dans un projet de bibliothèque réutilisable.
 
-> **Version actuelle : v38** — 30 contrôles, 538 exemples + 30 blocs de code dans la vitrine. Librairie découpée en 32 fichiers (un par contrôle + Common.cs + Version.cs).
+> **Version actuelle : v39** — 30 contrôles, 538 exemples + 30 blocs de code dans la vitrine. Librairie = projet `CustomObjectWPF` (bibliothèque de classes WPF, 32 fichiers : un par contrôle + `Common.cs` + `Version.cs`, dans `Model/`).
 
 ---
 
@@ -100,12 +100,18 @@ Chaque contrôle a ses propres propriétés utiles (coins arrondis, néon, texte
 
 ## Pour l'utiliser (3 étapes)
 
-**1.** Copie les fichiers du dossier `CustomObjectWPF/` dans ton projet (un fichier par contrôle + `Common.cs` + `Version.cs`).
+**1.** Référence le projet `CustomObjectWPF` dans ton projet : clic droit sur ton projet → **Ajouter** → **Référence de projet** → coche `CustomObjectWPF`. Ou ajoute ceci dans ton `.csproj` :
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="..\CustomObjectWPF\CustomObjectWPF.csproj" />
+</ItemGroup>
+```
 
 **2.** Ajoute le namespace dans ton XAML :
 
 ```xml
-xmlns:custom="clr-namespace:CustomObjectWPF.Model"
+xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
 ```
 
 **3.** Utilise un contrôle :
@@ -115,7 +121,7 @@ xmlns:custom="clr-namespace:CustomObjectWPF.Model"
                              CornerRadius="10" Watermark="Mot de passe" />
 ```
 
-C'est tout. **Pas de package NuGet, pas de DLL à référencer, pas de dossier d'images à copier.**
+C'est tout. **Pas de package NuGet, pas de DLL à copier, pas de dossier d'images à copier — juste une référence de projet.**
 
 ### Un exemple complet (fenêtre de connexion)
 
@@ -123,7 +129,7 @@ C'est tout. **Pas de package NuGet, pas de DLL à référencer, pas de dossier d
 <Window x:Class="MonApp.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:custom="clr-namespace:CustomObjectWPF.Model"
+        xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
         Title="Connexion" Width="400" Height="300">
     <StackPanel Margin="24" VerticalAlignment="Center">
         <custom:TextBoxCustom Watermark="Nom d'utilisateur"
@@ -144,7 +150,7 @@ Le projet `Vitrine/` montre **tous les contrôles** avec une navigation : **une 
 
 Pour la lancer :
 
-- Ouvre `Vitrine.csproj` dans Visual Studio 2022, puis **F5** (ou `dotnet run`).
+- Ouvre `CustomObject.slnx` dans Visual Studio 2022 (la solution : vitrine + bibliothèque), puis **F5** (ou `dotnet run`).
 - La barre de recherche en haut de la barre latérale filtre la liste des contrôles (tape « pass » : il ne reste que les mots de passe).
 - Clique un contrôle dans la liste (ou une carte de l'accueil) : sa page s'affiche.
 - La bascule thème sombre / clair est un `ToggleSwitchCustom` dans la barre latérale (coché = sombre, le défaut au premier lancement) ; les scrollbars de la vitrine suivent le thème (leurs couleurs sont des `DynamicResource` de la coquille).
@@ -159,7 +165,7 @@ La vitrine est habillée en sombre (c'est son décor), mais **le look par défau
 
 ### Un fichier par contrôle, autonome
 
-La librairie est découpée en un fichier par contrôle (dossier `CustomObjectWPF/`, depuis la v35) : un fichier par contrôle + `Common.cs` (helpers et converters partagés) + `Version.cs` (VERSION + historique). Les icônes (œil ouvert/fermé, loupe, X) sont intégrées en base64 dans les fichiers : si tu copies le dossier dans un autre projet, les icônes suivent, rien ne manque.
+La librairie est un projet de bibliothèque de classes WPF (`CustomObjectWPF.csproj`, depuis la v39), découpée en un fichier par contrôle (dossier `CustomObjectWPF/Model/`, depuis la v35) : un fichier par contrôle + `Common.cs` (helpers et converters partagés) + `Version.cs` (VERSION + historique). Les icônes (œil ouvert/fermé, loupe, X) sont intégrées en base64 dans les fichiers : si tu références le projet dans un autre projet, les icônes suivent, rien ne manque.
 
 Pour mettre **tes propres images** à la place des icônes intégrées, il y a une propriété par icône (`RevealImage`, `HideImage`, `SearchIcon`, `ClearIcon`, `Icon`). En XAML :
 
@@ -1674,6 +1680,7 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Correctifs d'après le test visuel de Samuel. `ButtonCustom` : nouvelle propriété `LoadingColor` (`Brush`, `null` = `Foreground`) — la couleur de l'arc de chargement (avant, c'était toujours la couleur du texte). `DatePickerCustom` : le `Calendar` suit maintenant `CalendarBackground` — avant, son fond interne blanc restait visible comme une bordure blanche autour du calendrier quand on changeait le fond de la Popup (quand `CalendarBackground` n'est pas définie, le calendrier reste transparent). `TabControlCustom` : `TabSpacing` ne met plus de marge en haut ni en bas — la marge uniforme coupait les onglets (la `TabPanel` ne tient pas compte de la marge verticale dans sa hauteur) ; le converter est renommé `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 à gauche et à droite, 0 en haut et en bas).
 - **v29** — `TabControlCustom` : les onglets n'étaient plus coupés, mais leurs 4 coins arrondis laissaient une encoche sombre côté contenu. Les coins côté contenu sont maintenant carrés (`TabCornerRadiusConverter`) : l'onglet se pose à plat sur la zone de contenu.
 - **v30** — `TabControlCustom` : onglets coupés à droite et en bas, et mal incrustés. La marge `TabSpacing` passe du `TabItem` au `tabBorder` (dans le template, donc dans la taille souhaitée) ; l'onglet sélectionné n'a plus de bordure côté contenu et chevauche de 1 px la bordure de sa page (une seule surface).
+- **v39** — La librairie devient un projet de bibliothèque de classes WPF (`CustomObjectWPF.csproj`, `net10.0-windows` + `UseWPF`) réutilisable dans d'autres projets : les 32 fichiers (30 contrôles + `Common.cs` + `Version.cs`) déménagent de `CustomObject/Model/` vers `CustomObjectWPF/Model/` (même namespace `CustomObjectWPF.Model`, aucun changement de code) ; `Class1.cs` (gabarit vide) supprimé ; la vitrine référence la bibliothèque par `ProjectReference` ; le `xmlns` devient `clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF` ; les logs déménagent dans `CustomObjectWPF/Updates Logs/` (`Log-v39.txt` = log détaillé RA17.6). Vitrine : 538 exemples + 30 blocs de code ; 6 labels « (nouveau v33) » retirés (RA2.2.2.1 : à la v39, v33 et moins). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire.
 - **v38** — Suppressions : `ProgressBarCustom.IsIndeterminate` + `IndeterminateBlockWidth` (le bloc animé — seul l'arc qui tourne de `CircularProgressBarCustom.IsIndeterminate` reste, mode gif), `BadgeCustom` + `EmptyStateCustom` (le badge devient une propriété partout, l'état vide n'a plus de contrôle dédié). Badge en propriété sur les 30 contrôles : `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` (texte null = pas de badge, `""` = point 12 px, position `TopRight`, fond rouge `#FFE53935`, texte blanc, débordement 10 px, bordure blanche 2 px). Zones de code refaites : XAML simple sans commentaires + C# (comment interagir avec le contrôle). Nouvelles propriétés : `SearchBoxCustom` + `AutoCompleteBoxCustom` (`DropdownBackground` / `DropdownBorderBrush` / `DropdownBorderThickness` / `DropdownCornerRadius`, `SuggestionHoverBackground` / `SuggestionHoverForeground`), `TimePickerCustom` (`PopupForeground`, `MillisecondStep` = 100 — le `TimeFormat` règle maintenant la Popup : secondes et millisecondes quand le format les contient), `ToastCustom` (`ProgressTrackBrush`, `ProgressBarCornerRadius` = 2), `SegmentedControlCustom` (`ImageSize` = 20, `ImageSpacing` = 8, `SegmentedItem` `{ Text, Image }`), `PaginationCustom` (`PageButtonWidth` / `PageButtonHeight` = 32, `PageButtonBackground` / `PageButtonForeground` / `PageButtonBorderBrush`), `DividerCustom` (`TextSpacing`, `TextCornerRadius` = 0, `TextBackground`, `TextPadding`) ; `TagBoxCustom` : `TagCornerRadius` par défaut 6 (au lieu de 1000). Correctifs : molette sur `ListBoxCustom` / `ComboBoxCustom`, coins bas du rectangle intérieur du `ComboBoxCustom`, `TagBoxCustom` (coins, impossible d'écrire quand vide, watermark centré en Y), `ToastCustom` (Néon sur couche interne — le texte ne floute plus —, X décalé au survol, barre de progression saccadée + customisable), `RangeSliderCustom` refondu (les pastilles et la plage s'affichent). Vitrine : thème par `ToggleSwitchCustom` dans la barre latérale (au lieu du gros bouton) + scrollbars qui suivent le thème. Vitrine : 538 exemples + 30 blocs de code ; 80 labels « (nouveau v38) » ; labels v32 retirés (RA2.2.2.1 : à la v38, v32 et moins). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire.
 - **v37** — 11 nouveaux contrôles : `TimePickerCustom` (champ d'heure, `SelectedTime` TwoWay, `TimeFormat` = `"HH:mm"`, `MinuteStep`, sélecteur en Popup avec flèches, `ClockIconColor`, `PopupBackground`, événement `TimeChanged`), `TagBoxCustom` (champ de tags, pastilles avec X, `Tags`, `TagBackground` / `TagForeground`, `AllowDuplicates`, `MaxTags`, événements `TagAdded` / `TagRemoved`), `ToastCustom` (titre + texte, `IsOpen`, `Duration` en secondes — 0 = reste jusqu'au X —, `ShowProgressBar`, `Position` bas-gauche par défaut, `ShowCloseButton`, événements `Click` / `Closed`), `AutoCompleteBoxCustom` (suggestions pendant qu'on tape, `ItemsSource`, `DisplayMemberPath`, `FilterMode`, `MaxSuggestions`, événement `SuggestionSelected`) + autocomplétion dans `SearchBoxCustom` (mêmes propriétés + événement `SuggestionChosen`, qui ne lance pas `Search` tout seul), `SegmentedControlCustom` (boutons collés, un seul actif, `SelectedItem` / `SelectedIndex`, `SelectionChanged`), `BadgeCustom` (pastille sur un élément : chiffre, point, étiquette), `ScrollViewerCustom` (scrollbar full customisable : pastille, piste, survol, appui, largeur, coins, opacité, flèches) + les mêmes 8 propriétés de scrollbar sur `ListBoxCustom` et `ComboBoxCustom`, `RangeSliderCustom` (slider à deux pastilles, plage min/max, `LowerValue` / `UpperValue`, événements `LowerValueChanged` / `UpperValueChanged`), `PaginationCustom` (numéros + Précédent / Suivant, `MaxVisiblePages` avec « … », événement `PageChanged`), `EmptyStateCustom` (état vide : `IconKind` + `Icon`, `Title` / `Description`, `ButtonContent`, événement `ButtonClicked`), `DividerCustom` (séparateur stylé, `LineStyle` Solid / Dashed / Dotted, `Text` au milieu) ; `TextBoxCustom` : `InputMask` (regex) + validation visuelle (`IsValid` / `ErrorMessage`, bordure rouge + message sous le champ) ; vitrine : bascule thème sombre / clair (bouton dans la barre latérale) + recherche poussée dans la navigation (contrôles + propriétés, avec autocomplétion). Vitrine : 495 exemples + 32 blocs de code (183 nouvelles cartes + 11 blocs) ; 2 labels expirés retirés (RA2.2.2.1 : à la v37, v31 et moins). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire.
 - **v36** — `SliderCustom` : la bulle `ValueTooltip` est centrée au-dessus de la pastille (la boule), et non plus au-dessus de la souris — quand on attrape la pastille par le bord, la souris est décalée du centre, et la bulle paraissait de travers (demande de Samuel, « dernière correction en date »). Vitrine : 312 exemples + 21 blocs de code (aucune nouvelle carte). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (bulle au-dessus de la pastille, bouton seul du FilePicker avec ses coins arrondis, Popup du ColorPicker, boîte de dialogue du FilePicker, animation indéterminée).
