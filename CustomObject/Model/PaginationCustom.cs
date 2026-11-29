@@ -43,6 +43,10 @@ namespace CustomObjectWPF.Model;
 /// ce n'est pas un champ de saisie. Le Néon, lui, est présent :
 /// la lueur entoure toute la barre de pages (appliquée sur le
 /// Border interne, pas sur le contrôle entier, RA8.1 / RA8.2).
+/// Le Badge, lui, est présent (contrat v38, comme le Néon) :
+/// BadgeText / BadgePosition / BadgeBackground / BadgeForeground,
+/// rendus par BadgeHelper (Common.cs) sur la grille racine — une
+/// pastille « 3 » sur la barre de pages, par exemple.
 ///
 /// Les « … » : quand il y a trop de pages pour MaxVisiblePages, on
 /// montre la première et la dernière page, une fenêtre de numéros
@@ -186,6 +190,68 @@ public class PaginationCustom : Control
     }
 
     /// <summary>
+    /// Largeur minimale des boutons de page, en px. Défaut : 32
+    /// (la taille fixe d'avant — un bouton « 10 » reste à 32 px,
+    /// un numéro à 3 chiffres s'élargit). NaN = 32, négatif = 0.
+    /// </summary>
+    public static readonly DependencyProperty PageButtonWidthProperty =
+        DependencyProperty.Register(
+            nameof(PageButtonWidth),
+            typeof(double),
+            typeof(PaginationCustom),
+            new PropertyMetadata(32.0, OnDisplayChanged));
+
+    /// <summary>
+    /// Hauteur des boutons de page, en px. Défaut : 32 (la taille
+    /// fixe d'avant). NaN ou zéro / négatif = 32.
+    /// </summary>
+    public static readonly DependencyProperty PageButtonHeightProperty =
+        DependencyProperty.Register(
+            nameof(PageButtonHeight),
+            typeof(double),
+            typeof(PaginationCustom),
+            new PropertyMetadata(32.0, OnDisplayChanged));
+
+    /// <summary>
+    /// Couleur de fond des boutons de page non sélectionnés
+    /// (numéros et navigation). Défaut : null = Background du
+    /// contrôle (blanc par défaut, RA5.1). La page sélectionnée,
+    /// elle, utilise SelectedBackground (déjà là, pas de doublon,
+    /// RA4.1 — pas de SelectedButtonBackground en plus).
+    /// </summary>
+    public static readonly DependencyProperty PageButtonBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(PageButtonBackground),
+            typeof(Brush),
+            typeof(PaginationCustom),
+            new PropertyMetadata(null, OnBrushChanged));
+
+    /// <summary>
+    /// Couleur du texte des boutons de page non sélectionnés.
+    /// Défaut : null = Foreground du contrôle (noir par défaut,
+    /// RA5.1). La page sélectionnée utilise SelectedForeground.
+    /// </summary>
+    public static readonly DependencyProperty PageButtonForegroundProperty =
+        DependencyProperty.Register(
+            nameof(PageButtonForeground),
+            typeof(Brush),
+            typeof(PaginationCustom),
+            new PropertyMetadata(null, OnBrushChanged));
+
+    /// <summary>
+    /// Couleur de la bordure des boutons de page. Défaut : null =
+    /// BorderBrush du contrôle (#FFABADB3 par défaut, RA5.1). Le
+    /// bouton « … », lui, reste sans bordure (transparent, forcé
+    /// dans CreateEllipsisButton).
+    /// </summary>
+    public static readonly DependencyProperty PageButtonBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(PageButtonBorderBrush),
+            typeof(Brush),
+            typeof(PaginationCustom),
+            new PropertyMetadata(null, OnBrushChanged));
+
+    /// <summary>
     /// Coins arrondis des boutons de page (et du cadre de la barre).
     /// Défaut : 6 (comme ProgressBarCustom — des petits boutons de
     /// 32 px, un rayon de 15 comme ButtonCustom ferait des pilules).
@@ -238,6 +304,55 @@ public class PaginationCustom : Control
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is PaginationCustom control) control.RefreshNeon();
+    }
+
+    /// <summary>
+    /// Badge (contrat v38, comme le Néon) : texte de la pastille
+    /// (ex. : "3"). Défaut : null = pas de badge. "" = simple
+    /// point, sans texte (voir BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(PaginationCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    /// <summary>
+    /// Badge : coin où se pose la pastille. Défaut : TopRight.
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(PaginationCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgeChanged));
+
+    /// <summary>
+    /// Badge : fond de la pastille. Défaut : null = rouge vif
+    /// #FFE53935, via BadgeHelper (RA5.1).
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(PaginationCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    /// <summary>
+    /// Badge : couleur du texte de la pastille. Défaut : null =
+    /// blanc, via BadgeHelper (RA5.1).
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(PaginationCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is PaginationCustom control) control.RefreshBadge();
     }
 
     #endregion
@@ -337,6 +452,60 @@ public class PaginationCustom : Control
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
+    }
+
+    public double PageButtonWidth
+    {
+        get => (double)GetValue(PageButtonWidthProperty);
+        set => SetValue(PageButtonWidthProperty, value);
+    }
+
+    public double PageButtonHeight
+    {
+        get => (double)GetValue(PageButtonHeightProperty);
+        set => SetValue(PageButtonHeightProperty, value);
+    }
+
+    public Brush? PageButtonBackground
+    {
+        get => (Brush?)GetValue(PageButtonBackgroundProperty);
+        set => SetValue(PageButtonBackgroundProperty, value);
+    }
+
+    public Brush? PageButtonForeground
+    {
+        get => (Brush?)GetValue(PageButtonForegroundProperty);
+        set => SetValue(PageButtonForegroundProperty, value);
+    }
+
+    public Brush? PageButtonBorderBrush
+    {
+        get => (Brush?)GetValue(PageButtonBorderBrushProperty);
+        set => SetValue(PageButtonBorderBrushProperty, value);
+    }
+
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
     }
 
     #endregion
@@ -445,6 +614,7 @@ public class PaginationCustom : Control
     // PAS sur le contrôle entier (RA8.1 / RA8.2 : un effet sur le
     // contrôle entier désactive ClearType et floute le texte des
     // numéros — ici le texte, ce sont les numéros de page).
+    private Grid? _rootGrid;
     private Border? _glowBorder;
     private StackPanel? _buttonsPanel;
 
@@ -452,10 +622,12 @@ public class PaginationCustom : Control
     {
         base.OnApplyTemplate();
 
+        _rootGrid = Template.FindName("rootGrid", this) as Grid;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
         _buttonsPanel = Template.FindName("buttonsPanel", this) as StackPanel;
 
         RefreshNeon();
+        EnsureBadge();
         // État visuel initial à partir de la valeur actuelle (RA6.2) :
         // CurrentPage / TotalPages ont pu être posés en XAML avant que
         // le template existe — les boutons sont construits ici, pas
@@ -471,7 +643,12 @@ public class PaginationCustom : Control
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.Property == BorderBrushProperty || e.Property == BorderThicknessProperty)
+        // Background / Foreground aussi : les boutons non
+        // sélectionnés retombent dessus quand PageButtonBackground /
+        // PageButtonForeground sont null (RA5.1) — sans ça, un
+        // changement après le chargement ne se verrait pas.
+        if (e.Property == BorderBrushProperty || e.Property == BorderThicknessProperty
+            || e.Property == BackgroundProperty || e.Property == ForegroundProperty)
             RebuildButtons();
     }
 
@@ -488,6 +665,44 @@ public class PaginationCustom : Control
             NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
         }
     }
+
+    #region Badge (contrat v38, rendu factorisé dans BadgeHelper)
+
+    // Pastille du badge (contrat v38) : créée une seule fois par
+    // BadgeHelper.CreateBadge(), ajoutée à la grille racine du
+    // template (au-dessus de la barre, donc au-dessus en Z), jamais
+    // dupliquée — si le template est réappliqué, on la déplace
+    // vers la nouvelle grille au lieu d'en créer une autre.
+    private Border? _badge;
+
+    private void EnsureBadge()
+    {
+        if (_rootGrid == null) return;
+        _badge ??= BadgeHelper.CreateBadge();
+        if (_badge.Parent is Panel oldParent && oldParent != _rootGrid)
+        {
+            oldParent.Children.Remove(_badge);
+        }
+        if (_badge.Parent == null)
+        {
+            _rootGrid.Children.Add(_badge);
+        }
+        RefreshBadge();
+    }
+
+    // Null-guarded (RA6.1) : les DPs Badge* peuvent être posés en
+    // XAML avant que le template existe — le OnApplyTemplate
+    // rappelle RefreshBadge avec les valeurs actuelles (RA6.2).
+    // Le rendu est factorisé dans BadgeHelper (Common.cs) : pas de
+    // code de pastille ici, juste l'appel.
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
+    }
+
+    #endregion
 
     #endregion
 
@@ -627,6 +842,15 @@ public class PaginationCustom : Control
 
     private Brush EffectiveSelectedForeground() =>
         ResolveBrush(SelectedForeground, Media.Brushes.Black);
+
+    private Brush EffectivePageButtonBackground() =>
+        ResolveBrush(PageButtonBackground, Background, Media.Brushes.White);
+
+    private Brush EffectivePageButtonForeground() =>
+        ResolveBrush(PageButtonForeground, Foreground, Media.Brushes.Black);
+
+    private Brush EffectivePageButtonBorderBrush() =>
+        ResolveBrush(PageButtonBorderBrush, BorderBrush, Media.Brushes.Transparent);
 
     // Calcule la liste des numéros à afficher : un int = un numéro,
     // null = des « … ». Toujours au plus MaxVisiblePages numéros.
@@ -781,8 +1005,8 @@ public class PaginationCustom : Control
         button.ToolTip = "Page " + page.ToString(CultureInfo.InvariantCulture);
         button.Tag = page;
         bool selected = page == CurrentPage;
-        button.Background = selected ? EffectiveSelectedBackground() : (Background ?? Media.Brushes.White);
-        button.Foreground = selected ? EffectiveSelectedForeground() : (Foreground ?? Media.Brushes.Black);
+        button.Background = selected ? EffectiveSelectedBackground() : EffectivePageButtonBackground();
+        button.Foreground = selected ? EffectiveSelectedForeground() : EffectivePageButtonForeground();
         button.Click += PageButton_Click;
         button.PreviewKeyDown += PageButton_PreviewKeyDown;
         return button;
@@ -802,20 +1026,32 @@ public class PaginationCustom : Control
         return button;
     }
 
-    // Base commune à tous les boutons : taille, template, bordure
-    // (copiée du contrôle : BorderBrush / BorderThickness héritées,
-    // #FFABADB3 / 1 par défaut — voir le constructeur).
+    // Base commune à tous les boutons : taille (PageButtonWidth /
+    // PageButtonHeight), template, pinceaux (PageButtonBackground /
+    // PageButtonForeground / PageButtonBorderBrush, null = retombée
+    // sur Background / Foreground / BorderBrush du contrôle) et
+    // BorderThickness héritée (#FFABADB3 / 1 par défaut — voir le
+    // constructeur). La page sélectionnée et les « … » écrasent
+    // ces pinceaux après coup (voir CreatePageButton /
+    // CreateEllipsisButton).
     private Controls.Button CreateBaseButton(string text)
     {
+        // Taille paramétrable (v38) : avant, 32 px fixes. Largeur =
+        // MinWidth (un numéro à 3 chiffres s'élargit), hauteur fixe.
+        // NaN = 32 ; largeur négative = 0, hauteur <= 0 = 32.
+        double width = double.IsNaN(PageButtonWidth) ? 32 : Math.Max(0, PageButtonWidth);
+        double height = double.IsNaN(PageButtonHeight) || PageButtonHeight <= 0 ? 32 : PageButtonHeight;
         Controls.Button button = new()
         {
             Content = text,
-            MinWidth = 32,
-            Height = 32,
+            MinWidth = width,
+            Height = height,
             Padding = new Thickness(4, 0, 4, 0),
             FontWeight = FontWeights.SemiBold,
             Template = PageButtonTemplate(),
-            BorderBrush = BorderBrush ?? Media.Brushes.Transparent,
+            Background = EffectivePageButtonBackground(),
+            Foreground = EffectivePageButtonForeground(),
+            BorderBrush = EffectivePageButtonBorderBrush(),
             BorderThickness = BorderThickness
         };
         return button;

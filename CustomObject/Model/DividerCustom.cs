@@ -68,23 +68,34 @@ public enum DividerLineStyle
 /// nôtre, définie plus bas.
 ///
 /// Background = le fond de la pastille de texte (ce qui coupe le
-/// trait) : il ne se voit QUE quand Text est posé. Par défaut blanc
-/// (RA5.7, thème blanc) : sur une fenêtre sombre, pose Background
-/// avec la couleur du panneau derrière, sinon la pastille reste
-/// blanche. Foreground = la couleur du texte par défaut
-/// (TextForeground null = Foreground, RA5.1).
+/// trait) quand TextBackground est null : il ne se voit QUE quand
+/// Text est posé. Par défaut blanc (RA5.7, thème blanc) : sur une
+/// fenêtre sombre, pose Background avec la couleur du panneau
+/// derrière, sinon la pastille reste blanche. Foreground = la
+/// couleur du texte par défaut (TextForeground null = Foreground,
+/// RA5.1). TextBackground (v38, null par défaut) pose le fond de
+/// la pastille directement, sans toucher à Background.
 ///
 /// NOTE — pas de Néon (RA4.5.a, volontaire) : un trait de 1 px n'a
 /// pas besoin de lueur, et un DropShadowEffect sur le trait
-/// flouterait le texte (RA8.1 / RA8.2). Pas de CornerRadius (RA4.5.a,
-/// volontaire) : il n'y a pas de rectangle à arrondir, qu'un trait
-/// et une pastille de texte. Pas de Watermark (RA4.5) : il n'y a pas
+/// flouterait le texte (RA8.1 / RA8.2). Pas de CornerRadius sur le
+/// contrôle (RA4.5.a, volontaire) : il n'y a pas de rectangle à
+/// arrondir, qu'un trait et une pastille de texte — les coins de la
+/// pastille, eux, se règlent avec TextCornerRadius (v38, 0 par
+/// défaut). Pas de Watermark (RA4.5) : il n'y a pas
 /// de texte à saisir. Pas de FocusedBorderBrush ni de propriétés de
 /// survol : le contrôle ne prend pas le focus et ne réagit à aucune
 /// entrée (c'est la base Separator qui le garantit). BorderBrush /
 /// BorderThickness (hérités de Control) sont SANS EFFET ici : le
 /// trait, c'est LineBrush + Thickness, pas une bordure autour du
 /// contrôle — ne pas les utiliser pour colorer le trait.
+/// Le Badge, lui, est présent (contrat v38, comme le Néon) :
+/// BadgeText / BadgePosition / BadgeBackground / BadgeForeground,
+/// rendus par BadgeHelper (Common.cs) sur la grille racine — une
+/// pastille « Nouveau » sur un séparateur, par exemple. Le
+/// Separator de base n'empêche pas d'ajouter un enfant à sa
+/// grille racine : le badge est ajouté en code dans
+/// OnApplyTemplate, par-dessus le trait et le texte.
 ///
 /// Le texte (Text) hérite de FontSize / FontFamily / FontWeight du
 /// contrôle (propriétés héritées de WPF, pas besoin de les
@@ -221,6 +232,86 @@ public class DividerCustom : Separator
         set => SetValue(TextForegroundProperty, value);
     }
 
+    /// <summary>
+    /// Espacement entre le texte et les bouts du trait, en px, dans
+    /// le sens du trait. Défaut : NaN = automatique, 8 px (la valeur
+    /// actuelle — le Padding le long du trait). Prime sur la
+    /// composante de TextPadding dans le sens du trait quand il est
+    /// posé ; NaN laisse TextPadding décider. Négatif = 0.
+    /// </summary>
+    public static readonly DependencyProperty TextSpacingProperty =
+        DependencyProperty.Register(
+            nameof(TextSpacing),
+            typeof(double),
+            typeof(DividerCustom),
+            new PropertyMetadata(double.NaN, OnVisualPropertyChanged));
+
+    public double TextSpacing
+    {
+        get => (double)GetValue(TextSpacingProperty);
+        set => SetValue(TextSpacingProperty, value);
+    }
+
+    /// <summary>
+    /// Coins arrondis de la pastille de texte. Défaut : 0 (pastille
+    /// rectangulaire, comme avant — la pastille n'avait pas de coins
+    /// arrondis). 1000 = pilule. Sans effet quand Text est vide
+    /// (pas de pastille affichée).
+    /// </summary>
+    public static readonly DependencyProperty TextCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(TextCornerRadius),
+            typeof(CornerRadius),
+            typeof(DividerCustom),
+            new PropertyMetadata(new CornerRadius(0), OnVisualPropertyChanged));
+
+    public CornerRadius TextCornerRadius
+    {
+        get => (CornerRadius)GetValue(TextCornerRadiusProperty);
+        set => SetValue(TextCornerRadiusProperty, value);
+    }
+
+    /// <summary>
+    /// Fond de la pastille de texte. Défaut : null = Background du
+    /// contrôle (blanc par défaut, RA5.1) — c'était le seul fond de
+    /// la pastille avant, il reste la retombée. null + Background
+    /// null = transparent : le trait passe derrière le texte.
+    /// </summary>
+    public static readonly DependencyProperty TextBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(TextBackground),
+            typeof(Brush),
+            typeof(DividerCustom),
+            new PropertyMetadata(null, OnVisualPropertyChanged));
+
+    public Brush? TextBackground
+    {
+        get => (Brush?)GetValue(TextBackgroundProperty);
+        set => SetValue(TextBackgroundProperty, value);
+    }
+
+    /// <summary>
+    /// Marge intérieure de la pastille de texte (l'espace entre le
+    /// texte et le bord de la pastille). Défaut : NaN partout =
+    /// automatique selon l'orientation, 8 px dans le sens du trait
+    /// et 2 px dans l'autre — les valeurs fixes d'avant (8,2,8,2)
+    /// en horizontal, (2,8,2,8) en vertical. Chaque côté posé
+    /// explicitement remplace son défaut ; TextSpacing prime sur
+    /// les côtés dans le sens du trait quand il est posé.
+    /// </summary>
+    public static readonly DependencyProperty TextPaddingProperty =
+        DependencyProperty.Register(
+            nameof(TextPadding),
+            typeof(WPF.Thickness),
+            typeof(DividerCustom),
+            new PropertyMetadata(new WPF.Thickness(double.NaN), OnVisualPropertyChanged));
+
+    public WPF.Thickness TextPadding
+    {
+        get => (WPF.Thickness)GetValue(TextPaddingProperty);
+        set => SetValue(TextPaddingProperty, value);
+    }
+
     // NOTE — collision de noms (à savoir si on touche à ce fichier) :
     // la propriété Thickness (double, l'épaisseur du trait) masque
     // le type System.Windows.Thickness dans cette classe : le struct
@@ -247,6 +338,79 @@ public class DividerCustom : Separator
     {
         get => (WPF.Thickness)GetValue(SpacingProperty);
         set => SetValue(SpacingProperty, value);
+    }
+
+    /// <summary>
+    /// Badge (contrat v38, comme le Néon) : texte de la pastille
+    /// (ex. : "Nouveau"). Défaut : null = pas de badge. "" = simple
+    /// point, sans texte (voir BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(DividerCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    /// <summary>
+    /// Badge : coin où se pose la pastille. Défaut : TopRight.
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(DividerCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgeChanged));
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    /// <summary>
+    /// Badge : fond de la pastille. Défaut : null = rouge vif
+    /// #FFE53935, via BadgeHelper (RA5.1).
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(DividerCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    /// <summary>
+    /// Badge : couleur du texte de la pastille. Défaut : null =
+    /// blanc, via BadgeHelper (RA5.1).
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(DividerCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
+    }
+
+    private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is DividerCustom control) control.RefreshBadge();
     }
 
     public DividerCustom()
@@ -302,6 +466,7 @@ public class DividerCustom : Separator
 
     private Grid? _rootGrid;
     private Line? _linePart;
+    private Border? _textBorder;
     private TextBlock? _textPart;
 
     public override void OnApplyTemplate()
@@ -318,6 +483,7 @@ public class DividerCustom : Separator
 
         _rootGrid = Template.FindName("rootGrid", this) as Grid;
         _linePart = Template.FindName("linePart", this) as Line;
+        _textBorder = Template.FindName("textBorder", this) as Border;
         _textPart = Template.FindName("textPart", this) as TextBlock;
 
         if (_rootGrid != null)
@@ -333,6 +499,7 @@ public class DividerCustom : Separator
         // Thickness / Text / Orientation ont pu être posés en XAML
         // avant que le template existe.
         RefreshVisual();
+        EnsureBadge();
     }
 
     private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -363,7 +530,7 @@ public class DividerCustom : Separator
     // ne touche à rien dans ce cas.
     private void RefreshVisual()
     {
-        if (_rootGrid == null || _linePart == null || _textPart == null)
+        if (_rootGrid == null || _linePart == null || _textBorder == null || _textPart == null)
             return;
 
         // Marge autour du séparateur (Spacing) : sur la grille
@@ -421,27 +588,102 @@ public class DividerCustom : Separator
         }
 
         // --- Le texte (pastille qui coupe le trait) ---
+        // La pastille, c'est le Border textBorder autour du
+        // TextBlock (v38) : c'est lui qui porte le fond, les coins
+        // et la marge intérieure — un TextBlock n'a pas de
+        // CornerRadius. Quand il n'y a pas de texte, on masque la
+        // pastille entière (bordure + texte), pas juste le texte.
         bool hasText = !string.IsNullOrEmpty(Text);
-        _textPart.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+        _textBorder.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
         if (hasText)
         {
             _textPart.Text = Text ?? string.Empty;
             // TextForeground null = Foreground (noir par défaut).
             _textPart.Foreground = TextForeground ?? Foreground;
-            // Background du contrôle = le fond de la pastille. null
-            // = transparent : le trait passerait derrière le texte
-            // (par défaut blanc, posé dans le constructeur).
-            _textPart.Background = Background;
-            // Le jour entre le texte et les bouts du trait : 8 px
-            // dans le sens du trait, 2 px dans l'autre. Valeurs
-            // internes fixes — si on veut les régler,
-            // TextPadding deviendra une propriété (voir les
-            // questions ouvertes dans API.md).
-            _textPart.Padding = horizontal
-                ? new WPF.Thickness(8, 2, 8, 2)
-                : new WPF.Thickness(2, 8, 2, 8);
+            // TextBackground null = Background du contrôle (blanc
+            // par défaut, posé dans le constructeur). null + null
+            // = transparent : le trait passerait derrière le texte.
+            _textBorder.Background = TextBackground ?? Background;
+            _textBorder.CornerRadius = TextCornerRadius;
+            _textBorder.Padding = EffectiveTextPadding(horizontal);
         }
     }
+
+    // Marge intérieure effective de la pastille : TextPadding, côté
+    // par côté (NaN = défaut selon l'orientation : 8 px dans le
+    // sens du trait, 2 px dans l'autre — les valeurs fixes d'avant),
+    // puis TextSpacing, s'il est posé, qui remplace les côtés dans
+    // le sens du trait. Négatif = 0. Par défaut (tout NaN) : on
+    // retrouve exactement (8,2,8,2) en horizontal et (2,8,2,8) en
+    // vertical, donc rien ne change visuellement.
+    private WPF.Thickness EffectiveTextPadding(bool horizontal)
+    {
+        WPF.Thickness p = TextPadding;
+        double left = double.IsNaN(p.Left) ? (horizontal ? 8 : 2) : p.Left;
+        double top = double.IsNaN(p.Top) ? (horizontal ? 2 : 8) : p.Top;
+        double right = double.IsNaN(p.Right) ? (horizontal ? 8 : 2) : p.Right;
+        double bottom = double.IsNaN(p.Bottom) ? (horizontal ? 2 : 8) : p.Bottom;
+        if (!double.IsNaN(TextSpacing))
+        {
+            double spacing = Math.Max(0, TextSpacing);
+            if (horizontal)
+            {
+                left = spacing;
+                right = spacing;
+            }
+            else
+            {
+                top = spacing;
+                bottom = spacing;
+            }
+        }
+        return new WPF.Thickness(
+            Math.Max(0, left), Math.Max(0, top), Math.Max(0, right), Math.Max(0, bottom));
+    }
+
+    #region Badge (contrat v38, rendu factorisé dans BadgeHelper)
+
+    // Pastille du badge (contrat v38) : créée une seule fois par
+    // BadgeHelper.CreateBadge(), ajoutée à la grille racine du
+    // template (au-dessus du trait et du texte, donc au-dessus en
+    // Z), jamais dupliquée — si le template est réappliqué, on la
+    // déplace vers la nouvelle grille au lieu d'en créer une autre.
+    // C'est possible ici malgré la base Separator : le template est
+    // le nôtre (une Grid), on y ajoute un enfant en code dans
+    // OnApplyTemplate — le Separator ne réagit à aucune entrée,
+    // et la pastille ne capte pas les clics (IsHitTestVisible =
+    // false dans BadgeHelper), donc le comportement non interactif
+    // du séparateur est préservé.
+    private Border? _badge;
+
+    private void EnsureBadge()
+    {
+        if (_rootGrid == null) return;
+        _badge ??= BadgeHelper.CreateBadge();
+        if (_badge.Parent is Panel oldParent && oldParent != _rootGrid)
+        {
+            oldParent.Children.Remove(_badge);
+        }
+        if (_badge.Parent == null)
+        {
+            _rootGrid.Children.Add(_badge);
+        }
+        RefreshBadge();
+    }
+
+    // Null-guarded (RA6.1) : les DPs Badge* peuvent être posés en
+    // XAML avant que le template existe — le OnApplyTemplate
+    // rappelle RefreshBadge avec les valeurs actuelles (RA6.2).
+    // Le rendu est factorisé dans BadgeHelper (Common.cs) : pas de
+    // code de pastille ici, juste l'appel.
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
+    }
+
+    #endregion
 
     #endregion
 
@@ -470,15 +712,26 @@ public class DividerCustom : Separator
         line.SetValue(Line.StretchProperty, Media.Stretch.None);
         grid.AppendChild(line);
 
-        // La pastille de texte : centrée sur le trait, son fond
-        // (Background du contrôle) coupe le trait. Texte, couleurs
-        // et visibilité posés en code (RefreshVisual). FontSize /
-        // FontFamily / FontWeight sont hérités du contrôle.
+        // La pastille de texte : un Border (textBorder) autour du
+        // TextBlock (textPart), centré sur le trait — c'est le
+        // Border qui porte le fond (TextBackground, sinon Background
+        // du contrôle), les coins (TextCornerRadius) et la marge
+        // intérieure (TextPadding / TextSpacing), posés en code
+        // (RefreshVisual) : un TextBlock n'a pas de CornerRadius.
+        // FontSize / FontFamily / FontWeight sont hérités du
+        // contrôle. La pastille est ajoutée après le trait, donc
+        // au-dessus de lui.
+        FrameworkElementFactory textBorder = new(typeof(Controls.Border));
+        textBorder.Name = "textBorder";
+        textBorder.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        textBorder.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+
         FrameworkElementFactory text = new(typeof(Controls.TextBlock));
         text.Name = "textPart";
         text.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
         text.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        grid.AppendChild(text);
+        textBorder.AppendChild(text);
+        grid.AppendChild(textBorder);
 
         Controls.ControlTemplate template = new(typeof(DividerCustom));
         template.VisualTree = grid;

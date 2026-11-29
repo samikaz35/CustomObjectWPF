@@ -10,7 +10,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using Controls = System.Windows.Controls;
@@ -159,37 +158,53 @@ public class ProgressBarCustom : Control
             new PropertyMetadata(18.0));
 
     /// <summary>
-    /// Mode indéterminé : quand c'est vrai, un bloc glisse d'un bout
-    /// à l'autre de la piste en boucle (on ne connaît pas la durée,
-    /// ex. : chargement). Value est ignorée et le pourcentage est
-    /// caché. Faux par défaut (mode déterminé : Value / Maximum).
+    /// Texte du badge (pastille en surimpression sur un coin de la
+    /// barre, ex. : "3", "Nouveau"). null par défaut = pas de badge.
+    /// Chaîne vide = simple point, sans texte.
     /// </summary>
-    public static readonly DependencyProperty IsIndeterminateProperty =
+    public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
-            nameof(IsIndeterminate),
-            typeof(bool),
+            nameof(BadgeText),
+            typeof(string),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(false, OnIsIndeterminateChanged));
-
-    private static void OnIsIndeterminateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is ProgressBarCustom control) control.RefreshIndeterminate();
-    }
+            new PropertyMetadata(null, OnBadgePropertyChanged));
 
     /// <summary>
-    /// Largeur du bloc animé en mode indéterminé, en fraction de la
-    /// piste (0,4 = 40 % de la largeur). Entre 0,05 et 1.
+    /// Coin où se pose le badge. Défaut : TopRight (en haut à droite,
+    /// le coin classique d'un badge de notification).
     /// </summary>
-    public static readonly DependencyProperty IndeterminateBlockWidthProperty =
+    public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
-            nameof(IndeterminateBlockWidth),
-            typeof(double),
+            nameof(BadgePosition),
+            typeof(BadgePosition),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(0.4, OnIndeterminateBlockWidthChanged));
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
-    private static void OnIndeterminateBlockWidthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    /// <summary>
+    /// Fond du badge. Défaut : null = rouge vif #FFE53935 (le look
+    /// attendu d'un badge de notification, lisible sur fond clair
+    /// comme sur fond sombre).
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(ProgressBarCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Couleur du texte du badge. Défaut : null = blanc.
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(ProgressBarCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ProgressBarCustom control) control.RefreshIndeterminate();
+        if (d is ProgressBarCustom control) control.RefreshBadge();
     }
 
     public static readonly DependencyProperty NeonProperty =
@@ -278,16 +293,28 @@ public class ProgressBarCustom : Control
         set => SetValue(BarHeightProperty, value);
     }
 
-    public bool IsIndeterminate
+    public string? BadgeText
     {
-        get => (bool)GetValue(IsIndeterminateProperty);
-        set => SetValue(IsIndeterminateProperty, value);
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
     }
 
-    public double IndeterminateBlockWidth
+    public BadgePosition BadgePosition
     {
-        get => (double)GetValue(IndeterminateBlockWidthProperty);
-        set => SetValue(IndeterminateBlockWidthProperty, value);
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
     }
 
     public bool Neon
@@ -353,8 +380,20 @@ public class ProgressBarCustom : Control
         // Premier calcul du remplissage (ActualWidth est connu ici,
         // et SizeChanged recalculera à chaque redimensionnement).
         RefreshFill();
-        // Mode indéterminé : (re)démarre l'animation si besoin.
-        RefreshIndeterminate();
+        // Badge : créée une seule fois, ajoutée à la grille racine
+        // (par-dessus la barre). Si le template est réappliqué, on
+        // garde la même pastille et on la rattache à la nouvelle
+        // grille (un Border ne peut pas avoir deux parents).
+        if (_badge == null)
+            _badge = BadgeHelper.CreateBadge();
+        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
+        if (rootGrid != null && _badge.Parent != rootGrid)
+        {
+            if (_badge.Parent is Panel oldParent)
+                oldParent.Children.Remove(_badge);
+            rootGrid.Children.Add(_badge);
+        }
+        RefreshBadge();
     }
 
     private void RefreshNeon()
@@ -373,11 +412,37 @@ public class ProgressBarCustom : Control
 
     #endregion
 
+    #region Badge (pastille en surimpression, comme le Néon)
+
+    // La pastille est créée en code (BadgeHelper, Common.cs) et
+    // ajoutée à la grille racine du template, par-dessus la barre.
+    // Elle ne capte pas les clics (IsHitTestVisible = false, posé
+    // par CreateBadge) : un clic sur son coin clique la barre.
+    // BadgeText null (défaut) = pas de badge ; chaîne vide = simple
+    // point, sans texte. BadgeBackground null = rouge vif #FFE53935,
+    // BadgeForeground null = blanc (retombées appliquées par
+    // BadgeHelper.UpdateBadge).
+    private Border? _badge;
+
+    // Met à jour le contenu et la position de la pastille à partir
+    // des valeurs actuelles des 4 DPs Badge*. Null-guarded (RA6.1) :
+    // les callbacks peuvent se déclencher pendant le parsing XAML,
+    // avant que le template soit appliqué.
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
+    }
+
+    #endregion
+
     #region Template
 
     private Controls.ControlTemplate BuildTemplate()
     {
         FrameworkElementFactory grid = new(typeof(Controls.Grid));
+        grid.Name = "rootGrid";
 
         // Piste : le fond de la barre (c'est elle qui porte le néon).
         FrameworkElementFactory track = new(typeof(Controls.Border));
@@ -464,9 +529,6 @@ public class ProgressBarCustom : Control
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
         RefreshFill();
-        // En mode indéterminé, la course du bloc dépend de la largeur :
-        // on relance l'animation avec la nouvelle distance.
-        if (IsIndeterminate) RefreshIndeterminate();
     }
 
     // Calcule la largeur du remplissage + le texte du pourcentage.
@@ -475,15 +537,6 @@ public class ProgressBarCustom : Control
     private void RefreshFill()
     {
         if (_fillBorder == null) return;
-
-        // Mode indéterminé : le remplissage est piloté par l'animation
-        // (RefreshIndeterminate), pas par Value. On cache juste le
-        // pourcentage ici.
-        if (IsIndeterminate)
-        {
-            if (_percentageText != null) _percentageText.Visibility = Visibility.Collapsed;
-            return;
-        }
 
         // Ratio de progression entre 0 et 1. Maximum == Minimum (ou
         // Maximum < Minimum) : division par 0 impossible -> barre vide.
@@ -507,71 +560,4 @@ public class ProgressBarCustom : Control
 
     #endregion
 
-    #region Indéterminé (bloc animé)
-
-    // Animation du mode indéterminé : un bloc (40 % de la piste par
-    // défaut) qui glisse d'un bout à l'autre en boucle. L'animation
-    // est créée en code (un Freezable de template serait gelé, RA6.6)
-    // et ciblée sur le TranslateTransform du remplissage.
-    private Storyboard? _indeterminateStoryboard;
-    private TranslateTransform? _fillTransform;
-
-    // (Re)démarre ou arrête l'animation selon IsIndeterminate.
-    // Appelée par les callbacks IsIndeterminate /
-    // IndeterminateBlockWidth, par OnApplyTemplate et par SizeChanged.
-    private void RefreshIndeterminate()
-    {
-        // On arrête toujours l'ancienne animation d'abord : elle
-        // ciblait peut-être l'ancien remplissage (template réappliqué).
-        StopIndeterminateAnimation();
-
-        if (!IsIndeterminate)
-        {
-            // Retour au mode déterminé : le remplissage reprend sa
-            // largeur normale (Value / Maximum).
-            RefreshFill();
-            return;
-        }
-
-        if (_fillBorder == null) return;
-
-        // Le bloc fait IndeterminateBlockWidth (0,4 = 40 %) de la piste.
-        double blockRatio = Math.Max(0.05, Math.Min(1, IndeterminateBlockWidth));
-        double trackWidth = ActualWidth;
-        if (trackWidth <= 0) return;
-
-        double blockWidth = trackWidth * blockRatio;
-        _fillBorder.Width = blockWidth;
-
-        // Le bloc glisse via son TranslateTransform (le remplissage
-        // reste collé à gauche, c'est la translation qui le déplace).
-        _fillTransform = new TranslateTransform();
-        _fillBorder.RenderTransform = _fillTransform;
-
-        double distance = Math.Max(0, trackWidth - blockWidth);
-        DoubleAnimation slide = new(0, distance, new Duration(TimeSpan.FromSeconds(1.2)))
-        {
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever
-        };
-
-        _indeterminateStoryboard = new Storyboard();
-        Storyboard.SetTarget(slide, _fillTransform);
-        Storyboard.SetTargetProperty(slide, new PropertyPath(TranslateTransform.XProperty));
-        _indeterminateStoryboard.Children.Add(slide);
-        _indeterminateStoryboard.Begin();
-    }
-
-    private void StopIndeterminateAnimation()
-    {
-        _indeterminateStoryboard?.Stop();
-        _indeterminateStoryboard = null;
-        if (_fillBorder != null)
-        {
-            _fillBorder.RenderTransform = null;
-        }
-        _fillTransform = null;
-    }
-
-    #endregion
 }

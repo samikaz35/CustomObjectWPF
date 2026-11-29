@@ -4,7 +4,7 @@ Mon premier projet en **VibeCoding**.
 
 L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je veux à une IA, puis itérer — en créant des **assets pour mes futurs projets WPF** : une librairie de contrôles custom, prêts à copier-coller.
 
-> **Version actuelle : v37** — 32 contrôles, 495 exemples + 32 blocs de code dans la vitrine. Librairie découpée en 34 fichiers (un par contrôle + Common.cs + Version.cs).
+> **Version actuelle : v38** — 30 contrôles, 538 exemples + 30 blocs de code dans la vitrine. Librairie découpée en 32 fichiers (un par contrôle + Common.cs + Version.cs).
 
 ---
 
@@ -14,11 +14,12 @@ L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je 
 - [Pour l'utiliser (3 étapes)](#pour-lutiliser-3-étapes)
 - [La vitrine (démo)](#la-vitrine-démo)
 - [Les idées de base (à lire une fois)](#les-idées-de-base-à-lire-une-fois)
-  - [Un seul fichier, autonome](#un-seul-fichier-autonome)
+  - [Un fichier par contrôle, autonome](#un-fichier-par-contrôle-autonome)
   - [Le Néon](#le-néon)
+  - [Le Badge](#le-badge)
   - [Le Watermark (texte d'aide)](#le-watermark-texte-daide)
   - [Les défauts neutres (thème blanc)](#les-défauts-neutres-thème-blanc)
-- [Les 32 contrôles, en détail](#les-32-contrôles-en-détail)
+- [Les 30 contrôles, en détail](#les-30-contrôles-en-détail)
   - [ButtonCustom](#buttoncustom)
   - [CheckBoxCustom](#checkboxcustom)
   - [ToggleSwitchCustom](#toggleswitchcustom)
@@ -45,11 +46,9 @@ L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je 
   - [ToastCustom](#toastcustom)
   - [AutoCompleteBoxCustom](#autocompleteboxcustom)
   - [SegmentedControlCustom](#segmentedcontrolcustom)
-  - [BadgeCustom](#badgecustom)
   - [ScrollViewerCustom](#scrollviewercustom)
   - [RangeSliderCustom](#rangeslidercustom)
   - [PaginationCustom](#paginationcustom)
-  - [EmptyStateCustom](#emptystatecustom)
   - [DividerCustom](#dividercustom)
 - [Les événements](#les-événements)
 - [Cas d'utilisation (recettes)](#cas-dutilisation-recettes)
@@ -60,7 +59,7 @@ L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je 
 
 ## C'est quoi ?
 
-Une librairie de **32 contrôles WPF custom** dans **34 fichiers C#** (un par contrôle + `Common.cs` + `Version.cs`), sans aucune dépendance externe. Les images (œil, loupe, X) sont intégrées directement dans le fichier en base64 : **le fichier voyage seul**, pas besoin de dossier d'images.
+Une librairie de **30 contrôles WPF custom** dans **32 fichiers C#** (un par contrôle + `Common.cs` + `Version.cs`), sans aucune dépendance externe. Les images (œil, loupe, X) sont intégrées directement dans le fichier en base64 : **le fichier voyage seul**, pas besoin de dossier d'images.
 
 Chaque contrôle a ses propres propriétés utiles (coins arrondis, néon, texte d'aide, icônes...) et **garde le comportement normal de WPF** : les `Style`, les `Trigger` et les `Binding` marchent comme d'habitude.
 
@@ -92,18 +91,16 @@ Chaque contrôle a ses propres propriétés utiles (coins arrondis, néon, texte
 | `ToastCustom` | Petit message dans un coin : titre + texte, reste jusqu'au X ou disparaît après un temps, barre qui se vide, clic pour fermer. |
 | `AutoCompleteBoxCustom` | Champ de saisie avec suggestions pendant qu'on tape (Popup filtrée, clavier, choix). L'autocomplétion marche aussi dans `SearchBoxCustom`. |
 | `SegmentedControlCustom` | Boutons collés, un seul actif : filtres, choix de vue, taille S / M / L. |
-| `BadgeCustom` | Petite pastille sur un élément : chiffre, point, étiquette « Nouveau ». |
 | `ScrollViewerCustom` | Zone de défilement : scrollbar full customisable (pastille, piste, survol, appui, largeur, coins, opacité, flèches). |
 | `RangeSliderCustom` | Curseur à deux pastilles : choisir une plage (prix, âge), avec bornes qui ne se croisent jamais. |
 | `PaginationCustom` | Navigation de pages : numéros + Précédent / Suivant, avec « … » quand il y a trop de pages. |
-| `EmptyStateCustom` | État vide : icône + titre + texte + bouton d'action, pour quand une liste n'a rien à afficher. |
 | `DividerCustom` | Séparateur stylé : trait plein, tirets ou pointillés, avec texte au milieu si besoin. |
 
 ---
 
 ## Pour l'utiliser (3 étapes)
 
-**1.** Copie `CustomObjectWPF.cs` dans ton projet (n'importe quel dossier).
+**1.** Copie les fichiers du dossier `CustomObjectWPF/` dans ton projet (un fichier par contrôle + `Common.cs` + `Version.cs`).
 
 **2.** Ajoute le namespace dans ton XAML :
 
@@ -143,13 +140,14 @@ C'est tout. **Pas de package NuGet, pas de DLL à référencer, pas de dossier d
 
 ## La vitrine (démo)
 
-Le projet `Vitrine/` montre **tous les contrôles** avec une navigation : **une page par contrôle, un exemple par propriété** (495 exemples), avec des cas d'utilisation concrets (quantité, note sur 10, prix, courriel, téléphone...).
+Le projet `Vitrine/` montre **tous les contrôles** avec une navigation : **une page par contrôle, un exemple par propriété** (538 exemples, 31 pages : l'accueil + une page par contrôle), avec des cas d'utilisation concrets (quantité, note sur 10, prix, courriel, téléphone...).
 
 Pour la lancer :
 
 - Ouvre `Vitrine.csproj` dans Visual Studio 2022, puis **F5** (ou `dotnet run`).
 - La barre de recherche en haut de la barre latérale filtre la liste des contrôles (tape « pass » : il ne reste que les mots de passe).
 - Clique un contrôle dans la liste (ou une carte de l'accueil) : sa page s'affiche.
+- La bascule thème sombre / clair est un `ToggleSwitchCustom` dans la barre latérale (coché = sombre, le défaut au premier lancement) ; les scrollbars de la vitrine suivent le thème (leurs couleurs sont des `DynamicResource` de la coquille).
 - **En bas de chaque page, un bloc « Code à copier-coller »** : le XAML complet du contrôle, avec toutes ses propriétés (valeurs d'exemple = les défauts). Tu sélectionnes, tu copies, tu colles dans ton XAML (il faut juste le `xmlns:custom`, déjà en haut de la fenêtre de la vitrine).
 - Les cartes d'exemples sont **sombres** (le décor de la vitrine) : les contrôles y montrent leurs vrais défauts (fond blanc, texte noir). Chaque exemple ne change que la propriété qu'il montre — le reste, c'est le défaut.
 
@@ -159,9 +157,9 @@ La vitrine est habillée en sombre (c'est son décor), mais **le look par défau
 
 ## Les idées de base (à lire une fois)
 
-### Un seul fichier, autonome
+### Un fichier par contrôle, autonome
 
-Toute la librairie tient dans `CustomObjectWPF.cs`. Les icônes (œil ouvert/fermé, loupe, X) sont intégrées en base64 dans le fichier : si tu copies le `.cs` seul dans un autre projet, les icônes suivent, rien ne manque.
+La librairie est découpée en un fichier par contrôle (dossier `CustomObjectWPF/`, depuis la v35) : un fichier par contrôle + `Common.cs` (helpers et converters partagés) + `Version.cs` (VERSION + historique). Les icônes (œil ouvert/fermé, loupe, X) sont intégrées en base64 dans les fichiers : si tu copies le dossier dans un autre projet, les icônes suivent, rien ne manque.
 
 Pour mettre **tes propres images** à la place des icônes intégrées, il y a une propriété par icône (`RevealImage`, `HideImage`, `SearchIcon`, `ClearIcon`, `Icon`). En XAML :
 
@@ -186,6 +184,24 @@ Tous les contrôles ont les 3 mêmes propriétés :
 ```
 
 La lueur est peinte sur une couche **derrière** le texte : le texte reste net (un effet sur le contrôle entier tuerait le lissage du texte).
+
+### Le Badge
+
+Les 30 contrôles ont les 4 mêmes propriétés : une petite pastille en surimpression sur un coin du contrôle — un chiffre sur un bouton (3 notifications non lues), un point vert sur un avatar (en ligne), une étiquette « Nouveau » sur une carte. La pastille est centrée sur le coin choisi : elle dépasse de 10 px (la moitié d'une pastille standard d'environ 20 px de haut). Elle ne capte pas les clics : un clic sur son coin clique l'élément en dessous.
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `BadgeText` | `string` | `null` (pas de badge) | Le texte de la pastille (« 3 », « 99+ », « Nouveau »). `null` = pas de pastille du tout. Vide (`""`) = un simple point, un rond de 12 x 12 px sans texte. |
+| `BadgePosition` | `BadgePosition` | `TopRight` | Le coin : `TopRight` (défaut), `TopLeft`, `BottomRight` (le point « en ligne » d'un avatar), `BottomLeft`. |
+| `BadgeBackground` | `Brush` | `null` (= rouge vif `#FFE53935`) | Le fond de la pastille. Volontairement non neutre (exception à RA5.1) : c'est le look attendu d'un badge, lisible sur fond clair et sur fond sombre. |
+| `BadgeForeground` | `Brush` | `null` (= blanc) | La couleur du texte de la pastille. |
+
+```xml
+<custom:ButtonCustom Content="Messages" BadgeText="3" Width="140" Height="42" />
+<custom:CardCustom Title="Nouveau produit" BadgeText="Nouveau" BadgeBackground="#FF42A227" Width="220" />
+```
+
+La pastille a des coins pilule (`CornerRadius` 1000), un Padding de 6,2 en mode texte, un texte de 11 px en gras, et une bordure blanche de 2 px (pour la détacher d'un fond rouge ou d'une photo) — ces 4 valeurs sont fixes, il n'y a pas de propriété pour les changer. En mode texte, la pastille fait au minimum 20 x 20 px ; en mode point, 12 x 12 px, sans Padding ni texte. Comme le Néon, le rendu est factorisé dans `BadgeHelper` (`Common.cs`) : la même pastille partout, sur les 30 contrôles.
 
 ### Le Watermark (texte d'aide)
 
@@ -221,7 +237,7 @@ Et la plupart des valeurs par défaut **ne bloquent rien** : elles sont posées 
 
 ---
 
-## Les 32 contrôles, en détail
+## Les 30 contrôles, en détail
 
 > Dans les tableaux, **Défaut** = la valeur quand tu ne mets rien. Les propriétés de base héritées de WPF (ex. : `IsEnabled`, `Width`, `Height`, `FontSize`, `Background`, `BorderBrush`) ne sont pas listées : elles marchent comme d'habitude.
 
@@ -242,6 +258,7 @@ Un bouton. Il reste « tenu » même si la souris glisse hors du bouton ensuite 
 | `IsLoading` | `bool` | `False` | Quand c'est vrai, le contenu est remplacé par un arc qui tourne, et le clic est ignoré tant que ça charge. Tu remets à `False` quand l'action est finie. Voir [IsLoading en action](#isloading-en-action). |
 | `LoadingColor` | `Brush` | `null` (= `Foreground`) | La couleur de l'arc qui tourne (le « logo » de chargement). Par défaut, c'est la couleur du texte. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur (voir [Le Néon](#le-néon)). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:ButtonCustom Content="Valider" Width="140" Height="42" CornerRadius="10" />
@@ -262,6 +279,7 @@ Une case à cocher. Le crochet s'adapte automatiquement à la taille de la case.
 | `BorderHover` | `Brush` | Bleu `#FF2997DE` | La couleur de la bordure de la case au survol. |
 | `CornerRadius` | `CornerRadius` | `0` (carré) | Les coins arrondis de la case. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:CheckBoxCustom Content="Se souvenir de moi" IsChecked="True" CheckColor="Green" />
@@ -285,6 +303,7 @@ Un interrupteur on/off. La pastille glisse d'un côté à l'autre.
 | `OnContent` | `object` | `null` (= `Content`) | Le texte à droite quand c'est allumé (ex. : « Activé »). |
 | `OffContent` | `object` | `null` (= `Content`) | Le texte à droite quand c'est éteint (ex. : « Désactivé »). |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:ToggleSwitchCustom IsChecked="True" OnBrush="Green" OffBrush="Red" ThumbBrush="Yellow" />
@@ -311,6 +330,7 @@ Une carte : un panneau avec un titre optionnel et n'importe quel contenu (texte,
 | `HeaderBackground` | `Brush` | `null` (pas de bandeau) | La couleur du bandeau derrière le titre. `null` = pas de bandeau, le titre est sur le fond de la carte. Le bandeau suit les coins arrondis de la carte (`CornerRadius`). |
 | `CornerRadius` | `CornerRadius` | `0` (carré) | Les coins arrondis de la carte. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:CardCustom Title="Paramètres" CornerRadius="10" Width="320">
@@ -336,6 +356,7 @@ Un curseur (piste + pastille). La valeur, le minimum et le maximum sont les prop
 | `TrackCornerRadius` | `CornerRadius` | `1000` (pilule) | La forme de la piste : `0` = rectangle, grande valeur = pilule. |
 | `ThumbCornerRadius` | `CornerRadius` | `1000` (rond) | La forme de la pastille : `0` = carré, grande valeur = rond. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 | `ValueTooltip` | `bool` | `False` | Affiche une bulle avec la valeur pendant qu'on glisse la pastille (drag seulement). La bulle est centrée au-dessus de la pastille (repositionnée à chaque mouvement). |
 | `ValueTooltipFormat` | `string` | `"0.##"` | Format de la valeur dans la bulle (ex. : `"0.0"`, `"0 %"`). `"0.##"` = 2 décimales max, pour ne pas afficher un méga-float quand on glisse. `null` = la valeur telle quelle. Un format invalide est ignoré. |
 | `ValueTooltipBackground` | `Brush` | gris très sombre `#FF333333` | Le fond de la bulle. |
@@ -360,6 +381,7 @@ Une liste. La sélection est stylée, et les lignes peuvent contenir n'importe q
 | `SelectedItemForeground` | `Brush` | Noir | Le texte de la ligne choisie. |
 | `SelectedItemBorderBrush` | `Brush` | Cyan `#FF00D1FF` | La bordure de la ligne choisie. |
 | `EmptyText` | `string` | `""` (rien) | Le texte affiché au centre quand la liste est vide (ex. : « Aucun élément »). Vide = rien ne s'affiche. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 Le survol d'une ligne montre un fond bleu très clair et le texte devient **noir** (lisible sur le fond clair, même si le texte de la liste est blanc, comme la navigation). **Quand on survole une ligne déjà choisie, c'est sa sélection qui reste** (son fond et son texte) : le survol ne cache jamais la sélection, donc un texte blanc sur fond bleu foncé reste lisible.
 
@@ -396,6 +418,7 @@ Un champ texte classique (c'est un vrai `TextBox` de WPF, avec `Text`, `MaxLengt
 | `ClearIconHoverColor` | `Brush` | `null` | La couleur du X au survol. |
 | `ClearIconHoverBackground` | `Brush` | `null` (= gris clair) | Le fond derrière le X quand la souris est dessus. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 | `InputMask` | `string` | `null` (pas de masque) | Le masque de saisie (regex) : le texte doit matcher le pattern en entier (ex. téléphone `\d{3}-\d{3}-\d{4}`, code postal `[A-Za-z]\d[A-Za-z] \d[A-Za-z]\d`). La saisie n'est jamais bloquée, on valide seulement. |
 | `IsValid` | `bool` | `True` | Vrai quand le texte matche le masque (ou quand il n'y a pas de masque). **Lecture seule** : calculé à chaque changement de texte et au chargement. Un champ vide est toujours valide. |
 | `ErrorMessage` | `string` | `null` (= « Format invalide ») | Le message affiché sous le champ quand le texte est invalide. Si le masque est mal formé, le message est « Masque invalide ». |
@@ -422,6 +445,7 @@ Un mot de passe classique. En WPF, `PasswordBox` est **scellé** (on ne peut pas
 | `Watermark` | `string` | `""` (pas d'aide) | Le texte d'aide quand le champ est vide. |
 | `WatermarkColor` | `Brush` | Gris `#FF808080` | La couleur du texte d'aide. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:PasswordBoxCustom Password="secret" Watermark="Mot de passe" />
@@ -450,6 +474,7 @@ La fusion des deux : un mot de passe + un bouton œil pour révéler le texte. L
 | `Watermark` | `string` | `""` (pas d'aide) | Le texte d'aide quand le champ est vide. |
 | `WatermarkColor` | `Brush` | Gris `#FF808080` | La couleur du texte d'aide. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:PasswordRevealCustom Password="secret" Watermark="Mot de passe" />
@@ -484,7 +509,14 @@ Une barre de recherche : une loupe à gauche, un X pour effacer (il n'apparaît 
 | `ClearIcon` | `ImageSource` | X (intégré) | Ta propre image à la place du X (null = pas d'icône). |
 | `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis de la barre. |
 | `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | La couleur de la bordure quand la barre a le focus. |
+| `DropdownBackground` | `Brush` | `null` (= `SuggestionBackground`, blanc) | Le fond du cadre du dropdown (la boîte autour de la liste). |
+| `DropdownBorderBrush` | `Brush` | `null` (= `BorderBrush` du champ, gris `#FFABADB3`) | La couleur de la bordure du cadre du dropdown. |
+| `DropdownBorderThickness` | `Thickness` | `1` | L'épaisseur de la bordure du cadre du dropdown. |
+| `DropdownCornerRadius` | `CornerRadius?` | `null` (= `CornerRadius` du champ, `10`) | Les coins arrondis du cadre du dropdown. |
+| `SuggestionHoverBackground` | `Brush` | Bleu très clair `#FFE5F1FB` | Le fond d'une suggestion quand la souris est dessus. |
+| `SuggestionHoverForeground` | `Brush` | Noir | La couleur du texte d'une suggestion quand la souris est dessus. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 Les icônes par défaut sont **noires** (comme les yeux) : `IconColor` / `ClearIconColor` les teintent. Une image perso garde ses propres couleurs (elle n'est pas teintée).
 
@@ -537,6 +569,7 @@ Un nombre avec boutons +/−, molette et flèches. Maintenir un bouton = répét
 | `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis du champ. |
 | `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | La couleur de la bordure quand le champ a le focus. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="20" />
@@ -567,6 +600,7 @@ Une liste déroulante. La liste est un `Popup` (une fenêtre flottante) : elle s
 | `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis du champ **et** du cadre de la liste — les lignes suivent aussi ce rayon (fini le rectangle dans le rectangle). |
 | `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | La couleur de la bordure quand le champ a le focus (gardée tant que la liste est ouverte). |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:ComboBoxCustom ItemsSource="{Binding Categories}" SelectedItem="{Binding CategorieChoisie}" DisplayMemberPath="Nom" Placeholder="Choisir une catégorie..." />
@@ -599,6 +633,7 @@ Un bouton radio : un cercle + un libellé. Un seul choix possible dans un groupe
 | `BoxSpacing` | `double` | `5` | L'espace entre le cercle et le texte, en px. |
 | `BorderHover` | `Brush` | `#FF2997DE` | La couleur de la bordure du cercle au survol. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:RadioButtonCustom Content="Petit" GroupName="Taille" IsChecked="True" />
@@ -624,6 +659,7 @@ Une barre de progression : une piste + un remplissage + un pourcentage optionnel
 | `PercentageForeground` | `Brush` | Noir | La couleur du texte du pourcentage. |
 | `BarHeight` | `double` | `18` | La hauteur de la barre, en px. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:ProgressBarCustom Value="42" Maximum="100" ShowPercentage="True" Width="300" />
@@ -649,6 +685,7 @@ Un anneau de progression : une piste circulaire + un arc de remplissage + un pou
 | `IsIndeterminate` | `bool` | `False` | Mode chargement : un arc qui tourne en boucle, sans % (la `Value` est ignorée). Pour un chargement dont on ne connaît pas la durée. Même animation que `ButtonCustom.IsLoading` (refaite en v34, l'ancien Storyboard ne tournait pas). |
 | `PercentageForeground` | `Brush` | Noir | La couleur du texte du pourcentage. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur (sur la piste, le texte reste net). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 **Taille** : 120x120 par défaut. L'anneau s'adapte à la taille du contrôle — mets `Width` / `Height` en XAML pour changer (propriétés de base de WPF). Le texte du centre suit `FontSize` (hérité) : pour un gros anneau, mets `FontSize="24"` par exemple.
 
@@ -698,6 +735,7 @@ Un champ de date : tape la date au clavier, ou clique sur l'icône calendrier po
 | `CalendarBackground` | `Brush` | `null` (blanc) | Le fond du calendrier qui s'ouvre (la Popup). Le calendrier lui-même suit aussi ce fond (plus de bordure blanche quand on change la couleur). Accepte aussi une image (`ImageBrush`), comme le fond du champ. |
 | `IsDropDownOpen` | `bool` | `False` | Ouvre/ferme le calendrier (bindable, en code). |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:DatePickerCustom SelectedDate="2026-12-25" DateFormat="dd/MM/yyyy" Watermark="Choisir une date..." />
@@ -728,6 +766,7 @@ Des onglets : une barre d'onglets + une zone de contenu. C'est un vrai `TabContr
 | `TabSpacing` | `double` | `4` | L'espace entre deux onglets, en px, **dans le sens de la barre** : à gauche et à droite de chaque onglet en `Top` / `Bottom`, en haut et en bas en `Left` / `Right` (la taille des onglets n'est pas touchée, ils ne sont plus coupés). |
 | `SelectedTabBorderBrush` | `Brush` | `null` (= `TabBorderBrush`) | La bordure de l'onglet sélectionné. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur (sur la zone de contenu, pas sur les onglets). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:TabControlCustom TabPosition="Top" SelectedTabBackground="#FF00D1FF">
@@ -757,6 +796,7 @@ Une section repliable : un en-tête cliquable (titre + flèche ▸ / ▾) et un 
 | `ContentPadding` | `Thickness` | `0,8,0,0` | La marge autour du contenu déplié. |
 | `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis de la section. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:ExpanderCustom Header="Détails" IsExpanded="True">
@@ -783,6 +823,7 @@ Une note par étoiles : clique sur une étoile pour choisir la note, survole pou
 | `EmptyBrush` | `Brush` | `null` = gris clair | La couleur des étoiles vides. |
 | `HoverBrush` | `Brush` | `null` = `FilledBrush`, sinon or | La couleur de la prévisualisation au survol. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour des étoiles. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 | `ValueChanged` | événement | — | Se déclenche quand `Value` change (clic, clavier, ou code), avec l'ancienne et la nouvelle valeur. |
 
 **Pas de `CornerRadius` (volontaire, RA4.5.a)** : ce contrôle n'a pas de rectangle à arrondir (que des étoiles). **Pas de `Watermark` (RA4.5)** : il n'y a pas de texte à saisir. **Pas de `Foreground` / `Background` par défaut** : les étoiles ont leurs propres retombées neutres (or / gris clair) et le fond reste transparent pour que toute la surface reçoive les clics. **`BorderBrush` = le contour de chaque icône** (`null` par défaut = pas de contour), `BorderThickness` = son épaisseur (1 si `BorderBrush` posée mais épaisseur à 0) — il suit la forme de l'icône, même un cœur.
@@ -838,6 +879,7 @@ Un champ qui affiche le chemin d'un fichier + un bouton « Parcourir… » qui o
 | `Neon` | `bool` | `False` | Lueur autour du champ (sur la bordure, le texte reste net). |
 | `NeonColor` | `Color` | `Cyan` | Couleur de la lueur. |
 | `NeonRadius` | `double` | `20` | Taille de la lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 Propriétés héritées de `Control` (déjà dans WPF, pas de doublon — RA4.1) : `Background` (blanc par défaut), `BorderBrush` (`#FFABADB3`), `BorderThickness` (`1`), `Foreground` (noir par défaut — posé avec `SetValue`, RA5.4 : un attribut XAML reprend le dessus, un `Setter` de `Style` non), `FontSize`, `Padding`, `IsEnabled`.
 
@@ -883,6 +925,7 @@ Un sélecteur de couleur. Le champ montre la couleur choisie — un aperçu (rec
 | `HexWatermark` | `string` | `"#RRGGBB"` | Le texte d'aide du champ Hex, dans la Popup. Il apparaît seulement quand le champ Hex est vide (quand on efface son contenu pour taper un nouveau code). |
 | `HexWatermarkColor` | `Brush` | Gris `#FF808080` | La couleur du texte d'aide du champ Hex. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 **Événement :** `ColorChanged` — déclenché quand la couleur change, d'où que vienne le changement (palette, curseur, champ Hex, code ou binding). `e.OldColor` / `e.NewColor` donnent l'ancienne et la nouvelle couleur. Levée une seule fois par changement.
 
@@ -967,7 +1010,10 @@ fond de la Popup qui s'ouvre, pas du champ) :
 | `PopupBackground` | `Brush` | `null` (blanc) | Le fond du sélecteur d'heure qui s'ouvre (la Popup). Accepte aussi une image (`ImageBrush`), comme le fond du champ. |
 | `IsDropDownOpen` | `bool` | `False` | Ouvre/ferme le sélecteur (bindable, en code). |
 | `MinuteStep` | `int` | `1` | Le pas des flèches des minutes, en minutes (1 = une minute à la fois, 15 = par quarts d'heure). Borné à 1..60 au moment de l'utilisation. |
+| `PopupForeground` | `Brush` | `null` (= `Foreground`) | La couleur du texte dans le sélecteur d'heure (la Popup : nombres et séparateurs « : » / « . », flèches ▲ / ▼ comprises). |
+| `MillisecondStep` | `int` | `100` | Le pas des flèches des millisecondes, en millisecondes (100 = un dixième de seconde à la fois). Borné à 1..1000 au moment de l'utilisation. Ne sert que si le format contient les millisecondes (`"fff"`). |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 ```xml
 <custom:TimePickerCustom SelectedTime="14:30:00" TimeFormat="HH:mm" Watermark="Choisir une heure..." />
@@ -981,9 +1027,7 @@ nouvelle heure (`TimeSpan?`, `null` = pas d'heure).
 choisi, le sélecteur montre 00:00 comme point de départ (juste l'affichage,
 `SelectedTime` reste `null` tant qu'on ne touche pas à une flèche).
 
-**Les secondes** : la Popup ne règle que les heures et les minutes. Si le format
-affiche des secondes (`"HH:mm:ss"`), elles sont conservées telles quelles quand on
-utilise les flèches (elles ne sont modifiables qu'en tapant dans le champ).
+**Les secondes et les millisecondes** : quand le `TimeFormat` les contient (`"HH:mm:ss"`, `"HH:mm:ss.fff"`), la Popup ajoute une colonne secondes (flèches par 1 s) et une colonne millisecondes (flèches par `MillisecondStep`, 100 ms par défaut). Sinon, elles sont conservées telles quelles quand on utilise les flèches (elles ne sont modifiables qu'en tapant dans le champ).
 
 **Ce que le contrôle n'a volontairement PAS (RA4.5.a) :** pas de `IsReadOnly` (comme le
 `DatePickerCustom` : on verrouille avec `IsEnabled = False`) ; pas de `HoverBackground` /
@@ -1007,11 +1051,12 @@ Un champ de tags (pastilles) : on tape un mot, Entrée ou virgule, et le mot dev
 | `FocusedBorderBrush` | `Brush` | `null` (= BorderBrush) | Bordure quand le champ a le focus. |
 | `TagBackground` | `Brush` | `null` = gris clair | Fond des pastilles. |
 | `TagForeground` | `Brush` | `null` = Foreground | Couleur du texte des pastilles (et de leur X). |
-| `TagCornerRadius` | `CornerRadius` | `1000` | Coins arrondis des pastilles (1000 = pilule). |
+| `TagCornerRadius` | `CornerRadius` | `6` | Coins arrondis des pastilles (6 par défaut — moins rond que la pilule ; 1000 = pilule). |
 | `TagSpacing` | `double` | `6` | Espacement entre deux pastilles (en px), et entre la dernière pastille et le champ. |
 | `AllowDuplicates` | `bool` | `False` | Vrai = deux fois le même tag accepté. Faux = le doublon est refusé (le texte reste dans le champ). Comparaison exacte (sensible à la casse). |
 | `MaxTags` | `int` | `0` | Nombre maximum de tags. 0 = illimité. Au-delà, le tag est refusé (le texte reste dans le champ). Appliqué seulement par `TryAddTag` (clavier) : un `Tags.Add` direct en code contourne la limite. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour du champ. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 | `TagAdded` / `TagRemoved` | événements | — | Se déclenchent quand un tag est ajouté / enlevé (clavier, X de la pastille, ou `Tags.Add` / `Tags.Remove` en code), avec `e.Tag`. |
 
 **Pas de `ShowClearButton` (volontaire, RA4.5.a)** : chaque pastille a déjà son propre X ; un X global effacerait tous les tags d'un coup. Pour tout effacer en code : `monTagBox.Tags.Clear()`. **Pas de propriété `Text` / `InputText` (volontaire)** : le texte en cours de frappe est transitoire, il devient un tag à Entrée ou à la virgule ; `Tags` est la seule source de vérité. **Pas de `IsReadOnly` (volontaire)** : pas demandé pour la v37 — `IsEnabled = False` grise le contrôle pour un affichage seul.
@@ -1062,9 +1107,12 @@ pour une erreur qui doit rester, laisse `Duration = 0`.
 | `Background` | `Brush` | Blanc | Le fond du toast (hérité de `Control`, posé par défaut à blanc). |
 | `CornerRadius` | `CornerRadius` | `8` | L'arrondi des coins. 0 = coins vifs. |
 | `BorderBrush` / `BorderThickness` | `Brush` / `Thickness` | `#FFABADB3` / `1` | Le contour du toast (hérités de `Control`). |
-| `ProgressBarBrush` | `Brush` | `null` = `Foreground` | La couleur de la barre qui se vide. La piste est un gris clair fixe (`#FFE5E5E5`). |
+| `ProgressBarBrush` | `Brush` | `null` = `Foreground` | La couleur de la barre qui se vide. La piste se règle avec `ProgressTrackBrush`. |
 | `ProgressBarHeight` | `double` | `4` | La hauteur de la barre qui se vide, en px. |
+| `ProgressTrackBrush` | `Brush` | `null` (= gris clair `#FFE5E5E5`) | Le fond de la piste de la barre qui se vide (le fond derrière le remplissage). |
+| `ProgressBarCornerRadius` | `CornerRadius` | `2` | Les coins arrondis de la barre qui se vide (piste + remplissage). `0` = coins vifs. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour du toast. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 | Événement | Déclenché quand... |
 |---|---|
@@ -1135,7 +1183,14 @@ Choisir une suggestion pose le `Text` (curseur à la fin) et lève
 | `SuggestionForeground` | `Brush` | Noir | La couleur du texte d'une suggestion. |
 | `SelectedSuggestionBackground` | `Brush` | Cyan `#FF00D1FF` | Le fond de la suggestion surlignée (flèches / souris). |
 | `SelectedSuggestionForeground` | `Brush` | Noir | La couleur du texte de la suggestion surlignée. |
+| `DropdownBackground` | `Brush` | `null` (= `SuggestionBackground`, blanc) | Le fond du cadre du dropdown (la boîte autour de la liste). |
+| `DropdownBorderBrush` | `Brush` | `null` (= `BorderBrush` du champ, gris `#FFABADB3`) | La couleur de la bordure du cadre du dropdown. |
+| `DropdownBorderThickness` | `Thickness` | `1` | L'épaisseur de la bordure du cadre du dropdown. |
+| `DropdownCornerRadius` | `CornerRadius?` | `null` (= `CornerRadius` du champ, `10`) | Les coins arrondis du cadre du dropdown. |
+| `SuggestionHoverBackground` | `Brush` | Bleu très clair `#FFE5F1FB` | Le fond d'une suggestion quand la souris est dessus. |
+| `SuggestionHoverForeground` | `Brush` | Noir | La couleur du texte d'une suggestion quand la souris est dessus. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 **Événement :** `SuggestionSelected` — déclenché quand on choisit une
 suggestion (clic ou Entrée). `e.Suggestion` = l'objet choisi, tel quel (pas
@@ -1186,6 +1241,7 @@ Le segment actif prend `SelectedBackground` (cyan par défaut), les autres
 gardent `Background` (blanc par défaut). Clic = sélection, flèches /
 Début / Fin au clavier. Les segments se partagent la largeur (ou la
 hauteur, en vertical) à parts égales. Les items viennent de `ItemsSource`
+Un segment peut aussi porter une image : un `SegmentedItem` `{ Text, Image }` affiche l'image à gauche et le texte à droite (image seule ou texte seul, ça marche aussi) — la taille se règle avec `ImageSize` (20 par défaut), l'écart image/texte avec `ImageSpacing` (8 par défaut).
 (tableau, `List`, `ObservableCollection`…) ou d'enfants écrits directement
 en XAML (`Items`, ex. : `<sys:String>Jour</sys:String>` avec
 `xmlns:sys="clr-namespace:System;assembly=mscorlib"` sur la fenêtre).
@@ -1206,7 +1262,11 @@ en XAML (`Items`, ex. : `<sys:String>Jour</sys:String>` avec
 | `Orientation` | `Orientation` | `Horizontal` | Le sens des segments : `Horizontal` (côte à côte) ou `Vertical` (empilés). |
 | `Padding` | `Thickness` | `12,6,12,6` | La marge intérieure de CHAQUE segment (propriété héritée de `Control` — il n'y a pas de `SegmentPadding` propre). |
 | `FontSize` | `double` | `12` (système) | La taille du texte des segments (propriété héritée de `Control`). |
+| `ImageSize` | `double` | `20` | La taille des images des segments, en px (boîte carrée, proportions gardées). Ne sert qu'avec des `SegmentedItem` qui ont une `Image`. |
+| `ImageSpacing` | `double` | `8` | L'écart entre l'image et le texte d'un segment, en px. Ne sert qu'avec des `SegmentedItem` qui ont une image ET un texte. |
+| `SegmentedItem` | classe | `Text` + `Image` | Un segment avec image et/ou texte : l'image à gauche, le texte à droite (chaînes seules = texte, comme avant). `Image` est une `ImageSource` (un chemin en XAML se convertit tout seul). `DisplayMemberPath` ne s'applique pas à `SegmentedItem`. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour du groupe entier (sur la couche de fond, le texte reste net). |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 **Événement :** `SelectionChanged` — déclenché quand la sélection change (clic, clavier, code ou changement de liste), avec l'ancien et le nouveau choix (`e.RemovedItems[0]` / `e.AddedItems[0]` — une liste vide quand il n'y en a pas). C'est l'événement standard de WPF (le même que `ListBox` / `ComboBox`). Levée une seule fois par changement (re-cliquer le segment actif ne lève rien).
 
@@ -1237,61 +1297,6 @@ seg.SelectionChanged += (s, e) =>
 ```
 
 **Cas d'utilisation — filtre de liste :** un `SegmentedControlCustom` (Tous / Actifs / Archivés) + une liste en dessous ; dans le handler `SelectionChanged`, on refiltre la liste selon `(string)e.AddedItems[0]`. Voir la page `SegmentedControlCustom` de la vitrine (carte « Filtre de liste »). **Cas d'utilisation — changement de vue :** Jour / Semaine / Mois + un texte (ou un panneau) en dessous qui change selon le choix. Voir la carte « Filtre Jour / Semaine / Mois ».
-### BadgeCustom
-
-Une petite pastille en surimpression sur un autre élément : un chiffre sur
-une cloche (3 notifications non lues), un point vert sur un avatar (en
-ligne), une étiquette « Nouveau » sur une carte, un nombre sur un panier.
-`BadgeText` vide = simple point, sans texte. La pastille est centrée sur le
-coin choisi : elle dépasse de 10 px (la moitié d'une pastille standard
-d'environ 20 px). Elle ne capte pas les clics : un clic sur son coin clique
-l'élément enveloppé.
-
-`Content` est hérité de `ContentControl` : c'est l'élément enveloppé
-(bouton, carte, image...), pas une propriété du badge.
-
-| Propriété | Type | Défaut | Ça fait quoi |
-| --- | --- | --- | --- |
-| `Content` (héritée) | `object` | `null` | L'élément enveloppé (bouton, carte, image...). |
-| `BadgeText` | `string` | `""` (vide = point seul) | Le texte de la pastille (« 3 », « 99+ », « Nouveau »). Vide = un rond de 12 x 12 px, sans texte ni Padding. |
-| `BadgeBackground` | `Brush` | Rouge vif `#FFE53935` | Le fond de la pastille. Volontairement non neutre (exception à RA5.1) : c'est le look attendu d'un badge, lisible sur fond clair et sur fond sombre. |
-| `BadgeForeground` | `Brush` | `White` | La couleur du texte de la pastille. |
-| `BadgePosition` | `BadgePosition` | `TopRight` | Le coin : `TopRight` (défaut), `TopLeft`, `BottomRight` (le point « en ligne » d'un avatar), `BottomLeft`. |
-| `BadgeCornerRadius` | `CornerRadius` | `1000` | Les coins de la pastille : 1000 = pilule (ronde pour un chiffre, ovale pour un mot), 0 = carrée. |
-| `BadgeFontSize` | `double` | `11` | La taille du texte de la pastille, en px. |
-| `BadgeFontWeight` | `FontWeight` | `Bold` | La graisse du texte (en petit, le gras reste lisible). |
-| `BadgePadding` | `Thickness` | `6,2` | La marge intérieure (6 à gauche / droite, 2 en haut / bas). Forcée à 0 en mode point, elle revient toute seule dès qu'on remet du texte. |
-| `BadgeBorderBrush` | `Brush` | `null` (= pas de bordure) | La couleur de la bordure de la pastille (ex. : blanc, pour la détacher d'un fond rouge ou d'une photo). |
-| `BadgeBorderThickness` | `Thickness` | `0` | L'épaisseur de la bordure (0 = pas de bordure, même si `BadgeBorderBrush` est posée). |
-
-**Pas de `Néon` (volontaire, RA4.5.a)** : une pastille n'a pas besoin de lueur.
-**Pas de `CornerRadius` sur le contrôle (RA4.5.a)** : le contrôle est
-transparent, il n'a pas de rectangle visible — les coins, c'est
-`BadgeCornerRadius`, sur la pastille. **Pas de `Watermark` (RA4.5)** : il
-n'y a pas de texte à saisir. `Background` / `BorderBrush` /
-`BorderThickness` du contrôle ne sont pas utilisés (pas de bordure autour
-du contenu) : c'est la pastille qui a ses propres `BadgeBackground` /
-`BadgeBorderBrush` / `BadgeBorderThickness`.
-
-```xml
-<custom:BadgeCustom BadgeText="3">
-    <Button Content="Messages" Width="140" Height="42" />
-</custom:BadgeCustom>
-<custom:BadgeCustom BadgeText="" BadgeBackground="#FF22C55E" BadgePosition="BottomRight">
-    <Ellipse Width="48" Height="48" Fill="SteelBlue" />
-</custom:BadgeCustom>
-<custom:BadgeCustom BadgeText="Nouveau" BadgeBackground="#FF42A227">
-    <custom:CardCustom Title="Nouveau produit" Width="220" Height="90">
-        <TextBlock Text="La dernière nouveauté du magasin." />
-    </custom:CardCustom>
-</custom:BadgeCustom>
-```
-
-```csharp
-// En code : mettre le nombre à jour, ou le récupérer.
-monBadge.BadgeText = "7";
-string texte = monBadge.BadgeText;
-```
 ### ScrollViewerCustom
 
 Une zone de défilement dont la scrollbar est full customisable : on enveloppe
@@ -1310,6 +1315,7 @@ exposent les mêmes 8 propriétés pour leurs listes internes.
 | `ScrollBarCornerRadius` | `CornerRadius` | `6` | Les coins arrondis de la pastille. `0` = pastille rectangulaire. |
 | `ScrollBarOpacity` | `double` | `1` | L'opacité de la barre (0 = invisible, 1 = opaque). À 0, la barre est invisible mais reste cliquable : pour la masquer complètement, `VerticalScrollBarVisibility` / `HorizontalScrollBarVisibility` = `Hidden`. |
 | `ShowArrowButtons` | `bool` | `False` | Des flèches aux deux bouts de la barre (haut / bas, gauche / droite) pour défiler ligne par ligne, comme la scrollbar WPF classique. Les flèches prennent la couleur de la pastille. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 **Propriétés héritées (pas redéfinies) :** `VerticalScrollBarVisibility` /
 `HorizontalScrollBarVisibility` (`Auto` / `Visible` / `Hidden` / `Disabled`) —
@@ -1369,6 +1375,7 @@ c'est la basse qui bouge).
 | `Orientation` | `Orientation` | `Horizontal` | Le sens du slider : `Horizontal` (défaut) ou `Vertical` (0 en bas, 100 en haut). |
 | `CornerRadius` | `CornerRadius` | `1000` | Les coins arrondis de la piste, de la plage et des pastilles. `0` = coins vifs, `1000` = pilule (défaut, comme la piste du `SliderCustom`). |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour de la piste. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 **Événements :** `LowerValueChanged` et `UpperValueChanged` — déclenchés quand
 la borne change (drag, clic sur la piste, clavier, ou code), avec l'ancienne
@@ -1431,7 +1438,13 @@ clique, écoute `PageChanged`.
 | `SelectedForeground` | `Brush` | `null` = noir | La couleur du texte de la page sélectionnée. |
 | `CornerRadius` | `CornerRadius` | `6` | Les coins arrondis des boutons de page (et du cadre de la barre). |
 | `ButtonSpacing` | `double` | `4` | L'espacement horizontal entre deux boutons, en px (pas d'espacement après le dernier). |
+| `PageButtonWidth` | `double` | `32` | La largeur minimale des boutons de page, en px (un numéro à 3 chiffres s'élargit). NaN = 32, négatif = 0. |
+| `PageButtonHeight` | `double` | `32` | La hauteur des boutons de page, en px. NaN ou zéro / négatif = 32. |
+| `PageButtonBackground` | `Brush` | `null` (= `Background`, blanc) | Le fond des boutons de page non sélectionnés (numéros et navigation). La page sélectionnée utilise `SelectedBackground`. |
+| `PageButtonForeground` | `Brush` | `null` (= `Foreground`, noir) | Le texte des boutons de page non sélectionnés. La page sélectionnée utilise `SelectedForeground`. |
+| `PageButtonBorderBrush` | `Brush` | `null` (= `BorderBrush`, `#FFABADB3`) | La bordure des boutons de page. Le bouton « … » reste sans bordure. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / cyan `#FF00D1FF` | La lueur autour de la barre de pages. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 | `PageChanged` | événement | — | Se déclenche quand `CurrentPage` change (clic, clavier, ou code), avec l'ancienne et la nouvelle page. |
 
 **Les « … »** : `TotalPages = 10`, `MaxVisiblePages = 5`, page 5 donne
@@ -1469,72 +1482,6 @@ private void MaPagination_PageChanged(object sender, RoutedPropertyChangedEventA
     ChargerPage(e.NewValue);
 }
 ```
-### EmptyStateCustom
-
-Un état vide : une icône, un titre, un texte et un bouton d'action, pour
-quand une liste n'a rien à afficher (recherche sans résultat, dossier
-vide, répertoire sans document…). Une liste vide sans explication, c'est
-un cul-de-sac : l'état vide guide l'utilisateur vers l'action
-(ex. : « Ajouter un document »). Les parties vides sont masquées : un
-titre vide n'affiche pas de ligne vide, et sans `ButtonContent` il n'y a
-pas de bouton du tout.
-
-**Utilisation de base** : tu poses `Title`, `Description` et
-`ButtonContent`, puis tu écoutes `ButtonClicked` pour lancer l'action
-(ouvrir la fenêtre d'ajout, effacer la recherche…).
-
-| Propriété | Type | Défaut | Ça fait quoi |
-| --- | --- | --- | --- |
-| `IconKind` | `EmptyStateIconKind` | `Search` | L'icône dessinée : `Search` (loupe), `Document` (page), `Folder` (dossier), `None` (pas d'icône). Dessinée en code, elle suit `IconSize`. Ignorée quand `Icon` est posée. |
-| `Icon` | `object` | `null` | Ton icône à toi : n'importe quel élément visuel (un `Grid` dessiné en XAML, un `TextBlock` avec un glyphe…). Quand elle est posée, c'est elle qui s'affiche, `IconKind` est ignoré. `IconSize` / `IconForeground` ne s'appliquent pas à elle. |
-| `IconSize` | `double` | `48` | La taille de l'icône dessinée, en px (largeur = hauteur). Ne s'applique qu'à `IconKind`, pas à `Icon`. |
-| `IconForeground` | `Brush` | `null` = gris | La couleur de l'icône dessinée. Ne s'applique qu'à `IconKind`, pas à `Icon`. |
-| `Title` | `string` | `""` (vide) | Le titre, en gros et en gras. Vide = masqué (pas de ligne vide). |
-| `Description` | `string` | `""` (vide) | Le texte sous le titre. Vide = masqué (pas de ligne vide). |
-| `ButtonContent` | `object` | `null` | Le contenu du bouton d'action (souvent une chaîne, ex. : « Ajouter un document »). `null` = pas de bouton du tout. |
-| `TitleForeground` | `Brush` | `null` = noir | La couleur du titre. |
-| `DescriptionForeground` | `Brush` | `null` = gris | La couleur du texte de description. Gris, pas noir : c'est un texte secondaire, il reste en retrait du titre. |
-| `ButtonForeground` | `Brush` | `null` = noir | La couleur du texte du bouton d'action. Noir sur le fond cyan par défaut, c'est lisible ; si tu mets un `ButtonBrush` sombre, pose aussi `ButtonForeground` en clair. |
-| `ButtonBrush` | `Brush` | `null` = cyan `#FF00D1FF` | Le fond du bouton d'action. |
-| `TitleFontSize` | `double` | `18` | La taille du titre, en px. |
-| `DescriptionFontSize` | `double` | `14` | La taille du texte de description, en px. |
-| `CornerRadius` | `CornerRadius` | `0` | Les coins arrondis du panneau. |
-| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / cyan `#FF00D1FF` | La lueur autour du panneau. |
-| `ButtonClicked` | événement | — | Se déclenche quand on clique sur le bouton d'action. Pas levé quand il n'y a pas de bouton (`ButtonContent` null). |
-
-**Pas de `Watermark` (volontaire, RA4.5.a)** : il n'y a pas de texte à
-saisir. **Pas de `FocusedBorderBrush` (RA4.5.a)** : ce n'est pas un champ
-de saisie. **Pas de `HoverBackground` / `PressedBackground` (RA4.5.a)** :
-ce n'est pas un bouton, le bouton d'action gère son propre survol.
-**`Background` / `Foreground`** : fond blanc + texte noir par défaut
-(comme `CardCustom`) — `Foreground` est posé avec `SetValue` (RA5.4 :
-un attribut XAML reprend le dessus, mais un `Setter` de `Style` ne peut
-pas l'écraser). **Espacements internes fixes** (icône → titre : 12,
-titre → texte : 6, texte → bouton : 16, marges du panneau : 24) : ce
-sont des espacements de mise en page, pas des propriétés (comme les
-12 px de `CardCustom`). **Bouton** : un vrai `Button` WPF dans le
-template (largeur min. 120, marges internes 20×8), son survol et son
-clic sont gérés par lui.
-
-```xml
-<custom:EmptyStateCustom IconKind="Search" Title="Aucun résultat"
-    Description="Essaie un autre mot-clé." ButtonContent="Effacer la recherche"
-    ButtonClicked="MonEtatVide_ButtonClicked" />
-<custom:EmptyStateCustom IconKind="Folder" Title="Dossier vide"
-    Description="Ce dossier ne contient encore aucun fichier." />
-<custom:EmptyStateCustom IconKind="Document" Title="Aucun document"
-    Description="Ton répertoire est vide pour l'instant."
-    ButtonContent="Ajouter un document" />
-```
-
-```csharp
-// Réagir quand l'utilisateur clique sur le bouton d'action.
-private void MonEtatVide_ButtonClicked(object sender, RoutedEventArgs e)
-{
-    // Ex. : ouvrir la fenêtre d'ajout, effacer la recherche…
-    txtResultat.Text = "Bouton cliqué !";
-}
-```
 ### DividerCustom
 
 Un trait pour séparer deux zones, avec du texte au milieu si besoin
@@ -1550,9 +1497,14 @@ style (plein / tirets / pointillés) et son texte.
 | `LineStyle` | `DividerLineStyle` | `Solid` | Le style du trait : `Solid` (plein), `Dashed` (tirets : 4 px de trait, 2 px de vide), `Dotted` (pointillés : des points de diamètre = l'épaisseur du trait). |
 | `Text` | `string` | `null` | Le texte au milieu du trait (ex. : « ou »). `null` (ou vide) = pas de texte, juste le trait. |
 | `TextForeground` | `Brush` | `null` = `Foreground` | La couleur du texte. |
+| `TextSpacing` | `double` | NaN (= automatique, `8`) | L'espacement entre le texte et les bouts du trait, en px, dans le sens du trait. Prime sur la composante de `TextPadding` dans le sens du trait quand il est posé ; NaN laisse `TextPadding` décider. Négatif = 0. |
+| `TextCornerRadius` | `CornerRadius` | `0` | Les coins arrondis de la pastille de texte. `0` = rectangulaire (comme avant), `1000` = pilule. Sans effet quand `Text` est vide (pas de pastille affichée). |
+| `TextBackground` | `Brush` | `null` (= `Background`, blanc) | Le fond de la pastille de texte. `null` + `Background` null = transparent : le trait passe derrière le texte. |
+| `TextPadding` | `Thickness` | NaN (= automatique, `8` dans le sens du trait, `2` dans l'autre) | La marge intérieure de la pastille de texte (l'espace entre le texte et le bord de la pastille). Chaque côté posé explicitement remplace son défaut ; `TextSpacing` prime sur les côtés dans le sens du trait quand il est posé. |
 | `Spacing` | `Thickness` | `8` partout | La marge autour du séparateur. Uniforme exprès : la même valeur marche dans les deux orientations. |
-| `Background` | `Brush` | `White` | Le fond de la pastille de texte (ce qui coupe le trait). Il ne se voit QUE quand `Text` est posé. Sur une fenêtre sombre, pose `Background` avec la couleur du panneau derrière, sinon la pastille reste blanche. |
+| `Background` | `Brush` | `White` | La retombée du fond de la pastille de texte quand `TextBackground` est null (blanc par défaut). Il ne se voit QUE quand `Text` est posé. Sur une fenêtre sombre, pose `Background` avec la couleur du panneau derrière, sinon la pastille reste blanche. |
 | `Foreground` | `Brush` | `Black` (posé à la création) | La couleur du texte par défaut (`TextForeground` null = `Foreground`). Posé avec `SetValue` (RA5.4) : un attribut en XAML reprend le dessus, mais un `Setter` de `Style` ne peut pas l'écraser. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= rouge `#FFE53935`) / `null` (= blanc) | La pastille (voir [Le Badge](#le-badge)). |
 
 **Pas de `Néon` (volontaire, RA4.5.a)** : un trait de 1 px n'a pas
 besoin de lueur, et un effet sur le trait flouterait le texte.
@@ -1606,7 +1558,6 @@ monSeparateur.Text = null; // juste le trait
 | `LowerValueChanged` | `RangeSliderCustom` | La borne basse **change** (drag de la pastille basse, clic sur la piste, clavier, code ou binding), avec l'ancienne et la nouvelle valeur (bornée entre `Minimum` et `UpperValue`). | `LowerValueChanged="MaMethode"` |
 | `UpperValueChanged` | `RangeSliderCustom` | La borne haute **change** (drag de la pastille haute, clic sur la piste, clavier, code ou binding), avec l'ancienne et la nouvelle valeur (bornée entre `LowerValue` et `Maximum`). | `UpperValueChanged="MaMethode"` |
 | `PageChanged` | `PaginationCustom` | On **clique sur un numéro ou un bouton de navigation** (ou flèches / code) : la page change, avec l'ancienne et la nouvelle page. | `PageChanged="MaMethode"` |
-| `ButtonClicked` | `EmptyStateCustom` | On **clique sur le bouton d'action** de l'état vide. Pas levé quand il n'y a pas de bouton (`ButtonContent` null). | `ButtonClicked="MaMethode"` |
 
 ```csharp
 // Entrée : lancer la recherche.
@@ -1723,6 +1674,7 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Correctifs d'après le test visuel de Samuel. `ButtonCustom` : nouvelle propriété `LoadingColor` (`Brush`, `null` = `Foreground`) — la couleur de l'arc de chargement (avant, c'était toujours la couleur du texte). `DatePickerCustom` : le `Calendar` suit maintenant `CalendarBackground` — avant, son fond interne blanc restait visible comme une bordure blanche autour du calendrier quand on changeait le fond de la Popup (quand `CalendarBackground` n'est pas définie, le calendrier reste transparent). `TabControlCustom` : `TabSpacing` ne met plus de marge en haut ni en bas — la marge uniforme coupait les onglets (la `TabPanel` ne tient pas compte de la marge verticale dans sa hauteur) ; le converter est renommé `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 à gauche et à droite, 0 en haut et en bas).
 - **v29** — `TabControlCustom` : les onglets n'étaient plus coupés, mais leurs 4 coins arrondis laissaient une encoche sombre côté contenu. Les coins côté contenu sont maintenant carrés (`TabCornerRadiusConverter`) : l'onglet se pose à plat sur la zone de contenu.
 - **v30** — `TabControlCustom` : onglets coupés à droite et en bas, et mal incrustés. La marge `TabSpacing` passe du `TabItem` au `tabBorder` (dans le template, donc dans la taille souhaitée) ; l'onglet sélectionné n'a plus de bordure côté contenu et chevauche de 1 px la bordure de sa page (une seule surface).
+- **v38** — Suppressions : `ProgressBarCustom.IsIndeterminate` + `IndeterminateBlockWidth` (le bloc animé — seul l'arc qui tourne de `CircularProgressBarCustom.IsIndeterminate` reste, mode gif), `BadgeCustom` + `EmptyStateCustom` (le badge devient une propriété partout, l'état vide n'a plus de contrôle dédié). Badge en propriété sur les 30 contrôles : `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` (texte null = pas de badge, `""` = point 12 px, position `TopRight`, fond rouge `#FFE53935`, texte blanc, débordement 10 px, bordure blanche 2 px). Zones de code refaites : XAML simple sans commentaires + C# (comment interagir avec le contrôle). Nouvelles propriétés : `SearchBoxCustom` + `AutoCompleteBoxCustom` (`DropdownBackground` / `DropdownBorderBrush` / `DropdownBorderThickness` / `DropdownCornerRadius`, `SuggestionHoverBackground` / `SuggestionHoverForeground`), `TimePickerCustom` (`PopupForeground`, `MillisecondStep` = 100 — le `TimeFormat` règle maintenant la Popup : secondes et millisecondes quand le format les contient), `ToastCustom` (`ProgressTrackBrush`, `ProgressBarCornerRadius` = 2), `SegmentedControlCustom` (`ImageSize` = 20, `ImageSpacing` = 8, `SegmentedItem` `{ Text, Image }`), `PaginationCustom` (`PageButtonWidth` / `PageButtonHeight` = 32, `PageButtonBackground` / `PageButtonForeground` / `PageButtonBorderBrush`), `DividerCustom` (`TextSpacing`, `TextCornerRadius` = 0, `TextBackground`, `TextPadding`) ; `TagBoxCustom` : `TagCornerRadius` par défaut 6 (au lieu de 1000). Correctifs : molette sur `ListBoxCustom` / `ComboBoxCustom`, coins bas du rectangle intérieur du `ComboBoxCustom`, `TagBoxCustom` (coins, impossible d'écrire quand vide, watermark centré en Y), `ToastCustom` (Néon sur couche interne — le texte ne floute plus —, X décalé au survol, barre de progression saccadée + customisable), `RangeSliderCustom` refondu (les pastilles et la plage s'affichent). Vitrine : thème par `ToggleSwitchCustom` dans la barre latérale (au lieu du gros bouton) + scrollbars qui suivent le thème. Vitrine : 538 exemples + 30 blocs de code ; 80 labels « (nouveau v38) » ; labels v32 retirés (RA2.2.2.1 : à la v38, v32 et moins). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire.
 - **v37** — 11 nouveaux contrôles : `TimePickerCustom` (champ d'heure, `SelectedTime` TwoWay, `TimeFormat` = `"HH:mm"`, `MinuteStep`, sélecteur en Popup avec flèches, `ClockIconColor`, `PopupBackground`, événement `TimeChanged`), `TagBoxCustom` (champ de tags, pastilles avec X, `Tags`, `TagBackground` / `TagForeground`, `AllowDuplicates`, `MaxTags`, événements `TagAdded` / `TagRemoved`), `ToastCustom` (titre + texte, `IsOpen`, `Duration` en secondes — 0 = reste jusqu'au X —, `ShowProgressBar`, `Position` bas-gauche par défaut, `ShowCloseButton`, événements `Click` / `Closed`), `AutoCompleteBoxCustom` (suggestions pendant qu'on tape, `ItemsSource`, `DisplayMemberPath`, `FilterMode`, `MaxSuggestions`, événement `SuggestionSelected`) + autocomplétion dans `SearchBoxCustom` (mêmes propriétés + événement `SuggestionChosen`, qui ne lance pas `Search` tout seul), `SegmentedControlCustom` (boutons collés, un seul actif, `SelectedItem` / `SelectedIndex`, `SelectionChanged`), `BadgeCustom` (pastille sur un élément : chiffre, point, étiquette), `ScrollViewerCustom` (scrollbar full customisable : pastille, piste, survol, appui, largeur, coins, opacité, flèches) + les mêmes 8 propriétés de scrollbar sur `ListBoxCustom` et `ComboBoxCustom`, `RangeSliderCustom` (slider à deux pastilles, plage min/max, `LowerValue` / `UpperValue`, événements `LowerValueChanged` / `UpperValueChanged`), `PaginationCustom` (numéros + Précédent / Suivant, `MaxVisiblePages` avec « … », événement `PageChanged`), `EmptyStateCustom` (état vide : `IconKind` + `Icon`, `Title` / `Description`, `ButtonContent`, événement `ButtonClicked`), `DividerCustom` (séparateur stylé, `LineStyle` Solid / Dashed / Dotted, `Text` au milieu) ; `TextBoxCustom` : `InputMask` (regex) + validation visuelle (`IsValid` / `ErrorMessage`, bordure rouge + message sous le champ) ; vitrine : bascule thème sombre / clair (bouton dans la barre latérale) + recherche poussée dans la navigation (contrôles + propriétés, avec autocomplétion). Vitrine : 495 exemples + 32 blocs de code (183 nouvelles cartes + 11 blocs) ; 2 labels expirés retirés (RA2.2.2.1 : à la v37, v31 et moins). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire.
 - **v36** — `SliderCustom` : la bulle `ValueTooltip` est centrée au-dessus de la pastille (la boule), et non plus au-dessus de la souris — quand on attrape la pastille par le bord, la souris est décalée du centre, et la bulle paraissait de travers (demande de Samuel, « dernière correction en date »). Vitrine : 312 exemples + 21 blocs de code (aucune nouvelle carte). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (bulle au-dessus de la pastille, bouton seul du FilePicker avec ses coins arrondis, Popup du ColorPicker, boîte de dialogue du FilePicker, animation indéterminée).
 - **v35** — DÉCOUPAGE de la librairie en un fichier par contrôle (23 fichiers : un par contrôle + `Common.cs` (helpers et converters partagés) + `Version.cs` (VERSION + historique, un seul endroit) ; même namespace `CustomObjectWPF.Model`, même API — aucun changement pour le code qui utilise les contrôles ; le `.csproj` SDK-style prend tous les `.cs` du dossier automatiquement, donc on supprime juste l'ancien `CustomObjectWPF.cs` et on met les 23 fichiers à la place). `FilePickerCustom` : en mode bouton seul (`ShowTextBox` = faux), le bouton prend le `CornerRadius` COMPLET du contrôle (avant, coins de droite seulement, il paraissait carré) ; appliqué au `Loaded` du bouton (son template s'applique après celui du contrôle). Vitrine : 312 exemples + 21 blocs de code (aucune nouvelle carte). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (bouton seul du FilePicker avec ses coins arrondis, Popup du ColorPicker, boîte de dialogue du FilePicker, animation indéterminée).
@@ -1731,7 +1683,7 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v32** — 4 nouveaux contrôles : `RatingCustom` (note par étoiles : `Value` TwoWay, `Maximum` = 5, `AllowHalfStars`, `IsReadOnly`, `StarSize` / `StarSpacing`, `FilledBrush` / `EmptyBrush` / `HoverBrush`, événement `ValueChanged`, clavier flèches / Début / Fin) ; `CircularProgressBarCustom` (anneau : `Value` / `Minimum` / `Maximum`, `RingThickness` = 8, `StartAngle` = -90, `ShowPercentage` vrai par défaut, `PercentageForeground`) ; `FilePickerCustom` (choix de fichier : `SelectedFilePath` TwoWay, `Filter`, `Mode` Open/Save, `ButtonContent`, événement `FilePicked`) ; `ColorPickerCustom` (sélecteur de couleur : `SelectedColor` TwoWay, `PresetColors`, `IsDropDownOpen`, champ Hex, événement `ColorChanged`). `ProgressBarCustom.IsIndeterminate` (bloc animé + `IndeterminateBlockWidth` = 0,4) ; `SliderCustom.ValueTooltip` (bulle pendant le drag + `ValueTooltipFormat` / `Background` / `Foreground`). Harmonisation `NeonRadius` à 20 partout (RA5.8.1 : les 5 contrôles récents étaient à 12). Vitrine : 305 exemples + 21 blocs de code. **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (Popup du ColorPicker, boîte de dialogue du FilePicker, bulle du Slider, animation indéterminée).
 - **v31** — Revue de code + exemples manquants. `TabControlCustom` : `TabSpacing` suit maintenant le sens de la barre (`TabSpacingMarginConverter` : gauche / droite en `Top` / `Bottom`, haut / bas en `Left` / `Right` — avant, en `Left` / `Right`, pas de jour entre les onglets empilés et un vide de `TabSpacing / 2` côté contenu) ; coins bas-gauche / bas-droite inversés corrigés en position `Bottom`. `DatePickerCustom` : un champ vide **efface** la date (`SelectedDate = null`, avant l'ancienne date revenait toujours) et le champ est reformaté après une saisie valide. `NumericUpDownCustom` : le texte « NaN » n'est plus accepté. Vitrine : 41 nouvelles cartes d'exemples (246 au total, une par propriété — `TabPosition = Right`, les couleurs des onglets, les couleurs de sélection du `ComboBoxCustom`, `NeonColor` / `NeonRadius` partout, etc.) et blocs « Code à copier-coller » complétés. **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel des onglets (surtout `Left` / `Right`) reste à faire sous Windows.
 
-Le compteur `VERSION` est en tête de `CustomObjectWPF.cs`, avec l'historique : **+1 à chaque modification**.
+Le compteur `VERSION` est dans `Version.cs` (classe `LibraryVersion`), avec l'historique : **+1 à chaque modification**.
 
 ---
 

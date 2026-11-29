@@ -23,7 +23,9 @@ namespace CustomObjectWPF.Model;
 /// Champ d'heure dans le style de la librairie : un TextBox (l'heure
 /// tapée ou affichée, au format TimeFormat) + un bouton avec une
 /// icône horloge qui ouvre un sélecteur d'heure (Popup) avec des
-/// flèches + / − pour les heures et les minutes. L'icône est dessinée
+/// flèches + / − pour les heures et les minutes — et pour les secondes
+/// et les millisecondes quand le format les contient ("ss", "fff").
+/// L'icône est dessinée
 /// en code (formes WPF) : sa couleur se change avec ClockIconColor
 /// (null = Foreground).
 /// SelectedTime = l'heure choisie (null = rien, bindable dans les
@@ -41,10 +43,12 @@ namespace CustomObjectWPF.Model;
 ///   - sinon        -> la frappe invalide est jetée : on remet le
 ///     texte de l'heure actuellement choisie (celle de SelectedTime,
 ///     pas 00:00).
-/// La Popup ne règle que les heures et les minutes : si le format
-/// affiche des secondes ("HH:mm:ss"), elles sont conservées telles
-/// quelles quand on utilise les flèches (elles ne sont modifiables
-/// qu'en tapant dans le champ). C'est volontaire, pas un oubli.
+/// La Popup suit le format : "HH:mm" n'offre que heures et minutes,
+/// "HH:mm:ss" ajoute une colonne secondes, "HH:mm:ss.fff" ajoute
+/// aussi une colonne millisecondes (pas de 100 ms par défaut, voir
+/// MillisecondStep). Le format est re-détecté à chaque changement de
+/// TimeFormat et le sélecteur est reconstruit. Le texte du sélecteur
+/// prend PopupForeground (null = Foreground).
 /// NOTE — fond avec une image : pas besoin d'une propriété pour le
 /// champ, le Background hérité accepte déjà un ImageBrush (la bordure
 /// découpe l'image à ses coins arrondis, comme les images de piste
@@ -65,9 +69,9 @@ namespace CustomObjectWPF.Model;
 ///   - pas de DisplayTime (l'équivalent du DisplayDate du DatePicker) :
 ///     la Popup n'a pas de « mois affiché », elle montre toujours
 ///     l'heure choisie (ou 00:00 si rien n'est choisi) ;
-///   - pas de ShowSeconds : les secondes ne s'affichent que si le
-///     TimeFormat les contient ("HH:mm:ss") ; voir les questions
-///     ouvertes dans API.md.
+///   - pas de ShowSeconds : les secondes et les millisecondes
+///     s'affichent (champ ET Popup) dès que TimeFormat les contient
+///     ("ss" / "fff") ; "ff" seul (centièmes) n'est pas détecté.
 /// </summary>
 public class TimePickerCustom : Control
 {
@@ -195,6 +199,72 @@ public class TimePickerCustom : Control
             typeof(TimePickerCustom),
             new PropertyMetadata(1));
 
+    /// <summary>
+    /// Le pas des flèches des millisecondes, en millisecondes
+    /// (100 = un dixième de seconde à la fois). Défaut : 100.
+    /// Borné à 1..1000 au moment de l'utilisation. Ne sert que si
+    /// le format contient les millisecondes ("fff").
+    /// </summary>
+    public static readonly DependencyProperty MillisecondStepProperty =
+        DependencyProperty.Register(
+            nameof(MillisecondStep),
+            typeof(int),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(100));
+
+    /// <summary>
+    /// Couleur du texte dans le sélecteur d'heure (la Popup :
+    /// nombres et séparateurs « : » / « . », flèches ▲ / ▼ comprises).
+    /// null (défaut) = la couleur du Foreground.
+    /// </summary>
+    public static readonly DependencyProperty PopupForegroundProperty =
+        DependencyProperty.Register(
+            nameof(PopupForeground),
+            typeof(Brush),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Texte de la pastille badge (ex. : "3"). null (défaut) = pas
+    /// de badge. Vide = simple point, sans texte (voir BadgeHelper).
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Coin où se pose la pastille badge. Défaut : TopRight.
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Fond de la pastille badge. null (défaut) = rouge vif #FFE53935.
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Couleur du texte de la pastille badge. null (défaut) = blanc.
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -298,6 +368,42 @@ public class TimePickerCustom : Control
         set => SetValue(MinuteStepProperty, value);
     }
 
+    public int MillisecondStep
+    {
+        get => (int)GetValue(MillisecondStepProperty);
+        set => SetValue(MillisecondStepProperty, value);
+    }
+
+    public Brush PopupForeground
+    {
+        get => (Brush)GetValue(PopupForegroundProperty);
+        set => SetValue(PopupForegroundProperty, value);
+    }
+
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
+    }
+
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -330,6 +436,16 @@ public class TimePickerCustom : Control
     private Controls.Button? _hourDownButton;
     private Controls.Button? _minuteUpButton;
     private Controls.Button? _minuteDownButton;
+    private Controls.TextBlock? _secondText;
+    private Controls.TextBlock? _millisecondText;
+    private Controls.Button? _secondUpButton;
+    private Controls.Button? _secondDownButton;
+    private Controls.Button? _millisecondUpButton;
+    private Controls.Button? _millisecondDownButton;
+
+    // Pastille badge (contrat BadgeHelper, comme le Néon) : créée
+    // une fois dans OnApplyTemplate, posée sur la grille racine.
+    private Border? _badge;
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
@@ -386,6 +502,15 @@ public class TimePickerCustom : Control
         if (d is TimePickerCustom c)
         {
             c.SyncText();
+            c.RebuildTemplate();
+        }
+    }
+
+    private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TimePickerCustom c)
+        {
+            c.RefreshBadge();
         }
     }
 
@@ -403,6 +528,19 @@ public class TimePickerCustom : Control
         {
             c.RefreshNeon();
         }
+    }
+
+    /// <summary>
+    /// Reconstruit le template (donc le sélecteur) quand le format
+    /// change : les colonnes secondes / millisecondes apparaissent
+    /// ou disparaissent selon que TimeFormat contient "ss" / "fff".
+    /// Le nouveau template est appliqué par OnApplyTemplate, qui
+    /// retrouve les parties et ré-abonne les événements (RA6.3) ;
+    /// la pastille badge est reposée sur la nouvelle grille racine.
+    /// </summary>
+    private void RebuildTemplate()
+    {
+        Template = BuildTemplate();
     }
 
     #endregion
@@ -443,8 +581,9 @@ public class TimePickerCustom : Control
     }
 
     /// <summary>
-    /// Recale le sélecteur (la Popup) sur l'heure choisie : les deux
-    /// nombres affichés (heures / minutes). Quand rien n'est choisi
+    /// Recale le sélecteur (la Popup) sur l'heure choisie : les
+    /// nombres affichés (heures / minutes, et secondes /
+    /// millisecondes si le format les contient). Quand rien n'est choisi
     /// (null), la Popup montre 00:00 comme point de départ — c'est
     /// juste l'affichage, SelectedTime reste null tant qu'on ne touche
     /// pas à une flèche.
@@ -455,6 +594,16 @@ public class TimePickerCustom : Control
         TimeSpan time = SelectedTime ?? TimeSpan.Zero;
         _hourText.Text = time.Hours.ToString("00", CultureInfo.InvariantCulture);
         _minuteText.Text = time.Minutes.ToString("00", CultureInfo.InvariantCulture);
+        // Secondes / millisecondes : les champs sont null quand le
+        // format ne les contient pas (la colonne n'existe pas).
+        if (_secondText != null)
+        {
+            _secondText.Text = time.Seconds.ToString("00", CultureInfo.InvariantCulture);
+        }
+        if (_millisecondText != null)
+        {
+            _millisecondText.Text = time.Milliseconds.ToString("000", CultureInfo.InvariantCulture);
+        }
     }
 
     /// <summary>
@@ -481,7 +630,7 @@ public class TimePickerCustom : Control
     private bool TryParseTime(string text, out TimeSpan time)
     {
         string format = string.IsNullOrEmpty(TimeFormat) ? "HH:mm" : TimeFormat;
-        string[] formats = { format, "HH:mm", "H:mm", "HH:mm:ss", "H:mm:ss" };
+        string[] formats = { format, "HH:mm", "H:mm", "HH:mm:ss", "H:mm:ss", "HH:mm:ss.fff", "H:mm:ss.fff" };
         foreach (string f in formats)
         {
             try
@@ -517,28 +666,69 @@ public class TimePickerCustom : Control
     private int ClampedMinuteStep => Math.Clamp(MinuteStep, 1, 60);
 
     /// <summary>
+    /// Le format contient-il les secondes ("ss") ? Ex. : "HH:mm:ss".
+    /// </summary>
+    private bool FormatHasSeconds => !string.IsNullOrEmpty(TimeFormat) && TimeFormat.Contains("ss", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Le format contient-il les millisecondes ("fff") ?
+    /// Ex. : "HH:mm:ss.fff". "ff" seul (centièmes) n'est pas détecté.
+    /// </summary>
+    private bool FormatHasMilliseconds => !string.IsNullOrEmpty(TimeFormat) && TimeFormat.Contains("fff", StringComparison.Ordinal);
+
+    /// <summary>
     /// Décale les heures de delta (boucle : 23 + 1 = 00, 00 − 1 = 23).
-    /// Les minutes et les secondes sont conservées. Si rien n'est
-    /// choisi, on part de 00:00.
+    /// Les minutes, les secondes et les millisecondes sont conservées.
+    /// Si rien n'est choisi, on part de 00:00.
     /// </summary>
     private void StepHour(int delta)
     {
         TimeSpan current = SelectedTime ?? TimeSpan.Zero;
         int hours = ((current.Hours + delta) % 24 + 24) % 24;
-        SelectedTime = new TimeSpan(hours, current.Minutes, current.Seconds);
+        SelectedTime = new TimeSpan(0, hours, current.Minutes, current.Seconds, current.Milliseconds);
     }
 
     /// <summary>
     /// Décale les minutes de delta pas (boucle sur la journée :
-    /// 23:59 + 1 min = 00:00). Les secondes sont conservées. Si rien
-    /// n'est choisi, on part de 00:00.
+    /// 23:59 + 1 min = 00:00). Les secondes et les millisecondes
+    /// sont conservées. Si rien n'est choisi, on part de 00:00.
     /// </summary>
     private void StepMinute(int delta)
     {
         TimeSpan current = SelectedTime ?? TimeSpan.Zero;
         int total = current.Hours * 60 + current.Minutes + delta * ClampedMinuteStep;
         total = ((total % 1440) + 1440) % 1440;
-        SelectedTime = new TimeSpan(total / 60, total % 60, current.Seconds);
+        SelectedTime = new TimeSpan(0, total / 60, total % 60, current.Seconds, current.Milliseconds);
+    }
+
+    /// <summary>
+    /// Le pas des millisecondes, borné à 1..1000.
+    /// </summary>
+    private int ClampedMillisecondStep => Math.Clamp(MillisecondStep, 1, 1000);
+
+    /// <summary>
+    /// Décale les secondes de delta (boucle sur la journée).
+    /// Les millisecondes sont conservées. Si rien n'est choisi,
+    /// on part de 00:00.
+    /// </summary>
+    private void StepSecond(int delta)
+    {
+        TimeSpan current = SelectedTime ?? TimeSpan.Zero;
+        int totalSeconds = (int)current.TotalSeconds + delta;
+        totalSeconds = ((totalSeconds % 86400) + 86400) % 86400;
+        SelectedTime = new TimeSpan(0, totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, current.Milliseconds);
+    }
+
+    /// <summary>
+    /// Décale les millisecondes de delta pas (MillisecondStep,
+    /// boucle sur la journée). Si rien n'est choisi, on part de 00:00.
+    /// </summary>
+    private void StepMillisecond(int delta)
+    {
+        TimeSpan current = SelectedTime ?? TimeSpan.Zero;
+        long totalMs = current.Ticks / TimeSpan.TicksPerMillisecond + (long)delta * ClampedMillisecondStep;
+        totalMs = ((totalMs % 86400000) + 86400000) % 86400000;
+        SelectedTime = TimeSpan.FromTicks(totalMs * TimeSpan.TicksPerMillisecond);
     }
 
     #endregion
@@ -561,6 +751,23 @@ public class TimePickerCustom : Control
 
     #endregion
 
+    #region Badge (pastille, contrat BadgeHelper)
+
+    /// <summary>
+    /// (Re)pose la pastille badge : texte, couleurs et coin.
+    /// Null-guarded (RA6.1) : le badge n'existe qu'une fois le
+    /// template appliqué. BadgeText null = pas de badge, vide =
+    /// simple point (voir BadgeHelper.UpdateBadge).
+    /// </summary>
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
+    }
+
+    #endregion
+
     #region Template et événements
 
     public override void OnApplyTemplate()
@@ -573,6 +780,10 @@ public class TimePickerCustom : Control
         if (_hourDownButton != null) _hourDownButton.Click -= OnHourDownClick;
         if (_minuteUpButton != null) _minuteUpButton.Click -= OnMinuteUpClick;
         if (_minuteDownButton != null) _minuteDownButton.Click -= OnMinuteDownClick;
+        if (_secondUpButton != null) _secondUpButton.Click -= OnSecondUpClick;
+        if (_secondDownButton != null) _secondDownButton.Click -= OnSecondDownClick;
+        if (_millisecondUpButton != null) _millisecondUpButton.Click -= OnMillisecondUpClick;
+        if (_millisecondDownButton != null) _millisecondDownButton.Click -= OnMillisecondDownClick;
         if (_timeTextBox != null)
         {
             _timeTextBox.LostFocus -= OnTextBoxLostFocus;
@@ -591,12 +802,22 @@ public class TimePickerCustom : Control
         _hourDownButton = Template.FindName("hourDownButton", this) as Controls.Button;
         _minuteUpButton = Template.FindName("minuteUpButton", this) as Controls.Button;
         _minuteDownButton = Template.FindName("minuteDownButton", this) as Controls.Button;
+        _secondText = Template.FindName("secondText", this) as Controls.TextBlock;
+        _millisecondText = Template.FindName("millisecondText", this) as Controls.TextBlock;
+        _secondUpButton = Template.FindName("secondUpButton", this) as Controls.Button;
+        _secondDownButton = Template.FindName("secondDownButton", this) as Controls.Button;
+        _millisecondUpButton = Template.FindName("millisecondUpButton", this) as Controls.Button;
+        _millisecondDownButton = Template.FindName("millisecondDownButton", this) as Controls.Button;
 
         if (_clockButton != null) _clockButton.Click += OnButtonClick;
         if (_hourUpButton != null) _hourUpButton.Click += OnHourUpClick;
         if (_hourDownButton != null) _hourDownButton.Click += OnHourDownClick;
         if (_minuteUpButton != null) _minuteUpButton.Click += OnMinuteUpClick;
         if (_minuteDownButton != null) _minuteDownButton.Click += OnMinuteDownClick;
+        if (_secondUpButton != null) _secondUpButton.Click += OnSecondUpClick;
+        if (_secondDownButton != null) _secondDownButton.Click += OnSecondDownClick;
+        if (_millisecondUpButton != null) _millisecondUpButton.Click += OnMillisecondUpClick;
+        if (_millisecondDownButton != null) _millisecondDownButton.Click += OnMillisecondDownClick;
         if (_timeTextBox != null)
         {
             _timeTextBox.LostFocus += OnTextBoxLostFocus;
@@ -608,6 +829,21 @@ public class TimePickerCustom : Control
         SyncText();
         RefreshPopup();
         RefreshNeon();
+
+        // Pastille badge : une seule instance, créée une fois puis
+        // déplacée sur la grille racine à chaque (ré)application du
+        // template (le template est reconstruit quand TimeFormat
+        // change, voir RebuildTemplate).
+        if (_badge == null) _badge = BadgeHelper.CreateBadge();
+        if (_badge.Parent is Controls.Panel previousParent)
+        {
+            previousParent.Children.Remove(_badge);
+        }
+        if (Template.FindName("fieldGrid", this) is Controls.Grid rootGrid)
+        {
+            rootGrid.Children.Add(_badge);
+        }
+        RefreshBadge();
     }
 
     private void OnButtonClick(object sender, RoutedEventArgs e)
@@ -643,6 +879,26 @@ public class TimePickerCustom : Control
     private void OnMinuteDownClick(object sender, RoutedEventArgs e)
     {
         StepMinute(-1);
+    }
+
+    private void OnSecondUpClick(object sender, RoutedEventArgs e)
+    {
+        StepSecond(1);
+    }
+
+    private void OnSecondDownClick(object sender, RoutedEventArgs e)
+    {
+        StepSecond(-1);
+    }
+
+    private void OnMillisecondUpClick(object sender, RoutedEventArgs e)
+    {
+        StepMillisecond(1);
+    }
+
+    private void OnMillisecondDownClick(object sender, RoutedEventArgs e)
+    {
+        StepMillisecond(-1);
     }
 
     // Valide le texte tapé dans le champ (Entrée ou perte de focus) :
@@ -717,6 +973,81 @@ public class TimePickerCustom : Control
         binding.Bindings.Add(new WPF.Data.Binding(nameof(ClockIconColor)) { RelativeSource = templatedParent });
         binding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
         return binding;
+    }
+
+    /// <summary>
+    /// Couleur du texte du sélecteur : PopupForeground si elle est
+    /// définie, sinon Foreground (même mécanisme que
+    /// FocusedBorderBrush : FirstNonNullBrushConverter = premier
+    /// Brush non nul). S'applique aux nombres, aux séparateurs et
+    /// aux flèches ▲ / ▼ de la Popup.
+    /// </summary>
+    private static MultiBinding PopupTextBrushBinding()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+        MultiBinding binding = new() { Converter = new FirstNonNullBrushConverter() };
+        binding.Bindings.Add(new WPF.Data.Binding(nameof(PopupForeground)) { RelativeSource = templatedParent });
+        binding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        return binding;
+    }
+
+    /// <summary>
+    /// Une colonne du sélecteur : [▲ | nombre | ▼]. Les noms servent
+    /// à retrouver le nombre et les flèches dans OnApplyTemplate
+    /// (FindName). Même taille que les anciennes colonnes heures /
+    /// minutes : flèches 48x22, nombre 20 pt.
+    /// </summary>
+    private static FrameworkElementFactory BuildPopupColumn(string upButtonName, string textName, string downButtonName, string initialText)
+    {
+        FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
+        panel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+
+        FrameworkElementFactory up = new(typeof(Controls.Button));
+        up.Name = upButtonName;
+        up.SetValue(Controls.Button.ContentProperty, "▲");
+        up.SetValue(FrameworkElement.WidthProperty, 48.0);
+        up.SetValue(FrameworkElement.HeightProperty, 22.0);
+        up.SetValue(Controls.Control.FontSizeProperty, 10.0);
+        up.SetValue(Controls.Button.TemplateProperty, BuildIconButtonTemplate());
+        up.SetBinding(Controls.Control.ForegroundProperty, PopupTextBrushBinding());
+        panel.AppendChild(up);
+
+        FrameworkElementFactory text = new(typeof(Controls.TextBlock));
+        text.Name = textName;
+        text.SetValue(Controls.TextBlock.TextProperty, initialText);
+        text.SetValue(Controls.TextBlock.FontSizeProperty, 20.0);
+        text.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        text.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 0, 2));
+        text.SetBinding(Controls.TextBlock.ForegroundProperty, PopupTextBrushBinding());
+        panel.AppendChild(text);
+
+        FrameworkElementFactory down = new(typeof(Controls.Button));
+        down.Name = downButtonName;
+        down.SetValue(Controls.Button.ContentProperty, "▼");
+        down.SetValue(FrameworkElement.WidthProperty, 48.0);
+        down.SetValue(FrameworkElement.HeightProperty, 22.0);
+        down.SetValue(Controls.Control.FontSizeProperty, 10.0);
+        down.SetValue(Controls.Button.TemplateProperty, BuildIconButtonTemplate());
+        down.SetBinding(Controls.Control.ForegroundProperty, PopupTextBrushBinding());
+        panel.AppendChild(down);
+
+        return panel;
+    }
+
+    /// <summary>
+    /// Un séparateur entre deux colonnes du sélecteur : « : » entre
+    /// heures / minutes / secondes, « . » avant les millisecondes.
+    /// </summary>
+    private static FrameworkElementFactory BuildPopupSeparator(string symbol)
+    {
+        FrameworkElementFactory separator = new(typeof(Controls.TextBlock));
+        separator.SetValue(Controls.TextBlock.TextProperty, symbol);
+        separator.SetValue(Controls.TextBlock.FontSizeProperty, 20.0);
+        separator.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        separator.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 0, 4, 0));
+        separator.SetBinding(Controls.TextBlock.ForegroundProperty, PopupTextBrushBinding());
+        return separator;
     }
 
     /// <summary>
@@ -953,11 +1284,14 @@ public class TimePickerCustom : Control
         rootGrid.AppendChild(contentGrid);
 
         // Le sélecteur d'heure : une Popup (fenêtre flottante) avec
-        // deux colonnes [heures | minutes], chacune avec ses flèches
-        // ▲ / ▼ et son nombre, séparées par « : ».
+        // une colonne par unité (heures, minutes, et secondes /
+        // millisecondes si le format les contient), chacune avec ses
+        // flèches ▲ / ▼ et son nombre, séparées par « : » (« . »
+        // avant les millisecondes).
         // StaysOpen=false : un clic ailleurs la ferme. Sa largeur
         // n'est PAS liée à celle du champ : le sélecteur a sa propre
-        // largeur naturelle (~150 px), le champ serait trop étroit
+        // largeur naturelle (~150 px avec heures + minutes, plus avec
+        // les secondes / millisecondes), le champ serait trop étroit
         // pour lui.
         FrameworkElementFactory popup = new(typeof(Popup));
         popup.Name = "timePopup";
@@ -991,103 +1325,39 @@ public class TimePickerCustom : Control
             Controls.Border.CornerRadiusProperty,
             new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
 
-        // Grille du sélecteur : [heures | ":" | minutes], avec une
-        // marge intérieure de 8 (rien ne touche les coins arrondis).
+        // Grille du sélecteur, avec une marge intérieure de 8 (rien
+        // ne touche les coins arrondis). Colonnes selon le format :
+        // [heures | ":" | minutes] + [":" | secondes] si TimeFormat
+        // contient "ss" + ["." | millisecondes] si TimeFormat
+        // contient "fff" (voir FormatHasSeconds /
+        // FormatHasMilliseconds ; le template est reconstruit quand
+        // le format change, voir RebuildTemplate).
         FrameworkElementFactory pickerGrid = new(typeof(Controls.Grid));
         pickerGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(8));
 
-        FrameworkElementFactory colHours = new(typeof(ColumnDefinition));
-        colHours.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        FrameworkElementFactory colSep = new(typeof(ColumnDefinition));
-        colSep.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        FrameworkElementFactory colMinutes = new(typeof(ColumnDefinition));
-        colMinutes.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        pickerGrid.AppendChild(colHours);
-        pickerGrid.AppendChild(colSep);
-        pickerGrid.AppendChild(colMinutes);
+        int pickerColumn = 0;
+        void AddPickerColumn(FrameworkElementFactory element)
+        {
+            FrameworkElementFactory column = new(typeof(ColumnDefinition));
+            column.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+            pickerGrid.AppendChild(column);
+            element.SetValue(Controls.Grid.ColumnProperty, pickerColumn++);
+            pickerGrid.AppendChild(element);
+        }
 
-        // Colonne des heures : [▲ | 14 | ▼].
-        FrameworkElementFactory hoursPanel = new(typeof(Controls.StackPanel));
-        hoursPanel.SetValue(Controls.Grid.ColumnProperty, 0);
-        hoursPanel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-
-        FrameworkElementFactory hourUp = new(typeof(Controls.Button));
-        hourUp.Name = "hourUpButton";
-        hourUp.SetValue(Controls.Button.ContentProperty, "▲");
-        hourUp.SetValue(FrameworkElement.WidthProperty, 48.0);
-        hourUp.SetValue(FrameworkElement.HeightProperty, 22.0);
-        hourUp.SetValue(Controls.Control.FontSizeProperty, 10.0);
-        hourUp.SetValue(Controls.Button.TemplateProperty, BuildIconButtonTemplate());
-        hoursPanel.AppendChild(hourUp);
-
-        FrameworkElementFactory hourText = new(typeof(Controls.TextBlock));
-        hourText.Name = "hourText";
-        hourText.SetValue(Controls.TextBlock.TextProperty, "00");
-        hourText.SetValue(Controls.TextBlock.FontSizeProperty, 20.0);
-        hourText.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        hourText.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 0, 2));
-        hourText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        hoursPanel.AppendChild(hourText);
-
-        FrameworkElementFactory hourDown = new(typeof(Controls.Button));
-        hourDown.Name = "hourDownButton";
-        hourDown.SetValue(Controls.Button.ContentProperty, "▼");
-        hourDown.SetValue(FrameworkElement.WidthProperty, 48.0);
-        hourDown.SetValue(FrameworkElement.HeightProperty, 22.0);
-        hourDown.SetValue(Controls.Control.FontSizeProperty, 10.0);
-        hourDown.SetValue(Controls.Button.TemplateProperty, BuildIconButtonTemplate());
-        hoursPanel.AppendChild(hourDown);
-
-        // Le séparateur « : » entre les heures et les minutes.
-        FrameworkElementFactory separator = new(typeof(Controls.TextBlock));
-        separator.SetValue(Controls.Grid.ColumnProperty, 1);
-        separator.SetValue(Controls.TextBlock.TextProperty, ":");
-        separator.SetValue(Controls.TextBlock.FontSizeProperty, 20.0);
-        separator.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        separator.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 0, 4, 0));
-        separator.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-
-        // Colonne des minutes : [▲ | 30 | ▼].
-        FrameworkElementFactory minutesPanel = new(typeof(Controls.StackPanel));
-        minutesPanel.SetValue(Controls.Grid.ColumnProperty, 2);
-        minutesPanel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-
-        FrameworkElementFactory minuteUp = new(typeof(Controls.Button));
-        minuteUp.Name = "minuteUpButton";
-        minuteUp.SetValue(Controls.Button.ContentProperty, "▲");
-        minuteUp.SetValue(FrameworkElement.WidthProperty, 48.0);
-        minuteUp.SetValue(FrameworkElement.HeightProperty, 22.0);
-        minuteUp.SetValue(Controls.Control.FontSizeProperty, 10.0);
-        minuteUp.SetValue(Controls.Button.TemplateProperty, BuildIconButtonTemplate());
-        minutesPanel.AppendChild(minuteUp);
-
-        FrameworkElementFactory minuteText = new(typeof(Controls.TextBlock));
-        minuteText.Name = "minuteText";
-        minuteText.SetValue(Controls.TextBlock.TextProperty, "00");
-        minuteText.SetValue(Controls.TextBlock.FontSizeProperty, 20.0);
-        minuteText.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        minuteText.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 0, 2));
-        minuteText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        minutesPanel.AppendChild(minuteText);
-
-        FrameworkElementFactory minuteDown = new(typeof(Controls.Button));
-        minuteDown.Name = "minuteDownButton";
-        minuteDown.SetValue(Controls.Button.ContentProperty, "▼");
-        minuteDown.SetValue(FrameworkElement.WidthProperty, 48.0);
-        minuteDown.SetValue(FrameworkElement.HeightProperty, 22.0);
-        minuteDown.SetValue(Controls.Control.FontSizeProperty, 10.0);
-        minuteDown.SetValue(Controls.Button.TemplateProperty, BuildIconButtonTemplate());
-        minutesPanel.AppendChild(minuteDown);
-
-        pickerGrid.AppendChild(hoursPanel);
-        pickerGrid.AppendChild(separator);
-        pickerGrid.AppendChild(minutesPanel);
+        AddPickerColumn(BuildPopupColumn("hourUpButton", "hourText", "hourDownButton", "00"));
+        AddPickerColumn(BuildPopupSeparator(":"));
+        AddPickerColumn(BuildPopupColumn("minuteUpButton", "minuteText", "minuteDownButton", "00"));
+        if (FormatHasSeconds)
+        {
+            AddPickerColumn(BuildPopupSeparator(":"));
+            AddPickerColumn(BuildPopupColumn("secondUpButton", "secondText", "secondDownButton", "00"));
+        }
+        if (FormatHasMilliseconds)
+        {
+            AddPickerColumn(BuildPopupSeparator("."));
+            AddPickerColumn(BuildPopupColumn("millisecondUpButton", "millisecondText", "millisecondDownButton", "000"));
+        }
 
         dropBorder.AppendChild(pickerGrid);
         popup.AppendChild(dropBorder);

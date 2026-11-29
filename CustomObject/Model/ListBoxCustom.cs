@@ -199,6 +199,78 @@ public class ListBoxCustom : Controls.ListBox
             typeof(ListBoxCustom),
             new PropertyMetadata(false));
 
+    // --- Badge (nouveau v38) : comme le Neon, les 4 propriétés
+    // sont déclarées sur chaque contrôle, mais le rendu est
+    // factorisé dans BadgeHelper (Common.cs). BadgeText null
+    // (défaut) = pas de pastille du tout ; BadgeText vide = simple
+    // point 12 x 12 ; sinon le texte s'affiche dans la pastille.
+    // BadgeBackground null = rouge vif #FFE53935, BadgeForeground
+    // null = blanc (les retombées sont appliquées par UpdateBadge).
+
+    /// <summary>
+    /// Texte de la pastille (ex. : "3", "99+", "Nouveau"). null
+    /// (défaut) = pas de pastille ; vide = simple point, sans texte.
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null, OnBadgeTextChanged));
+
+    private static void OnBadgeTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListBoxCustom list) list.RefreshBadge();
+    }
+
+    /// <summary>
+    /// Le coin où se pose la pastille. Défaut : TopRight (en haut à
+    /// droite, le coin classique d'un badge de notification).
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgePositionChanged));
+
+    private static void OnBadgePositionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListBoxCustom list) list.RefreshBadge();
+    }
+
+    /// <summary>
+    /// Fond de la pastille. Défaut : null = rouge vif #FFE53935
+    /// (retombée appliquée par BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null, OnBadgeBackgroundChanged));
+
+    private static void OnBadgeBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListBoxCustom list) list.RefreshBadge();
+    }
+
+    /// <summary>
+    /// Couleur du texte de la pastille. Défaut : null = blanc
+    /// (retombée appliquée par BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null, OnBadgeForegroundChanged));
+
+    private static void OnBadgeForegroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListBoxCustom list) list.RefreshBadge();
+    }
+
     #endregion
 
     #region Propriétés
@@ -290,6 +362,32 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(ShowArrowButtonsProperty, value);
     }
 
+    // Badge (nouveau v38) : rendu factorisé dans BadgeHelper.
+
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
+    }
+
     private static void OnEmptyTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ListBoxCustom list) list.RefreshEmptyText();
@@ -300,6 +398,11 @@ public class ListBoxCustom : Controls.ListBox
     #region Constructeur
 
     private Controls.TextBlock? _emptyText;
+
+    // Pastille du badge (nouveau v38) : créée une seule fois par
+    // BadgeHelper.CreateBadge, ajoutée à la grille racine du
+    // template dans OnApplyTemplate (voir RefreshBadge).
+    private Controls.Border? _badge;
 
     public ListBoxCustom()
     {
@@ -312,6 +415,13 @@ public class ListBoxCustom : Controls.ListBox
         // Style des lignes : si tu définis ton propre ItemContainerStyle
         // en XAML, le tien remplace celui-ci (posé après le constructeur).
         ItemContainerStyle = BuildItemContainerStyle();
+
+        // Molette (nouveau v38) : handledEventsToo = true, voir
+        // ListBox_PreviewMouseWheel — un ancêtre (le ScrollViewer
+        // de la page dans la vitrine) peut déjà avoir avalé
+        // l'événement en tunnel avant qu'il arrive ici.
+        AddHandler(UIElement.PreviewMouseWheelEvent,
+            new MouseWheelEventHandler(ListBox_PreviewMouseWheel), true);
     }
 
     public override void OnApplyTemplate()
@@ -319,6 +429,18 @@ public class ListBoxCustom : Controls.ListBox
         base.OnApplyTemplate();
         _emptyText = Template.FindName("emptyText", this) as Controls.TextBlock;
         RefreshEmptyText();
+
+        // Badge (nouveau v38) : la pastille est créée une seule fois
+        // et ajoutée à la grille racine du template (par-dessus la
+        // liste, donc au-dessus en Z). Si le template est réappliqué,
+        // la grille est neuve : on y remet la même pastille (WPF la
+        // détache de l'ancienne grille tout seul).
+        if (_badge == null) _badge = BadgeHelper.CreateBadge();
+        Controls.Grid? grilleRacine =
+            (Template.FindName("listBorder", this) as Border)?.Child as Controls.Grid;
+        if (grilleRacine != null && !grilleRacine.Children.Contains(_badge))
+            grilleRacine.Children.Add(_badge);
+        RefreshBadge();
     }
 
     // La liste a changé (ajout, suppression, ItemsSource remplacé) :
@@ -335,6 +457,84 @@ public class ListBoxCustom : Controls.ListBox
         _emptyText.Visibility = (Items.Count == 0 && !string.IsNullOrEmpty(EmptyText))
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+
+    #endregion
+
+    #region Badge et molette (nouveau v38)
+
+    // Pastille (Badge) : contenu + position pilotés par les 4
+    // propriétés Badge*, rendu factorisé dans BadgeHelper. Null
+    // guard (RA6.1) : les callbacks des DPs peuvent se déclencher
+    // avant OnApplyTemplate, quand _badge n'existe pas encore.
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
+    }
+
+    // Molette : la molette doit faire défiler CETTE liste, pas la
+    // page derrière. Diagnostic (vitrine) : le ScrollViewer
+    // principal de la page (contentScroll) a un handler
+    // PreviewMouseWheel qui fait défiler la page et met
+    // e.Handled = true — il passe en tunnel AVANT la liste, donc
+    // le ScrollViewerCustom interne ne voit jamais la molette
+    // (seul NumericUpDownCustom est exempté dans la vitrine).
+    // On s'abonne donc avec handledEventsToo = true : ce handler
+    // tourne même si un ancêtre a déjà avalé l'événement. On fait
+    // défiler le ScrollViewer interne (3 lignes par cran, comme
+    // WPF) et on marque l'événement traité pour ne pas le laisser
+    // redescendre vers la page. Quand la liste est déjà en haut /
+    // en bas, on ne touche a rien : la page peut défiler.
+    // NOTE : le handler de la vitrine tourne avant celui-ci (tunnel
+    // : l'ancêtre d'abord) — tant que la vitrine n'exempte pas
+    // ListBoxCustom comme elle le fait pour NumericUpDownCustom,
+    // la page bouge encore d'un cran avant que la liste défile.
+    // Voir le rapport pour le correctif exact côté vitrine.
+    private void ListBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        ScrollViewer? scroll = FindInnerScrollViewer(this);
+        if (scroll == null) return;
+        ScrollInnerList(scroll, e);
+    }
+
+    // Cherche le ScrollViewerCustom interne dans l'arbre visuel du
+    // template (il n'a pas de nom : on descend depuis la racine).
+    private static ScrollViewer? FindInnerScrollViewer(DependencyObject? racine)
+    {
+        if (racine == null) return null;
+        int enfants = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < enfants; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+            if (enfant is ScrollViewer scroll) return scroll;
+            ScrollViewer? trouve = FindInnerScrollViewer(enfant);
+            if (trouve != null) return trouve;
+        }
+        return null;
+    }
+
+    // Fait défiler le ScrollViewer interne de 3 lignes par cran de
+    // molette (le pas standard de WPF, WheelScrollLines), sans
+    // dépasser les bouts. Met e.Handled = true quand on a défile.
+    private static void ScrollInnerList(ScrollViewer scroll, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) return;
+        if (e.Delta > 0 && scroll.VerticalOffset <= 0) return;
+        if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return;
+
+        int crans = Math.Abs(e.Delta) / 120;
+        if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
+        int lignes = crans * SystemParameters.WheelScrollLines;
+        if (lignes <= 0) lignes = 3;
+        for (int i = 0; i < lignes; i++)
+        {
+            if (e.Delta > 0) scroll.LineUp();
+            else scroll.LineDown();
+        }
+        e.Handled = true;
     }
 
     #endregion

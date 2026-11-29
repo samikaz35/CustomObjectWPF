@@ -239,6 +239,48 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             new PropertyMetadata(false));
 
     /// <summary>
+    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// (défaut) = pas de pastille. Vide = simple point, sans texte.
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(ScrollViewerCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Fond de la pastille badge. null (défaut) = rouge vif #FFE53935.
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(ScrollViewerCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Couleur du texte de la pastille badge. null (défaut) = blanc.
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(ScrollViewerCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Coin où se pose la pastille badge. Défaut : TopRight (en haut
+    /// à droite, le coin classique d'un badge de notification).
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(ScrollViewerCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
+
+    /// <summary>
     /// Validation des deux propriétés numériques (même principe que
     /// Value bornée dans RatingCustom) : une largeur NaN / négative /
     /// trop fine est ramenée au défaut, une opacité NaN ou hors de
@@ -268,6 +310,11 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                     Math.Clamp(double.IsNaN(opacite) ? DefaultScrollBarOpacity : opacite, 0.0, 1.0));
             }
         }
+    }
+
+    private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ScrollViewerCustom scroll) scroll.RefreshBadge();
     }
 
     #endregion
@@ -322,6 +369,30 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         set => SetValue(ShowArrowButtonsProperty, value);
     }
 
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
+    }
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
     #endregion
 
     #region Champs
@@ -356,6 +427,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
         _barreVerticale = Template.FindName("PART_VerticalScrollBar", this) as ScrollBar;
         _barreHorizontale = Template.FindName("PART_HorizontalScrollBar", this) as ScrollBar;
+        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
 
         // Le Track de chaque barre est configuré à son Loaded (voir
         // ConfigureScrollBarTrack). Si la barre est déjà chargée
@@ -371,11 +443,50 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             if (_barreHorizontale.IsLoaded) ConfigureScrollBarTrack(_barreHorizontale);
             else _barreHorizontale.Loaded += ScrollBar_Loaded;
         }
+        AttachBadge(rootGrid);
+        RefreshBadge();
     }
 
     private void ScrollBar_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is ScrollBar barre) ConfigureScrollBarTrack(barre);
+    }
+
+    #endregion
+
+    #region Badge (pastille en surimpression)
+
+    // Pastille badge (v38), créée une seule fois (voir AttachBadge)
+    // et ajoutée à la grille racine du template, au-dessus du reste
+    // (en Z). Null tant que le template n'est pas appliqué (RA6.4).
+    // Le rendu est factorisé dans BadgeHelper (Common.cs) : ici, on
+    // ne fait que l'attacher et la rafraîchir.
+    private Controls.Border? _badge;
+
+    // Attache la pastille (créée une seule fois) à la grille racine
+    // du template. Si le template est réappliqué, on la rattache à
+    // la nouvelle grille : Children.Add la détache de l'ancienne.
+    private void AttachBadge(Grid? rootGrid)
+    {
+        if (rootGrid == null) return;
+        if (_badge == null) _badge = BadgeHelper.CreateBadge();
+        if (_badge.Parent == rootGrid) return;
+        rootGrid.Children.Add(_badge);
+        // La pastille couvre toute la grille (pas juste la cellule
+        // 0,0) : son coin est celui du contrôle entier.
+        Controls.Grid.SetRowSpan(_badge, Math.Max(1, rootGrid.RowDefinitions.Count));
+        Controls.Grid.SetColumnSpan(_badge, Math.Max(1, rootGrid.ColumnDefinitions.Count));
+    }
+
+    // Texte, fond et coin pilotés par les DPs BadgeText /
+    // BadgeBackground / BadgeForeground / BadgePosition. null =
+    // pas de pastille (BadgeText null). Protégée (RA6.1) : les
+    // callbacks des DPs peuvent arriver avant OnApplyTemplate.
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 
     #endregion
@@ -519,6 +630,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             new(WPF.Data.RelativeSourceMode.TemplatedParent);
 
         FrameworkElementFactory grid = new(typeof(Controls.Grid));
+        grid.Name = "rootGrid";
         grid.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
         grid.SetBinding(
             Controls.Panel.BackgroundProperty,

@@ -14,6 +14,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Controls = System.Windows.Controls;
 using Media = System.Windows.Media;
 using WPF = System.Windows;
@@ -193,15 +194,16 @@ public class TagBoxCustom : Control
             new PropertyMetadata(null, OnTagVisualChanged));
 
     /// <summary>
-    /// Coins arrondis d'une pastille. Défaut : 1000 = pilule (la
-    /// pastille est entièrement arrondie). 0 = rectangle vif.
+    /// Coins arrondis d'une pastille. Défaut : 6 (v38 — avant,
+    /// 1000 = pilule ; Samuel trouvait les pastilles trop rondes).
+    /// 0 = rectangle vif.
     /// </summary>
     public static readonly DependencyProperty TagCornerRadiusProperty =
         DependencyProperty.Register(
             nameof(TagCornerRadius),
             typeof(CornerRadius),
             typeof(TagBoxCustom),
-            new PropertyMetadata(new CornerRadius(1000)));
+            new PropertyMetadata(new CornerRadius(6), OnTagVisualChanged));
 
     /// <summary>
     /// Espacement horizontal entre deux pastilles (en px), et entre
@@ -276,6 +278,58 @@ public class TagBoxCustom : Control
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TagBoxCustom control) control.RefreshNeon();
+    }
+
+    /// <summary>
+    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// (défaut) = pas de badge. Vide = simple point 12 x 12,
+    /// sans texte. Le rendu est factorisé dans BadgeHelper
+    /// (Common.cs), comme le Néon : ce contrôle ne dessine rien
+    /// lui-même, il appelle juste RefreshBadge().
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    /// <summary>
+    /// Le coin où se pose la pastille badge. Défaut : TopRight
+    /// (en haut à droite, le coin classique d'un badge).
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgeChanged));
+
+    /// <summary>
+    /// Fond de la pastille badge. null (défaut) = rouge vif
+    /// #FFE53935 (résolu par BadgeHelper).
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    /// <summary>
+    /// Couleur du texte de la pastille badge. null (défaut) =
+    /// blanc (résolu par BadgeHelper).
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TagBoxCustom control) control.RefreshBadge();
     }
 
     #endregion
@@ -407,6 +461,30 @@ public class TagBoxCustom : Control
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
+    }
+
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
     }
 
     #endregion
@@ -552,6 +630,11 @@ public class TagBoxCustom : Control
     private Controls.TextBlock? _watermark;
     private Controls.TextBox? _inputBox;
 
+    // Pastille badge (contrat Badge, comme le Néon) : créée une
+    // seule fois dans OnApplyTemplate et ajoutée à la grille
+    // racine ; RefreshBadge() la met à jour.
+    private Border? _badge;
+
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -560,7 +643,9 @@ public class TagBoxCustom : Control
         // réappliqué — RA6.3, même pattern que NumericUpDownCustom et
         // DatePickerCustom).
         if (_rootGrid != null)
-            _rootGrid.MouseLeftButtonDown -= RootGrid_MouseLeftButtonDown;
+            _rootGrid.PreviewMouseLeftButtonDown -= RootGrid_PreviewMouseLeftButtonDown;
+        if (_tagsPanel != null)
+            _tagsPanel.SizeChanged -= TagsPanel_SizeChanged;
         if (_inputBox != null)
         {
             _inputBox.PreviewKeyDown -= InputBox_PreviewKeyDown;
@@ -576,8 +661,13 @@ public class TagBoxCustom : Control
         {
             // Clic n'importe où sur le champ (RA7.1) : le focus va au
             // champ de saisie interne, pour taper tout de suite.
-            _rootGrid.MouseLeftButtonDown += RootGrid_MouseLeftButtonDown;
+            // En Preview (tunnel) : le clic arrive ici avant tout
+            // enfant, donc même si un enfant marque le clic comme
+            // géré, le focus est donné quand même.
+            _rootGrid.PreviewMouseLeftButtonDown += RootGrid_PreviewMouseLeftButtonDown;
         }
+        if (_tagsPanel != null)
+            _tagsPanel.SizeChanged += TagsPanel_SizeChanged;
 
         // Le champ de saisie interne : un vrai TextBox WPF, créé en
         // code (il doit être le DERNIER enfant du WrapPanel, après
@@ -608,6 +698,20 @@ public class TagBoxCustom : Control
         // cas normal, mais un Tags posé en XAML pendant le parsing
         // arrive avant OnApplyTemplate — l'abonnement, lui, a eu lieu
         // dans le callback, donc rien à refaire ici sauf reconstruire.
+        // Pastille badge (contrat Badge, comme le Néon) : créée une
+        // seule fois, ajoutée en dernier sur la grille racine (donc
+        // au-dessus du champ, et pas rognée par la bordure). Si le
+        // template est réappliqué, on la rattache à la nouvelle
+        // grille au lieu d'en créer une deuxième.
+        if (_badge == null)
+            _badge = BadgeHelper.CreateBadge();
+        if (_rootGrid != null && _badge.Parent != _rootGrid)
+        {
+            (_badge.Parent as Panel)?.Children.Remove(_badge);
+            _rootGrid.Children.Add(_badge);
+        }
+        RefreshBadge();
+
         RebuildTags();
         RefreshNeon();
         RefreshWatermark();
@@ -622,7 +726,9 @@ public class TagBoxCustom : Control
             _inputBox.Focus();
     }
 
-    private void RootGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    // Clic (tunnel) n'importe où sur le champ : le focus va au
+    // champ de saisie interne, pour taper tout de suite.
+    private void RootGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_inputBox != null && !_inputBox.IsKeyboardFocused)
             _inputBox.Focus();
@@ -640,6 +746,17 @@ public class TagBoxCustom : Control
             // Template pas encore appliqué (constructeur) : fallback temporaire
             NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
         }
+    }
+
+    // Pastille badge : le rendu est factorisé dans BadgeHelper
+    // (Common.cs) — ce contrôle ne dessine rien lui-même, il
+    // transmet juste ses 4 propriétés. Null-guarded (RA6.1) : les
+    // callbacks des DPs peuvent arriver avant OnApplyTemplate.
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 
     #endregion
@@ -703,10 +820,11 @@ public class TagBoxCustom : Control
         // un trigger sur Tags.Count n'existe pas en XAML). Ne capte
         // pas les clics : on peut cliquer "à travers" pour mettre le
         // focus dans le champ. Toujours un peu transparent (0,6),
-        // comme un vrai placeholder.
+        // comme un vrai placeholder. Centré sur l'axe Y (v38 :
+        // avant, Top — le texte d'aide flottait en haut du champ).
         FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
         watermark.Name = "watermark";
-        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Top);
+        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
         watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
         watermark.SetValue(UIElement.OpacityProperty, 0.6);
@@ -840,6 +958,12 @@ public class TagBoxCustom : Control
 
         if (_inputBox != null)
             _tagsPanel.Children.Add(_inputBox);
+
+        // Le champ prend la place qui reste sur sa ligne (voir
+        // RefreshInputWidth) : les pastilles viennent d'être
+        // reconstruites, leurs tailles ne sont valables qu'après
+        // le layout — on planifie après celui-ci.
+        PlanifierRefreshInputWidth();
     }
 
     // Une pastille = une bordure (fond + coins) avec un texte et un
@@ -962,6 +1086,76 @@ public class TagBoxCustom : Control
         bool vide = (Tags == null || Tags.Count == 0)
             && (_inputBox == null || string.IsNullOrEmpty(_inputBox.Text));
         _watermark.Visibility = vide ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // Le panneau a changé de largeur (fenêtre redimensionnée,
+    // colonne élargie...) : le champ reprend la place qui reste
+    // sur sa ligne. Appelé après le layout : les DesiredSize des
+    // pastilles sont valables.
+    private void TagsPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        RefreshInputWidth();
+    }
+
+    private bool _refreshInputWidthPlanifie;
+
+    // Planifie RefreshInputWidth après le layout (priorité
+    // Loaded) : juste après RebuildTags, les pastilles n'ont pas
+    // encore de DesiredSize valable. Une seule planification à
+    // la fois : les appels répétés (ajout de plusieurs tags) ne
+    // remplissent pas la file.
+    private void PlanifierRefreshInputWidth()
+    {
+        if (_refreshInputWidthPlanifie) return;
+        _refreshInputWidthPlanifie = true;
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.Loaded,
+            new Action(() =>
+            {
+                _refreshInputWidthPlanifie = false;
+                RefreshInputWidth();
+            }));
+    }
+
+    // Le champ de saisie prend la place qui reste sur sa ligne :
+    // quand il n'y a aucun tag, il prend toute la largeur du champ
+    // (au lieu d'une île de 80 px à gauche) ; avec des pastilles,
+    // il prend ce qui reste après la dernière. Sans ça, cliquer
+    // au milieu d'un champ vide ne mettait pas le focus dans le
+    // champ : le clic tombait sur le ScrollViewer et seul le
+    // gestionnaire de la grille pouvait le redonner (voir
+    // RootGrid_PreviewMouseLeftButtonDown).
+    private void RefreshInputWidth()
+    {
+        if (_tagsPanel == null || _inputBox == null) return;
+        double largeurPanneau = _tagsPanel.ActualWidth;
+        if (largeurPanneau <= 0) return;
+
+        // On rejoue l'enroulement du WrapPanel sur les pastilles
+        // (largeur + marges) pour savoir ce qui est pris sur la
+        // dernière ligne — le champ est toujours le dernier enfant.
+        double ligne = 0;
+        foreach (UIElement enfant in _tagsPanel.Children)
+        {
+            if (enfant == _inputBox) break;
+            double largeurEnfant = enfant.DesiredSize.Width;
+            if (enfant is FrameworkElement cadre)
+                largeurEnfant += cadre.Margin.Left + cadre.Margin.Right;
+            if (ligne > 0 && ligne + largeurEnfant > largeurPanneau)
+                ligne = 0; // retour à la ligne
+            ligne += largeurEnfant;
+        }
+
+        double reste = largeurPanneau - ligne;
+        // Pas assez de place sur la dernière ligne : le champ passe
+        // sur une ligne neuve et prend toute la largeur.
+        if (reste < 80) reste = largeurPanneau;
+        double largeur = Math.Max(80, reste);
+        if (double.IsNaN(_inputBox.Width)
+            || Math.Abs(_inputBox.Width - largeur) > 0.5)
+        {
+            _inputBox.Width = largeur;
+        }
     }
 
     #endregion

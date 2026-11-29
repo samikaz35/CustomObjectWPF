@@ -49,6 +49,190 @@ public static class NeonHelper
 }
 
 /// <summary>
+/// Coin de la pastille (comme Visibility en WPF : des options
+/// prédéfinies, pas du texte libre). TopRight = en haut à droite
+/// (défaut, le coin classique d'un badge de notification).
+/// Déplacé ici depuis l'ancien contrôle de badge (v38) : ce contrôle est
+/// supprimé, le badge devient une propriété partout, mais l'enum
+/// doit survivre pour BadgeHelper et les contrôles hôtes.
+/// </summary>
+public enum BadgePosition
+{
+    TopRight,    // En haut à droite (défaut)
+    TopLeft,     // En haut à gauche
+    BottomRight, // En bas à droite (ex. : le point « en ligne » d'un avatar)
+    BottomLeft   // En bas à gauche
+}
+
+/// <summary>
+/// Fabrique et entretient la pastille de badge partagée par tous
+/// les contrôles qui exposent BadgeText / BadgeBackground /
+/// BadgeForeground / BadgePosition (depuis la v38, l'ancien contrôle
+/// de badge est supprimé : le badge devient une propriété partout, comme
+/// le Néon). Pourquoi un helper statique : la pastille est le
+/// même petit Border + TextBlock partout (mêmes défauts, même
+/// rendu), on ne réécrit pas le code dans chaque contrôle — comme
+/// NeonHelper pour l'effet néon. Le contrôle hôte crée la
+/// pastille une fois (CreateBadge), la place dans son template,
+/// puis appelle UpdateBadge et PositionBadge quand ses
+/// propriétés changent.
+/// NOTE : les pinceaux par défaut ne sont pas gelés (Freeze),
+/// comme partout ailleurs dans ce fichier (cf. §14 du cahier).
+/// </summary>
+public static class BadgeHelper
+{
+    // Pastille standard en mode texte : environ 20 px de haut
+    // (MinWidth / MinHeight 20, comme le template de l'ancien contrôle de badge).
+    private const double TextModeMinSize = 20.0;
+
+    // Pastille en mode point (texte vide) : rond de 12 x 12 px.
+    private const double DotModeSize = 12.0;
+
+    /// <summary>
+    /// Crée la pastille (un Border avec un TextBlock enfant), avec
+    /// les défauts de l'ancien contrôle de badge : coins pilule
+    /// (CornerRadius 1000), Padding 6,2, texte 11 px Bold,
+    /// bordure blanche de 2 px. La pastille ne capte pas les
+    /// clics (IsHitTestVisible = false) : un clic sur son coin
+    /// clique l'élément en dessous. Elle est masquée au départ
+    /// (Visibility = Collapsed) : c'est UpdateBadge qui l'affiche
+    /// quand il y a un texte (ou un point) à montrer.
+    /// </summary>
+    public static Controls.Border CreateBadge()
+    {
+        var textBlock = new Controls.TextBlock
+        {
+            FontSize = 11.0,
+            FontWeight = FontWeights.Bold,
+            Foreground = Media.Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextAlignment = TextAlignment.Center,
+            Text = string.Empty
+        };
+
+        return new Controls.Border
+        {
+            Child = textBlock,
+            CornerRadius = new CornerRadius(1000),
+            Padding = new Thickness(6, 2, 6, 2),
+            Background = new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)),
+            BorderBrush = Media.Brushes.White,
+            BorderThickness = new Thickness(2),
+            MinWidth = TextModeMinSize,
+            MinHeight = TextModeMinSize,
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed
+        };
+    }
+
+    /// <summary>
+    /// Met à jour le contenu et les couleurs de la pastille.
+    /// text == null : pas de badge du tout, la pastille est
+    /// masquée (Collapsed). text == "" : mode point, un rond de
+    /// 12 x 12 px sans Padding et sans texte (ex. : le point
+    /// « en ligne » sur un avatar). Sinon : le texte est affiché,
+    /// avec le Padding 6,2 et la taille minimum 20 x 20.
+    /// background null = rouge vif #FFE53935, foreground null =
+    /// blanc (les défauts de l'ancien contrôle de badge, volontaires :
+    /// c'est LE look attendu d'un badge de notification, lisible
+    /// sur fond clair comme sur fond sombre). badge null : ne
+    /// fait rien (RA6.1 : null check au début du handler).
+    /// </summary>
+    public static void UpdateBadge(Controls.Border badge, string? text, Brush? background, Brush? foreground)
+    {
+        if (badge == null) return;
+
+        // Pas de badge : on masque la pastille, sans toucher au
+        // reste (le prochain appel avec du texte la réaffichera).
+        if (text == null)
+        {
+            badge.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        badge.Visibility = Visibility.Visible;
+        badge.Background = background ?? new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
+
+        // Le TextBlock est l'enfant posé par CreateBadge. S'il a
+        // disparu (pastille reconstruite à la main), on le recrée
+        // avec les mêmes défauts au lieu de planter.
+        var textBlock = badge.Child as Controls.TextBlock;
+        if (textBlock == null)
+        {
+            textBlock = new Controls.TextBlock
+            {
+                FontSize = 11.0,
+                FontWeight = FontWeights.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextAlignment = TextAlignment.Center
+            };
+            badge.Child = textBlock;
+        }
+
+        textBlock.Foreground = foreground ?? Media.Brushes.White;
+
+        if (text.Length == 0)
+        {
+            // Mode point : rond 12 x 12, sans Padding ni texte.
+            textBlock.Visibility = Visibility.Collapsed;
+            textBlock.Text = string.Empty;
+            badge.MinWidth = DotModeSize;
+            badge.MinHeight = DotModeSize;
+            badge.Padding = new Thickness(0);
+        }
+        else
+        {
+            // Mode texte : on remet le Padding et la taille
+            // minimum du mode texte (ils ont pu être écrasés par
+            // un passage en mode point juste avant).
+            textBlock.Visibility = Visibility.Visible;
+            textBlock.Text = text;
+            badge.MinWidth = TextModeMinSize;
+            badge.MinHeight = TextModeMinSize;
+            badge.Padding = new Thickness(6, 2, 6, 2);
+        }
+    }
+
+    /// <summary>
+    /// Place la pastille sur le coin choisi. La pastille est
+    /// centrée sur le coin : elle dépasse de 10 px (la moitié
+    /// d'une pastille standard d'environ 20 px de haut), via une
+    /// marge négative — une Grid ne rogne pas ses enfants, donc
+    /// rien n'est coupé. badge null : ne fait rien.
+    /// </summary>
+    public static void PositionBadge(Controls.Border badge, BadgePosition position)
+    {
+        if (badge == null) return;
+
+        switch (position)
+        {
+            case BadgePosition.TopLeft:
+                badge.HorizontalAlignment = HorizontalAlignment.Left;
+                badge.VerticalAlignment = VerticalAlignment.Top;
+                badge.Margin = new Thickness(-10, -10, 0, 0);
+                break;
+            case BadgePosition.BottomRight:
+                badge.HorizontalAlignment = HorizontalAlignment.Right;
+                badge.VerticalAlignment = VerticalAlignment.Bottom;
+                badge.Margin = new Thickness(0, 0, -10, -10);
+                break;
+            case BadgePosition.BottomLeft:
+                badge.HorizontalAlignment = HorizontalAlignment.Left;
+                badge.VerticalAlignment = VerticalAlignment.Bottom;
+                badge.Margin = new Thickness(-10, 0, 0, -10);
+                break;
+            default: // TopRight
+                badge.HorizontalAlignment = HorizontalAlignment.Right;
+                badge.VerticalAlignment = VerticalAlignment.Top;
+                badge.Margin = new Thickness(0, -10, -10, 0);
+                break;
+        }
+    }
+}
+
+/// <summary>
 /// Convertit un double (espacement) en Thickness avec marge à gauche.
 /// Utilisé pour l'espacement case/label du CheckBoxCustom.
 /// </summary>

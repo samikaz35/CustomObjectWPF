@@ -313,6 +313,79 @@ public class ComboBoxCustom : Control
             typeof(bool),
             typeof(ComboBoxCustom),
             new PropertyMetadata(false));
+
+    // --- Badge (nouveau v38) : comme le Neon, les 4 propriétés
+    // sont déclarées sur chaque contrôle, mais le rendu est
+    // factorisé dans BadgeHelper (Common.cs). BadgeText null
+    // (défaut) = pas de pastille du tout ; BadgeText vide = simple
+    // point 12 x 12 ; sinon le texte s'affiche dans la pastille.
+    // BadgeBackground null = rouge vif #FFE53935, BadgeForeground
+    // null = blanc (les retombées sont appliquées par UpdateBadge).
+
+    /// <summary>
+    /// Texte de la pastille (ex. : "3", "99+", "Nouveau"). null
+    /// (défaut) = pas de pastille ; vide = simple point, sans texte.
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(null, OnBadgeTextChanged));
+
+    private static void OnBadgeTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom combo) combo.RefreshBadge();
+    }
+
+    /// <summary>
+    /// Le coin où se pose la pastille. Défaut : TopRight (en haut à
+    /// droite, le coin classique d'un badge de notification).
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgePositionChanged));
+
+    private static void OnBadgePositionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom combo) combo.RefreshBadge();
+    }
+
+    /// <summary>
+    /// Fond de la pastille. Défaut : null = rouge vif #FFE53935
+    /// (retombée appliquée par BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(null, OnBadgeBackgroundChanged));
+
+    private static void OnBadgeBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom combo) combo.RefreshBadge();
+    }
+
+    /// <summary>
+    /// Couleur du texte de la pastille. Défaut : null = blanc
+    /// (retombée appliquée par BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(null, OnBadgeForegroundChanged));
+
+    private static void OnBadgeForegroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom combo) combo.RefreshBadge();
+    }
+
     #endregion
 
     #region Propriétés
@@ -459,6 +532,32 @@ public class ComboBoxCustom : Control
         set => SetValue(ShowArrowButtonsProperty, value);
     }
 
+    // Badge (nouveau v38) : rendu factorisé dans BadgeHelper.
+
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
+    }
+
     #endregion
 
     #region Champs
@@ -470,6 +569,11 @@ public class ComboBoxCustom : Control
     private Controls.TextBox? _editBox;
     private Controls.TextBlock? _editWatermark;
     private bool _isUpdatingEditBox;
+
+    // Pastille du badge (nouveau v38) : créée une seule fois par
+    // BadgeHelper.CreateBadge, ajoutée à la grille racine du
+    // template dans OnApplyTemplate (voir RefreshBadge).
+    private Border? _badge;
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
@@ -747,6 +851,80 @@ public class ComboBoxCustom : Control
         }
     }
 
+
+    #endregion
+
+    #region Badge et molette (nouveau v38)
+
+    // Pastille (Badge) : contenu + position pilotés par les 4
+    // propriétés Badge*, rendu factorisé dans BadgeHelper. Null
+    // guard (RA6.1) : les callbacks des DPs peuvent se déclencher
+    // avant OnApplyTemplate, quand _badge n'existe pas encore.
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
+    }
+
+    // Molette de la liste déroulée : la molette doit faire défiler
+    // la liste, pas la page derrière. La liste est dans une Popup
+    // (arbre visuel séparé) : le handler PreviewMouseWheel du
+    // ScrollViewer de la page ne peut pas l'intercepter, mais un
+    // handler d'ancêtre (ou de la fenêtre) avec handledEventsToo
+    // pourrait l'avaler — on s'abonne donc avec
+    // handledEventsToo = true sur la ListBox de la liste, on fait
+    // défiler son ScrollViewerCustom interne (3 lignes par cran,
+    // comme WPF) et on marque l'événement traité. Quand la liste
+    // est déjà en haut / en bas, on ne touche a rien. La liste
+    // fermée n'est pas concerntee : la Popup fermée ne reçoit pas
+    // la molette, la page défile normalement.
+    private void DropDownList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_listBox == null) return;
+        ScrollViewer? scroll = FindInnerScrollViewer(_listBox);
+        if (scroll == null) return;
+        ScrollInnerList(scroll, e);
+    }
+
+    // Cherche le ScrollViewerCustom interne dans l'arbre visuel du
+    // template de la liste (il n'a pas de nom : on descend depuis
+    // la racine). Meme helper que dans ListBoxCustom.
+    private static ScrollViewer? FindInnerScrollViewer(DependencyObject? racine)
+    {
+        if (racine == null) return null;
+        int enfants = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < enfants; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+            if (enfant is ScrollViewer scroll) return scroll;
+            ScrollViewer? trouve = FindInnerScrollViewer(enfant);
+            if (trouve != null) return trouve;
+        }
+        return null;
+    }
+
+    // Fait défiler le ScrollViewer interne de 3 lignes par cran de
+    // molette (le pas standard de WPF, WheelScrollLines), sans
+    // dépasser les bouts. Met e.Handled = true quand on a défile.
+    private static void ScrollInnerList(ScrollViewer scroll, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) return;
+        if (e.Delta > 0 && scroll.VerticalOffset <= 0) return;
+        if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return;
+
+        int crans = Math.Abs(e.Delta) / 120;
+        if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
+        int lignes = crans * SystemParameters.WheelScrollLines;
+        if (lignes <= 0) lignes = 3;
+        for (int i = 0; i < lignes; i++)
+        {
+            if (e.Delta > 0) scroll.LineUp();
+            else scroll.LineDown();
+        }
+        e.Handled = true;
+    }
+
     #endregion
 
     #region Template et événements
@@ -763,6 +941,8 @@ public class ComboBoxCustom : Control
         {
             _listBox.PreviewMouseLeftButtonUp -= ListBox_PreviewMouseLeftButtonUp;
             _listBox.KeyDown -= ListBox_KeyDown;
+            _listBox.RemoveHandler(UIElement.PreviewMouseWheelEvent,
+                new MouseWheelEventHandler(DropDownList_PreviewMouseWheel));
         }
         if (_editBox != null)
         {
@@ -799,6 +979,10 @@ public class ComboBoxCustom : Control
         {
             _listBox.PreviewMouseLeftButtonUp += ListBox_PreviewMouseLeftButtonUp;
             _listBox.KeyDown += ListBox_KeyDown;
+            // Molette (nouveau v38) : handledEventsToo = true, voir
+            // DropDownList_PreviewMouseWheel.
+            _listBox.AddHandler(UIElement.PreviewMouseWheelEvent,
+                new MouseWheelEventHandler(DropDownList_PreviewMouseWheel), true);
             // Style des lignes : couleurs de sélection lisibles (voir
             // BuildDropDownItemStyle) — posé ici, pas dans le template,
             // parce que les bindings ont besoin de ce ComboBox-ci.
@@ -807,6 +991,18 @@ public class ComboBoxCustom : Control
 
         RefreshDisplayText();
         RefreshNeon();
+
+        // Badge (nouveau v38) : la pastille est créée une seule fois
+        // et ajoutée à la grille racine du template (par-dessus le
+        // champ, donc au-dessus en Z). Si le template est réappliqué,
+        // la grille est neuve : on y remet la même pastille (WPF la
+        // détache de l'ancienne grille tout seul). La Popup de la
+        // liste n'est pas concernée : la pastille reste sur le champ.
+        if (_badge == null) _badge = BadgeHelper.CreateBadge();
+        Controls.Grid? grilleRacine = Template.FindName("fieldGrid", this) as Controls.Grid;
+        if (grilleRacine != null && !grilleRacine.Children.Contains(_badge))
+            grilleRacine.Children.Add(_badge);
+        RefreshBadge();
     }
 
     private void FieldButton_Click(object sender, RoutedEventArgs e)
@@ -1323,6 +1519,14 @@ public class ComboBoxCustom : Control
         border.SetBinding(
             Controls.Border.BorderThicknessProperty,
             new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        // Coins arrondis (nouveau v38) : la bordure interne de la
+        // liste suit le CornerRadius du ComboBox, comme le cadre
+        // externe (dropBorder) — sinon le rectangle interieur a les
+        // coins vifs en bas. Source = this : le TemplatedParent ici
+        // est la ListBox, qui n'a pas de CornerRadius.
+        border.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { Source = this });
         // Padding 1, comme le gabarit ListBox d'origine.
         border.SetValue(Controls.Border.PaddingProperty, new Thickness(1));
         border.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
@@ -1382,11 +1586,20 @@ public class ComboBoxCustom : Control
     /// blanc au survol (comme le bouton œil). Le contenu (texte +
     /// flèche) est affiché par le ContentPresenter.
     /// </summary>
-    private static Controls.ControlTemplate BuildFieldButtonTemplate()
+    private Controls.ControlTemplate BuildFieldButtonTemplate()
     {
         FrameworkElementFactory border = new(typeof(Controls.Border));
         border.Name = "fieldButtonBorder";
         border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+        // Coins arrondis (nouveau v38) : la bordure interne du champ
+        // suit le CornerRadius du contrôle — sinon le voile de survol
+        // (trigger ci-dessous) reste un rectangle aux coins vifs dans
+        // un champ arrondi. Source = this : le TemplatedParent de ce
+        // template est le Button du champ, qui n'a pas de CornerRadius.
+        // (Methode passee en instance pour ce binding.)
+        border.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { Source = this });
 
         // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
         // ComboBoxCustom n'a pas de propriété Content (c'est le Button,

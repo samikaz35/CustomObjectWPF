@@ -257,6 +257,136 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(AutoCompleteBoxCustom),
             new PropertyMetadata(Media.Brushes.Black));
 
+    // ---- Dropdown (nouveau v38) : customisation du cadre de la
+    // liste de suggestions. Ce qui existait deja (v37) : fond /
+    // texte des items (SuggestionBackground / SuggestionForeground),
+    // fond / texte de l'item surligne (SelectedSuggestionBackground /
+    // SelectedSuggestionForeground), nombre max d'items
+    // (MaxSuggestions) et hauteur max du dropdown (MaxDropDownHeight,
+    // 200 par defaut — deja la, pas dupliquee ici). Ce qui manquait :
+    // le cadre lui-meme (fond, bordure, coins) et les couleurs de
+    // survol des items — c'est ce qu'on ajoute ici. ----
+
+    /// <summary>
+    /// Fond du cadre du dropdown (la boite autour de la liste).
+    /// null (defaut) = SuggestionBackground (blanc par defaut) :
+    /// le cadre et les items partagent le meme fond, comme en v37.
+    /// </summary>
+    public static readonly DependencyProperty DropdownBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(DropdownBackground),
+            typeof(Brush),
+            typeof(AutoCompleteBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur de la bordure du cadre du dropdown.
+    /// null (defaut) = BorderBrush du champ (gris #FFABADB3 par
+    /// defaut) : le cadre suit la bordure du champ, comme en v37.
+    /// </summary>
+    public static readonly DependencyProperty DropdownBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(DropdownBorderBrush),
+            typeof(Brush),
+            typeof(AutoCompleteBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Epaisseur de la bordure du cadre du dropdown. Defaut : 1
+    /// (comme en v37, ou elle etait fixee a 1 dans le template).
+    /// </summary>
+    public static readonly DependencyProperty DropdownBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(DropdownBorderThickness),
+            typeof(Thickness),
+            typeof(AutoCompleteBoxCustom),
+            new PropertyMetadata(new Thickness(1)));
+
+    /// <summary>
+    /// Coins arrondis du cadre du dropdown. null (defaut) = le
+    /// CornerRadius du champ (10 par defaut) : le cadre suit les
+    /// coins de la barre, comme en v37.
+    /// </summary>
+    public static readonly DependencyProperty DropdownCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(DropdownCornerRadius),
+            typeof(CornerRadius?),
+            typeof(AutoCompleteBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond d'une suggestion quand la souris est dessus.
+    /// Defaut : bleu tres clair #FFE5F1FB (comme en v37, ou il
+    /// etait fixe dans le style des lignes).
+    /// </summary>
+    public static readonly DependencyProperty SuggestionHoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(SuggestionHoverBackground),
+            typeof(Brush),
+            typeof(AutoCompleteBoxCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FFE5F1FB"))));
+
+    /// <summary>
+    /// Couleur du texte d'une suggestion quand la souris est dessus.
+    /// Defaut : noir (lisible sur le fond clair du survol).
+    /// </summary>
+    public static readonly DependencyProperty SuggestionHoverForegroundProperty =
+        DependencyProperty.Register(
+            nameof(SuggestionHoverForeground),
+            typeof(Brush),
+            typeof(AutoCompleteBoxCustom),
+            new PropertyMetadata(Media.Brushes.Black));
+
+    // ---- Badge (nouveau v38) : contrat comme le Neon — 4 DPs,
+    // rendu factorise dans BadgeHelper (Common.cs). BadgeText null
+    // (defaut) = pas de pastille du tout. ----
+
+    /// <summary>
+    /// Texte de la pastille badge (ex. "3", "Nouveau").
+    /// null (defaut) = pas de pastille. "" = simple point 12x12
+    /// (voir BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(AutoCompleteBoxCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Le coin ou se pose la pastille. Defaut : TopRight (en haut
+    /// a droite, le coin classique d'un badge de notification).
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(AutoCompleteBoxCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Fond de la pastille. null (defaut) = rouge vif #FFE53935
+    /// (applique par BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(AutoCompleteBoxCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Couleur du texte de la pastille. null (defaut) = blanc
+    /// (applique par BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(AutoCompleteBoxCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -281,6 +411,12 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is AutoCompleteBoxCustom box) box.RefreshNeon();
+    }
+
+    // Badge (nouveau v38) : les 4 DPs appellent RefreshBadge().
+    private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is AutoCompleteBoxCustom box) box.RefreshBadge();
     }
     #endregion
 
@@ -370,6 +506,70 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         set => SetValue(SelectedSuggestionForegroundProperty, value);
     }
 
+    // ---- Dropdown (nouveau v38) ----
+
+    public Brush? DropdownBackground
+    {
+        get => (Brush?)GetValue(DropdownBackgroundProperty);
+        set => SetValue(DropdownBackgroundProperty, value);
+    }
+
+    public Brush? DropdownBorderBrush
+    {
+        get => (Brush?)GetValue(DropdownBorderBrushProperty);
+        set => SetValue(DropdownBorderBrushProperty, value);
+    }
+
+    public Thickness DropdownBorderThickness
+    {
+        get => (Thickness)GetValue(DropdownBorderThicknessProperty);
+        set => SetValue(DropdownBorderThicknessProperty, value);
+    }
+
+    public CornerRadius? DropdownCornerRadius
+    {
+        get => (CornerRadius?)GetValue(DropdownCornerRadiusProperty);
+        set => SetValue(DropdownCornerRadiusProperty, value);
+    }
+
+    public Brush SuggestionHoverBackground
+    {
+        get => (Brush)GetValue(SuggestionHoverBackgroundProperty);
+        set => SetValue(SuggestionHoverBackgroundProperty, value);
+    }
+
+    public Brush SuggestionHoverForeground
+    {
+        get => (Brush)GetValue(SuggestionHoverForegroundProperty);
+        set => SetValue(SuggestionHoverForegroundProperty, value);
+    }
+
+    // ---- Badge (nouveau v38) ----
+
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
+    }
+
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -395,6 +595,10 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     private Popup? _popup;
     private Controls.ListBox? _listBox;
     private Border? _glowBorder;
+
+    // Pastille badge (nouveau v38) : créée une seule fois dans
+    // OnApplyTemplate, ajoutée à la grille racine.
+    private Controls.Border? _badge;
 
     // Suggestions filtrées (la ListBox est liée à cette collection
     // en code, dans OnApplyTemplate — pas en XAML, parce qu'elle
@@ -458,6 +662,20 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         }
     }
 
+    #region Badge (nouveau v38, contrat comme le Néon)
+
+    // Rendu factorisé dans BadgeHelper (Common.cs) : on ne dessine
+    // rien ici, on lui passe les 4 valeurs. Null-guarded (RA6.1) :
+    // _badge n'existe qu'après OnApplyTemplate.
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
+    }
+
+    #endregion
+
     #endregion
 
     #region Suggestions : filtrage et choix
@@ -498,6 +716,11 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     private void RefreshSuggestions()
     {
         if (_listBox == null) return;
+        // Pendant un choix (ChooseSuggestion) : on ne refiltre pas et
+        // on ne rouvre pas — sinon le Focus() du choix relancerait
+        // l'ouverture via OnGotFocus (c'était le bug du clic qui ne
+        // fermait pas la liste, nouveau v38).
+        if (_isChoosing) return;
 
         _suggestions.Clear();
         if (ItemsSource != null)
@@ -553,9 +776,14 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         _isChoosing = true;
         Text = GetDisplayText(suggestion);
         CaretIndex = Text.Length;
-        _isChoosing = false;
         IsDropDownOpen = false;
+        // Le drapeau reste levé pendant Focus() : OnGotFocus appelle
+        // RefreshSuggestions, qui doit IGNORER cet appel (voir le
+        // garde en tête de RefreshSuggestions) — sinon la liste se
+        // rouvrirait aussitôt (clic / Entrée / Tab). Il ne retombe
+        // qu'après, quand le choix est fini.
         Focus();
+        _isChoosing = false;
         RaiseEvent(new SuggestionSelectedEventArgs(SuggestionSelectedEvent, suggestion));
     }
 
@@ -610,10 +838,29 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             _listBox.ItemContainerStyle = BuildSuggestionItemStyle();
         }
 
+        // Pastille badge (nouveau v38) : créée une seule fois,
+        // ajoutée à la grille racine (au-dessus du champ, elle
+        // dépasse de 10 px — une Grid ne rogne pas ses enfants).
+        // Si le template est réappliqué, on la rattache à la
+        // nouvelle grille au lieu d'en ajouter une deuxième.
+        Grid? rootGrid = Template.FindName("fieldGrid", this) as Grid;
+        if (rootGrid != null)
+        {
+            if (_badge == null) _badge = BadgeHelper.CreateBadge();
+            if (_badge.Parent is Grid oldParent && oldParent != rootGrid) oldParent.Children.Remove(_badge);
+            if (_badge.Parent == null) rootGrid.Children.Add(_badge);
+        }
+
         RefreshSuggestions();
         RefreshNeon();
+        RefreshBadge();
     }
 
+    // Focus (nouveau v38) : entrer dans le champ ouvre la liste —
+    // champ vide = toutes les suggestions (MatchesFilter accepte le
+    // filtre vide, RefreshSuggestions n'ouvre que si le champ a le
+    // focus). Après un choix, le garde _isChoosing de
+    // RefreshSuggestions empêche la réouverture par le Focus() du choix.
     protected override void OnGotFocus(RoutedEventArgs e)
     {
         base.OnGotFocus(e);
@@ -654,6 +901,18 @@ public class AutoCompleteBoxCustom : Controls.TextBox
                 ChooseSuggestion(_listBox?.SelectedItem ?? FirstSuggestion());
                 e.Handled = true;
             }
+            // Tab (nouveau v38) : comme Entrée — choisit la suggestion
+            // surlignée et ne déplace PAS le focus (e.Handled = true).
+            // Sans suggestion surlignée, on laisse Tab déplacer le focus.
+            else if (e.Key == Key.Tab)
+            {
+                object? choix = _listBox?.SelectedItem ?? FirstSuggestion();
+                if (choix != null)
+                {
+                    ChooseSuggestion(choix);
+                    e.Handled = true;
+                }
+            }
             else if (e.Key == Key.Escape)
             {
                 IsDropDownOpen = false;
@@ -675,6 +934,8 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     // Clic dans la liste : si c'est sur un élément, on le choisit
     // (la sélection est déjà posée par le clic). Un clic dans le vide
     // (sous les éléments) ne choisit rien et ne ferme pas.
+    // (ChooseSuggestion ferme la Popup — nouveau v38 : le Focus() du
+    // choix ne la rouvre plus, voir le garde de RefreshSuggestions.)
     private void ListBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (_listBox == null) return;
@@ -693,6 +954,16 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         {
             ChooseSuggestion(_listBox?.SelectedItem ?? FirstSuggestion());
             e.Handled = true;
+        }
+        // Tab (nouveau v38) : comme Entrée (focus dans la liste).
+        else if (e.Key == Key.Tab)
+        {
+            object? choix = _listBox?.SelectedItem ?? FirstSuggestion();
+            if (choix != null)
+            {
+                ChooseSuggestion(choix);
+                e.Handled = true;
+            }
         }
         else if (e.Key == Key.Escape)
         {
@@ -800,9 +1071,12 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         itemBorder.AppendChild(presenter);
         itemTemplate.VisualTree = itemBorder;
 
-        // Survolé : fond bleu très clair + texte noir. Le texte DOIT
-        // devenir noir : sinon un texte blanc resterait blanc sur le
-        // fond clair du survol = illisible. La sélection gagne
+        // Survolé (nouveau v38) : fond + texte pilotés par
+        // SuggestionHoverBackground / SuggestionHoverForeground
+        // (bleu très clair #FFE5F1FB + texte noir par défaut, comme
+        // en v37 où ils étaient fixés ici). Le texte DOIT devenir
+        // noir par défaut : sinon un texte blanc resterait blanc sur
+        // le fond clair du survol = illisible. La sélection gagne
         // toujours sur le survol (trigger ajouté après).
         Trigger hoverTrigger = new()
         {
@@ -813,13 +1087,12 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "itemBorder",
-            Value = new SolidColorBrush(
-                (Color)ColorConverter.ConvertFromString("#FFE5F1FB"))
+            Value = new WPF.Data.Binding(nameof(SuggestionHoverBackground)) { Source = this }
         });
         hoverTrigger.Setters.Add(new Setter
         {
             Property = Controls.Control.ForegroundProperty,
-            Value = Media.Brushes.Black
+            Value = new WPF.Data.Binding(nameof(SuggestionHoverForeground)) { Source = this }
         });
         itemTemplate.Triggers.Add(hoverTrigger);
 
@@ -979,15 +1252,28 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             });
 
         FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
+        // Cadre du dropdown (nouveau v38) : fond = DropdownBackground,
+        // sinon SuggestionBackground (v37) ; bordure = DropdownBorderBrush,
+        // sinon BorderBrush du champ (gris #FFABADB3 par défaut) ;
+        // coins = DropdownCornerRadius, sinon CornerRadius du champ.
+        MultiBinding dropBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        dropBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownBackground)) { RelativeSource = templatedParent });
+        dropBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(SuggestionBackground)) { RelativeSource = templatedParent });
         dropBorder.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(SuggestionBackground)) { RelativeSource = templatedParent });
-        dropBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
-            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
-        dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+            Controls.Border.BackgroundProperty, dropBackgroundBinding);
+        MultiBinding dropBorderBrushBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        dropBorderBrushBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownBorderBrush)) { RelativeSource = templatedParent });
+        dropBorderBrushBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
         dropBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+            Controls.Border.BorderBrushProperty, dropBorderBrushBinding);
+        dropBorder.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(DropdownBorderThickness)) { RelativeSource = templatedParent });
+        MultiBinding dropCornerRadiusBinding = new() { Converter = new FirstNonNullCornerRadiusConverter() };
+        dropCornerRadiusBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownCornerRadius)) { RelativeSource = templatedParent });
+        dropCornerRadiusBinding.Bindings.Add(new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+        dropBorder.SetBinding(
+            Controls.Border.CornerRadiusProperty, dropCornerRadiusBinding);
 
         FrameworkElementFactory listBox = new(typeof(Controls.ListBox));
         listBox.Name = "listBox";
@@ -1081,4 +1367,24 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     }
 
     #endregion
+
+    // Convertisseur multi-valeurs (nouveau v38) : renvoie la première
+    // valeur CornerRadius non nulle (DropdownCornerRadius, sinon le
+    // CornerRadius du champ). Utilisé par le cadre du dropdown.
+    private sealed class FirstNonNullCornerRadiusConverter : IMultiValueConverter
+    {
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            foreach (object v in values)
+            {
+                if (v is CornerRadius cornerRadius) return cornerRadius;
+            }
+            return DependencyProperty.UnsetValue;
+        }
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
+    }
 }

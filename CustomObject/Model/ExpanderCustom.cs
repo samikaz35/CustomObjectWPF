@@ -176,11 +176,61 @@ public class ExpanderCustom : ContentControl
             typeof(ExpanderCustom),
             new PropertyMetadata(Media.Color.FromRgb(0x00, 0xD1, 0xFF), OnNeonPropertyChanged));
 
+    /// <summary>
+    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// (défaut) = pas de pastille. Vide = simple point, sans texte.
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Fond de la pastille badge. null (défaut) = rouge vif #FFE53935.
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Couleur du texte de la pastille badge. null (défaut) = blanc.
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    /// <summary>
+    /// Coin où se pose la pastille badge. Défaut : TopRight (en haut
+    /// à droite, le coin classique d'un badge de notification).
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
+
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ExpanderCustom expander)
         {
             expander.RefreshNeon();
+        }
+    }
+
+    private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ExpanderCustom expander)
+        {
+            expander.RefreshBadge();
         }
     }
 
@@ -282,6 +332,30 @@ public class ExpanderCustom : ContentControl
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
+    }
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
     #endregion
 
     #region Constructeur
@@ -327,12 +401,15 @@ public class ExpanderCustom : ContentControl
         _contentHost = Template.FindName("contentHost", this) as Controls.Border;
         _contentPresenter = Template.FindName("contentPresenter", this) as Controls.ContentPresenter;
         _arrowText = Template.FindName("arrowText", this) as Controls.TextBlock;
+        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
 
         if (_headerButton != null) _headerButton.Click += OnHeaderClick;
 
         RefreshNeon();
         RefreshExpanded();
         RefreshDirection();
+        AttachBadge(rootGrid);
+        RefreshBadge();
     }
 
     private void RefreshNeon()
@@ -351,6 +428,43 @@ public class ExpanderCustom : ContentControl
 
     #endregion
 
+    #region Badge (pastille en surimpression)
+
+    // Pastille badge (v38), créée une seule fois (voir AttachBadge)
+    // et ajoutée à la grille racine du template, au-dessus du reste
+    // (en Z). Null tant que le template n'est pas appliqué (RA6.4).
+    // Le rendu est factorisé dans BadgeHelper (Common.cs) : ici, on
+    // ne fait que l'attacher et la rafraîchir.
+    private Controls.Border? _badge;
+
+    // Attache la pastille (créée une seule fois) à la grille racine
+    // du template. Si le template est réappliqué, on la rattache à
+    // la nouvelle grille : Children.Add la détache de l'ancienne.
+    private void AttachBadge(Grid? rootGrid)
+    {
+        if (rootGrid == null) return;
+        if (_badge == null) _badge = BadgeHelper.CreateBadge();
+        if (_badge.Parent == rootGrid) return;
+        rootGrid.Children.Add(_badge);
+        // La pastille couvre toute la grille (pas juste la cellule
+        // 0,0) : son coin est celui du contrôle entier.
+        Controls.Grid.SetRowSpan(_badge, Math.Max(1, rootGrid.RowDefinitions.Count));
+        Controls.Grid.SetColumnSpan(_badge, Math.Max(1, rootGrid.ColumnDefinitions.Count));
+    }
+
+    // Texte, fond et coin pilotés par les DPs BadgeText /
+    // BadgeBackground / BadgeForeground / BadgePosition. null =
+    // pas de pastille (BadgeText null). Protégée (RA6.1) : les
+    // callbacks des DPs peuvent arriver avant OnApplyTemplate.
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
+    }
+
+    #endregion
+
     #region Template
 
     private Controls.ControlTemplate BuildTemplate()
@@ -364,6 +478,7 @@ public class ExpanderCustom : ContentControl
         // - le reste : l'en-tête + le contenu, SANS effet -> reste net
         //   et lisible.
         FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
+        rootGrid.Name = "rootGrid";
 
         FrameworkElementFactory row0 = new(typeof(RowDefinition));
         row0.SetValue(RowDefinition.HeightProperty, GridLength.Auto);

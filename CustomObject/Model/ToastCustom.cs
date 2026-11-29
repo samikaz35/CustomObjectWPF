@@ -62,6 +62,10 @@ public enum ToastPosition
 /// focus. Pas de HoverBackground / PressedBackground : le clic ferme
 /// le toast, il n'y a pas d'état survol / pressé à colorer — c'est
 /// volontaire, pas un oubli.
+/// NOTE — Badge (v38) : BadgeText / BadgePosition /
+/// BadgeBackground / BadgeForeground posent une pastille dans un
+/// coin du toast (même contrat que le Néon, rendu factorisé dans
+/// BadgeHelper). BadgeText null = pas de pastille.
 /// </summary>
 public class ToastCustom : Control
 {
@@ -209,8 +213,8 @@ public class ToastCustom : Control
     /// <summary>
     /// Couleur de la barre qui se vide. Défaut : null = Foreground
     /// (noir par défaut), via FirstNonNullBrushConverter (RA5.1).
-    /// La piste de la barre (le fond derrière le remplissage) est
-    /// un gris clair fixe (#FFE5E5E5), pas une propriété.
+    /// Le fond de la piste se règle avec ProgressTrackBrush
+    /// (gris clair #FFE5E5E5 par défaut).
     /// </summary>
     public static readonly DependencyProperty ProgressBarBrushProperty =
         DependencyProperty.Register(
@@ -228,6 +232,34 @@ public class ToastCustom : Control
             typeof(double),
             typeof(ToastCustom),
             new PropertyMetadata(4.0));
+
+    /// <summary>
+    /// Fond de la piste de la barre qui se vide (le fond derrière
+    /// le remplissage). Défaut : null = gris clair #FFE5E5E5
+    /// (posé en code par RefreshProgressTrackBrush).
+    /// </summary>
+    public static readonly DependencyProperty ProgressTrackBrushProperty =
+        DependencyProperty.Register(
+            nameof(ProgressTrackBrush),
+            typeof(Brush),
+            typeof(ToastCustom),
+            new PropertyMetadata(null, OnProgressTrackBrushChanged));
+
+    private static void OnProgressTrackBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ToastCustom control) control.RefreshProgressTrackBrush();
+    }
+
+    /// <summary>
+    /// Coins arrondis de la barre qui se vide (piste + remplissage).
+    /// Défaut : 2 (coins légèrement arrondis). 0 = coins vifs.
+    /// </summary>
+    public static readonly DependencyProperty ProgressBarCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ProgressBarCornerRadius),
+            typeof(CornerRadius),
+            typeof(ToastCustom),
+            new PropertyMetadata(new CornerRadius(2)));
 
     /// <summary>
     /// Arrondit les coins du toast. Défaut : 8 (coins légèrement
@@ -270,6 +302,56 @@ public class ToastCustom : Control
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ToastCustom control) control.RefreshNeon();
+    }
+
+    /// <summary>
+    /// Texte de la pastille de badge (v38, comme le Néon : même
+    /// contrat sur tous les contrôles). Défaut : null = pas de
+    /// pastille. "" = un point sans texte (12 x 12).
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(ToastCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    /// <summary>
+    /// Coin où se place la pastille de badge. Défaut : TopRight
+    /// (la pastille déborde de 10 px hors du coin).
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(ToastCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgeChanged));
+
+    /// <summary>
+    /// Fond de la pastille de badge. Défaut : null = #FFE53935
+    /// (rouge, posé par BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(ToastCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    /// <summary>
+    /// Couleur du texte de la pastille de badge. Défaut : null =
+    /// White (blanc, posé par BadgeHelper.UpdateBadge).
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(ToastCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ToastCustom control) control.RefreshBadge();
     }
 
     #endregion
@@ -384,6 +466,18 @@ public class ToastCustom : Control
         set => SetValue(ProgressBarHeightProperty, value);
     }
 
+    public Brush? ProgressTrackBrush
+    {
+        get => (Brush?)GetValue(ProgressTrackBrushProperty);
+        set => SetValue(ProgressTrackBrushProperty, value);
+    }
+
+    public CornerRadius ProgressBarCornerRadius
+    {
+        get => (CornerRadius)GetValue(ProgressBarCornerRadiusProperty);
+        set => SetValue(ProgressBarCornerRadiusProperty, value);
+    }
+
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -406,6 +500,30 @@ public class ToastCustom : Control
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
+    }
+
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
     }
 
     #endregion
@@ -435,7 +553,7 @@ public class ToastCustom : Control
         SetCurrentValue(MaxWidthProperty, 400.0);
         // Le minuteur est créé une fois ici, son Tick est branché une
         // fois pour toutes (pas de réabonnement à chaque ouverture).
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += Timer_Tick;
         ApplyPosition();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -446,9 +564,13 @@ public class ToastCustom : Control
     #region Ouverture / fermeture / minuteur
 
     // Minuteur de la disparition automatique : un DispatcherTimer
-    // simple (50 ms), qui recalcule le temps restant à chaque tick —
-    // pas d'animation gelée à gérer (RA6.6 ne s'applique pas ici, on
-    // n'anime rien, on met juste à jour une largeur en code).
+    // à 16 ms (~60 images/s), qui recalcule le temps restant à
+    // chaque tick. Le remplissage est animé par ScaleX (un
+    // RenderTransform créé en code, RA6.6 — celui du template
+    // serait gelé), pas par Width : modifier Width à chaque tick
+    // relancerait un layout complet, ScaleX ne touche qu'au rendu.
+    // À 50 ms + Width, c'était 20 images/s avec un layout à chaque
+    // tick : saccadé à l'œil.
     private readonly DispatcherTimer _timer;
     private DateTime _openedAt;
 
@@ -563,6 +685,13 @@ public class ToastCustom : Control
     // La lueur est appliquée sur le Border de fond ("glowBorder"),
     // PAS sur le contrôle entier (RA8.1 / RA8.2 : un effet sur le
     // contrôle entier désactive ClearType et floute le texte).
+    // CAUSE DU FLOU (v38) : en v37 le contenu (titre + texte + X
+    // + barre) était ENFANT de "glowBorder", donc le
+    // DropShadowEffect posé sur ce Border rasterisait tout le
+    // sous-arbre — le texte y passait aussi. Depuis v38,
+    // "glowBorder" est une couche VIDE, sœur du contenu (même
+    // pattern que ButtonCustom / CardCustom) : l'effet ne touche
+    // que le fond, le contenu au-dessus reste net.
     private Grid? _rootGrid;
     private Controls.Border? _glowBorder;
     private Controls.TextBlock? _titleText;
@@ -570,6 +699,7 @@ public class ToastCustom : Control
     private Controls.Button? _closeButton;
     private Controls.Border? _progressTrack;
     private Controls.Border? _progressFill;
+    private Controls.Border? _badge; // pastille de badge (v38 — créée dans OnApplyTemplate, rendu par BadgeHelper)
 
     public override void OnApplyTemplate()
     {
@@ -613,6 +743,26 @@ public class ToastCustom : Control
         {
             _progressTrack.SizeChanged += ProgressTrack_SizeChanged;
         }
+        if (_progressFill != null)
+        {
+            // Transform créé en code (RA6.6) : celui du template
+            // serait gelé, on ne pourrait pas animer son ScaleX.
+            // Origine à gauche : la barre se vide de droite à gauche.
+            _progressFill.RenderTransformOrigin = new Point(0, 0.5);
+            _progressFill.RenderTransform = new ScaleTransform(1, 1);
+        }
+
+        // Pastille de badge (v38, contrat BadgeHelper) : créée une
+        // fois ici, ajoutée en dernier enfant de la grille racine
+        // (au-dessus du contenu), positionnée par RefreshBadge().
+        // Élément séparé de _glowBorder (le fond néon) — ne pas
+        // confondre. Le template est réappliqué avec un nouvel
+        // arbre visuel, donc la pastille est recréée à chaque fois.
+        _badge = BadgeHelper.CreateBadge();
+        if (_rootGrid != null && !_rootGrid.Children.Contains(_badge))
+        {
+            _rootGrid.Children.Add(_badge);
+        }
 
         RefreshNeon();
         // État visuel initial à partir des valeurs actuelles (RA6.2) :
@@ -621,6 +771,8 @@ public class ToastCustom : Control
         ApplyPosition();
         RefreshTextVisibility();
         RefreshProgressBar();
+        RefreshProgressTrackBrush();
+        RefreshBadge();
         if (IsOpen) StartTimer();
     }
 
@@ -636,6 +788,25 @@ public class ToastCustom : Control
             // Template pas encore appliqué (constructeur) : fallback temporaire
             NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
         }
+    }
+
+    #endregion
+
+    #region Badge (pastille dans un coin, comme le Néon)
+
+    // Pastille de badge (v38) : 4 DPs (BadgeText / BadgePosition /
+    // BadgeBackground / BadgeForeground), rendu factorisé dans
+    // BadgeHelper (Common.cs) — ce contrôle ne fait que créer la
+    // pastille une fois (OnApplyTemplate) et la rafraîchir ici.
+    // BadgeText null = pas de pastille ; "" = point 12 x 12.
+    private void RefreshBadge()
+    {
+        // Template pas encore appliqué (DPs posés en XAML pendant
+        // le parsing, RA6.1 / RA6.4) : OnApplyTemplate s'en occupera.
+        if (_badge == null) return;
+
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 
     #endregion
@@ -695,7 +866,33 @@ public class ToastCustom : Control
         double trackWidth = _progressTrack.ActualWidth;
         if (trackWidth <= 0) return;
 
-        _progressFill.Width = trackWidth * fraction;
+        // Le remplissage fait toujours la largeur pleine de la piste
+        // (posé ici : une seule fois par taille de piste, le test
+        // évite de retoucher Width à chaque tick) et c'est son
+        // ScaleX qui montre la fraction restante : pas de layout à
+        // chaque tick, juste du rendu — la barre est fluide.
+        if (_progressFill.Width != trackWidth)
+        {
+            _progressFill.Width = trackWidth;
+        }
+
+        if (_progressFill.RenderTransform is ScaleTransform scale)
+        {
+            scale.ScaleX = fraction;
+        }
+    }
+
+    // Fond de la piste : ProgressTrackBrush, ou gris clair #FFE5E5E5
+    // si null. Posé en code (pas en binding) : le repli n'est pas
+    // une propriété du contrôle, c'est une couleur fixe — un
+    // FirstNonNullBinding renverrait UnsetValue et laisserait la
+    // piste transparente.
+    private void RefreshProgressTrackBrush()
+    {
+        if (_progressTrack == null) return;
+
+        _progressTrack.Background = ProgressTrackBrush
+            ?? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE5E5E5"));
     }
 
     private void ProgressTrack_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -730,6 +927,56 @@ public class ToastCustom : Control
         return binding;
     }
 
+    // Template minimal du X : un Border 24 x 24 (fond transparent)
+    // + le « ✕ » centré. Le survol et l'appui colorent le Border,
+    // donc la zone colorée = exactement le bouton (RA7.1 : la zone
+    // cliquable / de survol couvre le contrôle, ni plus ni moins).
+    private static Controls.ControlTemplate BuildCloseButtonTemplate()
+    {
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "closeBg";
+        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(4));
+
+        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+        border.AppendChild(presenter);
+
+        Controls.ControlTemplate template = new(typeof(Controls.Button));
+        template.VisualTree = border;
+
+        // Survol : léger voile sombre (12 % noir) sur tout le bouton.
+        Trigger hoverTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        hoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "closeBg",
+            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0, 0, 0))
+        });
+        template.Triggers.Add(hoverTrigger);
+
+        // Appui : voile un peu plus marqué (20 % noir).
+        Trigger pressedTrigger = new()
+        {
+            Property = Controls.Primitives.ButtonBase.IsPressedProperty,
+            Value = true
+        };
+        pressedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "closeBg",
+            Value = new SolidColorBrush(Color.FromArgb(0x33, 0, 0, 0))
+        });
+        template.Triggers.Add(pressedTrigger);
+
+        return template;
+    }
+
     private static Controls.ControlTemplate BuildTemplate()
     {
         // Grille racine : fond Transparent (pas null) pour que toute
@@ -740,8 +987,10 @@ public class ToastCustom : Control
         grid.SetValue(Controls.Grid.BackgroundProperty, Media.Brushes.Transparent);
 
         // Border de fond : porte le fond, les coins, la bordure et le
-        // néon (couche interne, RA8.1 — jamais d'effet sur le
-        // contrôle entier, sinon le texte floute, RA8.2).
+        // néon. C'est une couche VIDE, sœur du contenu (RA8.1 —
+        // jamais d'effet sur le contrôle entier, sinon le texte
+        // floute, RA8.2) : en v37 le contenu était son enfant, donc
+        // l'effet rasterisait aussi le texte. Voir la région Néon.
         FrameworkElementFactory glowBorder = new(typeof(Controls.Border));
         glowBorder.Name = "glowBorder";
         glowBorder.SetBinding(
@@ -767,16 +1016,25 @@ public class ToastCustom : Control
         // Bouton X : ferme le toast sans lever Click (voir
         // RootGrid_MouseLeftButtonDown, qui ignore les clics venant
         // du X). Fond transparent, pas de bordure : juste le « ✕ ».
+        // Zone de hover EXACTEMENT le bouton (v38) : taille fixe
+        // 24 x 24, Padding 0, et un template minimal maison — le
+        // template par défaut du Button ajoute son propre chrome
+        // (bordure + Padding), et l'ancien Padding (6, 0, 0, 0)
+        // décalait le « ✕ » de 6 px vers la droite : le survol
+        // paraissait décalé par rapport au glyphe.
         FrameworkElementFactory closeButton = new(typeof(Controls.Button));
         closeButton.Name = "closeButton";
         closeButton.SetValue(Controls.Button.ContentProperty, "✕");
         closeButton.SetValue(Controls.Button.BackgroundProperty, Media.Brushes.Transparent);
         closeButton.SetValue(Controls.Button.BorderThicknessProperty, new Thickness(0));
-        closeButton.SetValue(Controls.Button.PaddingProperty, new Thickness(6, 0, 0, 0));
+        closeButton.SetValue(Controls.Button.PaddingProperty, new Thickness(0));
+        closeButton.SetValue(FrameworkElement.WidthProperty, 24.0);
+        closeButton.SetValue(FrameworkElement.HeightProperty, 24.0);
         closeButton.SetValue(Controls.Control.FontSizeProperty, 16.0);
         closeButton.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Top);
         closeButton.SetValue(FrameworkElement.CursorProperty, Cursors.Hand);
         closeButton.SetValue(Controls.DockPanel.DockProperty, Controls.Dock.Right);
+        closeButton.SetValue(Controls.Button.TemplateProperty, BuildCloseButtonTemplate());
         closeButton.SetBinding(
             Controls.Control.ForegroundProperty, TemplatedParentBinding(nameof(Foreground)));
         closeButton.SetBinding(
@@ -816,23 +1074,27 @@ public class ToastCustom : Control
         contentDock.AppendChild(textPanel);
         panel.AppendChild(contentDock);
 
-        // Barre de progression : la piste (gris clair fixe) + le
-        // remplissage (largeur mise à jour en code à chaque tick du
-        // minuteur). En retrait du bord (dans le StackPanel à 12 px),
-        // donc pas de conflit avec les coins arrondis du Border.
+        // Barre de progression : la piste (fond = ProgressTrackBrush,
+        // gris clair #FFE5E5E5 par défaut, posé en code par
+        // RefreshProgressTrackBrush) + le remplissage (animé par
+        // ScaleX à chaque tick du minuteur, voir UpdateProgressFill).
+        // En retrait du bord (dans le StackPanel à 12 px), donc pas
+        // de conflit avec les coins arrondis du Border.
         FrameworkElementFactory progressTrack = new(typeof(Controls.Border));
         progressTrack.Name = "progressTrack";
         progressTrack.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 8, 0, 0));
         progressTrack.SetValue(Controls.Border.BackgroundProperty,
             new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE5E5E5")));
-        progressTrack.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(2));
+        progressTrack.SetBinding(
+            Controls.Border.CornerRadiusProperty, TemplatedParentBinding(nameof(ProgressBarCornerRadius)));
         progressTrack.SetBinding(
             FrameworkElement.HeightProperty, TemplatedParentBinding(nameof(ProgressBarHeight)));
 
         FrameworkElementFactory progressFill = new(typeof(Controls.Border));
         progressFill.Name = "progressFill";
         progressFill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        progressFill.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(2));
+        progressFill.SetBinding(
+            Controls.Border.CornerRadiusProperty, TemplatedParentBinding(nameof(ProgressBarCornerRadius)));
         progressFill.SetBinding(
             FrameworkElement.HeightProperty, TemplatedParentBinding(nameof(ProgressBarHeight)));
         progressFill.SetBinding(
@@ -842,8 +1104,11 @@ public class ToastCustom : Control
         progressTrack.AppendChild(progressFill);
         panel.AppendChild(progressTrack);
 
-        glowBorder.AppendChild(panel);
+        // Le fond (avec la lueur) DERRIÈRE, le contenu DEVANT : deux
+        // enfants de la grille, pas un parent et son enfant — sinon
+        // l'effet du fond floute le contenu (voir la région Néon).
         grid.AppendChild(glowBorder);
+        grid.AppendChild(panel);
 
         Controls.ControlTemplate template = new(typeof(ToastCustom));
         template.VisualTree = grid;

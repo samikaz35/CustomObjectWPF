@@ -41,6 +41,20 @@ namespace CustomObjectWPF.Model;
 /// En code : seg.SelectedIndex = 1; object choix = seg.SelectedItem;
 /// seg.SelectionChanged += (s, e) => { /* e.AddedItems[0] = le nouveau choix */ };
 ///
+/// IMAGES (v38) : un segment peut afficher une image au lieu du
+/// texte (ou les deux) — comme un bouton classique, ex. : les
+/// icônes d'un Répertoire. Deux façons, au choix : (1) un item qui
+/// EST une ImageSource (ex. : un BitmapImage) s'affiche en image ;
+/// (2) un SegmentedItem { Text, Image } affiche l'image et/ou le
+/// texte côte à côte (image à gauche, texte à droite). Les chaînes
+/// restent du texte (pas de breaking change : « Jour » affiche
+/// toujours « Jour »). La taille des images se règle avec ImageSize
+/// (20 par défaut, boîte carrée, proportions gardées), l'écart
+/// image/texte avec ImageSpacing (8 par défaut).
+/// BADGE (v38) : BadgeText / BadgePosition / BadgeBackground /
+/// BadgeForeground posent une pastille sur le coin du groupe
+/// (contrat v38, comme le Néon — rendu factorisé dans BadgeHelper).
+///
 /// Classe de base (RA4.1) : Control. WPF n'a pas de contrôle segmenté
 /// (pas de SegmentedControl, et un StackPanel de RadioButton n'a ni le
 /// look collé ni les coins extérieurs arrondis) : rien d'hérité ne fait
@@ -73,7 +87,47 @@ namespace CustomObjectWPF.Model;
 /// Le Néon, lui, est présent : la lueur entoure le groupe entier, sur
 /// la couche de fond derrière les segments (RA8.1 / RA8.2 : jamais sur
 /// le contrôle entier, sinon le texte des segments devient flou).
+/// Le badge suit le même contrat que le Néon : DPs sur le contrôle,
+/// rendu factorisé dans BadgeHelper (Common.cs).
 /// </summary>
+
+/// <summary>
+/// Un segment avec image et/ou texte : la façon la plus simple de
+/// mettre une image dans un SegmentedControlCustom (v38).
+///   &lt;custom:SegmentedItem Text="Jour" Image="Images/jour.png" /&gt;
+///   &lt;custom:SegmentedItem Image="Images/mois.png" /&gt;  (image seule)
+///   &lt;custom:SegmentedItem Text="Mois" /&gt;              (texte seul)
+/// En code : new SegmentedItem("Jour", new BitmapImage(new Uri(...))).
+/// Image est une ImageSource : en XAML, un chemin se convertit tout
+/// seul (le convertisseur intégré d'ImageSource) ; en code, un
+/// BitmapImage, un DrawingImage… Text vide ou null = pas de texte.
+/// C'est une simple donnée (pas un Control) : chaque reconstruction
+/// des segments recrée un nouvel élément Image à partir d'ImageSource,
+/// donc aucun problème de parent visuel.
+/// DisplayMemberPath ne s'applique pas à SegmentedItem (son Text est
+/// direct) ni aux ImageSource — il ne sert que pour les autres objets.
+/// </summary>
+public class SegmentedItem
+{
+    public SegmentedItem()
+    {
+    }
+
+    public SegmentedItem(string? text, ImageSource? image)
+    {
+        Text = text;
+        Image = image;
+    }
+
+    /// <summary>Le texte du segment (null ou vide = pas de texte).</summary>
+    public string? Text { get; set; }
+
+    /// <summary>L'image du segment (null = pas d'image).</summary>
+    public ImageSource? Image { get; set; }
+
+    public override string ToString() => Text ?? string.Empty;
+}
+
 [ContentProperty(nameof(Items))]
 public class SegmentedControlCustom : Control
 {
@@ -277,6 +331,83 @@ public class SegmentedControlCustom : Control
         if (d is SegmentedControlCustom control) control.RefreshNeon();
     }
 
+    /// <summary>
+    /// Taille (largeur et hauteur, en px) des images des segments.
+    /// Défaut : 20 — tient dans la hauteur de base (32) avec le
+    /// Padding vertical (6 + 6). L'image est affichée en Stretch
+    /// Uniform dans cette boîte carrée : ses proportions sont
+    /// gardées. 0 ou moins = image invisible (borné à 0, pas
+    /// d'exception). Ne touche que les segments avec une image.
+    /// </summary>
+    public static readonly DependencyProperty ImageSizeProperty =
+        DependencyProperty.Register(
+            nameof(ImageSize),
+            typeof(double),
+            typeof(SegmentedControlCustom),
+            new PropertyMetadata(20.0, OnLayoutChanged));
+
+    /// <summary>
+    /// Écart horizontal entre l'image et le texte, en px, quand un
+    /// segment a les deux. Défaut : 8 (les segments sont compacts —
+    /// Padding 12 — donc moins que l'IconSpacing 16 du ButtonCustom,
+    /// c'est voulu, RA5.8). Sans effet sur les segments image seule
+    /// ou texte seul.
+    /// </summary>
+    public static readonly DependencyProperty ImageSpacingProperty =
+        DependencyProperty.Register(
+            nameof(ImageSpacing),
+            typeof(double),
+            typeof(SegmentedControlCustom),
+            new PropertyMetadata(8.0, OnLayoutChanged));
+
+    /// <summary>
+    /// Texte de la pastille (contrat badge v38, comme le Néon).
+    /// Défaut : null = pas de pastille. "" = point seul, sans texte.
+    /// </summary>
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(SegmentedControlCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    /// <summary>
+    /// Coin où se pose la pastille. Défaut : TopRight.
+    /// </summary>
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(SegmentedControlCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgeChanged));
+
+    /// <summary>
+    /// Fond de la pastille. Défaut : null = rouge vif #FFE53935
+    /// (retombée dans BadgeHelper, comme le badge de notification
+    /// classique — lisible sur fond clair et sombre).
+    /// </summary>
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(SegmentedControlCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    /// <summary>
+    /// Couleur du texte de la pastille. Défaut : null = blanc.
+    /// </summary>
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(SegmentedControlCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SegmentedControlCustom control) control.RefreshBadge();
+    }
+
     #endregion
 
     #region Événement SelectionChanged
@@ -392,6 +523,42 @@ public class SegmentedControlCustom : Control
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
+    }
+
+    public double ImageSize
+    {
+        get => (double)GetValue(ImageSizeProperty);
+        set => SetValue(ImageSizeProperty, value);
+    }
+
+    public double ImageSpacing
+    {
+        get => (double)GetValue(ImageSpacingProperty);
+        set => SetValue(ImageSpacingProperty, value);
+    }
+
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
     }
 
     #endregion
@@ -613,6 +780,12 @@ public class SegmentedControlCustom : Control
     private Border? _groupBorder;
     private Grid? _segmentsPanel;
 
+    // La pastille du badge (contrat v38) : créée une seule fois,
+    // ajoutée à la grille racine (pas au panneau des segments, que
+    // RebuildSegments vide à chaque reconstruction). Voir
+    // OnApplyTemplate.
+    private Border? _badge;
+
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -621,6 +794,23 @@ public class SegmentedControlCustom : Control
         _segmentsPanel = Template.FindName("segmentsPanel", this) as Grid;
 
         RefreshNeon();
+        // Badge (contrat v38) : la pastille est créée une seule fois
+        // et ajoutée à la grille racine (au-dessus des segments, donc
+        // en dernier = au-dessus en Z). Si le template est réappliqué,
+        // la grille est neuve : on détache la pastille de l'ancienne
+        // grille avant de l'ajouter à la nouvelle (un visuel n'a
+        // qu'un seul parent). RebuildSegments ne touche pas à la
+        // grille racine, donc la pastille survit aux reconstructions.
+        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
+        if (rootGrid != null)
+        {
+            if (_badge == null) _badge = BadgeHelper.CreateBadge();
+            if (_badge.Parent is Panel ancienParent && !ReferenceEquals(ancienParent, rootGrid))
+                ancienParent.Children.Remove(_badge);
+            if (_badge.Parent == null)
+                rootGrid.Children.Add(_badge);
+        }
+        RefreshBadge();
         // État visuel initial à partir des valeurs actuelles (RA6.2) :
         // Items / SelectedIndex / SelectedItem ont pu être posés en
         // XAML avant que le template existe.
@@ -651,6 +841,18 @@ public class SegmentedControlCustom : Control
             // Template pas encore appliqué (constructeur) : fallback temporaire
             NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
         }
+    }
+
+    // Badge (contrat v38, comme le Néon : les DPs sont ici, le rendu
+    // est factorisé dans BadgeHelper). Null-guarded (RA6.1 / RA6.4) :
+    // les callbacks des DPs peuvent arriver avant OnApplyTemplate,
+    // quand _badge n'existe pas encore — OnApplyTemplate rappelle
+    // RefreshBadge avec les valeurs actuelles (RA6.2).
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 
     #endregion
@@ -724,7 +926,7 @@ public class SegmentedControlCustom : Control
     // item). Le Border capte le clic sur toute sa surface (RA7.1 :
     // pas de zone morte entre le texte et le bord du segment).
     private readonly List<Border> _segmentBorders = new();
-    private readonly List<TextBlock> _segmentTexts = new();
+    private readonly List<TextBlock?> _segmentTexts = new();
     private int _hoverIndex = -1;
 
     // Premier pinceau non nul (RA5.1) : la propriété, sinon la
@@ -767,6 +969,79 @@ public class SegmentedControlCustom : Control
             return value?.ToString() ?? string.Empty;
         }
         return item.ToString() ?? string.Empty;
+    }
+
+    // Contenu d'un segment (v38) : image, texte, ou les deux.
+    // (1) L'item EST une ImageSource (BitmapImage, DrawingImage…) :
+    // il s'affiche en image. (2) SegmentedItem : image et/ou texte
+    // côte à côte (image à gauche, texte à droite — même en
+    // vertical : comme une icône de menu). (3) Tout le reste : texte
+    // comme avant (DisplayMemberPath / ToString()), donc aucun
+    // breaking change sur les items texte existants. Les chaînes
+    // restent du texte : un chemin de fichier en string ne devient
+    // pas une image tout seul (ambigu avec un vrai libellé) — pour
+    // une image, passer une ImageSource ou un SegmentedItem.
+    // Le TextBlock du segment (null si image seule) sort par le
+    // paramètre de sortie : RefreshSelection lui applique la couleur
+    // du texte (sélection / survol) sans toucher aux images.
+    private FrameworkElement BuildSegmentContent(object? item, out TextBlock? texte)
+    {
+        texte = null;
+
+        if (item is ImageSource sourceImage)
+            return BuildSegmentImage(sourceImage);
+
+        if (item is SegmentedItem segmentItem)
+        {
+            bool avecImage = segmentItem.Image != null;
+            bool avecTexte = !string.IsNullOrEmpty(segmentItem.Text);
+            if (avecImage && avecTexte)
+            {
+                StackPanel panneau = new()
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = WPF.HorizontalAlignment.Center,
+                    VerticalAlignment = WPF.VerticalAlignment.Center
+                };
+                panneau.Children.Add(BuildSegmentImage(segmentItem.Image!));
+                texte = BuildSegmentText(segmentItem.Text!);
+                texte.Margin = new Thickness(ImageSpacing, 0, 0, 0);
+                panneau.Children.Add(texte);
+                return panneau;
+            }
+            if (avecImage) return BuildSegmentImage(segmentItem.Image!);
+            texte = BuildSegmentText(segmentItem.Text ?? string.Empty);
+            return texte;
+        }
+
+        texte = BuildSegmentText(GetDisplayText(item));
+        return texte;
+    }
+
+    private Controls.Image BuildSegmentImage(ImageSource source)
+    {
+        double taille = Math.Max(0.0, ImageSize);
+        return new Controls.Image
+        {
+            Source = source,
+            Width = taille,
+            Height = taille,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = WPF.HorizontalAlignment.Center,
+            VerticalAlignment = WPF.VerticalAlignment.Center
+        };
+    }
+
+    private TextBlock BuildSegmentText(string text)
+    {
+        return new TextBlock
+        {
+            Text = text,
+            HorizontalAlignment = WPF.HorizontalAlignment.Center,
+            VerticalAlignment = WPF.VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap,
+            FontSize = FontSize
+        };
     }
 
     // Les coins d'un segment : les coins EXTÉRIEURS du groupe gardent
@@ -857,16 +1132,14 @@ public class SegmentedControlCustom : Control
                     : new Thickness(0, 0, 0, 1);
             }
 
-            TextBlock texte = new()
-            {
-                Text = GetDisplayText(_items[i]),
-                HorizontalAlignment = WPF.HorizontalAlignment.Center,
-                VerticalAlignment = WPF.VerticalAlignment.Center,
-                TextWrapping = TextWrapping.NoWrap,
-                Padding = Padding,
-                FontSize = FontSize
-            };
-            segment.Child = texte;
+            // Contenu du segment : image, texte, ou les deux (voir
+            // BuildSegmentContent). Le Padding hérité est posé sur le
+            // Border — il entoure le contenu quel qu'il soit — plutôt
+            // que sur le TextBlock : même rendu pour le texte seul,
+            // et l'image profite de la même marge intérieure.
+            segment.Padding = Padding;
+            FrameworkElement contenu = BuildSegmentContent(_items[i], out TextBlock? texte);
+            segment.Child = contenu;
 
             int index = i; // capture pour les handlers
             segment.MouseLeftButtonDown += (s, e) =>
@@ -924,7 +1197,10 @@ public class SegmentedControlCustom : Control
             _segmentBorders[i].Background = selectionne
                 ? fondSelectionne
                 : (survole && fondSurvol != null ? fondSurvol : fond);
-            _segmentTexts[i].Foreground = selectionne ? texteSelectionne : texte;
+            // Image seule : pas de TextBlock pour ce segment (null).
+            TextBlock? texteSegment = _segmentTexts[i];
+            if (texteSegment != null)
+                texteSegment.Foreground = selectionne ? texteSelectionne : texte;
         }
     }
 

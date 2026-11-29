@@ -15,8 +15,9 @@ using CustomObjectWPF.Model;
 namespace Vitrine
 {
     /// <summary>
-    /// Vitrine de navigation v31 : une page par contrôle, un exemple par propriété,
-    /// plus un bloc « Code à copier-coller » par contrôle (toutes les propriétés).
+    /// Vitrine de navigation v38 : une page par contrôle, un exemple par propriété,
+    /// plus un bloc « Code à copier-coller » par contrôle (XAML simple sans commentaires
+    /// + code C# pour interagir).
     /// Cartes d'exemples claires : les contrôles y montrent leurs vrais défauts.
     /// Les images des exemples SearchIcon / ClearIcon / RevealImage / HideImage
     /// sont intégrées en base64 dans ce fichier (comme les yeux dans la librairie),
@@ -34,8 +35,8 @@ namespace Vitrine
             "DatePickerCustom", "TabControlCustom", "ExpanderCustom",
             "RatingCustom", "FilePickerCustom", "ColorPickerCustom",
             "TimePickerCustom", "TagBoxCustom", "ToastCustom", "AutoCompleteBoxCustom",
-            "SegmentedControlCustom", "BadgeCustom", "ScrollViewerCustom",
-            "RangeSliderCustom", "PaginationCustom", "EmptyStateCustom", "DividerCustom"
+            "SegmentedControlCustom", "ScrollViewerCustom",
+            "RangeSliderCustom", "PaginationCustom", "DividerCustom"
         };
 
         // Index de recherche (v37) : une entrée par contrôle + une par
@@ -55,38 +56,36 @@ namespace Vitrine
                 index.Add(new EntreeRecherche(controle, string.Empty));
                 foreach (string p in proprietes) index.Add(new EntreeRecherche(controle, p));
             }
-            Ajouter("ButtonCustom", "CornerRadius", "HoverBackground", "PressedBackground", "Neon", "NeonColor", "NeonRadius", "IsEnabled", "Icon", "IconWidth", "IconSpacing", "IconPosition", "IconColor", "IsLoading", "LoadingColor");
-            Ajouter("CheckBoxCustom", "IsChecked", "CheckColor", "BoxSize", "BoxSpacing", "BorderHover", "CornerRadius", "Neon", "NeonColor", "NeonRadius");
-            Ajouter("ToggleSwitchCustom", "IsChecked", "OnBrush", "OffBrush", "ThumbBrush", "OnTrackImage", "OffTrackImage", "OnThumbImage", "OffThumbImage", "OnContent", "OffContent", "Neon", "NeonColor", "NeonRadius");
-            Ajouter("CardCustom", "Title", "TitleFontSize", "TitleForeground", "HeaderBackground", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "TitleFontWeight");
-            Ajouter("SliderCustom", "Minimum", "Maximum", "TrackBrush", "ThumbBrush", "TrackHeight", "ThumbSize", "TrackCornerRadius", "ThumbCornerRadius", "Neon", "NeonColor", "NeonRadius", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground");
-            Ajouter("ListBoxCustom", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "CornerRadius", "ItemCornerRadius", "SelectedItem", "EmptyText", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons");
-            Ajouter("TextBoxCustom", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowClearButton", "ClearIconColor", "ClearIconHoverBackground", "ClearIcon", "ClearIconHoverColor", "InputMask", "IsValid", "ErrorMessage", "ErrorBorderBrush", "ErrorForeground", "ShowErrorMessage");
-            Ajouter("PasswordBoxCustom", "Watermark", "WatermarkColor", "PasswordChar", "MaxLength", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius");
-            Ajouter("PasswordRevealCustom", "IsPasswordRevealed", "RevealOnHover", "Watermark", "WatermarkColor", "PasswordChar", "EyeColor", "EyeHoverColor", "EyeWidth", "RevealImage", "HideImage", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowPasswordStrength");
-            Ajouter("SearchBoxCustom", "Watermark", "WatermarkColor", "IconColor", "ClearIconColor", "IconHoverColor", "ClearIconHoverColor", "SearchIconHoverBackground", "ClearIconHoverBackground", "SearchIcon", "ClearIcon", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SearchIconClicked", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "MaxDropDownHeight", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "SuggestionChosen");
-            Ajouter("NumericUpDownCustom", "Value", "Minimum", "Maximum", "Increment", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "Format", "Symbols", "ShowUpDownButtons", "IsMouseWheelEnabled", "ShowButtonsOnHover", "Prefix", "Suffix");
-            Ajouter("ComboBoxCustom", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons");
-            Ajouter("RadioButtonCustom", "GroupName", "CheckColor", "BoxSize", "BoxSpacing", "Neon", "BorderHover", "NeonColor", "NeonRadius");
-            Ajouter("ProgressBarCustom", "ShowPercentage", "Maximum", "FillBrush", "TrackBrush", "BarHeight", "CornerRadius", "Neon", "Minimum", "PercentageForeground", "NeonColor", "NeonRadius");
-            Ajouter("CircularProgressBarCustom", "ShowPercentage", "PercentageForeground", "Minimum", "Maximum", "FillBrush", "TrackBrush", "RingThickness", "StartAngle", "Neon", "NeonColor", "NeonRadius", "IsIndeterminate", "IndeterminateBlockWidth");
-            Ajouter("DatePickerCustom", "DateFormat", "SelectedDate", "FirstDayOfWeek", "Watermark", "CalendarIconColor", "CalendarBackground", "Neon", "DisplayDate", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "IsDropDownOpen", "NeonColor", "NeonRadius");
-            Ajouter("TabControlCustom", "TabPosition", "SelectedTabBackground", "Neon", "TabHeight", "TabBackground", "TabFontWeight", "SelectedTabBorderBrush", "TabSpacing", "TabCornerRadius", "SelectedTabForeground", "UnselectedTabBackground", "UnselectedTabForeground", "TabBorderBrush", "ContentBackground", "ContentBorderBrush", "TabPadding", "TabFontSize", "NeonColor", "NeonRadius");
-            Ajouter("ExpanderCustom", "IsExpanded", "ExpandDirection", "HeaderBackground", "ArrowColor", "Neon", "HeaderForeground", "HeaderFontSize", "HeaderFontWeight", "ContentPadding", "CornerRadius", "NeonColor", "NeonRadius");
-            Ajouter("RatingCustom", "FilledBrush", "EmptyBrush", "HoverBrush", "AllowHalfStars", "IsReadOnly", "Maximum", "StarSize", "StarSpacing", "Neon", "StarShape", "BorderBrush", "BorderThickness");
-            Ajouter("FilePickerCustom", "SelectedFilePath", "Filter", "Mode", "DialogTitle", "ButtonContent", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HoverBackground", "HoverBorderBrush", "ButtonBackground", "ButtonHoverBackground", "ButtonForeground", "IsEditable", "InitialDirectory", "DefaultExt", "AddExtension", "ShowTextBox");
-            Ajouter("ColorPickerCustom", "SelectedColor", "PresetColors", "IsDropDownOpen", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HexWatermark", "HexWatermarkColor");
-            Ajouter("TimePickerCustom", "SelectedTime", "TimeFormat", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "ClockIconColor", "PopupBackground", "IsDropDownOpen", "MinuteStep", "Neon", "NeonColor", "NeonRadius", "TimeChanged");
-            Ajouter("TagBoxCustom", "Tags", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "TagBackground", "TagForeground", "TagCornerRadius", "TagSpacing", "AllowDuplicates", "MaxTags", "TagAdded", "TagRemoved");
-            Ajouter("ToastCustom", "Title", "Message", "IsOpen", "Duration", "ShowProgressBar", "Position", "ShowCloseButton", "TitleForeground", "MessageForeground", "CornerRadius", "Neon", "ProgressBarBrush", "ProgressBarHeight", "Click", "Closed");
-            Ajouter("AutoCompleteBoxCustom", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "SuggestionSelected", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "MaxDropDownHeight");
-            Ajouter("SegmentedControlCustom", "ItemsSource", "SelectedItem", "SelectedIndex", "DisplayMemberPath", "SelectedBackground", "SelectedForeground", "CornerRadius", "SegmentSpacing", "Orientation", "HoverBackground", "Neon", "SelectionChanged");
-            Ajouter("BadgeCustom", "BadgeText", "BadgeBackground", "BadgeForeground", "BadgePosition", "BadgeCornerRadius", "BadgeFontSize", "BadgePadding", "BadgeBorderBrush", "BadgeBorderThickness", "BadgeFontWeight");
-            Ajouter("ScrollViewerCustom", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons");
-            Ajouter("RangeSliderCustom", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius");
-            Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged");
-            Ajouter("EmptyStateCustom", "Title", "Description", "ButtonContent", "ButtonClicked", "IconKind", "Icon", "IconSize", "IconForeground", "TitleForeground", "DescriptionForeground", "ButtonForeground", "TitleFontSize", "DescriptionFontSize", "CornerRadius", "Neon");
-            Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "Text", "TextForeground", "Spacing", "Orientation");
+            Ajouter("ButtonCustom", "CornerRadius", "HoverBackground", "PressedBackground", "Neon", "NeonColor", "NeonRadius", "IsEnabled", "Icon", "IconWidth", "IconSpacing", "IconPosition", "IconColor", "IsLoading", "LoadingColor", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("CheckBoxCustom", "IsChecked", "CheckColor", "BoxSize", "BoxSpacing", "BorderHover", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ToggleSwitchCustom", "IsChecked", "OnBrush", "OffBrush", "ThumbBrush", "OnTrackImage", "OffTrackImage", "OnThumbImage", "OffThumbImage", "OnContent", "OffContent", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("CardCustom", "Title", "TitleFontSize", "TitleForeground", "HeaderBackground", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "TitleFontWeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("SliderCustom", "Minimum", "Maximum", "TrackBrush", "ThumbBrush", "TrackHeight", "ThumbSize", "TrackCornerRadius", "ThumbCornerRadius", "Neon", "NeonColor", "NeonRadius", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ListBoxCustom", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "CornerRadius", "ItemCornerRadius", "SelectedItem", "EmptyText", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("TextBoxCustom", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowClearButton", "ClearIconColor", "ClearIconHoverBackground", "ClearIcon", "ClearIconHoverColor", "InputMask", "IsValid", "ErrorMessage", "ErrorBorderBrush", "ErrorForeground", "ShowErrorMessage", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("PasswordBoxCustom", "Watermark", "WatermarkColor", "PasswordChar", "MaxLength", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("PasswordRevealCustom", "IsPasswordRevealed", "RevealOnHover", "Watermark", "WatermarkColor", "PasswordChar", "EyeColor", "EyeHoverColor", "EyeWidth", "RevealImage", "HideImage", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowPasswordStrength", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("SearchBoxCustom", "Watermark", "WatermarkColor", "IconColor", "ClearIconColor", "IconHoverColor", "ClearIconHoverColor", "SearchIconHoverBackground", "ClearIconHoverBackground", "SearchIcon", "ClearIcon", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SearchIconClicked", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "MaxDropDownHeight", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "SuggestionChosen", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground");
+            Ajouter("NumericUpDownCustom", "Value", "Minimum", "Maximum", "Increment", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "Format", "Symbols", "ShowUpDownButtons", "IsMouseWheelEnabled", "ShowButtonsOnHover", "Prefix", "Suffix", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ComboBoxCustom", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("RadioButtonCustom", "GroupName", "CheckColor", "BoxSize", "BoxSpacing", "Neon", "BorderHover", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ProgressBarCustom", "ShowPercentage", "Maximum", "FillBrush", "TrackBrush", "BarHeight", "CornerRadius", "Neon", "Minimum", "PercentageForeground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("CircularProgressBarCustom", "ShowPercentage", "PercentageForeground", "Minimum", "Maximum", "FillBrush", "TrackBrush", "RingThickness", "StartAngle", "Neon", "NeonColor", "NeonRadius", "IsIndeterminate", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("DatePickerCustom", "DateFormat", "SelectedDate", "FirstDayOfWeek", "Watermark", "CalendarIconColor", "CalendarBackground", "Neon", "DisplayDate", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "IsDropDownOpen", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("TabControlCustom", "TabPosition", "SelectedTabBackground", "Neon", "TabHeight", "TabBackground", "TabFontWeight", "SelectedTabBorderBrush", "TabSpacing", "TabCornerRadius", "SelectedTabForeground", "UnselectedTabBackground", "UnselectedTabForeground", "TabBorderBrush", "ContentBackground", "ContentBorderBrush", "TabPadding", "TabFontSize", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ExpanderCustom", "IsExpanded", "ExpandDirection", "HeaderBackground", "ArrowColor", "Neon", "HeaderForeground", "HeaderFontSize", "HeaderFontWeight", "ContentPadding", "CornerRadius", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("RatingCustom", "FilledBrush", "EmptyBrush", "HoverBrush", "AllowHalfStars", "IsReadOnly", "Maximum", "StarSize", "StarSpacing", "Neon", "StarShape", "BorderBrush", "BorderThickness", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("FilePickerCustom", "SelectedFilePath", "Filter", "Mode", "DialogTitle", "ButtonContent", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HoverBackground", "HoverBorderBrush", "ButtonBackground", "ButtonHoverBackground", "ButtonForeground", "IsEditable", "InitialDirectory", "DefaultExt", "AddExtension", "ShowTextBox", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ColorPickerCustom", "SelectedColor", "PresetColors", "IsDropDownOpen", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HexWatermark", "HexWatermarkColor", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("TimePickerCustom", "SelectedTime", "TimeFormat", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "ClockIconColor", "PopupBackground", "IsDropDownOpen", "MinuteStep", "Neon", "NeonColor", "NeonRadius", "TimeChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PopupForeground", "MillisecondStep");
+            Ajouter("TagBoxCustom", "Tags", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "TagBackground", "TagForeground", "TagCornerRadius", "TagSpacing", "AllowDuplicates", "MaxTags", "TagAdded", "TagRemoved", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ToastCustom", "Title", "Message", "IsOpen", "Duration", "ShowProgressBar", "Position", "ShowCloseButton", "TitleForeground", "MessageForeground", "CornerRadius", "Neon", "ProgressBarBrush", "ProgressBarHeight", "Click", "Closed", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ProgressTrackBrush", "ProgressBarCornerRadius");
+            Ajouter("AutoCompleteBoxCustom", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "SuggestionSelected", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "MaxDropDownHeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground");
+            Ajouter("SegmentedControlCustom", "ItemsSource", "SelectedItem", "SelectedIndex", "DisplayMemberPath", "SelectedBackground", "SelectedForeground", "CornerRadius", "SegmentSpacing", "Orientation", "HoverBackground", "Neon", "SelectionChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ImageSize", "ImageSpacing", "SegmentedItem");
+            Ajouter("ScrollViewerCustom", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("RangeSliderCustom", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush");
+            Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "Text", "TextForeground", "Spacing", "Orientation", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "TextSpacing", "TextCornerRadius", "TextBackground", "TextPadding");
             return index;
         }
 
@@ -147,6 +146,8 @@ namespace Vitrine
                 while (source != null)
                 {
                     if (source is NumericUpDownCustom) return;
+                    if (source is ListBoxCustom) return;
+                    if (source is ComboBoxCustom) return;
                     source = VisualTreeHelper.GetParent(source);
                 }
                 contentScroll.ScrollToVerticalOffset(contentScroll.VerticalOffset - e.Delta);
@@ -201,7 +202,6 @@ namespace Vitrine
             comboDemo15.SelectedItem = categories[1];
             comboDemo16.SelectedItem = categories[1];
             comboDemo6.ItemsSource = _documents;
-            comboDemo17.ItemsSource = _documents;
             comboDemo3.ItemsSource = new List<Categorie>
             {
                 new("Documents"), new("Images"), new("Code"), new("Notes")
@@ -284,88 +284,158 @@ namespace Vitrine
         // TOUTES ses propriétés (valeurs d'exemple = les défauts, sauf quand
         // la valeur montre mieux la propriété). Le texte est posé ici (en
         // C#) pour éviter d'échapper les < > " dans le XAML.
+        // Code à copier-coller : pour chaque contrôle, le XAML complet avec
+        // TOUTES ses propriétés (valeurs d'exemple = les défauts, sauf quand
+        // la valeur montre mieux la propriété), sans commentaires, PLUS le
+        // code C# qui montre comment interagir (créer le contrôle, poser
+        // les propriétés clés, brancher l'événement principal). Le texte
+        // est posé ici (en C#) pour éviter d'échapper les < > " dans le XAML.
         private void RemplirCodesCopierColler()
         {
             code_ButtonCustom.Text = @"<custom:ButtonCustom Content=""Valider"" Width=""140"" Height=""42"" CornerRadius=""15""
                      HoverBackground=""DarkBlue"" PressedBackground=""DarkRed""
                      Icon=""Images/loupe.png"" IconWidth=""20"" IconSpacing=""8"" IconPosition=""Right""
                      IconColor=""Red"" IsLoading=""False"" LoadingColor=""Red""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            codeCS_ButtonCustom.Text = @"var btn = new ButtonCustom();
+btn.Content = ""Valider"";
+btn.Width = 140;
+btn.Height = 42;
+btn.CornerRadius = new CornerRadius(15);
+btn.IsLoading = true; // l'arc tourne, le clic est ignoré
+btn.Click += (s, e) => ValiderFormulaire();";
             code_CheckBoxCustom.Text = @"<custom:CheckBoxCustom Content=""Se souvenir de moi"" IsChecked=""True"" CheckColor=""Black""
                        BoxSize=""14"" BoxSpacing=""5"" BorderHover=""#FF2997DE"" CornerRadius=""0""
+                       BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                        Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            codeCS_CheckBoxCustom.Text = @"var cb = new CheckBoxCustom();
+cb.Content = ""Se souvenir de moi"";
+cb.IsChecked = true;
+cb.CheckColor = Brushes.Black;
+cb.Checked += (s, e) => ActiverOption();
+cb.Unchecked += (s, e) => DesactiverOption();";
             code_ToggleSwitchCustom.Text = @"<custom:ToggleSwitchCustom IsChecked=""True"" OnBrush=""#FF00D1FF"" OffBrush=""#FF555555""
                            ThumbBrush=""White"" OnTrackImage=""Images/nuit.png"" OffTrackImage=""Images/jour.png""
                            OnThumbImage=""Images/lune.png"" OffThumbImage=""Images/soleil.png""
                            OnContent=""Activé"" OffContent=""Désactivé""
+                           BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                            Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            codeCS_ToggleSwitchCustom.Text = @"var bascule = new ToggleSwitchCustom();
+bascule.IsChecked = true;
+bascule.OnContent = ""Activé"";
+bascule.OffContent = ""Désactivé"";
+bascule.Checked += (s, e) => ActiverMode();
+bascule.Unchecked += (s, e) => DesactiverMode();";
             code_CardCustom.Text = @"<custom:CardCustom Title=""Paramètres"" TitleForeground=""Black"" TitleFontSize=""14""
-                   TitleFontWeight=""SemiBold"" CornerRadius=""0"" HeaderBackground=""#FF00D1FF"" Neon=""True""
-                   NeonColor=""Cyan"" NeonRadius=""20"" Width=""320"">
+                   TitleFontWeight=""SemiBold"" CornerRadius=""0"" HeaderBackground=""#FF00D1FF""
+                   BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
+                   Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" Width=""320"">
     <TextBlock Text=""Contenu de la carte..."" />
 </custom:CardCustom>";
+            codeCS_CardCustom.Text = @"var carte = new CardCustom();
+carte.Title = ""Paramètres"";
+carte.Width = 320;
+carte.Content = new TextBlock { Text = ""Contenu de la carte..."" };";
             code_SliderCustom.Text = @"<custom:SliderCustom Value=""30"" Minimum=""0"" Maximum=""100"" TrackBrush=""#FF555555""
                      ThumbBrush=""#FF00D1FF"" TrackHeight=""6"" ThumbSize=""18""
                      TrackCornerRadius=""1000"" ThumbCornerRadius=""1000""
-                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
-<!-- Bulle de valeur (nouveau v32, pendant le drag) : ValueTooltip=""True"" -->
-<!-- + ValueTooltipFormat=""0.0"" (défaut : ""0.##"", 2 décimales max) + ValueTooltipBackground=""#FF333333"" + ValueTooltipForeground=""White"". -->
-<!-- La bulle suit la pastille (nouveau v36) : centrée au-dessus de la boule, pas de la souris (v34 : au-dessus de la souris, de travers quand on attrape la pastille par le bord). Placée en coordonnées écran, repositionnée à chaque mouvement. -->";
+                     ValueTooltip=""True"" ValueTooltipFormat=""0.##"" ValueTooltipBackground=""#FF333333"" ValueTooltipForeground=""White""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
+                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            codeCS_SliderCustom.Text = @"var curseur = new SliderCustom();
+curseur.Minimum = 0;
+curseur.Maximum = 100;
+curseur.Value = 30;
+curseur.ValueChanged += (s, e) => AfficherValeur(e.NewValue);";
             code_ListBoxCustom.Text = @"<custom:ListBoxCustom Width=""320"" Height=""140"" CornerRadius=""10"" ItemCornerRadius=""8""
                       SelectedItemBackground=""#FF00D1FF"" SelectedItemForeground=""Black""
                       SelectedItemBorderBrush=""#FF00D1FF"" SelectedItem=""Code"" EmptyText=""Aucun élément""
                       ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0""
                       ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
                       ScrollBarWidth=""12"" ScrollBarCornerRadius=""6""
-                      ScrollBarOpacity=""1"" ShowArrowButtons=""False"">
+                      ScrollBarOpacity=""1"" ShowArrowButtons=""False""
+                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"">
     <ListBoxItem>Documents</ListBoxItem>
     <ListBoxItem>Images</ListBoxItem>
     <ListBoxItem>Code</ListBoxItem>
-</custom:ListBoxCustom>
-<!-- Scrollbar (nouveau v37) : mêmes 8 propriétés que ScrollViewerCustom. -->
-<!-- Voir la page ScrollViewerCustom pour une carte par propriété. -->";
+</custom:ListBoxCustom>";
+            codeCS_ListBoxCustom.Text = @"var liste = new ListBoxCustom();
+liste.ItemsSource = new[] { ""Documents"", ""Images"", ""Code"" };
+liste.SelectedItem = ""Code"";
+liste.SelectionChanged += (s, e) => AfficherChoix(liste.SelectedItem);";
             code_TextBoxCustom.Text = @"<custom:TextBoxCustom Text=""Bonjour"" Watermark=""Tape ton nom..."" WatermarkColor=""#FF808080""
-                      CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
+                      CornerRadius=""10"" FocusedBorderBrush=""DarkBlue"" MaxLength=""0""
                       Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
                       ShowClearButton=""True"" ClearIcon=""Images/x.png"" ClearIconColor=""Black""
                       ClearIconHoverColor=""Red"" ClearIconHoverBackground=""#FFEEEEEE""
                       InputMask=""\d{3}-\d{3}-\d{4}"" ErrorMessage=""Format : 514-555-1234""
-                      ErrorBorderBrush=""Red"" ErrorForeground=""Red"" ShowErrorMessage=""True"" />
-<!-- Masque + validation (nouveau v37) : InputMask = regex, le texte doit matcher en entier -->
-<!-- (les ancres ^ et $ sont ajoutées en interne, pas besoin de les mettre). -->
-<!-- Exemples : téléphone ""\d{3}-\d{3}-\d{4}"" ; code postal ""[A-Za-z]\d[A-Za-z] \d[A-Za-z]\d"" ; -->
-<!-- date ""\d{2}/\d{2}/\d{4}"" ; courriel ""[^@\s]+@[^@\s]+\.[^@\s]+"". -->
-<!-- IsValid : lecture seule, à lire en code (ex. : if (monChamp.IsValid) ...). -->
-<!-- Champ vide = valide (pas d'erreur avant d'avoir tapé). Masque mal formé = -->
-<!-- IsValid faux + message ""Masque invalide"" (ça ne plante pas). -->";
+                      ErrorBorderBrush=""Red"" ErrorForeground=""Red"" ShowErrorMessage=""True""
+                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" />";
+            codeCS_TextBoxCustom.Text = @"var champ = new TextBoxCustom();
+champ.Text = ""Bonjour"";
+champ.Watermark = ""Tape ton nom..."";
+champ.InputMask = @""\d{3}-\d{3}-\d{4}"";
+champ.TextChanged += (s, e) => VerifierChamp(champ.IsValid);";
             code_PasswordBoxCustom.Text = @"<custom:PasswordBoxCustom Password=""secret"" PasswordChar=""•"" MaxLength=""0""
                           Watermark=""Mot de passe"" WatermarkColor=""#FF808080""
                           CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
+                          BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                           Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            codeCS_PasswordBoxCustom.Text = @"var mdp = new PasswordBoxCustom();
+mdp.Password = ""secret"";
+mdp.PasswordChar = '•';
+mdp.MaxLength = 0; // 0 = pas de limite
+SeConnecter(mdp.Password); // le mot de passe se lit en code";
             code_PasswordRevealCustom.Text = @"<custom:PasswordRevealCustom Password=""secret"" IsPasswordRevealed=""False"" PasswordChar=""•""
                              MaxLength=""0"" RevealImage=""Images/oeil-ouvert.png""
                              HideImage=""Images/oeil-ferme.png"" EyeColor=""Black""
                              EyeHoverColor=""Orange"" EyeWidth=""45"" Watermark=""Mot de passe""
                              WatermarkColor=""#FF808080"" CornerRadius=""10"" RevealOnHover=""True""
-                             FocusedBorderBrush=""DarkBlue"" Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                          ShowPasswordStrength=""True"" />";
+                             FocusedBorderBrush=""DarkBlue"" ShowPasswordStrength=""True""
+                             BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
+                             Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            codeCS_PasswordRevealCustom.Text = @"var mdp = new PasswordRevealCustom();
+mdp.Password = ""secret"";
+mdp.IsPasswordRevealed = false;
+mdp.ShowPasswordStrength = true;
+PasswordStrength force = mdp.Strength; // Weak, Fair, Good ou Strong";
             code_SearchBoxCustom.Text = @"<custom:SearchBoxCustom Text="""" Watermark=""Rechercher..."" WatermarkColor=""#FF808080""
                         IconColor=""Black"" IconHoverColor=""DarkBlue"" ClearIconColor=""Red""
                         ClearIconHoverColor=""DarkRed"" SearchIconHoverBackground=""LightBlue""
                         ClearIconHoverBackground=""LightCoral"" SearchIcon=""Images/loupe.png""
                         ClearIcon=""Images/x.png"" CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                         Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                        Search=""Recherche_Search"" SearchIconClicked=""Recherche_SearchIconClicked"" />
-<!-- Autocomplétion (nouveau v37) : ItemsSource=""{Binding Documents}"" + DisplayMemberPath=""Nom"" -->
-<!-- + FilterMode=""Contains"" (ou ""StartsWith"") + MaxSuggestions=""5"" + MaxDropDownHeight=""200"" + IsDropDownOpen=""False"" -->
-<!-- + SuggestionBackground=""White"" + SuggestionForeground=""Black"" + SelectedSuggestionBackground=""#FF00D1FF"" + SelectedSuggestionForeground=""Black"" -->
-<!-- + SuggestionChosen=""Recherche_SuggestionChosen"" (choisir une suggestion pose le Text et lève SuggestionChosen — ça ne lance PAS Search tout seul). -->";
+                        ItemsSource=""{Binding Documents}"" DisplayMemberPath=""Nom"" FilterMode=""Contains""
+                        MaxSuggestions=""5"" MaxDropDownHeight=""200"" IsDropDownOpen=""False""
+                        SuggestionBackground=""White"" SuggestionForeground=""Black""
+                        SelectedSuggestionBackground=""#FF00D1FF"" SelectedSuggestionForeground=""Black""
+                        DropdownBackground=""LightYellow"" DropdownBorderBrush=""Red""
+                        DropdownBorderThickness=""3"" DropdownCornerRadius=""0""
+                        SuggestionHoverBackground=""Orange"" SuggestionHoverForeground=""DarkRed""
+                        BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
+                        Search=""Recherche_Search"" SearchIconClicked=""Recherche_SearchIconClicked""
+                        SuggestionChosen=""Recherche_SuggestionChosen"" />";
+            codeCS_SearchBoxCustom.Text = @"var recherche = new SearchBoxCustom();
+recherche.Watermark = ""Rechercher..."";
+recherche.ItemsSource = new[] { ""Rapport.docx"", ""Budget.xlsx"" };
+recherche.Search += (s, e) => LancerRecherche(recherche.Text);
+recherche.SearchIconClicked += (s, e) => LancerRecherche(recherche.Text);
+recherche.SuggestionChosen += (s, e) => LancerRecherche(e.Suggestion?.ToString() ?? """");";
             code_NumericUpDownCustom.Text = @"<custom:NumericUpDownCustom Value=""5"" Minimum=""0"" Maximum=""100"" Increment=""1"" Format=""C2""
                             Symbols=""PlusMinus"" ShowUpDownButtons=""True"" IsMouseWheelEnabled=""True""
                             ShowButtonsOnHover=""False""
                             CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                             Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                           Prefix=""$"" Suffix=""kg"" />";
+                            Prefix=""$"" Suffix=""kg""
+                            BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" />";
+            codeCS_NumericUpDownCustom.Text = @"var nombre = new NumericUpDownCustom();
+nombre.Minimum = 0;
+nombre.Maximum = 100;
+nombre.Value = 5;
+nombre.Increment = 1;
+nombre.Format = ""C2""; // prix : 5,00 $
+double valeur = nombre.Value; // à lire quand on valide";
             code_ComboBoxCustom.Text = @"<custom:ComboBoxCustom ItemsSource=""{Binding Categories}"" SelectedItem=""{Binding CategorieChoisie}""
                        DisplayMemberPath=""Nom"" Placeholder=""Choisir..."" PlaceholderColor=""#FF808080""
                        MaxDropDownHeight=""200"" IsDropDownOpen=""False"" IsEditable=""True""
@@ -375,43 +445,53 @@ namespace Vitrine
                        ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0""
                        ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
                        ScrollBarWidth=""12"" ScrollBarCornerRadius=""6""
-                       ScrollBarOpacity=""1"" ShowArrowButtons=""False"" />
-<!-- Scrollbar de la liste déroulante (nouveau v37) : mêmes 8 propriétés que ScrollViewerCustom. -->
-<!-- Voir la page ScrollViewerCustom pour une carte par propriété. -->";
+                       ScrollBarOpacity=""1"" ShowArrowButtons=""False""
+                       BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" />";
+            codeCS_ComboBoxCustom.Text = @"var combo = new ComboBoxCustom();
+combo.ItemsSource = new[] { ""Documents"", ""Images"", ""Code"" };
+combo.SelectedItem = ""Code"";
+combo.SelectionChanged += (s, e) => AfficherChoix(combo.SelectedItem);";
             code_RadioButtonCustom.Text = @"<custom:RadioButtonCustom Content=""Petit"" GroupName=""Taille"" IsChecked=""True""
                            CheckColor=""Black"" BoxSize=""16"" BoxSpacing=""5"" BorderHover=""#FF2997DE""
+                           BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                            Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            codeCS_RadioButtonCustom.Text = @"var radio = new RadioButtonCustom();
+radio.Content = ""Petit"";
+radio.GroupName = ""Taille"";
+radio.IsChecked = true;
+radio.Checked += (s, e) => ChoisirTaille(""Petit"");";
             code_ProgressBarCustom.Text = @"<custom:ProgressBarCustom Value=""42"" Minimum=""0"" Maximum=""100""
                           TrackBrush=""#FF555555"" FillBrush=""#FF00D1FF"" CornerRadius=""6""
                           ShowPercentage=""True"" PercentageForeground=""Black"" BarHeight=""18""
-                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
-<!-- Pilule (l'ancien défaut) : CornerRadius=""1000"" -->
-<!-- Mode indéterminé (nouveau v32) : IsIndeterminate=""True"" (bloc animé, Value ignorée) -->
-<!-- + IndeterminateBlockWidth=""0.4"" (40 % de la piste, entre 0,05 et 1). -->";
-
+                          BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
+                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            codeCS_ProgressBarCustom.Text = @"var barre = new ProgressBarCustom();
+barre.Minimum = 0;
+barre.Maximum = 100;
+barre.Value = 42;
+barre.ShowPercentage = true;";
             code_CircularProgressBarCustom.Text = @"<custom:CircularProgressBarCustom Value=""42"" Minimum=""0"" Maximum=""100""
                           TrackBrush=""#FF555555"" FillBrush=""#FF00D1FF""
                           RingThickness=""8"" StartAngle=""-90""
                           ShowPercentage=""True"" PercentageForeground=""Black""
-                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
-<!-- FillBrush / TrackBrush : null par défaut = cyan / gris (retombée automatique). -->
-<!-- Pas de CornerRadius : un anneau n'a pas de coins (volontaire). -->
-<!-- Taille par défaut 120x120 : Width / Height en XAML reprennent le dessus. -->
-<!-- Mode indéterminé (nouveau v33) : IsIndeterminate=""True"" (arc animé qui tourne, sans %, Value ignorée). -->
-<!-- Animation refaite en v34 comme ButtonCustom.IsLoading (BeginAnimation direct, plus de Storyboard). -->";
+                          IsIndeterminate=""False""
+                          BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
+                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            codeCS_CircularProgressBarCustom.Text = @"var anneau = new CircularProgressBarCustom();
+anneau.Minimum = 0;
+anneau.Maximum = 100;
+anneau.Value = 42;
+anneau.IsIndeterminate = true; // arc qui tourne, sans %";
             code_DatePickerCustom.Text = @"<custom:DatePickerCustom SelectedDate=""2026-12-25"" DisplayDate=""2026-12-01"" DateFormat=""dd/MM/yyyy""
                          Watermark=""Choisir une date..."" WatermarkColor=""#FF808080"" FirstDayOfWeek=""Monday""
                          CalendarIconColor=""Black"" CalendarBackground=""White"" IsDropDownOpen=""False""
                          CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
-                         Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
-<!-- Fond avec une image (déjà possible, pas de propriété) : -->
-<!-- <custom:DatePickerCustom.Background> -->
-<!--     <ImageBrush ImageSource=""Images/fond.png"" Stretch=""UniformToFill"" /> -->
-<!-- </custom:DatePickerCustom.Background> -->
-<!-- Même chose pour le fond du CALENDRIER (la Popup) : -->
-<!-- <custom:DatePickerCustom.CalendarBackground> -->
-<!--     <ImageBrush ImageSource=""Images/fond.png"" Stretch=""UniformToFill"" /> -->
-<!-- </custom:DatePickerCustom.CalendarBackground> -->";
+                         BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
+                         Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            codeCS_DatePickerCustom.Text = @"var date = new DatePickerCustom();
+date.SelectedDate = new DateTime(2026, 12, 25);
+date.DateFormat = ""dd/MM/yyyy"";
+DateTime? choisie = date.SelectedDate; // null = pas de date";
             code_TabControlCustom.Text = @"<custom:TabControlCustom TabPosition=""Top"" TabCornerRadius=""8""
                        SelectedTabBackground=""#FF00D1FF"" SelectedTabForeground=""Black""
                        UnselectedTabBackground=""#FF2D2D2D"" UnselectedTabForeground=""White""
@@ -419,6 +499,7 @@ namespace Vitrine
                        TabHeight=""32"" TabSpacing=""4"" TabBackground=""Transparent""
                        SelectedTabBorderBrush=""#FF404040"" TabBorderBrush=""#FF404040""
                        ContentBackground=""White"" ContentBorderBrush=""#FF404040""
+                       BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                        Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"">
     <TabItem Header=""Accueil"">
         <TextBlock Text=""Bienvenue sur l'accueil."" />
@@ -427,25 +508,32 @@ namespace Vitrine
         <TextBlock Text=""Ici, les paramètres."" />
     </TabItem>
 </custom:TabControlCustom>";
+            codeCS_TabControlCustom.Text = @"var onglets = new TabControlCustom();
+onglets.TabPosition = TabPosition.Top;
+onglets.Items.Add(new TabItem { Header = ""Accueil"" });
+onglets.SelectionChanged += (s, e) => AfficherOnglet(onglets.SelectedItem);";
             code_ExpanderCustom.Text = @"<custom:ExpanderCustom Header=""Détails"" IsExpanded=""True"" ExpandDirection=""Down""
                       HeaderBackground=""#FF00D1FF"" HeaderForeground=""Black"" HeaderFontSize=""14"" HeaderFontWeight=""SemiBold""
                       ArrowColor=""Black"" ContentPadding=""0,8,0,0"" CornerRadius=""10""
+                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                       Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"">
     <TextBlock Text=""Le contenu caché."" />
 </custom:ExpanderCustom>";
-
+            codeCS_ExpanderCustom.Text = @"var details = new ExpanderCustom();
+details.Header = ""Détails"";
+details.IsExpanded = true;
+details.Content = new TextBlock { Text = ""Le contenu caché."" };";
             code_RatingCustom.Text = @"<custom:RatingCustom Value=""3"" Maximum=""5"" AllowHalfStars=""False""
-                     IsReadOnly=""False"" StarSize=""24"" StarSpacing=""4""
+                     IsReadOnly=""False"" StarSize=""24"" StarSpacing=""4"" StarShape=""Star""
                      FilledBrush=""Gold"" EmptyBrush=""#FFD3D3D3"" HoverBrush=""Orange""
+                     BorderBrush=""Red"" BorderThickness=""2""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     ValueChanged=""Rating_ValueChanged"" />
-<!-- Note : Value = 3,5 avec AllowHalfStars=""True"" : -->
-<!-- <custom:RatingCustom Value=""3.5"" Maximum=""5"" AllowHalfStars=""True"" /> -->
-<!-- Affichage seul : IsReadOnly=""True"" (pas de clic, pas de survol). -->
-<!-- Forme des icônes (nouveau v33) : StarShape=""Heart"" (Star / Heart / Circle / Diamond). -->
-<!-- Nouvelles formes (nouveau v34) : StarShape=""Chili"" (piment) / ""Flame"" (flamme) / ""Lightning"" (éclair). -->
-<!-- Contour de chaque icône (nouveau v33) : BorderBrush=""Red"" BorderThickness=""2"" (null par défaut = pas de contour). -->";
-
+                     ValueChanged=""Rating_ValueChanged"" />";
+            codeCS_RatingCustom.Text = @"var note = new RatingCustom();
+note.Maximum = 5;
+note.Value = 3;
+note.ValueChanged += (s, e) => EnregistrerNote(e.NewValue);";
             code_FilePickerCustom.Text = @"<custom:FilePickerCustom x:Name=""monPicker"" SelectedFilePath="""" Filter=""Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*""
                           DialogTitle=""Choisir un fichier"" Mode=""Open"" ButtonContent=""Parcourir…""
                           InitialDirectory=""C:\Users\Public\Documents"" IsEditable=""False""
@@ -453,101 +541,63 @@ namespace Vitrine
                           CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                           HoverBackground=""#FFE8F4FF"" HoverBorderBrush=""Green""
                           ButtonBackground=""#FFF0F0F0"" ButtonHoverBackground=""#FFE0E0E0""
-                          ButtonForeground=""Black""
+                          ButtonForeground=""Black"" DefaultExt=""json"" AddExtension=""True"" ShowTextBox=""True""
+                          BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                           Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                          FilePicked=""MonPicker_FilePicked"" />
-<!-- Extension en Save (nouveau v33) : DefaultExt=""json"" + AddExtension=""True"" (ajoute .json si le nom n'en a pas). -->
-<!-- Bouton seul (nouveau v33) : ShowTextBox=""False"" (cache la zone de texte, le bouton s'étire). -->
-<!-- En v34, vraiment juste le bouton : le cadre du champ est masqué aussi, marge du bouton à 0. -->
-<!-- En v35, le bouton prend le CornerRadius COMPLET du contrôle (avant, coins de droite seulement, il paraissait carré). -->
-<!-- FilePicked : le code à mettre dans ta fenêtre (MainWindow.xaml.cs) : -->
-<!-- private void MonPicker_FilePicked(object sender, RoutedEventArgs e) -->
-<!-- { -->
-<!--     string chemin = monPicker.SelectedFilePath; // le chemin choisi -->
-<!--     if (string.IsNullOrEmpty(chemin)) return; // annulé : rien à faire -->
-<!--     // Ex. : afficher l'image choisie : -->
-<!--     // monImage.Source = new BitmapImage(new Uri(chemin)); -->
-<!-- } -->";
-
+                          FilePicked=""MonPicker_FilePicked"" />";
+            codeCS_FilePickerCustom.Text = @"var picker = new FilePickerCustom();
+picker.Filter = ""Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*"";
+picker.Mode = FilePickerMode.Open;
+picker.FilePicked += (s, e) => OuvrirFichier(picker.SelectedFilePath);";
             code_ColorPickerCustom.Text = @"<custom:ColorPickerCustom SelectedColor=""Red"" IsDropDownOpen=""False""
                      CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                      HexWatermark=""#RRGGBB"" HexWatermarkColor=""#FF808080""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     ColorChanged=""Picker_ColorChanged"" />
-<!-- Palette prédéfinie custom (en code, pas en XAML) : -->
-<!-- picker.PresetColors = new ObservableCollection<Color> -->
-<!-- { Colors.Red, Colors.Green, Colors.Blue, Colors.Yellow }; -->
-<!-- Récupérer la valeur en XAML (fond d'un autre contrôle) : -->
-<!-- <Border Background=""{Binding SelectedColor, ElementName=""picker"", -->
-<!--         Converter={StaticResource CouleurVersPinceau}}"" /> -->
-<!-- + dans Window.Resources : -->
-<!-- <custom:ColorToBrushConverter x:Key=""CouleurVersPinceau"" /> -->";
-            code_TimePickerCustom.Text = @"<custom:TimePickerCustom SelectedTime=""14:30:00"" TimeFormat=""HH:mm""
+                     ColorChanged=""Picker_ColorChanged"" />";
+            codeCS_ColorPickerCustom.Text = @"var picker = new ColorPickerCustom();
+picker.SelectedColor = Colors.Red;
+picker.PresetColors = new ObservableCollection<Color> { Colors.Red, Colors.Green, Colors.Blue, Colors.Yellow };
+picker.ColorChanged += (s, e) => AppliquerCouleur(e.NewColor);";
+            code_TimePickerCustom.Text = @"<custom:TimePickerCustom SelectedTime=""14:30:45.250"" TimeFormat=""HH:mm:ss.fff""
                          Watermark=""Choisir une heure..."" WatermarkColor=""#FF808080""
-                         ClockIconColor=""Black"" PopupBackground=""White"" IsDropDownOpen=""False""
-                         MinuteStep=""1"" CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
+                         ClockIconColor=""Black"" PopupBackground=""White"" PopupForeground=""Red"" IsDropDownOpen=""False""
+                         MinuteStep=""1"" MillisecondStep=""250"" CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
+                         BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                         TimeChanged=""MonHeure_TimeChanged"" />
-<!-- Avec les secondes : TimeFormat=""HH:mm:ss"" (les secondes se conservent quand on utilise les flèches). -->
-<!-- Par quarts d'heure (rendez-vous) : MinuteStep=""15"" (flèches des minutes de 15 en 15, borné à 1..60). -->
-<!-- Format 12 h : TimeFormat=""hh:mm tt"" (02:30 PM). -->
-<!-- Fond avec une image (déjà possible, pas de propriété) : -->
-<!-- <custom:TimePickerCustom.Background> -->
-<!--     <ImageBrush ImageSource=""Images/fond.png"" Stretch=""UniformToFill"" /> -->
-<!-- </custom:TimePickerCustom.Background> -->
-<!-- Même chose pour le fond du SÉLECTEUR (la Popup) : -->
-<!-- <custom:TimePickerCustom.PopupBackground> -->
-<!--     <ImageBrush ImageSource=""Images/fond.png"" Stretch=""UniformToFill"" /> -->
-<!-- </custom:TimePickerCustom.PopupBackground> -->
-<!-- TimeChanged : le code à mettre dans ta fenêtre (MainWindow.xaml.cs) : -->
-<!-- private void MonHeure_TimeChanged(object sender, RoutedPropertyChangedEventArgs<TimeSpan?> e) -->
-<!-- { -->
-<!--     TimeSpan? heure = e.NewValue; // null = pas d'heure -->
-<!--     if (heure == null) return; -->
-<!--     // Ex. : afficher l'heure : -->
-<!--     // txtHeure.Text = heure.Value.ToString(@""hh\:mm"", CultureInfo.InvariantCulture); -->
-<!-- } -->";
+                         TimeChanged=""MonHeure_TimeChanged"" />";
+            codeCS_TimePickerCustom.Text = @"var heure = new TimePickerCustom();
+heure.SelectedTime = new TimeSpan(14, 30, 0);
+heure.TimeFormat = ""HH:mm"";
+heure.TimeChanged += (s, e) => AfficherHeure(e.NewValue);";
             code_TagBoxCustom.Text = @"<custom:TagBoxCustom Watermark=""Ajoute un tag..."" WatermarkColor=""#FF808080""
                      CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                      TagBackground=""#FFD6EAF8"" TagForeground=""#FF1A5276""
                      TagCornerRadius=""1000"" TagSpacing=""6""
                      AllowDuplicates=""False"" MaxTags=""0""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     TagAdded=""MesTags_TagAdded"" TagRemoved=""MesTags_TagRemoved"" />
-<!-- Tags déjà posés en XAML (il faut xmlns:sys=""clr-namespace:System;assembly=System.Runtime"" dans la fenêtre) : -->
-<!-- <custom:TagBoxCustom.Tags> -->
-<!--     <sys:String>C#</sys:String> -->
-<!--     <sys:String>WPF</sys:String> -->
-<!-- </custom:TagBoxCustom.Tags> -->
-<!-- En code : monTagBox.TryAddTag(""C#""); monTagBox.Tags.Remove(""WPF""); -->
-<!-- foreach (string tag in monTagBox.Tags) { ... } -->
-<!-- Le clavier : Entrée ou virgule = ajoute le tag, Backspace sur champ vide = enlève le dernier. -->
-<!-- Un collage ""a, b, c"" + Entrée donne 3 tags d'un coup. -->";
-
+                     TagAdded=""MesTags_TagAdded"" TagRemoved=""MesTags_TagRemoved"" />";
+            codeCS_TagBoxCustom.Text = @"var tags = new TagBoxCustom();
+tags.TryAddTag(""C#"");
+tags.TagAdded += (s, e) => SauvegarderTags(tags.Tags);
+tags.TagRemoved += (s, e) => SauvegarderTags(tags.Tags);";
             code_ToastCustom.Text = @"<custom:ToastCustom Title=""Fichier enregistré"" Message=""Ton document est sauvegardé.""
                      Duration=""4"" ShowProgressBar=""True"" Position=""BottomLeft""
                      ShowCloseButton=""True"" TitleForeground=""Black"" MessageForeground=""Black""
                      Background=""White"" CornerRadius=""8"" BorderBrush=""#FFABADB3"" BorderThickness=""1""
                      ProgressBarBrush=""Black"" ProgressBarHeight=""4""
+                     ProgressTrackBrush=""#FFFFF9C4"" ProgressBarCornerRadius=""0""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     IsOpen=""True"" Click=""MonToast_Click"" Closed=""MonToast_Closed"" />
-<!-- À poser dans le Grid RACINE de ta fenêtre (sinon il se place dans le coin de son parent). -->
-<!-- Duration = 0 (défaut) : il reste affiché jusqu'au X. Duration = 5 : il disparaît après 5 s. -->
-<!-- ShowProgressBar = vrai par défaut, mais la barre n'apparaît que si Duration > 0. -->
-<!-- Position : BottomLeft (défaut, bas-gauche) / BottomRight / TopLeft / TopRight. -->
-<!-- Position pose aussi une marge de 16 px au bord : pour un autre écart, mets Margin APRÈS Position. -->
-<!-- Opacité : pas de propriété à ajouter, c'est Opacity (héritée de UIElement) : Opacity=""0.9"". -->
-<!-- En code : monToast.IsOpen = true; // l'ouvrir — monToast.IsOpen = false; // le fermer -->
-<!-- Click : un clic sur le toast (sauf sur le X) le ferme ; le X ferme sans lever Click. -->
-<!-- private void MonToast_Click(object sender, RoutedEventArgs e) -->
-<!-- { -->
-<!--     // Ex. : rouvrir la page concernée, ou ne rien faire (le toast s'est déjà fermé). -->
-<!-- } -->
-<!-- Closed : quand le toast disparaît (clic, X, fin de Duration, ou IsOpen = false en code). -->
-<!-- private void MonToast_Closed(object sender, RoutedEventArgs e) -->
-<!-- { -->
-<!--     // Ex. : libérer une ressource, ou enchaîner un autre toast. -->
-<!-- } -->";
+                     IsOpen=""True"" Click=""MonToast_Click"" Closed=""MonToast_Closed"" />";
+            codeCS_ToastCustom.Text = @"var toast = new ToastCustom();
+toast.Title = ""Fichier enregistré"";
+toast.Message = ""Ton document est sauvegardé."";
+toast.Duration = 4;
+toast.IsOpen = true; // l'ouvrir
+toast.Click += (s, e) => RouvrirPage();
+toast.Closed += (s, e) => EnchainerToast();";
             code_AutoCompleteBoxCustom.Text = @"<custom:AutoCompleteBoxCustom Text="""" ItemsSource=""{Binding Villes}""
                       DisplayMemberPath=""Nom"" FilterMode=""Contains"" MaxSuggestions=""0""
                       MaxDropDownHeight=""200"" IsDropDownOpen=""False""
@@ -555,123 +605,78 @@ namespace Vitrine
                       CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                       SuggestionBackground=""White"" SuggestionForeground=""Black""
                       SelectedSuggestionBackground=""#FF00D1FF"" SelectedSuggestionForeground=""Black""
+                      DropdownBackground=""LightYellow"" DropdownBorderBrush=""Red""
+                      DropdownBorderThickness=""3"" DropdownCornerRadius=""0""
+                      SuggestionHoverBackground=""Orange"" SuggestionHoverForeground=""DarkRed""
+                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                       Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                      SuggestionSelected=""Auto_SuggestionSelected"" />
-<!-- FilterMode : ""Contains"" (défaut : la suggestion contient le texte) ou ""StartsWith"" (elle commence par le texte). Insensible à la casse. -->
-<!-- MaxSuggestions = 0 (défaut) : pas de limite. Ex. : MaxSuggestions=""5"" (les 5 premières seulement). -->
-<!-- Champ vide = toutes les suggestions (jusqu'à MaxSuggestions) : on voit les choix dès le focus. -->
-<!-- Entrée = choisir la suggestion surlignée (la première par défaut), Échap = fermer, Bas (liste fermée) = rouvrir. -->
-<!-- Récupérer la valeur : Text (le texte) ou e.Suggestion dans SuggestionSelected (l'objet choisi, tel quel). -->
-<!-- Pas de SelectedItem (volontaire) : le choix devient le Text ; pas d'événement Search (Entrée choisit, ne cherche pas) ; pas de X (vider avec Text = """"). -->
-<!-- La liste (ItemsSource) se pose en code, pas en XAML : monChamp.ItemsSource = villes; -->";
+                      SuggestionSelected=""Auto_SuggestionSelected"" />";
+            codeCS_AutoCompleteBoxCustom.Text = @"var auto = new AutoCompleteBoxCustom();
+auto.ItemsSource = new[] { ""Montréal"", ""Québec"", ""Laval"" };
+auto.FilterMode = AutoCompleteFilterMode.Contains;
+auto.SuggestionSelected += (s, e) => AfficherChoix(e.Suggestion);";
             code_SegmentedControlCustom.Text = @"<custom:SegmentedControlCustom ItemsSource=""{Binding Periodes}"" SelectedIndex=""1""
                      SelectedItem=""{Binding PeriodeChoisie}"" DisplayMemberPath=""Nom""
                      SelectedBackground=""#FF00D1FF"" SelectedForeground=""Black""
                      HoverBackground=""#FFE8E8E8"" CornerRadius=""10"" SegmentSpacing=""0""
                      Orientation=""Horizontal"" Padding=""12,6,12,6"" FontSize=""14""
+                     ImageSize=""20"" ImageSpacing=""8""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     SelectionChanged=""MonSeg_SelectionChanged"" />
-<!-- Items en XAML (sans ItemsSource) : -->
-<!-- <custom:SegmentedControlCustom SelectedIndex=""1""> -->
-<!--     <sys:String>Jour</sys:String> -->
-<!--     <sys:String>Semaine</sys:String> -->
-<!--     <sys:String>Mois</sys:String> -->
-<!-- </custom:SegmentedControlCustom> -->
-<!-- + xmlns:sys=""clr-namespace:System;assembly=System.Runtime"" sur la fenêtre. -->
-<!-- Les segments se partagent la largeur à parts égales. -->
-<!-- Sélection en code : seg.SelectedIndex = 1; object choix = seg.SelectedItem; -->
-<!-- Handler (même signature que ListBox / ComboBox) : -->
-<!-- private void MonSeg_SelectionChanged(object sender, SelectionChangedEventArgs e) -->
-<!-- { -->
-<!--     if (e.AddedItems.Count == 0) return; // sélection effacée -->
-<!--     string choix = (string)e.AddedItems[0]; -->
-<!-- } -->";
-            code_BadgeCustom.Text = @"<custom:BadgeCustom BadgeText=""3"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
-                     BadgePosition=""TopRight"" BadgeCornerRadius=""1000""
-                     BadgeFontSize=""11"" BadgeFontWeight=""Bold"" BadgePadding=""6,2""
-                     BadgeBorderBrush=""White"" BadgeBorderThickness=""2"">
-    <Button Content=""Messages"" Width=""140"" Height=""42"" />
-</custom:BadgeCustom>
-<!-- Pastille point seul (sans texte) : BadgeText="""" (vide) = rond de 12 x 12 px. -->
-<!-- Ex. : point vert « en ligne » sur un avatar : BadgeText="""" BadgeBackground=""#FF22C55E"" BadgePosition=""BottomRight"". -->
-<!-- Étiquette « Nouveau » sur une carte : BadgeText=""Nouveau"" BadgeBackground=""#FF42A227"". -->
-<!-- La pastille est centrée sur le coin (elle dépasse de 10 px) et ne capte pas les clics. -->
-<!-- Pas de Néon (volontaire) : une pastille n'en a pas besoin. -->
-<!-- Content est hérité de ContentControl : c'est l'élément enveloppé (bouton, carte, image...). -->";
-            code_ScrollViewerCustom.Text = @"<custom:ScrollViewerCustom Height=""150""
+                     SelectionChanged=""MonSeg_SelectionChanged"" />";
+            codeCS_SegmentedControlCustom.Text = @"var seg = new SegmentedControlCustom();
+seg.ItemsSource = new[] { ""Jour"", ""Semaine"", ""Mois"" };
+seg.SelectedIndex = 1;
+seg.SelectionChanged += (s, e) => AfficherPeriode(seg.SelectedItem);
+SegmentedItem jour = new SegmentedItem(""Jour"", new BitmapImage(new Uri(""Images/soleil.png"", UriKind.Relative)));";
+            code_ScrollViewerCustom.Text = @"<custom:ScrollViewerCustom Height=""150"" VerticalScrollBarVisibility=""Auto"" HorizontalScrollBarVisibility=""Auto""
                      ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0""
                      ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
                      ScrollBarWidth=""12"" ScrollBarCornerRadius=""6""
-                     ScrollBarOpacity=""1"" ShowArrowButtons=""False"">
+                     ScrollBarOpacity=""1"" ShowArrowButtons=""False""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"">
     <StackPanel>
-        <!-- Contenu long... -->
+        <TextBlock Text=""Contenu long..."" />
     </StackPanel>
-</custom:ScrollViewerCustom>
-<!-- Visibilité des barres (héritée du ScrollViewer WPF, pas redéfinie) : -->
-<!-- VerticalScrollBarVisibility=""Auto"" (Auto / Visible / Hidden / Disabled) -->
-<!-- + HorizontalScrollBarVisibility=""Auto"" pour défiler aussi en largeur. -->
-<!-- Pas de CornerRadius ni de Néon sur ce contrôle (volontaire) : -->
-<!-- le cadre arrondi appartient au conteneur autour (CardCustom, Border). -->";
+</custom:ScrollViewerCustom>";
+            codeCS_ScrollViewerCustom.Text = @"var defilement = new ScrollViewerCustom();
+defilement.Content = new StackPanel(); // le contenu long va dedans
+defilement.ScrollToVerticalOffset(100); // défiler en code";
             code_RangeSliderCustom.Text = @"<custom:RangeSliderCustom Minimum=""0"" Maximum=""100"" LowerValue=""20"" UpperValue=""80""
                      FillBrush=""#FF00D1FF"" TrackBrush=""#FF555555"" ThumbBrush=""#FF00D1FF""
                      ThumbSize=""18"" Orientation=""Horizontal"" CornerRadius=""1000""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     LowerValueChanged=""MonSlider_LowerValueChanged"" UpperValueChanged=""MonSlider_UpperValueChanged"" />
-<!-- La borne basse ne dépasse jamais la borne haute : une pastille glissée sur l'autre est bloquée (elle ne la dépasse pas, elle ne l'échange pas). -->
-<!-- Clic sur la piste : c'est la pastille la PLUS PROCHE qui bouge (à égalité, la basse). -->
-<!-- Clavier : flèches = ±1, PgHaut / PgBas = ±10, Début / Fin = bornes — sur la dernière pastille glissée ou cliquée (la basse par défaut). -->
-<!-- Pas de ValueTooltip (bulle de valeur) pour l'instant, pas de TrackHeight (piste fixe à 6 px, comme le SliderCustom). -->";
+                     LowerValueChanged=""MonSlider_LowerValueChanged"" UpperValueChanged=""MonSlider_UpperValueChanged"" />";
+            codeCS_RangeSliderCustom.Text = @"var plage = new RangeSliderCustom();
+plage.Minimum = 0;
+plage.Maximum = 100;
+plage.LowerValue = 20;
+plage.UpperValue = 80;
+plage.LowerValueChanged += (s, e) => AfficherPlage(plage.LowerValue, plage.UpperValue);
+plage.UpperValueChanged += (s, e) => AfficherPlage(plage.LowerValue, plage.UpperValue);";
             code_PaginationCustom.Text = @"<custom:PaginationCustom CurrentPage=""1"" TotalPages=""10""
                      ShowFirstLastButtons=""True"" ShowPreviousNextButtons=""True""
                      MaxVisiblePages=""5"" SelectedBackground=""#FF00D1FF"" SelectedForeground=""Black""
+                     PageButtonWidth=""48"" PageButtonHeight=""48"" PageButtonBackground=""#FFE8F4FF""
+                     PageButtonForeground=""DarkBlue"" PageButtonBorderBrush=""Red""
                      CornerRadius=""6"" ButtonSpacing=""4""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     PageChanged=""MaPagination_PageChanged"" />
-<!-- Page 5 sur 10 : 1 … 4 5 6 … 10 (fenêtre centrée sur la page courante). -->
-<!-- <custom:PaginationCustom CurrentPage=""5"" TotalPages=""10"" MaxVisiblePages=""5"" /> -->
-<!-- 87 documents, 9 par page = 10 pages, sans Premier / Dernier : -->
-<!-- <custom:PaginationCustom CurrentPage=""3"" TotalPages=""10"" ShowFirstLastButtons=""False"" /> -->
-<!-- TotalPages = 0 : aucun bouton affiché ; TotalPages = 1 : juste le numéro « 1 ». -->
-<!-- MaxVisiblePages sous 3 est ramené à 3. -->
-<!-- Clavier (quand le contrôle ou un bouton a le focus) : flèches = page +/- 1, Début = 1, Fin = TotalPages. -->
-<!-- PageChanged : le code à mettre dans ta fenêtre (MainWindow.xaml.cs) : -->
-<!-- private void MaPagination_PageChanged(object sender, RoutedPropertyChangedEventArgs<int> e) -->
-<!-- { -->
-<!--     ChargerPage(e.NewValue); // recharge juste la page demandée -->
-<!-- } -->";
-            code_EmptyStateCustom.Text = @"<custom:EmptyStateCustom IconKind=""Search"" Title=""Rien à afficher""
-                     Description=""Il n'y a encore rien ici.""
-                     ButtonContent=""Ajouter un élément""
-                     TitleForeground=""Black"" DescriptionForeground=""#FF808080""
-                     ButtonBrush=""#FF00D1FF"" ButtonForeground=""Black""
-                     TitleFontSize=""18"" DescriptionFontSize=""14""
-                     IconSize=""48"" IconForeground=""#FF808080""
-                     Background=""White"" CornerRadius=""0""
-                     Neon=""True"" NeonColor=""#FF00D1FF"" NeonRadius=""20""
-                     ButtonClicked=""MonEtatVide_ButtonClicked"" />
-<!-- Icônes dessinées : IconKind=""Search"" (loupe, défaut) / ""Document"" (page) / ""Folder"" (dossier) / ""None"" (pas d'icône). -->
-<!-- Icône à toi (remplace IconKind) : -->
-<!-- <custom:EmptyStateCustom.Icon> -->
-<!--     <Grid Width=""48"" Height=""48""> -->
-<!--         <Ellipse Stroke=""#FF808080"" StrokeThickness=""5"" /> -->
-<!--         <Line X1=""36"" Y1=""36"" X2=""47"" Y2=""47"" Stroke=""#FF808080"" StrokeThickness=""6"" /> -->
-<!--     </Grid> -->
-<!-- </custom:EmptyStateCustom.Icon> -->
-<!-- Sans bouton : pas de ButtonContent (null = pas de bouton du tout). -->
-<!-- Sans titre / sans texte : Title="""" / Description="""" = masqués (Collapsed). -->
-<!-- ButtonClicked : le code à mettre dans ta fenêtre (MainWindow.xaml.cs) : -->
-<!-- private void MonEtatVide_ButtonClicked(object sender, RoutedEventArgs e) -->
-<!-- { -->
-<!--     // Ex. : ouvrir la fenêtre d'ajout, effacer la recherche… -->
-<!--     txtResultat.Text = ""Bouton cliqué !""; -->
-<!-- } -->";
+                     PageChanged=""MaPagination_PageChanged"" />";
+            codeCS_PaginationCustom.Text = @"var pages = new PaginationCustom();
+pages.TotalPages = 10;
+pages.CurrentPage = 1;
+pages.PageChanged += (s, e) => ChargerPage(e.NewValue);";
             code_DividerCustom.Text = @"<custom:DividerCustom Orientation=""Horizontal"" Thickness=""1"" LineBrush=""#FFABADB3""
-                     LineStyle=""Solid"" Text=""ou"" TextForeground=""Black""
-                     Spacing=""8"" Background=""White"" />
-<!-- Par défaut (sans rien) : <custom:DividerCustom /> (trait gris de 1 px, sans texte). -->
-<!-- Tirets / pointillés : LineStyle=""Dashed"" / ""Dotted"" (Solid par défaut). -->
-<!-- Vertical entre deux panneaux : Orientation=""Vertical"" (il faut lui donner une hauteur, ex. Height=""60""). -->
-<!-- Sur fond sombre, la pastille de texte est blanche par défaut : pose Background avec la couleur du panneau. -->";
+                     LineStyle=""Solid"" Text=""ou"" TextForeground=""White""
+                     TextSpacing=""24"" TextCornerRadius=""1000"" TextBackground=""#FF42A227"" TextPadding=""24,8""
+                     Spacing=""8"" Background=""White""
+                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" />";
+            codeCS_DividerCustom.Text = @"var separateur = new DividerCustom();
+separateur.Text = ""ou"";
+separateur.LineStyle = DividerLineStyle.Solid;
+separateur.Thickness = 1;";
         }
 
         private void ShowPage(string nom)
@@ -757,13 +762,23 @@ namespace Vitrine
                 Poser("VitrineBordure", 0xCC, 0xCC, 0xCC);
                 Poser("VitrineBordureSidebar", 0xCC, 0xCC, 0xCC);
             }
-            // Le bouton dit vers où on va, pas où on est.
-            if (btnTheme != null) btnTheme.Content = sombre ? "Thème clair" : "Thème sombre";
         }
 
-        private void BtnTheme_Click(object sender, RoutedEventArgs e)
+        // Le ToggleSwitch remplace l'ancien bouton (v38) : coché = sombre,
+        // décoché = clair. Checked se déclenche aussi au chargement
+        // (IsChecked="True" en XAML, RA6.1) : tant que le contrôle n'existe
+        // pas encore, on ne fait rien — le sombre est déjà le défaut
+        // (ressources Vitrine* sombres en XAML, _themeSombre = true).
+        private void ThemeToggle_Checked(object sender, RoutedEventArgs e)
         {
-            AppliquerTheme(!_themeSombre);
+            if (themeToggle == null) return;
+            AppliquerTheme(true);
+        }
+
+        private void ThemeToggle_Unchecked(object sender, RoutedEventArgs e)
+        {
+            if (themeToggle == null) return;
+            AppliquerTheme(false);
         }
 
         // ===== Recherche poussée : autocomplétion (v37) =====
@@ -955,11 +970,6 @@ namespace Vitrine
             }
         }
 
-        private void EmptyStateDemo_ButtonClicked(object sender, RoutedEventArgs e)
-        {
-            if (txtEmptyStateResultat != null)
-                txtEmptyStateResultat.Text = "Bouton cliqué ! (ButtonClicked levé)";
-        }
         private void BtnMettre4Rating_Click(object sender, RoutedEventArgs e)
         {
             ratingDemo.Value = 4;
@@ -1043,6 +1053,18 @@ namespace Vitrine
         private void BtnEnregistrerToast_Click(object sender, RoutedEventArgs e)
         {
             toastConfirmation.IsOpen = true;
+        }
+
+        // Un bouton par démo (ou par groupe de démos) : son Tag donne le ou
+        // les toasts à ouvrir, séparés par des virgules. Un nom introuvable
+        // est ignoré silencieusement (null-guard).
+        private void BtnToastSpawn_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string noms) return;
+            foreach (string nom in noms.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (FindName(nom) is ToastCustom toast) toast.IsOpen = true;
+            }
         }
         // TagBoxCustom (nouveau v37) : les événements TagAdded /
         // TagRemoved (e.Tag = le tag) et la lecture de Tags en code.

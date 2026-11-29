@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 37
+// VERSION : 38
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -252,6 +252,27 @@
 //        ComboBoxCustom : propriétés de scrollbar (les mêmes 8 que
 //        ScrollViewerCustom) ; vitrine : bascule thème sombre / clair +
 //        recherche poussée (contrôles + propriétés).
+//   v38 (2026-11-29) : suppressions demandées par Samuel —
+//        BadgeCustom et EmptyStateCustom JETÉS (le badge devient une
+//        propriété BadgeText / BadgePosition / BadgeBackground /
+//        BadgeForeground sur les 30 contrôles, comme Néon) ;
+//        ProgressBarCustom : IsIndeterminate + IndeterminateBlockWidth
+//        supprimés (seul l'anneau garde IsIndeterminate) ; nouvelles
+//        propriétés v38 — SearchBox / AutoCompleteBox :
+//        DropdownBackground / DropdownBorderBrush /
+//        DropdownBorderThickness / DropdownCornerRadius /
+//        SuggestionHoverBackground / SuggestionHoverForeground ;
+//        TimePicker : PopupForeground / MillisecondStep ; Toast :
+//        ProgressTrackBrush / ProgressBarCornerRadius ; Pagination :
+//        PageButtonWidth / PageButtonHeight / PageButtonBackground /
+//        PageButtonForeground / PageButtonBorderBrush ; Divider :
+//        TextSpacing / TextCornerRadius / TextBackground / TextPadding ;
+//        SegmentedControl : ImageSize / ImageSpacing + SegmentedItem
+//        (texte + image) ; vitrine : zones de code refaites — XAML
+//        simple sans commentaires avec TOUTES les propriétés + bloc C#
+//        qui montre comment interagir ; thème par ToggleSwitch
+//        (Sombre / Clair) au lieu du bouton ; molette : la page ne
+//        défile plus quand on survole une ListBox / ComboBox.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -263,6 +284,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 37;
+    public const int Version = 38;
 }
 

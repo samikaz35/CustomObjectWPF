@@ -796,6 +796,36 @@ public class PasswordRevealCustom : Control
             typeof(Media.Color),
             typeof(PasswordRevealCustom),
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
+
+    // Badge (pastille sur un coin, comme le Neon) : les 4 DPs sont
+    // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    public static readonly DependencyProperty BadgeTextProperty =
+        DependencyProperty.Register(
+            nameof(BadgeText),
+            typeof(string),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgePositionProperty =
+        DependencyProperty.Register(
+            nameof(BadgePosition),
+            typeof(BadgePosition),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBackground),
+            typeof(Brush),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeForegroundProperty =
+        DependencyProperty.Register(
+            nameof(BadgeForeground),
+            typeof(Brush),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
     #endregion
 
     #region Propriétés
@@ -888,6 +918,44 @@ public class PasswordRevealCustom : Control
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
+    }
+
+    /// <summary>
+    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// (pas de pastille) ; chaine vide = pastille sans texte (point).
+    /// </summary>
+    public string? BadgeText
+    {
+        get => (string?)GetValue(BadgeTextProperty);
+        set => SetValue(BadgeTextProperty, value);
+    }
+
+    /// <summary>
+    /// Coin ou se pose la pastille. Defaut : TopRight.
+    /// </summary>
+    public BadgePosition BadgePosition
+    {
+        get => (BadgePosition)GetValue(BadgePositionProperty);
+        set => SetValue(BadgePositionProperty, value);
+    }
+
+    /// <summary>
+    /// Fond de la pastille. null par defaut = rouge vif #FFE53935
+    /// (le look attendu d'un badge de notification).
+    /// </summary>
+    public Brush? BadgeBackground
+    {
+        get => (Brush?)GetValue(BadgeBackgroundProperty);
+        set => SetValue(BadgeBackgroundProperty, value);
+    }
+
+    /// <summary>
+    /// Couleur du texte de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeForeground
+    {
+        get => (Brush?)GetValue(BadgeForegroundProperty);
+        set => SetValue(BadgeForegroundProperty, value);
     }
 
     public double NeonRadius
@@ -1094,6 +1162,14 @@ public class PasswordRevealCustom : Control
         }
     }
 
+    private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is PasswordRevealCustom c)
+        {
+            c.RefreshBadge();
+        }
+    }
+
     #endregion
 
     #region Synchronisation
@@ -1293,6 +1369,7 @@ public class PasswordRevealCustom : Control
         SyncPasswordToBoxes();
         RefreshEyeImage();
         RefreshNeon();
+        AttachBadge(Template.FindName("fieldGrid", this) as Controls.Grid);
         RefreshRevealOnHover();
         RefreshStrength();
     }
@@ -1387,6 +1464,40 @@ public class PasswordRevealCustom : Control
     private void Control_MouseLeave(object sender, MouseEventArgs e)
     {
         if (RevealOnHover) IsPasswordRevealed = false;
+    }
+
+    #endregion
+
+    #region Badge (pastille sur un coin)
+
+    // Pastille du badge : creee une seule fois par grille racine et
+    // reutilisee tant que le template ne change pas. Si le template
+    // est reapplique, la grille est une nouvelle instance : on recree
+    // la pastille pour la nouvelle grille (l'ancienne part avec
+    // l'ancien arbre visuel). IsHitTestVisible = false (pose par
+    // BadgeHelper.CreateBadge) : la pastille ne bloque jamais les clics.
+    private Border? _badge;
+
+    private void AttachBadge(Controls.Grid? rootGrid)
+    {
+        if (rootGrid == null) return;
+        if (_badge == null || _badge.Parent != rootGrid)
+        {
+            _badge = BadgeHelper.CreateBadge();
+            rootGrid.Children.Add(_badge);
+        }
+        RefreshBadge();
+    }
+
+    // Applique le texte, les couleurs et la position (RA6.1 : rien
+    // si la pastille n'existe pas encore — le template n'est pas
+    // applique, ex. : BadgeText pose avant le chargement ; la pose
+    // est rattrapee par AttachBadge dans OnApplyTemplate).
+    private void RefreshBadge()
+    {
+        if (_badge == null) return;
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 
     #endregion
