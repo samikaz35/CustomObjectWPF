@@ -11,7 +11,7 @@ using CustomObjectWPF.Model;
 namespace Vitrine
 {
     /// <summary>
-    /// Vitrine de navigation v21 : une page par contrôle, un exemple par propriété,
+    /// Vitrine de navigation v31 : une page par contrôle, un exemple par propriété,
     /// plus un bloc « Code à copier-coller » par contrôle (toutes les propriétés).
     /// Cartes d'exemples claires : les contrôles y montrent leurs vrais défauts.
     /// Les images des exemples SearchIcon / ClearIcon / RevealImage / HideImage
@@ -25,7 +25,9 @@ namespace Vitrine
             "Accueil", "ButtonCustom", "CheckBoxCustom", "ToggleSwitchCustom",
             "CardCustom", "SliderCustom", "ListBoxCustom", "TextBoxCustom",
             "PasswordBoxCustom", "PasswordRevealCustom", "SearchBoxCustom",
-            "NumericUpDownCustom", "ComboBoxCustom"
+            "NumericUpDownCustom", "ComboBoxCustom",
+            "RadioButtonCustom", "ProgressBarCustom", "DatePickerCustom",
+            "TabControlCustom", "ExpanderCustom"
         };
 
         private readonly Dictionary<string, UIElement> _pages = new();
@@ -49,6 +51,16 @@ namespace Vitrine
             // défiler le ScrollViewer de la page.
             contentScroll.PreviewMouseWheel += (sender, e) =>
             {
+                // La molette sur un NumericUpDown change sa valeur, pas la
+                // page : on laisse l'événement descendre jusqu'à son
+                // OnMouseWheel. Sinon ce PreviewMouseWheel (tunnel, il passe
+                // avant) l'avale et le nombre ne bouge jamais.
+                DependencyObject? source = e.OriginalSource as DependencyObject;
+                while (source != null)
+                {
+                    if (source is NumericUpDownCustom) return;
+                    source = VisualTreeHelper.GetParent(source);
+                }
                 contentScroll.ScrollToVerticalOffset(contentScroll.VerticalOffset - e.Delta);
                 e.Handled = true;
             };
@@ -74,6 +86,19 @@ namespace Vitrine
             comboDemo9.ItemsSource = categories;
             comboDemo10.ItemsSource = categories;
             comboDemo11.ItemsSource = categories;
+            comboDemo12.ItemsSource = categories;
+            comboDemo13.ItemsSource = categories;
+            comboDemo14.ItemsSource = categories;
+            comboDemo15.ItemsSource = categories;
+            comboDemo16.ItemsSource = categories;
+            // SelectedItem : on choisit un élément par le code (la liste doit
+            // déjà être remplie, d'où l'ordre : ItemsSource puis SelectedItem).
+            comboDemo13.SelectedItem = categories[2]; // « Code »
+            // Les 3 démos de couleurs de sélection ont « Images » choisi :
+            // ouvre la liste pour voir la ligne choisie.
+            comboDemo14.SelectedItem = categories[1];
+            comboDemo15.SelectedItem = categories[1];
+            comboDemo16.SelectedItem = categories[1];
             comboDemo6.ItemsSource = _documents;
             comboDemo3.ItemsSource = new List<Categorie>
             {
@@ -85,14 +110,19 @@ namespace Vitrine
             searchClearDemo.ClearIcon = ImageFromBase64(DemoXBase64);
             pwdRevealIconDemo.RevealImage = ImageFromBase64(DemoOeilOuvertBase64);
             pwdRevealIconDemo.HideImage = ImageFromBase64(DemoOeilFermeBase64);
-            btnIconDemo.Icon = ImageFromBase64(DemoLoupeBase64);
-            btnIconDemo2.Icon = ImageFromBase64(DemoLoupeBase64);
-            btnIconDemo3.Icon = ImageFromBase64(DemoLoupeBase64);
+            btnIconDemo.Icon = ImageFromBase64(DemoLoupeNoirBase64);
+            btnIconDemo2.Icon = ImageFromBase64(DemoLoupeNoirBase64);
+            btnIconDemo3.Icon = ImageFromBase64(DemoLoupeNoirBase64);
+            btnIconDroiteDemo.Icon = ImageFromBase64(DemoLoupeNoirBase64);
+            textClearIconDemo.ClearIcon = ImageFromBase64(DemoXBase64);
 
             // Recherche fonctionnelle : la barre filtre la liste en direct.
             searchDemo.TextChanged += SearchDemo_TextChanged;
             searchDemo.Search += SearchDemo_Search;
             lstResultats.ItemsSource = _documents;
+
+            // DatePicker : IsDropDownOpen se change en code (ouvre / ferme).
+            btnDateOpenDemo.Click += (s, e) => dateOpenDemo.IsDropDownOpen = !dateOpenDemo.IsDropDownOpen;
 
             RemplirCodesCopierColler();
             ShowPage("Accueil");
@@ -107,15 +137,19 @@ namespace Vitrine
         {
             code_ButtonCustom.Text = @"<custom:ButtonCustom Content=""Valider"" Width=""140"" Height=""42"" CornerRadius=""15""
                      HoverBackground=""DarkBlue"" PressedBackground=""DarkRed""
-                     Icon=""Images/loupe.png"" IconWidth=""20"" IconSpacing=""8""
+                     Icon=""Images/loupe.png"" IconWidth=""20"" IconSpacing=""8"" IconPosition=""Right""
+                     IconColor=""Red"" IsLoading=""False"" LoadingColor=""Red""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             code_CheckBoxCustom.Text = @"<custom:CheckBoxCustom Content=""Se souvenir de moi"" IsChecked=""True"" CheckColor=""Black""
                        BoxSize=""14"" BoxSpacing=""5"" BorderHover=""#FF2997DE"" CornerRadius=""0""
                        Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             code_ToggleSwitchCustom.Text = @"<custom:ToggleSwitchCustom IsChecked=""True"" OnBrush=""#FF00D1FF"" OffBrush=""#FF555555""
-                           ThumbBrush=""White"" Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+                           ThumbBrush=""White"" OnTrackImage=""Images/nuit.png"" OffTrackImage=""Images/jour.png""
+                           OnThumbImage=""Images/lune.png"" OffThumbImage=""Images/soleil.png""
+                           OnContent=""Activé"" OffContent=""Désactivé""
+                           Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             code_CardCustom.Text = @"<custom:CardCustom Title=""Paramètres"" TitleForeground=""Black"" TitleFontSize=""14""
-                   TitleFontWeight=""SemiBold"" CornerRadius=""0"" Neon=""True""
+                   TitleFontWeight=""SemiBold"" CornerRadius=""0"" HeaderBackground=""#FF00D1FF"" Neon=""True""
                    NeonColor=""Cyan"" NeonRadius=""20"" Width=""320"">
     <TextBlock Text=""Contenu de la carte..."" />
 </custom:CardCustom>";
@@ -125,14 +159,16 @@ namespace Vitrine
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             code_ListBoxCustom.Text = @"<custom:ListBoxCustom Width=""320"" Height=""140"" CornerRadius=""10"" ItemCornerRadius=""8""
                       SelectedItemBackground=""#FF00D1FF"" SelectedItemForeground=""Black""
-                      SelectedItemBorderBrush=""#FF00D1FF"" SelectedItem=""Code"">
+                      SelectedItemBorderBrush=""#FF00D1FF"" SelectedItem=""Code"" EmptyText=""Aucun élément"">
     <ListBoxItem>Documents</ListBoxItem>
     <ListBoxItem>Images</ListBoxItem>
     <ListBoxItem>Code</ListBoxItem>
 </custom:ListBoxCustom>";
             code_TextBoxCustom.Text = @"<custom:TextBoxCustom Text=""Bonjour"" Watermark=""Tape ton nom..."" WatermarkColor=""#FF808080""
                       CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
-                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
+                      ShowClearButton=""True"" ClearIcon=""Images/x.png"" ClearIconColor=""Black""
+                      ClearIconHoverColor=""Red"" ClearIconHoverBackground=""#FFEEEEEE"" />";
             code_PasswordBoxCustom.Text = @"<custom:PasswordBoxCustom Password=""secret"" PasswordChar=""•"" MaxLength=""0""
                           Watermark=""Mot de passe"" WatermarkColor=""#FF808080""
                           CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
@@ -141,8 +177,9 @@ namespace Vitrine
                              MaxLength=""0"" RevealImage=""Images/oeil-ouvert.png""
                              HideImage=""Images/oeil-ferme.png"" EyeColor=""Black""
                              EyeHoverColor=""Orange"" EyeWidth=""45"" Watermark=""Mot de passe""
-                             WatermarkColor=""#FF808080"" CornerRadius=""10""
-                             FocusedBorderBrush=""DarkBlue"" Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+                             WatermarkColor=""#FF808080"" CornerRadius=""10"" RevealOnHover=""True""
+                             FocusedBorderBrush=""DarkBlue"" Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
+                          ShowPasswordStrength=""True"" />";
             code_SearchBoxCustom.Text = @"<custom:SearchBoxCustom Text="""" Watermark=""Rechercher..."" WatermarkColor=""#FF808080""
                         IconColor=""Black"" IconHoverColor=""DarkBlue"" ClearIconColor=""Red""
                         ClearIconHoverColor=""DarkRed"" SearchIconHoverBackground=""LightBlue""
@@ -151,15 +188,59 @@ namespace Vitrine
                         Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
                         Search=""Recherche_Search"" SearchIconClicked=""Recherche_SearchIconClicked"" />";
             code_NumericUpDownCustom.Text = @"<custom:NumericUpDownCustom Value=""5"" Minimum=""0"" Maximum=""100"" Increment=""1"" Format=""C2""
-                            Symbols=""PlusMinus""
+                            Symbols=""PlusMinus"" ShowUpDownButtons=""True"" IsMouseWheelEnabled=""True""
+                            ShowButtonsOnHover=""False""
                             CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
-                            Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+                            Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
+                           Prefix=""$"" Suffix=""kg"" />";
             code_ComboBoxCustom.Text = @"<custom:ComboBoxCustom ItemsSource=""{Binding Categories}"" SelectedItem=""{Binding CategorieChoisie}""
                        DisplayMemberPath=""Nom"" Placeholder=""Choisir..."" PlaceholderColor=""#FF808080""
-                       MaxDropDownHeight=""200"" IsDropDownOpen=""False""
+                       MaxDropDownHeight=""200"" IsDropDownOpen=""False"" IsEditable=""True""
                        SelectedItemBackground=""#FF00D1FF"" SelectedItemForeground=""Black""
                        SelectedItemBorderBrush=""#FF00D1FF"" CornerRadius=""10""
                        FocusedBorderBrush=""DarkBlue"" Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            code_RadioButtonCustom.Text = @"<custom:RadioButtonCustom Content=""Petit"" GroupName=""Taille"" IsChecked=""True""
+                           CheckColor=""Black"" BoxSize=""16"" BoxSpacing=""5"" BorderHover=""#FF2997DE""
+                           Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+            code_ProgressBarCustom.Text = @"<custom:ProgressBarCustom Value=""42"" Minimum=""0"" Maximum=""100""
+                          TrackBrush=""#FF555555"" FillBrush=""#FF00D1FF"" CornerRadius=""6""
+                          ShowPercentage=""True"" PercentageForeground=""Black"" BarHeight=""18""
+                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
+<!-- Pilule (l'ancien défaut) : CornerRadius=""1000"" -->";
+            code_DatePickerCustom.Text = @"<custom:DatePickerCustom SelectedDate=""2026-12-25"" DisplayDate=""2026-12-01"" DateFormat=""dd/MM/yyyy""
+                         Watermark=""Choisir une date..."" WatermarkColor=""#FF808080"" FirstDayOfWeek=""Monday""
+                         CalendarIconColor=""Black"" CalendarBackground=""White"" IsDropDownOpen=""False""
+                         CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
+                         Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
+<!-- Fond avec une image (déjà possible, pas de propriété) : -->
+<!-- <custom:DatePickerCustom.Background> -->
+<!--     <ImageBrush ImageSource=""Images/fond.png"" Stretch=""UniformToFill"" /> -->
+<!-- </custom:DatePickerCustom.Background> -->
+<!-- Même chose pour le fond du CALENDRIER (la Popup) : -->
+<!-- <custom:DatePickerCustom.CalendarBackground> -->
+<!--     <ImageBrush ImageSource=""Images/fond.png"" Stretch=""UniformToFill"" /> -->
+<!-- </custom:DatePickerCustom.CalendarBackground> -->";
+            code_TabControlCustom.Text = @"<custom:TabControlCustom TabPosition=""Top"" TabCornerRadius=""8""
+                       SelectedTabBackground=""#FF00D1FF"" SelectedTabForeground=""Black""
+                       UnselectedTabBackground=""#FF2D2D2D"" UnselectedTabForeground=""White""
+                       TabPadding=""12,6"" TabFontSize=""14"" TabFontWeight=""Normal""
+                       TabHeight=""32"" TabSpacing=""4"" TabBackground=""Transparent""
+                       SelectedTabBorderBrush=""#FF404040"" TabBorderBrush=""#FF404040""
+                       ContentBackground=""White"" ContentBorderBrush=""#FF404040""
+                       Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"">
+    <TabItem Header=""Accueil"">
+        <TextBlock Text=""Bienvenue sur l'accueil."" />
+    </TabItem>
+    <TabItem Header=""Paramètres"">
+        <TextBlock Text=""Ici, les paramètres."" />
+    </TabItem>
+</custom:TabControlCustom>";
+            code_ExpanderCustom.Text = @"<custom:ExpanderCustom Header=""Détails"" IsExpanded=""True"" ExpandDirection=""Down""
+                      HeaderBackground=""#FF00D1FF"" HeaderForeground=""Black"" HeaderFontSize=""14"" HeaderFontWeight=""SemiBold""
+                      ArrowColor=""Black"" ContentPadding=""0,8,0,0"" CornerRadius=""10""
+                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"">
+    <TextBlock Text=""Le contenu caché."" />
+</custom:ExpanderCustom>";
         }
 
         private void ShowPage(string nom)
@@ -227,6 +308,27 @@ namespace Vitrine
             txtLoupeStatut.Text = $"Loupe cliquée ! Recherche lancée pour « {filtre} » — {lstResultats.Items.Count} résultat(s).";
         }
 
+        // IsLoading en action (nouveau v26) : le bouton tourne pendant
+        // l'opération (sauvegarde, téléchargement), puis redevient normal.
+        // Le clic est ignoré tant que IsLoading est vrai (le contrôle s'en charge).
+        private async void BtnSaveDemo_Click(object sender, RoutedEventArgs e)
+        {
+            btnSaveDemo.IsLoading = true;
+            txtSaveDemo.Text = "Sauvegarde en cours...";
+            await Task.Delay(2000); // ici : ton appel API / ta sauvegarde
+            btnSaveDemo.IsLoading = false;
+            txtSaveDemo.Text = "Enregistré !";
+        }
+
+        private async void BtnDownloadDemo_Click(object sender, RoutedEventArgs e)
+        {
+            btnDownloadDemo.IsLoading = true;
+            txtDownloadDemo.Text = "Téléchargement en cours...";
+            await Task.Delay(3000); // ici : ton téléchargement
+            btnDownloadDemo.IsLoading = false;
+            txtDownloadDemo.Text = "Téléchargé !";
+        }
+
         #region Images des exemples (base64, intégrées)
 
         // Loupe cyan + X rouge (ceux du dossier Images/) et deux yeux
@@ -253,6 +355,16 @@ namespace Vitrine
             "ZgRkJ5DN4zdE1gIKbF1/QM5nSsB19WM2RSOXqJFLb7BKgCUhYeFlF6DeskraGL02AlQSEpfc9b8LWONtsh8wq9fKzAOyJkhldoSA" +
             "W0jwvwYV2+KWmCQJtU+IBByzqX9GSCyh1krvCKGEHqtB4TOhhwBAJqGPAEAioZcAgC6hnwCAKqGnAIAmoa8AgCKhtwDALaG/AMAl" +
             "4R4CgLWEg9/vIwA4lnAi514CgP+NrfZlK4xqZ5uGYRgq8guHcqJb0bvdwwAAAABJRU5ErkJggg==";
+
+        // Loupe noire (64x64, recolorée depuis la loupe cyan) :
+        // c'est celle des exemples de ButtonCustom (l'icône y est noire).
+        private const string DemoLoupeNoirBase64 =
+            "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABZklEQVR4nO2aQRaDMAhEp73/ndu9bZTIDITI3/aJ5Bs0oQGapmma" +
+"pnkqL2HsT/L9TbATsAx6RIoM1k09Az8SKuJNiMEcvCLeKV4BqmTDJHgEqJMMkXC33qzJncVnxHBzJ/hV4qvENDFbAqpEr66TlcOM" +
+"APVTSpHA+AwCvCkavhiyCjizz06a8eI0450BqicWNhNYJVAWi4DQpakBaj6eGaCepiFl0CWQnUA2LSA7gWxaQHYC2Ty+IWIRkN66" +
+"PkDNp0vAef1jmqKRW9TIrTetBFgSwjdeMwLULauUxujsDFBJSNtyV/hfwBrvFp6AWU9tmXVA1gJpmY4QsIEExmdQ0Ra3xKRIWP2E" +
+"iPyYTYUzQlIJq+30RsgkVNkNyt4JVQQAIgmVBAACCdUEAGQJFQUARAlVBQAkCZUFAAQJ1QUATgk7CAAcEnYRAFxL+Pv7TgKAsYSh" +
+"nN0EAL+DrbLfobPa2aamaZr1+AINVDZbwBTDiwAAAABJRU5ErkJggg==";
 
         private const string DemoXBase64 =
             "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABcElEQVR4nO2aQW7CQBAEizyOR/M5ciKyoiR4d7t7Qek6I892YYNn" +

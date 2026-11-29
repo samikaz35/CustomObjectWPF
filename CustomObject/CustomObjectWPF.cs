@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — contrôles personnalisés (WPF)
-// VERSION : 21
+// VERSION : 31
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE modification du fichier
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version du fichier on a sous les yeux.
@@ -86,7 +86,122 @@
 //        PasswordReveal recalé (le Padding v16 le poussait trop à
 //        droite) ; hover rond pour la loupe du SearchBox (nouveaux
 //        DP SearchIconHoverBackground / ClearIconHoverBackground).
+//   v22 — ToggleSwitchCustom : images pour la piste et la pastille
+//        (OnTrackImage / OffTrackImage / OnThumbImage / OffThumbImage,
+//        ImageSource, null = la couleur) : une image remplace la
+//        couleur pour cet état (ex. : ciel jour/nuit + soleil/lune).
+//        La piste et la pastille sont maintenant mises à jour en code
+//        (RefreshTrackAndThumb, ImageBrush UniformToFill, découpé par
+//        le CornerRadius) au lieu des bindings + trigger.
+//   v23 — ComboBox IsEditable (taper pour filtrer) ; PasswordReveal
+//        RevealOnHover (bool, faux par défaut ; l'œil disparaît quand
+//        c'est actif) ; ToggleSwitch OnContent / OffContent (null par
+//        défaut) ; ListBox EmptyText ; NumericUpDown ShowUpDownButtons
+//        (vrai par défaut) + IsMouseWheelEnabled (vrai par défaut) +
+//        ShowButtonsOnHover ; Card HeaderBackground (null par défaut) ;
+//        Button IconPosition (enum, Left par défaut). IsReadOnly (mots
+//        de passe) et ClearClicked (recherche) NON implémentés : en
+//        attente de la décision de Samuel.
+//   v24 — Button : l'icône est collée au bord (IconSpacing = distance
+//        au bord), le texte reste centré (grille au lieu du StackPanel
+//        centré) ; Card : HeaderBackground suit le CornerRadius de la
+//        carte ; SearchBox : le survol loupe/X s'affichait pas (les
+//        bordures n'existaient pas encore au OnApplyTemplate — retrouvées
+//        à la demande) et le rond de survol suit le CornerRadius de la
+//        barre ; ComboBox : le Placeholder devient un watermark dans le
+//        champ IsEditable (gris, comme le TextBoxCustom).
+//   v25 — Button : l'icône est « entre les deux » — à IconSpacing du
+//        texte (plus collée au bord comme en v24, plus en groupe centré
+//        comme en v23), le texte reste centré : la rangée est décalée
+//        de la moitié de (IconWidth + IconSpacing). IconSpacing redevient
+//        l'espacement icône/texte, défaut 16. ComboBox : RefreshDisplayText
+//        n'écrit plus le Placeholder dans le champ éditable (il restait
+//        en texte noir par-dessus le watermark) ; le champ est vide
+//        quand rien n'est choisi, le watermark s'affiche.
+//   v26 (2026-11-18) : 5 nouveaux contrôles (RadioButton, ProgressBar,
+//        DatePicker, TabControl, Expander) + 2 enums (TabPosition,
+//        ExpandDirection). Nouvelles propriétés : Button IconColor (teinte,
+//        monochrome seulement) + IsLoading (arc qui tourne, clic ignoré) ;
+//        NumericUpDown Prefix / Suffix ; TextBox ShowClearButton +
+//        ClearIcon / ClearIconColor / ClearIconHoverColor /
+//        ClearIconHoverBackground (comme la recherche) ; PasswordReveal
+//        ShowPasswordStrength + enum PasswordStrength (Weak/Fair/Good/
+//        Strong, lisible en code via Strength). DatePicker : fond image
+//        déjà possible (Background = ImageBrush), documenté, pas de
+//        propriété ajoutée.
+//   v27 (2026-11-18) : correctifs d'après le test visuel de Samuel.
+//        Button IsLoading : le RotateTransform du template est GELÉ
+//        (WPF gèle les Freezable d'un template) — animer son Angle
+//        levait InvalidOperationException (l'exception en cliquant sur
+//        ButtonCustom dans la nav). La rotation est créée en code dans
+//        RefreshLoading (non gelée, garde IsFrozen). RadioButton : le
+//        point ne s'affichait jamais (sa Visibility posée en code dans
+//        OnApplyTemplate bloquait le trigger IsChecked — valeur locale
+//        prioritaire) : le point utilise l'Opacité comme la coche de
+//        CheckBox (0 caché, 1 visible), et sa taille suit BoxSize
+//        (diamètre = BoxSize / 2). ProgressBar : CornerRadius par
+//        défaut 1000 (pilule) -> 6 (rectangle, coins légèrement
+//        arrondis). DatePicker : la flèche ▼ devient une icône
+//        calendrier dessinée en code (BuildCalendarIcon, 7 rectangles)
+//        + CalendarIconColor (null = Foreground) + CalendarBackground
+//        (fond de la Popup, null = blanc, accepte ImageBrush) ;
+//        FirstDayOfWeek expliqué (première colonne du calendrier).
+//        TabControl : TabHeight (32, MinHeight de l'onglet — les
+//        onglets ne sont plus coupés) + TabBackground (fond de la
+//        barre) + TabFontWeight + SelectedTabBorderBrush (null =
+//        TabBorderBrush) + TabSpacing (4, jour entre onglets, via
+//        DoubleToUniformMarginConverter) ; la barre d'onglets touche
+//        la zone de contenu (plus de jour de 4 px).
+//   v28 (2026-11-18) : correctifs d'après le test visuel de Samuel.
+//        Button : LoadingColor (Brush, null = Foreground) — la couleur
+//        de l'arc de chargement (MultiBinding LoadingColor / Foreground).
+//        DatePicker : le Calendar suit CalendarBackground (son fond
+//        interne blanc restait visible comme une bordure blanche autour
+//        du calendrier quand on changeait le fond de la Popup ;
+//        TargetNullValue = Transparent quand CalendarBackground n'est
+//        pas définie). TabControl : TabSpacing ne met plus de marge
+//        haut/bas — la marge uniforme coupait les onglets (la TabPanel
+//        ne tient pas compte de la marge verticale dans sa hauteur) :
+//        le converter est renommé DoubleToHorizontalMarginConverter
+//        (TabSpacing / 2 à gauche et à droite, 0 en haut et en bas).
+//   v29 (2026-11-18) : TabControl, suite du test visuel de Samuel —
+//        les onglets n'étaient plus coupés, mais leurs 4 coins arrondis
+//        laissaient une encoche sombre à chaque coin côté contenu
+//        (l'onglet avait l'air d'une pilule flottante). Nouveau converter
+//        TabCornerRadiusConverter : les coins côté contenu sont carrés
+//        (Top : bas à 0 ; Bottom : haut à 0 ; Left : droite à 0 ;
+//        Right : gauche à 0), le bord de l'onglet se pose à plat sur
+//        la zone de contenu.
+//   v30 (2026-11-18) : TabControl, onglets coupés à droite et en bas +
+//        mal incrustés (analyse de la capture zoomée de Samuel). La marge
+//        TabSpacing était sur le TabItem : la TabPanel ne tient pas bien
+//        compte de la Margin des onglets et rogne le fond à droite —
+//        la marge est déplacée sur le tabBorder, dans le template (elle
+//        fait partie de la taille souhaitée, la TabPanel réserve toute
+//        la place). Onglet sélectionné incrusté dans sa page : plus de
+//        bordure côté contenu (TabSelectedBorderThicknessConverter) et
+//        chevauchement de 1 px par-dessus la bordure du contenu
+//        (TabSelectedMarginConverter, TabPanel ZIndex = 1) — l'onglet et
+//        sa page ne font plus qu'une seule surface.
+//   v31 (2026-11-28) : revue de code (relecture du fichier entier).
+//        TabControl : TabSpacing tient maintenant compte de TabPosition
+//        (nouveau converter TabSpacingMarginConverter : jour horizontal
+//        en Top / Bottom, vertical en Left / Right — avant, en Left /
+//        Right, l'espacement n'apparaissait pas entre les onglets
+//        empilés et la marge horizontale laissait un vide de
+//        TabSpacing / 2 entre l'onglet et sa page) ;
+//        TabCornerRadiusConverter : en position Bottom, les coins
+//        bas-gauche et bas-droite étaient inversés (visible seulement
+//        avec des rayons différents d'un coin à l'autre).
+//        DatePicker : on peut maintenant EFFACER la date en vidant le
+//        champ (SelectedDate = null ; avant, l'ancienne date revenait
+//        toujours) et le champ est reformaté après une saisie valide
+//        (ex. : « 5/1/2026 » devient « 05/01/2026 »), via une méthode
+//        commune CommitText pour Entrée et la perte de focus.
+//        NumericUpDown : un texte « NaN » n'est plus accepté (la valeur
+//        devenait NaN, Math.Clamp ne la borne pas).
 // ============================================================================
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -201,6 +316,32 @@ namespace CustomObjectWPF.Model
     {
         #region Dependency Properties
 
+        /// <summary>
+        /// Position de l'icône par rapport au texte : Left (défaut, le
+        /// comportement actuel) ou Right (icône à droite du texte).
+        /// </summary>
+        public static readonly DependencyProperty IconPositionProperty =
+            DependencyProperty.Register(
+                nameof(IconPosition),
+                typeof(IconPosition),
+                typeof(ButtonCustom),
+                new PropertyMetadata(IconPosition.Left, OnIconLayoutChanged));
+
+        public IconPosition IconPosition
+        {
+            get => (IconPosition)GetValue(IconPositionProperty);
+            set => SetValue(IconPositionProperty, value);
+        }
+
+        private static void OnIconLayoutChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ButtonCustom button)
+            {
+                button.RefreshIconPosition();
+                button.RefreshIconColor();
+            }
+        }
+
         public static readonly DependencyProperty NeonProperty =
             DependencyProperty.Register(
                 nameof(Neon),
@@ -283,7 +424,7 @@ namespace CustomObjectWPF.Model
                 nameof(Icon),
                 typeof(Media.ImageSource),
                 typeof(ButtonCustom),
-                new PropertyMetadata(null));
+                new PropertyMetadata(null, OnIconLayoutChanged));
 
         /// <summary>
         /// Taille (en px) de l'icône, en largeur et en hauteur (carrée). Défaut : 20.
@@ -293,17 +434,85 @@ namespace CustomObjectWPF.Model
                 nameof(IconWidth),
                 typeof(double),
                 typeof(ButtonCustom),
-                new PropertyMetadata(20.0));
+                new PropertyMetadata(20.0, OnIconLayoutChanged));
 
         /// <summary>
-        /// Espacement (en px) entre l'icône et le texte. Défaut : 8.
+        /// Espacement (en px) entre l'icône et le texte. Le texte reste
+        /// centré dans le bouton (la rangée est décalée en code). Défaut : 16.
         /// </summary>
         public static readonly DependencyProperty IconSpacingProperty =
             DependencyProperty.Register(
                 nameof(IconSpacing),
                 typeof(double),
                 typeof(ButtonCustom),
-                new PropertyMetadata(8.0));
+                new PropertyMetadata(16.0, OnIconLayoutChanged));
+
+        /// <summary>
+        /// Couleur de l'icône (teinte). null (défaut) = l'image telle quelle.
+        /// La teinte ne s'applique QUE si l'icône est monochrome (une seule
+        /// couleur, comme la loupe noire) : une image personnalisée en
+        /// couleurs (photo, logo multicolore) est affichée telle quelle,
+        /// sans teinte, pour ne pas la détruire.
+        /// </summary>
+        public static readonly DependencyProperty IconColorProperty =
+            DependencyProperty.Register(
+                nameof(IconColor),
+                typeof(Brush),
+                typeof(ButtonCustom),
+                new PropertyMetadata(null, OnIconColorChanged));
+
+        public Brush? IconColor
+        {
+            get => (Brush?)GetValue(IconColorProperty);
+            set => SetValue(IconColorProperty, value);
+        }
+
+        private static void OnIconColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ButtonCustom button) button.RefreshIconColor();
+        }
+
+        /// <summary>
+        /// Chargement en cours : le contenu (icône + texte) est remplacé par
+        /// un arc qui tourne, et le clic est ignoré tant que c'est vrai.
+        /// À remettre à False quand l'action est finie. Faux par défaut.
+        /// </summary>
+        public static readonly DependencyProperty IsLoadingProperty =
+            DependencyProperty.Register(
+                nameof(IsLoading),
+                typeof(bool),
+                typeof(ButtonCustom),
+                new PropertyMetadata(false, OnIsLoadingChanged));
+
+        public bool IsLoading
+        {
+            get => (bool)GetValue(IsLoadingProperty);
+            set => SetValue(IsLoadingProperty, value);
+        }
+
+        private static void OnIsLoadingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ButtonCustom button) button.RefreshLoading();
+        }
+
+        /// <summary>
+        /// Couleur de l'arc de chargement (le « logo » qui tourne quand
+        /// IsLoading est vrai). Null par défaut = la couleur du texte
+        /// (Foreground). Mets une couleur (ex. : "Red") pour un arc d'une
+        /// autre couleur que le texte.
+        /// </summary>
+        public static readonly DependencyProperty LoadingColorProperty =
+            DependencyProperty.Register(
+                nameof(LoadingColor),
+                typeof(Brush),
+                typeof(ButtonCustom),
+                new PropertyMetadata(null));
+
+        public Brush? LoadingColor
+        {
+            get => (Brush?)GetValue(LoadingColorProperty);
+            set => SetValue(LoadingColorProperty, value);
+        }
 
         #region Propriétés
 
@@ -442,12 +651,58 @@ namespace CustomObjectWPF.Model
         // La lueur est appliquée sur le Border interne ("glowBorder"), PAS sur le
         // contrôle entier : le texte reste net (sinon ClearType désactivé + flou).
         private Border _glowBorder;
+        private Controls.StackPanel? _contentPanel;
+        private WPF.Shapes.Ellipse? _spinner;
+        private Controls.Image? _iconImage;
+        private Controls.ContentPresenter? _contentPresenter;
 
         public override void OnApplyTemplate()
         {
             base.OnApplyTemplate();
             _glowBorder = Template.FindName("glowBorder", this) as Border;
+            _contentPanel = Template.FindName("contentPanel", this) as Controls.StackPanel;
+            _iconImage = Template.FindName("iconImage", this) as Controls.Image;
+            _contentPresenter = Template.FindName("contentPresenter", this) as Controls.ContentPresenter;
+            _spinner = Template.FindName("loadingSpinner", this) as WPF.Shapes.Ellipse;
             RefreshNeon();
+            RefreshIconPosition();
+            RefreshIconColor();
+            RefreshLoading();
+        }
+
+        // Position de l'icône : l'« entre-deux » entre la v23 (icône
+        // collée au texte, mais texte décentré parce que la rangée
+        // icône+texte était centrée) et la v24 (icône collée au bord,
+        // texte centré mais trop espacé de l'icône). Ici l'icône est à
+        // IconSpacing du texte, ET le texte reste centré : la rangée
+        // (StackPanel centré) est décalée de la moitié de la place prise
+        // par l'icône + l'espacement, du côté opposé à l'icône. Sans
+        // icône, pas de décalage (le texte est déjà centré).
+        // La marge de l'icône et celle de la rangée sont posées ici en
+        // code ; elles sont reposées à chaque changement d'IconPosition,
+        // d'IconSpacing, d'IconWidth ou d'Icon (callback OnIconLayoutChanged).
+        private void RefreshIconPosition()
+        {
+            if (_contentPanel == null || _iconImage == null) return;
+            _contentPanel.Children.Remove(_iconImage);
+            if (Icon == null)
+            {
+                _contentPanel.Margin = new Thickness(0);
+                return;
+            }
+            double decalage = (IconWidth + IconSpacing) / 2.0;
+            if (IconPosition == IconPosition.Right)
+            {
+                _contentPanel.Children.Add(_iconImage);
+                _iconImage.Margin = new Thickness(IconSpacing, 0, 0, 0);
+                _contentPanel.Margin = new Thickness(decalage, 0, -decalage, 0);
+            }
+            else
+            {
+                _contentPanel.Children.Insert(0, _iconImage);
+                _iconImage.Margin = new Thickness(0, 0, IconSpacing, 0);
+                _contentPanel.Margin = new Thickness(-decalage, 0, decalage, 0);
+            }
         }
 
         private void RefreshNeon()
@@ -462,6 +717,133 @@ namespace CustomObjectWPF.Model
                 // Template pas encore appliqué (constructeur) : fallback temporaire
                 NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
             }
+        }
+
+        // Couleur de l'icône : on teinte seulement si l'image est
+        // monochrome (une seule couleur opaque, comme la loupe noire ou
+        // une icône de police). Une image en couleurs (photo, logo) est
+        // affichée telle quelle : la teinte la détruirait (elle deviendrait
+        // un aplat de couleur). Sans IconColor, l'image est telle quelle.
+        private void RefreshIconColor()
+        {
+            if (_iconImage == null) return;
+            if (IconColor == null || Icon == null)
+            {
+                _iconImage.Source = Icon;
+                return;
+            }
+            if (Icon is Media.Imaging.BitmapSource bitmap && IsMonochromeImage(bitmap))
+                _iconImage.Source = TintedButtonIcon(Icon, IconColor);
+            else
+                _iconImage.Source = Icon;
+        }
+
+        // Vrai si tous les pixels opaques ont la même couleur (RVB).
+        // Les pixels transparents sont ignorés.
+        private static bool IsMonochromeImage(Media.Imaging.BitmapSource bitmap)
+        {
+            Media.Imaging.FormatConvertedBitmap converted =
+                new(bitmap, Media.PixelFormats.Bgra32, null, 0);
+            int width = converted.PixelWidth;
+            int height = converted.PixelHeight;
+            int stride = width * 4;
+            byte[] pixels = new byte[height * stride];
+            converted.CopyPixels(pixels, stride, 0);
+            byte? r0 = null, g0 = null, b0 = null;
+            for (int n = 0; n < pixels.Length; n += 4)
+            {
+                if (pixels[n + 3] == 0) continue;
+                if (r0 == null)
+                {
+                    b0 = pixels[n]; g0 = pixels[n + 1]; r0 = pixels[n + 2];
+                }
+                else if (pixels[n] != b0 || pixels[n + 1] != g0 || pixels[n + 2] != r0)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // Teinte une image : tous les pixels opaques prennent la couleur
+        // donnée (l'alpha est conservé). Même logique que la teinte de
+        // l'œil / de la loupe dans les autres contrôles.
+        private static Media.ImageSource? TintedButtonIcon(Media.ImageSource? source, Brush? brush)
+        {
+            if (source == null) return null;
+            if (source is not Media.Imaging.BitmapSource bitmap) return source;
+            if (brush is not SolidColorBrush solid) return bitmap;
+            Media.Imaging.FormatConvertedBitmap converted =
+                new(bitmap, Media.PixelFormats.Bgra32, null, 0);
+            int width = converted.PixelWidth;
+            int height = converted.PixelHeight;
+            int stride = width * 4;
+            byte[] pixels = new byte[height * stride];
+            converted.CopyPixels(pixels, stride, 0);
+            Media.Color tint = solid.Color;
+            for (int n = 0; n < pixels.Length; n += 4)
+            {
+                if (pixels[n + 3] > 0)
+                {
+                    pixels[n] = tint.B;
+                    pixels[n + 1] = tint.G;
+                    pixels[n + 2] = tint.R;
+                }
+            }
+            Media.Imaging.BitmapSource tinted = Media.Imaging.BitmapSource.Create(
+                width, height, converted.DpiX, converted.DpiY,
+                Media.PixelFormats.Bgra32, null, pixels, stride);
+            tinted.Freeze();
+            return tinted;
+        }
+
+        // Chargement : le contenu (icône + texte) est caché, l'arc tourne
+        // au centre. Quand c'est fini, on remet le contenu et on arrête
+        // l'animation.
+        private void RefreshLoading()
+        {
+            if (_spinner == null || _contentPanel == null) return;
+            if (IsLoading)
+            {
+                _contentPanel.Visibility = Visibility.Collapsed;
+                _spinner.Visibility = Visibility.Visible;
+                // La rotation est créée en code (pas dans le template) : un
+                // RotateTransform de template est gelé et ne peut pas être
+                // animé (InvalidOperationException). On remplace aussi une
+                // rotation gelée si jamais il y en a une.
+                Media.RotateTransform rotate;
+                if (_spinner.RenderTransform is Media.RotateTransform r && !r.IsFrozen)
+                {
+                    rotate = r;
+                }
+                else
+                {
+                    rotate = new Media.RotateTransform();
+                    _spinner.RenderTransform = rotate;
+                    _spinner.RenderTransformOrigin = new Point(0.5, 0.5);
+                }
+                var anim = new Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromSeconds(1))
+                {
+                    RepeatBehavior = Media.Animation.RepeatBehavior.Forever
+                };
+                rotate.BeginAnimation(Media.RotateTransform.AngleProperty, anim);
+            }
+            else
+            {
+                _spinner.Visibility = Visibility.Collapsed;
+                _contentPanel.Visibility = Visibility.Visible;
+                if (_spinner.RenderTransform is Media.RotateTransform rotate && !rotate.IsFrozen)
+                    rotate.BeginAnimation(Media.RotateTransform.AngleProperty, null);
+            }
+        }
+
+        // Pas de clic pendant le chargement : le bouton est « occupé ».
+        // (On ne touche pas à IsEnabled : si l'utilisateur l'avait mis à
+        // False, on ne voudrait pas le remettre à True à la fin.)
+        protected override void OnClick()
+        {
+            if (IsLoading) return;
+            base.OnClick();
         }
 
         #endregion
@@ -549,19 +931,19 @@ namespace CustomObjectWPF.Model
                 });
 
             // Contenu : une rangée horizontale (icône + texte), centrée.
+            // Le centrage du texte est corrigé en code par RefreshIconPosition
+            // (décalage de la rangée), sinon l'icône décentrerait le texte.
             FrameworkElementFactory contentPanel = new(typeof(Controls.StackPanel));
+            contentPanel.Name = "contentPanel";
             contentPanel.SetValue(Controls.StackPanel.OrientationProperty, Controls.Orientation.Horizontal);
             contentPanel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
             contentPanel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
 
             FrameworkElementFactory iconImage = new(typeof(Controls.Image));
             iconImage.Name = "iconImage";
-            iconImage.SetBinding(
-                Controls.Image.SourceProperty,
-                new WPF.Data.Binding(nameof(Icon))
-                {
-                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-                });
+            // La Source est posée en code par RefreshIconColor (pas de binding) :
+            // c'est elle qui décide si l'icône est teintée (monochrome) ou
+            // affichée telle quelle (image en couleurs).
             iconImage.SetBinding(
                 FrameworkElement.WidthProperty,
                 new WPF.Data.Binding(nameof(IconWidth))
@@ -576,23 +958,11 @@ namespace CustomObjectWPF.Model
                 });
             iconImage.SetValue(Controls.Image.StretchProperty, Media.Stretch.Uniform);
             iconImage.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            // L'espacement icône/texte est la marge droite de l'icône.
-            iconImage.SetBinding(
-                FrameworkElement.MarginProperty,
-                new WPF.Data.Binding(nameof(IconSpacing))
-                {
-                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent),
-                    Converter = new DoubleToRightMarginConverter()
-                });
+            // La marge (espacement avec le texte) est posée en code par
+            // RefreshIconPosition, pas ici.
 
             FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-
-            presenter.SetBinding(
-                Controls.ContentPresenter.ContentProperty,
-                new WPF.Data.Binding(nameof(Content))
-                {
-                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-                });
+            presenter.Name = "contentPresenter";
 
             presenter.SetValue(
                 Controls.ContentPresenter.HorizontalAlignmentProperty,
@@ -605,8 +975,39 @@ namespace CustomObjectWPF.Model
             contentPanel.AppendChild(iconImage);
             contentPanel.AppendChild(presenter);
 
+            // Spinner de chargement : un arc qui tourne, centré dans le
+            // bouton. Caché par défaut ; RefreshLoading l'affiche (et cache
+            // le contenu) quand IsLoading est vrai.
+            FrameworkElementFactory spinner = new(typeof(WPF.Shapes.Ellipse));
+            spinner.Name = "loadingSpinner";
+            spinner.SetValue(FrameworkElement.WidthProperty, 16.0);
+            spinner.SetValue(FrameworkElement.HeightProperty, 16.0);
+            spinner.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            spinner.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            spinner.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+            // Couleur de l'arc : LoadingColor, ou Foreground si non définie
+            // (FirstNonNullBrushConverter : premier Brush non nul).
+            MultiBinding strokeBinding = new() { Converter = new FirstNonNullBrushConverter() };
+            strokeBinding.Bindings.Add(new WPF.Data.Binding(nameof(LoadingColor))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+            strokeBinding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+            spinner.SetBinding(WPF.Shapes.Shape.StrokeProperty, strokeBinding);
+            spinner.SetValue(WPF.Shapes.Shape.StrokeThicknessProperty, 2.0);
+            spinner.SetValue(WPF.Shapes.Shape.StrokeDashArrayProperty, new Media.DoubleCollection { 12, 38 });
+            // PAS de RenderTransform ici : un RotateTransform créé dans le
+            // template est GELÉ quand le template est scellé, et animer son
+            // Angle lève InvalidOperationException (« objet sealed ou gelé »).
+            // La rotation est créée en code dans RefreshLoading (non gelée).
+            spinner.SetValue(UIElement.RenderTransformOriginProperty, new Point(0.5, 0.5));
+
             grid.AppendChild(glowBorder);
             grid.AppendChild(contentPanel);
+            grid.AppendChild(spinner);
 
             Controls.ControlTemplate template = new(typeof(ButtonCustom));
             template.VisualTree = grid;
@@ -1053,7 +1454,7 @@ namespace CustomObjectWPF.Model
                 typeof(Brush),
                 typeof(ToggleSwitchCustom),
                 new PropertyMetadata(new SolidColorBrush(
-                    (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                    (Color)ColorConverter.ConvertFromString("#FF00D1FF")), OnVisualChanged));
 
         /// <summary>
         /// Couleur de la piste quand l'interrupteur est OFF.
@@ -1064,7 +1465,7 @@ namespace CustomObjectWPF.Model
                 typeof(Brush),
                 typeof(ToggleSwitchCustom),
                 new PropertyMetadata(new SolidColorBrush(
-                    (Color)ColorConverter.ConvertFromString("#FF555555"))));
+                    (Color)ColorConverter.ConvertFromString("#FF555555")), OnVisualChanged));
 
         /// <summary>
         /// Couleur de la pastille mobile.
@@ -1074,7 +1475,123 @@ namespace CustomObjectWPF.Model
                 nameof(ThumbBrush),
                 typeof(Brush),
                 typeof(ToggleSwitchCustom),
-                new PropertyMetadata(Media.Brushes.White));
+                new PropertyMetadata(Media.Brushes.White, OnVisualChanged));
+
+        /// <summary>
+        /// Image de la piste quand l'interrupteur est ON (ex. : ciel de
+        /// nuit). null (défaut) = la couleur OnBrush. Une image remplace
+        /// la couleur pour cet état (découpée par la forme pilule).
+        /// </summary>
+        public static readonly DependencyProperty OnTrackImageProperty =
+            DependencyProperty.Register(
+                nameof(OnTrackImage),
+                typeof(Media.ImageSource),
+                typeof(ToggleSwitchCustom),
+                new PropertyMetadata(null, OnVisualChanged));
+
+        public Media.ImageSource? OnTrackImage
+        {
+            get => (Media.ImageSource?)GetValue(OnTrackImageProperty);
+            set => SetValue(OnTrackImageProperty, value);
+        }
+
+        /// <summary>
+        /// Image de la piste quand l'interrupteur est OFF (ex. : ciel de
+        /// jour). null (défaut) = la couleur OffBrush.
+        /// </summary>
+        public static readonly DependencyProperty OffTrackImageProperty =
+            DependencyProperty.Register(
+                nameof(OffTrackImage),
+                typeof(Media.ImageSource),
+                typeof(ToggleSwitchCustom),
+                new PropertyMetadata(null, OnVisualChanged));
+
+        public Media.ImageSource? OffTrackImage
+        {
+            get => (Media.ImageSource?)GetValue(OffTrackImageProperty);
+            set => SetValue(OffTrackImageProperty, value);
+        }
+
+        /// <summary>
+        /// Image de la pastille quand l'interrupteur est ON (ex. : lune).
+        /// null (défaut) = la couleur ThumbBrush. Une image remplace la
+        /// couleur pour cet état (découpée en cercle par la pastille).
+        /// </summary>
+        public static readonly DependencyProperty OnThumbImageProperty =
+            DependencyProperty.Register(
+                nameof(OnThumbImage),
+                typeof(Media.ImageSource),
+                typeof(ToggleSwitchCustom),
+                new PropertyMetadata(null, OnVisualChanged));
+
+        public Media.ImageSource? OnThumbImage
+        {
+            get => (Media.ImageSource?)GetValue(OnThumbImageProperty);
+            set => SetValue(OnThumbImageProperty, value);
+        }
+
+        /// <summary>
+        /// Image de la pastille quand l'interrupteur est OFF (ex. : soleil).
+        /// null (défaut) = la couleur ThumbBrush.
+        /// </summary>
+        public static readonly DependencyProperty OffThumbImageProperty =
+            DependencyProperty.Register(
+                nameof(OffThumbImage),
+                typeof(Media.ImageSource),
+                typeof(ToggleSwitchCustom),
+                new PropertyMetadata(null, OnVisualChanged));
+
+        public Media.ImageSource? OffThumbImage
+        {
+            get => (Media.ImageSource?)GetValue(OffThumbImageProperty);
+            set => SetValue(OffThumbImageProperty, value);
+        }
+
+        private static void OnVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ToggleSwitchCustom control) control.RefreshTrackAndThumb();
+        }
+
+        /// <summary>
+        /// Texte affiché à droite de l'interrupteur quand il est ON (ex. :
+        /// "Oui", "Activé"). null (défaut) = pas de texte : c'est Content
+        /// qui s'affiche (comportement actuel).
+        /// </summary>
+        public static readonly DependencyProperty OnContentProperty =
+            DependencyProperty.Register(
+                nameof(OnContent),
+                typeof(object),
+                typeof(ToggleSwitchCustom),
+                new PropertyMetadata(null, OnContentChanged));
+
+        public object? OnContent
+        {
+            get => GetValue(OnContentProperty);
+            set => SetValue(OnContentProperty, value);
+        }
+
+        /// <summary>
+        /// Texte affiché à droite de l'interrupteur quand il est OFF (ex. :
+        /// "Non", "Désactivé"). null (défaut) = pas de texte : c'est Content
+        /// qui s'affiche.
+        /// </summary>
+        public static readonly DependencyProperty OffContentProperty =
+            DependencyProperty.Register(
+                nameof(OffContent),
+                typeof(object),
+                typeof(ToggleSwitchCustom),
+                new PropertyMetadata(null, OnContentChanged));
+
+        public object? OffContent
+        {
+            get => GetValue(OffContentProperty);
+            set => SetValue(OffContentProperty, value);
+        }
+
+        private static void OnContentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ToggleSwitchCustom control) control.RefreshContent();
+        }
 
         public static readonly DependencyProperty NeonProperty =
             DependencyProperty.Register(
@@ -1170,13 +1687,16 @@ namespace CustomObjectWPF.Model
         // entier : le libellé à côté reste net et lisible.
         private Border _glowTrack;
         private Border _thumb;
+        private ContentPresenter? _contentPresenter;
 
         public override void OnApplyTemplate()
         {
             base.OnApplyTemplate();
             _glowTrack = Template.FindName("switchTrack", this) as Border;
             _thumb = Template.FindName("switchThumb", this) as Border;
+            _contentPresenter = Template.FindName("contentPresenter", this) as ContentPresenter;
             RefreshNeon();
+            RefreshContent();
 
             // FIX (2026-11-05) : position initiale de la pastille.
             // Les EnterActions/ExitActions du trigger ne se déclenchent que sur
@@ -1195,6 +1715,7 @@ namespace CustomObjectWPF.Model
                     ? new Thickness(23, 0, 0, 0)
                     : new Thickness(3, 0, 0, 0);
             }
+            RefreshTrackAndThumb();
         }
 
         private void RefreshNeon()
@@ -1208,6 +1729,72 @@ namespace CustomObjectWPF.Model
             {
                 NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
             }
+        }
+
+        // Piste + pastille : l'image (si elle est définie pour cet état)
+        // remplace la couleur ; sinon c'est la couleur. L'ImageBrush est
+        // en UniformToFill (remplit, rogne ce qui dépasse) et le
+        // CornerRadius de la piste / pastille découpe l'image à la forme
+        // (pilule / cercle). Appelé au chargement, à chaque changement
+        // d'état et quand une couleur ou une image change.
+        private void RefreshTrackAndThumb()
+        {
+            if (_glowTrack != null)
+            {
+                if (IsChecked == true)
+                {
+                    _glowTrack.Background = OnTrackImage != null
+                        ? new ImageBrush(OnTrackImage) { Stretch = Stretch.UniformToFill }
+                        : OnBrush;
+                }
+                else
+                {
+                    _glowTrack.Background = OffTrackImage != null
+                        ? new ImageBrush(OffTrackImage) { Stretch = Stretch.UniformToFill }
+                        : OffBrush;
+                }
+            }
+            if (_thumb != null)
+            {
+                if (IsChecked == true)
+                {
+                    _thumb.Background = OnThumbImage != null
+                        ? new ImageBrush(OnThumbImage) { Stretch = Stretch.UniformToFill }
+                        : ThumbBrush;
+                }
+                else
+                {
+                    _thumb.Background = OffThumbImage != null
+                        ? new ImageBrush(OffThumbImage) { Stretch = Stretch.UniformToFill }
+                        : ThumbBrush;
+                }
+            }
+        }
+
+        protected override void OnChecked(RoutedEventArgs e)
+        {
+            base.OnChecked(e);
+            RefreshTrackAndThumb();
+            RefreshContent();
+        }
+
+        protected override void OnUnchecked(RoutedEventArgs e)
+        {
+            base.OnUnchecked(e);
+            RefreshTrackAndThumb();
+            RefreshContent();
+        }
+
+        // Libellé à droite : OnContent quand c'est ON, OffContent quand
+        // c'est OFF, et Content quand le texte de l'état est null (c'est
+        // le comportement actuel). Le contenu est posé en code (pas de
+        // binding) pour pouvoir basculer selon l'état.
+        private void RefreshContent()
+        {
+            if (_contentPresenter == null) return;
+            _contentPresenter.Content = IsChecked == true
+                ? (OnContent ?? Content)
+                : (OffContent ?? Content);
         }
 
         #endregion
@@ -1226,12 +1813,9 @@ namespace CustomObjectWPF.Model
             track.SetValue(Controls.Border.WidthProperty, 46.0);
             track.SetValue(Controls.Border.HeightProperty, 26.0);
             track.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(13));
-            track.SetBinding(
-                Controls.Border.BackgroundProperty,
-                new WPF.Data.Binding(nameof(OffBrush))
-                {
-                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-                });
+            // Le fond de la piste est posé en code (RefreshTrackAndThumb) :
+            // couleur ou image selon l'état. Pas de binding ici, sinon il
+            // écraserait la mise à jour en code.
 
             // Pastille mobile (20px, centrée verticalement, à gauche par défaut)
             FrameworkElementFactory thumb = new(typeof(Controls.Border));
@@ -1239,26 +1823,18 @@ namespace CustomObjectWPF.Model
             thumb.SetValue(Controls.Border.WidthProperty, 20.0);
             thumb.SetValue(Controls.Border.HeightProperty, 20.0);
             thumb.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(10));
-            thumb.SetBinding(
-                Controls.Border.BackgroundProperty,
-                new WPF.Data.Binding(nameof(ThumbBrush))
-                {
-                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-                });
+            // Le fond de la pastille est posé en code (RefreshTrackAndThumb),
+            // comme celui de la piste.
             thumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
             thumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
             thumb.SetValue(FrameworkElement.MarginProperty, new Thickness(3, 0, 0, 0));
 
             track.AppendChild(thumb);
 
-            // Libellé optionnel à droite
+            // Libellé optionnel à droite : le contenu est posé en code
+            // (RefreshContent : OnContent / OffContent / Content selon l'état).
             FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-            presenter.SetBinding(
-                Controls.ContentPresenter.ContentProperty,
-                new WPF.Data.Binding(nameof(Content))
-                {
-                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-                });
+            presenter.Name = "contentPresenter";
             presenter.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
             presenter.SetValue(Controls.ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
 
@@ -1268,23 +1844,17 @@ namespace CustomObjectWPF.Model
             Controls.ControlTemplate template = new(typeof(ToggleSwitchCustom));
             template.VisualTree = panel;
 
-            // ON : piste colorée + la pastille GLISSE vers la droite
-            // (mini animation de 150 ms au lieu de se téléporter).
-            // Les triggers se désactivent seuls quand IsChecked=false -> retour à l'état OFF.
+            // ON : la pastille GLISSE vers la droite (mini animation de
+            // 150 ms au lieu de se téléporter). La couleur / l'image de la
+            // piste et de la pastille sont posées en code
+            // (RefreshTrackAndThumb, appelé par OnChecked/OnUnchecked) :
+            // le trigger ne gère plus que le mouvement. Les triggers se
+            // désactivent seuls quand IsChecked=false -> retour à l'état OFF.
             Trigger onTrigger = new()
             {
                 Property = ToggleButton.IsCheckedProperty,
                 Value = true
             };
-            onTrigger.Setters.Add(new Setter
-            {
-                Property = Controls.Border.BackgroundProperty,
-                TargetName = "switchTrack",
-                Value = new WPF.Data.Binding(nameof(OnBrush))
-                {
-                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-                }
-            });
 
             // Glisse vers la droite : marge gauche 3 -> 23 (46 piste - 20 pastille - 3 marge).
             // Sans "From" : l'animation part de la valeur actuelle, donc ça marche
@@ -1343,6 +1913,24 @@ namespace CustomObjectWPF.Model
         /// <summary>
         /// Lueur autour de la carte. Défaut : false (pas de lueur).
         /// </summary>
+        /// <summary>
+        /// Couleur du bandeau derrière le titre (ex. : une couleur vive
+        /// pour un en-tête). null par défaut (pas de bandeau : le titre est
+        /// sur le fond de la carte, comportement actuel).
+        /// </summary>
+        public static readonly DependencyProperty HeaderBackgroundProperty =
+            DependencyProperty.Register(
+                nameof(HeaderBackground),
+                typeof(Brush),
+                typeof(CardCustom),
+                new PropertyMetadata(null));
+
+        public Brush? HeaderBackground
+        {
+            get => (Brush?)GetValue(HeaderBackgroundProperty);
+            set => SetValue(HeaderBackgroundProperty, value);
+        }
+
         public static readonly DependencyProperty NeonProperty =
             DependencyProperty.Register(
                 nameof(Neon),
@@ -1552,6 +2140,27 @@ namespace CustomObjectWPF.Model
             // fond (c'est elle qui porte le néon, pas le contenu).
             panel.SetValue(FrameworkElement.MarginProperty, new Thickness(12));
 
+            // Bandeau derrière le titre : sa couleur est HeaderBackground
+            // (null = transparent, invisible). Le titre est dedans.
+            FrameworkElementFactory headerBand = new(typeof(Controls.Border));
+            headerBand.Name = "headerBand";
+            headerBand.SetBinding(
+                Controls.Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(HeaderBackground))
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            // Le bandeau suit les coins arrondis de la carte : même rayon,
+            // sinon un bandeau carré dépasse d'une carte arrondie.
+            headerBand.SetBinding(
+                Controls.Border.CornerRadiusProperty,
+                new WPF.Data.Binding(nameof(CornerRadius))
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            headerBand.SetValue(Controls.Border.PaddingProperty, new Thickness(0, 6, 0, 6));
+            headerBand.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
+
             FrameworkElementFactory title = new(typeof(Controls.TextBlock));
             title.Name = "cardTitle";
             title.SetBinding(
@@ -1578,7 +2187,7 @@ namespace CustomObjectWPF.Model
                 {
                     RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
                 });
-            title.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
+            title.SetValue(FrameworkElement.MarginProperty, new Thickness(0));
 
             FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
             presenter.SetBinding(
@@ -1588,7 +2197,8 @@ namespace CustomObjectWPF.Model
                     RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
                 });
 
-            panel.AppendChild(title);
+            headerBand.AppendChild(title);
+            panel.AppendChild(headerBand);
             panel.AppendChild(presenter);
             grid.AppendChild(border);
             grid.AppendChild(panel);
@@ -2144,6 +2754,18 @@ namespace CustomObjectWPF.Model
                 new PropertyMetadata(new SolidColorBrush(
                     (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
+        /// <summary>
+        /// Texte affiché au centre de la liste quand elle est vide (ex. :
+        /// "Aucun élément"). Vide par défaut (rien ne s'affiche) : mets le
+        /// texte qui convient à ton contexte.
+        /// </summary>
+        public static readonly DependencyProperty EmptyTextProperty =
+            DependencyProperty.Register(
+                nameof(EmptyText),
+                typeof(string),
+                typeof(ListBoxCustom),
+                new PropertyMetadata(string.Empty, OnEmptyTextChanged));
+
         #endregion
 
         #region Propriétés
@@ -2178,9 +2800,22 @@ namespace CustomObjectWPF.Model
             set => SetValue(SelectedItemBorderBrushProperty, value);
         }
 
+        public string EmptyText
+        {
+            get => (string)GetValue(EmptyTextProperty);
+            set => SetValue(EmptyTextProperty, value);
+        }
+
+        private static void OnEmptyTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ListBoxCustom list) list.RefreshEmptyText();
+        }
+
         #endregion
 
         #region Constructeur
+
+        private Controls.TextBlock? _emptyText;
 
         public ListBoxCustom()
         {
@@ -2193,6 +2828,29 @@ namespace CustomObjectWPF.Model
             // Style des lignes : si tu définis ton propre ItemContainerStyle
             // en XAML, le tien remplace celui-ci (posé après le constructeur).
             ItemContainerStyle = BuildItemContainerStyle();
+        }
+
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            _emptyText = Template.FindName("emptyText", this) as Controls.TextBlock;
+            RefreshEmptyText();
+        }
+
+        // La liste a changé (ajout, suppression, ItemsSource remplacé) :
+        // on réévalue si le texte "vide" doit s'afficher.
+        protected override void OnItemsChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            base.OnItemsChanged(e);
+            RefreshEmptyText();
+        }
+
+        private void RefreshEmptyText()
+        {
+            if (_emptyText == null) return;
+            _emptyText.Visibility = (Items.Count == 0 && !string.IsNullOrEmpty(EmptyText))
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
 
         #endregion
@@ -2250,7 +2908,28 @@ namespace CustomObjectWPF.Model
             FrameworkElementFactory presenter = new(typeof(Controls.ItemsPresenter));
 
             scroll.AppendChild(presenter);
-            border.AppendChild(scroll);
+
+            // Texte quand la liste est vide (EmptyText) : un TextBlock centré
+            // par-dessus la liste, visible seulement quand il n'y a aucun
+            // élément et que le texte n'est pas vide. IsHitTestVisible=false
+            // pour ne pas bloquer les clics sur la liste.
+            FrameworkElementFactory emptyText = new(typeof(Controls.TextBlock));
+            emptyText.Name = "emptyText";
+            emptyText.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            emptyText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            emptyText.SetValue(UIElement.IsHitTestVisibleProperty, false);
+            emptyText.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+            emptyText.SetBinding(
+                Controls.TextBlock.TextProperty,
+                new WPF.Data.Binding(nameof(EmptyText)) { RelativeSource = templatedParent });
+            emptyText.SetBinding(
+                Controls.TextBlock.ForegroundProperty,
+                new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+
+            FrameworkElementFactory grid = new(typeof(Controls.Grid));
+            grid.AppendChild(scroll);
+            grid.AppendChild(emptyText);
+            border.AppendChild(grid);
 
             Controls.ControlTemplate template = new(typeof(ListBoxCustom));
             template.VisualTree = border;
@@ -2445,6 +3124,117 @@ namespace CustomObjectWPF.Model
                 typeof(TextBoxCustom),
                 new PropertyMetadata(new SolidColorBrush(
                     (Color)ColorConverter.ConvertFromString("#FF808080"))));
+        /// <summary>
+        /// Affiche le bouton X (effacer) à droite du champ. Faux par défaut
+        /// (il faut l'activer explicitement, comme le Néon). Quand il est
+        /// vrai, le X apparaît seulement quand le champ n'est pas vide.
+        /// </summary>
+        public static readonly DependencyProperty ShowClearButtonProperty =
+            DependencyProperty.Register(
+                nameof(ShowClearButton),
+                typeof(bool),
+                typeof(TextBoxCustom),
+                new PropertyMetadata(false, OnShowClearButtonChanged));
+
+        public bool ShowClearButton
+        {
+            get => (bool)GetValue(ShowClearButtonProperty);
+            set => SetValue(ShowClearButtonProperty, value);
+        }
+
+        private static void OnShowClearButtonChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is TextBoxCustom control) control.RefreshClearButton();
+        }
+
+        /// <summary>
+        /// Image du X (effacer). Défaut = le X noir intégré en base64.
+        /// Mets ton propre PNG pour le remplacer. Teintée par
+        /// ClearIconColor. null = pas de X du tout.
+        /// </summary>
+        public static readonly DependencyProperty ClearIconProperty =
+            DependencyProperty.Register(
+                nameof(ClearIcon),
+                typeof(Media.ImageSource),
+                typeof(TextBoxCustom),
+                new PropertyMetadata(EmbeddedClearIcon(ClearIconBase64), OnClearIconChanged));
+
+        public Media.ImageSource? ClearIcon
+        {
+            get => (Media.ImageSource?)GetValue(ClearIconProperty);
+            set => SetValue(ClearIconProperty, value);
+        }
+
+        private static void OnClearIconChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is TextBoxCustom control) control.RefreshClearIcon();
+        }
+
+        /// <summary>
+        /// Couleur du X (teinte). null (défaut) = noire.
+        /// </summary>
+        public static readonly DependencyProperty ClearIconColorProperty =
+            DependencyProperty.Register(
+                nameof(ClearIconColor),
+                typeof(Brush),
+                typeof(TextBoxCustom),
+                new PropertyMetadata(null, OnClearIconColorChanged));
+
+        public Brush? ClearIconColor
+        {
+            get => (Brush?)GetValue(ClearIconColorProperty);
+            set => SetValue(ClearIconColorProperty, value);
+        }
+
+        private static void OnClearIconColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is TextBoxCustom control) control.RefreshClearIcon();
+        }
+
+        /// <summary>
+        /// Couleur du X quand la souris est dessus. null (défaut) =
+        /// ClearIconColor.
+        /// </summary>
+        public static readonly DependencyProperty ClearIconHoverColorProperty =
+            DependencyProperty.Register(
+                nameof(ClearIconHoverColor),
+                typeof(Brush),
+                typeof(TextBoxCustom),
+                new PropertyMetadata(null, OnClearIconHoverColorChanged));
+
+        public Brush? ClearIconHoverColor
+        {
+            get => (Brush?)GetValue(ClearIconHoverColorProperty);
+            set => SetValue(ClearIconHoverColorProperty, value);
+        }
+
+        private static void OnClearIconHoverColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is TextBoxCustom control) control.RefreshClearIcon();
+        }
+
+        /// <summary>
+        /// Fond du cercle derrière le X quand la souris est dessus.
+        /// null (défaut) = le voile gris par défaut (noir à 12 %).
+        /// </summary>
+        public static readonly DependencyProperty ClearIconHoverBackgroundProperty =
+            DependencyProperty.Register(
+                nameof(ClearIconHoverBackground),
+                typeof(Brush),
+                typeof(TextBoxCustom),
+                new PropertyMetadata(null, OnClearIconHoverBackgroundChanged));
+
+        public Brush? ClearIconHoverBackground
+        {
+            get => (Brush?)GetValue(ClearIconHoverBackgroundProperty);
+            set => SetValue(ClearIconHoverBackgroundProperty, value);
+        }
+
+        private static void OnClearIconHoverBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is TextBoxCustom control) control.RefreshClearButtonBackground();
+        }
+
 
         public static readonly DependencyProperty NeonProperty =
             DependencyProperty.Register(
@@ -2560,12 +3350,162 @@ namespace CustomObjectWPF.Model
         // PAS sur le contrôle entier : le texte reste net (sinon ClearType
         // désactivé + flou).
         private Border? _glowBorder;
+        private Controls.Button? _clearButton;
+        private Controls.Border? _clearButtonBorder;
+        private Controls.Image? _clearImage;
+        private bool _isClearHovered;
+
+
+        #region Images intégrées (base64)
+
+        // X noir (512x512, fond transparent) — la MÊME image que le X de
+        // la SearchBox, intégrée dans le .cs pour que le fichier voyage
+        // seul, sans dossier d'images.
+        private const string ClearIconBase64 =
+"iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAYAAAD0eNT6AAAS7UlEQVR4nO3Y23JjRw4EQHr//59nH2a91sgSRda5NIDOjHDMow67" +
+            "G4UKPx4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9fxa/QHU8J/VH0A5wgHm+vXpXzamAPCRcIC5Ps+1Od+cAsDf" +
+            "hAPM9d08m/ONKQA8HsIBJvtpjs35phQAhAPM9er8mvMNKQB7Ew4w17tza843owDsSzjAXOm8mvONKAB7Eg4w19E5NeebUAD2Ixxg" +
+            "rrPm05xvQAHYi3CAuc6eS3M+nAKwD+EAc101j+Z8MAVgD8IB5rp6Ds35UArAfMIB5rpr/sz5QArAbMIB5rp77sz5MArAXMIB5lo1" +
+            "b+Z8EAVgJuEAc62es9V/n5MoAPOsHs7Vfx8mqzJfVb6DAxSAWaoMZZXvgEmqzVW17+FNCsAc1Yax2vdAZ1Xnqep38QIFYIaqQ1j1" +
+            "u6CT6nNU/fv4hgLQX/Xhq/59UFmX+enynXygAPTWZei6fCdU0m1uun3v9hSAvroNW7fvhZW6zkvX796SAtBT1yHr+t1wp+5z0v37" +
+            "t6EA9NN9uLp/P1xpynxM+R2jKQC9TBmqKb8DzjRtLqb9nnEUgD6mDdO03wNHTJ2Hqb9rBAWgh6lDNPV3wTumz8H039eWAlDf9OGZ" +
+            "/vvgmV3e/y6/sxUFoLZdhmaX3wkf7fbud/u95SkAde02LLv9Xva263vf9XeXpADUtOuQ7Pq72cvu73z331+GAlDP7sOx++9nNu/7" +
+            "N+dQgAJQi6H4zTkwkXf9J+exmAJQh2H4k/NgEu/5a85lIQWgBkPwNefCBN7xc85nEQVgPY//OedDZ97va5zTAgrAWh79a5wTHXm3" +
+            "73FeN1MA1vHY3+O86MR7zTi3GykAa3jkGedGB95p7q/VH7ATBWANjzwnXKnM+8zJxZspAOt47DkhS0XeZU4eLqAArOXR54QtlXiP" +
+            "OTm4iAKwnsefE7pU4B3m5N9CCkANhiAnfFnJ+8vJvcUUgDoMQ04Is4J3l5N3BSgAtRiKnDDmTt5bTs4VoQDUYzhyQpk7eGc5+VaI" +
+            "AlCTIckJZ67kfeXkWjEKQF2GJSekuYJ3lZNnBSkAtRmanLDmTN5TTo4VpQDUZ3hyQpszeEc5+VWYAtCDIcoJb47wfnJyqzgFoA/D" +
+            "lBPiJLybnLxqQAHoxVDlhDnv8F5ycqoJBaAfw5UT6rzCO8nJp0YUgJ4MWU6484z3kZNLzSgAfRm2nJDnK95FTh41pAD0Zuhywp6P" +
+            "vIecHGpKAejP8OWEPo+Hd3CE/GlMAZjBEOaE/97cf07uNKcAzGEYc5bAntx7Tt4MoADMYihzlsFe3HdOzgyhAMxjOHOWwh7cc06+" +
+            "DKIAzGRIc5bDbO43J1eGUQDmMqw5S2Im95qTJwMpALMZ2pxlMYv7zMmRoRSA+QxvztKYwT3m5MdgCsAeDHHO8ujN/eXkxnAKwD4M" +
+            "c84S6cm95eTFBhSAvRjqnGXSi/vKyYlNKAD7Mdw5S6UH95STDxtRAPZkyHOWS23uJycXNqMA7Muw5yyZmtxLTh5sSAHYm6HPWTa1" +
+            "uI+cHNiUAoDhz1k6NbiHnPnfmALA4yEEjrB81nL+OXO/OQWAvwmDnCW0hnPPmXcUAP4gFHKW0b2cd86c83g8FAD+TTjkLKV7OOec" +
+            "+eb/FAC+IiRyltO1nG/OXPMHBYDvCIucJXUN55ozz/yLAsAzQiNnWZ3LeebMMV9SAPiJ8MhZWudwjjnzy7cUAF4hRHKW1zHOL2du" +
+            "eUoB4FXCJGeJZZxbzrzyIwWAdwiVnGX2HueVM6e8RAHgXcIlZ6m9xjnlzCcvUwBICJmc5fac88mZS96iAJASNjlL7mvOJWceeZsC" +
+            "wBFCJ2fZ/cl55MwhEQWAo4RPztL7zTnkzB8xBYAzCKHc7stv999/hLnjEAWAswij3K5LcNfffQbzxmEKAGcSSrndluFuv/dM5oxT" +
+            "KACcTTjldlmKu/zOK5gvTqMAcAUhlZu+HKf/viuZK06lAHAVYZWbuiSn/q47mCdOpwBwJaGVm7Ysp/2eO5kjLqEAcDXhlZuyNKf8" +
+            "jhXMD5dRALiDEMt1X57dv38lc8OlFADuIsxyXZdo1++uwLxwOQWAOwm1XLdl2u17KzEn3EIB4G7CLddlqXb5zorMB7dRAFhByOWq" +
+            "L9fq31eZueBWCgCrCLtc1SVb9bs6MA/cTgFgJaGXq7Zsq31PJ+aAJRQAVhN+uSpLt8p3dOT9s4wCQAVCMLd6+a7++5159yylAFCF" +
+            "MMytWsKWf857ZzkFgEqEYu7uZWz557xzSlAAqEY45u5aypZ/zvumDAWAioRk7urlbPnnvGtKUQCoSljmrlrSln/Oe6YcBYDKhGbu" +
+            "7GVt+ee8Y0pSAKhOeObOWtqWf877pSwFgA6EaO7o8rb8c94tpSkAdCFMc+kSt/xz3ivlKQB0IlRz7y5zyz/nndKCAkA3wjX36lK3" +
+            "/HPeJ20oAHQkZHM/LXfLP+dd0ooCQFfCNvfdkrf8c94j7SgAdCZ0c5+XveWf8w5pSQGgO+Gb+/XpX97n/dGWx8sUlhh3k5+05v8A" +
+            "MIUw5k7eG+0pAEwilLmDd8YICgDTCGeu5H0xhgLAREKaK3hXjKIAMJWw5kzeE+MoAEwmtDmDd8RICgDTCW+O8H4YSwFgB0KchHfD" +
+            "aAoAuxDmvMN7YTwFgJ0IdV7hnbAFBYDdCHee8T7YhgLAjoQ8X/Eu2IoCwK6EPR95D2xHAWBnQp/HwztgUwoAuxP+e3P/bEsBAEtg" +
+            "V+6drSkA8JtlsBf3zfYUAPiHpbAH9wwPBQA+sxxmc7/wPwoA/JslMZN7hQ8UAPiaZTGL+4RPFAD4nqUxg3uELygA8Jzl0Zv7g28o" +
+            "APAzS6Qn9wZPKADwGsukF/cFP1AA4HWWSg/uCV6gAMB7LJfa3A+8SAGA91kyNbkXeIMCABnLphb3AW9SACBn6dTgHiCgAMAxls9a" +
+            "zh9CCgAcZwmt4dzhAAUAzmEZ3ct5w0EKAJzHUrqHc4YTKABwLsvpWs4XTqIAwPksqWs4VziRAgDXsKzO5TzhZAoAXMfSOodzhAso" +
+            "AHAty+sY5wcXUQDgWr9Wf0Bzzg8uogDAdSyvczhHuIACANewtM7lPOFkCgCcz7K6hnOFEykAcC5L6lrOF06iAMB5LKd7OGc4gQIA" +
+            "57CU7uW84SAFAI6zjNZw7nCAAgDHWEJrOX8IKQCQs3xqcA8QUAAgY+nU4j7gTQoAvM+yqcm9wBsUAHiPJVOb+4EXKQDwOsulB/cE" +
+            "L1AA4DWWSi/uC36gAMDPLJOe3Bs8oQDAc5ZIb+4PvqEAwPcsjxncI3xBAYCvWRqzuE/4RAGAf7MsZnKv8IECAH+yJGZzv/A/CgD8" +
+            "w3LYg3uGhwIAf7MU9uK+2Z4CAJbBrtw7W1MA2J0lsDf3z7YUAHYm/Hk8vAM2pQCwK6HPR94D21EA2JGw5yveBVtRANiNkOcZ74Nt" +
+            "KADsRLjzCu+ELSgA7EKo8w7vhfEUAHYgzEl4N4ymADCdEOcI74exFAAmE96cwTtiJAWAqYQ2Z/KeGEcBYCJhzRW8K0ZRAJhGSHMl" +
+            "74sxFAAmEc7cwTtjBAWAKYQyd/LeaE8BYAJhnPtr9Qc05t3RmgJAd0I499enf3mf90dbCgCdCd/c56WvBOS8Q1pSAOhK6Oa+W/ZK" +
+            "QM57pB0FgI6Ebe6nJa8E5LxLWlEA6EbI5l5d7kpAzvukDQWAToRr7t2lrgTkvFNaUADoQqjm0mWuBOS8V8pTAOhAmOaOLnElIOfd" +
+            "UpoCQHVCNHfW8lYCct4vZSkAVCY8c2cvbSUg5x1TkgJAVUIzd9WyVgJy3jPlKABUJCxzVy9pJSDnXVOKAkA1QjJ313JWAnLeN2Uo" +
+            "AFQiHHN3L2UlIOedU4ICQBVCMbdqGSsBOe+d5RQAKhCGudVLePXf78y7ZykFgNWEYK7K8q3yHR15/yyjALCS8MtVW7rVvqcTc8AS" +
+            "CgCrCL1c1WVb9bs6MA/cTgFgBWGXq75kq39fZeaCWykA3E3I5bos1y7fWZH54DYKAHcSbrluS7Xb91ZiTriFAsBdhFqu6zLt+t0V" +
+            "mBcupwBwB2GW675Eu3//SuaGSykAXE2I5aYszym/YwXzw2UUAK4kvHLTlua033Mnc8QlFACuIrRyU5fl1N91B/PE6RQAriCsctOX" +
+            "5PTfdyVzxakUAM4mpHK7LMddfucVzBenUQA4k3DK7bYUd/u9ZzJnnEIB4CxCKbfrMtz1d5/BvHGYAsAZhFFu9yW4++8/wtxxiALA" +
+            "UUIoZ/n95hxy5o+YAsARwidn6f3JeeTMIREFgJTQyVl2X3MuOfPI2xQAEsImZ8k953xy5pK3KAC8S8jkLLfXOKec+eRlCgDvEC45" +
+            "S+09zitnTnmJAsCrhErOMss4t5x55UcKAK8QJjlL7BjnlzO3PKUA8BMhkrO8zuEcc+aXbykAPCM8cpbWuZxnzhzzJQWA7wiNnGV1" +
+            "DeeaM8/8iwLAV4RFzpK6lvPNmWv+oADwmZDIWU73cM45883/KQB8JBxyltK9nHfOnPN4PBQA/iEUcpbRGs49Z95RAHg8HsLgCEto" +
+            "LeefM/ebUwAQAjnLpwb3kDP/G1MA9mb4c5ZOLe4jJwc2pQDsy9DnLJua3EtOHmxIAdiTYc9ZMrW5n5xc2IwCsB9DnrNcenBPOfmw" +
+            "EQVgL4Y7Z6n04r5ycmITCsA+DHXOMunJveXkxQYUgD0Y5pwl0pv7y8mN4RSA+QxxzvKYwT3m5MdgCsBshjdnacziPnNyZCgFYC5D" +
+            "m7MsZnKvOXkykAIwk2HNWRKzud+cXBlGAZjHkOYshz2455x8GUQBmMVw5iyFvbjvnJwZQgGYw1DmLIM9ufecvBlAAZjBMOYsgb25" +
+            "/5zcaU4B6M8Q5oQ/j4d3cIT8aUwB6M3w5YQ+H3kPOTnUlALQl6HLCXu+4l3k5FFDCkBPhi0n5HnG+8jJpWYUgH4MWU648wrvJCef" +
+            "GlEAejFcOaHOO7yXnJxqQgHow1DlhDkJ7yYnrxpQAHowTDkhzhHeT05uFacA1GeIcsKbM3hHOflVmAJQm+HJCW3O5D3l5FhRCkBd" +
+            "hiYnrLmCd5WTZwUpADUZlpyQ5kreV06uFaMA1GNIcsKZO3hnOflWiAJQi+HICWXu5L3l5FwRCkAdhiInjFnBu8vJuwIUgBoMQ04I" +
+            "s5L3l5N7iykA6xmCnPClAu8wJ/8WUgDW8vhzQpdKvMecHFxEAVjHo88JWyryLnPycAEFYA2PPSdkqcz7zMnFmykAawiJjHOjA+80" +
+            "pwTcSAFYR0i8x3nRifeacW43UgDW8thf45zoyLt9j/O6mQKwnkf/nPOhM+/3Nc5pAQWgBo//a86FCbzj55zPIgpAHYbgT86DSbzn" +
+            "rzmXhRSAWgzDb86BibzrPzmPxRSAenYfit1/P7N53785hwIUgJp2HY5dfzd72f2d7/77y1AA6tptSHb7vext1/e+6+8uSQGobZdh" +
+            "2eV3wke7vfvdfm95CkB904dm+u+DZ3Z5/7v8zlYUgB6mDs/U3wXvmD4H039fWwpAH9OGaNrvgSOmzsPU3zWCAtDLlGGa8jvgTNPm" +
+            "YtrvGUcB6Kf7UHX/frjSlPmY8jtGUwB66jpcXb8b7tR9Trp//zYUgL66DVm374WVus5L1+/ekgLQW5dh6/KdUEm3uen2vdtTAPqr" +
+            "PnTVvw8q6zI/Xb6TDxSAGaoOX9Xvgk6qz1H17+MbCsAc1Yaw2vdAZ1Xnqep38QIFYJYqw1jlO2CSanNV7Xt4kwIwz+qhXP33YbIq" +
+            "81XlOzhAAZhp1XAKBbje6jlb/fc5iQIw191DKhTgPko+hykAs901rEIB7qfkc4gCMN/VQysUYB0ln5gCsIerhlcowHpKPhEFYB9n" +
+            "D7FQgDqUfN6mAOzlrGEWClCPks9bFID9HB1qoQB1Kfm8TAHYUzrcQgHqU/J5iQKwr3eHXChAH0o+P1IA9vbqsAsF6EfJ5ykFgJ+G" +
+            "XihAX0o+31IAeDy+H36hAP0p+XxJAeBvn0NAKMAcSj7wo1+rPwC4zK8P/wEAG7H8AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAgM7+C00hSJwYqkBDAAAAAElFTkSuQmCC";
+
+        // Crée une image à partir d'une chaîne base64.
+        private static Media.ImageSource EmbeddedClearIcon(string base64)
+        {
+            byte[] bytes = System.Convert.FromBase64String(base64);
+            using System.IO.MemoryStream stream = new(bytes);
+            Media.Imaging.BitmapImage image = new();
+            image.BeginInit();
+            image.CacheOption = Media.Imaging.BitmapCacheOption.OnLoad;
+            image.StreamSource = stream;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+
+        // Teinte une image : tous les pixels opaques prennent la couleur
+        // donnée (l'alpha est conservé). Une image non bitmap s'affiche
+        // telle quelle, non teintée.
+        private static Media.ImageSource? TintedClearIcon(Media.ImageSource? source, Brush? brush)
+        {
+            if (source == null) return null;
+            if (source is not Media.Imaging.BitmapSource bitmap) return source;
+            if (brush is not SolidColorBrush solid) return bitmap;
+            Media.Imaging.FormatConvertedBitmap converted =
+                new(bitmap, Media.PixelFormats.Bgra32, null, 0);
+            int width = converted.PixelWidth;
+            int height = converted.PixelHeight;
+            int stride = width * 4;
+            byte[] pixels = new byte[height * stride];
+            converted.CopyPixels(pixels, stride, 0);
+            Media.Color tint = solid.Color;
+            for (int n = 0; n < pixels.Length; n += 4)
+            {
+                if (pixels[n + 3] > 0)
+                {
+                    pixels[n] = tint.B;
+                    pixels[n + 1] = tint.G;
+                    pixels[n + 2] = tint.R;
+                }
+            }
+            Media.Imaging.BitmapSource tinted = Media.Imaging.BitmapSource.Create(
+                width, height, converted.DpiX, converted.DpiY,
+                Media.PixelFormats.Bgra32, null, pixels, stride);
+            tinted.Freeze();
+            return tinted;
+        }
+
+        // Voile gris par défaut derrière le X au survol (noir à 12 %).
+        private static readonly Brush DefaultClearHoverBackground =
+            new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
+
+        #endregion
 
         public override void OnApplyTemplate()
         {
             base.OnApplyTemplate();
+            if (_clearButton != null)
+            {
+                _clearButton.Click -= ClearButton_Click;
+                _clearButton.MouseEnter -= ClearButton_MouseEnter;
+                _clearButton.MouseLeave -= ClearButton_MouseLeave;
+            }
+            TextChanged -= TextBox_TextChanged;
             _glowBorder = Template.FindName("glowBorder", this) as Border;
+            _clearButton = Template.FindName("clearButton", this) as Controls.Button;
+            _clearImage = Template.FindName("clearImage", this) as Controls.Image;
+            if (_clearButton != null)
+            {
+                _clearButton.Click += ClearButton_Click;
+                _clearButton.MouseEnter += ClearButton_MouseEnter;
+                _clearButton.MouseLeave += ClearButton_MouseLeave;
+            }
+            TextChanged += TextBox_TextChanged;
             RefreshNeon();
+            RefreshClearButton();
+            RefreshClearIcon();
+            RefreshClearButtonBackground();
+            RefreshClearButtonCornerRadius();
         }
 
         private void RefreshNeon()
@@ -2599,9 +3539,18 @@ namespace CustomObjectWPF.Model
             //   qui contient le texte, le ClearType serait désactivé.)
             FrameworkElementFactory grid = new(typeof(Controls.Grid));
             grid.Name = "fieldGrid";
+            // Deux colonnes : le texte (Star) et le bouton X (Auto, 28 px).
+            // Sans ça, le X recouvrirait les derniers caractères tapés.
+            FrameworkElementFactory colText = new(typeof(ColumnDefinition));
+            colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+            FrameworkElementFactory colClear = new(typeof(ColumnDefinition));
+            colClear.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+            grid.AppendChild(colText);
+            grid.AppendChild(colClear);
 
             FrameworkElementFactory border = new(typeof(Controls.Border));
             border.Name = "glowBorder";
+            border.SetValue(Controls.Grid.ColumnSpanProperty, 2);
             border.SetBinding(
                 Controls.Border.BackgroundProperty,
                 new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
@@ -2668,11 +3617,36 @@ namespace CustomObjectWPF.Model
                     Converter = new DoubleToLeftMarginConverter()
                 });
 
+            // Bouton X (effacer) : à droite du champ, 28x28, dans la
+            // 2e colonne. Caché par défaut (RefreshClearButton l'affiche
+            // quand ShowClearButton est vrai ET que le champ n'est pas vide).
+            FrameworkElementFactory clearButton = new(typeof(Controls.Button));
+            clearButton.Name = "clearButton";
+            clearButton.SetValue(Controls.Grid.ColumnProperty, 1);
+            clearButton.SetValue(FrameworkElement.WidthProperty, 28.0);
+            clearButton.SetValue(FrameworkElement.HeightProperty, 28.0);
+            clearButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Right);
+            clearButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            clearButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
+            clearButton.SetValue(Controls.Button.TemplateProperty, BuildClearButtonTemplate());
+            clearButton.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+            // Contenu du bouton : l'image du X (teintée en code).
+            FrameworkElementFactory clearImage = new(typeof(Controls.Image));
+            clearImage.Name = "clearImage";
+            clearImage.SetValue(FrameworkElement.WidthProperty, 14.0);
+            clearImage.SetValue(FrameworkElement.HeightProperty, 14.0);
+            clearImage.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            clearImage.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            clearImage.SetValue(Controls.Image.StretchProperty, Stretch.Uniform);
+            clearImage.SetValue(RenderOptions.BitmapScalingModeProperty, BitmapScalingMode.HighQuality);
+            clearButton.AppendChild(clearImage);
+
             // Le watermark est DERRIÈRE le texte : le curseur (peint par le
             // ScrollViewer) reste visible, juste devant la première lettre.
             grid.AppendChild(border);
             grid.AppendChild(watermark);
             grid.AppendChild(scroll);
+            grid.AppendChild(clearButton);
 
             Controls.ControlTemplate template = new(typeof(TextBoxCustom));
             template.VisualTree = grid;
@@ -2723,6 +3697,102 @@ namespace CustomObjectWPF.Model
             template.Triggers.Add(disabledTrigger);
 
             return template;
+        }
+
+        // Template du bouton X : une bordure (le fond de survol, posé en
+        // code) + le contenu (l'image du X). Le CornerRadius suit celui
+        // du champ (RefreshClearButtonCornerRadius), pas un cercle fixe.
+        private static Controls.ControlTemplate BuildClearButtonTemplate()
+        {
+            FrameworkElementFactory border = new(typeof(Controls.Border));
+            border.Name = "clearButtonBorder";
+            border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+            border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(1000));
+
+            FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+            presenter.SetBinding(
+                Controls.ContentPresenter.ContentProperty,
+                new WPF.Data.Binding("Content")
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            border.AppendChild(presenter);
+            Controls.ControlTemplate template = new(typeof(Controls.Button));
+            template.VisualTree = border;
+            return template;
+        }
+
+        // Visibilité du X : seulement si ShowClearButton est vrai ET que
+        // le champ n'est pas vide.
+        private void RefreshClearButton()
+        {
+            if (_clearButton == null) return;
+            _clearButton.Visibility = ShowClearButton && !string.IsNullOrEmpty(Text)
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // Couleur du X (teinte). Au survol, ClearIconHoverColor gagne.
+        private void RefreshClearIcon()
+        {
+            if (_clearImage == null) return;
+            Brush? couleur = _isClearHovered && ClearIconHoverColor != null ? ClearIconHoverColor : ClearIconColor;
+            _clearImage.Source = TintedClearIcon(ClearIcon, couleur);
+            _clearImage.Visibility = ClearIcon == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        // Fond derrière le X au survol (voile gris par défaut).
+        private void RefreshClearButtonBackground()
+        {
+            RefreshClearButtonCornerRadius();
+            if (_clearButtonBorder == null) return;
+            _clearButtonBorder.Background = _isClearHovered
+                ? (ClearIconHoverBackground ?? DefaultClearHoverBackground)
+                : Media.Brushes.Transparent;
+        }
+
+        // Le survol suit les coins arrondis du champ.
+        private void RefreshClearButtonCornerRadius()
+        {
+            EnsureClearButtonBorder();
+            if (_clearButtonBorder != null)
+                _clearButtonBorder.CornerRadius = CornerRadius;
+        }
+
+        // La bordure du bouton n'existe que quand son template est appliqué
+        // (après OnApplyTemplate) : on la cherche paresseusement.
+        private void EnsureClearButtonBorder()
+        {
+            _clearButtonBorder ??= _clearButton?.Template?.FindName("clearButtonBorder", _clearButton) as Controls.Border;
+        }
+
+        // Clic sur le X : on efface le texte et on remet le focus.
+        private void ClearButton_Click(object sender, RoutedEventArgs e)
+        {
+            Text = string.Empty;
+            Focus();
+        }
+
+        private void ClearButton_MouseEnter(object sender, WPF.Input.MouseEventArgs e)
+        {
+            _isClearHovered = true;
+            RefreshClearIcon();
+            RefreshClearButtonBackground();
+        }
+
+        private void ClearButton_MouseLeave(object sender, WPF.Input.MouseEventArgs e)
+        {
+            _isClearHovered = false;
+            RefreshClearIcon();
+            RefreshClearButtonBackground();
+        }
+
+        // Le texte a changé (tapé, collé, effacé) : le X apparaît/disparaît.
+        private void TextBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
+        {
+            RefreshClearButton();
         }
 
         #endregion
@@ -3849,6 +4919,30 @@ namespace CustomObjectWPF.Model
                 new PropertyMetadata(false, OnIsPasswordRevealedChanged));
 
         /// <summary>
+        /// Le mot de passe se révèle tant que la souris survole le champ
+        /// (sans cliquer). Faux par défaut (comportement actuel : on clique
+        /// sur l'œil pour basculer). Quand c'est vrai, l'œil disparaît
+        /// (il ne sert plus à rien) et le survol du champ révèle le texte.
+        /// </summary>
+        public static readonly DependencyProperty RevealOnHoverProperty =
+            DependencyProperty.Register(
+                nameof(RevealOnHover),
+                typeof(bool),
+                typeof(PasswordRevealCustom),
+                new PropertyMetadata(false, OnRevealOnHoverChanged));
+
+        public bool RevealOnHover
+        {
+            get => (bool)GetValue(RevealOnHoverProperty);
+            set => SetValue(RevealOnHoverProperty, value);
+        }
+
+        private static void OnRevealOnHoverChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is PasswordRevealCustom control) control.RefreshRevealOnHover();
+        }
+
+        /// <summary>
         /// Coins arrondis du champ. 0 = rectangle vif.
         /// </summary>
         public static readonly DependencyProperty CornerRadiusProperty =
@@ -4106,6 +5200,8 @@ namespace CustomObjectWPF.Model
 
         // Bordure du champ, pour la lueur néon (voir RefreshNeon).
         private Border? _glowBorder;
+        private Controls.Grid? _strengthBar;
+        private Border?[] _segments = new Border?[4];
 
         // Garde anti-boucle : quand on copie la valeur d'un champ à l'autre,
         // les événements (PasswordChanged / TextChanged) se redéclenchent —
@@ -4156,6 +5252,101 @@ namespace CustomObjectWPF.Model
             if (d is PasswordRevealCustom c)
             {
                 c.SyncPasswordToBoxes();
+                c.RefreshStrength();
+            }
+        }
+
+        /// <summary>
+        /// Affiche l'indicateur de force sous le champ (4 segments).
+        /// Faux par défaut (il faut l'activer explicitement, comme le Néon).
+        /// </summary>
+        public static readonly DependencyProperty ShowPasswordStrengthProperty =
+            DependencyProperty.Register(
+                nameof(ShowPasswordStrength),
+                typeof(bool),
+                typeof(PasswordRevealCustom),
+                new PropertyMetadata(false, OnShowPasswordStrengthChanged));
+
+        public bool ShowPasswordStrength
+        {
+            get => (bool)GetValue(ShowPasswordStrengthProperty);
+            set => SetValue(ShowPasswordStrengthProperty, value);
+        }
+
+        private static void OnShowPasswordStrengthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is PasswordRevealCustom c) c.RefreshStrength();
+        }
+
+        // Force actuelle du mot de passe, en lecture seule (le contrôle
+        // la calcule). À lire en code pour vérifier une norme, ex. :
+        //   if (motDePasse.Strength >= PasswordStrength.Good) { ... }
+        // (Weak &lt; Fair &lt; Good &lt; Strong, donc &gt;= marche.)
+        private static readonly DependencyPropertyKey StrengthPropertyKey =
+            DependencyProperty.RegisterReadOnly(
+                nameof(Strength),
+                typeof(PasswordStrength),
+                typeof(PasswordRevealCustom),
+                new PropertyMetadata(PasswordStrength.Weak));
+
+        public static readonly DependencyProperty StrengthProperty =
+            StrengthPropertyKey.DependencyProperty;
+
+        public PasswordStrength Strength
+        {
+            get => (PasswordStrength)GetValue(StrengthProperty);
+            private set => SetValue(StrengthPropertyKey, value);
+        }
+
+        // Calcule la force : 1 point par critère (longueur &gt;= 8, majuscules
+        // + minuscules, chiffre, caractère spécial). 0-1 point = Faible,
+        // 2 = Moyen, 3 = Bon, 4 = Fort.
+        private static PasswordStrength ComputeStrength(string password)
+        {
+            if (string.IsNullOrEmpty(password)) return PasswordStrength.Weak;
+            int score = 0;
+            if (password.Length >= 8) score++;
+            bool hasLower = false, hasUpper = false, hasDigit = false, hasSpecial = false;
+            foreach (char c in password)
+            {
+                if (char.IsLower(c)) hasLower = true;
+                else if (char.IsUpper(c)) hasUpper = true;
+                else if (char.IsDigit(c)) hasDigit = true;
+                else hasSpecial = true;
+            }
+            if (hasLower && hasUpper) score++;
+            if (hasDigit) score++;
+            if (hasSpecial) score++;
+            return score <= 1 ? PasswordStrength.Weak
+                : score == 2 ? PasswordStrength.Fair
+                : score == 3 ? PasswordStrength.Good
+                : PasswordStrength.Strong;
+        }
+
+        // Met à jour la force lue en code + les 4 segments visuels.
+        // Vide = 0 segment rempli ; sinon 1 à 4 selon le niveau, tous de
+        // la couleur du niveau (rouge / orange / jaune-vert / vert).
+        private void RefreshStrength()
+        {
+            Strength = ComputeStrength(Password ?? string.Empty);
+            if (_strengthBar == null) return;
+            _strengthBar.Visibility = ShowPasswordStrength
+                ? Visibility.Visible : Visibility.Collapsed;
+            if (!ShowPasswordStrength) return;
+            bool vide = string.IsNullOrEmpty(Password);
+            int remplis = vide ? 0 : (int)Strength + 1;
+            Brush couleurNiveau = Strength switch
+            {
+                PasswordStrength.Weak => new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)),
+                PasswordStrength.Fair => new SolidColorBrush(Color.FromRgb(0xFB, 0x8C, 0x00)),
+                PasswordStrength.Good => new SolidColorBrush(Color.FromRgb(0x9E, 0x9D, 0x24)),
+                _ => new SolidColorBrush(Color.FromRgb(0x43, 0xA0, 0x47)),
+            };
+            Brush gris = new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC));
+            for (int i = 0; i < 4; i++)
+            {
+                if (_segments[i] != null)
+                    _segments[i]!.Background = i < remplis ? couleurNiveau : gris;
             }
         }
 
@@ -4361,12 +5552,17 @@ namespace CustomObjectWPF.Model
                 _revealButton.MouseEnter -= RevealButton_MouseEnter;
                 _revealButton.MouseLeave -= RevealButton_MouseLeave;
             }
+            MouseEnter -= Control_MouseEnter;
+            MouseLeave -= Control_MouseLeave;
 
             _pwdBox = Template.FindName("pwdBox", this) as Controls.PasswordBox;
             _txtBox = Template.FindName("txtBox", this) as Controls.TextBox;
             _revealButton = Template.FindName("revealButton", this) as ToggleButton;
             _eyeImage = Template.FindName("eyeImage", this) as Image;
             _glowBorder = Template.FindName("glowBorder", this) as Border;
+            _strengthBar = Template.FindName("strengthBar", this) as Controls.Grid;
+            for (int i = 0; i < 4; i++)
+                _segments[i] = Template.FindName("segment" + i, this) as Border;
 
             if (_pwdBox != null) _pwdBox.PasswordChanged += PwdBox_PasswordChanged;
             if (_txtBox != null) _txtBox.TextChanged += TxtBox_TextChanged;
@@ -4376,6 +5572,10 @@ namespace CustomObjectWPF.Model
                 _revealButton.MouseEnter += RevealButton_MouseEnter;
                 _revealButton.MouseLeave += RevealButton_MouseLeave;
             }
+            // Survol du champ (RevealOnHover) : branché une fois ici, le
+            // gardien dans le gestionnaire ignore tout si c'est faux.
+            MouseEnter += Control_MouseEnter;
+            MouseLeave += Control_MouseLeave;
 
             // État initial : les triggers du template gèrent la visibilité
             // des champs, mais la VALEUR (Password) et l'image de l'œil
@@ -4383,6 +5583,8 @@ namespace CustomObjectWPF.Model
             SyncPasswordToBoxes();
             RefreshEyeImage();
             RefreshNeon();
+            RefreshRevealOnHover();
+            RefreshStrength();
         }
 
         /// <summary>
@@ -4455,6 +5657,28 @@ namespace CustomObjectWPF.Model
             }
         }
 
+        // RevealOnHover : l'œil disparaît (il ne sert plus à rien, c'est
+        // le survol du champ qui révèle) ; sinon il réapparaît. Quand on
+        // active le mode, le mot de passe est masqué jusqu'au survol.
+        private void RefreshRevealOnHover()
+        {
+            if (_revealButton != null)
+            {
+                _revealButton.Visibility = RevealOnHover ? Visibility.Collapsed : Visibility.Visible;
+            }
+            if (RevealOnHover) IsPasswordRevealed = false;
+        }
+
+        private void Control_MouseEnter(object sender, MouseEventArgs e)
+        {
+            if (RevealOnHover) IsPasswordRevealed = true;
+        }
+
+        private void Control_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (RevealOnHover) IsPasswordRevealed = false;
+        }
+
         #endregion
 
         #region Template
@@ -4472,6 +5696,13 @@ namespace CustomObjectWPF.Model
             // lueur néon) derrière la grille de contenu (texte + œil nets).
             FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
             rootGrid.Name = "fieldGrid";
+            // Deux lignes : le champ (Auto) et l'indicateur de force (Auto).
+            FrameworkElementFactory rowField = new(typeof(RowDefinition));
+            rowField.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
+            FrameworkElementFactory rowStrength = new(typeof(RowDefinition));
+            rowStrength.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
+            rootGrid.AppendChild(rowField);
+            rootGrid.AppendChild(rowStrength);
 
             FrameworkElementFactory border = new(typeof(Controls.Border));
             border.Name = "glowBorder";
@@ -4679,8 +5910,34 @@ namespace CustomObjectWPF.Model
             grid.AppendChild(txtBox);
             grid.AppendChild(revealButton);
             grid.AppendChild(eyeGrid);
+            // Indicateur de force : 4 segments sous le champ (ligne 1).
+            // Caché par défaut (RefreshStrength l'affiche quand
+            // ShowPasswordStrength est vrai).
+            FrameworkElementFactory strengthBar = new(typeof(Controls.Grid));
+            strengthBar.Name = "strengthBar";
+            strengthBar.SetValue(Controls.Grid.RowProperty, 1);
+            strengthBar.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 6, 0, 0));
+            strengthBar.SetValue(FrameworkElement.HeightProperty, 6.0);
+            strengthBar.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+            for (int i = 0; i < 4; i++)
+            {
+                FrameworkElementFactory col = new(typeof(ColumnDefinition));
+                col.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+                strengthBar.AppendChild(col);
+                FrameworkElementFactory segment = new(typeof(Controls.Border));
+                segment.Name = "segment" + i;
+                segment.SetValue(Controls.Grid.ColumnProperty, i);
+                segment.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(3));
+                segment.SetValue(Controls.Border.BackgroundProperty,
+                    new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC)));
+                segment.SetValue(FrameworkElement.MarginProperty,
+                    new Thickness(0, 0, i < 3 ? 4 : 0, 0));
+                strengthBar.AppendChild(segment);
+            }
+
             rootGrid.AppendChild(border);
             rootGrid.AppendChild(grid);
+            rootGrid.AppendChild(strengthBar);
 
             Controls.ControlTemplate template = new(typeof(PasswordRevealCustom));
             template.VisualTree = rootGrid;
@@ -4825,13 +6082,19 @@ namespace CustomObjectWPF.Model
 
         /// <summary>
         /// Coins arrondis du champ. 0 = rectangle vif.
+        /// Les ronds de survol derrière la loupe / le X suivent ce rayon.
         /// </summary>
         public static readonly DependencyProperty CornerRadiusProperty =
             DependencyProperty.Register(
                 nameof(CornerRadius),
                 typeof(CornerRadius),
                 typeof(SearchBoxCustom),
-                new PropertyMetadata(new CornerRadius(10)));
+                new PropertyMetadata(new CornerRadius(10), OnCornerRadiusChanged));
+
+        private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is SearchBoxCustom control) control.RefreshIconButtonCornerRadius();
+        }
 
         /// <summary>
         /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -5466,9 +6729,31 @@ namespace CustomObjectWPF.Model
         private static readonly Brush DefaultIconHoverBackground =
             new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
 
+        // Les bordures de survol vivent dans le template des boutons :
+        // elles ne sont pas encore créées quand OnApplyTemplate du champ
+        // tourne (le template du bouton s'applique après). On les retrouve
+        // à la demande — c'est pour ça que le survol ne s'affichait pas :
+        // la recherche au OnApplyTemplate rendait null, et les Refresh
+        // s'arrêtaient sur le test null sans jamais rien poser.
+        private void EnsureIconButtonBorders()
+        {
+            _searchButtonBorder ??= _searchButton?.Template.FindName("searchButtonBorder", _searchButton) as Controls.Border;
+            _clearButtonBorder ??= _clearButton?.Template.FindName("clearButtonBorder", _clearButton) as Controls.Border;
+        }
+
+        // Les ronds derrière la loupe / le X suivent les coins arrondis de
+        // la barre (CornerRadius), au lieu d'être des cercles parfaits.
+        private void RefreshIconButtonCornerRadius()
+        {
+            EnsureIconButtonBorders();
+            if (_searchButtonBorder != null) _searchButtonBorder.CornerRadius = CornerRadius;
+            if (_clearButtonBorder != null) _clearButtonBorder.CornerRadius = CornerRadius;
+        }
+
         // Fond du cercle derrière la loupe : le survol, ou transparent.
         private void RefreshSearchButtonBackground()
         {
+            RefreshIconButtonCornerRadius();
             if (_searchButtonBorder == null) return;
             _searchButtonBorder.Background = _isSearchIconHovered
                 ? (SearchIconHoverBackground ?? DefaultIconHoverBackground)
@@ -5478,6 +6763,7 @@ namespace CustomObjectWPF.Model
         // Fond du cercle derrière le X : le survol, ou transparent.
         private void RefreshClearButtonBackground()
         {
+            RefreshIconButtonCornerRadius();
             if (_clearButtonBorder == null) return;
             _clearButtonBorder.Background = _isClearIconHovered
                 ? (ClearIconHoverBackground ?? DefaultIconHoverBackground)
@@ -5531,8 +6817,10 @@ namespace CustomObjectWPF.Model
             _clearImage = Template.FindName("clearImage", this) as Controls.Image;
             // Les bordures de survol vivent dans le template des boutons :
             // on les retrouve via le Template du bouton, pas celui du contrôle.
-            _searchButtonBorder = _searchButton?.Template.FindName("searchButtonBorder", _searchButton) as Controls.Border;
-            _clearButtonBorder = _clearButton?.Template.FindName("clearButtonBorder", _clearButton) as Controls.Border;
+            // (Elles ne sont pas encore créées ici : le template du bouton
+            // s'applique après celui du champ. EnsureIconButtonBorders les
+            // retrouve à la demande, la première fois qu'on en a besoin.)
+            EnsureIconButtonBorders();
 
             if (_clearButton != null) _clearButton.Click += ClearButton_Click;
             if (_searchButton != null) _searchButton.Click += SearchButton_Click;
@@ -5880,6 +7168,53 @@ namespace CustomObjectWPF.Model
         Arrows
     }
 
+    /// <summary>
+    /// Position de l'icône du ButtonCustom par rapport au texte
+    /// (comme Visibility en WPF : des options prédéfinies).
+    /// </summary>
+    public enum IconPosition
+    {
+        Left,
+        Right
+    }
+
+    /// <summary>
+    /// Force d'un mot de passe (PasswordRevealCustom.Strength). 4 niveaux,
+    /// du plus faible au plus fort — comparables avec &gt;= pour vérifier
+    /// une norme (ex. : Strength &gt;= PasswordStrength.Good).
+    /// </summary>
+    public enum PasswordStrength
+    {
+        Weak,    // Faible : 1 segment (rouge)
+        Fair,    // Moyen : 2 segments (orange)
+        Good,    // Bon : 3 segments (jaune-vert)
+        Strong   // Fort : 4 segments (vert)
+    }
+
+    /// <summary>
+    /// Position de la barre d'onglets du TabControlCustom
+    /// (comme Visibility en WPF : des options prédéfinies, pas du texte libre).
+    /// </summary>
+    public enum TabPosition
+    {
+        Top,    // Onglets en haut (défaut)
+        Bottom, // Onglets en bas
+        Left,   // Onglets à gauche (verticaux)
+        Right   // Onglets à droite (verticaux)
+    }
+
+    /// <summary>
+    /// Sens dans lequel le contenu de l'ExpanderCustom se déplie
+    /// (comme Visibility en WPF : des options prédéfinies).
+    /// Down = le contenu s'ouvre sous l'en-tête (défaut),
+    /// Up = le contenu s'ouvre au-dessus de l'en-tête.
+    /// </summary>
+    public enum ExpandDirection
+    {
+        Down,
+        Up
+    }
+
     #region NumericUpDownCustom
 
     /// <summary>
@@ -5953,6 +7288,59 @@ namespace CustomObjectWPF.Model
         }
 
         /// <summary>
+        /// Texte affiché AVANT le nombre (ex. : "$", "≈"). Null (défaut) =
+        /// rien. C'est de l'affichage seulement : quand on tape, on tape
+        /// juste le nombre, le préfixe n'est pas dans le champ.
+        /// </summary>
+        public static readonly DependencyProperty PrefixProperty =
+            DependencyProperty.Register(
+                nameof(Prefix),
+                typeof(string),
+                typeof(NumericUpDownCustom),
+                new PropertyMetadata(null, OnAffixChanged));
+
+        public string? Prefix
+        {
+            get => (string?)GetValue(PrefixProperty);
+            set => SetValue(PrefixProperty, value);
+        }
+
+        /// <summary>
+        /// Texte affiché APRÈS le nombre (ex. : "kg", " %", " €"). Null
+        /// (défaut) = rien. Affichage seulement : quand on tape, on tape
+        /// juste le nombre, le suffixe n'est pas dans le champ.
+        /// </summary>
+        public static readonly DependencyProperty SuffixProperty =
+            DependencyProperty.Register(
+                nameof(Suffix),
+                typeof(string),
+                typeof(NumericUpDownCustom),
+                new PropertyMetadata(null, OnAffixChanged));
+
+        public string? Suffix
+        {
+            get => (string?)GetValue(SuffixProperty);
+            set => SetValue(SuffixProperty, value);
+        }
+
+        private static void OnAffixChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is NumericUpDownCustom control) control.RefreshAffixes();
+        }
+
+        // Cache le préfixe / le suffixe quand il est vide (sinon il prend
+        // de la place, même vide, à cause de sa marge).
+        private void RefreshAffixes()
+        {
+            if (_prefixText != null)
+                _prefixText.Visibility = string.IsNullOrEmpty(Prefix)
+                    ? Visibility.Collapsed : Visibility.Visible;
+            if (_suffixText != null)
+                _suffixText.Visibility = string.IsNullOrEmpty(Suffix)
+                    ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>
         /// Symboles des boutons +/−. Défaut : Triangles ("▲" / "▼").
         /// PlusMinus = "+" / "-", Chevrons = "˄" / "˅", Arrows = "↑" / "↓".
         /// </summary>
@@ -5994,6 +7382,64 @@ namespace CustomObjectWPF.Model
                 typeof(Brush),
                 typeof(NumericUpDownCustom),
                 new PropertyMetadata(null));
+
+        /// <summary>
+        /// Les boutons + / − sont-ils visibles ? Vrai par défaut (comportement
+        /// actuel). Faux = juste le champ (molette et clavier seulement).
+        /// </summary>
+        public static readonly DependencyProperty ShowUpDownButtonsProperty =
+            DependencyProperty.Register(
+                nameof(ShowUpDownButtons),
+                typeof(bool),
+                typeof(NumericUpDownCustom),
+                new PropertyMetadata(true, OnStepButtonsChanged));
+
+        public bool ShowUpDownButtons
+        {
+            get => (bool)GetValue(ShowUpDownButtonsProperty);
+            set => SetValue(ShowUpDownButtonsProperty, value);
+        }
+
+        /// <summary>
+        /// La molette de la souris change-t-elle la valeur ? Vrai par défaut.
+        /// Faux = la molette est ignorée ici (elle défile la page au lieu de
+        /// changer le nombre) — "équitable" quand on cache les boutons.
+        /// </summary>
+        public static readonly DependencyProperty IsMouseWheelEnabledProperty =
+            DependencyProperty.Register(
+                nameof(IsMouseWheelEnabled),
+                typeof(bool),
+                typeof(NumericUpDownCustom),
+                new PropertyMetadata(true));
+
+        public bool IsMouseWheelEnabled
+        {
+            get => (bool)GetValue(IsMouseWheelEnabledProperty);
+            set => SetValue(IsMouseWheelEnabledProperty, value);
+        }
+
+        /// <summary>
+        /// Les boutons + / − n'apparaissent que quand la souris survole le
+        /// champ (et disparaissent quand elle part). Faux par défaut (les
+        /// boutons sont toujours visibles si ShowUpDownButtons est vrai).
+        /// </summary>
+        public static readonly DependencyProperty ShowButtonsOnHoverProperty =
+            DependencyProperty.Register(
+                nameof(ShowButtonsOnHover),
+                typeof(bool),
+                typeof(NumericUpDownCustom),
+                new PropertyMetadata(false, OnStepButtonsChanged));
+
+        public bool ShowButtonsOnHover
+        {
+            get => (bool)GetValue(ShowButtonsOnHoverProperty);
+            set => SetValue(ShowButtonsOnHoverProperty, value);
+        }
+
+        private static void OnStepButtonsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is NumericUpDownCustom control) control.RefreshStepButtons();
+        }
 
         public static readonly DependencyProperty NeonProperty =
             DependencyProperty.Register(
@@ -6084,6 +7530,8 @@ namespace CustomObjectWPF.Model
         #region Champs
 
         private Controls.TextBox? _valueBox;
+        private Controls.TextBlock? _prefixText;
+        private Controls.TextBlock? _suffixText;
         private RepeatButton? _upButton;
         private RepeatButton? _downButton;
         private Controls.TextBlock? _upText;
@@ -6187,7 +7635,8 @@ namespace CustomObjectWPF.Model
         private void CommitText()
         {
             if (_valueBox == null) return;
-            if (double.TryParse(_valueBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double parsed))
+            if (double.TryParse(_valueBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double parsed)
+                && double.IsFinite(parsed))
             {
                 Value = Clamp(parsed);
             }
@@ -6228,8 +7677,12 @@ namespace CustomObjectWPF.Model
             }
             if (_upButton != null) _upButton.Click -= UpButton_Click;
             if (_downButton != null) _downButton.Click -= DownButton_Click;
+            MouseEnter -= Control_MouseEnter;
+            MouseLeave -= Control_MouseLeave;
 
             _valueBox = Template.FindName("valueBox", this) as Controls.TextBox;
+            _prefixText = Template.FindName("prefixText", this) as Controls.TextBlock;
+            _suffixText = Template.FindName("suffixText", this) as Controls.TextBlock;
             _upButton = Template.FindName("upButton", this) as RepeatButton;
             _downButton = Template.FindName("downButton", this) as RepeatButton;
             _upText = Template.FindName("upText", this) as Controls.TextBlock;
@@ -6243,12 +7696,18 @@ namespace CustomObjectWPF.Model
             }
             if (_upButton != null) _upButton.Click += UpButton_Click;
             if (_downButton != null) _downButton.Click += DownButton_Click;
+            // Survol du champ (ShowButtonsOnHover) : branché une fois ici,
+            // le gardien est dans RefreshStepButtons.
+            MouseEnter += Control_MouseEnter;
+            MouseLeave += Control_MouseLeave;
 
             // État initial : la valeur posée en XAML/code avant le
             // chargement doit remplir le champ.
             SyncTextFromValue();
             SyncSymbols();
             RefreshNeon();
+            RefreshStepButtons();
+            RefreshAffixes();
         }
 
         // Met à jour les symboles des boutons selon Symbols.
@@ -6274,6 +7733,32 @@ namespace CustomObjectWPF.Model
                     _downText.Text = "▼";
                     break;
             }
+        }
+
+        // Visibilité des boutons + / − selon les 3 propriétés :
+        // - ShowUpDownButtons faux = toujours cachés ;
+        // - ShowButtonsOnHover vrai = visibles seulement quand la souris
+        //   survole le champ (IsMouseOver) ;
+        // - sinon (défaut) = toujours visibles.
+        private void RefreshStepButtons()
+        {
+            if (_upButton == null || _downButton == null) return;
+            Visibility vis;
+            if (!ShowUpDownButtons) vis = Visibility.Collapsed;
+            else if (ShowButtonsOnHover) vis = IsMouseOver ? Visibility.Visible : Visibility.Collapsed;
+            else vis = Visibility.Visible;
+            _upButton.Visibility = vis;
+            _downButton.Visibility = vis;
+        }
+
+        private void Control_MouseEnter(object sender, MouseEventArgs e)
+        {
+            RefreshStepButtons();
+        }
+
+        private void Control_MouseLeave(object sender, MouseEventArgs e)
+        {
+            RefreshStepButtons();
         }
 
         private void UpButton_Click(object sender, RoutedEventArgs e)
@@ -6315,6 +7800,10 @@ namespace CustomObjectWPF.Model
         protected override void OnMouseWheel(MouseWheelEventArgs e)
         {
             base.OnMouseWheel(e);
+            // Molette désactivée : on ne change pas la valeur et on ne
+            // marque pas l'événement comme traité, pour que la molette
+            // défile la page (le ScrollViewer parent) au lieu du nombre.
+            if (!IsMouseWheelEnabled) return;
             Value = Clamp(Value + (e.Delta > 0 ? Increment : -Increment));
             e.Handled = true;
         }
@@ -6404,9 +7893,60 @@ namespace CustomObjectWPF.Model
             // Champ nombre (vrai TextBox, transparent, sans bordure).
             // Le texte n'est PAS bindé : c'est le code qui le pose
             // (SyncTextFromValue) et le valide (CommitText).
+            // Sous-grille : préfixe | valeur | suffixe (3 colonnes).
+            FrameworkElementFactory textGrid = new(typeof(Controls.Grid));
+            textGrid.SetValue(Controls.Grid.ColumnProperty, 0);
+            FrameworkElementFactory colPrefix = new(typeof(ColumnDefinition));
+            colPrefix.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+            FrameworkElementFactory colValue = new(typeof(ColumnDefinition));
+            colValue.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+            FrameworkElementFactory colSuffix = new(typeof(ColumnDefinition));
+            colSuffix.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+            textGrid.AppendChild(colPrefix);
+            textGrid.AppendChild(colValue);
+            textGrid.AppendChild(colSuffix);
+
+            // Préfixe (ex. : "$") : collé à gauche du nombre.
+            FrameworkElementFactory prefixText = new(typeof(Controls.TextBlock));
+            prefixText.Name = "prefixText";
+            prefixText.SetValue(Controls.Grid.ColumnProperty, 0);
+            prefixText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            prefixText.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
+            prefixText.SetBinding(
+                Controls.TextBlock.TextProperty,
+                new WPF.Data.Binding(nameof(Prefix)) { RelativeSource = templatedParent });
+            prefixText.SetBinding(
+                Controls.TextBlock.ForegroundProperty,
+                new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+            prefixText.SetBinding(
+                Controls.TextBlock.FontFamilyProperty,
+                new WPF.Data.Binding(nameof(FontFamily)) { RelativeSource = templatedParent });
+            prefixText.SetBinding(
+                Controls.TextBlock.FontSizeProperty,
+                new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
+            // Suffixe (ex. : "kg") : collé à droite du nombre.
+            FrameworkElementFactory suffixText = new(typeof(Controls.TextBlock));
+            suffixText.Name = "suffixText";
+            suffixText.SetValue(Controls.Grid.ColumnProperty, 2);
+            suffixText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            suffixText.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 0, 0, 0));
+            suffixText.SetBinding(
+                Controls.TextBlock.TextProperty,
+                new WPF.Data.Binding(nameof(Suffix)) { RelativeSource = templatedParent });
+            suffixText.SetBinding(
+                Controls.TextBlock.ForegroundProperty,
+                new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+            suffixText.SetBinding(
+                Controls.TextBlock.FontFamilyProperty,
+                new WPF.Data.Binding(nameof(FontFamily)) { RelativeSource = templatedParent });
+            suffixText.SetBinding(
+                Controls.TextBlock.FontSizeProperty,
+                new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
             FrameworkElementFactory valueBox = new(typeof(Controls.TextBox));
             valueBox.Name = "valueBox";
-            valueBox.SetValue(Controls.Grid.ColumnProperty, 0);
+            valueBox.SetValue(Controls.Grid.ColumnProperty, 1);
             valueBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
             valueBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
             valueBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
@@ -6484,7 +8024,10 @@ namespace CustomObjectWPF.Model
             buttonsGrid.AppendChild(upButton);
             buttonsGrid.AppendChild(downButton);
 
-            grid.AppendChild(valueBox);
+            textGrid.AppendChild(prefixText);
+            textGrid.AppendChild(valueBox);
+            textGrid.AppendChild(suffixText);
+            grid.AppendChild(textGrid);
             grid.AppendChild(buttonsGrid);
             rootGrid.AppendChild(border);
             rootGrid.AppendChild(grid);
@@ -6669,6 +8212,29 @@ namespace CustomObjectWPF.Model
                 new PropertyMetadata(false));
 
         /// <summary>
+        /// Le champ est-il éditable : on peut taper dedans pour filtrer
+        /// la liste (au lieu de juste la dérouler et choisir). Faux par
+        /// défaut (comportement actuel : champ en lecture seule).
+        /// </summary>
+        public static readonly DependencyProperty IsEditableProperty =
+            DependencyProperty.Register(
+                nameof(IsEditable),
+                typeof(bool),
+                typeof(ComboBoxCustom),
+                new PropertyMetadata(false, OnEditableChanged));
+
+        public bool IsEditable
+        {
+            get => (bool)GetValue(IsEditableProperty);
+            set => SetValue(IsEditableProperty, value);
+        }
+
+        private static void OnEditableChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ComboBoxCustom combo) combo.RefreshEditable();
+        }
+
+        /// <summary>
         /// Texte affiché quand rien n'est choisi (ex. "Choisir...").
         /// </summary>
         public static readonly DependencyProperty PlaceholderProperty =
@@ -6843,6 +8409,9 @@ namespace CustomObjectWPF.Model
         private Popup? _popup;
         private Controls.ListBox? _listBox;
         private Controls.TextBlock? _displayText;
+        private Controls.TextBox? _editBox;
+        private Controls.TextBlock? _editWatermark;
+        private bool _isUpdatingEditBox;
 
         // Bordure du champ, pour la lueur néon (voir RefreshNeon).
         private Border? _glowBorder;
@@ -6953,6 +8522,153 @@ namespace CustomObjectWPF.Model
                 _displayText.Text = GetDisplayText(SelectedItem);
                 _displayText.Foreground = Foreground;
             }
+            // En mode éditable, le champ de frappe suit la sélection — sauf
+            // pendant que l'utilisateur tape (IsFocused) : on n'écraserait
+            // pas sa frappe en cours. Le drapeau _isUpdatingEditBox évite
+            // que cette mise à jour relance le filtre (TextChanged).
+            // En mode éditable, le champ de frappe suit la sélection — sauf
+            // pendant que l'utilisateur tape (IsFocused). Et quand rien n'est
+            // choisi, le champ est VIDE : on n'y recopie pas le Placeholder
+            // (c'était le bug — le Placeholder se retrouvait écrit en noir
+            // dans le champ, par-dessus le watermark gris). Le Placeholder
+            // est le travail du watermark, pas du texte du champ.
+            if (IsEditable && _editBox != null && !_editBox.IsFocused && !_isUpdatingEditBox)
+            {
+                _isUpdatingEditBox = true;
+                _editBox.Text = SelectedItem == null ? string.Empty : _displayText.Text;
+                _isUpdatingEditBox = false;
+            }
+            RefreshEditWatermark();
+        }
+
+        // Bascule affichage / frappe selon IsEditable. La marge du champ
+        // de frappe laisse 22 px à droite pour la flèche (qui reste
+        // cliquable pour dérouler la liste).
+        // Watermark du mode éditable : visible seulement quand le champ
+        // est éditable ET vide (le Placeholder s'affiche en gris, comme le
+        // Watermark du TextBoxCustom).
+        private void RefreshEditWatermark()
+        {
+            if (_editWatermark == null || _editBox == null) return;
+            _editWatermark.Visibility = IsEditable && string.IsNullOrEmpty(_editBox.Text)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        private void RefreshEditable()
+        {
+            if (_editBox == null || _displayText == null) return;
+            _editBox.Margin = new Thickness(Padding.Left, Padding.Top, Padding.Right + 22, Padding.Bottom);
+            if (_editWatermark != null)
+                _editWatermark.Margin = new Thickness(Padding.Left, Padding.Top, Padding.Right + 22, Padding.Bottom);
+            if (IsEditable)
+            {
+                _displayText.Visibility = Visibility.Collapsed;
+                _editBox.Visibility = Visibility.Visible;
+                _isUpdatingEditBox = true;
+                _editBox.Text = SelectedItem == null ? string.Empty : GetDisplayText(SelectedItem);
+                _isUpdatingEditBox = false;
+            }
+            else
+            {
+                _editBox.Visibility = Visibility.Collapsed;
+                _displayText.Visibility = Visibility.Visible;
+                ClearFilter();
+            }
+            RefreshEditWatermark();
+        }
+
+        // Clic dans le champ de frappe : la liste s'ouvre pour voir les choix.
+        private void EditBox_GotFocus(object sender, RoutedEventArgs e)
+        {
+            if (IsEditable) IsDropDownOpen = true;
+        }
+
+        // Frappe : on filtre la liste (contient le texte, insensible à la
+        // casse) et on s'assure que la liste est ouverte.
+        private void EditBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
+        {
+            if (!IsEditable || _isUpdatingEditBox) return;
+            IsDropDownOpen = true;
+            ApplyFilter();
+            RefreshEditWatermark();
+        }
+
+        // Entrée = valider le premier élément visible (ou celui qui est
+        // surligné), Échap = annuler la frappe et refermer, Bas = aller
+        // dans la liste pour naviguer aux flèches.
+        private void EditBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (!IsEditable || _editBox == null) return;
+            if (e.Key == Key.Enter)
+            {
+                object? choix = _listBox?.SelectedItem ?? FirstVisibleItem();
+                if (choix != null) SelectedItem = choix;
+                IsDropDownOpen = false;
+                Focus();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                _isUpdatingEditBox = true;
+                _editBox.Text = SelectedItem == null ? string.Empty : GetDisplayText(SelectedItem);
+                _isUpdatingEditBox = false;
+                IsDropDownOpen = false;
+                Focus();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Down && IsDropDownOpen)
+            {
+                _listBox?.Focus();
+                e.Handled = true;
+            }
+        }
+
+        // Premier élément visible (après filtre) : celui qu'Entrée valide
+        // quand rien n'est surligné.
+        private object? FirstVisibleItem()
+        {
+            if (_listBox == null) return null;
+            foreach (object? item in _listBox.Items)
+            {
+                if (_listBox.ItemContainerGenerator.ContainerFromItem(item) != null) return item;
+                // Sans conteneur généré, l'élément est visible si le filtre
+                // ne l'a pas exclu : on reteste le filtre ici.
+                if (IsItemVisible(item)) return item;
+            }
+            return null;
+        }
+
+        private bool IsItemVisible(object? item)
+        {
+            string texte = _editBox?.Text ?? string.Empty;
+            if (string.IsNullOrEmpty(texte)) return true;
+            return GetDisplayText(item).IndexOf(texte, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // Filtre la vue de la liste sur le texte tapé. Le filtre agit sur
+        // la vue par défaut de la collection : il est retiré à la fermeture
+        // (Popup_Closed) et quand on repasse en non éditable.
+        private void ApplyFilter()
+        {
+            if (_listBox == null) return;
+            System.ComponentModel.ICollectionView? vue =
+                WPF.Data.CollectionViewSource.GetDefaultView(_listBox.ItemsSource);
+            if (vue == null) return;
+            string filtre = _editBox?.Text ?? string.Empty;
+            if (string.IsNullOrEmpty(filtre)) vue.Filter = null;
+            else vue.Filter = item => IsItemVisible(item);
+            vue.Refresh();
+        }
+
+        private void ClearFilter()
+        {
+            if (_listBox == null) return;
+            System.ComponentModel.ICollectionView? vue =
+                WPF.Data.CollectionViewSource.GetDefaultView(_listBox.ItemsSource);
+            if (vue == null) return;
+            vue.Filter = null;
+            vue.Refresh();
         }
 
         #endregion
@@ -6990,12 +8706,29 @@ namespace CustomObjectWPF.Model
                 _listBox.PreviewMouseLeftButtonUp -= ListBox_PreviewMouseLeftButtonUp;
                 _listBox.KeyDown -= ListBox_KeyDown;
             }
+            if (_editBox != null)
+            {
+                _editBox.GotFocus -= EditBox_GotFocus;
+                _editBox.TextChanged -= EditBox_TextChanged;
+                _editBox.KeyDown -= EditBox_KeyDown;
+            }
 
             _fieldButton = Template.FindName("fieldButton", this) as Controls.Button;
             _popup = Template.FindName("popup", this) as Popup;
             _listBox = Template.FindName("listBox", this) as Controls.ListBox;
             _displayText = Template.FindName("displayText", this) as Controls.TextBlock;
+            _editBox = Template.FindName("editBox", this) as Controls.TextBox;
+            _editWatermark = Template.FindName("editWatermark", this) as Controls.TextBlock;
             _glowBorder = Template.FindName("glowBorder", this) as Border;
+
+            if (_editBox != null)
+            {
+                _editBox.GotFocus += EditBox_GotFocus;
+                _editBox.TextChanged += EditBox_TextChanged;
+                _editBox.KeyDown += EditBox_KeyDown;
+            }
+            RefreshEditable();
+            RefreshEditWatermark();
 
             if (_fieldButton != null) _fieldButton.Click += FieldButton_Click;
             if (_popup != null)
@@ -7027,7 +8760,10 @@ namespace CustomObjectWPF.Model
         // pour que les flèches naviguent tout de suite.
         private void Popup_Opened(object? sender, EventArgs e)
         {
-            _listBox?.Focus();
+            // En mode éditable, le focus reste sur le champ de frappe (sinon
+            // l'utilisateur ne pourrait pas taper) ; sinon, il va à la liste
+            // pour naviguer aux flèches tout de suite.
+            if (!IsEditable) _listBox?.Focus();
 
             // La liste doit suivre le champ quand on défile (un Popup ne le
             // fait pas tout seul : c'est une fenêtre à part). On surveille
@@ -7039,6 +8775,9 @@ namespace CustomObjectWPF.Model
         private void Popup_Closed(object? sender, EventArgs e)
         {
             LayoutUpdated -= SuivreCible;
+            // La liste se referme : on retire le filtre pour la prochaine
+            // ouverture (tous les éléments reviennent).
+            ClearFilter();
         }
 
         private void SuivreCible(object? sender, EventArgs e)
@@ -7324,6 +9063,50 @@ namespace CustomObjectWPF.Model
             rootGrid.AppendChild(border);
             rootGrid.AppendChild(fieldButton);
 
+            // Champ éditable (IsEditable) : un vrai TextBox posé PAR-DESSUS
+            // le bouton du champ, dans la zone du texte (il laisse la flèche
+            // visible à droite). Caché par défaut (Collapsed) : c'est
+            // RefreshEditable qui l'affiche quand IsEditable est vrai.
+            // Il est dans la grille racine (pas dans le bouton) pour que le
+            // clic et le clavier aillent vraiment au TextBox. La marge
+            // (Padding + 22 px à droite pour la flèche) est posée en code.
+            FrameworkElementFactory editBox = new(typeof(Controls.TextBox));
+            editBox.Name = "editBox";
+            editBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
+            editBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+            editBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
+            editBox.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
+            editBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            editBox.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+            editBox.SetValue(Controls.Control.VerticalContentAlignmentProperty, VerticalAlignment.Center);
+            editBox.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+            editBox.SetBinding(
+                Controls.Control.ForegroundProperty,
+                new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+            editBox.SetBinding(
+                Controls.Control.FontSizeProperty,
+                new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+            // Watermark du mode éditable : le Placeholder s'affiche en gris
+            // dans le champ de frappe tant qu'il est vide (comme le Watermark
+            // du TextBoxCustom). Il est DERIÈRE le champ (ajouté avant) pour
+            // que le texte tapé passe toujours dessus, et il ne capte pas
+            // les clics : on clique « à travers » pour mettre le focus.
+            FrameworkElementFactory editWatermark = new(typeof(Controls.TextBlock));
+            editWatermark.Name = "editWatermark";
+            editWatermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            editWatermark.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+            editWatermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
+            editWatermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+            editWatermark.SetValue(UIElement.OpacityProperty, 0.6);
+            editWatermark.SetBinding(
+                Controls.TextBlock.TextProperty,
+                new WPF.Data.Binding(nameof(Placeholder)) { RelativeSource = templatedParent });
+            editWatermark.SetBinding(
+                Controls.TextBlock.ForegroundProperty,
+                new WPF.Data.Binding(nameof(PlaceholderColor)) { RelativeSource = templatedParent });
+            rootGrid.AppendChild(editWatermark);
+            rootGrid.AppendChild(editBox);
+
             // La liste déroulée : une Popup (fenêtre flottante) avec un
             // ListBox dedans. StaysOpen=false : un clic ailleurs la ferme.
             // (Une Popup peut être enfant de la grille du template : elle
@@ -7483,6 +9266,3286 @@ namespace CustomObjectWPF.Model
             template.Triggers.Add(hoverTrigger);
 
             return template;
+        }
+
+        #endregion
+    }
+
+    #endregion
+
+
+
+    #region RadioButtonCustom
+
+    // Bouton radio : un cercle + un libellé à droite. Un seul choix
+    // possible dans un groupe : les RadioButtonCustom qui partagent le
+    // même GroupName (propriété héritée de RadioButton) se décochent
+    // entre eux automatiquement, sans code.
+    public class RadioButtonCustom : Controls.RadioButton
+    {
+        #region Dependency Properties
+
+        public static readonly DependencyProperty BorderHoverProperty =
+            DependencyProperty.Register(
+                nameof(BorderHover),
+                typeof(Brush),
+                typeof(RadioButtonCustom),
+                new PropertyMetadata(new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF2997DE"))));
+
+        public static readonly DependencyProperty CheckColorProperty =
+            DependencyProperty.Register(
+                nameof(CheckColor),
+                typeof(Brush),
+                typeof(RadioButtonCustom),
+                new PropertyMetadata(Media.Brushes.Black));
+
+        /// <summary>
+        /// Diamètre (en px) du cercle. Le point intérieur garde sa taille
+        /// fixe de 8 px.
+        /// </summary>
+        public static readonly DependencyProperty BoxSizeProperty =
+            DependencyProperty.Register(
+                nameof(BoxSize),
+                typeof(double),
+                typeof(RadioButtonCustom),
+                new PropertyMetadata(16.0, OnBoxSizeChanged));
+
+        /// <summary>
+        /// Espacement horizontal (en px) entre le cercle et le libellé.
+        /// </summary>
+        public static readonly DependencyProperty BoxSpacingProperty =
+            DependencyProperty.Register(
+                nameof(BoxSpacing),
+                typeof(double),
+                typeof(RadioButtonCustom),
+                new PropertyMetadata(5.0));
+
+        public static readonly DependencyProperty NeonProperty =
+            DependencyProperty.Register(
+                nameof(Neon),
+                typeof(bool),
+                typeof(RadioButtonCustom),
+                new PropertyMetadata(false, OnNeonPropertyChanged));
+
+        public static readonly DependencyProperty NeonRadiusProperty =
+            DependencyProperty.Register(
+                nameof(NeonRadius),
+                typeof(double),
+                typeof(RadioButtonCustom),
+                new PropertyMetadata(12.0, OnNeonPropertyChanged));
+
+        public static readonly DependencyProperty NeonColorProperty =
+            DependencyProperty.Register(
+                nameof(NeonColor),
+                typeof(Media.Color),
+                typeof(RadioButtonCustom),
+                new PropertyMetadata(
+                    (Color)ColorConverter.ConvertFromString("#FF00D1FF"),
+                    OnNeonPropertyChanged));
+
+        #endregion
+
+        #region Propriétés
+
+        public Brush BorderHover
+        {
+            get => (Brush)GetValue(BorderHoverProperty);
+            set => SetValue(BorderHoverProperty, value);
+        }
+
+        public Brush CheckColor
+        {
+            get => (Brush)GetValue(CheckColorProperty);
+            set => SetValue(CheckColorProperty, value);
+        }
+
+        public double BoxSize
+        {
+            get => (double)GetValue(BoxSizeProperty);
+            set => SetValue(BoxSizeProperty, value);
+        }
+
+        public double BoxSpacing
+        {
+            get => (double)GetValue(BoxSpacingProperty);
+            set => SetValue(BoxSpacingProperty, value);
+        }
+
+        public bool Neon
+        {
+            get => (bool)GetValue(NeonProperty);
+            set => SetValue(NeonProperty, value);
+        }
+
+        public Media.Color NeonColor
+        {
+            get => (Media.Color)GetValue(NeonColorProperty);
+            set => SetValue(NeonColorProperty, value);
+        }
+
+        public double NeonRadius
+        {
+            get => (double)GetValue(NeonRadiusProperty);
+            set => SetValue(NeonRadiusProperty, value);
+        }
+
+        #endregion
+
+        #region Constructeur
+
+        public RadioButtonCustom()
+        {
+            Template = BuildTemplate();
+            // Texte noir par défaut : le libellé héritait la couleur de la
+            // fenêtre (claire dans une fenêtre sombre) et devenait illisible
+            // sur fond blanc. Posé avec SetValue (valeur locale) :
+            // SetCurrentValue perd contre l'héritage. Un attribut en XAML
+            // reprend le dessus (posé après) ; un Setter de Style, non.
+            SetValue(ForegroundProperty, Media.Brushes.Black);
+            // Fond blanc par défaut, en valeur locale comme Foreground
+            // (même compromis : un Setter de Style ne reprend pas le
+            // dessus, un attribut en XAML oui).
+            SetValue(BackgroundProperty, Media.Brushes.White);
+            // Bordure grise par défaut + épaisseur 1 : sans ça, le cercle
+            // serait invisible (BorderBrush = null et BorderThickness = 0
+            // par défaut sur Control). Posés avec SetCurrentValue pour
+            // qu'un Style ou un attribut en XAML reprenne le dessus.
+            SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF808080")));
+            SetCurrentValue(BorderThicknessProperty, new Thickness(1));
+            RefreshNeon();
+        }
+
+        #endregion
+
+        #region Callbacks
+
+        private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is RadioButtonCustom radio)
+            {
+                radio.RefreshNeon();
+            }
+        }
+
+        private static void OnBoxSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is RadioButtonCustom c) c.RefreshDotSize();
+        }
+
+        // La pastille suit la taille du cercle : diamètre = la moitié de
+        // BoxSize (8 px pour un cercle de 16, 12 px pour 24). Posée en code
+        // (valeur locale) : rien d'autre ne touche à la taille du point.
+        private void RefreshDotSize()
+        {
+            if (_dot == null) return;
+            double taille = BoxSize / 2.0;
+            _dot.Width = taille;
+            _dot.Height = taille;
+        }
+
+        // Note : CheckColor et BorderHover n'ont pas besoin de reconstruire
+        // le template à chaque changement : ce sont des bindings dynamiques
+        // (voir BuildTemplate).
+
+        #endregion
+
+        #region Néon (lueur sur le cercle, libellé net)
+
+        // La lueur est appliquée sur le cercle ("radioBorder"), pas sur le
+        // contrôle entier : le libellé à côté reste net et lisible.
+        private Border _glowCircle;
+        private WPF.Shapes.Ellipse? _dot;
+
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            _glowCircle = Template.FindName("radioBorder", this) as Border;
+            _dot = Template.FindName("optionDot", this) as WPF.Shapes.Ellipse;
+            // La visibilité du point est gérée par le trigger IsChecked
+            // (Opacité, comme CheckBoxCustom) : on ne la pose PAS ici en
+            // code, sinon la valeur locale bloquerait le trigger et le
+            // point ne s'afficherait jamais (c'était le bug : le bouton
+            // ne se « cochait » pas).
+            RefreshDotSize();
+            RefreshNeon();
+        }
+
+        private void RefreshNeon()
+        {
+            if (_glowCircle != null)
+            {
+                NeonHelper.ApplyEffect(_glowCircle, Neon, NeonColor, NeonRadius);
+                Effect = null;
+            }
+            else
+            {
+                NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+            }
+        }
+
+        #endregion
+
+        #region Template
+
+        private Controls.ControlTemplate BuildTemplate()
+        {
+            WPF.Data.RelativeSource templatedParent =
+                new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+            // Grille racine : 2 colonnes, le cercle (Auto) + le libellé (Star).
+            FrameworkElementFactory grid = new(typeof(Controls.Grid));
+            grid.Name = "rootGrid";
+            grid.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            FrameworkElementFactory colCircle = new(typeof(ColumnDefinition));
+            colCircle.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+            FrameworkElementFactory colContent = new(typeof(ColumnDefinition));
+            colContent.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+            grid.AppendChild(colCircle);
+            grid.AppendChild(colContent);
+
+            // Cercle : toujours rond (CornerRadius 1000), taille pilotée
+            // par BoxSize (binding dynamique).
+            FrameworkElementFactory border = new(typeof(Controls.Border));
+            border.Name = "radioBorder";
+
+            border.SetBinding(
+                Controls.Border.WidthProperty,
+                new WPF.Data.Binding(nameof(BoxSize)) { RelativeSource = templatedParent });
+            border.SetBinding(
+                Controls.Border.HeightProperty,
+                new WPF.Data.Binding(nameof(BoxSize)) { RelativeSource = templatedParent });
+
+            border.SetBinding(
+                Controls.Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+
+            border.SetBinding(
+                Controls.Border.BorderBrushProperty,
+                new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+
+            border.SetBinding(
+                Controls.Border.BorderThicknessProperty,
+                new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+
+            border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(1000));
+            border.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            // Point intérieur : couleur CheckColor (binding dynamique),
+            // taille = BoxSize / 2 (RefreshDotSize), caché tant que le bouton
+            // n'est pas coché (trigger IsChecked -> Opacité 1).
+            FrameworkElementFactory dot = new(typeof(WPF.Shapes.Ellipse));
+            dot.Name = "optionDot";
+            // Taille de départ (8 px pour BoxSize 16) : RefreshDotSize
+            // la recalcule (BoxSize / 2) au chargement et à chaque changement.
+            dot.SetValue(FrameworkElement.WidthProperty, 8.0);
+            dot.SetValue(FrameworkElement.HeightProperty, 8.0);
+            dot.SetBinding(
+                WPF.Shapes.Shape.FillProperty,
+                new WPF.Data.Binding(nameof(CheckColor)) { RelativeSource = templatedParent });
+            dot.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            dot.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            // Caché par défaut (Opacité 0, comme la coche de CheckBox) :
+            // le trigger IsChecked le rend visible (Opacité 1). Pas de
+            // Visibility ici : une valeur locale bloquerait le trigger.
+            dot.SetValue(UIElement.OpacityProperty, 0.0);
+
+            border.AppendChild(dot);
+
+            FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+            presenter.SetValue(Controls.Grid.ColumnProperty, 1);
+
+            presenter.SetBinding(
+                Controls.ContentPresenter.ContentProperty,
+                new WPF.Data.Binding(nameof(Content)) { RelativeSource = templatedParent });
+
+            // Espacement cercle/libellé piloté par BoxSpacing (via converter)
+            presenter.SetBinding(
+                FrameworkElement.MarginProperty,
+                new WPF.Data.Binding(nameof(BoxSpacing))
+                {
+                    RelativeSource = templatedParent,
+                    Converter = new DoubleToLeftMarginConverter()
+                });
+
+            presenter.SetValue(
+                Controls.ContentPresenter.VerticalAlignmentProperty,
+                VerticalAlignment.Center);
+
+            grid.AppendChild(border);
+            grid.AppendChild(presenter);
+
+            Controls.ControlTemplate template = new(typeof(RadioButtonCustom));
+            template.VisualTree = grid;
+
+            // Coché : affiche le point intérieur.
+            Trigger checkedTrigger = new()
+            {
+                Property = ToggleButton.IsCheckedProperty,
+                Value = true
+            };
+            checkedTrigger.Setters.Add(new Setter
+            {
+                Property = UIElement.OpacityProperty,
+                Value = 1.0,
+                TargetName = "optionDot"
+            });
+            template.Triggers.Add(checkedTrigger);
+
+            // Survol : bordure BorderHover (binding dynamique, pas de snapshot)
+            Trigger mouseTrigger = new()
+            {
+                Property = UIElement.IsMouseOverProperty,
+                Value = true
+            };
+            mouseTrigger.Setters.Add(new Setter
+            {
+                Property = Controls.Border.BorderBrushProperty,
+                TargetName = "radioBorder",
+                Value = new WPF.Data.Binding(nameof(BorderHover))
+                {
+                    RelativeSource = templatedParent
+                }
+            });
+            template.Triggers.Add(mouseTrigger);
+
+            // Désactivé : contrôle estompé.
+            Trigger disabledTrigger = new()
+            {
+                Property = UIElement.IsEnabledProperty,
+                Value = false
+            };
+            disabledTrigger.Setters.Add(new Setter
+            {
+                Property = UIElement.OpacityProperty,
+                TargetName = "rootGrid",
+                Value = 0.5
+            });
+            template.Triggers.Add(disabledTrigger);
+
+            return template;
+        }
+
+        #endregion
+    }
+
+    #endregion
+
+    #region ProgressBarCustom
+
+    /// <summary>
+    /// Barre de progression custom : une piste + un remplissage + un
+    /// pourcentage optionnel centré. Tout est fait en code (pas de
+    /// ProgressBar WPF dessous : on contrôle le style à 100 %).
+    ///
+    /// Utilisation de base (XAML) :
+    ///   <custom:ProgressBarCustom Value="42" Maximum="100"
+    ///                            ShowPercentage="True" />
+    ///   — Value : la progression (0 par défaut, entre Minimum et Maximum).
+    ///   — Maximum : la valeur qui correspond à une barre pleine (100 par
+    ///     défaut). Ex. : pour un téléchargement, Maximum = taille totale
+    ///     en octets, Value = octets déjà reçus.
+    ///   — ShowPercentage : True pour afficher "42 %" centré sur la barre
+    ///     (faux par défaut : juste la barre, sans texte).
+    /// En code : maBarre.Value = 75; — le remplissage suit tout seul.
+    /// Le remplissage est recalculé à chaque changement de Value /
+    /// Minimum / Maximum et à chaque redimensionnement (SizeChanged).
+    /// </summary>
+    public class ProgressBarCustom : Control
+    {
+        #region Dependency Properties
+
+        /// <summary>
+        /// Valeur courante (la progression). Entre Minimum et Maximum :
+        /// 0 = barre vide, Maximum = barre pleine. Le remplissage suit
+        /// tout seul quand elle change (callback -> RefreshFill). Une
+        /// valeur hors bornes est juste bornée à l'affichage (la barre
+        /// ne déborde pas de la piste).
+        /// </summary>
+        public static readonly DependencyProperty ValueProperty =
+            DependencyProperty.Register(
+                nameof(Value),
+                typeof(double),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(0.0, OnValueChanged));
+
+        private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ProgressBarCustom control) control.RefreshFill();
+        }
+
+        /// <summary>
+        /// Valeur minimale. Défaut : 0.
+        /// </summary>
+        public static readonly DependencyProperty MinimumProperty =
+            DependencyProperty.Register(
+                nameof(Minimum),
+                typeof(double),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(0.0, OnRangeChanged));
+
+        /// <summary>
+        /// Valeur maximale : la valeur qui correspond à une barre pleine.
+        /// Défaut : 100.
+        /// </summary>
+        public static readonly DependencyProperty MaximumProperty =
+            DependencyProperty.Register(
+                nameof(Maximum),
+                typeof(double),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(100.0, OnRangeChanged));
+
+        private static void OnRangeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ProgressBarCustom control) control.RefreshFill();
+        }
+
+        /// <summary>
+        /// Couleur de la piste (le fond de la barre).
+        /// Défaut : gris #FF555555.
+        /// </summary>
+        public static readonly DependencyProperty TrackBrushProperty =
+            DependencyProperty.Register(
+                nameof(TrackBrush),
+                typeof(Brush),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF555555"))));
+
+        /// <summary>
+        /// Couleur du remplissage. Défaut : cyan #FF00D1FF.
+        /// </summary>
+        public static readonly DependencyProperty FillBrushProperty =
+            DependencyProperty.Register(
+                nameof(FillBrush),
+                typeof(Brush),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+
+        /// <summary>
+        /// Coins arrondis de la piste et du remplissage (les deux ont les
+        /// mêmes coins, sinon le remplissage dépasserait de la piste).
+        /// 0 = rectangle aux coins vifs, petite valeur = coins légèrement
+        /// arrondis (défaut : 6), grande valeur = pilule (1000).
+        /// </summary>
+        public static readonly DependencyProperty CornerRadiusProperty =
+            DependencyProperty.Register(
+                nameof(CornerRadius),
+                typeof(CornerRadius),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(new CornerRadius(6)));
+
+        /// <summary>
+        /// Affiche le pourcentage centré sur la barre (ex. : "42 %").
+        /// Faux par défaut (juste la barre, sans texte).
+        /// </summary>
+        public static readonly DependencyProperty ShowPercentageProperty =
+            DependencyProperty.Register(
+                nameof(ShowPercentage),
+                typeof(bool),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(false, OnShowPercentageChanged));
+
+        private static void OnShowPercentageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ProgressBarCustom control) control.RefreshFill();
+        }
+
+        /// <summary>
+        /// Couleur du texte du pourcentage. Défaut : noir.
+        /// </summary>
+        public static readonly DependencyProperty PercentageForegroundProperty =
+            DependencyProperty.Register(
+                nameof(PercentageForeground),
+                typeof(Brush),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(Media.Brushes.Black));
+
+        /// <summary>
+        /// Hauteur (en px) de la barre. Défaut : 18.
+        /// </summary>
+        public static readonly DependencyProperty BarHeightProperty =
+            DependencyProperty.Register(
+                nameof(BarHeight),
+                typeof(double),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(18.0));
+
+        public static readonly DependencyProperty NeonProperty =
+            DependencyProperty.Register(
+                nameof(Neon),
+                typeof(bool),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(false, OnNeonPropertyChanged));
+
+        public static readonly DependencyProperty NeonColorProperty =
+            DependencyProperty.Register(
+                nameof(NeonColor),
+                typeof(Media.Color),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(
+                    (Color)ColorConverter.ConvertFromString("#FF00D1FF"),
+                    OnNeonPropertyChanged));
+
+        public static readonly DependencyProperty NeonRadiusProperty =
+            DependencyProperty.Register(
+                nameof(NeonRadius),
+                typeof(double),
+                typeof(ProgressBarCustom),
+                new PropertyMetadata(12.0, OnNeonPropertyChanged));
+
+        private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ProgressBarCustom control) control.RefreshNeon();
+        }
+
+        #endregion
+
+        #region Propriétés
+
+        public double Value
+        {
+            get => (double)GetValue(ValueProperty);
+            set => SetValue(ValueProperty, value);
+        }
+
+        public double Minimum
+        {
+            get => (double)GetValue(MinimumProperty);
+            set => SetValue(MinimumProperty, value);
+        }
+
+        public double Maximum
+        {
+            get => (double)GetValue(MaximumProperty);
+            set => SetValue(MaximumProperty, value);
+        }
+
+        public Brush TrackBrush
+        {
+            get => (Brush)GetValue(TrackBrushProperty);
+            set => SetValue(TrackBrushProperty, value);
+        }
+
+        public Brush FillBrush
+        {
+            get => (Brush)GetValue(FillBrushProperty);
+            set => SetValue(FillBrushProperty, value);
+        }
+
+        public CornerRadius CornerRadius
+        {
+            get => (CornerRadius)GetValue(CornerRadiusProperty);
+            set => SetValue(CornerRadiusProperty, value);
+        }
+
+        public bool ShowPercentage
+        {
+            get => (bool)GetValue(ShowPercentageProperty);
+            set => SetValue(ShowPercentageProperty, value);
+        }
+
+        public Brush PercentageForeground
+        {
+            get => (Brush)GetValue(PercentageForegroundProperty);
+            set => SetValue(PercentageForegroundProperty, value);
+        }
+
+        public double BarHeight
+        {
+            get => (double)GetValue(BarHeightProperty);
+            set => SetValue(BarHeightProperty, value);
+        }
+
+        public bool Neon
+        {
+            get => (bool)GetValue(NeonProperty);
+            set => SetValue(NeonProperty, value);
+        }
+
+        public Media.Color NeonColor
+        {
+            get => (Media.Color)GetValue(NeonColorProperty);
+            set => SetValue(NeonColorProperty, value);
+        }
+
+        public double NeonRadius
+        {
+            get => (double)GetValue(NeonRadiusProperty);
+            set => SetValue(NeonRadiusProperty, value);
+        }
+
+        #endregion
+
+        #region Constructeur
+
+        public ProgressBarCustom()
+        {
+            Template = BuildTemplate();
+            // Fond blanc + texte noir par défaut (cohérence avec les autres
+            // contrôles). Le fond n'est pas visible (la piste le recouvre),
+            // mais il garde le contrôle cohérent dans un Style sombre.
+            SetValue(BackgroundProperty, Media.Brushes.White);
+            SetValue(ForegroundProperty, Media.Brushes.Black);
+            RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+        }
+
+        #endregion
+
+        #region Néon (lueur sur la piste, texte net)
+
+        // La lueur est appliquée sur le Border de la piste ("trackBorder"),
+        // PAS sur le contrôle entier : le texte du pourcentage reste net
+        // (sinon ClearType désactivé + flou). Le remplissage et le texte
+        // sont des frères de la piste (rendus par-dessus) : la lueur ne
+        // se voit qu'en halo autour de la barre, c'est ce qu'on veut.
+        // Les 3 parties nommées du template (retrouvées au OnApplyTemplate).
+        private Border? _trackBorder;
+        private Border? _fillBorder;
+        private TextBlock? _percentageText;
+
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+
+            _trackBorder = Template.FindName("trackBorder", this) as Border;
+            _fillBorder = Template.FindName("fillBorder", this) as Border;
+            _percentageText = Template.FindName("percentageText", this) as TextBlock;
+
+            // On se désabonne d'abord (sécurité si le template est réappliqué).
+            SizeChanged -= OnSizeChanged;
+            SizeChanged += OnSizeChanged;
+
+            RefreshNeon();
+            // Premier calcul du remplissage (ActualWidth est connu ici,
+            // et SizeChanged recalculera à chaque redimensionnement).
+            RefreshFill();
+        }
+
+        private void RefreshNeon()
+        {
+            if (_trackBorder != null)
+            {
+                NeonHelper.ApplyEffect(_trackBorder, Neon, NeonColor, NeonRadius);
+                Effect = null; // pas de double lueur : elle est sur la couche interne
+            }
+            else
+            {
+                // Template pas encore appliqué (constructeur) : fallback temporaire
+                NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+            }
+        }
+
+        #endregion
+
+        #region Template
+
+        private Controls.ControlTemplate BuildTemplate()
+        {
+            FrameworkElementFactory grid = new(typeof(Controls.Grid));
+
+            // Piste : le fond de la barre (c'est elle qui porte le néon).
+            FrameworkElementFactory track = new(typeof(Controls.Border));
+            track.Name = "trackBorder";
+            track.SetBinding(
+                Controls.Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(TrackBrush))
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            track.SetBinding(
+                Controls.Border.CornerRadiusProperty,
+                new WPF.Data.Binding(nameof(CornerRadius))
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            // La hauteur de la barre vient de BarHeight (18 par défaut).
+            track.SetBinding(
+                Controls.Border.HeightProperty,
+                new WPF.Data.Binding(nameof(BarHeight))
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            track.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+
+            // Remplissage : mêmes hauteur et coins que la piste, collé à
+            // gauche. Sa largeur est calculée en code (RefreshFill), pas
+            // par un binding : elle dépend de ActualWidth, qui n'est connu
+            // qu'après le layout (au OnApplyTemplate et au SizeChanged).
+            FrameworkElementFactory fill = new(typeof(Controls.Border));
+            fill.Name = "fillBorder";
+            fill.SetBinding(
+                Controls.Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(FillBrush))
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            fill.SetBinding(
+                Controls.Border.CornerRadiusProperty,
+                new WPF.Data.Binding(nameof(CornerRadius))
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            fill.SetBinding(
+                Controls.Border.HeightProperty,
+                new WPF.Data.Binding(nameof(BarHeight))
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+            fill.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+
+            // Pourcentage : centré sur la barre, caché tant que
+            // ShowPercentage est faux (RefreshFill gère le texte + la visibilité).
+            FrameworkElementFactory percentage = new(typeof(Controls.TextBlock));
+            percentage.Name = "percentageText";
+            percentage.SetBinding(
+                Controls.TextBlock.ForegroundProperty,
+                new WPF.Data.Binding(nameof(PercentageForeground))
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            percentage.SetBinding(
+                Controls.TextBlock.FontSizeProperty,
+                new WPF.Data.Binding(nameof(FontSize))
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            percentage.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            percentage.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+            percentage.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+
+            grid.AppendChild(track);
+            grid.AppendChild(fill);
+            grid.AppendChild(percentage);
+
+            Controls.ControlTemplate template = new(typeof(ProgressBarCustom));
+            template.VisualTree = grid;
+
+            return template;
+        }
+
+        // La largeur a changé : le remplissage (en px) doit suivre.
+        private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            RefreshFill();
+        }
+
+        // Calcule la largeur du remplissage + le texte du pourcentage.
+        // Appelée par les callbacks Value / Minimum / Maximum /
+        // ShowPercentage, par le SizeChanged et au OnApplyTemplate.
+        private void RefreshFill()
+        {
+            if (_fillBorder == null) return;
+
+            // Ratio de progression entre 0 et 1. Maximum == Minimum (ou
+            // Maximum < Minimum) : division par 0 impossible -> barre vide.
+            double range = Maximum - Minimum;
+            double ratio = range <= 0 ? 0 : (Value - Minimum) / range;
+            // Une valeur hors bornes (ex. : Value > Maximum) ne doit pas
+            // faire déborder le remplissage de la piste.
+            ratio = Math.Max(0, Math.Min(1, ratio));
+
+            _fillBorder.Width = ActualWidth * ratio;
+
+            if (_percentageText != null)
+            {
+                // Arrondi à l'entier le plus proche ("42 %", pas "42,3 %").
+                _percentageText.Text = ((int)Math.Round(ratio * 100)).ToString(CultureInfo.InvariantCulture) + " %";
+                _percentageText.Visibility = ShowPercentage
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            }
+        }
+
+        #endregion
+    }
+
+    #endregion
+
+    #region DatePickerCustom
+
+    /// <summary>
+    /// Champ de date dans le style de la librairie : un TextBox (la date
+    /// tapée ou affichée, au format DateFormat) + un bouton avec une
+    /// icône calendrier qui ouvre un calendrier (Popup) pour choisir
+    /// la date à la souris. L'icône est dessinée en code (formes WPF) :
+    /// sa couleur se change avec CalendarIconColor (null = Foreground).
+    /// SelectedDate = la date choisie (null = rien, bindable dans les
+    /// deux sens) ; DisplayDate = le mois affiché quand le calendrier
+    /// s'ouvre ; DateFormat = le format d'affichage (défaut
+    /// "dd/MM/yyyy") ; Watermark = le texte d'aide quand le champ est
+    /// vide ; FirstDayOfWeek = le premier jour du calendrier (lundi).
+    /// Le calendrier est un vrai Calendar WPF (pas un calendrier
+    /// redessiné) : navigation par mois, flèches clavier, date du jour
+    /// mise en évidence.
+    /// NOTE — fond avec une image : pas besoin d'une propriété pour le
+    /// champ, le Background hérité accepte déjà un ImageBrush (la bordure
+    /// découpe l'image à ses coins arrondis, comme les images de piste
+    /// du ToggleSwitch) :
+    ///   Background = new ImageBrush(new BitmapImage(
+    ///       new Uri("pack://application:,,,/Images/fond.png")));
+    /// Pour le calendrier (la Popup), c'est CalendarBackground : la même
+    /// chose, mais pour le fond derrière le calendrier :
+    ///   CalendarBackground = new ImageBrush(new BitmapImage(
+    ///       new Uri("pack://application:,,,/Images/fond.png")));
+    /// </summary>
+    public class DatePickerCustom : Control
+    {
+        #region Dependency Properties
+
+        /// <summary>
+        /// La date choisie (null = rien). Bindable dans les deux sens.
+        /// </summary>
+        public static readonly DependencyProperty SelectedDateProperty =
+            DependencyProperty.Register(
+                nameof(SelectedDate),
+                typeof(DateTime?),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(null, OnSelectedDateChanged));
+
+        /// <summary>
+        /// Le mois affiché dans le calendrier quand il s'ouvre (la date
+        /// elle-même est SelectedDate). Défaut : aujourd'hui (évalué une
+        /// fois, au premier chargement de la classe — comme le DatePicker
+        /// de WPF).
+        /// </summary>
+        public static readonly DependencyProperty DisplayDateProperty =
+            DependencyProperty.Register(
+                nameof(DisplayDate),
+                typeof(DateTime),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(DateTime.Today, OnDisplayDateChanged));
+
+        /// <summary>
+        /// Format d'affichage de la date dans le champ (et format
+        /// reconnu en priorité quand on tape une date). Défaut :
+        /// "dd/MM/yyyy" (ex. : 18/11/2026).
+        /// </summary>
+        public static readonly DependencyProperty DateFormatProperty =
+            DependencyProperty.Register(
+                nameof(DateFormat),
+                typeof(string),
+                typeof(DatePickerCustom),
+                new PropertyMetadata("dd/MM/yyyy", OnDateFormatChanged));
+
+        /// <summary>
+        /// Texte affiché quand le champ est vide (ex. "Choisir une date...").
+        /// </summary>
+        public static readonly DependencyProperty WatermarkProperty =
+            DependencyProperty.Register(
+                nameof(Watermark),
+                typeof(string),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(string.Empty, OnWatermarkChanged));
+
+        /// <summary>
+        /// Couleur du Watermark. Défaut : gris #FF808080.
+        /// </summary>
+        public static readonly DependencyProperty WatermarkColorProperty =
+            DependencyProperty.Register(
+                nameof(WatermarkColor),
+                typeof(Brush),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF808080"))));
+
+        /// <summary>
+        /// Coins arrondis du champ (et du cadre du calendrier).
+        /// 0 = rectangle vif.
+        /// </summary>
+        public static readonly DependencyProperty CornerRadiusProperty =
+            DependencyProperty.Register(
+                nameof(CornerRadius),
+                typeof(CornerRadius),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(new CornerRadius(10)));
+
+        /// <summary>
+        /// Couleur de la bordure quand le champ a le focus (clavier).
+        /// null (défaut) = garde BorderBrush.
+        /// </summary>
+        public static readonly DependencyProperty FocusedBorderBrushProperty =
+            DependencyProperty.Register(
+                nameof(FocusedBorderBrush),
+                typeof(Brush),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(null));
+
+        /// <summary>
+        /// Couleur de l'icône calendrier du bouton (dessinée en code).
+        /// null (défaut) = la couleur du Foreground. Une image n'est pas
+        /// concernée : l'icône est un dessin, pas une image externe.
+        /// </summary>
+        public static readonly DependencyProperty CalendarIconColorProperty =
+            DependencyProperty.Register(
+                nameof(CalendarIconColor),
+                typeof(Brush),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(null));
+
+        /// <summary>
+        /// Fond du calendrier (la Popup qui s'ouvre). null (défaut) =
+        /// blanc. Accepte un ImageBrush pour mettre une image en fond
+        /// du calendrier, comme Background le fait pour le champ :
+        ///   CalendarBackground = new ImageBrush(new BitmapImage(
+        ///       new Uri("pack://application:,,,/Images/fond.png")));
+        /// </summary>
+        public static readonly DependencyProperty CalendarBackgroundProperty =
+            DependencyProperty.Register(
+                nameof(CalendarBackground),
+                typeof(Brush),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(null));
+
+        /// <summary>
+        /// Premier jour de la semaine dans le calendrier = la PREMIÈRE
+        /// COLONNE (à gauche). Monday (défaut) = la semaine commence
+        /// lundi : lun. mar. mer. jeu. ven. sam. dim. Sunday = elle
+        /// commence dimanche : dim. lun. mar. mer. jeu. ven. sam.
+        /// En français, lundi est déjà le premier jour par défaut, donc
+        /// avec le défaut on ne voit pas de différence — c'est pour ça
+        /// qu'on a l'impression que ça ne fait rien. Pour voir l'effet,
+        /// essaie Sunday.
+        /// </summary>
+        public static readonly DependencyProperty FirstDayOfWeekProperty =
+            DependencyProperty.Register(
+                nameof(FirstDayOfWeek),
+                typeof(DayOfWeek),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(DayOfWeek.Monday));
+
+        /// <summary>
+        /// Le calendrier est-il ouvert ? (lecture/écriture en code/XAML).
+        /// </summary>
+        public static readonly DependencyProperty IsDropDownOpenProperty =
+            DependencyProperty.Register(
+                nameof(IsDropDownOpen),
+                typeof(bool),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(false));
+
+        public static readonly DependencyProperty NeonProperty =
+            DependencyProperty.Register(
+                nameof(Neon),
+                typeof(bool),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(false, OnNeonPropertyChanged));
+
+        public static readonly DependencyProperty NeonRadiusProperty =
+            DependencyProperty.Register(
+                nameof(NeonRadius),
+                typeof(double),
+                typeof(DatePickerCustom),
+                new PropertyMetadata(12.0, OnNeonPropertyChanged));
+
+        public static readonly DependencyProperty NeonColorProperty =
+            DependencyProperty.Register(
+                nameof(NeonColor),
+                typeof(Media.Color),
+                typeof(DatePickerCustom),
+                new PropertyMetadata((Color)ColorConverter.ConvertFromString("#FF00D1FF"), OnNeonPropertyChanged));
+        #endregion
+
+        #region Propriétés
+
+        public DateTime? SelectedDate
+        {
+            get => (DateTime?)GetValue(SelectedDateProperty);
+            set => SetValue(SelectedDateProperty, value);
+        }
+
+        public DateTime DisplayDate
+        {
+            get => (DateTime)GetValue(DisplayDateProperty);
+            set => SetValue(DisplayDateProperty, value);
+        }
+
+        public string DateFormat
+        {
+            get => (string)GetValue(DateFormatProperty);
+            set => SetValue(DateFormatProperty, value);
+        }
+
+        public string Watermark
+        {
+            get => (string)GetValue(WatermarkProperty);
+            set => SetValue(WatermarkProperty, value);
+        }
+
+        public Brush WatermarkColor
+        {
+            get => (Brush)GetValue(WatermarkColorProperty);
+            set => SetValue(WatermarkColorProperty, value);
+        }
+
+        public CornerRadius CornerRadius
+        {
+            get => (CornerRadius)GetValue(CornerRadiusProperty);
+            set => SetValue(CornerRadiusProperty, value);
+        }
+
+        public Brush FocusedBorderBrush
+        {
+            get => (Brush)GetValue(FocusedBorderBrushProperty);
+            set => SetValue(FocusedBorderBrushProperty, value);
+        }
+
+        public Brush CalendarIconColor
+        {
+            get => (Brush)GetValue(CalendarIconColorProperty);
+            set => SetValue(CalendarIconColorProperty, value);
+        }
+
+        public Brush CalendarBackground
+        {
+            get => (Brush)GetValue(CalendarBackgroundProperty);
+            set => SetValue(CalendarBackgroundProperty, value);
+        }
+
+        public DayOfWeek FirstDayOfWeek
+        {
+            get => (DayOfWeek)GetValue(FirstDayOfWeekProperty);
+            set => SetValue(FirstDayOfWeekProperty, value);
+        }
+
+        public bool IsDropDownOpen
+        {
+            get => (bool)GetValue(IsDropDownOpenProperty);
+            set => SetValue(IsDropDownOpenProperty, value);
+        }
+
+        public bool Neon
+        {
+            get => (bool)GetValue(NeonProperty);
+            set => SetValue(NeonProperty, value);
+        }
+
+        public Media.Color NeonColor
+        {
+            get => (Media.Color)GetValue(NeonColorProperty);
+            set => SetValue(NeonColorProperty, value);
+        }
+
+        public double NeonRadius
+        {
+            get => (double)GetValue(NeonRadiusProperty);
+            set => SetValue(NeonRadiusProperty, value);
+        }
+
+        #endregion
+
+        #region Champs
+
+        private Controls.TextBox? _dateTextBox;
+        private Controls.Button? _calendarButton;
+        private Popup? _calendarPopup;
+        private Controls.Calendar? _calendar;
+        private Controls.TextBlock? _watermark;
+
+        // Bordure du champ, pour la lueur néon (voir RefreshNeon).
+        private Border? _glowBorder;
+
+        #endregion
+
+        #region Constructeur
+
+        public DatePickerCustom()
+        {
+            // Mêmes défauts classiques que les autres champs (fond blanc,
+            // bordure grise, taille de base). Posés avec SetCurrentValue :
+            // un Style ou une valeur en XAML reprend le dessus normalement.
+            SetCurrentValue(BackgroundProperty, Media.Brushes.White);
+            SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+            SetCurrentValue(BorderThicknessProperty, new Thickness(1));
+            SetCurrentValue(MinWidthProperty, 160.0);
+            SetCurrentValue(MinHeightProperty, 32.0);
+            SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
+            SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
+            // Texte noir par défaut : le fond du champ est blanc par défaut,
+            // donc le texte doit être sombre, sinon il est invisible dans
+            // une fenêtre sombre (Foreground clair hérité sur fond blanc).
+            // Posé avec SetValue (valeur locale) : SetCurrentValue perd
+            // contre l'héritage, il fallait écrire Foreground="Black" en
+            // XAML pour le corriger. Un attribut en XAML reprend le dessus
+            // (posé après le constructeur) ; un Setter de Style, non.
+            SetValue(ForegroundProperty, Media.Brushes.Black);
+
+            Template = BuildTemplate();
+            RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+        }
+
+        #endregion
+
+        #region Callbacks
+
+        private static void OnSelectedDateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is DatePickerCustom c)
+            {
+                c.SyncText();
+                c.RefreshCalendar();
+            }
+        }
+
+        private static void OnDisplayDateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is DatePickerCustom c)
+            {
+                c.RefreshCalendar();
+            }
+        }
+
+        private static void OnDateFormatChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is DatePickerCustom c)
+            {
+                c.SyncText();
+            }
+        }
+
+        private static void OnWatermarkChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is DatePickerCustom c)
+            {
+                c.RefreshWatermark();
+            }
+        }
+
+        private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is DatePickerCustom c)
+            {
+                c.RefreshNeon();
+            }
+        }
+
+        #endregion
+
+        #region Synchronisation
+
+        /// <summary>
+        /// Écrit la date dans le champ, au format DateFormat ("18/11/2026").
+        /// Le texte est posé en code, pas bindé : c'est ce qui permet de le
+        /// réécrire proprement quand la frappe est invalide (retour à la
+        /// date actuelle) ou quand le format change.
+        /// </summary>
+        private void SyncText()
+        {
+            if (_dateTextBox == null) return;
+            string format = string.IsNullOrEmpty(DateFormat) ? "dd/MM/yyyy" : DateFormat;
+            _dateTextBox.Text = SelectedDate.HasValue
+                ? SelectedDate.Value.ToString(format, CultureInfo.InvariantCulture)
+                : string.Empty;
+            RefreshWatermark();
+        }
+
+        /// <summary>
+        /// Recale le calendrier sur les propriétés : la date choisie et le
+        /// mois affiché. Les gardes évitent de reposer une valeur identique
+        /// (reposer SelectedDate relancerait SelectedDatesChanged).
+        /// </summary>
+        private void RefreshCalendar()
+        {
+            if (_calendar == null) return;
+            if (_calendar.SelectedDate != SelectedDate) _calendar.SelectedDate = SelectedDate;
+            if (_calendar.DisplayDate != DisplayDate) _calendar.DisplayDate = DisplayDate;
+        }
+
+        /// <summary>
+        /// Le watermark (texte d'aide) s'affiche seulement quand le champ
+        /// est vide et qu'un texte d'aide est défini.
+        /// </summary>
+        private void RefreshWatermark()
+        {
+            if (_watermark == null || _dateTextBox == null) return;
+            _watermark.Visibility = string.IsNullOrEmpty(_dateTextBox.Text) && !string.IsNullOrEmpty(Watermark)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
+        /// <summary>
+        /// Lit une date tapée : d'abord le format exact (DateFormat), puis
+        /// une analyse libre en secours (ex. : "18 novembre 2026").
+        /// Le format exact utilise InvariantCulture : avec la culture
+        /// fr-CA, le "/" du format serait remplacé par "-" (le séparateur
+        /// de la culture) et "18/11/2026" ne serait plus reconnu.
+        /// </summary>
+        private bool TryParseDate(string text, out DateTime date)
+        {
+            string format = string.IsNullOrEmpty(DateFormat) ? "dd/MM/yyyy" : DateFormat;
+            if (DateTime.TryParseExact(text, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+            {
+                return true;
+            }
+            return DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out date);
+        }
+
+        #endregion
+
+        #region Néon (lueur sur la bordure, texte net)
+
+        private void RefreshNeon()
+        {
+            if (_glowBorder != null)
+            {
+                NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
+                Effect = null; // pas de double lueur : elle est sur la couche interne
+            }
+            else
+            {
+                // Template pas encore appliqué (constructeur) : fallback temporaire
+                NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+            }
+        }
+
+        #endregion
+
+        #region Template et événements
+
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+
+            // On se désabonne d'abord (sécurité si le template est réappliqué).
+            if (_calendarButton != null) _calendarButton.Click -= OnButtonClick;
+            if (_calendar != null) _calendar.SelectedDatesChanged -= OnCalendarSelected;
+            if (_dateTextBox != null)
+            {
+                _dateTextBox.LostFocus -= OnTextBoxLostFocus;
+                _dateTextBox.KeyDown -= OnTextBoxKeyDown;
+                _dateTextBox.TextChanged -= OnTextBoxTextChanged;
+            }
+
+            _dateTextBox = Template.FindName("dateTextBox", this) as Controls.TextBox;
+            _calendarButton = Template.FindName("calendarButton", this) as Controls.Button;
+            _calendarPopup = Template.FindName("calendarPopup", this) as Popup;
+            _calendar = Template.FindName("calendar", this) as Controls.Calendar;
+            _watermark = Template.FindName("watermark", this) as Controls.TextBlock;
+            _glowBorder = Template.FindName("glowBorder", this) as Border;
+
+            if (_calendarButton != null) _calendarButton.Click += OnButtonClick;
+            if (_calendar != null) _calendar.SelectedDatesChanged += OnCalendarSelected;
+            if (_dateTextBox != null)
+            {
+                _dateTextBox.LostFocus += OnTextBoxLostFocus;
+                _dateTextBox.KeyDown += OnTextBoxKeyDown;
+                _dateTextBox.TextChanged += OnTextBoxTextChanged;
+            }
+            if (_calendarPopup != null) _calendarPopup.PlacementTarget = this;
+
+            SyncText();
+            RefreshCalendar();
+            RefreshNeon();
+        }
+
+        private void OnButtonClick(object sender, RoutedEventArgs e)
+        {
+            IsDropDownOpen = !IsDropDownOpen;
+
+            if (IsDropDownOpen && _calendar != null)
+            {
+                // Le calendrier s'ouvre sur le mois de la date choisie
+                // (sinon sur DisplayDate). Posé sur le Calendar (pas sur
+                // le DP) : la liaison TwoWay remonte la valeur dans
+                // DisplayDate.
+                _calendar.DisplayDate = SelectedDate ?? DisplayDate;
+                // Le focus va au calendrier : les flèches naviguent
+                // dedans tout de suite (comme la liste du ComboBox à
+                // l'ouverture).
+                _calendar.Focus();
+            }
+        }
+
+        // Date choisie à la souris dans le calendrier : on la prend, on
+        // ferme, et le focus revient dans le champ.
+        private void OnCalendarSelected(object? sender, SelectionChangedEventArgs e)
+        {
+            if (_calendar == null || _calendarPopup == null) return;
+            // Si le calendrier est fermé, le changement vient du code (la
+            // liaison a recopié SelectedDate) : rien à faire, surtout pas
+            // fermer un calendrier déjà fermé.
+            if (!_calendarPopup.IsOpen) return;
+            if (_calendar.SelectedDate == null) return;
+
+            SelectedDate = _calendar.SelectedDate;
+            IsDropDownOpen = false;
+            _dateTextBox?.Focus();
+        }
+
+        // Valide le texte tapé dans le champ (Entrée ou perte de focus) :
+        //   - champ vide  -> la date est EFFACÉE (SelectedDate = null) ;
+        //   - date lisible -> elle devient SelectedDate ;
+        //   - sinon        -> la frappe invalide est jetée : on remet le
+        //     texte de la date actuellement choisie (celle de
+        //     SelectedDate, pas celle d'aujourd'hui).
+        // SyncText() à la fin reformate le champ avec DateFormat même quand
+        // la date n'a pas changé (ex. : « 5/1/2026 » -> « 05/01/2026 »).
+        private void CommitText()
+        {
+            if (_dateTextBox == null) return;
+            if (string.IsNullOrWhiteSpace(_dateTextBox.Text))
+            {
+                SelectedDate = null;
+            }
+            else if (TryParseDate(_dateTextBox.Text, out DateTime date))
+            {
+                SelectedDate = date;
+            }
+            SyncText();
+        }
+
+        // Date tapée : validée quand on quitte le champ (voir CommitText).
+        private void OnTextBoxLostFocus(object sender, RoutedEventArgs e)
+        {
+            CommitText();
+        }
+
+        // Entrée = valider la date tapée (pareil que quand on quitte le
+        // champ, voir CommitText).
+        private void OnTextBoxKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter) return;
+            if (_dateTextBox == null) return;
+            CommitText();
+            e.Handled = true;
+        }
+
+        // Le watermark suit le contenu du champ en direct (il réapparaît
+        // dès qu'on efface tout, sans attendre de quitter le champ).
+        private void OnTextBoxTextChanged(object sender, TextChangedEventArgs e)
+        {
+            RefreshWatermark();
+        }
+
+        /// <summary>
+        /// Couleur de l'icône calendrier : CalendarIconColor si elle est
+        /// définie, sinon Foreground (même mécanisme que FocusedBorderBrush :
+        /// FirstNonNullBrushConverter = premier Brush non nul).
+        /// </summary>
+        private static MultiBinding CalendarIconBrushBinding()
+        {
+            WPF.Data.RelativeSource templatedParent =
+                new(WPF.Data.RelativeSourceMode.TemplatedParent);
+            MultiBinding binding = new() { Converter = new FirstNonNullBrushConverter() };
+            binding.Bindings.Add(new WPF.Data.Binding(nameof(CalendarIconColor)) { RelativeSource = templatedParent });
+            binding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+            return binding;
+        }
+
+        /// <summary>
+        /// Icône calendrier 16x16, dessinée en code (que des formes, pas
+        /// d'image externe) : un cadre aux coins légèrement arrondis, 2
+        /// petits anneaux en haut (ils dépassent du cadre), une ligne
+        /// horizontale sous les anneaux, et 3 petits carrés pour les jours.
+        /// Toutes les parties prennent la couleur de l'icône
+        /// (CalendarIconColor, sinon Foreground). Centrée dans le bouton
+        /// 28x28 par le ContentPresenter du template du bouton.
+        /// </summary>
+        private static FrameworkElementFactory BuildCalendarIcon()
+        {
+            FrameworkElementFactory canvas = new(typeof(Controls.Canvas));
+            canvas.SetValue(FrameworkElement.WidthProperty, 16.0);
+            canvas.SetValue(FrameworkElement.HeightProperty, 16.0);
+
+            // Les 2 anneaux (2x4, en haut, ils dépassent du cadre).
+            FrameworkElementFactory ring1 = new(typeof(WPF.Shapes.Rectangle));
+            ring1.SetValue(FrameworkElement.WidthProperty, 2.0);
+            ring1.SetValue(FrameworkElement.HeightProperty, 4.0);
+            ring1.SetValue(Controls.Canvas.LeftProperty, 4.0);
+            ring1.SetValue(Controls.Canvas.TopProperty, 0.0);
+            ring1.SetBinding(WPF.Shapes.Shape.FillProperty, CalendarIconBrushBinding());
+            canvas.AppendChild(ring1);
+
+            FrameworkElementFactory ring2 = new(typeof(WPF.Shapes.Rectangle));
+            ring2.SetValue(FrameworkElement.WidthProperty, 2.0);
+            ring2.SetValue(FrameworkElement.HeightProperty, 4.0);
+            ring2.SetValue(Controls.Canvas.LeftProperty, 10.0);
+            ring2.SetValue(Controls.Canvas.TopProperty, 0.0);
+            ring2.SetBinding(WPF.Shapes.Shape.FillProperty, CalendarIconBrushBinding());
+            canvas.AppendChild(ring2);
+
+            // Le cadre (16x12, coins légèrement arrondis, bordure fine,
+            // fond transparent : on voit le fond du bouton à travers).
+            FrameworkElementFactory frame = new(typeof(WPF.Shapes.Rectangle));
+            frame.SetValue(FrameworkElement.WidthProperty, 16.0);
+            frame.SetValue(FrameworkElement.HeightProperty, 12.0);
+            frame.SetValue(Controls.Canvas.LeftProperty, 0.0);
+            frame.SetValue(Controls.Canvas.TopProperty, 2.0);
+            frame.SetValue(WPF.Shapes.Rectangle.RadiusXProperty, 2.0);
+            frame.SetValue(WPF.Shapes.Rectangle.RadiusYProperty, 2.0);
+            frame.SetValue(WPF.Shapes.Shape.StrokeThicknessProperty, 1.0);
+            frame.SetValue(WPF.Shapes.Shape.FillProperty, Media.Brushes.Transparent);
+            frame.SetBinding(WPF.Shapes.Shape.StrokeProperty, CalendarIconBrushBinding());
+            canvas.AppendChild(frame);
+
+            // La ligne horizontale sous les anneaux (dans le cadre).
+            FrameworkElementFactory line = new(typeof(WPF.Shapes.Rectangle));
+            line.SetValue(FrameworkElement.WidthProperty, 14.0);
+            line.SetValue(FrameworkElement.HeightProperty, 1.0);
+            line.SetValue(Controls.Canvas.LeftProperty, 1.0);
+            line.SetValue(Controls.Canvas.TopProperty, 6.0);
+            line.SetBinding(WPF.Shapes.Shape.FillProperty, CalendarIconBrushBinding());
+            canvas.AppendChild(line);
+
+            // Les 3 jours (petits carrés 2x2 dans le bas du cadre).
+            double[] dayLeft = { 3.0, 7.0, 11.0 };
+            foreach (double left in dayLeft)
+            {
+                FrameworkElementFactory day = new(typeof(WPF.Shapes.Rectangle));
+                day.SetValue(FrameworkElement.WidthProperty, 2.0);
+                day.SetValue(FrameworkElement.HeightProperty, 2.0);
+                day.SetValue(Controls.Canvas.LeftProperty, left);
+                day.SetValue(Controls.Canvas.TopProperty, 10.0);
+                day.SetBinding(WPF.Shapes.Shape.FillProperty, CalendarIconBrushBinding());
+                canvas.AppendChild(day);
+            }
+
+            return canvas;
+        }
+
+        /// <summary>
+        /// Template du bouton calendrier : fond transparent, léger voile
+        /// gris au survol (comme le bouton œil). Le contenu (l'icône
+        /// calendrier, dessinée en code) est affiché par le
+        /// ContentPresenter.
+        /// </summary>
+        private static Controls.ControlTemplate BuildCalendarButtonTemplate()
+        {
+            FrameworkElementFactory border = new(typeof(Controls.Border));
+            border.Name = "calendarButtonBorder";
+            border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+
+            // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
+            // DatePickerCustom n'a pas de propriété Content (c'est le
+            // Button, le TemplatedParent de ce template, qui l'a).
+            FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+            presenter.SetBinding(
+                Controls.ContentPresenter.ContentProperty,
+                new WPF.Data.Binding("Content")
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+            border.AppendChild(presenter);
+
+            Controls.ControlTemplate template = new(typeof(Controls.Button));
+            template.VisualTree = border;
+
+            // Survol : léger voile gris (visible sur fond clair : le champ est blanc par défaut).
+            Trigger hoverTrigger = new()
+            {
+                Property = UIElement.IsMouseOverProperty,
+                Value = true
+            };
+            hoverTrigger.Setters.Add(new Setter
+            {
+                Property = Controls.Border.BackgroundProperty,
+                TargetName = "calendarButtonBorder",
+                Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+            });
+            template.Triggers.Add(hoverTrigger);
+
+            return template;
+        }
+
+        /// <summary>
+        /// Largeur désirée : si le conteneur ne donne pas de largeur (Canvas,
+        /// colonne Auto, StackPanel...), la largeur désirée serait celle du
+        /// texte tapé et le champ grandirait avec. On plafonne à MinWidth
+        /// (160 par défaut) : le champ garde sa taille, comme un champ
+        /// classique dans une grille.
+        /// </summary>
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            Size size = base.MeasureOverride(availableSize);
+
+            if (double.IsInfinity(availableSize.Width))
+            {
+                size.Width = MinWidth;
+            }
+            return size;
+        }
+
+        #endregion
+
+        #region Template
+
+        private Controls.ControlTemplate BuildTemplate()
+        {
+            WPF.Data.RelativeSource templatedParent =
+                new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+            // Grille racine : DEUX couches superposées.
+            // - "glowBorder" : le fond + la bordure du champ (c'est elle
+            //   qui porte la lueur néon).
+            // - le contenu (champ de frappe + bouton calendrier), SANS
+            //   effet -> reste net et lisible.
+            // - "calendarPopup" : le calendrier (fenêtre flottante, ne
+            //   prend pas de place dans la mise en page).
+            // NOTE — fond avec une image : pour le champ, pas de
+            // propriété pour ça, le Background hérité accepte déjà un
+            // ImageBrush (la bordure découpe l'image à ses coins arrondis,
+            // comme les images de piste du ToggleSwitch). Pour le
+            // calendrier (la Popup), c'est CalendarBackground (même
+            // principe, voir le dropBorder plus bas).
+            FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
+            rootGrid.Name = "fieldGrid";
+
+            FrameworkElementFactory border = new(typeof(Controls.Border));
+            border.Name = "glowBorder";
+            border.SetBinding(
+                Controls.Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+            border.SetBinding(
+                Controls.Border.BorderBrushProperty,
+                new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+            border.SetBinding(
+                Controls.Border.BorderThicknessProperty,
+                new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+            border.SetBinding(
+                Controls.Border.CornerRadiusProperty,
+                new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+            // Contenu : [champ de frappe | bouton calendrier]. Marge = le Padding
+            // du contrôle (rien ne touche les coins arrondis).
+            FrameworkElementFactory contentGrid = new(typeof(Controls.Grid));
+            contentGrid.SetBinding(
+                FrameworkElement.MarginProperty,
+                new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+
+            FrameworkElementFactory colText = new(typeof(ColumnDefinition));
+            colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+            FrameworkElementFactory colButton = new(typeof(ColumnDefinition));
+            colButton.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+            contentGrid.AppendChild(colText);
+            contentGrid.AppendChild(colButton);
+
+            // Texte d'aide : visible seulement quand le champ est vide
+            // (RefreshWatermark). DERIÈRE le champ (ajouté avant) pour que
+            // le texte tapé passe toujours dessus, et il ne capte pas les
+            // clics : on clique « à travers » pour mettre le focus dans
+            // le champ.
+            FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
+            watermark.Name = "watermark";
+            watermark.SetValue(Controls.Grid.ColumnProperty, 0);
+            watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
+            watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+            // Toujours un peu transparente (0,6), comme un vrai placeholder :
+            // la couleur se choisit avec WatermarkColor, la transparence est fixe.
+            watermark.SetValue(UIElement.OpacityProperty, 0.6);
+            watermark.SetBinding(
+                Controls.TextBlock.TextProperty,
+                new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
+            watermark.SetBinding(
+                Controls.TextBlock.ForegroundProperty,
+                new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
+            watermark.SetBinding(
+                Controls.TextBlock.FontSizeProperty,
+                new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
+            // Le champ de frappe : le texte est posé en code (SyncText),
+            // pas bindé. Fond transparent, sans bordure : c'est la
+            // glowBorder qui fait le cadre. La marge du contenu (Padding)
+            // le cale déjà : pas de marge en plus ici (sinon le texte
+            // serait décalé deux fois, comme le watermark du PasswordBox
+            // en v16).
+            FrameworkElementFactory dateTextBox = new(typeof(Controls.TextBox));
+            dateTextBox.Name = "dateTextBox";
+            dateTextBox.SetValue(Controls.Grid.ColumnProperty, 0);
+            dateTextBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
+            dateTextBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+            dateTextBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
+            dateTextBox.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
+            dateTextBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            dateTextBox.SetValue(Controls.Control.VerticalContentAlignmentProperty, VerticalAlignment.Center);
+            dateTextBox.SetBinding(
+                Controls.Control.ForegroundProperty,
+                new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+            dateTextBox.SetBinding(
+                Controls.Control.FontSizeProperty,
+                new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
+            // Le bouton calendrier : 28x28, icône calendrier dessinée
+            // en code, à droite du champ.
+            FrameworkElementFactory calendarButton = new(typeof(Controls.Button));
+            calendarButton.Name = "calendarButton";
+            calendarButton.SetValue(Controls.Grid.ColumnProperty, 1);
+            calendarButton.SetValue(FrameworkElement.WidthProperty, 28.0);
+            calendarButton.SetValue(FrameworkElement.HeightProperty, 28.0);
+            calendarButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Right);
+            calendarButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            calendarButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
+            calendarButton.SetValue(Controls.Button.TemplateProperty, BuildCalendarButtonTemplate());
+
+            calendarButton.AppendChild(BuildCalendarIcon());
+
+            contentGrid.AppendChild(watermark);
+            contentGrid.AppendChild(dateTextBox);
+            contentGrid.AppendChild(calendarButton);
+
+            rootGrid.AppendChild(border);
+            rootGrid.AppendChild(contentGrid);
+
+            // Le calendrier : une Popup (fenêtre flottante) avec un vrai
+            // Calendar WPF dedans. StaysOpen=false : un clic ailleurs la
+            // ferme. Sa largeur n'est PAS liée à celle du champ
+            // (contrairement à la liste du ComboBox) : un calendrier a sa
+            // propre largeur naturelle (~190 px), le champ serait trop
+            // étroit pour lui.
+            FrameworkElementFactory popup = new(typeof(Popup));
+            popup.Name = "calendarPopup";
+            popup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
+            popup.SetValue(Popup.VerticalOffsetProperty, 2.0);
+            popup.SetValue(Popup.StaysOpenProperty, false);
+            popup.SetValue(Popup.AllowsTransparencyProperty, true);
+            popup.SetBinding(
+                Popup.IsOpenProperty,
+                new WPF.Data.Binding(nameof(IsDropDownOpen))
+                {
+                    RelativeSource = templatedParent,
+                    Mode = WPF.Data.BindingMode.TwoWay
+                });
+
+            FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
+            // Fond du calendrier : CalendarBackground, ou blanc si non
+            // définie (TargetNullValue). Accepte un ImageBrush pour une
+            // image en fond de la Popup (comme Background pour le champ).
+            dropBorder.SetBinding(
+                Controls.Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(CalendarBackground))
+                {
+                    RelativeSource = templatedParent,
+                    TargetNullValue = Media.Brushes.White
+                });
+            dropBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+            dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+            dropBorder.SetBinding(
+                Controls.Border.CornerRadiusProperty,
+                new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+            FrameworkElementFactory calendar = new(typeof(Controls.Calendar));
+            calendar.Name = "calendar";
+            // Fond du calendrier : il suit CalendarBackground (le fond de la
+            // Popup). Sinon, le fond interne blanc du Calendar restait visible
+            // comme une bordure blanche autour du calendrier quand on changeait
+            // le fond de la Popup. Quand CalendarBackground n'est pas définie,
+            // le calendrier reste transparent (et c'est le blanc de la Popup
+            // qui se voit, comme avant).
+            calendar.SetBinding(
+                Controls.Control.BackgroundProperty,
+                new WPF.Data.Binding(nameof(CalendarBackground))
+                {
+                    RelativeSource = templatedParent,
+                    TargetNullValue = Media.Brushes.Transparent
+                });
+            calendar.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+            calendar.SetBinding(
+                Controls.Calendar.SelectedDateProperty,
+                new WPF.Data.Binding(nameof(SelectedDate))
+                {
+                    RelativeSource = templatedParent,
+                    Mode = WPF.Data.BindingMode.TwoWay
+                });
+            calendar.SetBinding(
+                Controls.Calendar.DisplayDateProperty,
+                new WPF.Data.Binding(nameof(DisplayDate))
+                {
+                    RelativeSource = templatedParent,
+                    Mode = WPF.Data.BindingMode.TwoWay
+                });
+            calendar.SetBinding(
+                Controls.Calendar.FirstDayOfWeekProperty,
+                new WPF.Data.Binding(nameof(FirstDayOfWeek)) { RelativeSource = templatedParent });
+
+            dropBorder.AppendChild(calendar);
+            popup.AppendChild(dropBorder);
+            rootGrid.AppendChild(popup);
+
+            Controls.ControlTemplate template = new(typeof(DatePickerCustom));
+            template.VisualTree = rootGrid;
+
+            // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
+            Trigger focusTrigger = new()
+            {
+                Property = UIElement.IsKeyboardFocusWithinProperty,
+                Value = true
+            };
+            MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
+            focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+            focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+            focusTrigger.Setters.Add(new Setter
+            {
+                Property = Controls.Border.BorderBrushProperty,
+                TargetName = "glowBorder",
+                Value = focusBinding
+            });
+            template.Triggers.Add(focusTrigger);
+
+            // Calendrier ouvert : on garde la bordure de focus tant qu'il
+            // est ouvert (le focus est dans la Popup, donc
+            // IsKeyboardFocusWithin ne le voit plus).
+            Trigger openTrigger = new()
+            {
+                Property = IsDropDownOpenProperty,
+                Value = true
+            };
+            MultiBinding openBinding = new() { Converter = new FirstNonNullBrushConverter() };
+            openBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+            openBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+            openTrigger.Setters.Add(new Setter
+            {
+                Property = Controls.Border.BorderBrushProperty,
+                TargetName = "glowBorder",
+                Value = openBinding
+            });
+            template.Triggers.Add(openTrigger);
+
+            // Désactivé : champ estompé.
+            Trigger disabledTrigger = new()
+            {
+                Property = UIElement.IsEnabledProperty,
+                Value = false
+            };
+            disabledTrigger.Setters.Add(new Setter
+            {
+                Property = UIElement.OpacityProperty,
+                TargetName = "fieldGrid",
+                Value = 0.5
+            });
+            template.Triggers.Add(disabledTrigger);
+
+            return template;
+        }
+
+        #endregion
+    }
+
+    #endregion
+
+    #region TabControlCustom
+
+    // ========================================================================
+    // COMMENT ÇA MARCHE (lis-moi avant d'utiliser le contrôle)
+    // ========================================================================
+    // TabControlCustom, c'est le TabControl de WPF avec juste le style refait :
+    // TOUT le comportement vient de la classe de base (Controls.TabControl).
+    // Tu n'as donc rien à apprendre de nouveau pour l'utiliser.
+    //
+    // 1) AJOUTER DES ONGLETS (en XAML — exactement comme un TabControl normal) :
+    //      <custom:TabControlCustom>
+    //          <TabItem Header="Accueil">
+    //              <TextBlock Text="Contenu de l'accueil" />
+    //          </TabItem>
+    //          <TabItem Header="Paramètres">
+    //              <StackPanel>
+    //                  <!-- tes contrôles -->
+    //              </StackPanel>
+    //          </TabItem>
+    //      </custom:TabControlCustom>
+    //    Chaque <TabItem> = un bouton d'onglet (son Header = le titre affiché)
+    //    + une page (son Content = ce qui s'affiche quand on clique dessus).
+    //    Le contenu de chaque TabItem est affiché TEL QUEL, sans transformation :
+    //    mets-y n'importe quel contrôle (TextBox, ListBox, Grid, tes customs...).
+    //    Tu peux aussi remplir les onglets en code :
+    //      monTabControl.Items.Add(new TabItem { Header = "Aide", Content = ... });
+    //    ou lier une liste : ItemsSource = maListe (avec ItemTemplate /
+    //    ContentTemplate si tu veux un affichage personnalisé).
+    //
+    // 2) CHANGER D'ONGLET EN CODE :
+    //      monTabControl.SelectedIndex = 1;         // 2e onglet (0 = le 1er)
+    //      monTabControl.SelectedItem = monTabItem; // l'onglet lui-même
+    //      int i = monTabControl.SelectedIndex;     // lire l'onglet actif
+    //    L'événement SelectionChanged (hérité) te prévient quand ça change.
+    //    Au clavier, les flèches passent d'un onglet à l'autre (hérité aussi).
+    //
+    // 3) POSITION DE LA BARRE D'ONGLETS (TabPosition) :
+    //    Top (défaut) = onglets en haut, Bottom = en bas, Left = à gauche,
+    //    Right = à droite. Quand tu changes TabPosition, deux choses se
+    //    passent (RefreshTabPosition) :
+    //      (a) la propriété de base TabStripPlacement est mise à jour — c'est
+    //          ELLE que la TabPanel lit pour savoir si les onglets se rangent
+    //          en ligne (Top/Bottom) ou en colonne (Left/Right) ;
+    //      (b) la TabPanel est re-dockée dans le DockPanel du template, sans
+    //          marge côté contenu : les onglets touchent la zone de contenu
+    //          (avant, 4 px de jour les faisaient "flotter" au-dessus de
+    //          la carte et ressembler à des boutons).
+    //    Utilise TabPosition (pas TabStripPlacement directement) : c'est elle
+    //    qui pilote les deux. Si tu poses TabStripPlacement en XAML, la
+    //    prochaine mise à jour de TabPosition l'écrasera.
+    //
+    // 4) COULEURS DES ONGLETS (comment elles sont appliquées) :
+    //      - Onglet NON sélectionné : fond = UnselectedTabBackground (gris
+    //        sombre #FF2D2D2D), texte = UnselectedTabForeground (blanc).
+    //      - Onglet SÉLECTIONNÉ : fond = SelectedTabBackground (cyan
+    //        #FF00D1FF), texte = SelectedTabForeground (noir).
+    //      - Onglet SURVOLÉ (souris dessus, non sélectionné) : fond #FF404040
+    //        (un peu plus clair que le gris sombre), texte inchangé (blanc
+    //        sur #FF404040 reste lisible).
+    //    Technique (comme ListBoxCustom) : le style de l'onglet
+    //    (BuildTabItemStyle) pose les couleurs "non sélectionné" en Setters,
+    //    et le template de l'onglet a deux triggers — survol PUIS sélection,
+    //    dans cet ordre : la sélection est ajoutée après, donc elle GAGNE sur
+    //    le survol. (Si l'ordre était inversé, un onglet choisi survolé
+    //    reprendrait la couleur de survol.) La bordure de chaque onglet est
+    //    TabBorderBrush — sauf l'onglet sélectionné, qui prend
+    //    SelectedTabBorderBrush si elle est définie (sinon TabBorderBrush).
+    //    Le fond de chaque bouton d'onglet est un Border arrondi
+    //    (TabCornerRadius), haut de 32 px minimum (TabHeight) pour ne pas
+    //    être coupé, avec TabSpacing / 2 de marge autour (4 px de jour
+    //    entre deux onglets par défaut). Le fond de la barre d'onglets,
+    //    c'est TabBackground (transparent par défaut).
+    //
+    // 5) ZONE DE CONTENU :
+    //    C'est un Border ("contentBorder") qui contient un ContentPresenter
+    //    nommé PART_SelectedContentHost — c'est le nom que le TabControl de
+    //    base cherche pour y afficher le contenu de l'onglet sélectionné
+    //    (ne pas renommer). Son fond = ContentBackground (blanc), sa bordure
+    //    = ContentBorderBrush, ses coins reprennent TabCornerRadius (même
+    //    rayon que les onglets, pour rester cohérent). Le contenu est décalé
+    //    de Padding (12 par défaut) des bords : change Padding en XAML pour
+    //    ajuster la marge intérieure.
+    //
+    // 6) NÉON :
+    //    Comme CardCustom : la lueur est appliquée sur le Border de la zone
+    //    de contenu ("contentBorder"), PAS sur le contrôle entier — sinon le
+    //    texte des onglets et du contenu deviendrait flou (ClearType
+    //    désactivé). Neon="True" + NeonColor + NeonRadius (12 par défaut).
+    // ========================================================================
+
+    /// <summary>
+    /// Onglets (comme un TabControl WPF normal) avec le style refait : boutons
+    /// d'onglet arrondis, couleurs sélectionné / non sélectionné pilotables,
+    /// barre d'onglets déplaçable (TabPosition) et néon sur la zone de contenu.
+    /// Hérite de TabControl : les onglets se définissent en XAML avec des
+    /// TabItem, SelectedIndex / SelectedItem changent l'onglet actif, le clavier
+    /// (flèches) fonctionne sans code. Voir le gros commentaire au-dessus de
+    /// la classe pour le mode d'emploi complet.
+    /// </summary>
+    public class TabControlCustom : Controls.TabControl
+    {
+        #region Dependency Properties
+
+        /// <summary>
+        /// Coins arrondis des boutons d'onglet (et de la zone de contenu,
+        /// qui reprend le même rayon). 0 = rectangles vifs.
+        /// </summary>
+        public static readonly DependencyProperty TabCornerRadiusProperty =
+            DependencyProperty.Register(
+                nameof(TabCornerRadius),
+                typeof(CornerRadius),
+                typeof(TabControlCustom),
+                new PropertyMetadata(new CornerRadius(8)));
+
+        /// <summary>
+        /// Fond de l'onglet sélectionné. Défaut : cyan #FF00D1FF.
+        /// </summary>
+        public static readonly DependencyProperty SelectedTabBackgroundProperty =
+            DependencyProperty.Register(
+                nameof(SelectedTabBackground),
+                typeof(Brush),
+                typeof(TabControlCustom),
+                new PropertyMetadata(new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+
+        /// <summary>
+        /// Couleur du texte de l'onglet sélectionné. Défaut : noir
+        /// (lisible sur le fond cyan).
+        /// </summary>
+        public static readonly DependencyProperty SelectedTabForegroundProperty =
+            DependencyProperty.Register(
+                nameof(SelectedTabForeground),
+                typeof(Brush),
+                typeof(TabControlCustom),
+                new PropertyMetadata(Media.Brushes.Black));
+
+        /// <summary>
+        /// Fond des onglets non sélectionnés. Défaut : gris sombre #FF2D2D2D
+        /// (la couleur des cartes de la vitrine).
+        /// </summary>
+        public static readonly DependencyProperty UnselectedTabBackgroundProperty =
+            DependencyProperty.Register(
+                nameof(UnselectedTabBackground),
+                typeof(Brush),
+                typeof(TabControlCustom),
+                new PropertyMetadata(new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF2D2D2D"))));
+
+        /// <summary>
+        /// Couleur du texte des onglets non sélectionnés. Défaut : blanc
+        /// (lisible sur le fond gris sombre).
+        /// </summary>
+        public static readonly DependencyProperty UnselectedTabForegroundProperty =
+            DependencyProperty.Register(
+                nameof(UnselectedTabForeground),
+                typeof(Brush),
+                typeof(TabControlCustom),
+                new PropertyMetadata(Media.Brushes.White));
+
+        /// <summary>
+        /// Couleur de la bordure des boutons d'onglet. Défaut : #FF404040.
+        /// </summary>
+        public static readonly DependencyProperty TabBorderBrushProperty =
+            DependencyProperty.Register(
+                nameof(TabBorderBrush),
+                typeof(Brush),
+                typeof(TabControlCustom),
+                new PropertyMetadata(new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF404040"))));
+
+        /// <summary>
+        /// Couleur de la bordure de l'onglet SÉLECTIONNÉ. Null par défaut
+        /// = TabBorderBrush (la bordure des onglets non sélectionnés).
+        /// </summary>
+        public static readonly DependencyProperty SelectedTabBorderBrushProperty =
+            DependencyProperty.Register(
+                nameof(SelectedTabBorderBrush),
+                typeof(Brush),
+                typeof(TabControlCustom),
+                new PropertyMetadata(null));
+
+        /// <summary>
+        /// Fond de la zone de contenu (la carte sous les onglets).
+        /// Défaut : blanc.
+        /// </summary>
+        public static readonly DependencyProperty ContentBackgroundProperty =
+            DependencyProperty.Register(
+                nameof(ContentBackground),
+                typeof(Brush),
+                typeof(TabControlCustom),
+                new PropertyMetadata(Media.Brushes.White));
+
+        /// <summary>
+        /// Couleur de la bordure de la zone de contenu. Défaut : #FF404040.
+        /// </summary>
+        public static readonly DependencyProperty ContentBorderBrushProperty =
+            DependencyProperty.Register(
+                nameof(ContentBorderBrush),
+                typeof(Brush),
+                typeof(TabControlCustom),
+                new PropertyMetadata(new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF404040"))));
+
+        /// <summary>
+        /// Marge intérieure de chaque bouton d'onglet (autour du titre).
+        /// Défaut : 12 px à gauche/droite, 6 px en haut/bas.
+        /// </summary>
+        public static readonly DependencyProperty TabPaddingProperty =
+            DependencyProperty.Register(
+                nameof(TabPadding),
+                typeof(Thickness),
+                typeof(TabControlCustom),
+                new PropertyMetadata(new Thickness(12, 6, 12, 6)));
+
+        /// <summary>
+        /// Taille du texte des titres d'onglet. Défaut : 14.
+        /// </summary>
+        public static readonly DependencyProperty TabFontSizeProperty =
+            DependencyProperty.Register(
+                nameof(TabFontSize),
+                typeof(double),
+                typeof(TabControlCustom),
+                new PropertyMetadata(14.0));
+
+        /// <summary>
+        /// Hauteur des boutons d'onglet, en px. Défaut : 32 (texte 14 +
+        /// Padding 6+6 + bordure 1+1 + marge). C'est une hauteur MINIMALE
+        /// (MinHeight sur le Border de l'onglet) : un titre très gros peut
+        /// la dépasser, mais un onglet ne peut plus être coupé (trop court
+        /// / texte serré) par un style ou un thème.
+        /// </summary>
+        public static readonly DependencyProperty TabHeightProperty =
+            DependencyProperty.Register(
+                nameof(TabHeight),
+                typeof(double),
+                typeof(TabControlCustom),
+                new PropertyMetadata(32.0));
+
+        /// <summary>
+        /// Fond de la barre d'onglets (la TabPanel). Null par défaut =
+        /// transparent : la barre laisse voir le fond du contrôle. Pose
+        /// une couleur pour une barre bien visible (ex. : "LightBlue").
+        /// </summary>
+        public static readonly DependencyProperty TabBackgroundProperty =
+            DependencyProperty.Register(
+                nameof(TabBackground),
+                typeof(Brush),
+                typeof(TabControlCustom),
+                new PropertyMetadata(null));
+
+        /// <summary>
+        /// Graisse du texte des titres d'onglet. Défaut : Normal.
+        /// Mets Bold pour des titres bien visibles.
+        /// </summary>
+        public static readonly DependencyProperty TabFontWeightProperty =
+            DependencyProperty.Register(
+                nameof(TabFontWeight),
+                typeof(FontWeight),
+                typeof(TabControlCustom),
+                new PropertyMetadata(FontWeights.Normal));
+
+        /// <summary>
+        /// Espace ENTRE deux onglets, en px. Défaut : 4 (la Marge de
+        /// chaque onglet vaut TabSpacing / 2 de chaque côté, donc 4 px
+        /// de jour entre deux onglets par défaut).
+        /// </summary>
+        public static readonly DependencyProperty TabSpacingProperty =
+            DependencyProperty.Register(
+                nameof(TabSpacing),
+                typeof(double),
+                typeof(TabControlCustom),
+                new PropertyMetadata(4.0));
+
+        /// <summary>
+        /// Position de la barre d'onglets : Top (défaut), Bottom, Left ou
+        /// Right. Changer cette propriété re-docke la barre dans le template
+        /// ET met à jour TabStripPlacement (la propriété de base que la
+        /// TabPanel lit pour ranger les onglets en ligne ou en colonne).
+        /// </summary>
+        public static readonly DependencyProperty TabPositionProperty =
+            DependencyProperty.Register(
+                nameof(TabPosition),
+                typeof(TabPosition),
+                typeof(TabControlCustom),
+                new PropertyMetadata(TabPosition.Top, OnTabPositionChanged));
+
+        /// <summary>
+        /// Lueur néon autour de la zone de contenu. Faux par défaut.
+        /// </summary>
+        public static readonly DependencyProperty NeonProperty =
+            DependencyProperty.Register(
+                nameof(Neon),
+                typeof(bool),
+                typeof(TabControlCustom),
+                new PropertyMetadata(false, OnNeonPropertyChanged));
+
+        /// <summary>
+        /// Taille du flou de la lueur néon. Défaut : 12.
+        /// </summary>
+        public static readonly DependencyProperty NeonRadiusProperty =
+            DependencyProperty.Register(
+                nameof(NeonRadius),
+                typeof(double),
+                typeof(TabControlCustom),
+                new PropertyMetadata(12.0, OnNeonPropertyChanged));
+
+        /// <summary>
+        /// Couleur de la lueur néon. Défaut : cyan #FF00D1FF.
+        /// </summary>
+        public static readonly DependencyProperty NeonColorProperty =
+            DependencyProperty.Register(
+                nameof(NeonColor),
+                typeof(Media.Color),
+                typeof(TabControlCustom),
+                new PropertyMetadata(
+                    (Color)ColorConverter.ConvertFromString("#FF00D1FF"),
+                    OnNeonPropertyChanged));
+
+        #endregion
+
+        #region Propriétés
+
+        public CornerRadius TabCornerRadius
+        {
+            get => (CornerRadius)GetValue(TabCornerRadiusProperty);
+            set => SetValue(TabCornerRadiusProperty, value);
+        }
+
+        public Brush SelectedTabBackground
+        {
+            get => (Brush)GetValue(SelectedTabBackgroundProperty);
+            set => SetValue(SelectedTabBackgroundProperty, value);
+        }
+
+        public Brush SelectedTabForeground
+        {
+            get => (Brush)GetValue(SelectedTabForegroundProperty);
+            set => SetValue(SelectedTabForegroundProperty, value);
+        }
+
+        public Brush UnselectedTabBackground
+        {
+            get => (Brush)GetValue(UnselectedTabBackgroundProperty);
+            set => SetValue(UnselectedTabBackgroundProperty, value);
+        }
+
+        public Brush UnselectedTabForeground
+        {
+            get => (Brush)GetValue(UnselectedTabForegroundProperty);
+            set => SetValue(UnselectedTabForegroundProperty, value);
+        }
+
+        public Brush TabBorderBrush
+        {
+            get => (Brush)GetValue(TabBorderBrushProperty);
+            set => SetValue(TabBorderBrushProperty, value);
+        }
+
+        public Brush SelectedTabBorderBrush
+        {
+            get => (Brush)GetValue(SelectedTabBorderBrushProperty);
+            set => SetValue(SelectedTabBorderBrushProperty, value);
+        }
+
+        public Brush ContentBackground
+        {
+            get => (Brush)GetValue(ContentBackgroundProperty);
+            set => SetValue(ContentBackgroundProperty, value);
+        }
+
+        public Brush ContentBorderBrush
+        {
+            get => (Brush)GetValue(ContentBorderBrushProperty);
+            set => SetValue(ContentBorderBrushProperty, value);
+        }
+
+        public Thickness TabPadding
+        {
+            get => (Thickness)GetValue(TabPaddingProperty);
+            set => SetValue(TabPaddingProperty, value);
+        }
+
+        public double TabFontSize
+        {
+            get => (double)GetValue(TabFontSizeProperty);
+            set => SetValue(TabFontSizeProperty, value);
+        }
+
+        public double TabHeight
+        {
+            get => (double)GetValue(TabHeightProperty);
+            set => SetValue(TabHeightProperty, value);
+        }
+
+        public Brush TabBackground
+        {
+            get => (Brush)GetValue(TabBackgroundProperty);
+            set => SetValue(TabBackgroundProperty, value);
+        }
+
+        public FontWeight TabFontWeight
+        {
+            get => (FontWeight)GetValue(TabFontWeightProperty);
+            set => SetValue(TabFontWeightProperty, value);
+        }
+
+        public double TabSpacing
+        {
+            get => (double)GetValue(TabSpacingProperty);
+            set => SetValue(TabSpacingProperty, value);
+        }
+
+        public TabPosition TabPosition
+        {
+            get => (TabPosition)GetValue(TabPositionProperty);
+            set => SetValue(TabPositionProperty, value);
+        }
+
+        public bool Neon
+        {
+            get => (bool)GetValue(NeonProperty);
+            set => SetValue(NeonProperty, value);
+        }
+
+        public double NeonRadius
+        {
+            get => (double)GetValue(NeonRadiusProperty);
+            set => SetValue(NeonRadiusProperty, value);
+        }
+
+        public Media.Color NeonColor
+        {
+            get => (Media.Color)GetValue(NeonColorProperty);
+            set => SetValue(NeonColorProperty, value);
+        }
+
+        private static void OnTabPositionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is TabControlCustom tabs) tabs.RefreshTabPosition();
+        }
+
+        private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is TabControlCustom tabs) tabs.RefreshNeon();
+        }
+
+        #endregion
+
+        #region Constructeur
+
+        // La barre d'onglets (trouvée dans le template) et la bordure de la
+        // zone de contenu (qui porte le néon). Null tant que le template
+        // n'est pas appliqué : RefreshTabPosition / RefreshNeon le gèrent
+        // (elles sortent tôt si la partie est null).
+        private TabPanel? _tabPanel;
+        private Border? _contentBorder;
+
+        public TabControlCustom()
+        {
+            // Fond blanc + texte noir par défaut : sans ça, le contrôle
+            // héritait la couleur claire de la fenêtre et les titres
+            // d'onglets devenaient illisibles (texte clair sur fond
+            // sombre des onglets non sélectionnés).
+            SetCurrentValue(BackgroundProperty, Media.Brushes.White);
+            SetValue(ForegroundProperty, Media.Brushes.Black);
+            // Marge intérieure de la zone de contenu (le contenu ne touche
+            // pas les bords de la carte). C'est le Padding du TabControl :
+            // change-le en XAML (Padding="...") pour l'ajuster.
+            SetCurrentValue(PaddingProperty, new Thickness(12));
+            Template = BuildTemplate();
+            // Style des onglets : si tu définis ton propre ItemContainerStyle
+            // en XAML, le tien remplace celui-ci (posé après le constructeur).
+            ItemContainerStyle = BuildTabItemStyle();
+            // Cohérent avec TabPosition = Top (défaut) : la TabPanel oriente
+            // les onglets d'après cette propriété de base (voir
+            // RefreshTabPosition).
+            TabStripPlacement = Dock.Top;
+        }
+
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+            _tabPanel = Template.FindName("tabPanel", this) as TabPanel;
+            _contentBorder = Template.FindName("contentBorder", this) as Border;
+            RefreshNeon();
+            RefreshTabPosition();
+        }
+
+        // Repositionne la barre d'onglets quand TabPosition change (ou au
+        // chargement, via OnApplyTemplate). Deux actions, les deux
+        // nécessaires — voir le gros commentaire en tête de classe :
+        // 1) TabStripPlacement (propriété de base) est synchronisée : c'est
+        //    elle que la TabPanel lit pour ranger les onglets en ligne
+        //    (Top/Bottom) ou en colonne (Left/Right). Sans ça, des onglets
+        //    à gauche resteraient en ligne dans une colonne étroite.
+        //    On la pose AVANT le test _tabPanel == null : elle est utile
+        //    même si le template n'est pas encore appliqué (la TabPanel la
+        //    lira à sa première mesure).
+        // 2) La TabPanel est re-dockée dans le DockPanel du template, SANS
+        //    marge côté contenu : les onglets touchent la zone de contenu
+        //    (avant, 4 px de jour les faisaient "flotter" au-dessus de la
+        //    carte et ressembler à des boutons). Changer le Dock invalide
+        //    aussi la mesure de la TabPanel, donc elle se ré-oriente bien
+        //    quand on passe de Top à Left en cours de route.
+        private void RefreshTabPosition()
+        {
+            TabStripPlacement = TabPosition switch
+            {
+                TabPosition.Bottom => Dock.Bottom,
+                TabPosition.Left => Dock.Left,
+                TabPosition.Right => Dock.Right,
+                _ => Dock.Top
+            };
+
+            if (_tabPanel == null) return;
+
+            DockPanel.SetDock(_tabPanel, TabStripPlacement);
+            // Pas de marge côté contenu : les onglets TOUCHENT la zone de
+            // contenu (voir le commentaire au-dessus).
+            _tabPanel.Margin = new Thickness(0);
+        }
+
+        #endregion
+
+        #region Néon (lueur sur la zone de contenu)
+
+        // La lueur est appliquée sur le Border de la zone de contenu
+        // ("contentBorder"), PAS sur le contrôle entier : les titres des
+        // onglets et le contenu restent nets (sinon ClearType désactivé
+        // + texte flou). Même pattern que CardCustom.
+        private void RefreshNeon()
+        {
+            if (_contentBorder != null)
+            {
+                NeonHelper.ApplyEffect(_contentBorder, Neon, NeonColor, NeonRadius);
+                Effect = null; // pas de double lueur : elle est sur la couche interne
+            }
+            else
+            {
+                // Template pas encore appliqué (constructeur) : fallback temporaire
+                NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+            }
+        }
+
+        #endregion
+
+        #region Template
+
+        private Controls.ControlTemplate BuildTemplate()
+        {
+            WPF.Data.RelativeSource templatedParent =
+                new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+            // Racine : un DockPanel. La TabPanel est dockée d'un côté (son
+            // Dock est posé en code par RefreshTabPosition, selon
+            // TabPosition) et la zone de contenu remplit le reste
+            // (LastChildFill = true : le dernier enfant prend tout
+            // l'espace qui reste).
+            FrameworkElementFactory dock = new(typeof(Controls.DockPanel));
+            dock.Name = "rootDock";
+            dock.SetBinding(
+                Controls.DockPanel.BackgroundProperty,
+                new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+            dock.SetValue(Controls.DockPanel.LastChildFillProperty, true);
+
+            // La barre d'onglets. IsItemsHost = true est OBLIGATOIRE : c'est
+            // comme ça que le TabControl sait où mettre les TabItem générés.
+            // Sans ça, les onglets n'apparaissent pas (le contrôle aurait
+            // l'air vide alors que les TabItem existent bien dans Items).
+            FrameworkElementFactory tabPanel = new(typeof(TabPanel));
+            tabPanel.Name = "tabPanel";
+            tabPanel.SetValue(Controls.Panel.IsItemsHostProperty, true);
+            // La barre d'onglets est AU-DESSUS de la zone de contenu : c'est
+            // ce qui permet à l'onglet sélectionné de chevaucher de 1 px la
+            // bordure du contenu et de la recouvrir (sinon le contenu, ajouté
+            // après, passerait devant et cacherait le chevauchement).
+            tabPanel.SetValue(Controls.Panel.ZIndexProperty, 1);
+            // Fond de la barre d'onglets (TabBackground). Null par défaut
+            // = transparent : la barre laisse voir le fond du contrôle.
+            tabPanel.SetBinding(
+                Controls.Panel.BackgroundProperty,
+                new WPF.Data.Binding(nameof(TabBackground)) { RelativeSource = templatedParent });
+
+            // La zone de contenu : un Border (la "carte" sous les onglets,
+            // c'est elle qui porte le néon) + le ContentPresenter que le
+            // TabControl de base cherche par son nom pour y afficher le
+            // contenu de l'onglet sélectionné.
+            FrameworkElementFactory contentBorder = new(typeof(Controls.Border));
+            contentBorder.Name = "contentBorder";
+            contentBorder.SetBinding(
+                Controls.Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(ContentBackground)) { RelativeSource = templatedParent });
+            contentBorder.SetBinding(
+                Controls.Border.BorderBrushProperty,
+                new WPF.Data.Binding(nameof(ContentBorderBrush)) { RelativeSource = templatedParent });
+            contentBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+            // Les coins du contenu reprennent ceux des onglets (même rayon) :
+            // une carte carrée sous des onglets arrondis (ou l'inverse)
+            // aurait l'air d'un oubli.
+            contentBorder.SetBinding(
+                Controls.Border.CornerRadiusProperty,
+                new WPF.Data.Binding(nameof(TabCornerRadius)) { RelativeSource = templatedParent });
+
+            FrameworkElementFactory contentHost = new(typeof(Controls.ContentPresenter));
+            contentHost.Name = "PART_SelectedContentHost";
+            // ContentSource = "SelectedContent" : le presenter affiche le
+            // contenu de l'onglet sélectionné (et son template, s'il y en
+            // a un). C'est le nom PART_SelectedContentHost qui compte : le
+            // TabControl de base le cherche dans le template (ne pas
+            // renommer). Le contenu est décalé de Padding des bords.
+            contentHost.SetValue(Controls.ContentPresenter.ContentSourceProperty, "SelectedContent");
+            contentHost.SetBinding(
+                FrameworkElement.MarginProperty,
+                new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+
+            contentBorder.AppendChild(contentHost);
+            dock.AppendChild(tabPanel);
+            dock.AppendChild(contentBorder);
+
+            Controls.ControlTemplate template = new(typeof(TabControlCustom));
+            template.VisualTree = dock;
+
+            return template;
+        }
+
+        #endregion
+
+        #region Helpers
+
+        // Convertit un double (espacement) en Thickness uniforme, divisé
+        // par 2 de chaque côté : TabSpacing = 4 donne une Marge de 2 px
+        // autour de chaque onglet, donc 4 px de jour entre deux onglets.
+        // (Il n'existe pas de converter double -> Thickness uniforme dans
+        // le fichier : DoubleToLeftMarginConverter / DoubleToRightMargin-
+        // Converter ne font qu'un seul côté.)
+        // Convertit TabSpacing (le jour entre deux onglets) en Marge, selon
+        // le sens dans lequel les onglets se rangent :
+        //   - Top / Bottom (onglets en ligne) : TabSpacing / 2 à gauche et
+        //     à droite, RIEN en haut ni en bas (une marge verticale
+        //     décollerait l'onglet de la zone de contenu) ;
+        //   - Left / Right (onglets empilés) : TabSpacing / 2 en haut et en
+        //     bas, RIEN à gauche ni à droite (une marge horizontale laissait
+        //     un vide entre l'onglet et sa page, et aucun jour entre les
+        //     onglets).
+        // La marge est posée sur le tabBorder (dans le template), donc elle
+        // fait partie de la taille souhaitée de l'onglet : la TabPanel
+        // réserve toute la place dans les deux sens.
+        // Entrées : [0] TabSpacing (double), [1] TabPosition.
+        private class TabSpacingMarginConverter : IMultiValueConverter
+        {
+            public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+            {
+                double d = values.Length > 0 && values[0] is double v ? v : 0;
+                TabPosition pos = values.Length > 1 && values[1] is TabPosition tp ? tp : TabPosition.Top;
+                double m = d / 2;
+                return pos is TabPosition.Left or TabPosition.Right
+                    ? new Thickness(0, m, 0, m)
+                    : new Thickness(m, 0, m, 0);
+            }
+
+            public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+            {
+                throw new NotSupportedException();
+            }
+        }
+
+        // Épaisseur de bordure de l'onglet SÉLECTIONNÉ : comme la bordure
+        // normale (1 px, ou celle posée sur le TabItem), mais SANS bordure
+        // côté contenu — c'est elle qui séparait l'onglet de sa page et
+        // l'empêchait d'avoir l'air incrusté dedans. L'onglet sélectionné
+        // et sa page ne font plus qu'une seule surface.
+        // Entrées : [0] TabPosition, [1] BorderThickness (du TabItem).
+        private class TabSelectedBorderThicknessConverter : IMultiValueConverter
+        {
+            public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+            {
+                TabPosition pos = values.Length > 0 && values[0] is TabPosition tp ? tp : TabPosition.Top;
+                Thickness t = values.Length > 1 && values[1] is Thickness th ? th : new Thickness(1);
+                return pos switch
+                {
+                    TabPosition.Top => new Thickness(t.Left, t.Top, t.Right, 0),
+                    TabPosition.Bottom => new Thickness(t.Left, 0, t.Right, t.Bottom),
+                    TabPosition.Left => new Thickness(t.Left, t.Top, 0, t.Bottom),
+                    TabPosition.Right => new Thickness(0, t.Top, t.Right, t.Bottom),
+                    _ => t
+                };
+            }
+
+            public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+            {
+                throw new NotSupportedException();
+            }
+        }
+
+        // Marge de l'onglet SÉLECTIONNÉ : il chevauche la zone de contenu
+        // de 1 px côté contenu, pour recouvrir la bordure du haut de la
+        // zone de contenu et fusionner avec sa page (sans ce chevauchement,
+        // la bordure du contenu resterait visible sous l'onglet et la
+        // jonction aurait l'air coupée). Les autres côtés restent à 0
+        // (l'espacement entre onglets est sur le tabBorder, pas ici).
+        private class TabSelectedMarginConverter : IValueConverter
+        {
+            public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            {
+                TabPosition pos = value is TabPosition tp ? tp : TabPosition.Top;
+                return pos switch
+                {
+                    TabPosition.Top => new Thickness(0, 0, 0, -1),
+                    TabPosition.Bottom => new Thickness(0, -1, 0, 0),
+                    TabPosition.Left => new Thickness(0, 0, -1, 0),
+                    TabPosition.Right => new Thickness(-1, 0, 0, 0),
+                    _ => new Thickness(0)
+                };
+            }
+
+            public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            {
+                throw new NotSupportedException();
+            }
+        }
+
+        // Coins arrondis de l'onglet, avec les coins côté contenu mis à 0.
+        // Un onglet aux 4 coins arrondis laisse une encoche sombre à chaque
+        // coin côté contenu (le coin remonte en arrondi au lieu de se poser
+        // à plat sur la zone de contenu) — l'onglet a l'air d'une pilule
+        // flottante. Les coins extérieurs gardent le rayon (TabCornerRadius),
+        // les coins côté contenu sont carrés : le bord de l'onglet devient
+        // une ligne droite qui se pose à plat sur le contenu.
+        // Entrées : [0] TabCornerRadius (CornerRadius), [1] TabPosition.
+        private class TabCornerRadiusConverter : IMultiValueConverter
+        {
+            public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+            {
+                CornerRadius r = values.Length > 0 && values[0] is CornerRadius cr ? cr : new CornerRadius(0);
+                TabPosition pos = values.Length > 1 && values[1] is TabPosition tp ? tp : TabPosition.Top;
+                return pos switch
+                {
+                    TabPosition.Top => new CornerRadius(r.TopLeft, r.TopRight, 0, 0),
+                    TabPosition.Bottom => new CornerRadius(0, 0, r.BottomRight, r.BottomLeft),
+                    TabPosition.Left => new CornerRadius(r.TopLeft, 0, 0, r.BottomLeft),
+                    TabPosition.Right => new CornerRadius(0, r.TopRight, r.BottomRight, 0),
+                    _ => r
+                };
+            }
+
+            public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+            {
+                throw new NotSupportedException();
+            }
+        }
+
+        // Binding vers une propriété du TabControlCustom qui contient
+        // l'onglet. (Dans le template d'un onglet, TemplatedParent = l'onglet
+        // lui-même, pas le contrôle : il faut remonter d'un cran avec
+        // FindAncestor.) Même helper que ListBoxCustom.
+        private static WPF.Data.Binding AncestorBinding(string path)
+        {
+            return new WPF.Data.Binding(path)
+            {
+                RelativeSource = new WPF.Data.RelativeSource(
+                    WPF.Data.RelativeSourceMode.FindAncestor, typeof(TabControlCustom), 1)
+            };
+        }
+
+        #endregion
+
+        #region Style des onglets (TabItem)
+
+        private static Style BuildTabItemStyle()
+        {
+            WPF.Data.RelativeSource templatedParent =
+                new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+            Style style = new(typeof(Controls.TabItem));
+            // Couleurs "non sélectionné" par défaut (les triggers ci-dessous
+            // les remplacent au survol / à la sélection) : fond gris sombre,
+            // texte blanc, bordure TabBorderBrush.
+            style.Setters.Add(new Setter(Controls.TabItem.BackgroundProperty,
+                AncestorBinding(nameof(UnselectedTabBackground))));
+            style.Setters.Add(new Setter(Controls.TabItem.ForegroundProperty,
+                AncestorBinding(nameof(UnselectedTabForeground))));
+            style.Setters.Add(new Setter(Controls.TabItem.BorderBrushProperty,
+                AncestorBinding(nameof(TabBorderBrush))));
+            style.Setters.Add(new Setter(Controls.TabItem.BorderThicknessProperty,
+                new Thickness(1)));
+            // PAS de marge sur le TabItem lui-même : la TabPanel ne tient
+            // pas bien compte de la Margin des onglets quand elle les range
+            // (l'onglet reçoit un emplacement trop étroit et son fond est
+            // rogné à droite, bordure comprise). La marge est posée sur le
+            // tabBorder, dans le template (voir plus bas) : elle fait alors
+            // partie de la taille souhaitée de l'onglet, la TabPanel réserve
+            // toute la place, et l'onglet s'affiche entier.
+            style.Setters.Add(new Setter(Controls.TabItem.PaddingProperty,
+                AncestorBinding(nameof(TabPadding))));
+            style.Setters.Add(new Setter(Controls.TabItem.FontSizeProperty,
+                AncestorBinding(nameof(TabFontSize))));
+            style.Setters.Add(new Setter(Controls.TabItem.FontWeightProperty,
+                AncestorBinding(nameof(TabFontWeight))));
+            style.Setters.Add(new Setter(Controls.TabItem.HorizontalContentAlignmentProperty,
+                WPF.HorizontalAlignment.Center));
+            style.Setters.Add(new Setter(Controls.TabItem.VerticalContentAlignmentProperty,
+                WPF.VerticalAlignment.Center));
+
+            // Template d'un onglet : un Border (le fond de l'onglet) +
+            // un ContentPresenter qui affiche le Header — le TITRE de
+            // l'onglet, pas le contenu de la page : le contenu, c'est
+            // PART_SelectedContentHost qui l'affiche (voir BuildTemplate).
+            // HeaderTemplate est bindé aussi, sinon un HeaderTemplate défini
+            // sur le TabItem serait ignoré.
+            Controls.ControlTemplate itemTemplate = new(typeof(Controls.TabItem));
+
+            FrameworkElementFactory tabBorder = new(typeof(Controls.Border));
+            tabBorder.Name = "tabBorder";
+            tabBorder.SetBinding(
+                Controls.Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+            tabBorder.SetBinding(
+                Controls.Border.BorderBrushProperty,
+                new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+            tabBorder.SetBinding(
+                Controls.Border.BorderThicknessProperty,
+                new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+            // Marge autour de l'onglet : TabSpacing / 2 de chaque côté dans
+            // le sens de la barre (TabSpacingMarginConverter : gauche /
+            // droite en Top / Bottom, haut / bas en Left / Right) — donc
+            // TabSpacing de jour entre deux onglets (4 px par défaut).
+            // Posée ICI, sur le tabBorder (pas sur le TabItem) : elle fait
+            // partie de la taille souhaitée de l'onglet, donc la TabPanel
+            // réserve toute la place et le fond de l'onglet n'est plus
+            // rogné à droite.
+            MultiBinding spacingBinding = new() { Converter = new TabSpacingMarginConverter() };
+            spacingBinding.Bindings.Add(AncestorBinding(nameof(TabSpacing)));
+            spacingBinding.Bindings.Add(AncestorBinding(nameof(TabPosition)));
+            tabBorder.SetBinding(FrameworkElement.MarginProperty, spacingBinding);
+            // Coins de l'onglet : les coins côté contenu sont carrés
+            // (TabCornerRadiusConverter), pour que l'onglet se pose à plat
+            // sur la zone de contenu sans encoche aux coins.
+            MultiBinding tabCornerBinding = new() { Converter = new TabCornerRadiusConverter() };
+            tabCornerBinding.Bindings.Add(AncestorBinding(nameof(TabCornerRadius)));
+            tabCornerBinding.Bindings.Add(AncestorBinding(nameof(TabPosition)));
+            tabBorder.SetBinding(Controls.Border.CornerRadiusProperty, tabCornerBinding);
+            // Hauteur minimale des onglets : 32 px par défaut (TabHeight).
+            // Sans ça, un onglet pouvait être coupé (trop court / texte
+            // serré) : la hauteur est maintenant explicite et suffisante.
+            tabBorder.SetBinding(
+                FrameworkElement.MinHeightProperty,
+                AncestorBinding(nameof(TabHeight)));
+            tabBorder.SetBinding(
+                Controls.Border.PaddingProperty,
+                new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+
+            FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+            presenter.SetBinding(
+                Controls.ContentPresenter.ContentProperty,
+                new WPF.Data.Binding("Header") { RelativeSource = templatedParent });
+            presenter.SetBinding(
+                Controls.ContentPresenter.ContentTemplateProperty,
+                new WPF.Data.Binding("HeaderTemplate") { RelativeSource = templatedParent });
+            presenter.SetBinding(
+                Controls.ContentPresenter.ContentTemplateSelectorProperty,
+                new WPF.Data.Binding("HeaderTemplateSelector") { RelativeSource = templatedParent });
+            presenter.SetBinding(
+                Controls.ContentPresenter.HorizontalAlignmentProperty,
+                new WPF.Data.Binding(nameof(HorizontalContentAlignment)) { RelativeSource = templatedParent });
+            presenter.SetValue(
+                Controls.ContentPresenter.VerticalAlignmentProperty,
+                VerticalAlignment.Center);
+
+            tabBorder.AppendChild(presenter);
+            itemTemplate.VisualTree = tabBorder;
+
+            // Survolé (non sélectionné) : fond un peu plus clair (#FF404040).
+            // Le texte reste blanc : blanc sur #FF404040 reste lisible, pas
+            // besoin de le changer (contrairement à ListBoxCustom où le
+            // survol est clair et le texte doit devenir noir).
+            Trigger hoverTrigger = new()
+            {
+                Property = UIElement.IsMouseOverProperty,
+                Value = true
+            };
+            hoverTrigger.Setters.Add(new Setter
+            {
+                Property = Controls.Border.BackgroundProperty,
+                TargetName = "tabBorder",
+                Value = new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF404040"))
+            });
+            itemTemplate.Triggers.Add(hoverTrigger);
+
+            // Sélectionné : fond + texte pilotés par les propriétés du
+            // TabControlCustom. Ajouté APRÈS le survol : la sélection gagne
+            // sur le survol (même leçon que ListBoxCustom v16 — sinon un
+            // onglet choisi survolé reprendrait la couleur de survol).
+            // Sans TargetName, le setter de Foreground s'applique à l'onglet
+            // lui-même (TabItem) et le titre hérite de sa couleur, sauf
+            // s'il définit la sienne.
+            Trigger selectedTrigger = new()
+            {
+                Property = Controls.TabItem.IsSelectedProperty,
+                Value = true
+            };
+            selectedTrigger.Setters.Add(new Setter
+            {
+                Property = Controls.Border.BackgroundProperty,
+                TargetName = "tabBorder",
+                Value = AncestorBinding(nameof(SelectedTabBackground))
+            });
+            // Bordure de l'onglet sélectionné : SelectedTabBorderBrush si
+            // elle est définie, sinon TabBorderBrush (FirstNonNullBrush-
+            // Converter : premier Brush non nul) — même pattern que le
+            // trigger de focus du DatePicker.
+            MultiBinding selectedBorderBinding = new() { Converter = new FirstNonNullBrushConverter() };
+            selectedBorderBinding.Bindings.Add(AncestorBinding(nameof(SelectedTabBorderBrush)));
+            selectedBorderBinding.Bindings.Add(AncestorBinding(nameof(TabBorderBrush)));
+            selectedTrigger.Setters.Add(new Setter
+            {
+                Property = Controls.Border.BorderBrushProperty,
+                TargetName = "tabBorder",
+                Value = selectedBorderBinding
+            });
+            selectedTrigger.Setters.Add(new Setter
+            {
+                Property = Controls.Control.ForegroundProperty,
+                Value = AncestorBinding(nameof(SelectedTabForeground))
+            });
+            // Onglet sélectionné incrusté dans sa page : plus de bordure
+            // côté contenu (TabSelectedBorderThicknessConverter) et un
+            // chevauchement de 1 px par-dessus la bordure du contenu
+            // (TabSelectedMarginConverter, posé sur le TabItem lui-même) :
+            // l'onglet recouvre la bordure du haut de sa page et ne fait
+            // plus qu'une seule surface avec elle. Sans TargetName, le
+            // setter de Marge s'applique à l'onglet (TabItem) lui-même.
+            MultiBinding selectedThicknessBinding = new() { Converter = new TabSelectedBorderThicknessConverter() };
+            selectedThicknessBinding.Bindings.Add(AncestorBinding(nameof(TabPosition)));
+            selectedThicknessBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderThickness))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+            selectedTrigger.Setters.Add(new Setter
+            {
+                Property = Controls.Border.BorderThicknessProperty,
+                TargetName = "tabBorder",
+                Value = selectedThicknessBinding
+            });
+            WPF.Data.Binding selectedMarginBinding = AncestorBinding(nameof(TabPosition));
+            selectedMarginBinding.Converter = new TabSelectedMarginConverter();
+            selectedTrigger.Setters.Add(new Setter
+            {
+                Property = FrameworkElement.MarginProperty,
+                Value = selectedMarginBinding
+            });
+            itemTemplate.Triggers.Add(selectedTrigger);
+
+            style.Setters.Add(new Setter(Controls.Control.TemplateProperty, itemTemplate));
+
+            return style;
+        }
+
+        #endregion
+    }
+
+    #endregion
+
+    #region ExpanderCustom
+
+    /// <summary>
+    /// Section repliable : un en-tête cliquable (titre + flèche ▸/▾) et un
+    /// contenu qui se déplie / se replie. Le contenu peut se déplier vers le
+    /// bas (défaut) ou vers le haut (ExpandDirection = Up).
+    /// <example>
+    /// <code>
+    /// &lt;custom:ExpanderCustom Header="Détails" IsExpanded="True"&gt;
+    ///     &lt;TextBlock Text="Contenu de la section..." /&gt;
+    /// &lt;/custom:ExpanderCustom&gt;
+    /// </code>
+    /// </example>
+    /// Néon disponible comme sur les autres contrôles.
+    /// </summary>
+    public class ExpanderCustom : ContentControl
+    {
+        #region Dependency Properties
+
+        /// <summary>
+        /// Titre de l'en-tête (texte ou contenu quelconque). null = pas de titre
+        /// (la flèche reste cliquable).
+        /// </summary>
+        public static readonly DependencyProperty HeaderProperty =
+            DependencyProperty.Register(
+                nameof(Header),
+                typeof(object),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(null));
+
+        /// <summary>
+        /// Couleur du bandeau derrière l'en-tête. null par défaut (pas de
+        /// bandeau : le titre est sur le fond de l'expandeur).
+        /// </summary>
+        public static readonly DependencyProperty HeaderBackgroundProperty =
+            DependencyProperty.Register(
+                nameof(HeaderBackground),
+                typeof(Brush),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(null));
+
+        public static readonly DependencyProperty HeaderForegroundProperty =
+            DependencyProperty.Register(
+                nameof(HeaderForeground),
+                typeof(Brush),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(Media.Brushes.Black));
+
+        public static readonly DependencyProperty HeaderFontSizeProperty =
+            DependencyProperty.Register(
+                nameof(HeaderFontSize),
+                typeof(double),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(14.0));
+
+        /// <summary>
+        /// Graisse du titre. Défaut : SemiBold.
+        /// </summary>
+        public static readonly DependencyProperty HeaderFontWeightProperty =
+            DependencyProperty.Register(
+                nameof(HeaderFontWeight),
+                typeof(FontWeight),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(FontWeights.SemiBold));
+
+        /// <summary>
+        /// Vrai = le contenu est déplié (visible). TwoWay par défaut : un
+        /// Binding en XAML met à jour la propriété liée quand l'utilisateur
+        /// clique sur l'en-tête.
+        /// </summary>
+        public static readonly DependencyProperty IsExpandedProperty =
+            DependencyProperty.Register(
+                nameof(IsExpanded),
+                typeof(bool),
+                typeof(ExpanderCustom),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnIsExpandedChanged));
+
+        /// <summary>
+        /// Sens du dépliage : Down (défaut, le contenu s'ouvre sous
+        /// l'en-tête) ou Up (le contenu s'ouvre au-dessus).
+        /// </summary>
+        public static readonly DependencyProperty ExpandDirectionProperty =
+            DependencyProperty.Register(
+                nameof(ExpandDirection),
+                typeof(ExpandDirection),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(ExpandDirection.Down, OnExpandDirectionChanged));
+
+        /// <summary>
+        /// Couleur de la flèche (▸/▾/▴). Défaut : noir.
+        /// </summary>
+        public static readonly DependencyProperty ArrowColorProperty =
+            DependencyProperty.Register(
+                nameof(ArrowColor),
+                typeof(Brush),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(Media.Brushes.Black));
+
+        /// <summary>
+        /// Marge du contenu déplié (autour du contenu, dans l'expandeur).
+        /// Défaut : "0,8,0,0" (8 px entre l'en-tête et le contenu).
+        /// </summary>
+        public static readonly DependencyProperty ContentPaddingProperty =
+            DependencyProperty.Register(
+                nameof(ContentPadding),
+                typeof(Thickness),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(new Thickness(0, 8, 0, 0)));
+
+        public static readonly DependencyProperty CornerRadiusProperty =
+            DependencyProperty.Register(
+                nameof(CornerRadius),
+                typeof(CornerRadius),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(new CornerRadius(10)));
+
+        /// <summary>
+        /// Lueur autour de l'expandeur. Défaut : false (pas de lueur).
+        /// </summary>
+        public static readonly DependencyProperty NeonProperty =
+            DependencyProperty.Register(
+                nameof(Neon),
+                typeof(bool),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(false, OnNeonPropertyChanged));
+
+        /// <summary>
+        /// Portée de la lueur (flou, en px). Défaut : 12.
+        /// </summary>
+        public static readonly DependencyProperty NeonRadiusProperty =
+            DependencyProperty.Register(
+                nameof(NeonRadius),
+                typeof(double),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(12.0, OnNeonPropertyChanged));
+
+        /// <summary>
+        /// Couleur de la lueur. Défaut : Cyan (#FF00D1FF, comme le reste
+        /// de la librairie).
+        /// </summary>
+        public static readonly DependencyProperty NeonColorProperty =
+            DependencyProperty.Register(
+                nameof(NeonColor),
+                typeof(Media.Color),
+                typeof(ExpanderCustom),
+                new PropertyMetadata(Media.Color.FromRgb(0x00, 0xD1, 0xFF), OnNeonPropertyChanged));
+
+        private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ExpanderCustom expander)
+            {
+                expander.RefreshNeon();
+            }
+        }
+
+        private static void OnIsExpandedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ExpanderCustom expander)
+            {
+                expander.RefreshExpanded();
+            }
+        }
+
+        private static void OnExpandDirectionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is ExpanderCustom expander)
+            {
+                expander.RefreshDirection();
+            }
+        }
+
+        #endregion
+
+        #region Propriétés
+
+        public object? Header
+        {
+            get => GetValue(HeaderProperty);
+            set => SetValue(HeaderProperty, value);
+        }
+
+        public Brush? HeaderBackground
+        {
+            get => (Brush?)GetValue(HeaderBackgroundProperty);
+            set => SetValue(HeaderBackgroundProperty, value);
+        }
+
+        public Brush HeaderForeground
+        {
+            get => (Brush)GetValue(HeaderForegroundProperty);
+            set => SetValue(HeaderForegroundProperty, value);
+        }
+
+        public double HeaderFontSize
+        {
+            get => (double)GetValue(HeaderFontSizeProperty);
+            set => SetValue(HeaderFontSizeProperty, value);
+        }
+
+        public FontWeight HeaderFontWeight
+        {
+            get => (FontWeight)GetValue(HeaderFontWeightProperty);
+            set => SetValue(HeaderFontWeightProperty, value);
+        }
+
+        public bool IsExpanded
+        {
+            get => (bool)GetValue(IsExpandedProperty);
+            set => SetValue(IsExpandedProperty, value);
+        }
+
+        public ExpandDirection ExpandDirection
+        {
+            get => (ExpandDirection)GetValue(ExpandDirectionProperty);
+            set => SetValue(ExpandDirectionProperty, value);
+        }
+
+        public Brush ArrowColor
+        {
+            get => (Brush)GetValue(ArrowColorProperty);
+            set => SetValue(ArrowColorProperty, value);
+        }
+
+        public Thickness ContentPadding
+        {
+            get => (Thickness)GetValue(ContentPaddingProperty);
+            set => SetValue(ContentPaddingProperty, value);
+        }
+
+        public CornerRadius CornerRadius
+        {
+            get => (CornerRadius)GetValue(CornerRadiusProperty);
+            set => SetValue(CornerRadiusProperty, value);
+        }
+
+        public bool Neon
+        {
+            get => (bool)GetValue(NeonProperty);
+            set => SetValue(NeonProperty, value);
+        }
+
+        public Media.Color NeonColor
+        {
+            get => (Media.Color)GetValue(NeonColorProperty);
+            set => SetValue(NeonColorProperty, value);
+        }
+
+        public double NeonRadius
+        {
+            get => (double)GetValue(NeonRadiusProperty);
+            set => SetValue(NeonRadiusProperty, value);
+        }
+
+        #endregion
+
+        #region Constructeur
+
+        public ExpanderCustom()
+        {
+            Template = BuildTemplate();
+            // Fond blanc + texte noir par défaut (comme CardCustom) : sans ça,
+            // le contenu hériterait la couleur claire de la fenêtre — illisible
+            // sur fond blanc. Posés avec SetValue (valeur locale) : l'héritage
+            // du Foreground clair de la fenêtre écraserait un SetCurrentValue
+            // (voir v21). Un attribut en XAML reprend le dessus ; un Setter de
+            // Style, non — pour Background comme pour Foreground.
+            SetValue(BackgroundProperty, Media.Brushes.White);
+            SetValue(ForegroundProperty, Media.Brushes.Black);
+            RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+        }
+
+        #endregion
+
+        #region Néon (lueur derrière le contenu)
+
+        // La lueur est appliquée sur le Border externe ("glowBorder"), PAS sur le
+        // contrôle entier : le titre et le contenu restent nets (sinon ClearType
+        // désactivé + flou).
+        private Border? _glowBorder;
+        private Controls.Border? _headerBand;
+        private Controls.Button? _headerButton;
+        private Controls.Border? _contentHost;
+        private Controls.ContentPresenter? _contentPresenter;
+        private Controls.TextBlock? _arrowText;
+
+        public override void OnApplyTemplate()
+        {
+            base.OnApplyTemplate();
+
+            // On se désabonne d'abord (sécurité si le template est réappliqué).
+            if (_headerButton != null) _headerButton.Click -= OnHeaderClick;
+
+            _glowBorder = Template.FindName("glowBorder", this) as Border;
+            _headerBand = Template.FindName("headerBand", this) as Controls.Border;
+            _headerButton = Template.FindName("headerButton", this) as Controls.Button;
+            _contentHost = Template.FindName("contentHost", this) as Controls.Border;
+            _contentPresenter = Template.FindName("contentPresenter", this) as Controls.ContentPresenter;
+            _arrowText = Template.FindName("arrowText", this) as Controls.TextBlock;
+
+            if (_headerButton != null) _headerButton.Click += OnHeaderClick;
+
+            RefreshNeon();
+            RefreshExpanded();
+            RefreshDirection();
+        }
+
+        private void RefreshNeon()
+        {
+            if (_glowBorder != null)
+            {
+                NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
+                Effect = null; // pas de double lueur : elle est sur la couche interne
+            }
+            else
+            {
+                // Template pas encore appliqué (constructeur) : fallback temporaire
+                NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+            }
+        }
+
+        #endregion
+
+        #region Template
+
+        private Controls.ControlTemplate BuildTemplate()
+        {
+            WPF.Data.RelativeSource templatedParent =
+                new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+            // Grille racine : DEUX couches superposées.
+            // - "glowBorder" : le fond + la bordure (c'est elle qui porte la
+            //   lueur néon, sur les 2 rangées).
+            // - le reste : l'en-tête + le contenu, SANS effet -> reste net
+            //   et lisible.
+            FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
+
+            FrameworkElementFactory row0 = new(typeof(RowDefinition));
+            row0.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
+            FrameworkElementFactory row1 = new(typeof(RowDefinition));
+            row1.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
+            rootGrid.AppendChild(row0);
+            rootGrid.AppendChild(row1);
+
+            FrameworkElementFactory border = new(typeof(Controls.Border));
+            border.Name = "glowBorder";
+            border.SetValue(Controls.Grid.RowSpanProperty, 2);
+            border.SetBinding(
+                Controls.Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+            border.SetBinding(
+                Controls.Border.BorderBrushProperty,
+                new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+            border.SetBinding(
+                Controls.Border.BorderThicknessProperty,
+                new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+            border.SetBinding(
+                Controls.Border.CornerRadiusProperty,
+                new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+            // Bandeau de l'en-tête : sa couleur est HeaderBackground (null =
+            // transparent, invisible). Il suit les coins arrondis du contrôle
+            // (comme CardCustom).
+            FrameworkElementFactory headerBand = new(typeof(Controls.Border));
+            headerBand.Name = "headerBand";
+            headerBand.SetValue(Controls.Grid.RowProperty, 0);
+            headerBand.SetBinding(
+                Controls.Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(HeaderBackground)) { RelativeSource = templatedParent });
+            headerBand.SetBinding(
+                Controls.Border.CornerRadiusProperty,
+                new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+            // Le bouton de l'en-tête : transparent, il couvre tout le bandeau
+            // et c'est lui qui capte le clic (toute la largeur, pas juste le
+            // titre). Sans focus (comme les boutons internes des autres
+            // contrôles) : le clic souris suffit.
+            FrameworkElementFactory headerButton = new(typeof(Controls.Button));
+            headerButton.Name = "headerButton";
+            headerButton.SetValue(FrameworkElement.FocusableProperty, false);
+            headerButton.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
+            headerButton.SetValue(Controls.Control.TemplateProperty, BuildHeaderButtonTemplate());
+            // La police du titre est posée sur le bouton : elle est héritée
+            // par le TextBlock généré pour un Header en texte (un
+            // ContentPresenter n'a pas de propriétés de police).
+            headerButton.SetBinding(
+                Controls.Control.FontSizeProperty,
+                new WPF.Data.Binding(nameof(HeaderFontSize)) { RelativeSource = templatedParent });
+            headerButton.SetBinding(
+                Controls.Control.FontWeightProperty,
+                new WPF.Data.Binding(nameof(HeaderFontWeight)) { RelativeSource = templatedParent });
+            headerButton.SetBinding(
+                Controls.Control.ForegroundProperty,
+                new WPF.Data.Binding(nameof(HeaderForeground)) { RelativeSource = templatedParent });
+
+            // Grille de l'en-tête : [titre | flèche]. Marge 12 px sur les
+            // côtés (comme le contenu, pour aligner titre et contenu).
+            FrameworkElementFactory headerGrid = new(typeof(Controls.Grid));
+            headerGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 8, 12, 8));
+            FrameworkElementFactory colTitle = new(typeof(ColumnDefinition));
+            colTitle.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+            FrameworkElementFactory colArrow = new(typeof(ColumnDefinition));
+            colArrow.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+            headerGrid.AppendChild(colTitle);
+            headerGrid.AppendChild(colArrow);
+
+            FrameworkElementFactory headerPresenter = new(typeof(Controls.ContentPresenter));
+            headerPresenter.Name = "headerPresenter";
+            headerPresenter.SetValue(Controls.Grid.ColumnProperty, 0);
+            headerPresenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            headerPresenter.SetBinding(
+                Controls.ContentPresenter.ContentProperty,
+                new WPF.Data.Binding(nameof(Header)) { RelativeSource = templatedParent });
+
+            FrameworkElementFactory arrowText = new(typeof(Controls.TextBlock));
+            arrowText.Name = "arrowText";
+            arrowText.SetValue(Controls.Grid.ColumnProperty, 1);
+            arrowText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            arrowText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
+            arrowText.SetValue(Controls.TextBlock.TextProperty, "▸"); // état initial : replié (RefreshExpanded corrige au chargement)
+            arrowText.SetBinding(
+                Controls.TextBlock.FontSizeProperty,
+                new WPF.Data.Binding(nameof(HeaderFontSize)) { RelativeSource = templatedParent });
+            arrowText.SetBinding(
+                Controls.TextBlock.ForegroundProperty,
+                new WPF.Data.Binding(nameof(ArrowColor)) { RelativeSource = templatedParent });
+
+            headerGrid.AppendChild(headerPresenter);
+            headerGrid.AppendChild(arrowText);
+            headerButton.AppendChild(headerGrid);
+            headerBand.AppendChild(headerButton);
+
+            // Hôte du contenu : il porte les marges latérales (12 px, pour
+            // aligner le contenu avec le titre) et l'espace extérieur du côté
+            // opposé à l'en-tête ; le presenter porte ContentPadding. Ses
+            // marges verticales sont ajustées en code par RefreshDirection
+            // (le sens change quel côté est dehors).
+            FrameworkElementFactory contentHost = new(typeof(Controls.Border));
+            contentHost.Name = "contentHost";
+            contentHost.SetValue(Controls.Grid.RowProperty, 1);
+            contentHost.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 0, 12, 12));
+
+            FrameworkElementFactory contentPresenter = new(typeof(Controls.ContentPresenter));
+            contentPresenter.Name = "contentPresenter";
+            contentPresenter.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed); // état initial : replié (RefreshExpanded corrige au chargement)
+            contentPresenter.SetBinding(
+                Controls.ContentPresenter.ContentProperty,
+                new WPF.Data.Binding(nameof(Content)) { RelativeSource = templatedParent });
+            contentPresenter.SetBinding(
+                FrameworkElement.MarginProperty,
+                new WPF.Data.Binding(nameof(ContentPadding)) { RelativeSource = templatedParent });
+
+            contentHost.AppendChild(contentPresenter);
+
+            rootGrid.AppendChild(border);
+            rootGrid.AppendChild(headerBand);
+            rootGrid.AppendChild(contentHost);
+
+            Controls.ControlTemplate template = new(typeof(ExpanderCustom));
+            template.VisualTree = rootGrid;
+
+            return template;
+        }
+
+        // Bouton transparent de l'en-tête (comme le bouton du champ du
+        // ComboBox) : un Border transparent + le contenu étiré, avec un
+        // léger voile gris au survol (l'en-tête est cliquable).
+        private static Controls.ControlTemplate BuildHeaderButtonTemplate()
+        {
+            FrameworkElementFactory border = new(typeof(Controls.Border));
+            border.Name = "headerButtonBorder";
+            border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+
+            // NOTE : "Content" en chaîne, pas nameof(Content) : le
+            // TemplatedParent de ce template est le Button (headerButton),
+            // pas l'ExpanderCustom.
+            FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+            presenter.SetBinding(
+                Controls.ContentPresenter.ContentProperty,
+                new WPF.Data.Binding("Content")
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                });
+            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+            presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+
+            border.AppendChild(presenter);
+
+            Controls.ControlTemplate template = new(typeof(Controls.Button));
+            template.VisualTree = border;
+
+            // Survol : léger voile gris (visible sur fond clair : l'en-tête
+            // est blanc par défaut, et sur un HeaderBackground coloré).
+            Trigger hoverTrigger = new()
+            {
+                Property = UIElement.IsMouseOverProperty,
+                Value = true
+            };
+            hoverTrigger.Setters.Add(new Setter
+            {
+                Property = Controls.Border.BackgroundProperty,
+                TargetName = "headerButtonBorder",
+                Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+            });
+            template.Triggers.Add(hoverTrigger);
+
+            return template;
+        }
+
+        // Clic sur l'en-tête : on bascule l'état, RefreshExpanded (via le
+        // callback du DP) met à jour le contenu et la flèche.
+        private void OnHeaderClick(object sender, RoutedEventArgs e)
+        {
+            IsExpanded = !IsExpanded;
+        }
+
+        private void RefreshExpanded()
+        {
+            if (_contentPresenter == null || _arrowText == null || _contentHost == null) return;
+
+            // Le contenu apparaît / disparaît. On cache aussi l'hôte :
+            // sans ça, sa marge (12 px en bas) laisserait du vide sous
+            // l'en-tête quand c'est replié.
+            _contentPresenter.Visibility = IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+            _contentHost.Visibility = IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+
+            // Flèche : ▸ replié, ▾ déplié vers le bas, ▴ déplié vers le haut.
+            _arrowText.Text = IsExpanded
+                ? (ExpandDirection == ExpandDirection.Up ? "▴" : "▾")
+                : "▸";
+        }
+
+        private void RefreshDirection()
+        {
+            if (_headerBand == null || _contentHost == null) return;
+
+            // Down (défaut) : l'en-tête en haut (rangée 0), le contenu en
+            // dessous (rangée 1). Up : l'inverse, le contenu se déplie
+            // vers le haut.
+            int headerRow = ExpandDirection == ExpandDirection.Up ? 1 : 0;
+            int contentRow = ExpandDirection == ExpandDirection.Up ? 0 : 1;
+            _headerBand.SetValue(Controls.Grid.RowProperty, headerRow);
+            _contentHost.SetValue(Controls.Grid.RowProperty, contentRow);
+
+            // ContentPadding.Top (8 par défaut) est l'espace entre l'en-tête
+            // et le contenu en mode Down, mais l'espace extérieur en mode Up :
+            // on compense ici pour garder 12 px dehors et 8 px entre
+            // l'en-tête et le contenu dans les deux sens.
+            _contentHost.Margin = ExpandDirection == ExpandDirection.Up
+                ? new Thickness(12, 4, 12, 8)
+                : new Thickness(12, 0, 12, 12);
+
+            RefreshExpanded(); // la flèche dépend de la direction
         }
 
         #endregion

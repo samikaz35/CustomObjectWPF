@@ -8,4 +8,17 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
+	<ItemGroup>
+		<Resource Include="Images\loupe.png" />
+		<Resource Include="Images\x.png" />
+		<Resource Include="Images\oeil-ouvert.png" />
+		<Resource Include="Images\oeil-ferme.png" />
+		<Resource Include="Images\jour.png" />
+		<Resource Include="Images\nuit.png" />
+		<Resource Include="Images\soleil.png" />
+		<Resource Include="Images\lune.png" />
+		<Resource Include="Images\loupe-noir.png" />
+	</ItemGroup>
+
+
 </Project>
