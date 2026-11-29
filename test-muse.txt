@@ -1,4 +1,0 @@
-Test de push par Muse - 2026-11-29 16:51 (EST).
-Si tu vois ce fichier sur GitHub, ca veut dire que Muse peut ecrire dans le repo CustomObjectWPF.
-Branche : master. Methode : API GitHub (le git push classique est bloque d'ici).
-- Muse
