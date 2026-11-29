@@ -1,0 +1,995 @@
+// CustomObjectWPF — RangeSliderCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Slider à deux pastilles pour choisir une PLAGE (min / max) :
+/// glisser de chaque pastille, clic sur la piste = la pastille la
+/// plus proche saute là, flèches du clavier sur la pastille active.
+/// Pour un prix (20 € – 80 €), un âge min / max, une plage de
+/// température… Le SliderCustom (une seule valeur) ne fait pas ça.
+///
+/// Classe de base (RA4.1) : Control. WPF n'a pas de slider à deux
+/// pastilles (Slider n'a qu'une seule Value, on ne peut pas en
+/// ajouter une deuxième par héritage proprement) : rien d'hérité ne
+/// fait le travail, donc on part de Control et on dessine tout.
+/// Orientation est déclarée ici : Control n'en a pas (contrairement
+/// à Slider, qui l'hérite de sa base).
+/// Le clavier (flèches, Début, Fin, PgHaut, PgBas) est géré ici :
+/// la base Control ne touche pas aux flèches, donc pas de double
+/// déplacement (RA4.3).
+///
+/// Règle d'ordre (documentée, pas devinée) : LowerValue est TOUJOURS
+/// &lt;= UpperValue. Quand on glisse une pastille sur l'autre, elle
+/// est BLOQUÉE à l'autre pastille (elle ne la dépasse pas, elle ne
+/// l'échange pas) : la pastille de gauche reste la borne basse, celle
+/// de droite reste la borne haute — sinon on ne saurait plus laquelle
+/// est laquelle au clavier et dans le binding. Poser LowerValue au-
+/// dessus de UpperValue en code / XAML la ramène à UpperValue (et
+/// l'inverse pour UpperValue).
+/// Quand les deux pastilles sont superposées, c'est la pastille haute
+/// (Upper) qui est au-dessus à la souris ; la pastille basse reste
+/// déplaçable au clavier (c'est la pastille active par défaut) ou par
+/// un clic sur la piste (à égalité de distance, c'est la plus proche
+/// qui bouge, donc la basse en cas d'égalité).
+///
+/// NOTE — pas de Watermark (RA4.5.a) : il n'y a pas de texte à saisir,
+/// un texte d'aide n'aurait aucun sens ici. Pas de TrackHeight :
+/// la piste garde 6 px comme le SliderCustom (volontaire, pour
+/// garder la même silhouette ; une propriété TrackHeight pourra
+/// s'ajouter plus tard si on la demande). Pas de ValueTooltip
+/// (bulle de valeur) : le SliderCustom l'a, celui-ci ne l'a pas
+/// encore — à ajouter plus tard si on le demande (RA4.5.a).
+/// Pas de Background blanc posé (comme SliderCustom) : le fond reste
+/// transparent, la partie visible c'est la piste — un fond blanc
+/// peindrait un rectangle derrière le slider sur une fenêtre sombre.
+/// Foreground noir par défaut (SetValue, RA5.4, comme SliderCustom).
+///
+/// Utilisation de base (XAML) :
+///   &lt;custom:RangeSliderCustom LowerValue="20" UpperValue="80" /&gt;
+///   &lt;custom:RangeSliderCustom Minimum="0" Maximum="200" LowerValue="20" UpperValue="80" /&gt;
+/// En code : double bas = monSlider.LowerValue; monSlider.UpperValue = 90;
+/// </summary>
+public class RangeSliderCustom : Control
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// La plus petite valeur possible. Défaut : 0. Si Minimum monte
+    /// au-dessus de Maximum, Maximum est remonté à Minimum.
+    /// </summary>
+    public static readonly DependencyProperty MinimumProperty =
+        DependencyProperty.Register(
+            nameof(Minimum),
+            typeof(double),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(0.0, OnMinimumChanged));
+
+    private static void OnMinimumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RangeSliderCustom control) control.OnMinimumChangedInternal();
+    }
+
+    /// <summary>
+    /// La plus grande valeur possible. Défaut : 100. Si Maximum
+    /// descend sous Minimum, il est remonté à Minimum.
+    /// </summary>
+    public static readonly DependencyProperty MaximumProperty =
+        DependencyProperty.Register(
+            nameof(Maximum),
+            typeof(double),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(100.0, OnMaximumChanged));
+
+    private static void OnMaximumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RangeSliderCustom control) control.OnMaximumChangedInternal();
+    }
+
+    /// <summary>
+    /// La borne basse de la plage (bindable dans les deux sens).
+    /// Défaut : 0. Toujours &lt;= UpperValue : une valeur au-dessus
+    /// de UpperValue est ramenée à UpperValue ; un NaN devient
+    /// Minimum. Le changement lève LowerValueChanged (ancien /
+    /// nouveau).
+    /// </summary>
+    public static readonly DependencyProperty LowerValueProperty =
+        DependencyProperty.Register(
+            nameof(LowerValue),
+            typeof(double),
+            typeof(RangeSliderCustom),
+            new FrameworkPropertyMetadata(
+                0.0,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnLowerValueChanged));
+
+    private static void OnLowerValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RangeSliderCustom control)
+        {
+            control.OnLowerValueChangedInternal((double)e.OldValue, (double)e.NewValue);
+        }
+    }
+
+    /// <summary>
+    /// La borne haute de la plage (bindable dans les deux sens).
+    /// Défaut : 100. Toujours &gt;= LowerValue : une valeur sous
+    /// LowerValue est ramenée à LowerValue ; un NaN devient Maximum.
+    /// Le changement lève UpperValueChanged (ancien / nouveau).
+    /// </summary>
+    public static readonly DependencyProperty UpperValueProperty =
+        DependencyProperty.Register(
+            nameof(UpperValue),
+            typeof(double),
+            typeof(RangeSliderCustom),
+            new FrameworkPropertyMetadata(
+                100.0,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnUpperValueChanged));
+
+    private static void OnUpperValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RangeSliderCustom control)
+        {
+            control.OnUpperValueChangedInternal((double)e.OldValue, (double)e.NewValue);
+        }
+    }
+
+    /// <summary>
+    /// Couleur de la plage entre les deux pastilles. Défaut : null =
+    /// cyan #FF00D1FF, via FirstNonNullBrushConverter (RA5.1 : le
+    /// défaut reste null, la retombée vit dans la résolution, pas
+    /// dans le DP — un Style peut donc toujours poser FillBrush).
+    /// </summary>
+    public static readonly DependencyProperty FillBrushProperty =
+        DependencyProperty.Register(
+            nameof(FillBrush),
+            typeof(Brush),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur de la piste (toute la barre). Défaut : null = gris
+    /// #FF555555, via FirstNonNullBrushConverter (RA5.1).
+    /// </summary>
+    public static readonly DependencyProperty TrackBrushProperty =
+        DependencyProperty.Register(
+            nameof(TrackBrush),
+            typeof(Brush),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur des deux pastilles. Défaut : null = cyan #FF00D1FF,
+    /// via FirstNonNullBrushConverter (RA5.1). Les deux pastilles
+    /// ont la même couleur (une seule propriété, comme le
+    /// SliderCustom n'a qu'un seul ThumbBrush).
+    /// </summary>
+    public static readonly DependencyProperty ThumbBrushProperty =
+        DependencyProperty.Register(
+            nameof(ThumbBrush),
+            typeof(Brush),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Diamètre (en px) des pastilles. Défaut : 18 (comme le
+    /// SliderCustom).
+    /// </summary>
+    public static readonly DependencyProperty ThumbSizeProperty =
+        DependencyProperty.Register(
+            nameof(ThumbSize),
+            typeof(double),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(18.0));
+
+    /// <summary>
+    /// Sens du slider : Horizontal (défaut) ou Vertical.
+    /// Control n'a pas d'Orientation (contrairement à Slider) :
+    /// elle est déclarée ici. Changer l'Orientation reconstruit
+    /// le template (comme le SliderCustom).
+    /// </summary>
+    public static readonly DependencyProperty OrientationProperty =
+        DependencyProperty.Register(
+            nameof(Orientation),
+            typeof(Orientation),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(Orientation.Horizontal));
+
+    /// <summary>
+    /// Coins arrondis de la piste, de la plage et des pastilles.
+    /// Défaut : 1000 = pilule (comme la piste du SliderCustom).
+    /// 0 = coins vifs.
+    /// </summary>
+    public static readonly DependencyProperty CornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(CornerRadius),
+            typeof(CornerRadius),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(new CornerRadius(1000)));
+
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF"),
+                OnNeonPropertyChanged));
+
+    /// <summary>
+    /// Rayon de flou du néon. Défaut : 20 (RA5.8.1 — harmonisé,
+    /// comme tous les contrôles ; jamais 12).
+    /// </summary>
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RangeSliderCustom control) control.RefreshNeon();
+    }
+
+    #endregion
+
+    #region Événements LowerValueChanged / UpperValueChanged
+
+    /// <summary>
+    /// Se déclenche quand LowerValue change (drag, clic sur la
+    /// piste, clavier, ou code), avec l'ancienne et la nouvelle
+    /// valeur (bornée : entre Minimum et UpperValue).
+    /// En XAML : LowerValueChanged="MonSlider_LowerValueChanged".
+    /// </summary>
+    public static readonly RoutedEvent LowerValueChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(LowerValueChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedPropertyChangedEventHandler<double>),
+            typeof(RangeSliderCustom));
+
+    public event RoutedPropertyChangedEventHandler<double> LowerValueChanged
+    {
+        add => AddHandler(LowerValueChangedEvent, value);
+        remove => RemoveHandler(LowerValueChangedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand UpperValue change (drag, clic sur la
+    /// piste, clavier, ou code), avec l'ancienne et la nouvelle
+    /// valeur (bornée : entre LowerValue et Maximum).
+    /// En XAML : UpperValueChanged="MonSlider_UpperValueChanged".
+    /// </summary>
+    public static readonly RoutedEvent UpperValueChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(UpperValueChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedPropertyChangedEventHandler<double>),
+            typeof(RangeSliderCustom));
+
+    public event RoutedPropertyChangedEventHandler<double> UpperValueChanged
+    {
+        add => AddHandler(UpperValueChangedEvent, value);
+        remove => RemoveHandler(UpperValueChangedEvent, value);
+    }
+
+    #endregion
+
+    #region Propriétés
+
+    public double Minimum
+    {
+        get => (double)GetValue(MinimumProperty);
+        set => SetValue(MinimumProperty, value);
+    }
+
+    public double Maximum
+    {
+        get => (double)GetValue(MaximumProperty);
+        set => SetValue(MaximumProperty, value);
+    }
+
+    public double LowerValue
+    {
+        get => (double)GetValue(LowerValueProperty);
+        set => SetValue(LowerValueProperty, value);
+    }
+
+    public double UpperValue
+    {
+        get => (double)GetValue(UpperValueProperty);
+        set => SetValue(UpperValueProperty, value);
+    }
+
+    public Brush? FillBrush
+    {
+        get => (Brush?)GetValue(FillBrushProperty);
+        set => SetValue(FillBrushProperty, value);
+    }
+
+    public Brush? TrackBrush
+    {
+        get => (Brush?)GetValue(TrackBrushProperty);
+        set => SetValue(TrackBrushProperty, value);
+    }
+
+    public Brush? ThumbBrush
+    {
+        get => (Brush?)GetValue(ThumbBrushProperty);
+        set => SetValue(ThumbBrushProperty, value);
+    }
+
+    public double ThumbSize
+    {
+        get => (double)GetValue(ThumbSizeProperty);
+        set => SetValue(ThumbSizeProperty, value);
+    }
+
+    /// <summary>
+    /// Sens du slider : Horizontal (défaut) ou Vertical.
+    /// </summary>
+    public Orientation Orientation
+    {
+        get => (Orientation)GetValue(OrientationProperty);
+        set => SetValue(OrientationProperty, value);
+    }
+
+    public CornerRadius CornerRadius
+    {
+        get => (CornerRadius)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    #endregion
+
+    #region Champs
+
+    private Border? _track;
+    private Border? _fill;
+    private Thumb? _lowerThumb;
+    private Thumb? _upperThumb;
+    private Grid? _grid;
+
+    // Épaisseur de la piste et de la plage, en px (comme le
+    // SliderCustom : TrackHeight = 6 par défaut, ici fixe).
+    private const double TrackThickness = 6.0;
+
+    // Pas du clavier : flèches = 1, PgHaut / PgBas = 10
+    // (comme le SmallChange / LargeChange = 1 / 10 du Slider).
+    private const double KeyboardStep = 1.0;
+    private const double KeyboardLargeStep = 10.0;
+
+    // La pastille que le clavier déplace : la dernière glissée ou
+    // cliquée (par défaut la basse). Le focus est sur le contrôle,
+    // pas sur les pastilles (elles ne sont pas focusables, comme
+    // la pastille du SliderCustom) : c'est ce champ qui dit
+    // laquelle bouge aux flèches.
+    private bool _activeIsUpper;
+
+    #endregion
+
+    #region Constructeur
+
+    public RangeSliderCustom()
+    {
+        Template = BuildTemplate();
+        // Le contrôle doit pouvoir prendre le focus pour que les
+        // flèches marchent après un clic (le clic donne aussi le
+        // focus, voir le handler). Assignation directe : c'est un
+        // comportement, aucun Style n'est censé le définir (RA5.5).
+        Focusable = true;
+        // Texte noir par défaut (cohérence avec les autres contrôles :
+        // SetValue, pas SetCurrentValue — l'héritage l'écrase).
+        SetValue(ForegroundProperty, Media.Brushes.Black);
+        RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Valeurs : bornage + événements
+
+    // Borne à [Minimum, UpperValue], refuse NaN (il devient Minimum).
+    // Math.Clamp ne borne pas NaN (comme NumericUpDown en v31).
+    private double ClampLower(double value)
+    {
+        if (double.IsNaN(value)) return Minimum;
+        return Math.Max(Minimum, Math.Min(UpperValue, value));
+    }
+
+    // Borne à [LowerValue, Maximum], refuse NaN (il devient Maximum).
+    private double ClampUpper(double value)
+    {
+        if (double.IsNaN(value)) return Maximum;
+        return Math.Max(LowerValue, Math.Min(Maximum, value));
+    }
+
+    private void OnLowerValueChangedInternal(double oldValue, double newValue)
+    {
+        // Valeur hors bornes : on repose la valeur corrigée (ça
+        // redéclenche ce callback une fois, avec la valeur déjà
+        // corrigée, donc sans boucle — même pattern que RatingCustom).
+        double corrected = ClampLower(newValue);
+        if (corrected != newValue)
+        {
+            LowerValue = corrected;
+            return;
+        }
+
+        PositionThumbs();
+        if (oldValue != newValue)
+        {
+            RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
+                oldValue, newValue, LowerValueChangedEvent));
+        }
+    }
+
+    private void OnUpperValueChangedInternal(double oldValue, double newValue)
+    {
+        double corrected = ClampUpper(newValue);
+        if (corrected != newValue)
+        {
+            UpperValue = corrected;
+            return;
+        }
+
+        PositionThumbs();
+        if (oldValue != newValue)
+        {
+            RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
+                oldValue, newValue, UpperValueChangedEvent));
+        }
+    }
+
+    private void OnMinimumChangedInternal()
+    {
+        // Maximum < Minimum : on remonte Maximum (ça redéclenche
+        // ce callback une fois, avec Maximum = Minimum, donc sans
+        // boucle — même pattern que RatingCustom pour Maximum < 1).
+        if (Maximum < Minimum)
+        {
+            Maximum = Minimum;
+            return;
+        }
+
+        // On borne la basse d'abord, puis la haute : si LowerValue
+        // est remontée à Minimum, UpperValue se borne ensuite
+        // contre la nouvelle LowerValue (l'ordre inverse laisserait
+        // UpperValue au-dessus de Maximum quand LowerValue était
+        // au-dessus aussi).
+        if (LowerValue < Minimum) LowerValue = Minimum;
+        if (UpperValue < Minimum) UpperValue = Minimum;
+        PositionThumbs();
+    }
+
+    private void OnMaximumChangedInternal()
+    {
+        if (Maximum < Minimum)
+        {
+            Maximum = Minimum;
+            return;
+        }
+
+        // Même ordre que pour Minimum : la basse d'abord, puis la
+        // haute (sinon UpperValue bornée contre l'ancienne
+        // LowerValue resterait au-dessus de Maximum).
+        if (LowerValue > Maximum) LowerValue = Maximum;
+        if (UpperValue > Maximum) UpperValue = Maximum;
+        PositionThumbs();
+    }
+
+    #endregion
+
+    #region Néon (lueur sur la piste, pas de texte à flouter)
+
+    // La lueur est appliquée sur la piste ("trackBorder"), PAS sur
+    // le contrôle entier (RA8.1 / RA8.2 : un effet sur le contrôle
+    // entier désactive ClearType — ici il n'y a pas de texte, mais
+    // la règle reste la même et ça évite une double lueur).
+    private void RefreshNeon()
+    {
+        if (_track != null)
+        {
+            NeonHelper.ApplyEffect(_track, Neon, NeonColor, NeonRadius);
+            Effect = null; // pas de double lueur : elle est sur la couche interne
+        }
+        else
+        {
+            // Template pas encore appliqué (constructeur) : fallback temporaire
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        }
+    }
+
+    #endregion
+
+    #region Template + état initial
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        // Le layout dépend de l'orientation : on reconstruit le template.
+        // (Changement rare, aucun impact en utilisation normale.)
+        if (e.Property == OrientationProperty)
+        {
+            Template = BuildTemplate();
+        }
+
+        // ThumbSize influence la course des pastilles : on les
+        // repositionne (sinon elles restent décalées jusqu'au
+        // prochain changement de valeur).
+        if (e.Property == ThumbSizeProperty)
+        {
+            PositionThumbs();
+        }
+    }
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        // On se désabonne d'abord (sécurité si le template est
+        // réappliqué — RA6.3, même pattern que NumericUpDownCustom
+        // et DatePickerCustom).
+        if (_lowerThumb != null)
+        {
+            _lowerThumb.DragDelta -= Thumb_DragDelta;
+            _lowerThumb.DragStarted -= Thumb_DragStarted;
+        }
+        if (_upperThumb != null)
+        {
+            _upperThumb.DragDelta -= Thumb_DragDelta;
+            _upperThumb.DragStarted -= Thumb_DragStarted;
+        }
+        if (_grid != null) _grid.MouseLeftButtonDown -= Track_MouseDown;
+
+        _track = Template.FindName("trackBorder", this) as Border;
+        _fill = Template.FindName("fillBorder", this) as Border;
+        _lowerThumb = Template.FindName("lowerThumb", this) as Thumb;
+        _upperThumb = Template.FindName("upperThumb", this) as Thumb;
+        // (Repli : si FindName ne retrouvait pas la grille racine,
+        // on la prend comme premier enfant visuel — c'est elle.)
+        _grid = Template.FindName("rangeGrid", this) as Grid
+            ?? (VisualTreeHelper.GetChildrenCount(this) > 0
+                ? VisualTreeHelper.GetChild(this, 0) as Grid
+                : null);
+
+        if (_lowerThumb != null)
+        {
+            _lowerThumb.DragDelta += Thumb_DragDelta;
+            _lowerThumb.DragStarted += Thumb_DragStarted;
+        }
+        if (_upperThumb != null)
+        {
+            _upperThumb.DragDelta += Thumb_DragDelta;
+            _upperThumb.DragStarted += Thumb_DragStarted;
+        }
+        // Le clic est écouté sur la grille entière, pas juste sur
+        // la piste de 6 px (RA7.1, même fix que le SliderCustom).
+        if (_grid != null) _grid.MouseLeftButtonDown += Track_MouseDown;
+
+        RefreshNeon();
+        // État visuel initial à partir des valeurs actuelles (RA6.2) :
+        // LowerValue / UpperValue ont pu être posées en XAML avant
+        // que le template existe.
+        PositionThumbs();
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        PositionThumbs();
+    }
+
+    #endregion
+
+    #region Positionnement
+
+    private double TrackLength()
+    {
+        if (_track == null) return 0;
+        return Orientation == Orientation.Horizontal ? _track.ActualWidth : _track.ActualHeight;
+    }
+
+    /// <summary>
+    /// Place les deux pastilles et la plage selon LowerValue /
+    /// UpperValue. Appelé à chaque changement de valeur, de taille
+    /// ou de template. La plage va du CENTRE de la pastille basse
+    /// au CENTRE de la pastille haute.
+    /// </summary>
+    private void PositionThumbs()
+    {
+        if (_track == null || _fill == null || _lowerThumb == null || _upperThumb == null) return;
+
+        double range = Maximum - Minimum;
+        double ratioLower = range <= 0 ? 0 : (LowerValue - Minimum) / range;
+        double ratioUpper = range <= 0 ? 0 : (UpperValue - Minimum) / range;
+        ratioLower = Math.Max(0, Math.Min(1, ratioLower)); // clamp 0..1
+        ratioUpper = Math.Max(0, Math.Min(1, ratioUpper));
+
+        // Les pastilles voyagent sur (piste - leur propre taille)
+        double travel = Math.Max(0, TrackLength() - ThumbSize);
+        double posLower = ratioLower * travel;
+        double posUpper = ratioUpper * travel;
+        double halfThumb = ThumbSize / 2.0;
+
+        if (Orientation == Orientation.Horizontal)
+        {
+            _lowerThumb.Margin = new Thickness(posLower, 0, 0, 0);
+            _upperThumb.Margin = new Thickness(posUpper, 0, 0, 0);
+            // Plage : du centre de la basse au centre de la haute.
+            _fill.Margin = new Thickness(posLower + halfThumb, 0, 0, 0);
+            _fill.Width = Math.Max(0, posUpper - posLower);
+        }
+        else
+        {
+            // Vertical : 0 en bas. Avec VerticalAlignment=Bottom,
+            // une marge basse = pos place la pastille en haut quand
+            // la valeur = max (même sens que le SliderCustom).
+            _lowerThumb.Margin = new Thickness(0, 0, 0, posLower);
+            _upperThumb.Margin = new Thickness(0, 0, 0, posUpper);
+            _fill.Margin = new Thickness(0, 0, 0, posLower + halfThumb);
+            _fill.Height = Math.Max(0, posUpper - posLower);
+        }
+    }
+
+    private void Thumb_DragStarted(object sender, DragStartedEventArgs e)
+    {
+        // La pastille qu'on vient d'attraper devient la pastille
+        // active pour le clavier (flèches = elle qui bouge).
+        _activeIsUpper = sender == _upperThumb;
+    }
+
+    private void Thumb_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        double travel = Math.Max(0, TrackLength() - ThumbSize);
+        if (travel <= 0) return;
+
+        double range = Maximum - Minimum;
+        bool isUpper = sender == _upperThumb;
+
+        if (Orientation == Orientation.Horizontal)
+        {
+            double delta = e.HorizontalChange / travel * range;
+            if (isUpper) UpperValue = ClampUpper(UpperValue + delta);
+            else LowerValue = ClampLower(LowerValue + delta);
+        }
+        else
+        {
+            // Vers le haut (VerticalChange négatif) = augmenter
+            double delta = -e.VerticalChange / travel * range;
+            if (isUpper) UpperValue = ClampUpper(UpperValue + delta);
+            else LowerValue = ClampLower(LowerValue + delta);
+        }
+        // ClampLower / ClampUpper bloquent la pastille à l'autre
+        // pastille : elle ne la dépasse jamais (voir le doc en tête).
+    }
+
+    private void Track_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_track == null) return;
+
+        // Le handler est sur la grille entière, donc un clic sur une
+        // pastille arrive aussi ici — on l'ignore, sinon la valeur
+        // sauterait avant même que le drag commence (RA7.2, même
+        // fix que le SliderCustom).
+        if ((_lowerThumb != null && _lowerThumb.IsMouseOver)
+            || (_upperThumb != null && _upperThumb.IsMouseOver)) return;
+
+        // Le clic donne le focus au slider : les flèches marchent
+        // juste après, sans avoir à faire Tab d'abord (RA7.2).
+        Focus();
+
+        double travel = Math.Max(0, TrackLength() - ThumbSize);
+        if (travel <= 0) return;
+
+        Point p = e.GetPosition(_track);
+        double ratio;
+
+        if (Orientation == Orientation.Horizontal)
+        {
+            ratio = (p.X - ThumbSize / 2) / travel;
+        }
+        else
+        {
+            ratio = 1 - (p.Y - ThumbSize / 2) / travel;
+        }
+
+        ratio = Math.Max(0, Math.Min(1, ratio));
+        double clickedValue = Minimum + ratio * (Maximum - Minimum);
+
+        // La pastille la PLUS PROCHE bouge ; à égalité, c'est la
+        // basse (ça permet de la décoller quand les deux sont
+        // superposées, puisque la haute est au-dessus à la souris).
+        bool moveUpper = Math.Abs(clickedValue - UpperValue) < Math.Abs(clickedValue - LowerValue);
+        _activeIsUpper = moveUpper;
+        if (moveUpper) UpperValue = ClampUpper(clickedValue);
+        else LowerValue = ClampLower(clickedValue);
+    }
+
+    #endregion
+
+    #region Clavier : flèches, Début, Fin, PgHaut, PgBas (la base ne les gère pas, RA4.3)
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (!IsEnabled)
+        {
+            base.OnKeyDown(e);
+            return;
+        }
+
+        double step = KeyboardStep;
+        double? target = null;
+
+        switch (e.Key)
+        {
+            case Key.Right:
+            case Key.Up:
+                target = _activeIsUpper ? UpperValue + step : LowerValue + step;
+                break;
+            case Key.Left:
+            case Key.Down:
+                target = _activeIsUpper ? UpperValue - step : LowerValue - step;
+                break;
+            case Key.PageUp:
+                target = _activeIsUpper ? UpperValue + KeyboardLargeStep : LowerValue + KeyboardLargeStep;
+                break;
+            case Key.PageDown:
+                target = _activeIsUpper ? UpperValue - KeyboardLargeStep : LowerValue - KeyboardLargeStep;
+                break;
+            case Key.Home:
+                // Début : la borne basse va au Minimum, la borne haute
+                // va à la borne basse (elle ne peut pas passer sous elle).
+                target = _activeIsUpper ? LowerValue : Minimum;
+                break;
+            case Key.End:
+                // Fin : la borne haute va au Maximum, la borne basse
+                // va à la borne haute (elle ne peut pas passer au-dessus).
+                target = _activeIsUpper ? Maximum : UpperValue;
+                break;
+            default:
+                base.OnKeyDown(e);
+                return;
+        }
+
+        if (target.HasValue)
+        {
+            // Le bornage (ClampLower / ClampUpper) bloque à l'autre
+            // pastille, comme au drag.
+            if (_activeIsUpper) UpperValue = ClampUpper(target.Value);
+            else LowerValue = ClampLower(target.Value);
+            e.Handled = true;
+        }
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        bool vertical = Orientation == Orientation.Vertical;
+
+        // Binding "remonte d'un niveau" : utilisé pour les propriétés
+        // des pastilles, dont le TemplatedParent est le Thumb lui-même.
+        RelativeSource ancestor =
+            new(RelativeSourceMode.FindAncestor, typeof(RangeSliderCustom), 1);
+        RelativeSource templatedParent =
+            new(RelativeSourceMode.TemplatedParent);
+
+        // Premier pinceau non nul (RA5.1) : la propriété, sinon la
+        // retombée neutre. Le convertisseur est sans état, une seule
+        // instance suffit (même pattern que RatingCustom).
+        FirstNonNullBrushConverter firstNonNull = new();
+
+        MultiBinding TrackBackgroundBinding()
+        {
+            MultiBinding binding = new() { Converter = firstNonNull };
+            binding.Bindings.Add(new WPF.Data.Binding(nameof(TrackBrush)) { RelativeSource = templatedParent });
+            binding.Bindings.Add(new WPF.Data.Binding
+            {
+                Source = new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF555555"))
+            });
+            return binding;
+        }
+
+        MultiBinding FillBackgroundBinding()
+        {
+            MultiBinding binding = new() { Converter = firstNonNull };
+            binding.Bindings.Add(new WPF.Data.Binding(nameof(FillBrush)) { RelativeSource = templatedParent });
+            binding.Bindings.Add(new WPF.Data.Binding
+            {
+                Source = new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF00D1FF"))
+            });
+            return binding;
+        }
+
+        MultiBinding ThumbBackgroundBinding()
+        {
+            MultiBinding binding = new() { Converter = firstNonNull };
+            binding.Bindings.Add(new WPF.Data.Binding(nameof(ThumbBrush)) { RelativeSource = ancestor });
+            binding.Bindings.Add(new WPF.Data.Binding
+            {
+                Source = new SolidColorBrush(
+                    (Color)ColorConverter.ConvertFromString("#FF00D1FF"))
+            });
+            return binding;
+        }
+
+        FrameworkElementFactory grid = new(typeof(Grid));
+        grid.Name = "rangeGrid";
+        grid.SetValue(Grid.BackgroundProperty, Brushes.Transparent); // zone cliquable
+
+        if (vertical)
+        {
+            grid.SetBinding(
+                FrameworkElement.MinWidthProperty,
+                new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
+        }
+        else
+        {
+            grid.SetBinding(
+                FrameworkElement.MinHeightProperty,
+                new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
+        }
+
+        // Piste (toute la barre)
+        FrameworkElementFactory track = new(typeof(Border));
+        track.Name = "trackBorder";
+        // Forme pilotée par CornerRadius (binding dynamique)
+        track.SetBinding(
+            Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+        track.SetBinding(Border.BackgroundProperty, TrackBackgroundBinding());
+
+        if (vertical)
+        {
+            track.SetValue(FrameworkElement.WidthProperty, TrackThickness);
+            track.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            track.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+        }
+        else
+        {
+            track.SetValue(FrameworkElement.HeightProperty, TrackThickness);
+            track.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            track.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+        }
+
+        // Plage entre les deux pastilles (positionnée en code :
+        // Marge + Largeur / Hauteur, voir PositionThumbs).
+        FrameworkElementFactory fill = new(typeof(Border));
+        fill.Name = "fillBorder";
+        fill.SetBinding(
+            Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+        fill.SetBinding(Border.BackgroundProperty, FillBackgroundBinding());
+
+        if (vertical)
+        {
+            fill.SetValue(FrameworkElement.WidthProperty, TrackThickness);
+            fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            fill.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Bottom);
+        }
+        else
+        {
+            fill.SetValue(FrameworkElement.HeightProperty, TrackThickness);
+            fill.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+        }
+
+        // Pastille : template avec bindings vers le RangeSliderCustom
+        Controls.ControlTemplate thumbTemplate = new(typeof(Thumb));
+        FrameworkElementFactory thumbBorder = new(typeof(Border));
+        // Forme pilotée par CornerRadius (binding dynamique)
+        thumbBorder.SetBinding(
+            Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = ancestor });
+        thumbBorder.SetBinding(Border.BackgroundProperty, ThumbBackgroundBinding());
+        thumbBorder.SetBinding(
+            Border.WidthProperty,
+            new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });
+        thumbBorder.SetBinding(
+            Border.HeightProperty,
+            new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });
+        thumbTemplate.VisualTree = thumbBorder;
+
+        FrameworkElementFactory lowerThumb = new(typeof(Thumb));
+        lowerThumb.Name = "lowerThumb";
+        lowerThumb.SetValue(Thumb.TemplateProperty, thumbTemplate);
+        lowerThumb.SetValue(FrameworkElement.FocusableProperty, false); // le focus reste sur le slider (clavier)
+
+        FrameworkElementFactory upperThumb = new(typeof(Thumb));
+        upperThumb.Name = "upperThumb";
+        upperThumb.SetValue(Thumb.TemplateProperty, thumbTemplate);
+        upperThumb.SetValue(FrameworkElement.FocusableProperty, false);
+
+        if (vertical)
+        {
+            lowerThumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            lowerThumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Bottom);
+            upperThumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            upperThumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Bottom);
+        }
+        else
+        {
+            lowerThumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+            lowerThumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            upperThumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+            upperThumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        }
+
+        // Ordre : piste, plage, pastille basse, pastille haute.
+        // La haute est AU-DESSUS quand les deux sont superposées.
+        grid.AppendChild(track);
+        grid.AppendChild(fill);
+        grid.AppendChild(lowerThumb);
+        grid.AppendChild(upperThumb);
+
+        Controls.ControlTemplate template = new(typeof(RangeSliderCustom));
+        template.VisualTree = grid;
+
+        // Désactivé : contrôle estompé (comme RatingCustom).
+        Trigger disabledTrigger = new()
+        {
+            Property = UIElement.IsEnabledProperty,
+            Value = false
+        };
+        disabledTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.OpacityProperty,
+            TargetName = "rangeGrid",
+            Value = 0.5
+        });
+        template.Triggers.Add(disabledTrigger);
+
+        return template;
+    }
+
+    #endregion
+}

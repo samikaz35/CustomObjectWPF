@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 35
+// VERSION : 37
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -238,6 +238,20 @@
 //        appliqué au Loaded du bouton (son template s'applique après
 //        celui du contrôle, donc au OnApplyTemplate la bordure n'existe
 //        pas encore — même piège que le fond du bouton, v24).
+//   v36 (2026-11-29) : SliderCustom : la bulle ValueTooltip est centrée
+//        au-dessus de la pastille (la boule), et non plus au-dessus de la
+//        souris — quand on attrape la pastille par le bord, la souris est
+//        décalée du centre, et la bulle paraissait de travers.
+//   v37 (2026-11-29) : 11 nouveaux contrôles — TimePickerCustom,
+//        TagBoxCustom, ToastCustom, AutoCompleteBoxCustom,
+//        SegmentedControlCustom, BadgeCustom, ScrollViewerCustom,
+//        RangeSliderCustom, PaginationCustom, EmptyStateCustom,
+//        DividerCustom ; TextBoxCustom : InputMask (regex) + validation
+//        visuelle (IsValid / ErrorMessage) ; SearchBoxCustom :
+//        autocomplétion (ItemsSource + suggestions) ; ListBoxCustom et
+//        ComboBoxCustom : propriétés de scrollbar (les mêmes 8 que
+//        ScrollViewerCustom) ; vitrine : bascule thème sombre / clair +
+//        recherche poussée (contrôles + propriétés).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -249,6 +263,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 35;
+    public const int Version = 37;
 }
 

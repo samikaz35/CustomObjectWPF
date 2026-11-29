@@ -464,7 +464,7 @@ public class SliderCustom : Slider
     // Bulle qui montre la valeur pendant qu'on glisse la pastille.
     // C'est une Popup à part (pas dans le template), placée en
     // coordonnées écran (PlacementMode.Absolute) et repositionnée à
-    // chaque DragDelta (PositionValuePopup) : elle suit la souris,
+    // chaque DragDelta (PositionValuePopup) : elle suit la pastille,
     // centrée au-dessus (horizontal) ou à gauche (vertical). Créée
     // une seule fois, à la première utilisation. Montrée seulement
     // pendant le drag (DragStarted -> DragCompleted) ; un clic sur
@@ -528,27 +528,32 @@ public class SliderCustom : Slider
         // Placement ABSOLU (coordonnées écran) : la position est
         // calculée par PositionValuePopup, juste après l'ouverture.
         // (PlacementTarget + PlacementMode.Top ne suivaient pas la
-        // souris : une Popup WPF ne se repositionne pas quand sa
+        // pastille : une Popup WPF ne se repositionne pas quand sa
         // cible bouge — la bulle restait là où le drag avait commencé.)
         _valuePopup.Placement = PlacementMode.Absolute;
         _valuePopup.IsOpen = true;
         PositionValuePopup();
     }
 
-    // Repositionne la bulle sur la souris (coordonnées écran),
+    // Repositionne la bulle sur la pastille (coordonnées écran),
     // centrée au-dessus (horizontal) ou à gauche (vertical).
     // Appelée à l'ouverture et à chaque DragDelta : la bulle suit
-    // la souris, pas seulement la pastille. Le texte suit la valeur.
+    // la pastille, pas la souris — quand on attrape la pastille par
+    // le bord, la souris est décalée du centre, et la bulle
+    // au-dessus de la souris paraissait de travers. Le texte suit
+    // la valeur.
     private void PositionValuePopup()
     {
         if (_valuePopup == null || _valuePopupText == null) return;
         if (!_valuePopup.IsOpen || !IsLoaded) return;
-        if (_valuePopup.Child == null) return;
+        if (_valuePopup.Child == null || _thumb == null) return;
 
         _valuePopupText.Text = FormatTooltipValue();
 
-        // Position de la souris, en coordonnées écran.
-        Point ecran = PointToScreen(Mouse.GetPosition(this));
+        // Centre de la pastille, en coordonnées écran.
+        Point centre = _thumb.TranslatePoint(
+            new Point(_thumb.ActualWidth / 2, _thumb.ActualHeight / 2), this);
+        Point ecran = PointToScreen(centre);
         // Taille réelle de la bulle (mesurée à la volée, sinon
         // DesiredSize serait 0 avant le premier affichage).
         _valuePopup.Child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -556,13 +561,17 @@ public class SliderCustom : Slider
 
         if (Orientation == Orientation.Vertical)
         {
-            _valuePopup.HorizontalOffset = ecran.X - taille.Width - 10;
+            // À gauche de la pastille, centrée verticalement sur elle.
+            double gauche = ecran.X - _thumb.ActualWidth / 2;
+            _valuePopup.HorizontalOffset = gauche - taille.Width - 10;
             _valuePopup.VerticalOffset = ecran.Y - taille.Height / 2;
         }
         else
         {
+            // Au-dessus de la pastille, centrée horizontalement sur elle.
+            double haut = ecran.Y - _thumb.ActualHeight / 2;
             _valuePopup.HorizontalOffset = ecran.X - taille.Width / 2;
-            _valuePopup.VerticalOffset = ecran.Y - taille.Height - 10;
+            _valuePopup.VerticalOffset = haut - taille.Height - 10;
         }
     }
 

@@ -4,7 +4,7 @@ Mon premier projet en **VibeCoding**.
 
 L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je veux à une IA, puis itérer — en créant des **assets pour mes futurs projets WPF** : une librairie de contrôles custom, prêts à copier-coller.
 
-> **Version actuelle : v35** — 21 contrôles, 312 exemples + 21 blocs de code dans la vitrine. Librairie découpée en 23 fichiers (un par contrôle + Common.cs + Version.cs).
+> **Version actuelle : v37** — 32 contrôles, 495 exemples + 32 blocs de code dans la vitrine. Librairie découpée en 34 fichiers (un par contrôle + Common.cs + Version.cs).
 
 ---
 
@@ -18,7 +18,7 @@ L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je 
   - [Le Néon](#le-néon)
   - [Le Watermark (texte d'aide)](#le-watermark-texte-daide)
   - [Les défauts neutres (thème blanc)](#les-défauts-neutres-thème-blanc)
-- [Les 21 contrôles, en détail](#les-21-contrôles-en-détail)
+- [Les 32 contrôles, en détail](#les-32-contrôles-en-détail)
   - [ButtonCustom](#buttoncustom)
   - [CheckBoxCustom](#checkboxcustom)
   - [ToggleSwitchCustom](#toggleswitchcustom)
@@ -40,6 +40,17 @@ L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je 
   - [RatingCustom](#ratingcustom)
   - [FilePickerCustom](#filepickercustom)
   - [ColorPickerCustom](#colorpickercustom)
+  - [TimePickerCustom](#timepickercustom)
+  - [TagBoxCustom](#tagboxcustom)
+  - [ToastCustom](#toastcustom)
+  - [AutoCompleteBoxCustom](#autocompleteboxcustom)
+  - [SegmentedControlCustom](#segmentedcontrolcustom)
+  - [BadgeCustom](#badgecustom)
+  - [ScrollViewerCustom](#scrollviewercustom)
+  - [RangeSliderCustom](#rangeslidercustom)
+  - [PaginationCustom](#paginationcustom)
+  - [EmptyStateCustom](#emptystatecustom)
+  - [DividerCustom](#dividercustom)
 - [Les événements](#les-événements)
 - [Cas d'utilisation (recettes)](#cas-dutilisation-recettes)
 - [Historique des versions](#historique-des-versions)
@@ -49,7 +60,7 @@ L'idée, c'est d'expérimenter le vibe coding — coder en décrivant ce que je 
 
 ## C'est quoi ?
 
-Une librairie de **21 contrôles WPF custom** dans **un seul fichier C#** (`CustomObjectWPF.cs`), sans aucune dépendance externe. Les images (œil, loupe, X) sont intégrées directement dans le fichier en base64 : **le fichier voyage seul**, pas besoin de dossier d'images.
+Une librairie de **32 contrôles WPF custom** dans **34 fichiers C#** (un par contrôle + `Common.cs` + `Version.cs`), sans aucune dépendance externe. Les images (œil, loupe, X) sont intégrées directement dans le fichier en base64 : **le fichier voyage seul**, pas besoin de dossier d'images.
 
 Chaque contrôle a ses propres propriétés utiles (coins arrondis, néon, texte d'aide, icônes...) et **garde le comportement normal de WPF** : les `Style`, les `Trigger` et les `Binding` marchent comme d'habitude.
 
@@ -60,13 +71,13 @@ Chaque contrôle a ses propres propriétés utiles (coins arrondis, néon, texte
 | `ToggleSwitchCustom` | Interrupteur on/off avec couleurs personnalisées. |
 | `CardCustom` | Carte avec titre, contenu et néon. |
 | `SliderCustom` | Curseur avec piste et pastille colorées. |
-| `ListBoxCustom` | Liste avec sélection stylée — même des cartes dedans. |
+| `ListBoxCustom` | Liste avec sélection stylée — même des cartes dedans — et scrollbar customisable. |
 | `TextBoxCustom` | Champ texte avec Watermark et néon. |
 | `PasswordBoxCustom` | Mot de passe classique, avec un `Password` bindable. |
 | `PasswordRevealCustom` | Mot de passe + œil pour révéler le texte. |
 | `SearchBoxCustom` | Barre de recherche : loupe cliquable, X pour effacer, Watermark, événements. |
 | `NumericUpDownCustom` | Nombre avec boutons +/−, molette, flèches et format d'affichage. |
-| `ComboBoxCustom` | Liste déroulante avec Placeholder et sélection lisible. |
+| `ComboBoxCustom` | Liste déroulante avec Placeholder, sélection lisible et scrollbar customisable. |
 | `RadioButtonCustom` | Bouton radio : cercle + libellé, un seul choix par `GroupName`. |
 | `ProgressBarCustom` | Barre de progression avec remplissage coloré et pourcentage optionnel. |
 | `CircularProgressBarCustom` | Anneau de progression : piste circulaire + arc + pourcentage au centre. |
@@ -76,6 +87,17 @@ Chaque contrôle a ses propres propriétés utiles (coins arrondis, néon, texte
 | `RatingCustom` | Note par étoiles, cliquable, avec demi-étoiles et lecture seule. |
 | `FilePickerCustom` | Choisir un fichier : champ + bouton « Parcourir… », boîte de dialogue Windows. |
 | `ColorPickerCustom` | Sélecteur de couleur : aperçu + palette, curseurs R / V / B et champ Hex. |
+| `TimePickerCustom` | Champ d'heure : saisie au clavier ou sélecteur avec flèches + / −, format et Watermark. |
+| `TagBoxCustom` | Champ de tags : on tape un mot, Entrée ou virgule, ça devient une pastille avec un X pour l'enlever. |
+| `ToastCustom` | Petit message dans un coin : titre + texte, reste jusqu'au X ou disparaît après un temps, barre qui se vide, clic pour fermer. |
+| `AutoCompleteBoxCustom` | Champ de saisie avec suggestions pendant qu'on tape (Popup filtrée, clavier, choix). L'autocomplétion marche aussi dans `SearchBoxCustom`. |
+| `SegmentedControlCustom` | Boutons collés, un seul actif : filtres, choix de vue, taille S / M / L. |
+| `BadgeCustom` | Petite pastille sur un élément : chiffre, point, étiquette « Nouveau ». |
+| `ScrollViewerCustom` | Zone de défilement : scrollbar full customisable (pastille, piste, survol, appui, largeur, coins, opacité, flèches). |
+| `RangeSliderCustom` | Curseur à deux pastilles : choisir une plage (prix, âge), avec bornes qui ne se croisent jamais. |
+| `PaginationCustom` | Navigation de pages : numéros + Précédent / Suivant, avec « … » quand il y a trop de pages. |
+| `EmptyStateCustom` | État vide : icône + titre + texte + bouton d'action, pour quand une liste n'a rien à afficher. |
+| `DividerCustom` | Séparateur stylé : trait plein, tirets ou pointillés, avec texte au milieu si besoin. |
 
 ---
 
@@ -121,7 +143,7 @@ C'est tout. **Pas de package NuGet, pas de DLL à référencer, pas de dossier d
 
 ## La vitrine (démo)
 
-Le projet `Vitrine/` montre **tous les contrôles** avec une navigation : **une page par contrôle, un exemple par propriété** (312 exemples), avec des cas d'utilisation concrets (quantité, note sur 10, prix, courriel, téléphone...).
+Le projet `Vitrine/` montre **tous les contrôles** avec une navigation : **une page par contrôle, un exemple par propriété** (495 exemples), avec des cas d'utilisation concrets (quantité, note sur 10, prix, courriel, téléphone...).
 
 Pour la lancer :
 
@@ -199,7 +221,7 @@ Et la plupart des valeurs par défaut **ne bloquent rien** : elles sont posées 
 
 ---
 
-## Les 21 contrôles, en détail
+## Les 32 contrôles, en détail
 
 > Dans les tableaux, **Défaut** = la valeur quand tu ne mets rien. Les propriétés de base héritées de WPF (ex. : `IsEnabled`, `Width`, `Height`, `FontSize`, `Background`, `BorderBrush`) ne sont pas listées : elles marchent comme d'habitude.
 
@@ -314,7 +336,7 @@ Un curseur (piste + pastille). La valeur, le minimum et le maximum sont les prop
 | `TrackCornerRadius` | `CornerRadius` | `1000` (pilule) | La forme de la piste : `0` = rectangle, grande valeur = pilule. |
 | `ThumbCornerRadius` | `CornerRadius` | `1000` (rond) | La forme de la pastille : `0` = carré, grande valeur = rond. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
-| `ValueTooltip` | `bool` | `False` | Affiche une bulle avec la valeur pendant qu'on glisse la pastille (drag seulement). La bulle suit la souris (repositionnée à chaque mouvement). |
+| `ValueTooltip` | `bool` | `False` | Affiche une bulle avec la valeur pendant qu'on glisse la pastille (drag seulement). La bulle est centrée au-dessus de la pastille (repositionnée à chaque mouvement). |
 | `ValueTooltipFormat` | `string` | `"0.##"` | Format de la valeur dans la bulle (ex. : `"0.0"`, `"0 %"`). `"0.##"` = 2 décimales max, pour ne pas afficher un méga-float quand on glisse. `null` = la valeur telle quelle. Un format invalide est ignoré. |
 | `ValueTooltipBackground` | `Brush` | gris très sombre `#FF333333` | Le fond de la bulle. |
 | `ValueTooltipForeground` | `Brush` | blanc | La couleur du texte de la bulle. |
@@ -374,6 +396,12 @@ Un champ texte classique (c'est un vrai `TextBox` de WPF, avec `Text`, `MaxLengt
 | `ClearIconHoverColor` | `Brush` | `null` | La couleur du X au survol. |
 | `ClearIconHoverBackground` | `Brush` | `null` (= gris clair) | Le fond derrière le X quand la souris est dessus. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+| `InputMask` | `string` | `null` (pas de masque) | Le masque de saisie (regex) : le texte doit matcher le pattern en entier (ex. téléphone `\d{3}-\d{3}-\d{4}`, code postal `[A-Za-z]\d[A-Za-z] \d[A-Za-z]\d`). La saisie n'est jamais bloquée, on valide seulement. |
+| `IsValid` | `bool` | `True` | Vrai quand le texte matche le masque (ou quand il n'y a pas de masque). **Lecture seule** : calculé à chaque changement de texte et au chargement. Un champ vide est toujours valide. |
+| `ErrorMessage` | `string` | `null` (= « Format invalide ») | Le message affiché sous le champ quand le texte est invalide. Si le masque est mal formé, le message est « Masque invalide ». |
+| `ErrorBorderBrush` | `Brush` | `null` (= rouge) | La couleur de la bordure quand le texte est invalide. |
+| `ErrorForeground` | `Brush` | `null` (= rouge) | La couleur du message d'erreur sous le champ. |
+| `ShowErrorMessage` | `bool` | `True` | Affiche ou non le message sous le champ. Faux = la bordure devient quand même rouge, mais pas de message. |
 
 ```xml
 <custom:TextBoxCustom Text="Bonjour" Watermark="Tape ton nom..." CornerRadius="20" />
@@ -895,15 +923,690 @@ picker.PresetColors = new ObservableCollection<Color>
 
 **Champ Hex :** on tape `#RRGGBB` (ou `RRGGBB`, ou la forme courte `#RGB`), Entrée ou perte de focus pour valider. Un code invalide est refusé : le champ reprend la couleur courante, rien n'est perdu. Échap annule la frappe et referme la Popup.
 
+### TimePickerCustom
+
+Un champ d'heure : tape l'heure au clavier, ou clique sur l'icône horloge pour choisir
+avec les flèches + / − (heures et minutes) dans le sélecteur qui s'ouvre (une `Popup`).
+Le pendant du `DatePickerCustom`, pour les heures. L'heure tapée est validée quand on
+quitte le champ ou sur Entrée (format `TimeFormat`, sinon heure libre) ; une heure
+invalide remet l'heure déjà choisie (pas 00:00), et un champ **vide efface l'heure**
+(`SelectedTime` devient `null`). Dans le champ, les flèches haut / bas du clavier
+changent les minutes d'un pas (`MinuteStep`).
+
+**Fond avec une image** : pas besoin d'une propriété — le `Background` hérité accepte un
+`ImageBrush`. L'image est découpée aux coins arrondis du champ :
+
+```xml
+<custom:TimePickerCustom>
+    <custom:TimePickerCustom.Background>
+        <ImageBrush ImageSource="Images/fond.png" Stretch="UniformToFill" />
+    </custom:TimePickerCustom.Background>
+</custom:TimePickerCustom>
+```
+
+**Fond du sélecteur avec une image** : même chose, mais sur `PopupBackground` (c'est le
+fond de la Popup qui s'ouvre, pas du champ) :
+
+```xml
+<custom:TimePickerCustom>
+    <custom:TimePickerCustom.PopupBackground>
+        <ImageBrush ImageSource="Images/fond.png" Stretch="UniformToFill" />
+    </custom:TimePickerCustom.PopupBackground>
+</custom:TimePickerCustom>
+```
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `SelectedTime` | `TimeSpan?` | `null` (pas d'heure) | L'heure choisie, à lire ou à poser en code (bindable, deux sens). |
+| `TimeFormat` | `string` | `"HH:mm"` | Le format de l'heure affichée dans le champ. `"HH:mm:ss"` affiche aussi les secondes, `"hh:mm tt"` passe en 12 h (02:30 PM). Le format passe par `DateTime` (en `InvariantCulture`) : `TimeSpan` n'accepte que `"hh"` et planterait sur `"HH"`. |
+| `Watermark` | `string` | `""` (pas d'aide) | Le texte d'aide quand aucune heure n'est choisie. |
+| `WatermarkColor` | `Brush` | Gris `#FF808080` | La couleur du texte d'aide. |
+| `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis du champ et du cadre du sélecteur. |
+| `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | La couleur de la bordure quand le champ a le focus (gardée tant que le sélecteur est ouvert). |
+| `ClockIconColor` | `Brush` | `null` (= `Foreground`) | La couleur de l'icône horloge (la petite horloge à droite du champ). |
+| `PopupBackground` | `Brush` | `null` (blanc) | Le fond du sélecteur d'heure qui s'ouvre (la Popup). Accepte aussi une image (`ImageBrush`), comme le fond du champ. |
+| `IsDropDownOpen` | `bool` | `False` | Ouvre/ferme le sélecteur (bindable, en code). |
+| `MinuteStep` | `int` | `1` | Le pas des flèches des minutes, en minutes (1 = une minute à la fois, 15 = par quarts d'heure). Borné à 1..60 au moment de l'utilisation. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+
+```xml
+<custom:TimePickerCustom SelectedTime="14:30:00" TimeFormat="HH:mm" Watermark="Choisir une heure..." />
+```
+
+**Événement :** `TimeChanged` — déclenché quand l'heure change (flèches du sélecteur,
+saisie au clavier, flèches haut / bas dans le champ, ou code), avec l'ancienne et la
+nouvelle heure (`TimeSpan?`, `null` = pas d'heure).
+
+**Les flèches bouclent** : 23 + 1 h = 00 h, 23:59 + 1 min = 00:00. Quand rien n'est
+choisi, le sélecteur montre 00:00 comme point de départ (juste l'affichage,
+`SelectedTime` reste `null` tant qu'on ne touche pas à une flèche).
+
+**Les secondes** : la Popup ne règle que les heures et les minutes. Si le format
+affiche des secondes (`"HH:mm:ss"`), elles sont conservées telles quelles quand on
+utilise les flèches (elles ne sont modifiables qu'en tapant dans le champ).
+
+**Ce que le contrôle n'a volontairement PAS (RA4.5.a) :** pas de `IsReadOnly` (comme le
+`DatePickerCustom` : on verrouille avec `IsEnabled = False`) ; pas de `HoverBackground` /
+`PressedBackground` (le bouton horloge a son voile de survol intégré, comme le bouton
+calendrier du `DatePickerCustom`) ; pas de `DisplayTime` (l'équivalent du `DisplayDate`
+du `DatePickerCustom` : la Popup n'a pas de « mois affiché », elle montre toujours
+l'heure choisie, ou 00:00 si rien n'est choisi) ; pas de `ShowSeconds` (les secondes ne
+s'affichent que si le `TimeFormat` les contient).
+### TagBoxCustom
+
+Un champ de tags (pastilles) : on tape un mot, Entrée ou virgule, et le mot devient une pastille avec un X pour l'enlever. Backspace sur le champ vide enlève le dernier tag. Le champ se vide après chaque ajout (seulement si au moins un tag a été ajouté). Si on colle « farine, sucre, beurre » puis Entrée, la virgule sépare : ça fait 3 tags d'un coup. Le champ grandit en hauteur quand les pastilles s'enroulent sur plusieurs lignes.
+
+**Utilisation de base** : tu poses `Watermark` (le texte d'aide), puis tu lis `Tags` en code (`foreach (string tag in monTagBox.Tags)`) pour enregistrer les tags — par exemple les catégories d'un document, en base de données. Pour réagir à chaque ajout / retrait, écoute `TagAdded` / `TagRemoved` (`e.Tag` = le tag).
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `Tags` | `ObservableCollection<string>` | collection vide | La liste des tags (bindable dans les deux sens). On peut ajouter / retirer en code, les pastilles se reconstruisent toutes seules. Chaque contrôle a sa propre collection. |
+| `Watermark` | `string` | `""` | Texte d'aide quand il n'y a aucun tag et que le champ est vide. |
+| `WatermarkColor` | `Brush` | gris `#FF808080` | Couleur du texte d'aide (toujours un peu transparent, opacité 0,6). |
+| `CornerRadius` | `CornerRadius` | `10` | Coins arrondis du champ. |
+| `FocusedBorderBrush` | `Brush` | `null` (= BorderBrush) | Bordure quand le champ a le focus. |
+| `TagBackground` | `Brush` | `null` = gris clair | Fond des pastilles. |
+| `TagForeground` | `Brush` | `null` = Foreground | Couleur du texte des pastilles (et de leur X). |
+| `TagCornerRadius` | `CornerRadius` | `1000` | Coins arrondis des pastilles (1000 = pilule). |
+| `TagSpacing` | `double` | `6` | Espacement entre deux pastilles (en px), et entre la dernière pastille et le champ. |
+| `AllowDuplicates` | `bool` | `False` | Vrai = deux fois le même tag accepté. Faux = le doublon est refusé (le texte reste dans le champ). Comparaison exacte (sensible à la casse). |
+| `MaxTags` | `int` | `0` | Nombre maximum de tags. 0 = illimité. Au-delà, le tag est refusé (le texte reste dans le champ). Appliqué seulement par `TryAddTag` (clavier) : un `Tags.Add` direct en code contourne la limite. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour du champ. |
+| `TagAdded` / `TagRemoved` | événements | — | Se déclenchent quand un tag est ajouté / enlevé (clavier, X de la pastille, ou `Tags.Add` / `Tags.Remove` en code), avec `e.Tag`. |
+
+**Pas de `ShowClearButton` (volontaire, RA4.5.a)** : chaque pastille a déjà son propre X ; un X global effacerait tous les tags d'un coup. Pour tout effacer en code : `monTagBox.Tags.Clear()`. **Pas de propriété `Text` / `InputText` (volontaire)** : le texte en cours de frappe est transitoire, il devient un tag à Entrée ou à la virgule ; `Tags` est la seule source de vérité. **Pas de `IsReadOnly` (volontaire)** : pas demandé pour la v37 — `IsEnabled = False` grise le contrôle pour un affichage seul.
+
+**Clavier** : Entrée ou virgule = ajoute le tag, Backspace sur champ vide = enlève le dernier tag. Le focus va au champ de saisie quand on clique n'importe où sur le contrôle (ou avec Tab).
+
+```xml
+<custom:TagBoxCustom Watermark="Ajoute un tag..." />
+<custom:TagBoxCustom Watermark="Catégories..." TagBackground="#FFD6EAF8" TagForeground="#FF1A5276" TagCornerRadius="6" TagAdded="MesTags_TagAdded" />
+```
+
+```csharp
+// En code : ajouter, enlever, ou lire tous les tags.
+bool ajoute = monTagBox.TryAddTag("C#"); // faux si doublon (AllowDuplicates = False) ou limite MaxTags atteinte
+monTagBox.Tags.Remove("WPF");
+foreach (string tag in monTagBox.Tags) { /* enregistrer tag en base... */ }
+
+// Réagir à chaque ajout / retrait.
+private void MesTags_TagAdded(object sender, TagEventArgs e)
+{
+    txtResultat.Text = "Ajouté : " + e.Tag;
+}
+```
+
+**Cas d'application — les catégories d'un document (RépertoireDeCode) :** un seul `TagBoxCustom` remplace une ListBox + un TextBox + un bouton « Ajouter » + un bouton « Enlever ». On tape la catégorie, Entrée, c'est rangé ; le X enlève. À la sauvegarde, on lit `Tags` et on enregistre chaque catégorie. Voir la page `TagBoxCustom` de la vitrine (carte « Catégories d'un document »).
+### ToastCustom
+
+Un petit message dans un coin de la fenêtre : un titre, un texte, un X pour le fermer. Il reste
+affiché jusqu'au X, ou il disparaît tout seul après un temps (`Duration`) — avec une barre qui se
+vide en option (`ShowProgressBar`). Un clic dessus le ferme (événement `Click`). On le pose dans
+le `Grid` racine de la fenêtre : il s'aligne tout seul dans le coin choisi (`Position`).
+
+**Utilisation de base** : tu poses `Title` et `Message`, puis tu ouvres avec `IsOpen = true`
+(en XAML ou en code). Pour une confirmation qui disparaît toute seule, mets `Duration = 4` ;
+pour une erreur qui doit rester, laisse `Duration = 0`.
+
+| Propriété | Type | Défaut | Ce que ça fait |
+|---|---|---|---|
+| `Title` | `string` | `""` (vide) | Le titre du toast (en gras, en haut). Ligne masquée tant qu'il n'y a pas de titre. |
+| `Message` | `string` | `""` (vide) | Le texte du toast (sous le titre, retour à la ligne automatique). Ligne masquée tant qu'il n'y a pas de texte. |
+| `IsOpen` | `bool` | `False` | Vrai = le toast est affiché, faux = il est caché. Le mettre à faux le ferme (et lève `Closed`). |
+| `Duration` | `double` | `0` | Durée d'affichage en secondes. 0 = reste affiché jusqu'au X. Une valeur négative est ramenée à 0. Changer `Duration` pendant que le toast est ouvert relance le compte à rebours. |
+| `ShowProgressBar` | `bool` | `True` | Affiche la barre qui se vide pendant `Duration`. Elle n'apparaît que si une durée est posée (`Duration > 0`) et que le toast est ouvert. Une fois vide, le toast disparaît. |
+| `Position` | `ToastPosition` | `BottomLeft` | Le coin : `BottomLeft` (bas-gauche), `BottomRight`, `TopLeft`, `TopRight`. Le contrôle s'aligne tout seul (+ marge de 16 px au bord). |
+| `ShowCloseButton` | `bool` | `True` | Affiche le bouton X. Faux : pas de X, le toast ne se ferme que par un clic dessus, par la fin de `Duration`, ou en code. |
+| `TitleForeground` | `Brush` | `null` = `Foreground` | La couleur du titre. |
+| `MessageForeground` | `Brush` | `null` = `Foreground` | La couleur du texte. |
+| `Background` | `Brush` | Blanc | Le fond du toast (hérité de `Control`, posé par défaut à blanc). |
+| `CornerRadius` | `CornerRadius` | `8` | L'arrondi des coins. 0 = coins vifs. |
+| `BorderBrush` / `BorderThickness` | `Brush` / `Thickness` | `#FFABADB3` / `1` | Le contour du toast (hérités de `Control`). |
+| `ProgressBarBrush` | `Brush` | `null` = `Foreground` | La couleur de la barre qui se vide. La piste est un gris clair fixe (`#FFE5E5E5`). |
+| `ProgressBarHeight` | `double` | `4` | La hauteur de la barre qui se vide, en px. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour du toast. |
+
+| Événement | Déclenché quand... |
+|---|---|
+| `Click` | On **clique sur le toast** (n'importe où sauf sur le X). Le clic ferme le toast juste après. Le X ferme sans lever `Click`. |
+| `Closed` | Le toast **disparaît** (clic dessus, clic sur le X, fin de `Duration`, ou `IsOpen` mis à faux en code). |
+
+**Pas de propriété `Opacity` (volontaire, RA4.1)** : c'est la propriété héritée `Opacity` de
+`UIElement` (0 = invisible, 1 = opaque) — elle marche déjà, inutile d'en refaire une.
+**Pas de `Watermark` (RA4.5.a)** : il n'y a pas de texte à saisir. **Pas de
+`FocusedBorderBrush`** : ce n'est pas un champ de saisie, il ne prend pas le focus. **Pas de
+`HoverBackground` / `PressedBackground`** : le clic ferme le toast, il n'y a pas d'état survol /
+pressé à colorer. **`Foreground` noir posé avec `SetValue` (RA5.4)** : un attribut XAML reprend
+le dessus, mais un `Setter` de `Style` ne peut pas l'écraser — comme les autres contrôles de la
+librairie. **`Position` pose aussi `Margin` (16 px)** : pour un autre écart au bord, mets
+`Margin` après `Position` dans le XAML. **Largeur** : `MinWidth` 240 / `MaxWidth` 400 par défaut
+(`SetCurrentValue`, un `Width` en XAML reprend le dessus).
+
+```xml
+<custom:ToastCustom Title="Fichier enregistré" Message="Ton document est sauvegardé." Duration="4" IsOpen="True" />
+<custom:ToastCustom Title="Erreur" Message="Impossible d'ouvrir le fichier." Duration="0" Background="#FFFDE8E8" TitleForeground="Red" IsOpen="True" />
+<custom:ToastCustom Title="Rappel" Message="En haut à droite." Position="TopRight" Duration="8" IsOpen="True" />
+```
+
+```csharp
+// En code : ouvrir / fermer.
+monToast.IsOpen = true;
+monToast.IsOpen = false;
+
+// Réagir au clic (le toast s'est déjà fermé quand le handler tourne).
+private void MonToast_Click(object sender, RoutedEventArgs e)
+{
+    // Ex. : rouvrir la page concernée.
+}
+
+// Réagir à la disparition (clic, X, fin de Duration, ou IsOpen = false en code).
+private void MonToast_Closed(object sender, RoutedEventArgs e)
+{
+    // Ex. : enchaîner un autre toast.
+}
+```
+### AutoCompleteBoxCustom
+
+Un champ de saisie qui propose des suggestions pendant qu'on tape. C'est un
+`TextBox` (il en hérite, comme `SearchBoxCustom`) avec une liste de
+suggestions en `Popup` en dessous, filtrée à chaque frappe, insensible à la
+casse. Champ vide = toutes les suggestions (jusqu'à `MaxSuggestions`) : on
+voit les choix dès le focus. Flèches Haut/Bas pour naviguer (la première
+suggestion est surlignée d'emblée), Entrée pour choisir, Échap pour fermer,
+clic sur une suggestion pour la choisir ; Bas quand la liste est fermée la
+rouvre. La Popup suit le champ quand on défile et se ferme sur clic ailleurs.
+Choisir une suggestion pose le `Text` (curseur à la fin) et lève
+`SuggestionSelected` avec l'objet choisi (`e.Suggestion`).
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `Text` | `string` | `""` | Le texte du champ (hérité de `TextBox`, bindable dans les deux sens). C'est LA propriété à lire pour récupérer la valeur. |
+| `ItemsSource` | `IEnumerable` | `null` | La liste des éléments à proposer. Sans elle, pas de suggestions : le champ est un `TextBox` normal. Se pose en code (`monChamp.ItemsSource = villes;`). |
+| `DisplayMemberPath` | `string` | `null` (= `ToString()`) | La propriété à afficher pour chaque élément (ex. `"Nom"`), quand la liste contient des objets. |
+| `FilterMode` | `AutoCompleteFilterMode` | `Contains` | Comment le texte filtre : `Contains` (la suggestion contient le texte) ou `StartsWith` (elle commence par le texte). |
+| `MaxSuggestions` | `int` | `0` (= pas de limite) | Le nombre max de suggestions affichées. Un nombre négatif = pas de limite, comme 0. |
+| `IsDropDownOpen` | `bool` | `False` | Ouvre/ferme la liste de suggestions (bindable, en code). |
+| `MaxDropDownHeight` | `double` | `200` | La hauteur max de la liste (au-delà, elle défile). |
+| `Watermark` | `string` | `"Tape pour chercher..."` | Le texte d'aide quand le champ est vide. |
+| `WatermarkColor` | `Brush` | Gris `#FF808080` | La couleur du texte d'aide. |
+| `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis du champ et de la liste. |
+| `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | La couleur de la bordure quand le champ a le focus (gardée tant que la liste est ouverte). |
+| `SuggestionBackground` | `Brush` | Blanc | Le fond d'une suggestion dans la liste. |
+| `SuggestionForeground` | `Brush` | Noir | La couleur du texte d'une suggestion. |
+| `SelectedSuggestionBackground` | `Brush` | Cyan `#FF00D1FF` | Le fond de la suggestion surlignée (flèches / souris). |
+| `SelectedSuggestionForeground` | `Brush` | Noir | La couleur du texte de la suggestion surlignée. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur. |
+
+**Événement :** `SuggestionSelected` — déclenché quand on choisit une
+suggestion (clic ou Entrée). `e.Suggestion` = l'objet choisi, tel quel (pas
+juste son texte) ; le `Text` du champ vaut déjà son texte affiché.
+
+**Pas de `SelectedItem` — c'est volontaire** (RA4.5.a) : le choix devient le
+`Text` du champ ; on récupère l'objet choisi via `e.Suggestion`. Pas de
+`IsEditable` non plus (le champ est toujours éditable, c'est un `TextBox`),
+pas d'événement `Search` (Entrée choisit, elle ne lance pas de recherche —
+pour lancer une recherche au choix, on attache son action à
+`SuggestionSelected`), et pas de bouton effacer (X).
+
+```xml
+<custom:AutoCompleteBoxCustom Watermark="Tape une ville..." Width="320" Height="42" />
+<custom:AutoCompleteBoxCustom x:Name="maVille" Watermark="Ta ville..." SuggestionSelected="MaVille_SuggestionSelected" />
+```
+
+**Récupérer / poser la valeur en code-behind :**
+
+```csharp
+maVille.ItemsSource = new[] { "Montréal", "Québec", "Laval" }; // la liste (en code)
+string texte = maVille.Text;               // lire le texte choisi
+maVille.Text = "Montréal";                 // écrire (les suggestions se refiltrent)
+
+private void MaVille_SuggestionSelected(object sender, SuggestionSelectedEventArgs e)
+{
+    object? ville = e.Suggestion;          // l'objet choisi, tel quel
+}
+```
+
+**Autocomplétion dans `SearchBoxCustom` (nouveau v37) :** les mêmes
+propriétés (`ItemsSource`, `DisplayMemberPath`, `FilterMode`,
+`MaxSuggestions`, `IsDropDownOpen`, `MaxDropDownHeight`,
+`SuggestionBackground` / `SuggestionForeground` /
+`SelectedSuggestionBackground` / `SelectedSuggestionForeground`) existent
+sur la barre de recherche, avec l'événement `SuggestionChosen` (mêmes
+arguments `SuggestionSelectedEventArgs`). Choisir une suggestion pose le
+`Text` et lève `SuggestionChosen` — ça ne lance **pas** `Search` (Entrée
+hors liste) ni `SearchIconClicked` (loupe) tout seul : c'est au handler de
+`SuggestionChosen` de lancer la recherche si on la veut au choix. Sans
+`ItemsSource`, la barre se comporte exactement comme avant la v37.
+```
+### SegmentedControlCustom
+
+Des boutons collés, un seul actif à la fois : un filtre (Jour / Semaine /
+Mois, Tous / Actifs / Archivés), un choix de vue, une taille (S / M / L).
+Le segment actif prend `SelectedBackground` (cyan par défaut), les autres
+gardent `Background` (blanc par défaut). Clic = sélection, flèches /
+Début / Fin au clavier. Les segments se partagent la largeur (ou la
+hauteur, en vertical) à parts égales. Les items viennent de `ItemsSource`
+(tableau, `List`, `ObservableCollection`…) ou d'enfants écrits directement
+en XAML (`Items`, ex. : `<sys:String>Jour</sys:String>` avec
+`xmlns:sys="clr-namespace:System;assembly=mscorlib"` sur la fenêtre).
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `ItemsSource` | `IEnumerable` | `null` (= `Items`) | La liste des segments (chaînes ou objets). Changer la liste reconstruit les segments ; si l'élément choisi n'y est plus, la sélection tombe à -1. |
+| `Items` | `ObservableCollection<object>` | (vide) | Les segments écrits directement en XAML (enfants du contrôle). Ignorés quand `ItemsSource` est posée. |
+| `SelectedItem` | `object` | `null` (= aucun) | L'élément choisi (bindable dans les deux sens). Un élément qui n'est pas dans la liste remet `SelectedItem` à `null` et `SelectedIndex` à -1. |
+| `SelectedIndex` | `int` | `-1` (= aucun) | L'index du segment choisi (0 = le premier, bindable dans les deux sens). Une valeur hors bornes est bornée. |
+| `DisplayMemberPath` | `string` | `null` (= `ToString()`) | La propriété à afficher pour chaque élément (propriété de base de WPF, comme `ComboBoxCustom`). |
+| `SelectedBackground` | `Brush` | `null` (= cyan `#FF00D1FF`) | Le fond du segment actif. |
+| `SelectedForeground` | `Brush` | `null` (= noir) | Le texte du segment actif. |
+| `HoverBackground` | `Brush` | `null` (= pas de changement) | Le fond d'un segment au survol (les segments non actifs seulement). |
+| `Background` / `Foreground` | `Brush` | Blanc / noir | Le fond et le texte des segments NON sélectionnés (propriétés héritées de `Control`). |
+| `CornerRadius` | `CornerRadius` | `10` | Les coins arrondis du groupe — les coins EXTÉRIEURS seulement (les coins intérieurs restent carrés quand les segments sont collés). Avec `SegmentSpacing` > 0, chaque segment reprend le `CornerRadius` complet. |
+| `SegmentSpacing` | `double` | `0` (= collés) | L'espacement entre deux segments, en px. À 0, un séparateur fin de 1 px sépare deux segments. |
+| `Orientation` | `Orientation` | `Horizontal` | Le sens des segments : `Horizontal` (côte à côte) ou `Vertical` (empilés). |
+| `Padding` | `Thickness` | `12,6,12,6` | La marge intérieure de CHAQUE segment (propriété héritée de `Control` — il n'y a pas de `SegmentPadding` propre). |
+| `FontSize` | `double` | `12` (système) | La taille du texte des segments (propriété héritée de `Control`). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour du groupe entier (sur la couche de fond, le texte reste net). |
+
+**Événement :** `SelectionChanged` — déclenché quand la sélection change (clic, clavier, code ou changement de liste), avec l'ancien et le nouveau choix (`e.RemovedItems[0]` / `e.AddedItems[0]` — une liste vide quand il n'y en a pas). C'est l'événement standard de WPF (le même que `ListBox` / `ComboBox`). Levée une seule fois par changement (re-cliquer le segment actif ne lève rien).
+
+**Sélection posée avant les items — c'est voulu :** en XAML, les attributs sont appliqués AVANT les enfants, donc `SelectedIndex="1"` ou `SelectedItem="Semaine"` arrive quand la liste est encore vide. La demande n'est pas perdue : elle est gardée et appliquée dès que les items arrivent. De même, `SelectedItem` posé en code avant `ItemsSource` est résolu quand `ItemsSource` arrive.
+
+**Ce que le contrôle n'a volontairement PAS (RA4.5.a) :** pas de `Watermark` (rien à saisir) ; pas de `IsReadOnly` (la sélection n'est pas une saisie — `IsEnabled="False"` suffit pour figer) ; pas de `PressedBackground` (le clic sélectionne immédiatement, un fond « pressé » ne serait visible qu'un instant) ; pas de `SegmentPadding` propre (le `Padding` hérité sert de marge intérieure à chaque segment) ; pas de `FocusedBorderBrush` (pas de champ à entourer au focus — le focus clavier n'a pas de visuel propre pour l'instant, voir questions ouvertes).
+
+```xml
+<custom:SegmentedControlCustom SelectedIndex="1">
+    <sys:String>Jour</sys:String>
+    <sys:String>Semaine</sys:String>
+    <sys:String>Mois</sys:String>
+</custom:SegmentedControlCustom>
+<custom:SegmentedControlCustom x:Name="seg" ItemsSource="{Binding Periodes}" SelectedItem="{Binding PeriodeChoisie}" SelectionChanged="Seg_SelectionChanged" />
+```
+
+**Récupérer / poser la valeur en code-behind :**
+
+```csharp
+int index = seg.SelectedIndex;            // lire
+object? choix = seg.SelectedItem;         // lire
+seg.SelectedIndex = 2;                    // écrire (les segments suivent)
+seg.SelectionChanged += (s, e) =>
+{
+    if (e.AddedItems.Count == 0) return;  // sélection effacée
+    string nouveau = (string)e.AddedItems[0];
+};
+```
+
+**Cas d'utilisation — filtre de liste :** un `SegmentedControlCustom` (Tous / Actifs / Archivés) + une liste en dessous ; dans le handler `SelectionChanged`, on refiltre la liste selon `(string)e.AddedItems[0]`. Voir la page `SegmentedControlCustom` de la vitrine (carte « Filtre de liste »). **Cas d'utilisation — changement de vue :** Jour / Semaine / Mois + un texte (ou un panneau) en dessous qui change selon le choix. Voir la carte « Filtre Jour / Semaine / Mois ».
+### BadgeCustom
+
+Une petite pastille en surimpression sur un autre élément : un chiffre sur
+une cloche (3 notifications non lues), un point vert sur un avatar (en
+ligne), une étiquette « Nouveau » sur une carte, un nombre sur un panier.
+`BadgeText` vide = simple point, sans texte. La pastille est centrée sur le
+coin choisi : elle dépasse de 10 px (la moitié d'une pastille standard
+d'environ 20 px). Elle ne capte pas les clics : un clic sur son coin clique
+l'élément enveloppé.
+
+`Content` est hérité de `ContentControl` : c'est l'élément enveloppé
+(bouton, carte, image...), pas une propriété du badge.
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `Content` (héritée) | `object` | `null` | L'élément enveloppé (bouton, carte, image...). |
+| `BadgeText` | `string` | `""` (vide = point seul) | Le texte de la pastille (« 3 », « 99+ », « Nouveau »). Vide = un rond de 12 x 12 px, sans texte ni Padding. |
+| `BadgeBackground` | `Brush` | Rouge vif `#FFE53935` | Le fond de la pastille. Volontairement non neutre (exception à RA5.1) : c'est le look attendu d'un badge, lisible sur fond clair et sur fond sombre. |
+| `BadgeForeground` | `Brush` | `White` | La couleur du texte de la pastille. |
+| `BadgePosition` | `BadgePosition` | `TopRight` | Le coin : `TopRight` (défaut), `TopLeft`, `BottomRight` (le point « en ligne » d'un avatar), `BottomLeft`. |
+| `BadgeCornerRadius` | `CornerRadius` | `1000` | Les coins de la pastille : 1000 = pilule (ronde pour un chiffre, ovale pour un mot), 0 = carrée. |
+| `BadgeFontSize` | `double` | `11` | La taille du texte de la pastille, en px. |
+| `BadgeFontWeight` | `FontWeight` | `Bold` | La graisse du texte (en petit, le gras reste lisible). |
+| `BadgePadding` | `Thickness` | `6,2` | La marge intérieure (6 à gauche / droite, 2 en haut / bas). Forcée à 0 en mode point, elle revient toute seule dès qu'on remet du texte. |
+| `BadgeBorderBrush` | `Brush` | `null` (= pas de bordure) | La couleur de la bordure de la pastille (ex. : blanc, pour la détacher d'un fond rouge ou d'une photo). |
+| `BadgeBorderThickness` | `Thickness` | `0` | L'épaisseur de la bordure (0 = pas de bordure, même si `BadgeBorderBrush` est posée). |
+
+**Pas de `Néon` (volontaire, RA4.5.a)** : une pastille n'a pas besoin de lueur.
+**Pas de `CornerRadius` sur le contrôle (RA4.5.a)** : le contrôle est
+transparent, il n'a pas de rectangle visible — les coins, c'est
+`BadgeCornerRadius`, sur la pastille. **Pas de `Watermark` (RA4.5)** : il
+n'y a pas de texte à saisir. `Background` / `BorderBrush` /
+`BorderThickness` du contrôle ne sont pas utilisés (pas de bordure autour
+du contenu) : c'est la pastille qui a ses propres `BadgeBackground` /
+`BadgeBorderBrush` / `BadgeBorderThickness`.
+
+```xml
+<custom:BadgeCustom BadgeText="3">
+    <Button Content="Messages" Width="140" Height="42" />
+</custom:BadgeCustom>
+<custom:BadgeCustom BadgeText="" BadgeBackground="#FF22C55E" BadgePosition="BottomRight">
+    <Ellipse Width="48" Height="48" Fill="SteelBlue" />
+</custom:BadgeCustom>
+<custom:BadgeCustom BadgeText="Nouveau" BadgeBackground="#FF42A227">
+    <custom:CardCustom Title="Nouveau produit" Width="220" Height="90">
+        <TextBlock Text="La dernière nouveauté du magasin." />
+    </custom:CardCustom>
+</custom:BadgeCustom>
+```
+
+```csharp
+// En code : mettre le nombre à jour, ou le récupérer.
+monBadge.BadgeText = "7";
+string texte = monBadge.BadgeText;
+```
+### ScrollViewerCustom
+
+Une zone de défilement dont la scrollbar est full customisable : on enveloppe
+n'importe quel contenu (texte, liste, images) et la barre se pilote par propriétés.
+Le défilement lui-même (molette, clavier, `ScrollTo*`, `CanContentScroll`) vient du
+`ScrollViewer` WPF — rien n'est redéfini. `ListBoxCustom` et `ComboBoxCustom`
+exposent les mêmes 8 propriétés pour leurs listes internes.
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `ScrollBarThumbBrush` | `Brush` | Gris clair `#FFC8C8C8` | La couleur de la pastille (la partie qu'on attrape). `null` = ce même gris. |
+| `ScrollBarTrackBrush` | `Brush` | Gris très clair `#FFF0F0F0` | La couleur de la piste (le fond de la barre). `null` = ce même gris. C'est aussi la couleur du petit carré du coin bas-droit quand les deux barres sont visibles. |
+| `ScrollBarHoverBrush` | `Brush` | Gris moyen `#FFA8A8A8` | La couleur de la pastille quand la souris la survole. `null` = ce même gris. |
+| `ScrollBarPressedBrush` | `Brush` | Gris foncé `#FF808080` | La couleur de la pastille quand on l'attrape (pendant le drag). `null` = ce même gris. |
+| `ScrollBarWidth` | `double` | `12` | La largeur de la barre verticale (et la hauteur de la barre horizontale), en px. NaN, négative ou sous 4 px = ramenée à 12. |
+| `ScrollBarCornerRadius` | `CornerRadius` | `6` | Les coins arrondis de la pastille. `0` = pastille rectangulaire. |
+| `ScrollBarOpacity` | `double` | `1` | L'opacité de la barre (0 = invisible, 1 = opaque). À 0, la barre est invisible mais reste cliquable : pour la masquer complètement, `VerticalScrollBarVisibility` / `HorizontalScrollBarVisibility` = `Hidden`. |
+| `ShowArrowButtons` | `bool` | `False` | Des flèches aux deux bouts de la barre (haut / bas, gauche / droite) pour défiler ligne par ligne, comme la scrollbar WPF classique. Les flèches prennent la couleur de la pastille. |
+
+**Propriétés héritées (pas redéfinies) :** `VerticalScrollBarVisibility` /
+`HorizontalScrollBarVisibility` (`Auto` / `Visible` / `Hidden` / `Disabled`) —
+elles pilotent quand la barre apparaît ; `Content`, `CanContentScroll`, `Padding`,
+`Background`, `BorderBrush`, `BorderThickness`.
+
+```xml
+<custom:ScrollViewerCustom Height="150" ScrollBarThumbBrush="Cyan"
+             ScrollBarTrackBrush="#FFE8E8E8" ScrollBarWidth="10"
+             ScrollBarCornerRadius="5">
+    <StackPanel>
+        <!-- Contenu long... -->
+    </StackPanel>
+</custom:ScrollViewerCustom>
+```
+
+**Pas de `CornerRadius` ni de `Néon` sur ce contrôle — c'est volontaire** (RA4.5.a) :
+c'est une enveloppe de défilement, pas un cadre — le cadre arrondi appartient au
+conteneur autour (ex. : une `CardCustom` ou une `Border`), et une lueur sur la zone
+de défilement flouterait le contenu. Pas de `Watermark` non plus : il n'y a pas de
+texte à saisir. Pas de fond imposé : `Background` reste transparent par défaut
+(le fond vient du conteneur).
+
+**Détail d'implémentation :** les trois parties du `Track` (`DecreaseRepeatButton`,
+`IncreaseRepeatButton`, `Thumb`) sont des propriétés CLR, pas des
+`DependencyProperties` — elles ne peuvent pas être posées dans un template construit
+en code, donc elles sont créées et branchées au `Loaded` de chaque barre. La
+pastille a une taille mini de 20 px pour rester attrapable quand le contenu est
+très long.
+### RangeSliderCustom
+
+Un curseur à deux pastilles pour choisir une PLAGE (min / max) : on glisse
+chaque pastille, ou on clique sur la piste — c'est la pastille la plus proche
+qui saute là. Pour une fourchette de prix, une tranche d'âge, une plage de
+température… Le `SliderCustom` (une seule valeur) ne fait pas ça.
+
+**La règle d'ordre :** `LowerValue` est toujours `<= UpperValue`. Quand on
+glisse une pastille sur l'autre, elle est BLOQUÉE à l'autre pastille : elle ne
+la dépasse pas, elle ne l'échange pas — la pastille de gauche reste la borne
+basse, celle de droite reste la borne haute. Poser `LowerValue` au-dessus de
+`UpperValue` en code / XAML la ramène à `UpperValue` (et l'inverse pour
+`UpperValue`). Quand les deux pastilles sont superposées, c'est la haute qui
+est au-dessus à la souris ; la basse reste déplaçable au clavier (c'est la
+pastille active par défaut) ou par un clic sur la piste (à égalité de distance,
+c'est la basse qui bouge).
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `Minimum` | `double` | `0` | La plus petite valeur possible. Si `Minimum` monte au-dessus de `Maximum`, `Maximum` est remonté à `Minimum`. |
+| `Maximum` | `double` | `100` | La plus grande valeur possible. Si `Maximum` descend sous `Minimum`, il est remonté à `Minimum`. |
+| `LowerValue` | `double` | `0` | La borne basse de la plage (bindable dans les deux sens). Bornée à `Minimum`–`UpperValue` ; un NaN devient `Minimum`. |
+| `UpperValue` | `double` | `100` | La borne haute de la plage (bindable dans les deux sens). Bornée à `LowerValue`–`Maximum` ; un NaN devient `Maximum`. |
+| `FillBrush` | `Brush` | `null` = cyan `#FF00D1FF` | La couleur de la plage entre les deux pastilles. |
+| `TrackBrush` | `Brush` | `null` = gris `#FF555555` | La couleur de la piste (toute la barre). |
+| `ThumbBrush` | `Brush` | `null` = cyan `#FF00D1FF` | La couleur des deux pastilles (la même pour les deux). |
+| `ThumbSize` | `double` | `18` | Le diamètre des pastilles, en px. |
+| `Orientation` | `Orientation` | `Horizontal` | Le sens du slider : `Horizontal` (défaut) ou `Vertical` (0 en bas, 100 en haut). |
+| `CornerRadius` | `CornerRadius` | `1000` | Les coins arrondis de la piste, de la plage et des pastilles. `0` = coins vifs, `1000` = pilule (défaut, comme la piste du `SliderCustom`). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | La lueur autour de la piste. |
+
+**Événements :** `LowerValueChanged` et `UpperValueChanged` — déclenchés quand
+la borne change (drag, clic sur la piste, clavier, ou code), avec l'ancienne
+et la nouvelle valeur (bornée). Voir aussi le tableau « Les événements ».
+
+**Pas de `Watermark` (volontaire, RA4.5.a)** : il n'y a pas de texte à saisir.
+**Pas de `TrackHeight`** : la piste garde 6 px comme le `SliderCustom`
+(volontaire, même silhouette). **Pas de `ValueTooltip`** (bulle de valeur) pour
+l'instant — le `SliderCustom` l'a, celui-ci pas encore. **Pas de `Background`
+blanc posé** (comme le `SliderCustom`) : le fond reste transparent, la partie
+visible c'est la piste.
+
+**Clavier** (en plus de la souris) : flèches droite / haut = +1, flèches gauche
+/ bas = −1, PgHaut / PgBas = ±10, Début / Fin = bornes — sur la pastille
+active, c'est-à-dire la dernière glissée ou cliquée (la basse par défaut).
+Bloqué quand `IsEnabled` est faux.
+
+```xml
+<custom:RangeSliderCustom LowerValue="20" UpperValue="80" />
+<custom:RangeSliderCustom Minimum="0" Maximum="500" LowerValue="20" UpperValue="80" />
+<custom:RangeSliderCustom Minimum="0" Maximum="120" LowerValue="18" UpperValue="65" />
+<custom:RangeSliderCustom LowerValue="20" UpperValue="80" FillBrush="Orange" TrackBrush="DarkBlue" ThumbBrush="Red" LowerValueChanged="MonSlider_LowerValueChanged" UpperValueChanged="MonSlider_UpperValueChanged" />
+```
+
+```csharp
+// En code : lire ou poser la plage.
+double bas = monSlider.LowerValue;
+double haut = monSlider.UpperValue;
+monSlider.LowerValue = 10;
+monSlider.UpperValue = 90;
+
+// Réagir quand l'utilisateur bouge une pastille.
+private void MonSlider_LowerValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+{
+    txtResultat.Text = "Plage : " + e.NewValue + " – " + monSlider.UpperValue;
+}
+```
+### PaginationCustom
+
+Navigation de pages : numéros + Précédent / Suivant (+ Premier / Dernier en
+option). Pour naviguer dans une longue liste (ex. : 87 documents sur 10 pages)
+sans recharger toute la liste — c'est l'événement `PageChanged` qui recharge
+juste la page demandée. Les « … » apparaissent quand il y a trop de pages
+pour `MaxVisiblePages` : la première et la dernière page restent visibles,
+avec une fenêtre de numéros autour de la page courante.
+
+**Utilisation de base** : tu poses `TotalPages` (le nombre de pages) puis tu
+lis ou tu mets `CurrentPage` en code (`maPagination.CurrentPage = 3;` — les
+boutons suivent tout seuls). Pour recharger la page quand l'utilisateur
+clique, écoute `PageChanged`.
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `CurrentPage` | `int` | `1` | La page actuelle (1 = première page, bindable dans les deux sens). Bornée entre 1 et `TotalPages`. |
+| `TotalPages` | `int` | `10` | Le nombre total de pages (minimum 0 : 0 = aucun bouton affiché, 1 = juste le numéro « 1 »). Si `TotalPages` descend sous `CurrentPage`, `CurrentPage` est bornée. |
+| `ShowFirstLastButtons` | `bool` | `True` | Affiche les boutons Premier («) et Dernier (»). |
+| `ShowPreviousNextButtons` | `bool` | `True` | Affiche les boutons Précédent («) et Suivant (»). |
+| `MaxVisiblePages` | `int` | `5` | Le nombre de numéros affichés au maximum (les « … » ne comptent pas). Une valeur sous 3 est ramenée à 3. |
+| `SelectedBackground` | `Brush` | `null` = cyan `#FF00D1FF` | La couleur de fond de la page sélectionnée. |
+| `SelectedForeground` | `Brush` | `null` = noir | La couleur du texte de la page sélectionnée. |
+| `CornerRadius` | `CornerRadius` | `6` | Les coins arrondis des boutons de page (et du cadre de la barre). |
+| `ButtonSpacing` | `double` | `4` | L'espacement horizontal entre deux boutons, en px (pas d'espacement après le dernier). |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / cyan `#FF00D1FF` | La lueur autour de la barre de pages. |
+| `PageChanged` | événement | — | Se déclenche quand `CurrentPage` change (clic, clavier, ou code), avec l'ancienne et la nouvelle page. |
+
+**Les « … »** : `TotalPages = 10`, `MaxVisiblePages = 5`, page 5 donne
+`1 … 4 5 6 … 10`. Page 1 donne `1 2 3 4 … 10`, page 10 donne `1 … 7 8 9 10`
+(pas de « … » entre deux numéros qui se suivent : la fenêtre s'élargit
+au lieu). Les « … » sont des boutons désactivés, juste un marqueur visuel.
+Précédent / Premier sont désactivés à la page 1, Suivant / Dernier à la
+dernière page.
+
+**Pas de `Watermark` (volontaire, RA4.5.a)** : il n'y a pas de texte à saisir.
+**Pas de `HoverBackground` / `PressedBackground` (volontaire)** : la page
+sélectionnée (cyan + texte noir) est déjà le retour visuel, un survol coloré
+en plus brouillerait la lecture. **Pas de `FocusedBorderBrush`** : ce n'est
+pas un champ de saisie.
+
+**Clavier** (quand le contrôle ou un de ses boutons a le focus) : flèches
+gauche / haut = page − 1, flèches droite / bas = page + 1, Début = 1,
+Fin = `TotalPages`. Bloqué quand le contrôle est désactivé.
+
+```xml
+<custom:PaginationCustom CurrentPage="1" TotalPages="10" />
+<custom:PaginationCustom CurrentPage="5" TotalPages="10" MaxVisiblePages="5" />
+<custom:PaginationCustom CurrentPage="3" TotalPages="10" ShowFirstLastButtons="False" />
+<custom:PaginationCustom CurrentPage="3" TotalPages="10" SelectedBackground="Violet" SelectedForeground="White" PageChanged="MaPagination_PageChanged" />
+```
+
+```csharp
+// En code : mettre la page, ou la récupérer.
+maPagination.CurrentPage = 3;
+int page = maPagination.CurrentPage;
+
+// Recharger juste la page demandée quand l'utilisateur clique.
+private void MaPagination_PageChanged(object sender, RoutedPropertyChangedEventArgs<int> e)
+{
+    ChargerPage(e.NewValue);
+}
+```
+### EmptyStateCustom
+
+Un état vide : une icône, un titre, un texte et un bouton d'action, pour
+quand une liste n'a rien à afficher (recherche sans résultat, dossier
+vide, répertoire sans document…). Une liste vide sans explication, c'est
+un cul-de-sac : l'état vide guide l'utilisateur vers l'action
+(ex. : « Ajouter un document »). Les parties vides sont masquées : un
+titre vide n'affiche pas de ligne vide, et sans `ButtonContent` il n'y a
+pas de bouton du tout.
+
+**Utilisation de base** : tu poses `Title`, `Description` et
+`ButtonContent`, puis tu écoutes `ButtonClicked` pour lancer l'action
+(ouvrir la fenêtre d'ajout, effacer la recherche…).
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `IconKind` | `EmptyStateIconKind` | `Search` | L'icône dessinée : `Search` (loupe), `Document` (page), `Folder` (dossier), `None` (pas d'icône). Dessinée en code, elle suit `IconSize`. Ignorée quand `Icon` est posée. |
+| `Icon` | `object` | `null` | Ton icône à toi : n'importe quel élément visuel (un `Grid` dessiné en XAML, un `TextBlock` avec un glyphe…). Quand elle est posée, c'est elle qui s'affiche, `IconKind` est ignoré. `IconSize` / `IconForeground` ne s'appliquent pas à elle. |
+| `IconSize` | `double` | `48` | La taille de l'icône dessinée, en px (largeur = hauteur). Ne s'applique qu'à `IconKind`, pas à `Icon`. |
+| `IconForeground` | `Brush` | `null` = gris | La couleur de l'icône dessinée. Ne s'applique qu'à `IconKind`, pas à `Icon`. |
+| `Title` | `string` | `""` (vide) | Le titre, en gros et en gras. Vide = masqué (pas de ligne vide). |
+| `Description` | `string` | `""` (vide) | Le texte sous le titre. Vide = masqué (pas de ligne vide). |
+| `ButtonContent` | `object` | `null` | Le contenu du bouton d'action (souvent une chaîne, ex. : « Ajouter un document »). `null` = pas de bouton du tout. |
+| `TitleForeground` | `Brush` | `null` = noir | La couleur du titre. |
+| `DescriptionForeground` | `Brush` | `null` = gris | La couleur du texte de description. Gris, pas noir : c'est un texte secondaire, il reste en retrait du titre. |
+| `ButtonForeground` | `Brush` | `null` = noir | La couleur du texte du bouton d'action. Noir sur le fond cyan par défaut, c'est lisible ; si tu mets un `ButtonBrush` sombre, pose aussi `ButtonForeground` en clair. |
+| `ButtonBrush` | `Brush` | `null` = cyan `#FF00D1FF` | Le fond du bouton d'action. |
+| `TitleFontSize` | `double` | `18` | La taille du titre, en px. |
+| `DescriptionFontSize` | `double` | `14` | La taille du texte de description, en px. |
+| `CornerRadius` | `CornerRadius` | `0` | Les coins arrondis du panneau. |
+| `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / cyan `#FF00D1FF` | La lueur autour du panneau. |
+| `ButtonClicked` | événement | — | Se déclenche quand on clique sur le bouton d'action. Pas levé quand il n'y a pas de bouton (`ButtonContent` null). |
+
+**Pas de `Watermark` (volontaire, RA4.5.a)** : il n'y a pas de texte à
+saisir. **Pas de `FocusedBorderBrush` (RA4.5.a)** : ce n'est pas un champ
+de saisie. **Pas de `HoverBackground` / `PressedBackground` (RA4.5.a)** :
+ce n'est pas un bouton, le bouton d'action gère son propre survol.
+**`Background` / `Foreground`** : fond blanc + texte noir par défaut
+(comme `CardCustom`) — `Foreground` est posé avec `SetValue` (RA5.4 :
+un attribut XAML reprend le dessus, mais un `Setter` de `Style` ne peut
+pas l'écraser). **Espacements internes fixes** (icône → titre : 12,
+titre → texte : 6, texte → bouton : 16, marges du panneau : 24) : ce
+sont des espacements de mise en page, pas des propriétés (comme les
+12 px de `CardCustom`). **Bouton** : un vrai `Button` WPF dans le
+template (largeur min. 120, marges internes 20×8), son survol et son
+clic sont gérés par lui.
+
+```xml
+<custom:EmptyStateCustom IconKind="Search" Title="Aucun résultat"
+    Description="Essaie un autre mot-clé." ButtonContent="Effacer la recherche"
+    ButtonClicked="MonEtatVide_ButtonClicked" />
+<custom:EmptyStateCustom IconKind="Folder" Title="Dossier vide"
+    Description="Ce dossier ne contient encore aucun fichier." />
+<custom:EmptyStateCustom IconKind="Document" Title="Aucun document"
+    Description="Ton répertoire est vide pour l'instant."
+    ButtonContent="Ajouter un document" />
+```
+
+```csharp
+// Réagir quand l'utilisateur clique sur le bouton d'action.
+private void MonEtatVide_ButtonClicked(object sender, RoutedEventArgs e)
+{
+    // Ex. : ouvrir la fenêtre d'ajout, effacer la recherche…
+    txtResultat.Text = "Bouton cliqué !";
+}
+```
+### DividerCustom
+
+Un trait pour séparer deux zones, avec du texte au milieu si besoin
+(« ou » entre deux boutons, par exemple). Le trait gris par défaut de
+WPF ne se customise pas : celui-ci a son épaisseur, sa couleur, son
+style (plein / tirets / pointillés) et son texte.
+
+| Propriété | Type | Défaut | Ça fait quoi |
+| --- | --- | --- | --- |
+| `Orientation` | `Orientation` | `Horizontal` | L'orientation du trait : `Horizontal` (il traverse la largeur) ou `Vertical` (il traverse la hauteur). Définie ici : le `Separator` de WPF n'en a pas (vérifié à la compilation). |
+| `Thickness` | `double` | `1` | L'épaisseur du trait, en px. Un NaN redevient 1, une valeur négative est ramenée à 0 (trait invisible). |
+| `LineBrush` | `Brush` | `null` = gris `#FFABADB3` | La couleur du trait. |
+| `LineStyle` | `DividerLineStyle` | `Solid` | Le style du trait : `Solid` (plein), `Dashed` (tirets : 4 px de trait, 2 px de vide), `Dotted` (pointillés : des points de diamètre = l'épaisseur du trait). |
+| `Text` | `string` | `null` | Le texte au milieu du trait (ex. : « ou »). `null` (ou vide) = pas de texte, juste le trait. |
+| `TextForeground` | `Brush` | `null` = `Foreground` | La couleur du texte. |
+| `Spacing` | `Thickness` | `8` partout | La marge autour du séparateur. Uniforme exprès : la même valeur marche dans les deux orientations. |
+| `Background` | `Brush` | `White` | Le fond de la pastille de texte (ce qui coupe le trait). Il ne se voit QUE quand `Text` est posé. Sur une fenêtre sombre, pose `Background` avec la couleur du panneau derrière, sinon la pastille reste blanche. |
+| `Foreground` | `Brush` | `Black` (posé à la création) | La couleur du texte par défaut (`TextForeground` null = `Foreground`). Posé avec `SetValue` (RA5.4) : un attribut en XAML reprend le dessus, mais un `Setter` de `Style` ne peut pas l'écraser. |
+
+**Pas de `Néon` (volontaire, RA4.5.a)** : un trait de 1 px n'a pas
+besoin de lueur, et un effet sur le trait flouterait le texte.
+**Pas de `CornerRadius` (volontaire, RA4.5.a)** : il n'y a pas de
+rectangle à arrondir. **Pas de `Watermark` (RA4.5)** : il n'y a pas
+de texte à saisir. **Pas de survol ni de focus** : le contrôle ne
+prend pas le focus et ne réagit à aucune entrée (c'est la base
+`Separator`). **`BorderBrush` / `BorderThickness` (hérités) sont sans
+effet ici** : le trait, c'est `LineBrush` + `Thickness`, pas une
+bordure autour du contrôle. **Le texte hérite de `FontSize` /
+`FontFamily` / `FontWeight`** du contrôle : `FontSize="16"` grossit
+le « ou ».
+
+**En vertical**, le séparateur s'étire sur la hauteur qu'on lui donne
+(ex. : `Height="60"`, ou la hauteur d'un `StackPanel` horizontal).
+Dans un `StackPanel` vertical, un séparateur vertical n'a pas de
+hauteur à prendre : il se replie (même comportement que le `Separator`
+de WPF) — il faut lui donner une hauteur ou le mettre dans une `Grid`.
+
+```xml
+<custom:DividerCustom />
+<custom:DividerCustom Text="ou" />
+<custom:DividerCustom LineStyle="Dashed" Thickness="2" LineBrush="Red" />
+<custom:DividerCustom Orientation="Vertical" Text="ou" />
+<custom:DividerCustom Text="ou" Background="#FF333333" TextForeground="White" />
+```
+
+```csharp
+// En code : mettre le texte, ou le retirer.
+monSeparateur.Text = "ou";
+monSeparateur.Text = null; // juste le trait
+```
+
 ## Les événements
 
 | Événement | Contrôle | Déclenché quand... | En XAML |
 | --- | --- | --- | --- |
 | `Search` | `SearchBoxCustom` | On appuie sur **Entrée** dans la barre. | `Search="MaMethode"` |
 | `SearchIconClicked` | `SearchBoxCustom` | On **clique sur la loupe**. Sa propre action, séparée de `Search` : tu y attaches ce que tu veux (ex. : lancer la recherche). | `SearchIconClicked="MaMethode"` |
+| `SuggestionChosen` | `SearchBoxCustom` | On **choisit une suggestion** dans la barre de recherche (clic ou Entrée). `e.Suggestion` = l'objet choisi. Ne lance pas `Search` tout seul. | `SuggestionChosen="MaMethode"` |
 | `ValueChanged` | `RatingCustom` | On **clique sur une étoile** (ou flèches / code) : la note change, avec l'ancienne et la nouvelle valeur. | `ValueChanged="MaMethode"` |
 | `FilePicked` | `FilePickerCustom` | On choisit un fichier dans la boîte de dialogue (clic sur « Ouvrir » / « Enregistrer »). Pas levé si on annule, pas levé pour un chemin tapé à la main. | `FilePicked="MaMethode"` |
 | `ColorChanged` | `ColorPickerCustom` | La couleur choisie **change** (palette, curseurs, champ Hex, code ou binding), avec l'ancienne et la nouvelle couleur. | `ColorChanged="MaMethode"` |
+| `TimeChanged` | `TimePickerCustom` | L'heure choisie **change** (flèches du sélecteur, saisie au clavier, flèches haut / bas dans le champ, ou code), avec l'ancienne et la nouvelle heure (`null` = pas d'heure). | `TimeChanged="MaMethode"` |
+| `TagAdded` | `TagBoxCustom` | Un tag est **ajouté** (Entrée / virgule dans le champ, `TryAddTag`, ou `Tags.Add` en code). `e.Tag` = le tag ajouté. | `TagAdded="MaMethode"` |
+| `TagRemoved` | `TagBoxCustom` | Un tag est **enlevé** (X sur la pastille, Backspace sur le champ vide, ou `Tags.Remove` en code). `e.Tag` = le tag enlevé. `Tags.Clear()` ne lève pas `TagRemoved` un par un. | `TagRemoved="MaMethode"` |
+| `Click` | `ToastCustom` | On **clique sur le toast** (n'importe où sauf sur le X). Le clic ferme le toast juste après. | `Click="MaMethode"` |
+| `Closed` | `ToastCustom` | Le toast **disparaît** (clic dessus, clic sur le X, fin de `Duration`, ou `IsOpen` mis à faux en code). | `Closed="MaMethode"` |
+| `SuggestionSelected` | `AutoCompleteBoxCustom` | On **choisit une suggestion** (clic ou Entrée sur la surlignée). `e.Suggestion` = l'objet choisi. | `SuggestionSelected="MaMethode"` |
+| `SelectionChanged` | `SegmentedControlCustom` | Le segment choisi **change** (clic, flèches, code ou changement de liste), avec l'ancien et le nouveau choix (`e.RemovedItems[0]` / `e.AddedItems[0]`). | `SelectionChanged="MaMethode"` |
+| `LowerValueChanged` | `RangeSliderCustom` | La borne basse **change** (drag de la pastille basse, clic sur la piste, clavier, code ou binding), avec l'ancienne et la nouvelle valeur (bornée entre `Minimum` et `UpperValue`). | `LowerValueChanged="MaMethode"` |
+| `UpperValueChanged` | `RangeSliderCustom` | La borne haute **change** (drag de la pastille haute, clic sur la piste, clavier, code ou binding), avec l'ancienne et la nouvelle valeur (bornée entre `LowerValue` et `Maximum`). | `UpperValueChanged="MaMethode"` |
+| `PageChanged` | `PaginationCustom` | On **clique sur un numéro ou un bouton de navigation** (ou flèches / code) : la page change, avec l'ancienne et la nouvelle page. | `PageChanged="MaMethode"` |
+| `ButtonClicked` | `EmptyStateCustom` | On **clique sur le bouton d'action** de l'état vide. Pas levé quand il n'y a pas de bouton (`ButtonContent` null). | `ButtonClicked="MaMethode"` |
 
 ```csharp
 // Entrée : lancer la recherche.
@@ -984,6 +1687,13 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 
 ---
 
+**Une heure de rendez-vous** — `TimePickerCustom` avec `SelectedTime` bindé sur ta propriété, `MinuteStep="15"` (par quarts d'heure) et `TimeChanged` pour réagir au choix.
+**Les catégories d'un document** — `TagBoxCustom` : on tape la catégorie, Entrée, c'est une pastille ; le X enlève. À la sauvegarde, on lit `Tags`. Voir [TagBoxCustom](#tagboxcustom).
+
+**Les étiquettes d'un ticket** — `TagBoxCustom` + `TagAdded` / `TagRemoved` (savoir quand sauvegarder) + `MaxTags="5"` (pas plus de 5 étiquettes).
+
+**Les ingrédients d'une recette** — `TagBoxCustom` : on tape les ingrédients un par un, ou on colle « farine, sucre, beurre » + Entrée (la virgule sépare, 3 ingrédients d'un coup).
+
 ## Historique des versions
 
 - **v1–v3** — Les 3 champs (texte, mot de passe, mot de passe + œil). Le `PasswordBox` est scellé en WPF : les mots de passe sont des habillages (`Control`), pas des héritages.
@@ -1013,6 +1723,8 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Correctifs d'après le test visuel de Samuel. `ButtonCustom` : nouvelle propriété `LoadingColor` (`Brush`, `null` = `Foreground`) — la couleur de l'arc de chargement (avant, c'était toujours la couleur du texte). `DatePickerCustom` : le `Calendar` suit maintenant `CalendarBackground` — avant, son fond interne blanc restait visible comme une bordure blanche autour du calendrier quand on changeait le fond de la Popup (quand `CalendarBackground` n'est pas définie, le calendrier reste transparent). `TabControlCustom` : `TabSpacing` ne met plus de marge en haut ni en bas — la marge uniforme coupait les onglets (la `TabPanel` ne tient pas compte de la marge verticale dans sa hauteur) ; le converter est renommé `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 à gauche et à droite, 0 en haut et en bas).
 - **v29** — `TabControlCustom` : les onglets n'étaient plus coupés, mais leurs 4 coins arrondis laissaient une encoche sombre côté contenu. Les coins côté contenu sont maintenant carrés (`TabCornerRadiusConverter`) : l'onglet se pose à plat sur la zone de contenu.
 - **v30** — `TabControlCustom` : onglets coupés à droite et en bas, et mal incrustés. La marge `TabSpacing` passe du `TabItem` au `tabBorder` (dans le template, donc dans la taille souhaitée) ; l'onglet sélectionné n'a plus de bordure côté contenu et chevauche de 1 px la bordure de sa page (une seule surface).
+- **v37** — 11 nouveaux contrôles : `TimePickerCustom` (champ d'heure, `SelectedTime` TwoWay, `TimeFormat` = `"HH:mm"`, `MinuteStep`, sélecteur en Popup avec flèches, `ClockIconColor`, `PopupBackground`, événement `TimeChanged`), `TagBoxCustom` (champ de tags, pastilles avec X, `Tags`, `TagBackground` / `TagForeground`, `AllowDuplicates`, `MaxTags`, événements `TagAdded` / `TagRemoved`), `ToastCustom` (titre + texte, `IsOpen`, `Duration` en secondes — 0 = reste jusqu'au X —, `ShowProgressBar`, `Position` bas-gauche par défaut, `ShowCloseButton`, événements `Click` / `Closed`), `AutoCompleteBoxCustom` (suggestions pendant qu'on tape, `ItemsSource`, `DisplayMemberPath`, `FilterMode`, `MaxSuggestions`, événement `SuggestionSelected`) + autocomplétion dans `SearchBoxCustom` (mêmes propriétés + événement `SuggestionChosen`, qui ne lance pas `Search` tout seul), `SegmentedControlCustom` (boutons collés, un seul actif, `SelectedItem` / `SelectedIndex`, `SelectionChanged`), `BadgeCustom` (pastille sur un élément : chiffre, point, étiquette), `ScrollViewerCustom` (scrollbar full customisable : pastille, piste, survol, appui, largeur, coins, opacité, flèches) + les mêmes 8 propriétés de scrollbar sur `ListBoxCustom` et `ComboBoxCustom`, `RangeSliderCustom` (slider à deux pastilles, plage min/max, `LowerValue` / `UpperValue`, événements `LowerValueChanged` / `UpperValueChanged`), `PaginationCustom` (numéros + Précédent / Suivant, `MaxVisiblePages` avec « … », événement `PageChanged`), `EmptyStateCustom` (état vide : `IconKind` + `Icon`, `Title` / `Description`, `ButtonContent`, événement `ButtonClicked`), `DividerCustom` (séparateur stylé, `LineStyle` Solid / Dashed / Dotted, `Text` au milieu) ; `TextBoxCustom` : `InputMask` (regex) + validation visuelle (`IsValid` / `ErrorMessage`, bordure rouge + message sous le champ) ; vitrine : bascule thème sombre / clair (bouton dans la barre latérale) + recherche poussée dans la navigation (contrôles + propriétés, avec autocomplétion). Vitrine : 495 exemples + 32 blocs de code (183 nouvelles cartes + 11 blocs) ; 2 labels expirés retirés (RA2.2.2.1 : à la v37, v31 et moins). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire.
+- **v36** — `SliderCustom` : la bulle `ValueTooltip` est centrée au-dessus de la pastille (la boule), et non plus au-dessus de la souris — quand on attrape la pastille par le bord, la souris est décalée du centre, et la bulle paraissait de travers (demande de Samuel, « dernière correction en date »). Vitrine : 312 exemples + 21 blocs de code (aucune nouvelle carte). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (bulle au-dessus de la pastille, bouton seul du FilePicker avec ses coins arrondis, Popup du ColorPicker, boîte de dialogue du FilePicker, animation indéterminée).
 - **v35** — DÉCOUPAGE de la librairie en un fichier par contrôle (23 fichiers : un par contrôle + `Common.cs` (helpers et converters partagés) + `Version.cs` (VERSION + historique, un seul endroit) ; même namespace `CustomObjectWPF.Model`, même API — aucun changement pour le code qui utilise les contrôles ; le `.csproj` SDK-style prend tous les `.cs` du dossier automatiquement, donc on supprime juste l'ancien `CustomObjectWPF.cs` et on met les 23 fichiers à la place). `FilePickerCustom` : en mode bouton seul (`ShowTextBox` = faux), le bouton prend le `CornerRadius` COMPLET du contrôle (avant, coins de droite seulement, il paraissait carré) ; appliqué au `Loaded` du bouton (son template s'applique après celui du contrôle). Vitrine : 312 exemples + 21 blocs de code (aucune nouvelle carte). **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (bouton seul du FilePicker avec ses coins arrondis, Popup du ColorPicker, boîte de dialogue du FilePicker, animation indéterminée).
 - **v34** — Correctifs d'après le 2e test visuel de Samuel : `SliderCustom` : la bulle `ValueTooltip` suit maintenant la souris (placement en coordonnées écran, repositionnée à chaque mouvement — `PlacementTarget` ne suivait pas) ; `CircularProgressBarCustom.IsIndeterminate` refait comme `ButtonCustom.IsLoading` (`BeginAnimation` direct, plus de `Storyboard` qui ne tournait pas) ; `RatingCustom.StarShape` gagne `Chili` (piment), `Flame` (flamme), `Lightning` (éclair) ; `FilePickerCustom.ShowTextBox` = faux = vraiment juste le bouton (cadre du champ masqué, marge à 0). Vitrine : 1 label expiré retiré (RA2.2.2.1 : à la v34, v28 et moins), 1 nouvelle carte (les 3 nouvelles formes). Vitrine : 312 exemples + 21 blocs de code. **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (bulle du Slider, spinner circulaire, nouvelles formes, bouton seul du FilePicker, Popup du ColorPicker, boîte de dialogue du FilePicker, animation indéterminée).
 - **v33** — Correctifs d'après le test visuel de Samuel : `SearchBoxCustom` : le X apparaît quand on tape (visibilité gérée en code, plus seulement par trigger) ; `RatingCustom` : `BorderBrush` = contour de chaque icône (+ `BorderThickness` = épaisseur) et `StarShape` (`Star` / `Heart` / `Circle` / `Diamond`) ; `CircularProgressBarCustom.IsIndeterminate` (arc animé qui tourne, sans %) ; `SliderCustom.ValueTooltipFormat` par défaut `"0.##"` (2 décimales max, plus de méga-float) ; `FilePickerCustom` : `DefaultExt` + `AddExtension` (choisir l'extension en Save) et `ShowTextBox` (bouton seul). Vitrine : barre latérale en Grid (la liste défile enfin), recherche élargie, 43 labels expirés retirés (RA2.2.2.1), chemins d'exemple génériques (`C:\Users\Public\Documents`). Vitrine : 311 exemples + 21 blocs de code. **Compilée, 0 erreur** (vérifiée ici, SDK .NET 10) ; le test visuel sous Windows reste à faire (Popup du ColorPicker, boîte de dialogue du FilePicker, bulle du Slider, animation indéterminée, spinner circulaire).

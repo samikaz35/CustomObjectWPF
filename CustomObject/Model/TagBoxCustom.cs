@@ -1,0 +1,968 @@
+// CustomObjectWPF — TagBoxCustom
+
+using Microsoft.Win32;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Arguments des événements TagAdded / TagRemoved : le tag qui vient
+/// d'être ajouté ou enlevé. Le contenu complet est aussi lisible via
+/// Tags (ObservableCollection&lt;string&gt;).
+/// </summary>
+public class TagEventArgs : RoutedEventArgs
+{
+    public TagEventArgs(RoutedEvent routedEvent, string tag)
+        : base(routedEvent)
+    {
+        Tag = tag;
+    }
+
+    public string Tag { get; }
+}
+
+public delegate void TagEventHandler(object sender, TagEventArgs e);
+
+/// <summary>
+/// Champ de tags (pastilles) : on tape un mot, Entrée ou virgule, et
+/// le mot devient une pastille avec un X pour l'enlever. Backspace
+/// sur le champ vide enlève le dernier tag. Le champ se vide après
+/// chaque ajout (seulement si au moins un tag a été ajouté : si le
+/// mot est refusé — doublon ou limite atteinte — le texte reste pour
+/// qu'on puisse le corriger).
+///
+/// Classe de base (RA4.1) : Control. WPF n'a pas de contrôle de tags
+/// (pas de TagBox, pas de ListBox qui fasse ça) : rien d'hérité ne
+/// fait le travail, donc on part de Control et on dessine tout.
+/// Le champ de saisie interne est un vrai TextBox WPF (créé en code
+/// dans OnApplyTemplate, dernier enfant du WrapPanel) : il apporte
+/// la saisie, le curseur, la sélection et le copier/coller.
+/// Le clavier (Entrée, virgule, Backspace sur champ vide) est géré
+/// en PreviewKeyDown sur ce champ interne (RA4.3) : on devance la
+/// base avant qu'elle insère la virgule ou le retour, sinon le
+/// caractère apparaîtrait dans le champ.
+///
+/// NOTE — pas de ShowClearButton (RA4.5.a, volontaire) : chaque
+/// pastille a déjà son propre X ; un X global effacerait tous les
+/// tags d'un coup, ce qui est trop dangereux pour un champ de saisie.
+/// Pour tout effacer en code : monTagBox.Tags.Clear().
+/// NOTE — pas de propriété Text / InputText (RA4.5.a, volontaire) :
+/// le texte en cours de frappe est transitoire, il devient un tag à
+/// Entrée ou à la virgule ; Tags est la seule source de vérité.
+/// NOTE — pas de IsReadOnly (RA4.5.a, volontaire) : ce n'est pas
+/// demandé pour la v37. Pour un affichage seul, IsEnabled = False
+/// grise le contrôle (comme les autres contrôles).
+/// NOTE — pas de HoverBackground / PressedBackground (RA4.5.a,
+/// volontaire) : le champ n'a pas d'état survol / clic distinct qui
+/// ait du sens — le focus (FocusedBorderBrush) suffit.
+/// NOTE — pas de TagFontSize (RA4.5.a, volontaire) : les pastilles
+/// et le champ suivent FontSize du contrôle (hérité, déjà dans WPF).
+///
+/// Utilisation de base (XAML) :
+///   &lt;custom:TagBoxCustom Watermark="Ajoute un tag..." /&gt;
+///   &lt;custom:TagBoxCustom Watermark="Catégories..." TagAdded="MesTags_TagAdded"&gt;
+///     &lt;custom:TagBoxCustom.Tags&gt;
+///       &lt;sys:String&gt;C#&lt;/sys:String&gt;
+///       &lt;sys:String&gt;WPF&lt;/sys:String&gt;
+///     &lt;/custom:TagBoxCustom.Tags&gt;
+///   &lt;/custom:TagBoxCustom&gt;
+/// (Il faut xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+/// dans la fenêtre pour la syntaxe par élément ci-dessus.)
+/// En code : monTagBox.TryAddTag("C#"); monTagBox.Tags.Remove("WPF");
+///   foreach (string tag in monTagBox.Tags) { ... }
+/// </summary>
+public class TagBoxCustom : Control
+{
+    #region Dependency Properties
+
+    /// <summary>
+    /// La liste des tags. ObservableCollection : on peut ajouter /
+    /// retirer des tags en code, les pastilles se reconstruisent
+    /// toutes seules. Bindable dans les deux sens (TwoWay par
+    /// défaut). Défaut : une collection vide (chaque contrôle a SA
+    /// propre collection, créée dans le constructeur : modifier les
+    /// tags d'un TagBox ne touche pas ceux des autres — même pattern
+    /// que PresetColors du ColorPickerCustom).
+    /// En XAML, on la remplit par élément (voir l'exemple en tête de
+    /// ce fichier) ou on la laisse vide et l'utilisateur tape.
+    /// </summary>
+    public static readonly DependencyProperty TagsProperty =
+        DependencyProperty.Register(
+            nameof(Tags),
+            typeof(ObservableCollection<string>),
+            typeof(TagBoxCustom),
+            new FrameworkPropertyMetadata(
+                null,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnTagsChanged));
+
+    private static void OnTagsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TagBoxCustom control)
+            control.OnTagsChangedInternal(
+                e.OldValue as ObservableCollection<string>,
+                e.NewValue as ObservableCollection<string>);
+    }
+
+    /// <summary>
+    /// Texte d'aide affiché quand il n'y a aucun tag et que le champ
+    /// est vide (ex. "Ajoute un tag..."). Vide (défaut) = pas de
+    /// texte d'aide.
+    /// </summary>
+    public static readonly DependencyProperty WatermarkProperty =
+        DependencyProperty.Register(
+            nameof(Watermark),
+            typeof(string),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(""));
+
+    /// <summary>
+    /// Couleur du texte d'aide. Défaut : gris #FF808080.
+    /// (Couleur pleine, sans opacité : c'est elle qui fait la
+    /// différence avec le texte tapé. Le watermark est toujours un
+    /// peu transparent, opacité fixe 0,6, comme un vrai placeholder.)
+    /// </summary>
+    public static readonly DependencyProperty WatermarkColorProperty =
+        DependencyProperty.Register(
+            nameof(WatermarkColor),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+
+    /// <summary>
+    /// Coins arrondis du champ. 0 = rectangle vif. Défaut : 10.
+    /// </summary>
+    public static readonly DependencyProperty CornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(CornerRadius),
+            typeof(CornerRadius),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(new CornerRadius(10)));
+
+    /// <summary>
+    /// Couleur de la bordure quand le champ a le focus (clavier).
+    /// null (défaut) = garde BorderBrush.
+    /// </summary>
+    public static readonly DependencyProperty FocusedBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(FocusedBorderBrush),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond d'une pastille (tag). Défaut : null = gris clair
+    /// (Brushes.LightGray), via FirstNonNullBrushConverter (RA5.1 :
+    /// le défaut reste null, la retombée vit dans la résolution,
+    /// pas dans le DP — un Style peut donc toujours poser
+    /// TagBackground).
+    /// </summary>
+    public static readonly DependencyProperty TagBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(TagBackground),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(null, OnTagVisualChanged));
+
+    /// <summary>
+    /// Couleur du texte d'une pastille (et de son X). Défaut :
+    /// null = Foreground du contrôle (noir par défaut), via
+    /// FirstNonNullBrushConverter (RA5.1).
+    /// </summary>
+    public static readonly DependencyProperty TagForegroundProperty =
+        DependencyProperty.Register(
+            nameof(TagForeground),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(null, OnTagVisualChanged));
+
+    /// <summary>
+    /// Coins arrondis d'une pastille. Défaut : 1000 = pilule (la
+    /// pastille est entièrement arrondie). 0 = rectangle vif.
+    /// </summary>
+    public static readonly DependencyProperty TagCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(TagCornerRadius),
+            typeof(CornerRadius),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(new CornerRadius(1000)));
+
+    /// <summary>
+    /// Espacement horizontal entre deux pastilles (en px), et entre
+    /// la dernière pastille et le champ de saisie. Défaut : 6.
+    /// (Pas d'espacement avant la première pastille.)
+    /// </summary>
+    public static readonly DependencyProperty TagSpacingProperty =
+        DependencyProperty.Register(
+            nameof(TagSpacing),
+            typeof(double),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(6.0, OnTagVisualChanged));
+
+    /// <summary>
+    /// Autorise deux fois le même tag (faux par défaut). Faux : un
+    /// mot déjà présent est refusé (TryAddTag retourne faux et le
+    /// texte reste dans le champ). La comparaison est exacte
+    /// (sensible à la casse : "C#" et "c#" sont deux tags
+    /// différents) — c'est le choix le plus simple, voir API.md.
+    /// </summary>
+    public static readonly DependencyProperty AllowDuplicatesProperty =
+        DependencyProperty.Register(
+            nameof(AllowDuplicates),
+            typeof(bool),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>
+    /// Nombre maximum de tags. 0 (défaut) = illimité. Au-delà, un
+    /// nouveau tag est refusé (TryAddTag retourne faux et le texte
+    /// reste dans le champ). La limite n'est appliquée que par
+    /// TryAddTag (clavier) : un Tags.Add direct en code la contourne
+    /// — on ne peut pas intercepter l'ajout dans la collection.
+    /// </summary>
+    public static readonly DependencyProperty MaxTagsProperty =
+        DependencyProperty.Register(
+            nameof(MaxTags),
+            typeof(int),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(0));
+
+    private static void OnTagVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TagBoxCustom control) control.RebuildTags();
+    }
+
+    public static readonly DependencyProperty NeonProperty =
+        DependencyProperty.Register(
+            nameof(Neon),
+            typeof(bool),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(false, OnNeonPropertyChanged));
+
+    public static readonly DependencyProperty NeonColorProperty =
+        DependencyProperty.Register(
+            nameof(NeonColor),
+            typeof(Media.Color),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
+
+    /// <summary>
+    /// Rayon de flou du néon. Défaut : 20 (RA5.8.1 — harmonisé,
+    /// comme les autres contrôles ; jamais 12).
+    /// </summary>
+    public static readonly DependencyProperty NeonRadiusProperty =
+        DependencyProperty.Register(
+            nameof(NeonRadius),
+            typeof(double),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(20.0, OnNeonPropertyChanged));
+
+    private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TagBoxCustom control) control.RefreshNeon();
+    }
+
+    #endregion
+
+    #region Événements TagAdded / TagRemoved
+
+    /// <summary>
+    /// Se déclenche quand un tag est ajouté (Entrée / virgule dans
+    /// le champ, TryAddTag en code, ou Tags.Add direct). e.Tag =
+    /// le tag ajouté. En XAML : TagAdded="MesTags_TagAdded".
+    /// En code : monTagBox.TagAdded += (s, e) => { string t = e.Tag; };
+    /// </summary>
+    public static readonly RoutedEvent TagAddedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(TagAdded),
+            RoutingStrategy.Bubble,
+            typeof(TagEventHandler),
+            typeof(TagBoxCustom));
+
+    public event TagEventHandler TagAdded
+    {
+        add => AddHandler(TagAddedEvent, value);
+        remove => RemoveHandler(TagAddedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand un tag est enlevé (X sur la pastille,
+    /// Backspace sur le champ vide, ou Tags.Remove en code).
+    /// e.Tag = le tag enlevé. Attention : Tags.Clear() ne lève PAS
+    /// TagRemoved un par un (la collection lève un seul événement
+    /// Reset, sans la liste des tags enlevés) — voir API.md.
+    /// </summary>
+    public static readonly RoutedEvent TagRemovedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(TagRemoved),
+            RoutingStrategy.Bubble,
+            typeof(TagEventHandler),
+            typeof(TagBoxCustom));
+
+    public event TagEventHandler TagRemoved
+    {
+        add => AddHandler(TagRemovedEvent, value);
+        remove => RemoveHandler(TagRemovedEvent, value);
+    }
+
+    #endregion
+
+    #region Propriétés
+
+    public ObservableCollection<string>? Tags
+    {
+        get => (ObservableCollection<string>?)GetValue(TagsProperty);
+        set => SetValue(TagsProperty, value);
+    }
+
+    public string Watermark
+    {
+        get => (string)GetValue(WatermarkProperty);
+        set => SetValue(WatermarkProperty, value);
+    }
+
+    public Brush WatermarkColor
+    {
+        get => (Brush)GetValue(WatermarkColorProperty);
+        set => SetValue(WatermarkColorProperty, value);
+    }
+
+    public CornerRadius CornerRadius
+    {
+        get => (CornerRadius)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
+    }
+
+    public Brush? FocusedBorderBrush
+    {
+        get => (Brush?)GetValue(FocusedBorderBrushProperty);
+        set => SetValue(FocusedBorderBrushProperty, value);
+    }
+
+    public Brush? TagBackground
+    {
+        get => (Brush?)GetValue(TagBackgroundProperty);
+        set => SetValue(TagBackgroundProperty, value);
+    }
+
+    public Brush? TagForeground
+    {
+        get => (Brush?)GetValue(TagForegroundProperty);
+        set => SetValue(TagForegroundProperty, value);
+    }
+
+    public CornerRadius TagCornerRadius
+    {
+        get => (CornerRadius)GetValue(TagCornerRadiusProperty);
+        set => SetValue(TagCornerRadiusProperty, value);
+    }
+
+    public double TagSpacing
+    {
+        get => (double)GetValue(TagSpacingProperty);
+        set => SetValue(TagSpacingProperty, value);
+    }
+
+    public bool AllowDuplicates
+    {
+        get => (bool)GetValue(AllowDuplicatesProperty);
+        set => SetValue(AllowDuplicatesProperty, value);
+    }
+
+    public int MaxTags
+    {
+        get => (int)GetValue(MaxTagsProperty);
+        set => SetValue(MaxTagsProperty, value);
+    }
+
+    public bool Neon
+    {
+        get => (bool)GetValue(NeonProperty);
+        set => SetValue(NeonProperty, value);
+    }
+
+    public Media.Color NeonColor
+    {
+        get => (Media.Color)GetValue(NeonColorProperty);
+        set => SetValue(NeonColorProperty, value);
+    }
+
+    public double NeonRadius
+    {
+        get => (double)GetValue(NeonRadiusProperty);
+        set => SetValue(NeonRadiusProperty, value);
+    }
+
+    #endregion
+
+    #region Constructeur
+
+    public TagBoxCustom()
+    {
+        // Chaque contrôle a SA propre collection de tags (créée ici,
+        // pas en défaut partagé du DP — un défaut partagé ferait que
+        // tous les TagBox partageraient les mêmes tags).
+        // Posée avec SetValue (valeur locale) : un binding ou une
+        // syntaxe par élément en XAML la remplace normalement, et le
+        // callback OnTagsChanged se désabonne de l'ancienne.
+        Tags = new ObservableCollection<string>();
+
+        // Défauts neutres posés avec SetCurrentValue (pas d'affectation
+        // directe) : un Style qui définit Padding ou Background
+        // reprend le dessus normalement (RA5.3).
+        // Fond blanc + bordure #FFABADB3 (RA5.7 : thème blanc).
+        SetCurrentValue(BackgroundProperty, Media.Brushes.White);
+        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        SetCurrentValue(BorderThicknessProperty, new Thickness(1));
+        SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
+        SetCurrentValue(MinHeightProperty, 32.0);
+        // Texte noir par défaut : le fond du champ est blanc par
+        // défaut, donc le texte doit être sombre, sinon il est
+        // invisible dans une fenêtre sombre (Foreground clair hérité
+        // sur fond blanc). Posé avec SetValue (valeur locale) :
+        // SetCurrentValue perd contre l'héritage (RA5.4). Un attribut
+        // en XAML reprend le dessus (posé après le constructeur) ;
+        // un Setter de Style, non.
+        SetValue(ForegroundProperty, Media.Brushes.Black);
+
+        // Le contrôle doit pouvoir prendre le focus au clavier (Tab)
+        // pour le redonner aussitôt au champ interne (voir
+        // OnGotKeyboardFocus). Assignation directe : c'est un
+        // comportement, aucun Style n'est censé le définir (RA5.5).
+        Focusable = true;
+
+        Template = BuildTemplate();
+        RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Tags : ajout / retrait / collection
+
+    private void OnTagsChangedInternal(
+        ObservableCollection<string>? ancienne,
+        ObservableCollection<string>? nouvelle)
+    {
+        if (ancienne != null)
+            ancienne.CollectionChanged -= Tags_CollectionChanged;
+        if (nouvelle != null)
+            nouvelle.CollectionChanged += Tags_CollectionChanged;
+        RebuildTags();
+        RefreshWatermark();
+    }
+
+    // La collection a changé (ajout / retrait en code ou via
+    // TryAddTag) : on lève l'événement qui va avec, puis on
+    // reconstruit les pastilles. C'est le SEUL endroit qui lève
+    // TagAdded / TagRemoved : un ajout par le clavier passe par
+    // TryAddTag -> Tags.Add -> ici, donc un seul événement par tag.
+    private void Tags_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.NewItems != null)
+        {
+            foreach (object? item in e.NewItems)
+            {
+                if (item is string ajoute)
+                    RaiseEvent(new TagEventArgs(TagAddedEvent, ajoute));
+            }
+        }
+        if (e.OldItems != null)
+        {
+            foreach (object? item in e.OldItems)
+            {
+                if (item is string enleve)
+                    RaiseEvent(new TagEventArgs(TagRemovedEvent, enleve));
+            }
+        }
+        RebuildTags();
+        RefreshWatermark();
+    }
+
+    /// <summary>
+    /// Essaie d'ajouter un tag. Retourne vrai si le tag a été ajouté,
+    /// faux s'il est refusé : texte vide (après Trim), doublon quand
+    /// AllowDuplicates est faux, ou limite MaxTags atteinte.
+    /// Le tag est rogné (espaces aux bouts enlevés).
+    /// </summary>
+    public bool TryAddTag(string? texte)
+    {
+        if (Tags == null) return false;
+        string tag = (texte ?? string.Empty).Trim();
+        if (tag.Length == 0) return false;
+        if (!AllowDuplicates && Tags.Contains(tag)) return false;
+        if (MaxTags > 0 && Tags.Count >= MaxTags) return false;
+        Tags.Add(tag);
+        return true;
+    }
+
+    /// <summary>
+    /// Ajoute chaque morceau d'un texte séparé par des virgules
+    /// (ex. : un collage "C#, WPF, XAML" donne 3 tags).
+    /// Retourne le nombre de tags vraiment ajoutés (les doublons
+    /// et les refusés ne comptent pas).
+    /// </summary>
+    public int AddTagsFromText(string? texte)
+    {
+        if (string.IsNullOrEmpty(texte)) return 0;
+        int ajoutes = 0;
+        foreach (string morceau in texte.Split(','))
+        {
+            if (TryAddTag(morceau)) ajoutes++;
+        }
+        return ajoutes;
+    }
+
+    /// <summary>
+    /// Enlève un tag. Retourne vrai si le tag était présent.
+    /// (Tags.Remove direct en code fait la même chose.)
+    /// </summary>
+    public bool RemoveTag(string tag)
+    {
+        if (Tags == null) return false;
+        return Tags.Remove(tag);
+    }
+
+    #endregion
+
+    #region Néon (lueur sur la bordure, texte net)
+
+    // La lueur est appliquée sur la bordure du champ ("glowBorder"),
+    // PAS sur le contrôle entier : le texte reste net (sinon ClearType
+    // désactivé + flou, RA8.1 / RA8.2).
+    private Grid? _rootGrid;
+    private Border? _glowBorder;
+    private WrapPanel? _tagsPanel;
+    private Controls.TextBlock? _watermark;
+    private Controls.TextBox? _inputBox;
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+
+        // On se désabonne d'abord (sécurité si le template est
+        // réappliqué — RA6.3, même pattern que NumericUpDownCustom et
+        // DatePickerCustom).
+        if (_rootGrid != null)
+            _rootGrid.MouseLeftButtonDown -= RootGrid_MouseLeftButtonDown;
+        if (_inputBox != null)
+        {
+            _inputBox.PreviewKeyDown -= InputBox_PreviewKeyDown;
+            _inputBox.TextChanged -= InputBox_TextChanged;
+        }
+
+        _rootGrid = Template.FindName("rootGrid", this) as Grid;
+        _glowBorder = Template.FindName("glowBorder", this) as Border;
+        _tagsPanel = Template.FindName("tagsPanel", this) as WrapPanel;
+        _watermark = Template.FindName("watermark", this) as Controls.TextBlock;
+
+        if (_rootGrid != null)
+        {
+            // Clic n'importe où sur le champ (RA7.1) : le focus va au
+            // champ de saisie interne, pour taper tout de suite.
+            _rootGrid.MouseLeftButtonDown += RootGrid_MouseLeftButtonDown;
+        }
+
+        // Le champ de saisie interne : un vrai TextBox WPF, créé en
+        // code (il doit être le DERNIER enfant du WrapPanel, après
+        // les pastilles — RebuildTags le remet à la fin à chaque fois).
+        // Sans bordure, fond transparent : on ne voit que le champ
+        // du TagBox autour.
+        _inputBox = new Controls.TextBox
+        {
+            BorderThickness = new Thickness(0),
+            Background = Media.Brushes.Transparent,
+            MinWidth = 80,
+            VerticalAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(0),
+            Margin = new Thickness(0, 2, 0, 2)
+        };
+        _inputBox.SetBinding(
+            Controls.TextBox.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { Source = this });
+        _inputBox.SetBinding(
+            Controls.TextBox.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { Source = this });
+        _inputBox.PreviewKeyDown += InputBox_PreviewKeyDown;
+        _inputBox.TextChanged += InputBox_TextChanged;
+
+        // Si Tags a été remplie en XAML avant que le template existe,
+        // la collection n'était pas encore abonnée au visuel : on
+        // (ré)abonne ici. OnTagsChangedInternal s'est déjà occupé du
+        // cas normal, mais un Tags posé en XAML pendant le parsing
+        // arrive avant OnApplyTemplate — l'abonnement, lui, a eu lieu
+        // dans le callback, donc rien à refaire ici sauf reconstruire.
+        RebuildTags();
+        RefreshNeon();
+        RefreshWatermark();
+    }
+
+    // Tab (ou clic) sur le contrôle : le focus va au champ interne,
+    // pour taper tout de suite sans deuxième clic.
+    protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnGotKeyboardFocus(e);
+        if (_inputBox != null && !_inputBox.IsKeyboardFocused)
+            _inputBox.Focus();
+    }
+
+    private void RootGrid_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_inputBox != null && !_inputBox.IsKeyboardFocused)
+            _inputBox.Focus();
+    }
+
+    private void RefreshNeon()
+    {
+        if (_glowBorder != null)
+        {
+            NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
+            Effect = null; // pas de double lueur : elle est sur la couche interne
+        }
+        else
+        {
+            // Template pas encore appliqué (constructeur) : fallback temporaire
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        }
+    }
+
+    #endregion
+
+    #region Template
+
+    private Controls.ControlTemplate BuildTemplate()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        // Grille racine : fond Transparent (pas null) pour que toute
+        // sa surface reçoive les clics (RA7.1).
+        FrameworkElementFactory grid = new(typeof(Controls.Grid));
+        grid.Name = "rootGrid";
+        grid.SetValue(Controls.Grid.BackgroundProperty, Media.Brushes.Transparent);
+
+        // "glowBorder" : le fond + la bordure du champ (c'est elle
+        // qui porte la lueur néon, pas le texte — RA8.1).
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "glowBorder";
+        border.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        // Le défilement : les pastilles s'enroulent sur plusieurs
+        // lignes (WrapPanel) et le champ grandit en hauteur ; la
+        // barre verticale apparaît seulement si besoin. La barre
+        // horizontale est désactivée : sans ça, le WrapPanel ne
+        // s'enroulerait jamais (largeur infinie).
+        FrameworkElementFactory scroll = new(typeof(Controls.ScrollViewer));
+        scroll.Name = "tagsScroll";
+        scroll.SetValue(Controls.ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+        scroll.SetValue(Controls.ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
+        scroll.SetValue(FrameworkElement.FocusableProperty, false);
+        scroll.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
+        scroll.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+        scroll.SetBinding(
+            FrameworkElement.MarginProperty,
+            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+
+        // Le panneau des pastilles : rempli en code (RebuildTags),
+        // pas en XAML — le nombre de pastilles change tout le temps.
+        // Le champ de saisie interne est son dernier enfant.
+        FrameworkElementFactory tagsPanel = new(typeof(Controls.WrapPanel));
+        tagsPanel.Name = "tagsPanel";
+        tagsPanel.SetValue(Controls.WrapPanel.OrientationProperty, Orientation.Horizontal);
+        scroll.AppendChild(tagsPanel);
+
+        // Texte d'aide : visible seulement quand il n'y a aucun tag
+        // et que le champ est vide (géré en code, RefreshWatermark —
+        // un trigger sur Tags.Count n'existe pas en XAML). Ne capte
+        // pas les clics : on peut cliquer "à travers" pour mettre le
+        // focus dans le champ. Toujours un peu transparent (0,6),
+        // comme un vrai placeholder.
+        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
+        watermark.Name = "watermark";
+        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Top);
+        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        watermark.SetValue(UIElement.OpacityProperty, 0.6);
+        watermark.SetBinding(
+            FrameworkElement.MarginProperty,
+            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+        watermark.SetBinding(
+            Controls.TextBlock.TextProperty,
+            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
+        watermark.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
+        watermark.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
+        grid.AppendChild(border);
+        grid.AppendChild(watermark);
+        grid.AppendChild(scroll);
+
+        Controls.ControlTemplate template = new(typeof(TagBoxCustom));
+        template.VisualTree = grid;
+
+        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
+        Trigger focusTrigger = new()
+        {
+            Property = UIElement.IsKeyboardFocusWithinProperty,
+            Value = true
+        };
+        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        focusTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = focusBinding
+        });
+        template.Triggers.Add(focusTrigger);
+
+        // Désactivé : champ estompé.
+        Trigger disabledTrigger = new()
+        {
+            Property = UIElement.IsEnabledProperty,
+            Value = false
+        };
+        disabledTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.OpacityProperty,
+            TargetName = "rootGrid",
+            Value = 0.5
+        });
+        template.Triggers.Add(disabledTrigger);
+
+        return template;
+    }
+
+    // Template du X d'une pastille : une bordure transparente (pas de
+    // fond gris du bouton WPF par défaut) + le contenu (le "×").
+    private static Controls.ControlTemplate BuildRemoveButtonTemplate()
+    {
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.Name = "removeButtonBorder";
+        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(1000));
+
+        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding("Content")
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+        border.AppendChild(presenter);
+        Controls.ControlTemplate template = new(typeof(Controls.Button));
+        template.VisualTree = border;
+        return template;
+    }
+
+    #endregion
+
+    #region Pastilles : construction
+
+    // Premier pinceau non nul (RA5.1) : TagBackground, sinon gris
+    // clair ; TagForeground, sinon Foreground, sinon noir.
+    // Le convertisseur est sans état, une seule instance suffit.
+    private static readonly FirstNonNullBrushConverter FirstNonNullConverter = new();
+
+    private static Brush ResolveBrush(params object?[] values)
+    {
+        object result = FirstNonNullConverter.Convert(
+            values!, typeof(Brush), null!, CultureInfo.InvariantCulture);
+        if (result is Brush brush) return brush;
+        return Media.Brushes.Gray; // ne doit pas arriver (chaque chaîne finit par un pinceau)
+    }
+
+    private Brush EffectiveTagBackground() =>
+        ResolveBrush(TagBackground, Media.Brushes.LightGray);
+
+    private Brush EffectiveTagForeground() =>
+        ResolveBrush(TagForeground, Foreground, Media.Brushes.Black);
+
+    // Reconstruit les pastilles à partir de Tags. Appelée au
+    // OnApplyTemplate et à chaque changement de Tags ou de
+    // TagBackground / TagForeground / TagCornerRadius / TagSpacing.
+    // Le champ de saisie interne est remis à la fin, après les
+    // pastilles, pour que le texte tapé suive le dernier tag.
+    private void RebuildTags()
+    {
+        // Template pas encore appliqué (Tags posée en XAML pendant le
+        // parsing, RA6.1 / RA6.4) : rien à dessiner pour l'instant,
+        // RebuildTags au OnApplyTemplate s'en occupera.
+        if (_tagsPanel == null) return;
+
+        _tagsPanel.Children.Clear();
+
+        Brush fond = EffectiveTagBackground();
+        Brush texte = EffectiveTagForeground();
+        double espacement = Math.Max(0.0, TagSpacing);
+
+        if (Tags != null)
+        {
+            foreach (string tag in Tags)
+            {
+                _tagsPanel.Children.Add(BuildTagPill(tag, fond, texte, espacement));
+            }
+        }
+
+        if (_inputBox != null)
+            _tagsPanel.Children.Add(_inputBox);
+    }
+
+    // Une pastille = une bordure (fond + coins) avec un texte et un
+    // petit bouton X à droite. Le X est un vrai Button (clavier :
+    // Tab + Espace marche aussi), pas juste un TextBlock cliquable.
+    private Border BuildTagPill(string tag, Brush fond, Brush texte, double espacement)
+    {
+        Border pill = new()
+        {
+            Background = fond,
+            CornerRadius = TagCornerRadius,
+            Padding = new Thickness(8, 2, 4, 2),
+            Margin = new Thickness(0, 2, espacement, 2),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        StackPanel ligne = new()
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        Controls.TextBlock libelle = new()
+        {
+            Text = tag,
+            Foreground = texte,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        libelle.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { Source = this });
+        ligne.Children.Add(libelle);
+
+        Controls.TextBlock croix = new()
+        {
+            Text = "×",
+            Foreground = texte,
+            FontSize = 13,
+            FontWeight = FontWeights.Bold,
+            HorizontalAlignment = WPF.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        Controls.Button boutonX = new()
+        {
+            Width = 18,
+            Height = 18,
+            Margin = new Thickness(4, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Focusable = false,
+            Cursor = Cursors.Hand,
+            Tag = tag,
+            ToolTip = "Enlever « " + tag + " »",
+            Template = BuildRemoveButtonTemplate(),
+            Content = croix
+        };
+        boutonX.Click += RemoveButton_Click;
+        ligne.Children.Add(boutonX);
+
+        pill.Child = ligne;
+        return pill;
+    }
+
+    private void RemoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Controls.Button bouton && bouton.Tag is string tag)
+        {
+            RemoveTag(tag);
+            // Le focus revient au champ de saisie, pour enchaîner
+            // avec un autre tag sans re-cliquer.
+            _inputBox?.Focus();
+        }
+    }
+
+    #endregion
+
+    #region Champ de saisie : clavier + watermark
+
+    // Entrée ou virgule : le texte devient un (ou plusieurs) tag(s).
+    // Géré en PreviewKeyDown (RA4.3) : on devance le TextBox interne
+    // avant qu'il insère la virgule ou le retour — sinon le caractère
+    // apparaîtrait dans le champ. Le champ se vide seulement si au
+    // moins un tag a été ajouté (sinon le texte reste, pour corriger
+    // un doublon ou attendre de la place sous MaxTags).
+    // Backspace sur champ vide : enlève le dernier tag (le TextBox
+    // de base ne fait rien sur un champ vide, donc pas de double
+    // action — mais on reste en Preview pour être sûr de passer avant).
+    private void InputBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_inputBox == null) return;
+
+        if (e.Key == Key.Return || e.Key == Key.OemComma)
+        {
+            int ajoutes = AddTagsFromText(_inputBox.Text);
+            if (ajoutes > 0)
+                _inputBox.Text = string.Empty;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Back
+            && string.IsNullOrEmpty(_inputBox.Text)
+            && Tags != null && Tags.Count > 0)
+        {
+            RemoveTag(Tags[Tags.Count - 1]);
+            e.Handled = true;
+        }
+    }
+
+    // Le texte a changé (tapé, collé, effacé) : le watermark
+    // apparaît / disparaît.
+    private void InputBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
+    {
+        RefreshWatermark();
+    }
+
+    // Watermark visible seulement quand il n'y a aucun tag ET que le
+    // champ est vide. Géré en code (pas de trigger XAML possible sur
+    // Tags.Count).
+    private void RefreshWatermark()
+    {
+        if (_watermark == null) return;
+        bool vide = (Tags == null || Tags.Count == 0)
+            && (_inputBox == null || string.IsNullOrEmpty(_inputBox.Text));
+        _watermark.Visibility = vide ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    #endregion
+}

@@ -96,6 +96,109 @@ public class ListBoxCustom : Controls.ListBox
             typeof(ListBoxCustom),
             new PropertyMetadata(string.Empty, OnEmptyTextChanged));
 
+    // --- Scrollbar (nouveau v37) : les 8 propriétés de
+    // ScrollViewerCustom, exposées ici pour qu'on puisse customiser
+    // la scrollbar de la liste directement depuis la ListBox, sans
+    // passer par un ScrollViewerCustom séparé. Elles sont envoyées
+    // telles quelles au ScrollViewerCustom interne du template
+    // (bindings TemplatedParent, pas de callback ici : les bindings
+    // propagent les changements tout seuls, sans rien
+    // reconstruire). Mêmes noms, mêmes types, mêmes défauts que sur
+    // ScrollViewerCustom (un seul design de scrollbar, RA5.8).
+    // NOTE : pas de Néon sur ce contrôle (RA4.5, voulu) — la
+    // scrollbar n'a rien à voir avec le Néon, aucune propriété
+    // Néon n'est ajoutée ici.
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar. Défaut : gris clair
+    /// #FFC8C8C8 (voir ScrollViewerCustom.DefaultScrollBarThumbBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarThumbBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarThumbBrush),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush));
+
+    /// <summary>
+    /// Couleur de la piste de la scrollbar. Défaut : gris très clair
+    /// #FFF0F0F0 (voir ScrollViewerCustom.DefaultScrollBarTrackBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarTrackBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarTrackBrush),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush));
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar au survol. Défaut :
+    /// gris moyen #FFA8A8A8 (voir ScrollViewerCustom.DefaultScrollBarHoverBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarHoverBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarHoverBrush),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush));
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar pendant le drag.
+    /// Défaut : gris foncé #FF808080 (voir
+    /// ScrollViewerCustom.DefaultScrollBarPressedBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarPressedBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarPressedBrush),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush));
+
+    /// <summary>
+    /// Largeur de la scrollbar, en px. Défaut : 12 (voir
+    /// ScrollViewerCustom.DefaultScrollBarWidth). NaN, négative ou
+    /// sous 4 px = ramenée à 12 par le ScrollViewerCustom interne.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarWidthProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarWidth),
+            typeof(double),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarWidth));
+
+    /// <summary>
+    /// Coins arrondis de la pastille de la scrollbar. Défaut : 6
+    /// (voir ScrollViewerCustom.DefaultScrollBarCornerRadius).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarCornerRadius),
+            typeof(CornerRadius),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+
+    /// <summary>
+    /// Opacité de la scrollbar (0 = invisible, 1 = opaque).
+    /// Défaut : 1 (voir ScrollViewerCustom.DefaultScrollBarOpacity).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarOpacityProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarOpacity),
+            typeof(double),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarOpacity));
+
+    /// <summary>
+    /// Affiche des flèches aux deux bouts de la scrollbar (haut /
+    /// bas) pour défiler ligne par ligne. Faux par défaut.
+    /// </summary>
+    public static readonly DependencyProperty ShowArrowButtonsProperty =
+        DependencyProperty.Register(
+            nameof(ShowArrowButtons),
+            typeof(bool),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(false));
+
     #endregion
 
     #region Propriétés
@@ -134,6 +237,57 @@ public class ListBoxCustom : Controls.ListBox
     {
         get => (string)GetValue(EmptyTextProperty);
         set => SetValue(EmptyTextProperty, value);
+    }
+
+    // Scrollbar (nouveau v37) : transmises au ScrollViewerCustom
+    // interne du template (voir BuildTemplate).
+
+    public Brush ScrollBarThumbBrush
+    {
+        get => (Brush)GetValue(ScrollBarThumbBrushProperty);
+        set => SetValue(ScrollBarThumbBrushProperty, value);
+    }
+
+    public Brush ScrollBarTrackBrush
+    {
+        get => (Brush)GetValue(ScrollBarTrackBrushProperty);
+        set => SetValue(ScrollBarTrackBrushProperty, value);
+    }
+
+    public Brush ScrollBarHoverBrush
+    {
+        get => (Brush)GetValue(ScrollBarHoverBrushProperty);
+        set => SetValue(ScrollBarHoverBrushProperty, value);
+    }
+
+    public Brush ScrollBarPressedBrush
+    {
+        get => (Brush)GetValue(ScrollBarPressedBrushProperty);
+        set => SetValue(ScrollBarPressedBrushProperty, value);
+    }
+
+    public double ScrollBarWidth
+    {
+        get => (double)GetValue(ScrollBarWidthProperty);
+        set => SetValue(ScrollBarWidthProperty, value);
+    }
+
+    public CornerRadius ScrollBarCornerRadius
+    {
+        get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
+        set => SetValue(ScrollBarCornerRadiusProperty, value);
+    }
+
+    public double ScrollBarOpacity
+    {
+        get => (double)GetValue(ScrollBarOpacityProperty);
+        set => SetValue(ScrollBarOpacityProperty, value);
+    }
+
+    public bool ShowArrowButtons
+    {
+        get => (bool)GetValue(ShowArrowButtonsProperty);
+        set => SetValue(ShowArrowButtonsProperty, value);
     }
 
     private static void OnEmptyTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -227,13 +381,42 @@ public class ListBoxCustom : Controls.ListBox
             new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
         border.SetValue(Controls.Border.PaddingProperty, new Thickness(4));
 
-        FrameworkElementFactory scroll = new(typeof(Controls.ScrollViewer));
+        // ScrollViewerCustom (nouveau v37) au lieu du ScrollViewer
+        // WPF : même défilement, mais la scrollbar est customisable
+        // (les 8 propriétés ci-dessous, liées au ListBoxCustom).
+        // Visibilités et CanContentScroll inchangés : verticale en
+        // Auto, horizontale désactivée, défilement par item.
+        FrameworkElementFactory scroll = new(typeof(ScrollViewerCustom));
         scroll.SetValue(Controls.ScrollViewer.VerticalScrollBarVisibilityProperty,
             Controls.ScrollBarVisibility.Auto);
         scroll.SetValue(Controls.ScrollViewer.HorizontalScrollBarVisibilityProperty,
             Controls.ScrollBarVisibility.Disabled);
         scroll.SetValue(Controls.ScrollViewer.CanContentScrollProperty, true);
         scroll.SetValue(FrameworkElement.FocusableProperty, false);
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarThumbBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarThumbBrush)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarTrackBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarTrackBrush)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarHoverBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarHoverBrush)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarPressedBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarPressedBrush)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarWidthProperty,
+            new WPF.Data.Binding(nameof(ScrollBarWidth)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarCornerRadiusProperty,
+            new WPF.Data.Binding(nameof(ScrollBarCornerRadius)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarOpacityProperty,
+            new WPF.Data.Binding(nameof(ScrollBarOpacity)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ShowArrowButtonsProperty,
+            new WPF.Data.Binding(nameof(ShowArrowButtons)) { RelativeSource = templatedParent });
 
         FrameworkElementFactory presenter = new(typeof(Controls.ItemsPresenter));
 

@@ -8,5 +8,8 @@
 
         mc:Ignorable="d"
         Title="Window1" Height="450" Width="800">
-    <Grid/>
+    <Grid>
+        <custom:TimePickerCustom HorizontalAlignment="Left" Margin="231,159,0,0" VerticalAlignment="Top" Width="265"/>
+        <custom:PaginationCustom HorizontalAlignment="Left" Margin="189,241,0,0" VerticalAlignment="Top" Width="369"/>
+    </Grid>
 </Window>

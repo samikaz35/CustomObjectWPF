@@ -4,6 +4,7 @@ using Microsoft.Win32;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -24,6 +25,11 @@ namespace CustomObjectWPF.Model;
 /// qui change au focus (FocusedBorderBrush).
 /// Tout le reste est hérité de TextBox : Text, MaxLength, sélection,
 /// clavier, copier/coller, etc.
+/// Validation (nouveau v37) : InputMask (regex) + IsValid / ErrorMessage.
+/// Quand le texte ne matche pas le masque, la bordure devient rouge
+/// (ErrorBorderBrush, sinon rouge) et un message s'affiche sous le champ
+/// (sauf si ShowErrorMessage est faux). La saisie n'est jamais bloquée :
+/// on valide, on n'empêche pas de taper.
 /// </summary>
 public class TextBoxCustom : Controls.TextBox
 {
@@ -184,6 +190,98 @@ public class TextBoxCustom : Controls.TextBox
         if (d is TextBoxCustom control) control.RefreshClearButtonBackground();
     }
 
+    /// <summary>
+    /// Masque de saisie (regex) : le texte doit matcher le pattern EN
+    /// ENTIER (le pattern est entouré de ^(?:...)$ en interne, pas besoin
+    /// de mettre les ancres). Ex. téléphone : @"\d{3}-\d{3}-\d{4}" ;
+    /// code postal canadien : @"[A-Za-z]\d[A-Za-z] \d[A-Za-z]\d".
+    /// null ou vide (défaut) = pas de masque, le champ accepte tout et
+    /// IsValid reste vrai. Un champ vide est toujours valide (pas d'erreur
+    /// avant d'avoir tapé). La saisie n'est jamais bloquée.
+    /// </summary>
+    public static readonly DependencyProperty InputMaskProperty =
+        DependencyProperty.Register(
+            nameof(InputMask),
+            typeof(string),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null, OnInputMaskChanged));
+
+    private static void OnInputMaskChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom control)
+        {
+            control.CompileMask();
+            control.ValidateText();
+        }
+    }
+
+    /// <summary>
+    /// Vrai quand le texte matche le masque (ou quand il n'y a pas de
+    /// masque). Lecture seule : calculé à chaque changement de texte,
+    /// au chargement et quand InputMask / ErrorMessage change.
+    /// </summary>
+    private static readonly DependencyPropertyKey IsValidPropertyKey =
+        DependencyProperty.RegisterReadOnly(
+            nameof(IsValid),
+            typeof(bool),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(true));
+
+    public static readonly DependencyProperty IsValidProperty =
+        IsValidPropertyKey.DependencyProperty;
+
+    /// <summary>
+    /// Message affiché sous le champ quand le texte est invalide.
+    /// null ou vide (défaut) = "Format invalide". Si le masque lui-même
+    /// est mal formé, le message affiché est "Masque invalide" (peu
+    /// importe ce qui est mis ici).
+    /// </summary>
+    public static readonly DependencyProperty ErrorMessageProperty =
+        DependencyProperty.Register(
+            nameof(ErrorMessage),
+            typeof(string),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null, OnErrorMessageChanged));
+
+    private static void OnErrorMessageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom control) control.ValidateText();
+    }
+
+    /// <summary>
+    /// Couleur de la bordure quand le texte est invalide.
+    /// null (défaut) = rouge.
+    /// </summary>
+    public static readonly DependencyProperty ErrorBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(ErrorBorderBrush),
+            typeof(Brush),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur du message d'erreur sous le champ.
+    /// null (défaut) = rouge.
+    /// </summary>
+    public static readonly DependencyProperty ErrorForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ErrorForeground),
+            typeof(Brush),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Affiche ou non le message d'erreur sous le champ. Vrai par défaut.
+    /// Faux = la bordure devient quand même rouge quand c'est invalide,
+    /// mais aucun message ne s'affiche.
+    /// </summary>
+    public static readonly DependencyProperty ShowErrorMessageProperty =
+        DependencyProperty.Register(
+            nameof(ShowErrorMessage),
+            typeof(bool),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(true));
+
 
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
@@ -251,6 +349,44 @@ public class TextBoxCustom : Controls.TextBox
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    public string? InputMask
+    {
+        get => (string?)GetValue(InputMaskProperty);
+        set => SetValue(InputMaskProperty, value);
+    }
+
+    /// <summary>
+    /// Lecture seule : posée en code par ValidateText (via la clé).
+    /// </summary>
+    public bool IsValid
+    {
+        get => (bool)GetValue(IsValidProperty);
+    }
+
+    public string? ErrorMessage
+    {
+        get => (string?)GetValue(ErrorMessageProperty);
+        set => SetValue(ErrorMessageProperty, value);
+    }
+
+    public Brush? ErrorBorderBrush
+    {
+        get => (Brush?)GetValue(ErrorBorderBrushProperty);
+        set => SetValue(ErrorBorderBrushProperty, value);
+    }
+
+    public Brush? ErrorForeground
+    {
+        get => (Brush?)GetValue(ErrorForegroundProperty);
+        set => SetValue(ErrorForegroundProperty, value);
+    }
+
+    public bool ShowErrorMessage
+    {
+        get => (bool)GetValue(ShowErrorMessageProperty);
+        set => SetValue(ShowErrorMessageProperty, value);
+    }
+
     #endregion
 
     #region Constructeur
@@ -299,6 +435,9 @@ public class TextBoxCustom : Controls.TextBox
     // PAS sur le contrôle entier : le texte reste net (sinon ClearType
     // désactivé + flou).
     private Border? _glowBorder;
+    private Controls.TextBlock? _errorTextBlock;
+    private Regex? _maskRegex;
+    private bool _maskInvalid;
     private Controls.Button? _clearButton;
     private Controls.Border? _clearButtonBorder;
     private Controls.Image? _clearImage;
@@ -441,6 +580,7 @@ public class TextBoxCustom : Controls.TextBox
         }
         TextChanged -= TextBox_TextChanged;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
+        _errorTextBlock = Template.FindName("errorText", this) as Controls.TextBlock;
         _clearButton = Template.FindName("clearButton", this) as Controls.Button;
         _clearImage = Template.FindName("clearImage", this) as Controls.Image;
         if (_clearButton != null)
@@ -450,6 +590,8 @@ public class TextBoxCustom : Controls.TextBox
             _clearButton.MouseLeave += ClearButton_MouseLeave;
         }
         TextChanged += TextBox_TextChanged;
+        CompileMask();
+        ValidateText();
         RefreshNeon();
         RefreshClearButton();
         RefreshClearIcon();
@@ -486,6 +628,21 @@ public class TextBoxCustom : Controls.TextBox
         // - le ScrollViewer PART_ContentHost : le texte, SANS effet
         //   -> reste net et lisible. (Si l'effet était sur la bordure
         //   qui contient le texte, le ClearType serait désactivé.)
+        // Grille externe : rangée 0 = le champ (Star, toute la hauteur
+        // quand il n'y a pas d'erreur), rangée 1 = le message d'erreur
+        // (Auto, 0 quand il est caché). Sans erreur, le champ garde
+        // exactement sa hauteur actuelle ; avec erreur, le contrôle
+        // grandit (si sa Height est fixée en XAML, c'est le champ qui
+        // se tasse un peu pour laisser la place au message — laisse la
+        // hauteur auto si tu veux que le champ garde sa taille).
+        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
+        FrameworkElementFactory rowField = new(typeof(RowDefinition));
+        rowField.SetValue(RowDefinition.HeightProperty, new GridLength(1, GridUnitType.Star));
+        FrameworkElementFactory rowError = new(typeof(RowDefinition));
+        rowError.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
+        rootGrid.AppendChild(rowField);
+        rootGrid.AppendChild(rowError);
+
         FrameworkElementFactory grid = new(typeof(Controls.Grid));
         grid.Name = "fieldGrid";
         // Deux colonnes : le texte (Star) et le bouton X (Auto, 28 px).
@@ -597,8 +754,34 @@ public class TextBoxCustom : Controls.TextBox
         grid.AppendChild(scroll);
         grid.AppendChild(clearButton);
 
+        // Message d'erreur SOUS le champ (nouveau v37). Son texte est
+        // posé en code par ValidateText ; sa couleur est ErrorForeground
+        // (sinon rouge) ; il n'apparaît que si le texte est invalide ET
+        // que ShowErrorMessage est vrai (voir le MultiTrigger plus bas).
+        // Caché par défaut (Collapsed) : la rangée 1 vaut 0, le champ
+        // garde sa hauteur. Il ne capte pas les clics.
+        FrameworkElementFactory errorText = new(typeof(Controls.TextBlock));
+        errorText.Name = "errorText";
+        errorText.SetValue(Controls.Grid.RowProperty, 1);
+        errorText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 2, 8, 0));
+        errorText.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        errorText.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        errorText.SetValue(Controls.TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+        errorText.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+        MultiBinding errorForegroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        errorForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(ErrorForeground)) { RelativeSource = templatedParent });
+        errorForegroundBinding.Bindings.Add(new WPF.Data.Binding { Source = Media.Brushes.Red });
+        errorText.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            errorForegroundBinding);
+
+        rootGrid.AppendChild(grid);
+        rootGrid.AppendChild(errorText);
+
         Controls.ControlTemplate template = new(typeof(TextBoxCustom));
-        template.VisualTree = grid;
+        template.VisualTree = rootGrid;
 
         // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
         Trigger focusTrigger = new()
@@ -616,6 +799,41 @@ public class TextBoxCustom : Controls.TextBox
             Value = focusBinding
         });
         template.Triggers.Add(focusTrigger);
+
+        // Champ invalide : bordure rouge (ErrorBorderBrush, sinon rouge).
+        // Placé APRÈS le trigger focus : quand les deux sont actifs, c'est
+        // le rouge qui gagne (le dernier trigger l'emporte sur la même
+        // propriété). Quand le texte redevient valide, le trigger se
+        // désactive et le focus reprend le dessus normalement.
+        Trigger invalidTrigger = new()
+        {
+            Property = IsValidProperty,
+            Value = false
+        };
+        MultiBinding errorBorderBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        errorBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(ErrorBorderBrush)) { RelativeSource = templatedParent });
+        errorBorderBinding.Bindings.Add(new WPF.Data.Binding { Source = Media.Brushes.Red });
+        invalidTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = errorBorderBinding
+        });
+        template.Triggers.Add(invalidTrigger);
+
+        // Message d'erreur sous le champ : seulement si le texte est
+        // invalide ET que ShowErrorMessage est vrai. (La bordure rouge,
+        // elle, s'affiche même si ShowErrorMessage est faux.)
+        MultiTrigger errorTrigger = new();
+        errorTrigger.Conditions.Add(new Condition { Property = IsValidProperty, Value = false });
+        errorTrigger.Conditions.Add(new Condition { Property = ShowErrorMessageProperty, Value = true });
+        errorTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.VisibilityProperty,
+            TargetName = "errorText",
+            Value = Visibility.Visible
+        });
+        template.Triggers.Add(errorTrigger);
 
         // Champ vide : le texte d'aide apparaît.
         Trigger emptyTrigger = new()
@@ -742,6 +960,69 @@ public class TextBoxCustom : Controls.TextBox
     private void TextBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
     {
         RefreshClearButton();
+        ValidateText();
+    }
+
+    // Compile le masque une fois (au lieu de le recompiler à chaque
+    // frappe). Le pattern est entouré de ^(?:...)$ : il doit matcher le
+    // texte EN ENTIER, pas juste un bout. Un pattern mal formé ne plante
+    // pas : _maskInvalid est vrai, et ValidateText met IsValid à faux
+    // avec le message "Masque invalide".
+    private void CompileMask()
+    {
+        _maskInvalid = false;
+        _maskRegex = null;
+        if (string.IsNullOrEmpty(InputMask)) return;
+        try
+        {
+            _maskRegex = new Regex("^(?:" + InputMask + ")$", RegexOptions.None);
+        }
+        catch (ArgumentException)
+        {
+            _maskInvalid = true;
+        }
+    }
+
+    // Recalcule IsValid + le message d'erreur. Appelé à chaque
+    // TextChanged, au chargement (OnApplyTemplate, RA6.2) et quand
+    // InputMask / ErrorMessage change. Ne touche à _errorTextBlock que
+    // s'il existe déjà (null guard, RA6.1/6.4 : le callback d'InputMask
+    // peut arriver avant que le template soit appliqué).
+    // Règles : pas de masque = valide ; champ vide = valide (pas d'erreur
+    // avant d'avoir tapé) ; masque mal formé = invalide ("Masque
+    // invalide") ; sinon le message est ErrorMessage, ou "Format
+    // invalide" si ErrorMessage est null/vide.
+    private void ValidateText()
+    {
+        bool valid;
+        string message;
+        if (_maskInvalid)
+        {
+            valid = false;
+            message = "Masque invalide";
+        }
+        else if (_maskRegex == null)
+        {
+            valid = true;
+            message = string.Empty;
+        }
+        else if (string.IsNullOrEmpty(Text))
+        {
+            valid = true;
+            message = string.Empty;
+        }
+        else if (_maskRegex.IsMatch(Text))
+        {
+            valid = true;
+            message = string.Empty;
+        }
+        else
+        {
+            valid = false;
+            message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
+        }
+        SetValue(IsValidPropertyKey, valid);
+        if (_errorTextBlock != null) _errorTextBlock.Text = message;
     }
 
     #endregion

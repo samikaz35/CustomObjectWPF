@@ -220,6 +220,129 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(Media.Color),
             typeof(SearchBoxCustom),
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
+
+    // ---- Autocomplétion (nouveau v37) : mêmes suggestions que
+    // AutoCompleteBoxCustom, dans la barre de recherche. Voir la
+    // région "Autocomplétion (nouveau v37)" plus bas. ----
+
+    /// <summary>
+    /// La liste des éléments à proposer en suggestion pendant qu'on
+    /// tape. Chaque élément est affiché via DisplayMemberPath
+    /// (si défini) ou ToString(). null (défaut) = pas de suggestions.
+    /// </summary>
+    public static readonly DependencyProperty ItemsSourceProperty =
+        DependencyProperty.Register(
+            nameof(ItemsSource),
+            typeof(System.Collections.IEnumerable),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(null, OnSuggestionSourceChanged));
+
+    private static void OnSuggestionSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SearchBoxCustom box) box.RefreshSuggestions();
+    }
+
+    /// <summary>
+    /// Nom de la propriété à afficher pour chaque suggestion
+    /// (ex. "Nom"). null (défaut) = ToString() de l'élément.
+    /// (Comme DisplayMemberPath du ComboBoxCustom.)
+    /// </summary>
+    public static readonly DependencyProperty DisplayMemberPathProperty =
+        DependencyProperty.Register(
+            nameof(DisplayMemberPath),
+            typeof(string),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(null, OnSuggestionSourceChanged));
+
+    /// <summary>
+    /// Comment le texte tapé filtre les suggestions : Contains
+    /// (défaut : la suggestion contient le texte) ou StartsWith
+    /// (la suggestion commence par le texte). Insensible à la casse.
+    /// (Enum AutoCompleteFilterMode, dans AutoCompleteBoxCustom.cs.)
+    /// </summary>
+    public static readonly DependencyProperty FilterModeProperty =
+        DependencyProperty.Register(
+            nameof(FilterMode),
+            typeof(AutoCompleteFilterMode),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(AutoCompleteFilterMode.Contains, OnSuggestionSourceChanged));
+
+    /// <summary>
+    /// Nombre max de suggestions affichées. 0 (défaut) = pas de limite.
+    /// Un nombre négatif est traité comme 0 (pas de limite).
+    /// </summary>
+    public static readonly DependencyProperty MaxSuggestionsProperty =
+        DependencyProperty.Register(
+            nameof(MaxSuggestions),
+            typeof(int),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(0, OnSuggestionSourceChanged));
+
+    /// <summary>
+    /// La liste de suggestions est-elle ouverte ? (lecture/écriture
+    /// en code/XAML, comme IsDropDownOpen du ComboBoxCustom.)
+    /// </summary>
+    public static readonly DependencyProperty IsDropDownOpenProperty =
+        DependencyProperty.Register(
+            nameof(IsDropDownOpen),
+            typeof(bool),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>
+    /// Hauteur max de la liste de suggestions (au-delà, elle défile).
+    /// Défaut : 200. (Comme MaxDropDownHeight du ComboBoxCustom.)
+    /// </summary>
+    public static readonly DependencyProperty MaxDropDownHeightProperty =
+        DependencyProperty.Register(
+            nameof(MaxDropDownHeight),
+            typeof(double),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(200.0));
+
+    /// <summary>
+    /// Fond d'une suggestion dans la liste. Défaut : blanc.
+    /// </summary>
+    public static readonly DependencyProperty SuggestionBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(SuggestionBackground),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(Media.Brushes.White));
+
+    /// <summary>
+    /// Couleur du texte d'une suggestion dans la liste. Défaut : noir.
+    /// </summary>
+    public static readonly DependencyProperty SuggestionForegroundProperty =
+        DependencyProperty.Register(
+            nameof(SuggestionForeground),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(Media.Brushes.Black));
+
+    /// <summary>
+    /// Fond de la suggestion surlignée (flèches / souris) dans la
+    /// liste. Défaut : cyan #FF00D1FF (comme la sélection du
+    /// ComboBoxCustom, lisible sur fond blanc).
+    /// </summary>
+    public static readonly DependencyProperty SelectedSuggestionBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(SelectedSuggestionBackground),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+
+    /// <summary>
+    /// Couleur du texte de la suggestion surlignée dans la liste.
+    /// Défaut : noir (lisible sur le fond cyan).
+    /// </summary>
+    public static readonly DependencyProperty SelectedSuggestionForegroundProperty =
+        DependencyProperty.Register(
+            nameof(SelectedSuggestionForeground),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(Media.Brushes.Black));
     #endregion
 
     #region Propriétés
@@ -302,6 +425,68 @@ public class SearchBoxCustom : Controls.TextBox
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    // ---- Autocomplétion (nouveau v37) ----
+
+    public System.Collections.IEnumerable ItemsSource
+    {
+        get => (System.Collections.IEnumerable)GetValue(ItemsSourceProperty);
+        set => SetValue(ItemsSourceProperty, value);
+    }
+
+    public string DisplayMemberPath
+    {
+        get => (string)GetValue(DisplayMemberPathProperty);
+        set => SetValue(DisplayMemberPathProperty, value);
+    }
+
+    public AutoCompleteFilterMode FilterMode
+    {
+        get => (AutoCompleteFilterMode)GetValue(FilterModeProperty);
+        set => SetValue(FilterModeProperty, value);
+    }
+
+    public int MaxSuggestions
+    {
+        get => (int)GetValue(MaxSuggestionsProperty);
+        set => SetValue(MaxSuggestionsProperty, value);
+    }
+
+    public bool IsDropDownOpen
+    {
+        get => (bool)GetValue(IsDropDownOpenProperty);
+        set => SetValue(IsDropDownOpenProperty, value);
+    }
+
+    public double MaxDropDownHeight
+    {
+        get => (double)GetValue(MaxDropDownHeightProperty);
+        set => SetValue(MaxDropDownHeightProperty, value);
+    }
+
+    public Brush SuggestionBackground
+    {
+        get => (Brush)GetValue(SuggestionBackgroundProperty);
+        set => SetValue(SuggestionBackgroundProperty, value);
+    }
+
+    public Brush SuggestionForeground
+    {
+        get => (Brush)GetValue(SuggestionForegroundProperty);
+        set => SetValue(SuggestionForegroundProperty, value);
+    }
+
+    public Brush SelectedSuggestionBackground
+    {
+        get => (Brush)GetValue(SelectedSuggestionBackgroundProperty);
+        set => SetValue(SelectedSuggestionBackgroundProperty, value);
+    }
+
+    public Brush SelectedSuggestionForeground
+    {
+        get => (Brush)GetValue(SelectedSuggestionForegroundProperty);
+        set => SetValue(SelectedSuggestionForegroundProperty, value);
+    }
+
     #endregion
 
     #region Champs
@@ -315,6 +500,22 @@ public class SearchBoxCustom : Controls.TextBox
     private Controls.Image? _clearImage;
     private bool _isSearchIconHovered;
     private bool _isClearIconHovered;
+
+    // ---- Autocomplétion (nouveau v37) ----
+    private Popup? _suggestionPopup;
+    private Controls.ListBox? _suggestionListBox;
+
+    // Suggestions filtrées (la ListBox est liée à cette collection
+    // en code, dans OnApplyTemplate — pas en XAML, parce qu'elle
+    // est interne au contrôle).
+    private readonly ObservableCollection<object> _suggestions = new();
+
+    // Vrai pendant qu'on pose le Text du choix (ChooseSuggestion) :
+    // évite que OnTextChanged relance le filtre et rouvre la Popup.
+    private bool _isChoosingSuggestion;
+
+    // Dernière position du contrôle à l'écran (pour faire suivre la liste).
+    private Point _dernierePositionSuggestion;
 
     #endregion
 
@@ -753,12 +954,38 @@ public class SearchBoxCustom : Controls.TextBox
         remove => RemoveHandler(SearchIconClickedEvent, value);
     }
 
+    /// <summary>
+    /// Événement levé quand on choisit une suggestion (clic, ou
+    /// Entrée sur la suggestion surlignée). e.Suggestion = l'objet
+    /// choisi (tel quel) ; le Text de la barre vaut déjà son texte.
+    /// Il ne lance PAS la recherche (Search) tout seul : si tu veux
+    /// lancer la recherche au choix, attache la même action ici
+    /// (ou appelle-la depuis ce handler). Les arguments sont
+    /// SuggestionSelectedEventArgs (définis dans
+    /// AutoCompleteBoxCustom.cs, même namespace — réutilisés ici
+    /// pour ne pas dupliquer une classe identique).
+    /// </summary>
+    public static readonly RoutedEvent SuggestionChosenEvent = EventManager.RegisterRoutedEvent(
+        nameof(SuggestionChosen), RoutingStrategy.Bubble, typeof(SuggestionSelectedEventHandler), typeof(SearchBoxCustom));
+
+    public event SuggestionSelectedEventHandler SuggestionChosen
+    {
+        add => AddHandler(SuggestionChosenEvent, value);
+        remove => RemoveHandler(SuggestionChosenEvent, value);
+    }
+
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
 
         // On se désabonne d'abord (sécurité si le template est réappliqué).
         if (_clearButton != null) _clearButton.Click -= ClearButton_Click;
+        if (_suggestionPopup != null) { _suggestionPopup.Opened -= SuggestionPopup_Opened; _suggestionPopup.Closed -= SuggestionPopup_Closed; }
+        if (_suggestionListBox != null)
+        {
+            _suggestionListBox.PreviewMouseLeftButtonUp -= SuggestionListBox_PreviewMouseLeftButtonUp;
+            _suggestionListBox.KeyDown -= SuggestionListBox_KeyDown;
+        }
         if (_searchButton != null) _searchButton.Click -= SearchButton_Click;
         if (_searchButton != null) { _searchButton.MouseEnter -= SearchButton_MouseEnter; _searchButton.MouseLeave -= SearchButton_MouseLeave; }
         if (_clearButton != null) { _clearButton.MouseEnter -= ClearButton_MouseEnter; _clearButton.MouseLeave -= ClearButton_MouseLeave; }
@@ -768,6 +995,8 @@ public class SearchBoxCustom : Controls.TextBox
         _glowBorder = Template.FindName("glowBorder", this) as Border;
         _searchImage = Template.FindName("searchImage", this) as Controls.Image;
         _clearImage = Template.FindName("clearImage", this) as Controls.Image;
+        _suggestionPopup = Template.FindName("suggestionPopup", this) as Popup;
+        _suggestionListBox = Template.FindName("suggestionListBox", this) as Controls.ListBox;
         // Les bordures de survol vivent dans le template des boutons :
         // on les retrouve via le Template du bouton, pas celui du contrôle.
         // (Elles ne sont pas encore créées ici : le template du bouton
@@ -780,11 +1009,29 @@ public class SearchBoxCustom : Controls.TextBox
         if (_searchButton != null) { _searchButton.MouseEnter += SearchButton_MouseEnter; _searchButton.MouseLeave += SearchButton_MouseLeave; }
         if (_clearButton != null) { _clearButton.MouseEnter += ClearButton_MouseEnter; _clearButton.MouseLeave += ClearButton_MouseLeave; }
 
+        if (_suggestionPopup != null)
+        {
+            _suggestionPopup.PlacementTarget = this;
+            _suggestionPopup.Opened += SuggestionPopup_Opened;
+            _suggestionPopup.Closed += SuggestionPopup_Closed;
+        }
+        if (_suggestionListBox != null)
+        {
+            _suggestionListBox.ItemsSource = _suggestions;
+            _suggestionListBox.PreviewMouseLeftButtonUp += SuggestionListBox_PreviewMouseLeftButtonUp;
+            _suggestionListBox.KeyDown += SuggestionListBox_KeyDown;
+            // Style des lignes : couleurs de cette barre-ci
+            // (Source = this) — la liste est dans un Popup, un
+            // FindAncestor ne traverserait pas sa frontière.
+            _suggestionListBox.ItemContainerStyle = BuildSuggestionItemStyle();
+        }
+
         RefreshSearchIcon();
         RefreshClearIcon();
         RefreshSearchButtonBackground();
         RefreshClearButtonBackground();
         RefreshClearButtonVisibility();
+        RefreshSuggestions();
         RefreshNeon();
     }
 
@@ -795,6 +1042,59 @@ public class SearchBoxCustom : Controls.TextBox
     {
         base.OnTextChanged(e);
         RefreshClearButtonVisibility();
+        if (_isChoosingSuggestion) return;
+        RefreshSuggestions();
+    }
+
+    protected override void OnGotFocus(RoutedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        RefreshSuggestions();
+    }
+
+    // Clavier des suggestions (nouveau v37, RA4.3 : PreviewKeyDown
+    // pour devancer la base). Quand la liste est ouverte : Bas/Haut
+    // naviguent, Entrée CHOISIT la suggestion (et ne lance PAS
+    // Search — voir SuggestionChosen), Échap ferme. Quand elle est
+    // fermée, Entrée tombe dans OnKeyDown et lance Search comme avant.
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (e.Handled) return;
+
+        if (IsDropDownOpen)
+        {
+            if (e.Key == Key.Down)
+            {
+                MoveSuggestionHighlight(1);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Up)
+            {
+                MoveSuggestionHighlight(-1);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Enter)
+            {
+                ChooseSuggestion(_suggestionListBox?.SelectedItem ?? FirstSuggestion());
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                IsDropDownOpen = false;
+                e.Handled = true;
+            }
+        }
+        else if (e.Key == Key.Down)
+        {
+            // Liste fermée : Bas rouvre les suggestions s'il y en a.
+            RefreshSuggestions();
+            if (_suggestions.Count > 0)
+            {
+                IsDropDownOpen = true;
+                e.Handled = true;
+            }
+        }
     }
 
     private void RefreshClearButtonVisibility()
@@ -846,6 +1146,298 @@ public class SearchBoxCustom : Controls.TextBox
             size.Width = MinWidth;
         }
         return size;
+    }
+
+    #endregion
+
+    #region Autocomplétion (nouveau v37)
+
+    // Mêmes suggestions que AutoCompleteBoxCustom, dans la barre de
+    // recherche : la liste est filtrée à chaque frappe et s'affiche
+    // en Popup sous la barre. Choisir une suggestion pose le Text
+    // et lève SuggestionChosen — ça ne lance PAS Search (Entrée
+    // hors liste) ni SearchIconClicked (loupe) : ces deux événements
+    // restent exactement comme avant.
+
+    /// <summary>
+    /// Texte à afficher pour un élément : la propriété DisplayMemberPath
+    /// si elle est définie, sinon ToString().
+    /// (Comme GetDisplayText du ComboBoxCustom.)
+    /// </summary>
+    private string GetSuggestionText(object? item)
+    {
+        if (item == null) return string.Empty;
+        if (!string.IsNullOrEmpty(DisplayMemberPath))
+        {
+            object? value = item.GetType().GetProperty(DisplayMemberPath)?.GetValue(item);
+            return value?.ToString() ?? string.Empty;
+        }
+        return item.ToString() ?? string.Empty;
+    }
+
+    private bool MatchesSuggestionFilter(object item, string filtre)
+    {
+        if (string.IsNullOrEmpty(filtre)) return true;
+        string texte = GetSuggestionText(item);
+        return FilterMode == AutoCompleteFilterMode.StartsWith
+            ? texte.StartsWith(filtre, StringComparison.OrdinalIgnoreCase)
+            : texte.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    /// <summary>
+    /// Refiltre les suggestions sur le texte courant et ouvre / ferme
+    /// la Popup. Champ vide = toutes les suggestions (jusqu'à
+    /// MaxSuggestions). La Popup ne s'ouvre que quand la barre a le
+    /// focus (sinon, un ItemsSource posé en XAML l'ouvrirait au
+    /// chargement de la fenêtre). Sans ItemsSource, rien ne s'ouvre :
+    /// la barre se comporte exactement comme avant la v37.
+    /// </summary>
+    private void RefreshSuggestions()
+    {
+        if (_suggestionListBox == null) return;
+
+        _suggestions.Clear();
+        if (ItemsSource != null)
+        {
+            string filtre = Text ?? string.Empty;
+            int limite = MaxSuggestions <= 0 ? int.MaxValue : MaxSuggestions;
+            foreach (object? item in ItemsSource)
+            {
+                if (item == null) continue;
+                if (_suggestions.Count >= limite) break;
+                if (MatchesSuggestionFilter(item, filtre)) _suggestions.Add(item);
+            }
+        }
+
+        // Surbrillance : la première suggestion (Entrée la choisit
+        // directement, sans flèche).
+        _suggestionListBox.SelectedIndex = _suggestions.Count > 0 ? 0 : -1;
+
+        if (IsKeyboardFocusWithin || IsFocused)
+        {
+            IsDropDownOpen = _suggestions.Count > 0;
+        }
+        else if (_suggestions.Count == 0)
+        {
+            IsDropDownOpen = false;
+        }
+    }
+
+    private object? FirstSuggestion()
+    {
+        return _suggestions.Count > 0 ? _suggestions[0] : null;
+    }
+
+    private void MoveSuggestionHighlight(int delta)
+    {
+        if (_suggestionListBox == null || _suggestions.Count == 0) return;
+        int suivant = _suggestionListBox.SelectedIndex + delta;
+        if (suivant < 0) suivant = 0;
+        if (suivant > _suggestions.Count - 1) suivant = _suggestions.Count - 1;
+        _suggestionListBox.SelectedIndex = suivant;
+        _suggestionListBox.ScrollIntoView(_suggestionListBox.SelectedItem);
+    }
+
+    /// <summary>
+    /// Choisit une suggestion : Text = son texte, curseur à la fin,
+    /// Popup fermée, événement SuggestionChosen levé avec l'objet
+    /// choisi (e.Suggestion). Le focus revient dans la barre (après
+    /// un clic dans la Popup, il était dans la liste). Search n'est
+    /// PAS levé ici : c'est à toi de lancer la recherche depuis
+    /// SuggestionChosen si tu la veux au choix (voir la vitrine).
+    /// </summary>
+    private void ChooseSuggestion(object? suggestion)
+    {
+        if (suggestion == null) return;
+        _isChoosingSuggestion = true;
+        Text = GetSuggestionText(suggestion);
+        CaretIndex = Text.Length;
+        _isChoosingSuggestion = false;
+        IsDropDownOpen = false;
+        Focus();
+        RaiseEvent(new SuggestionSelectedEventArgs(SuggestionChosenEvent, suggestion));
+    }
+
+    // Clic dans la liste : si c'est sur un élément, on le choisit
+    // (la sélection est déjà posée par le clic). Un clic dans le vide
+    // (sous les éléments) ne choisit rien et ne ferme pas.
+    private void SuggestionListBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_suggestionListBox == null) return;
+        DependencyObject? clicked = e.OriginalSource as DependencyObject;
+        if (clicked != null && ItemsControl.ContainerFromElement(_suggestionListBox, clicked) != null)
+        {
+            ChooseSuggestion(_suggestionListBox.SelectedItem);
+        }
+    }
+
+    // Entrée = choisir la sélection, Échap = fermer sans changer
+    // (quand le focus est dans la liste, après un clic dedans).
+    private void SuggestionListBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            ChooseSuggestion(_suggestionListBox?.SelectedItem ?? FirstSuggestion());
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            IsDropDownOpen = false;
+            Focus();
+            e.Handled = true;
+        }
+    }
+
+    // La liste doit suivre la barre quand on défile (un Popup ne le
+    // fait pas tout seul : c'est une fenêtre à part). On surveille
+    // la position tant que la liste est ouverte.
+    // (Même principe que SuivreCible du ComboBoxCustom.)
+    private void SuggestionPopup_Opened(object? sender, EventArgs e)
+    {
+        _dernierePositionSuggestion = PointToScreen(new Point(0, 0));
+        LayoutUpdated += SuivreCibleSuggestion;
+    }
+
+    private void SuggestionPopup_Closed(object? sender, EventArgs e)
+    {
+        LayoutUpdated -= SuivreCibleSuggestion;
+    }
+
+    private void SuivreCibleSuggestion(object? sender, EventArgs e)
+    {
+        if (_suggestionPopup == null || !_suggestionPopup.IsOpen) return;
+
+        Point position = PointToScreen(new Point(0, 0));
+        if (position != _dernierePositionSuggestion)
+        {
+            _dernierePositionSuggestion = position;
+            // Force le Popup à se repositionner sous la barre : on
+            // bouge le décalage de 1 px puis on le remet (sans clignotement).
+            double decalage = _suggestionPopup.HorizontalOffset;
+            _suggestionPopup.HorizontalOffset = decalage + 1;
+            _suggestionPopup.HorizontalOffset = decalage;
+        }
+    }
+
+    // Style des lignes de suggestions : même principe que la liste du
+    // ComboBoxCustom (Border + ContentPresenter + trigger de
+    // sélection), mais les couleurs viennent de CETTE barre-ci
+    // (Source = this).
+    private Style BuildSuggestionItemStyle()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        Style style = new(typeof(Controls.ListBoxItem));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.BackgroundProperty,
+            new WPF.Data.Binding(nameof(SuggestionBackground)) { Source = this }));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(SuggestionBackground)) { Source = this }));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.BorderThicknessProperty,
+            new Thickness(1)));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.PaddingProperty,
+            new Thickness(8, 6, 8, 6)));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.MarginProperty,
+            new Thickness(0, 0, 0, 4)));
+        style.Setters.Add(new Setter(Controls.ListBoxItem.HorizontalContentAlignmentProperty,
+            WPF.HorizontalAlignment.Stretch));
+        style.Setters.Add(new Setter(Controls.Control.ForegroundProperty,
+            new WPF.Data.Binding(nameof(SuggestionForeground)) { Source = this }));
+
+        Controls.ControlTemplate itemTemplate = new(typeof(Controls.ListBoxItem));
+
+        FrameworkElementFactory itemBorder = new(typeof(Controls.Border));
+        itemBorder.Name = "itemBorder";
+        itemBorder.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        itemBorder.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        itemBorder.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        // Les lignes suivent le CornerRadius de la barre (comme le cadre
+        // de la liste) : fini le rectangle dans le rectangle.
+        itemBorder.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { Source = this });
+        itemBorder.SetBinding(
+            Controls.Border.PaddingProperty,
+            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding("Content") { RelativeSource = templatedParent });
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentTemplateProperty,
+            new WPF.Data.Binding("ContentTemplate") { RelativeSource = templatedParent });
+        presenter.SetBinding(
+            Controls.ContentPresenter.ContentTemplateSelectorProperty,
+            new WPF.Data.Binding("ContentTemplateSelector") { RelativeSource = templatedParent });
+        presenter.SetBinding(
+            Controls.ContentPresenter.HorizontalAlignmentProperty,
+            new WPF.Data.Binding(nameof(HorizontalContentAlignment)) { RelativeSource = templatedParent });
+        presenter.SetValue(
+            Controls.ContentPresenter.VerticalAlignmentProperty,
+            VerticalAlignment.Center);
+
+        itemBorder.AppendChild(presenter);
+        itemTemplate.VisualTree = itemBorder;
+
+        // Survolé : fond bleu très clair + texte noir. Le texte DOIT
+        // devenir noir : sinon un texte blanc resterait blanc sur le
+        // fond clair du survol = illisible. La sélection gagne
+        // toujours sur le survol (trigger ajouté après).
+        Trigger hoverTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        hoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "itemBorder",
+            Value = new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FFE5F1FB"))
+        });
+        hoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Control.ForegroundProperty,
+            Value = Media.Brushes.Black
+        });
+        itemTemplate.Triggers.Add(hoverTrigger);
+
+        // Sélectionné (surligné) : fond + texte pilotés par les
+        // propriétés de la barre (cyan + texte noir par défaut).
+        Trigger selectedTrigger = new()
+        {
+            Property = Controls.ListBoxItem.IsSelectedProperty,
+            Value = true
+        };
+        selectedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "itemBorder",
+            Value = new WPF.Data.Binding(nameof(SelectedSuggestionBackground)) { Source = this }
+        });
+        selectedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "itemBorder",
+            Value = new WPF.Data.Binding(nameof(SelectedSuggestionBackground)) { Source = this }
+        });
+        selectedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Control.ForegroundProperty,
+            Value = new WPF.Data.Binding(nameof(SelectedSuggestionForeground)) { Source = this }
+        });
+        itemTemplate.Triggers.Add(selectedTrigger);
+
+        style.Setters.Add(new Setter(Controls.Control.TemplateProperty, itemTemplate));
+
+        return style;
     }
 
     #endregion
@@ -993,6 +1585,58 @@ public class SearchBoxCustom : Controls.TextBox
         rootGrid.AppendChild(border);
         rootGrid.AppendChild(grid);
 
+        // La liste de suggestions (nouveau v37) : une Popup (fenêtre
+        // flottante) avec un ListBox dedans. StaysOpen=false : un clic
+        // ailleurs la ferme. Sans ItemsSource, elle ne s'ouvre jamais.
+        FrameworkElementFactory suggestionPopup = new(typeof(Popup));
+        suggestionPopup.Name = "suggestionPopup";
+        suggestionPopup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
+        suggestionPopup.SetValue(Popup.VerticalOffsetProperty, 2.0);
+        suggestionPopup.SetValue(Popup.StaysOpenProperty, false);
+        suggestionPopup.SetValue(Popup.AllowsTransparencyProperty, true);
+        suggestionPopup.SetBinding(
+            Popup.WidthProperty,
+            new WPF.Data.Binding(nameof(ActualWidth)) { RelativeSource = templatedParent });
+        suggestionPopup.SetBinding(
+            Popup.IsOpenProperty,
+            new WPF.Data.Binding(nameof(IsDropDownOpen))
+            {
+                RelativeSource = templatedParent,
+                Mode = WPF.Data.BindingMode.TwoWay
+            });
+
+        FrameworkElementFactory suggestionDropBorder = new(typeof(Controls.Border));
+        suggestionDropBorder.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(SuggestionBackground)) { RelativeSource = templatedParent });
+        suggestionDropBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
+            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        suggestionDropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+        suggestionDropBorder.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory suggestionListBox = new(typeof(Controls.ListBox));
+        suggestionListBox.Name = "suggestionListBox";
+        suggestionListBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
+        suggestionListBox.SetBinding(
+            Controls.Control.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        suggestionListBox.SetBinding(
+            Controls.Control.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+        suggestionListBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+        suggestionListBox.SetBinding(
+            Controls.ItemsControl.DisplayMemberPathProperty,
+            new WPF.Data.Binding(nameof(DisplayMemberPath)) { RelativeSource = templatedParent });
+        suggestionListBox.SetBinding(
+            FrameworkElement.MaxHeightProperty,
+            new WPF.Data.Binding(nameof(MaxDropDownHeight)) { RelativeSource = templatedParent });
+
+        suggestionDropBorder.AppendChild(suggestionListBox);
+        suggestionPopup.AppendChild(suggestionDropBorder);
+        rootGrid.AppendChild(suggestionPopup);
+
         Controls.ControlTemplate template = new(typeof(SearchBoxCustom));
         template.VisualTree = rootGrid;
 
@@ -1012,6 +1656,25 @@ public class SearchBoxCustom : Controls.TextBox
             Value = focusBinding
         });
         template.Triggers.Add(focusTrigger);
+
+        // Liste de suggestions ouverte (nouveau v37) : on garde la
+        // bordure de focus tant qu'elle est ouverte (le focus est dans
+        // la Popup, donc IsKeyboardFocusWithin ne le voit plus).
+        Trigger suggestionsOpenTrigger = new()
+        {
+            Property = IsDropDownOpenProperty,
+            Value = true
+        };
+        MultiBinding suggestionsOpenBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        suggestionsOpenBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
+        suggestionsOpenBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        suggestionsOpenTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = suggestionsOpenBinding
+        });
+        template.Triggers.Add(suggestionsOpenTrigger);
 
         // Champ vide : le texte d'aide apparaît. (Le X, lui, est géré
         // en code par RefreshClearButtonVisibility — voir OnTextChanged :
