@@ -2,9 +2,17 @@
 
 *Version 2.4 · 2026-11-29 · Projet WPF (C#, .NET 10, Windows) · état du code : v35*
 
-*Historique : v2.4 écrit par Muse (avec l'accord de Samuel — découpage de la librairie approuvé le 2026-11-29) · v2.3 écrit par Muse (avec l'accord de Samuel) · v2.2 écrit par Samuel · v2.1 écrit par Muse · v2.0 écrit par Muse · v1.0 écrit par Claude · v0.1 écrit par Samuel*
+*Historique : 
+v2.5 écrit par Samuel 
+v2.4 écrit par Muse (avec l'accord de Samuel — découpage de la librairie approuvé le 2026-11-29) 
+v2.3 écrit par Muse (avec l'accord de Samuel) 
+v2.2 écrit par Samuel 
+v2.1 écrit par Muse 
+v2.0 écrit par Muse 
+v1.0 écrit par Claude 
+v0.1 écrit par Samuel*
 
-*Changements de la v2.4 : la librairie est découpée en un fichier par contrôle (23 fichiers, v35, à la demande de Samuel). Ce qui a changé : règle 2.4 (un fichier par contrôle au lieu d'un seul fichier), 9.1 (livraison = fichiers modifiés, le zip complet seulement pour la migration v35), 9.4 (fins de ligne : tous les `.cs` de la librairie en CRLF), 10.2 (relecture des fichiers modifiés), 11.1 (`VERSION` dans `Version.cs`), section 14 (état v35). Aucune autre règle de fond ajoutée ou retirée.*
+*Changements de la v2.5 : Ajout des règles concernant GitHub*
 
 ## Comment lire les numéros
 
@@ -62,6 +70,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
   - **3.6.c** modifier le look par défaut d'un contrôle existant ;
   - **3.6.d** toucher à ses visuels (section 15) ;
   - **3.6.e** les propriétés refusées (section 13).
+- **3.7** Le feu vert n’autorise pas la modification du document des règles
 
 ## 4. Avant d'ajouter une propriété
 
@@ -194,7 +203,16 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **17.3** Vitrine : titre, barre latérale, cartes (1 propriété = 1 exemple), bloc de code complété
 - **17.4** README à jour (version, compteurs calculés, tableau, historique)
 - **17.5** Propriétés héritées vérifiées avant tout ajout ; liste des ajouts + « pourquoi »
-- **17.6** Contrôles statiques faits (section 10) : résultats donnés
+- **17.6** Ajout d’un log a coté de la solution avec un maximum de détail sur la dernière mise a jour
 - **17.7** **Compilé ? oui / non** · **Rendu visuel vérifié ? oui / non**
 - **17.8** Bugs trouvés dans des fichiers déjà livrés : signalés (ligne, fix, preuve)
 - **17.9** Questions ouvertes mises à jour (section 14)
+
+## 18. GitHub
+- **18.1** Chaque push doit être validé par Samuel, Chaque version = 1 push, donc si on as l’accord de créé une version, on as par conséquent l’accord pour push
+- **18.2** Avant chaque travail, on synchronise pour être sur que tout les fichiers sont a jour
+- **18.3** Après avoir validé les changements apporté, on synchronise (pour envoyer les changements)
+	- **18.3.a** Si il y as une fusion, on essaye de validé la fusion en gardant la nouvelle version, on vérifie que les modifications entrante et sortante fonctionne ensemble, et on accepte les modifications qui apporte quelque choses (a moins que le push initial était la pour supprimer)
+- **18.4** On push uniquement ce qui a été demander par Samuel, Si on as pas l’accord, on as interdiction de push, même si c’est pour une correction de bug
+- **18.5** Interdiction formel de modifier le document des règles ce trouvant dans le git
+	- **18.5.1** Exception : Sauf sous l’accord direct de Samuel
