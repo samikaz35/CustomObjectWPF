@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 46
+// VERSION : 47
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -357,6 +357,17 @@
 //        (data-attributes, FindByData, DataChanged) ;
 //        Vitrine : 550 exemples + 32 blocs, 30 contrôles,
 //        33 pages (Thèmes + Données).
+//   v47 (2026-11-29) : propriétés partagées + Données enrichie —
+//        carte « Propriétés partagées » sur les 30 pages (liens
+//        Hyperlink vers les pages partagées) ; 5 nouvelles pages :
+//        Néon (27 contrôles), Coins arrondis (28), Badge (28),
+//        Bordure (tous + FocusedBorderBrush sur 12 champs),
+//        Watermark (10 champs) — chacune avec recherche, mode
+//        full custom (nos propres contrôles) et XAML généré ;
+//        page Données : +10 cartes utilitaires (requis, priorités,
+//        groupe, filtre, identifiant, favoris, DataChanged,
+//        boîte à outils, GetAllData, FindByDataName) ; Vitrine :
+//        607 exemples + 37 blocs, 30 contrôles, 38 pages.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -368,6 +379,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 46;
+    public const int Version = 47;
 }
 

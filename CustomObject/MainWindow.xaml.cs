@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Reflection;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -15,7 +18,7 @@ using CustomObjectWPF.Model;
 namespace Vitrine
 {
     /// <summary>
-    /// Vitrine de navigation v46 : une page par contrôle, un exemple par propriété,
+    /// Vitrine de navigation v47 : une page par contrôle, un exemple par propriété,
     /// plus un bloc « Code à copier-coller » par contrôle (XAML simple sans commentaires
     /// + code C# pour interagir).
     /// Cartes d'exemples claires : les contrôles y montrent leurs vrais défauts.
@@ -37,7 +40,8 @@ namespace Vitrine
             "TimePickerCustom", "TagBoxCustom", "ToastCustom", "AutoCompleteBoxCustom",
             "SegmentedControlCustom", "ScrollViewerCustom",
             "RangeSliderCustom", "PaginationCustom", "DividerCustom",
-            "Thèmes", "Données"
+            "Thèmes", "Données",
+            "Néon", "Coins arrondis", "Badge", "Bordure", "Watermark"
         };
 
         // Index de recherche (v37) : une entrée par contrôle + une par
@@ -89,6 +93,11 @@ namespace Vitrine
             Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "Text", "TextForeground", "Spacing", "Orientation", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "TextSpacing", "TextCornerRadius", "TextBackground", "TextPadding");
             Ajouter("Thèmes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "ThemeChanged");
             Ajouter("Données", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged");
+            Ajouter("Néon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
+            Ajouter("Coins arrondis", "CornerRadius", "TabCornerRadius", "TrackCornerRadius", "ThumbCornerRadius");
+            Ajouter("Badge", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "BadgeBorderBrush", "BadgeBorderThickness");
+            Ajouter("Bordure", "BorderBrush", "BorderThickness", "FocusedBorderBrush");
+            Ajouter("Watermark", "Watermark", "WatermarkColor", "Placeholder");
             return index;
         }
 
@@ -157,15 +166,19 @@ namespace Vitrine
                 e.Handled = true;
             };
 
+            // Une page dont le nom contient un espace n'a pas le même x:Name
+            // (un x:Name ne peut pas contenir d'espace) : on mappe ici.
+            var nomsPages = new Dictionary<string, string> { ["Coins arrondis"] = "CoinsArrondis" };
             foreach (string nom in _navItems)
             {
-                UIElement page = (UIElement)FindName("page_" + nom);
-                if (page != null) _pages[nom] = page;
+                string nomPage = nomsPages.TryGetValue(nom, out string? p) ? p : nom;
+                if (FindName("page_" + nomPage) is UIElement page) _pages[nom] = page;
             }
 
             navList.ItemsSource = _navItems;
             navList.SelectionChanged += NavList_SelectionChanged;
             navSearch.TextChanged += NavSearch_TextChanged;
+            InitialiserPagesPartagees();
 
             // Recherche poussée (v37) : clavier + suggestions.
             navSearch.KeyDown += NavSearch_KeyDown;
@@ -721,7 +734,578 @@ DataHelper.SetDataValue(monBouton, ""priorite"", ""2"");
 bool aNom = DataHelper.HasDataValue(monBouton, ""nom"");
 // Retrouver tout un groupe sous la fenêtre :
 var groupeMenu = DataHelper.FindByData(maFenetre, ""groupe"", ""menu"");
-foreach (DependencyObject el in groupeMenu) { /* on fait ça pour chaque objet */ }";
+foreach (DependencyObject el in groupeMenu) { /* on fait ça pour chaque objet */ }
+// Trouver par le nom de la clé, peu importe la valeur :
+var avecGroupe = DataHelper.FindByDataName(maFenetre, ""groupe"");
+// Tout lire d'un coup, ou tout effacer :
+var toutes = DataHelper.GetAllData(monBouton); // dictionnaire nom -> valeur
+DataHelper.RemoveDataValue(monBouton, ""priorite"");
+DataHelper.ClearDataValues(monBouton);
+// Être prévenu quand une donnée change :
+DataHelper.DataChanged += (s, e) => Console.WriteLine($""{e.Name} : {e.OldValue} -> {e.NewValue}"");";
+            code_Neon.Text = @"// Le néon en XAML :
+<custom:ButtonCustom Content=""Exemple"" Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
+// Le néon en C# :
+monBouton.Neon = true;
+monBouton.NeonColor = Colors.Cyan;
+monBouton.NeonRadius = 20;";
+            code_CoinsArrondis.Text = @"// Les coins en XAML : un chiffre pour les 4, ou 4 chiffres
+// (haut-gauche, haut-droite, bas-droite, bas-gauche) :
+<custom:ButtonCustom Content=""Exemple"" CornerRadius=""8"" />
+<custom:ButtonCustom Content=""Exemple"" CornerRadius=""8,4,8,4"" />
+// Les coins en C# :
+monBouton.CornerRadius = new CornerRadius(8);
+monBouton.CornerRadius = new CornerRadius(8, 4, 8, 4);";
+            code_Badge.Text = @"// Le badge en XAML :
+<custom:ButtonCustom Content=""Exemple"" BadgeText=""3"" BadgePosition=""TopRight""
+                     BadgeBackground=""#FFE53935"" BadgeForeground=""White""
+                     BadgeBorderBrush=""White"" BadgeBorderThickness=""2"" />
+// Le badge en C# :
+monBouton.BadgeText = ""3"";
+monBouton.BadgePosition = BadgePosition.TopRight;
+monBouton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FFE53935""));";
+            code_Bordure.Text = @"// La bordure en XAML :
+<custom:TextBoxCustom Watermark=""Écris ici..."" BorderBrush=""#FF555555"" BorderThickness=""1""
+                      FocusedBorderBrush=""#FF00D1FF"" />
+// La bordure en C# :
+monChamp.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FF555555""));
+monChamp.BorderThickness = new Thickness(1);
+monChamp.FocusedBorderBrush = Brushes.Cyan; // champs seulement";
+            code_Watermark.Text = @"// Le watermark en XAML :
+<custom:TextBoxCustom Watermark=""Écris ici..."" WatermarkColor=""Gray"" />
+// Le watermark en C# :
+monChamp.Watermark = ""Écris ici..."";
+monChamp.WatermarkColor = Brushes.Gray;";
+        }
+
+        // ===== Pages de propriétés partagées (v47) =====
+
+        // Contrôles qui ont chaque propriété partagée (vérifié dans le code
+        // de la librairie : Néon = 27, Coins = 28, Badge = 28, Watermark = 10).
+        // Bordure : BorderBrush/BorderThickness viennent de WPF, tous les
+        // contrôles les ont ; FocusedBorderBrush : 12 champs seulement.
+        private static readonly string[] _tousControlesPartages =
+        {
+            "ButtonCustom", "CheckBoxCustom", "ToggleSwitchCustom", "CardCustom",
+            "SliderCustom", "ListBoxCustom", "TextBoxCustom", "PasswordBoxCustom",
+            "PasswordRevealCustom", "SearchBoxCustom", "NumericUpDownCustom",
+            "ComboBoxCustom", "RadioButtonCustom", "ProgressBarCustom",
+            "CircularProgressBarCustom", "DatePickerCustom", "TabControlCustom",
+            "ExpanderCustom", "RatingCustom", "FilePickerCustom", "ColorPickerCustom",
+            "TimePickerCustom", "TagBoxCustom", "ToastCustom", "AutoCompleteBoxCustom",
+            "SegmentedControlCustom", "ScrollViewerCustom", "RangeSliderCustom",
+            "PaginationCustom", "DividerCustom",
+        };
+        private static readonly string[] _controlesNeon =
+            _tousControlesPartages.Except(new[] { "ListBoxCustom", "DividerCustom", "ScrollViewerCustom" }).ToArray();
+        private static readonly string[] _controlesCoins =
+            _tousControlesPartages.Except(new[] { "CircularProgressBarCustom", "RatingCustom" }).ToArray();
+        private static readonly string[] _controlesBadge =
+            _tousControlesPartages.Except(new[] { "TabControlCustom", "ScrollViewerCustom" }).ToArray();
+        private static readonly string[] _controlesWatermark =
+        {
+            "AutoCompleteBoxCustom", "ColorPickerCustom", "DatePickerCustom",
+            "FilePickerCustom", "PasswordBoxCustom", "PasswordRevealCustom",
+            "SearchBoxCustom", "TagBoxCustom", "TextBoxCustom", "TimePickerCustom",
+        };
+        private static readonly string[] _champsFocus =
+        {
+            "AutoCompleteBoxCustom", "ColorPickerCustom", "ComboBoxCustom",
+            "DatePickerCustom", "FilePickerCustom", "NumericUpDownCustom",
+            "PasswordBoxCustom", "PasswordRevealCustom", "SearchBoxCustom",
+            "TagBoxCustom", "TextBoxCustom", "TimePickerCustom",
+        };
+
+        // Le texte d'un lien EST le nom de sa page (ex. « Néon »,
+        // « Coins arrondis ») : un seul handler pour tous les liens
+        // « Propriétés partagées » des 30 pages de contrôles.
+        private void LienPage_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Hyperlink lien && lien.Inlines.FirstInline is Run texte)
+                ShowPage(texte.Text);
+        }
+
+        private void InitialiserPagesPartagees()
+        {
+            neonListe.ItemsSource = _controlesNeon.ToList();
+            coinsListe.ItemsSource = _controlesCoins.ToList();
+            badgeListe.ItemsSource = _controlesBadge.ToList();
+            bordureListe.ItemsSource = _tousControlesPartages.ToList();
+            watermarkListe.ItemsSource = _controlesWatermark.ToList();
+            neonListe.SelectedIndex = 0;
+            coinsListe.SelectedIndex = 0;
+            badgeListe.SelectedIndex = 0;
+            bordureListe.SelectedIndex = 0;
+            watermarkListe.SelectedIndex = 0;
+            // Câblage en code (comme navSearch / navList) : le compilateur
+            // XAML ne résout pas TextChanged / SelectionChanged sur ces
+            // contrôles custom quand l'événement vient de la base WPF.
+            neonSearch.TextChanged += NeonSearch_TextChanged;
+            neonListe.SelectionChanged += NeonListe_SelectionChanged;
+            coinsSearch.TextChanged += CoinsSearch_TextChanged;
+            coinsListe.SelectionChanged += CoinsListe_SelectionChanged;
+            badgeSearch.TextChanged += BadgeSearch_TextChanged;
+            badgeListe.SelectionChanged += BadgeListe_SelectionChanged;
+            bordureSearch.TextChanged += BordureSearch_TextChanged;
+            bordureListe.SelectionChanged += BordureListe_SelectionChanged;
+            watermarkSearch.TextChanged += WatermarkSearch_TextChanged;
+            watermarkListe.SelectionChanged += WatermarkListe_SelectionChanged;
+            badgePosition.ItemsSource = new[] { "TopRight", "TopLeft", "BottomRight", "BottomLeft" };
+            filtreCategorie.ItemsSource = new[] { "Toutes", "Fruits", "Légumes" };
+            // ComboBoxCustom n'a pas d'événement de sélection : on surveille
+            // la propriété SelectedItem directement (comme pour les nombres).
+            SurveillerSelection(badgePosition, MajBadge);
+            SurveillerSelection(filtreCategorie, FiltrerCategorie);
+            badgePosition.SelectedItem = "TopRight";
+            filtreCategorie.SelectedItem = "Toutes";
+            // Les NumericUpDown n'ont pas d'événement ValueChanged : on
+            // surveille la propriété Value directement.
+            SurveillerNombre(neonRayon, MajNeon);
+            SurveillerNombre(coinsRayon, MajCoins);
+            SurveillerNombre(coinsHG, MajCoins);
+            SurveillerNombre(coinsHD, MajCoins);
+            SurveillerNombre(coinsBD, MajCoins);
+            SurveillerNombre(coinsBG, MajCoins);
+            SurveillerNombre(badgeEpaisseur, MajBadge);
+            SurveillerNombre(bordureEpaisseur, MajBordure);
+            // DataChanged : le suivi de la carte « Réagir à un changement ».
+            DataHelper.DataChanged += SuiviDataChanged;
+        }
+
+        private static void SurveillerNombre(NumericUpDownCustom numerique, Action maj)
+        {
+            DependencyPropertyDescriptor
+                .FromProperty(NumericUpDownCustom.ValueProperty, typeof(NumericUpDownCustom))
+                ?.AddValueChanged(numerique, (s, e) => maj());
+        }
+
+        private static void SurveillerSelection(ComboBoxCustom combo, Action maj)
+        {
+            DependencyPropertyDescriptor
+                .FromProperty(ComboBoxCustom.SelectedItemProperty, typeof(ComboBoxCustom))
+                ?.AddValueChanged(combo, (s, e) => maj());
+        }
+
+        // Pose une propriété par son nom, en trouvant le champ statique
+        // <Nom>Property sur le type (ou ses bases). Sert aux playgrounds.
+        // Ne fait rien si le contrôle n'a pas cette propriété.
+        private static void AppliquerPropriete(DependencyObject controle, string nom, object? valeur)
+        {
+            FieldInfo? champ = controle.GetType().GetField(
+                nom + "Property",
+                BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+            if (champ?.GetValue(null) is DependencyProperty dp)
+                controle.SetValue(dp, valeur);
+        }
+
+        private static string Hex(Color couleur) =>
+            $"#{couleur.A:X2}{couleur.R:X2}{couleur.G:X2}{couleur.B:X2}";
+
+        private static string XmlAttr(string texte) => texte.Replace("\"", "&quot;");
+
+        // Attributs de la démo (contenu / texte) dans le XAML généré : juste
+        // de quoi voir le contrôle, les réglages de la propriété suivent.
+        private static string AttributsDemo(Control controle)
+        {
+            string attrs = string.Empty;
+            if (controle is ContentControl contenu && contenu.Content is string texte)
+                attrs += $" Content=\"{XmlAttr(texte)}\"";
+            if (controle is TextBoxCustom champ && !string.IsNullOrEmpty(champ.Text))
+                attrs += $" Text=\"{XmlAttr(champ.Text)}\"";
+            if (controle is PasswordBoxCustom motDePasse && !string.IsNullOrEmpty(motDePasse.Password))
+                attrs += $" Password=\"{XmlAttr(motDePasse.Password)}\"";
+            if (controle is PasswordRevealCustom motDePasseVisible && !string.IsNullOrEmpty(motDePasseVisible.Password))
+                attrs += $" Password=\"{XmlAttr(motDePasseVisible.Password)}\"";
+            return attrs;
+        }
+
+        private static string XamlGenere(Control controle, string attributs) =>
+            $"<custom:{controle.GetType().Name}{AttributsDemo(controle)} {attributs} />";
+
+        // Crée un contrôle par son nom, avec des réglages par défaut pour
+        // que la démo soit visible (contenu, éléments de liste, valeurs...).
+        private static Control? CreerControleDemo(string nom)
+        {
+            Type? type = Type.GetType("CustomObjectWPF.Model." + nom + ", CustomObjectWPF");
+            if (type == null || Activator.CreateInstance(type) is not Control controle) return null;
+            controle.Width = 240;
+            controle.HorizontalAlignment = HorizontalAlignment.Center;
+            switch (nom)
+            {
+                case "ButtonCustom": ((ButtonCustom)controle).Content = "Exemple"; break;
+                case "CheckBoxCustom": ((CheckBoxCustom)controle).Content = "Exemple"; break;
+                case "CardCustom": ((CardCustom)controle).Title = "Exemple"; break;
+                case "SliderCustom": ((SliderCustom)controle).Value = 50; break;
+                case "ListBoxCustom":
+                    ((ListBoxCustom)controle).ItemsSource = new[] { "Un", "Deux", "Trois" };
+                    controle.Height = 120;
+                    break;
+                case "TextBoxCustom": ((TextBoxCustom)controle).Text = "Exemple"; break;
+                case "PasswordBoxCustom": ((PasswordBoxCustom)controle).Password = "Exemple"; break;
+                case "PasswordRevealCustom": ((PasswordRevealCustom)controle).Password = "Exemple"; break;
+                case "SearchBoxCustom": ((SearchBoxCustom)controle).Watermark = "Rechercher..."; break;
+                case "NumericUpDownCustom": ((NumericUpDownCustom)controle).Value = 5; break;
+                case "ComboBoxCustom":
+                    ((ComboBoxCustom)controle).ItemsSource = new[] { "Un", "Deux", "Trois" };
+                    ((ComboBoxCustom)controle).SelectedItem = "Un";
+                    break;
+                case "RadioButtonCustom": ((RadioButtonCustom)controle).Content = "Exemple"; break;
+                case "ProgressBarCustom": ((ProgressBarCustom)controle).Value = 60; break;
+                case "CircularProgressBarCustom": ((CircularProgressBarCustom)controle).Value = 60; break;
+                case "TabControlCustom":
+                    ((TabControlCustom)controle).Items.Add(new TabItem { Header = "Onglet 1", Content = new TextBlock { Text = "Contenu 1" } });
+                    ((TabControlCustom)controle).Items.Add(new TabItem { Header = "Onglet 2", Content = new TextBlock { Text = "Contenu 2" } });
+                    break;
+                case "ExpanderCustom":
+                    ((ExpanderCustom)controle).Header = "Exemple";
+                    ((ExpanderCustom)controle).IsExpanded = true;
+                    ((ExpanderCustom)controle).Content = new TextBlock { Text = "Contenu déplié" };
+                    break;
+                case "RatingCustom": ((RatingCustom)controle).Value = 3; break;
+                case "TagBoxCustom":
+                    AppliquerPropriete(controle, "Tags", new ObservableCollection<string> { "Un", "Deux" });
+                    break;
+                case "ToastCustom": ((ToastCustom)controle).IsOpen = true; break;
+                case "AutoCompleteBoxCustom":
+                    ((AutoCompleteBoxCustom)controle).ItemsSource = new[] { "Pomme", "Banane", "Orange" };
+                    break;
+                case "SegmentedControlCustom":
+                    ((SegmentedControlCustom)controle).ItemsSource = new[] { "Un", "Deux", "Trois" };
+                    ((SegmentedControlCustom)controle).SelectedIndex = 0;
+                    break;
+                case "ScrollViewerCustom":
+                    controle.Height = 120;
+                    ((ScrollViewerCustom)controle).Content = new StackPanel
+                    {
+                        Children =
+                        {
+                            new TextBlock { Text = "Ligne 1" },
+                            new TextBlock { Text = "Ligne 2" },
+                            new TextBlock { Text = "Ligne 3" },
+                            new TextBlock { Text = "Ligne 4" },
+                            new TextBlock { Text = "Ligne 5" },
+                        }
+                    };
+                    break;
+                case "RangeSliderCustom":
+                    ((RangeSliderCustom)controle).LowerValue = 20;
+                    ((RangeSliderCustom)controle).UpperValue = 80;
+                    break;
+                case "PaginationCustom":
+                    ((PaginationCustom)controle).TotalPages = 10;
+                    ((PaginationCustom)controle).CurrentPage = 3;
+                    break;
+                case "DividerCustom": ((DividerCustom)controle).Text = "ou"; break;
+            }
+            return controle;
+        }
+
+        // ----- Néon -----
+
+        private void MajNeon()
+        {
+            if (neonDemo.Content is not Control controle) return;
+            AppliquerPropriete(controle, "Neon", neonOn.IsChecked == true);
+            AppliquerPropriete(controle, "NeonColor", neonCouleur.SelectedColor);
+            AppliquerPropriete(controle, "NeonRadius", neonRayon.Value);
+            neonXaml.Text = XamlGenere(controle,
+                $"Neon=\"{neonOn.IsChecked == true}\" NeonColor=\"{Hex(neonCouleur.SelectedColor)}\" NeonRadius=\"{neonRayon.Value:0.#}\"");
+        }
+
+        private void NeonReglage_Changed(object sender, RoutedEventArgs e) => MajNeon();
+
+        private void NeonSearch_TextChanged(object sender, RoutedEventArgs e)
+        {
+            string filtre = neonSearch.Text ?? string.Empty;
+            neonListe.ItemsSource = _controlesNeon
+                .Where(n => n.Contains(filtre, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        private void NeonListe_SelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (neonListe.SelectedItem is string nom) ChoisirDemoNeon(nom);
+        }
+
+        private void ChoisirDemoNeon(string nom)
+        {
+            if (CreerControleDemo(nom) is not Control controle) return;
+            neonDemo.Content = controle;
+            MajNeon();
+        }
+
+        // ----- Coins arrondis -----
+
+        private void MajCoins()
+        {
+            if (coinsDemo.Content is not Control controle) return;
+            bool differents = coinsDifferents.IsChecked == true;
+            coinsQuatre.Visibility = differents ? Visibility.Visible : Visibility.Collapsed;
+            CornerRadius coins = differents
+                ? new CornerRadius(coinsHG.Value, coinsHD.Value, coinsBD.Value, coinsBG.Value)
+                : new CornerRadius(coinsRayon.Value);
+            AppliquerPropriete(controle, "CornerRadius", coins);
+            string texte = differents
+                ? $"{coinsHG.Value:0.#},{coinsHD.Value:0.#},{coinsBD.Value:0.#},{coinsBG.Value:0.#}"
+                : $"{coinsRayon.Value:0.#}";
+            coinsXaml.Text = XamlGenere(controle, $"CornerRadius=\"{texte}\"");
+        }
+
+        private void CoinsReglage_Changed(object sender, RoutedEventArgs e) => MajCoins();
+
+        private void CoinsSearch_TextChanged(object sender, RoutedEventArgs e)
+        {
+            string filtre = coinsSearch.Text ?? string.Empty;
+            coinsListe.ItemsSource = _controlesCoins
+                .Where(n => n.Contains(filtre, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        private void CoinsListe_SelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (coinsListe.SelectedItem is string nom) ChoisirDemoCoins(nom);
+        }
+
+        private void ChoisirDemoCoins(string nom)
+        {
+            if (CreerControleDemo(nom) is not Control controle) return;
+            coinsDemo.Content = controle;
+            MajCoins();
+        }
+
+        // ----- Badge -----
+
+        private void MajBadge()
+        {
+            if (badgeDemo.Content is not Control controle) return;
+            AppliquerPropriete(controle, "BadgeText", badgeTexte.Text ?? string.Empty);
+            if (Enum.TryParse<BadgePosition>(badgePosition.SelectedItem as string, out BadgePosition position))
+                AppliquerPropriete(controle, "BadgePosition", position);
+            AppliquerPropriete(controle, "BadgeBackground", new SolidColorBrush(badgeFond.SelectedColor));
+            AppliquerPropriete(controle, "BadgeForeground", new SolidColorBrush(badgeTexteCouleur.SelectedColor));
+            AppliquerPropriete(controle, "BadgeBorderThickness", new Thickness(badgeEpaisseur.Value));
+            AppliquerPropriete(controle, "BadgeBorderBrush", new SolidColorBrush(badgeBordure.SelectedColor));
+            badgeXaml.Text = XamlGenere(controle,
+                $"BadgeText=\"{XmlAttr(badgeTexte.Text ?? string.Empty)}\" BadgePosition=\"{badgePosition.SelectedItem}\" BadgeBackground=\"{Hex(badgeFond.SelectedColor)}\" BadgeForeground=\"{Hex(badgeTexteCouleur.SelectedColor)}\" BadgeBorderThickness=\"{badgeEpaisseur.Value:0.#}\" BadgeBorderBrush=\"{Hex(badgeBordure.SelectedColor)}\"");
+        }
+
+        private void BadgeReglage_Changed(object sender, RoutedEventArgs e) => MajBadge();
+
+        private void BadgeSearch_TextChanged(object sender, RoutedEventArgs e)
+        {
+            string filtre = badgeSearch.Text ?? string.Empty;
+            badgeListe.ItemsSource = _controlesBadge
+                .Where(n => n.Contains(filtre, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        private void BadgeListe_SelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (badgeListe.SelectedItem is string nom) ChoisirDemoBadge(nom);
+        }
+
+        private void ChoisirDemoBadge(string nom)
+        {
+            if (CreerControleDemo(nom) is not Control controle) return;
+            badgeDemo.Content = controle;
+            MajBadge();
+        }
+
+        // ----- Bordure -----
+
+        private void MajBordure()
+        {
+            if (bordureDemo.Content is not Control controle) return;
+            AppliquerPropriete(controle, "BorderBrush", new SolidColorBrush(bordureCouleur.SelectedColor));
+            AppliquerPropriete(controle, "BorderThickness", new Thickness(bordureEpaisseur.Value));
+            bool aFocus = _champsFocus.Contains(controle.GetType().Name);
+            bordureFocusLigne.Visibility = aFocus ? Visibility.Visible : Visibility.Collapsed;
+            string attributs = $"BorderBrush=\"{Hex(bordureCouleur.SelectedColor)}\" BorderThickness=\"{bordureEpaisseur.Value:0.#}\"";
+            if (aFocus)
+            {
+                AppliquerPropriete(controle, "FocusedBorderBrush", new SolidColorBrush(bordureFocus.SelectedColor));
+                attributs += $" FocusedBorderBrush=\"{Hex(bordureFocus.SelectedColor)}\"";
+            }
+            bordureXaml.Text = XamlGenere(controle, attributs);
+        }
+
+        private void BordureReglage_Changed(object sender, RoutedEventArgs e) => MajBordure();
+
+        private void BordureSearch_TextChanged(object sender, RoutedEventArgs e)
+        {
+            string filtre = bordureSearch.Text ?? string.Empty;
+            bordureListe.ItemsSource = _tousControlesPartages
+                .Where(n => n.Contains(filtre, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        private void BordureListe_SelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (bordureListe.SelectedItem is string nom) ChoisirDemoBordure(nom);
+        }
+
+        private void ChoisirDemoBordure(string nom)
+        {
+            if (CreerControleDemo(nom) is not Control controle) return;
+            bordureDemo.Content = controle;
+            MajBordure();
+        }
+
+        // ----- Watermark -----
+
+        private void MajWatermark()
+        {
+            if (watermarkDemo.Content is not Control controle) return;
+            AppliquerPropriete(controle, "Watermark", watermarkTexte.Text ?? string.Empty);
+            AppliquerPropriete(controle, "WatermarkColor", new SolidColorBrush(watermarkCouleur.SelectedColor));
+            watermarkXaml.Text = XamlGenere(controle,
+                $"Watermark=\"{XmlAttr(watermarkTexte.Text ?? string.Empty)}\" WatermarkColor=\"{Hex(watermarkCouleur.SelectedColor)}\"");
+        }
+
+        private void WatermarkReglage_Changed(object sender, RoutedEventArgs e) => MajWatermark();
+
+        private void WatermarkSearch_TextChanged(object sender, RoutedEventArgs e)
+        {
+            string filtre = watermarkSearch.Text ?? string.Empty;
+            watermarkListe.ItemsSource = _controlesWatermark
+                .Where(n => n.Contains(filtre, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        private void WatermarkListe_SelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (watermarkListe.SelectedItem is string nom) ChoisirDemoWatermark(nom);
+        }
+
+        private void ChoisirDemoWatermark(string nom)
+        {
+            if (CreerControleDemo(nom) is not Control controle) return;
+            watermarkDemo.Content = controle;
+            MajWatermark();
+        }
+
+        // ===== Données : les 10 cartes utilitaires (v47) =====
+
+        private void VerifierRequis_Click(object sender, RoutedEventArgs e)
+        {
+            var requis = DataHelper.FindByData(this, "requis", "oui");
+            var vides = requis.OfType<TextBoxCustom>()
+                .Where(t => string.IsNullOrWhiteSpace(t.Text))
+                .Select(t => t.Watermark ?? "?").ToList();
+            txtRequisResultat.Text = vides.Count == 0
+                ? $"Tous les champs obligatoires sont remplis ({requis.Count} vérifiés)."
+                : "Manquant : " + string.Join(", ", vides) + ".";
+        }
+
+        private void ColorerParData(string nom, string valeur, Brush fond)
+        {
+            foreach (DependencyObject el in DataHelper.FindByData(this, nom, valeur))
+                if (el is Control controle) controle.Background = fond;
+        }
+
+        private void ColorerPriorites_Click(object sender, RoutedEventArgs e)
+        {
+            ColorerParData("priorite", "haute", new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE53935")));
+            ColorerParData("priorite", "moyenne", new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFB8C00")));
+            ColorerParData("priorite", "basse", new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF43A047")));
+            txtPrioResultat.Text = "Coloré : haute = rouge, moyenne = orange, basse = vert.";
+        }
+
+        private void BasculerGroupe_Click(object sender, RoutedEventArgs e)
+        {
+            bool actif = optActif.IsChecked == true;
+            foreach (DependencyObject el in DataHelper.FindByData(this, "groupe", "options"))
+                if (el is UIElement u) u.IsEnabled = actif;
+            txtOptResultat.Text = actif
+                ? "Le groupe est actif : 3 contrôles."
+                : "Le groupe est désactivé : 3 contrôles.";
+        }
+
+        private void FiltrerCategorie()
+        {
+            string choix = filtreCategorie.SelectedItem as string ?? "Toutes";
+            string? categorie = choix switch { "Fruits" => "fruit", "Légumes" => "legume", _ => null };
+            foreach (DependencyObject el in DataHelper.FindByDataName(this, "categorie"))
+                if (el is UIElement u)
+                    u.Visibility = categorie == null || DataHelper.GetDataValue(el, "categorie") == categorie
+                        ? Visibility.Visible : Visibility.Collapsed;
+            int visibles = DataHelper.FindByDataName(this, "categorie")
+                .Count(el => el is UIElement u && u.Visibility == Visibility.Visible);
+            txtFiltreResultat.Text = categorie == null
+                ? "Toutes les catégories : 4 éléments."
+                : $"Catégorie {choix} : {visibles} élément(s).";
+        }
+
+        private void RetrouverId_Click(object sender, RoutedEventArgs e)
+        {
+            foreach (DependencyObject el in DataHelper.FindByDataName(this, "id"))
+                if (el is ButtonCustom b) b.BadgeText = string.Empty;
+            string id = idSaisi.Text?.Trim() ?? string.Empty;
+            var trouves = DataHelper.FindByData(this, "id", id);
+            if (trouves.Count == 1 && trouves[0] is ButtonCustom trouve)
+            {
+                trouve.BadgeText = "✓";
+                txtIdResultat.Text = $"Trouvé : {DataHelper.GetDataValue(trouve, "nom")} (id {id}).";
+            }
+            else
+                txtIdResultat.Text = $"Aucun objet avec l'id « {id} » (essaie 101, 102 ou 103).";
+        }
+
+        private void BasculerFavori_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not ButtonCustom bouton) return;
+            bool estFavori = DataHelper.GetDataValue(bouton, "favori") == "oui";
+            DataHelper.SetDataValue(bouton, "favori", estFavori ? "non" : "oui");
+            bouton.BadgeText = estFavori ? string.Empty : "★";
+            var favoris = DataHelper.FindByData(this, "favori", "oui");
+            txtFavResultat.Text = favoris.Count == 0 ? "Aucun favori."
+                : $"{favoris.Count} favori(s) : " + string.Join(", ", favoris.Select(el => DataHelper.GetDataValue(el, "nom") ?? "?")) + ".";
+        }
+
+        private void CompterFavoris_Click(object sender, RoutedEventArgs e)
+        {
+            var favoris = DataHelper.FindByData(this, "favori", "oui");
+            txtFavResultat.Text = favoris.Count == 0 ? "Aucun favori."
+                : $"{favoris.Count} favori(s) : " + string.Join(", ", favoris.Select(el => DataHelper.GetDataValue(el, "nom") ?? "?")) + ".";
+        }
+
+        private void ChangerPriorite_Click(object sender, RoutedEventArgs e)
+        {
+            string actuelle = DataHelper.GetDataValue(btnSuivi, "priorite") ?? "1";
+            string suivante = actuelle switch { "1" => "2", "2" => "3", _ => "1" };
+            DataHelper.SetDataValue(btnSuivi, "priorite", suivante);
+            // Le texte est mis à jour par SuiviDataChanged (événement DataChanged).
+        }
+
+        private void SuiviDataChanged(object? sender, DataChangedEventArgs e)
+        {
+            if (e.Element != btnSuivi || e.Name != "priorite") return;
+            txtSuiviResultat.Text = $"La donnée « priorite » est passée de {e.OldValue} à {e.NewValue}.";
+        }
+
+        private void DataOutils_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string action) return;
+            switch (action)
+            {
+                case "set": DataHelper.SetDataValue(btnOutils, "priorite", "5"); break;
+                case "remove": DataHelper.RemoveDataValue(btnOutils, "priorite"); break;
+                case "clear": DataHelper.ClearDataValues(btnOutils); break;
+            }
+            var donnees = DataHelper.GetAllData(btnOutils);
+            txtOutilsResultat.Text = donnees.Count == 0
+                ? "Plus aucune donnée sur ce bouton."
+                : $"{donnees.Count} donnée(s) : " + string.Join(" ; ", donnees.Select(kv => kv.Key + "=" + kv.Value)) + ".";
+        }
+
+        private void ToutLire_Click(object sender, RoutedEventArgs e)
+        {
+            var donnees = DataHelper.GetAllData(btnLecture);
+            txtLectureResultat.Text = donnees.Count == 0 ? "Aucune donnée."
+                : $"{donnees.Count} données : " + string.Join(" ; ", donnees.Select(kv => kv.Key + "=" + kv.Value)) + ".";
+        }
+
+        private void TrouverParNom_Click(object sender, RoutedEventArgs e)
+        {
+            var trouves = DataHelper.FindByDataName(this, "groupe");
+            var groupes = trouves.Select(el => DataHelper.GetDataValue(el, "groupe") ?? "?").Distinct().ToList();
+            txtParNomResultat.Text = $"{trouves.Count} objet(s) ont une donnée « groupe », groupes : " +
+                string.Join(", ", groupes) + ".";
         }
 
         private void ShowPage(string nom)

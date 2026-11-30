@@ -1,5 +1,20 @@
-Updates prévues — version 47 (CustomObjectWPF)
+Updates prévues — version 48 (CustomObjectWPF)
 ================================================
+v47 LIVRÉE le 2026-11-29 : propriétés partagées + Données
+enrichie — carte « Propriétés partagées » sur les 30 pages de
+contrôles (liens Hyperlink vers les 5 pages partagées) ; 5
+nouvelles pages partagées, chacune avec recherche, mode full
+custom (nos propres contrôles) et XAML généré : Néon (27
+contrôles), Coins arrondis (28), Badge (28), Bordure (tous +
+FocusedBorderBrush sur 12 champs), Watermark (10 champs) ;
+page Données : +10 cartes utilitaires (champs obligatoires,
+priorités, activer/désactiver un groupe, filtrer une liste,
+identifiant, favoris, DataChanged, boîte à outils Data,
+GetAllData, FindByDataName) ; Thème : pas de carte-lien par
+contrôle (c'est un système, pas une propriété d'objet).
+Vitrine : 607 exemples + 37 blocs de code, 30 contrôles,
+38 pages.
+
 v46 LIVRÉE le 2026-11-29 : les 3 idées approuvées + CustomRegex
 et validateur, thème et data — PasswordReveal MinimumStrength +
 IsStrongEnough ; CustomRegex + IsValid + IsRegexValid +
@@ -146,7 +161,8 @@ et moins).
 DÉJÀ FAIT
 ------------------------------------------------
 
-- v46 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v47 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v46 (livrée 2026-11-29) : les 3 idées approuvées + CustomRegex et validateur, thème et data.
 - v45 (livrée 2026-11-29) : corrections de Samuel — RangeSlider
   ValueTooltip, ScrollViewer sans barre verticale, TagBox
   descendu de 2 px, ColorPicker net, TabControl relié,

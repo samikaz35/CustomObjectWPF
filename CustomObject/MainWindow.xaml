@@ -7,7 +7,7 @@
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v46" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v47" Width="1020" Height="860"
         Background="{DynamicResource VitrineFondFenetre}" Foreground="{DynamicResource VitrineTexte}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -109,7 +109,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" Text="CustomObjectWPF" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource VitrineAccent}" />
-                <TextBlock Grid.Row="1" Text="v46 — 30 contrôles" FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" Margin="0,2,0,0" />
+                <TextBlock Grid.Row="1" Text="v47 — 30 contrôles" FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" Margin="0,2,0,0" />
                 <custom:SearchBoxCustom Grid.Row="2" x:Name="navSearch" Watermark="Rechercher..." CornerRadius="8" Height="38" FontSize="14" Margin="0,14,0,10" />
                 <custom:ListBoxCustom Grid.Row="3" x:Name="navList" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource VitrineTexte}"
                                       SelectedItemBackground="{DynamicResource VitrineAccent}" SelectedItemForeground="Black"
@@ -143,7 +143,7 @@
                 <!-- ===== Accueil ===== -->
                 <StackPanel x:Name="page_Accueil">
                     <TextBlock Text="Tous les contrôles" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="30 contrôles custom + 2 systèmes (thèmes et données), prêts à copier dans ton projet. Clique une carte pour voir les exemples — chaque exemple montre une propriété et ce qu'elle fait." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="30 contrôles custom + 2 systèmes (thèmes et données) + 5 propriétés partagées, prêts à copier dans ton projet. Clique une carte pour voir les exemples — chaque exemple montre une propriété et ce qu'elle fait." Style="{StaticResource DescriptionPage}" />
                     <UniformGrid Columns="2">
                         <Border Style="{StaticResource CarteAccueil}" Tag="ButtonCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
@@ -352,14 +352,51 @@
                                 <TextBlock Text="Des data-attributes comme en HTML : des groupes et de l'info sur n'importe quel objet." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource CarteAccueil}" Tag="Néon" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="Néon" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Lueur autour des contrôles, couleur et rayon." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CarteAccueil}" Tag="Coins arrondis" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="Coins arrondis" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Arrondir les coins, un chiffre ou quatre." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CarteAccueil}" Tag="Badge" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="Badge" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Pastille de notification sur les contrôles." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CarteAccueil}" Tag="Bordure" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="Bordure" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Contour, épaisseur et bordure de focus." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CarteAccueil}" Tag="Watermark" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="Watermark" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Texte fantôme dans les champs." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
                     </UniformGrid>
-                    <TextBlock Text="Librairie v46 — projet CustomObjectWPF à référencer dans ton projet (ProjectReference), ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF&quot; et c'est prêt." FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" TextWrapping="Wrap" Margin="6,10,6,0" />
+                    <TextBlock Text="Librairie v47 — projet CustomObjectWPF à référencer dans ton projet (ProjectReference), ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF&quot; et c'est prêt." FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" TextWrapping="Wrap" Margin="6,10,6,0" />
                 </StackPanel>
 
                 <!-- ===== ButtonCustom ===== -->
                 <StackPanel x:Name="page_ButtonCustom" Visibility="Collapsed">
                     <TextBlock Text="ButtonCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un bouton comme celui de WPF, avec des coins arrondis et des couleurs au survol et au clic. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -549,6 +586,13 @@
                     <TextBlock Text="Une case à cocher comme celle de WPF, mais stylée. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La case telle quelle, décochée. Clique dessus pour cocher." Style="{StaticResource Description}" />
                             <custom:CheckBoxCustom Content="Se souvenir de moi" FontSize="16" />
@@ -643,6 +687,13 @@
                 <StackPanel x:Name="page_ToggleSwitchCustom" Visibility="Collapsed">
                     <TextBlock Text="ToggleSwitchCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un interrupteur on/off, comme sur un téléphone. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Éteint (par défaut)" Style="{StaticResource TitrePropriete}" />
@@ -753,6 +804,13 @@
                 <StackPanel x:Name="page_CardCustom" Visibility="Collapsed">
                     <TextBlock Text="CardCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Une carte : un panneau avec un titre et du contenu dedans. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Title" Style="{StaticResource TitrePropriete}" />
@@ -883,6 +941,13 @@
                 <StackPanel x:Name="page_SliderCustom" Visibility="Collapsed">
                     <TextBlock Text="SliderCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un curseur pour choisir un nombre en glissant. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -1029,6 +1094,13 @@
                 <StackPanel x:Name="page_ListBoxCustom" Visibility="Collapsed">
                     <TextBlock Text="ListBoxCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Une liste dont on peut choisir un élément. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -1320,6 +1392,13 @@
                     <TextBlock Text="Un champ de texte comme celui de WPF, avec des coins arrondis et un texte d'aide. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Watermark</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le champ tel quel. Clique dedans et tape du texte." Style="{StaticResource Description}" />
                             <custom:TextBoxCustom Text="Bonjour" Width="320" Height="42" FontSize="16" />
@@ -1529,6 +1608,13 @@
                     <TextBlock Text="Un mot de passe comme celui de WPF, mais avec un Password qu'on peut lier (binder). Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Watermark</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le champ tel quel, avec un mot de passe déjà tapé : les points sont noirs et bien visibles." Style="{StaticResource Description}" />
                             <custom:PasswordBoxCustom Password="secret" Width="320" Height="42" FontSize="16" />
@@ -1632,6 +1718,13 @@
                 <StackPanel x:Name="page_PasswordRevealCustom" Visibility="Collapsed">
                     <TextBlock Text="PasswordRevealCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un mot de passe avec un œil pour voir le texte. Clique l'œil pour montrer ou cacher. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Watermark</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -1810,6 +1903,13 @@
                 <StackPanel x:Name="page_SearchBoxCustom" Visibility="Collapsed">
                     <TextBlock Text="SearchBoxCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Une barre de recherche : une loupe, un texte d'aide et un X pour effacer. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Watermark</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -2098,6 +2198,13 @@
                     <TextBlock Text="Un nombre avec des boutons + et −. On peut aussi taper le nombre, utiliser la molette ou les flèches Haut/Bas. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Value" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le nombre affiché. Ici, 5. Clique + ou − pour le changer, ou tape un nombre." Style="{StaticResource Description}" />
                             <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="20" Width="320" Height="42" FontSize="16" />
@@ -2283,6 +2390,13 @@
                 <StackPanel x:Name="page_ComboBoxCustom" Visibility="Collapsed">
                     <TextBlock Text="ComboBoxCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Une liste déroulante : on clique, la liste s'ouvre, on choisit. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ItemsSource" Style="{StaticResource TitrePropriete}" />
@@ -2618,6 +2732,13 @@
                     <TextBlock Text="Un bouton radio : un cercle + un libellé. Un seul choix possible dans un groupe (même GroupName). Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le bouton radio tel quel, sans rien changer." Style="{StaticResource Description}" />
                             <custom:RadioButtonCustom Content="Option 1" GroupName="Demo1" />
@@ -2709,6 +2830,13 @@
                 <StackPanel x:Name="page_ProgressBarCustom" Visibility="Collapsed">
                     <TextBlock Text="ProgressBarCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Une barre de progression : une piste + un remplissage + un pourcentage optionnel. Pour les téléchargements, les chargements, les objectifs. En code : maBarre.Value = 75; — la barre se remplit toute seule. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -2812,6 +2940,13 @@
                 <StackPanel x:Name="page_CircularProgressBarCustom" Visibility="Collapsed">
                     <TextBlock Text="CircularProgressBarCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un anneau de progression : une piste circulaire + un arc de remplissage + un pourcentage optionnel au centre. Pour les téléchargements, les chargements, les objectifs. En code : monAnneau.Value = 75; — l'arc se remplit tout seul. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -2950,6 +3085,13 @@
                 <StackPanel x:Name="page_DatePickerCustom" Visibility="Collapsed">
                     <TextBlock Text="DatePickerCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un champ de date : tape la date au clavier, ou clique sur l'icône calendrier pour choisir dans le calendrier. Le fond avec une image est déjà possible sans nouvelle propriété : Background = un ImageBrush (voir l'exemple en bas). Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Watermark</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -3112,6 +3254,13 @@
                 <StackPanel x:Name="page_TabControlCustom" Visibility="Collapsed">
                     <TextBlock Text="TabControlCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Des onglets : une barre d'onglets + une zone de contenu. Tu ajoutes des onglets en XAML avec &lt;TabItem Header=&quot;...&quot;&gt;...&lt;/TabItem&gt;, comme un TabControl normal. L'onglet sélectionné s'affiche, les autres sont cachés. Change l'onglet en code avec SelectedIndex (0 = le premier) ou SelectedItem. TabPosition place la barre en haut, en bas, à gauche ou à droite. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -3455,6 +3604,13 @@
                     <TextBlock Text="Une section repliable : clique sur l'en-tête (titre + flèche) pour déplier ou replier le contenu. Pour les paramètres, les détails, les sections avancées. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La section telle quelle : repliée. Clique sur l'en-tête pour la déplier." Style="{StaticResource Description}" />
                             <custom:ExpanderCustom Header="Détails" Width="320">
@@ -3599,6 +3755,13 @@
                     <TextBlock Text="Une note par étoiles : clique sur une étoile pour choisir la note, survole pour prévisualiser. Pour les avis, les sondages, les favoris. En code : maNote.Value = 4; — les étoiles suivent toutes seules. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La note telle quelle : Value = 3 sur 5, étoiles dorées de 24 px. Défauts : Value = 0 (aucune étoile remplie), Maximum = 5, pas de demi-étoiles, modifiable." Style="{StaticResource Description}" />
                             <custom:RatingCustom Value="3" />
@@ -3711,6 +3874,13 @@
                 <StackPanel x:Name="page_FilePickerCustom" Visibility="Collapsed">
                     <TextBlock Text="FilePickerCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un champ qui affiche le chemin d'un fichier + un bouton « Parcourir… » qui ouvre la boîte de dialogue Windows. Si tu annules, rien ne change. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Watermark</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -3911,6 +4081,13 @@
                     <TextBlock Text="Un sélecteur de couleur : le champ montre la couleur choisie (aperçu + code hex), et au clic une Popup s'ouvre avec une palette, trois curseurs R / V / B et un champ Hex. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Watermark</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le sélecteur tel quel, sans rien changer. La couleur par défaut est le noir : sur le fond blanc du champ, c'est la seule couleur sombre évidente (un défaut blanc serait invisible)." Style="{StaticResource Description}" />
                             <custom:ColorPickerCustom x:Name="colorDemoDefaut" Width="320" Height="42" FontSize="16" />
@@ -4027,6 +4204,13 @@
                 <StackPanel x:Name="page_TimePickerCustom" Visibility="Collapsed">
                     <TextBlock Text="TimePickerCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un champ d'heure : tape l'heure au clavier, ou clique sur l'icône horloge pour choisir avec les flèches + / − (heures et minutes). Le pendant du DatePickerCustom, pour les heures. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Watermark</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -4198,6 +4382,13 @@
                 <StackPanel x:Name="page_TagBoxCustom" Visibility="Collapsed">
                     <TextBlock Text="TagBoxCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un champ de tags : tape un mot, Entrée ou virgule, et le mot devient une pastille avec un X pour l'enlever. Backspace sur le champ vide enlève le dernier tag. Pour les catégories d'un document, les étiquettes d'un ticket, les ingrédients d'une recette — tout ce qui est une liste de mots. En code : monTagBox.Tags donne la liste (ObservableCollection&lt;string&gt;). Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Watermark</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -4415,6 +4606,13 @@
                     <TextBlock Text="Un petit message dans un coin de la fenêtre : un titre, un texte, un X pour le fermer. Il reste affiché jusqu'au X, ou il disparaît tout seul après un temps (Duration) — avec une barre qui se vide en option. Un clic dessus le ferme (événement Click). Pour l'utiliser, pose-le dans le Grid racine de ta fenêtre, pas dans un StackPanel. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le toast tel quel : fond blanc, texte noir, coins arrondis de 8, un X pour le fermer. Défauts : Title = vide, Message = vide, Duration = 0 (il reste affiché jusqu'au X), Position = bas-gauche, barre de progression activée (mais invisible sans durée). Clique sur le bouton pour l'afficher." Style="{StaticResource Description}" />
                             <custom:ToastCustom x:Name="toastDemo1" Title="Bienvenue !" Message="Ceci est un toast." Width="320" />
@@ -4584,6 +4782,13 @@
                 <StackPanel x:Name="page_AutoCompleteBoxCustom" Visibility="Collapsed">
                     <TextBlock Text="AutoCompleteBoxCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un champ de saisie qui propose des suggestions pendant qu'on tape : tape quelques lettres, une liste s'ouvre en dessous, flèches Haut/Bas pour naviguer, Entrée ou clic pour choisir. Pour les villes, les langages, les documents... Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Watermark</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -4874,6 +5079,13 @@
                     <TextBlock Text="Des boutons collés, un seul actif à la fois : un filtre, un choix de vue, un choix de taille. Le segment actif est cyan, les autres restent blancs. Clique pour choisir, ou utilise les flèches du clavier. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le contrôle tel quel : trois segments Jour / Semaine / Mois, écrits directement en XAML (enfants sys:String). Défauts : aucun segment actif (SelectedIndex = -1), fond blanc, texte noir, sélection cyan, coins arrondis de 10, segments collés, hauteur 32." Style="{StaticResource Description}" />
                             <custom:SegmentedControlCustom>
@@ -5143,6 +5355,13 @@
                     <TextBlock Text="Une zone de défilement dont la scrollbar se customise : pastille, piste, survol, appui, largeur, coins, opacité, flèches. Enveloppe n'importe quel contenu (texte, liste, images). Le défilement lui-même (molette, clavier, visibilité des barres) vient du ScrollViewer WPF. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La zone telle quelle : pastille gris clair, piste gris très clair, barre fine de 12 px aux bouts ronds. Fais défiler avec la molette ou en attrapant la pastille." Style="{StaticResource Description}" />
                             <custom:ScrollViewerCustom Height="200">
@@ -5400,6 +5619,13 @@
                     <TextBlock Text="Un curseur à deux pastilles pour choisir une plage (min / max) : glisse chaque pastille, ou clique sur la piste — c'est la pastille la plus proche qui saute là. Pour un prix, un âge min / max, une plage de température… Le SliderCustom (une seule valeur) ne fait pas ça. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La plage telle quelle : de 20 à 80 sur 0 – 100, plage cyan sur piste grise, pastilles cyan de 18 px. Défauts : Minimum = 0, Maximum = 100, LowerValue = 0, UpperValue = 100. Glisse une pastille sur l'autre : elle est bloquée, elle ne la dépasse pas." Style="{StaticResource Description}" />
                             <custom:RangeSliderCustom LowerValue="20" UpperValue="80" Width="320" Height="42" />
@@ -5561,6 +5787,13 @@
                     <TextBlock Text="Navigation de pages : numéros + Précédent / Suivant (+ Premier / Dernier en option). Pour naviguer dans une longue liste sans recharger toute la liste — des boutons de pages clairs valent mieux qu'un scroll infini. En code : maPagination.CurrentPage = 3; — les boutons suivent tout seuls. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Néon</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La pagination telle quelle : page 1 sur 10, 5 numéros visibles, boutons Premier / Dernier et Précédent / Suivant. Défauts : CurrentPage = 1, TotalPages = 10, MaxVisiblePages = 5, page sélectionnée cyan + texte noir." Style="{StaticResource Description}" />
                             <custom:PaginationCustom CurrentPage="1" TotalPages="10" />
@@ -5713,6 +5946,13 @@
                 <StackPanel x:Name="page_DividerCustom" Visibility="Collapsed">
                     <TextBlock Text="DividerCustom" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="Un trait pour séparer deux zones, avec du texte au milieu si besoin (« ou » entre deux boutons). Par défaut : un trait gris de 1 px, sans texte. Une carte = une propriété." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés partagées" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ces propriétés existent sur plusieurs contrôles : elles sont expliquées une seule fois, sur leur propre page, avec un mode full custom pour les essayer." Style="{StaticResource Description}" />
+                            <TextBlock FontSize="14" Foreground="{DynamicResource VitrineTexte}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click">Coins arrondis</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Badge</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Bordure</Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click">Données</Hyperlink></TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Par défaut" Style="{StaticResource TitrePropriete}" />
@@ -5920,7 +6160,139 @@
                             <TextBlock x:Name="txtDataLecture" Text="Clique sur « Lire ses données »." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
+                                        <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Champs obligatoires (nouveau v47)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un formulaire : Nom et Email portent requis=oui, Ville non. « Vérifier » retrouve tous les champs requis (FindByData) et dit lesquels sont vides." Style="{StaticResource Description}" />
+                            <custom:TextBoxCustom x:Name="reqNom" Width="260" Height="36" HorizontalAlignment="Left" Watermark="Nom" Margin="0,0,0,8" custom:DataHelper.Data="requis=oui" />
+                            <custom:TextBoxCustom x:Name="reqEmail" Width="260" Height="36" HorizontalAlignment="Left" Watermark="Email" Margin="0,0,0,8" custom:DataHelper.Data="requis=oui" />
+                            <custom:TextBoxCustom x:Name="reqVille" Width="260" Height="36" HorizontalAlignment="Left" Watermark="Ville (facultatif)" />
+                            <Button Content="Vérifier les champs obligatoires" Width="280" Height="36" HorizontalAlignment="Left" Margin="0,12,0,0" Click="VerifierRequis_Click" />
+                            <TextBlock x:Name="txtRequisResultat" Text="Remplis un champ puis clique sur « Vérifier »." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
                     <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Priorités (nouveau v47)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Trois boutons, une priorité chacun (haute, moyenne, basse). « Colorer par priorité » retrouve chaque groupe et colore son fond : rouge, orange, vert." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal">
+                                <custom:ButtonCustom Content="Urgent" Width="110" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="priorite=haute" />
+                                <custom:ButtonCustom Content="Normal" Width="110" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="priorite=moyenne" />
+                                <custom:ButtonCustom Content="Plus tard" Width="110" Height="42" custom:DataHelper.Data="priorite=basse" />
+                            </StackPanel>
+                            <Button Content="Colorer par priorité" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,12,0,0" Click="ColorerPriorites_Click" />
+                            <TextBlock x:Name="txtPrioResultat" Text="Clique sur « Colorer par priorité »." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Activer / désactiver un groupe (nouveau v47)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Trois contrôles dans le groupe « options ». L'interrupteur active ou désactive tout le groupe d'un coup (IsEnabled sur chaque objet retrouvé)." Style="{StaticResource Description}" />
+                            <custom:TextBoxCustom x:Name="optChamp" Width="260" Height="36" HorizontalAlignment="Left" Watermark="Une option" Margin="0,0,0,8" custom:DataHelper.Data="groupe=options" />
+                            <custom:ButtonCustom x:Name="optBouton" Content="Bouton du groupe" Width="180" Height="42" HorizontalAlignment="Left" Margin="0,0,0,8" custom:DataHelper.Data="groupe=options" />
+                            <custom:CheckBoxCustom x:Name="optCase" Content="Case du groupe" HorizontalAlignment="Left" custom:DataHelper.Data="groupe=options" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <TextBlock Text="Groupe actif" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="110" />
+                                <custom:ToggleSwitchCustom x:Name="optActif" IsChecked="True" Checked="BasculerGroupe_Click" Unchecked="BasculerGroupe_Click" />
+                            </StackPanel>
+                            <TextBlock x:Name="txtOptResultat" Text="Le groupe est actif : 3 contrôles." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Filtrer une liste (nouveau v47)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Quatre éléments, deux catégories (fruit, légume). La liste déroulante choisit la catégorie : les autres éléments sont masqués (Visibility)." Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="filtreCategorie" Width="200" Height="36" HorizontalAlignment="Left" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <custom:ButtonCustom Content="Pomme" Width="100" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="categorie=fruit" />
+                                <custom:ButtonCustom Content="Banane" Width="100" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="categorie=fruit" />
+                                <custom:ButtonCustom Content="Carotte" Width="100" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="categorie=legume" />
+                                <custom:ButtonCustom Content="Poivron" Width="100" Height="42" custom:DataHelper.Data="categorie=legume" />
+                            </StackPanel>
+                            <TextBlock x:Name="txtFiltreResultat" Text="Choisis une catégorie dans la liste." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Retrouver par identifiant (nouveau v47)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Trois boutons, un id chacun (101, 102, 103). Tape un id puis « Retrouver » : l'objet est retrouvé par sa donnée et marqué d'un badge ✓." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal">
+                                <custom:ButtonCustom Content="Alpha" Width="100" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="id=101;nom=Alpha" />
+                                <custom:ButtonCustom Content="Beta" Width="100" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="id=102;nom=Beta" />
+                                <custom:ButtonCustom Content="Gamma" Width="100" Height="42" custom:DataHelper.Data="id=103;nom=Gamma" />
+                            </StackPanel>
+                            <custom:TextBoxCustom x:Name="idSaisi" Width="120" Height="36" HorizontalAlignment="Left" Text="102" Margin="0,12,0,0" />
+                            <Button Content="Retrouver par id" Width="180" Height="36" HorizontalAlignment="Left" Margin="0,8,0,0" Click="RetrouverId_Click" />
+                            <TextBlock x:Name="txtIdResultat" Text="Tape un id (101, 102 ou 103) puis clique sur « Retrouver »." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Favoris (nouveau v47)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Trois boutons, un seul favori au départ (étoile). Clique sur un bouton : son favori bascule (SetDataValue) et l'étoile suit. « Compter » retrouve tous les favoris." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal">
+                                <custom:ButtonCustom Content="Film A" Width="100" Height="42" Margin="0,0,8,0" BadgeText="★" custom:DataHelper.Data="favori=oui;nom=Film A" Click="BasculerFavori_Click" />
+                                <custom:ButtonCustom Content="Film B" Width="100" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="favori=non;nom=Film B" Click="BasculerFavori_Click" />
+                                <custom:ButtonCustom Content="Film C" Width="100" Height="42" custom:DataHelper.Data="favori=non;nom=Film C" Click="BasculerFavori_Click" />
+                            </StackPanel>
+                            <Button Content="Compter les favoris" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,12,0,0" Click="CompterFavoris_Click" />
+                            <TextBlock x:Name="txtFavResultat" Text="1 favori au départ : Film A." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Réagir à un changement (DataChanged) (nouveau v47)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ce bouton porte une priorité. Chaque clic sur « Changer sa priorité » change la donnée en code (SetDataValue) : l'événement DataChanged prévient et dit l'ancienne et la nouvelle valeur." Style="{StaticResource Description}" />
+                            <custom:ButtonCustom x:Name="btnSuivi" Content="Bouton suivi" Width="160" Height="42" HorizontalAlignment="Left" custom:DataHelper.Data="groupe=suivi;priorite=1" />
+                            <Button Content="Changer sa priorité" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,12,0,0" Click="ChangerPriorite_Click" />
+                            <TextBlock x:Name="txtSuiviResultat" Text="La priorité est à 1. Clique pour la changer." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Boîte à outils Data (nouveau v47)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Poser, enlever, tout effacer : SetDataValue, RemoveDataValue et ClearDataValues en action sur le même bouton, avec le nombre de données restantes." Style="{StaticResource Description}" />
+                            <custom:ButtonCustom x:Name="btnOutils" Content="Bouton outils" Width="160" Height="42" HorizontalAlignment="Left" custom:DataHelper.Data="groupe=outils;nom=Outils;priorite=1" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Content="Mettre priorite=5" Width="170" Height="36" Margin="0,0,8,0" Tag="set" Click="DataOutils_Click" />
+                                <Button Content="Enlever priorite" Width="160" Height="36" Margin="0,0,8,0" Tag="remove" Click="DataOutils_Click" />
+                                <Button Content="Tout effacer" Width="130" Height="36" Tag="clear" Click="DataOutils_Click" />
+                            </StackPanel>
+                            <TextBlock x:Name="txtOutilsResultat" Text="3 données au départ : groupe, nom, priorite." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Tout lire (GetAllData) (nouveau v47)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ce bouton porte 4 données. « Tout lire » les récupère toutes d'un coup (GetAllData) et les affiche : noms, valeurs et total." Style="{StaticResource Description}" />
+                            <custom:ButtonCustom x:Name="btnLecture" Content="Bouton à lire" Width="160" Height="42" HorizontalAlignment="Left" custom:DataHelper.Data="groupe=lecture;nom=Lecture;priorite=2;couleur=bleu" />
+                            <Button Content="Tout lire" Width="140" Height="36" HorizontalAlignment="Left" Margin="0,12,0,0" Click="ToutLire_Click" />
+                            <TextBlock x:Name="txtLectureResultat" Text="Clique sur « Tout lire »." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Trouver par nom seul (FindByDataName) (nouveau v47)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Trois boutons, trois groupes différents (alpha, bêta, gamma). « Qui a un groupe ? » retrouve tous les objets qui ont la clé « groupe », peu importe sa valeur." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal">
+                                <custom:ButtonCustom Content="Un" Width="100" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="groupe=alpha;nom=Un" />
+                                <custom:ButtonCustom Content="Deux" Width="100" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="groupe=beta;nom=Deux" />
+                                <custom:ButtonCustom Content="Trois" Width="100" Height="42" custom:DataHelper.Data="groupe=gamma;nom=Trois" />
+                            </StackPanel>
+                            <Button Content="Qui a un groupe ?" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,12,0,0" Click="TrouverParNom_Click" />
+                            <TextBlock x:Name="txtParNomResultat" Text="Clique sur « Qui a un groupe ? »." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Poser des données en XAML, les lire et retrouver un groupe, en C#." Style="{StaticResource Description}" />
@@ -5931,6 +6303,320 @@
                     </Border>
                 </StackPanel>
 
+
+                <!-- ===== Néon ===== -->
+                <StackPanel x:Name="page_Néon" Visibility="Collapsed">
+                    <TextBlock Text="Néon" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="Une lueur autour du contrôle. 3 réglages : Néon (on/off), NeonColor (la couleur de la lueur) et NeonRadius (la taille, 20 par défaut). 27 contrôles l'ont — tous sauf ListBox, Divider et ScrollViewer. La lueur est posée sur une couche interne, donc le contenu reste net." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Choisir un contrôle" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Tape le début d'un nom pour filtrer la liste, puis clique sur le contrôle à essayer." Style="{StaticResource Description}" />
+                            <custom:SearchBoxCustom x:Name="neonSearch" Width="300" Height="36" HorizontalAlignment="Left" Watermark="Rechercher un contrôle..." />
+                            <custom:ListBoxCustom x:Name="neonListe" Width="300" Height="180" Margin="0,10,0,0" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Essayer le néon" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le contrôle choisi apparaît ici. Règle le néon : l'aperçu et le XAML généré suivent en direct." Style="{StaticResource Description}" />
+                            <Border Background="{DynamicResource VitrineFondCarte}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
+                                <ContentControl x:Name="neonDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Néon" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:ToggleSwitchCustom x:Name="neonOn" IsChecked="True" Checked="NeonReglage_Changed" Unchecked="NeonReglage_Changed" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Couleur" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:ColorPickerCustom x:Name="neonCouleur" Width="240" Height="36" SelectedColor="Cyan" ColorChanged="NeonReglage_Changed" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Rayon" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:NumericUpDownCustom x:Name="neonRayon" Width="120" Height="36" Minimum="0" Maximum="50" Value="20" />
+                            </StackPanel>
+
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="XAML généré" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le XAML du contrôle avec tes réglages. Copie-le dans ton projet." Style="{StaticResource Description}" />
+                            <TextBox x:Name="neonXaml" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Activer le néon en XAML et en C#." Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_Neon" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+
+                <!-- ===== Coins arrondis ===== -->
+                <StackPanel x:Name="page_CoinsArrondis" Visibility="Collapsed">
+                    <TextBlock Text="Coins arrondis" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="Le rayon des coins, en CornerRadius. Un seul chiffre pour les 4 coins, ou 4 chiffres séparés (haut-gauche, haut-droite, bas-droite, bas-gauche). 28 contrôles l'ont — tous sauf CircularProgressBar et Rating." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Choisir un contrôle" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Tape le début d'un nom pour filtrer la liste, puis clique sur le contrôle à essayer." Style="{StaticResource Description}" />
+                            <custom:SearchBoxCustom x:Name="coinsSearch" Width="300" Height="36" HorizontalAlignment="Left" Watermark="Rechercher un contrôle..." />
+                            <custom:ListBoxCustom x:Name="coinsListe" Width="300" Height="180" Margin="0,10,0,0" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Essayer les coins arrondis" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le contrôle choisi apparaît ici. Règle le rayon : l'aperçu et le XAML généré suivent en direct." Style="{StaticResource Description}" />
+                            <Border Background="{DynamicResource VitrineFondCarte}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
+                                <ContentControl x:Name="coinsDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Rayon" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:NumericUpDownCustom x:Name="coinsRayon" Width="120" Height="36" Minimum="0" Maximum="50" Value="8" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Coins différents" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:ToggleSwitchCustom x:Name="coinsDifferents" IsChecked="False" Checked="CoinsReglage_Changed" Unchecked="CoinsReglage_Changed" />
+                            </StackPanel>
+
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel x:Name="coinsQuatre" Visibility="Collapsed">
+                            <TextBlock Text="Les 4 coins séparés" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un rayon par coin, dans l'ordre : haut-gauche, haut-droite, bas-droite, bas-gauche." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Haut-gauche" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:NumericUpDownCustom x:Name="coinsHG" Width="120" Height="36" Minimum="0" Maximum="50" Value="8" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Haut-droite" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:NumericUpDownCustom x:Name="coinsHD" Width="120" Height="36" Minimum="0" Maximum="50" Value="8" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Bas-droite" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:NumericUpDownCustom x:Name="coinsBD" Width="120" Height="36" Minimum="0" Maximum="50" Value="8" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Bas-gauche" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:NumericUpDownCustom x:Name="coinsBG" Width="120" Height="36" Minimum="0" Maximum="50" Value="8" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="XAML généré" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le XAML du contrôle avec tes réglages. Copie-le dans ton projet." Style="{StaticResource Description}" />
+                            <TextBox x:Name="coinsXaml" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Arrondir les coins en XAML et en C#." Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_CoinsArrondis" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+
+                <!-- ===== Badge ===== -->
+                <StackPanel x:Name="page_Badge" Visibility="Collapsed">
+                    <TextBlock Text="Badge" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="Une pastille de notification sur le contrôle. 4 réglages : BadgeText (le texte, vide = pas de badge), BadgePosition (TopRight par défaut), BadgeBackground et BadgeForeground. 28 contrôles l'ont — tous sauf TabControl et ScrollViewer. Pour CheckBox, ToggleSwitch et RadioButton, le badge est à côté du texte et BadgePosition est ignoré." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Choisir un contrôle" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Tape le début d'un nom pour filtrer la liste, puis clique sur le contrôle à essayer." Style="{StaticResource Description}" />
+                            <custom:SearchBoxCustom x:Name="badgeSearch" Width="300" Height="36" HorizontalAlignment="Left" Watermark="Rechercher un contrôle..." />
+                            <custom:ListBoxCustom x:Name="badgeListe" Width="300" Height="180" Margin="0,10,0,0" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Essayer le badge" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le contrôle choisi apparaît ici. Règle le badge : l'aperçu et le XAML généré suivent en direct." Style="{StaticResource Description}" />
+                            <Border Background="{DynamicResource VitrineFondCarte}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
+                                <ContentControl x:Name="badgeDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Texte" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:TextBoxCustom x:Name="badgeTexte" Width="120" Height="36" Text="3" TextChanged="BadgeReglage_Changed" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Position" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:ComboBoxCustom x:Name="badgePosition" Width="200" Height="36" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Fond" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:ColorPickerCustom x:Name="badgeFond" Width="240" Height="36" SelectedColor="#FFE53935" ColorChanged="BadgeReglage_Changed" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Texte" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:ColorPickerCustom x:Name="badgeTexteCouleur" Width="240" Height="36" SelectedColor="White" ColorChanged="BadgeReglage_Changed" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Épaisseur bordure" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:NumericUpDownCustom x:Name="badgeEpaisseur" Width="120" Height="36" Minimum="0" Maximum="10" Value="2" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Bordure" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:ColorPickerCustom x:Name="badgeBordure" Width="240" Height="36" SelectedColor="White" ColorChanged="BadgeReglage_Changed" />
+                            </StackPanel>
+
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="XAML généré" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le XAML du contrôle avec tes réglages. Copie-le dans ton projet." Style="{StaticResource Description}" />
+                            <TextBox x:Name="badgeXaml" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Mettre un badge en XAML et en C#." Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_Badge" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+
+                <!-- ===== Bordure ===== -->
+                <StackPanel x:Name="page_Bordure" Visibility="Collapsed">
+                    <TextBlock Text="Bordure" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="Le contour du contrôle : BorderBrush (la couleur), BorderThickness (l'épaisseur) et, sur les 12 champs, FocusedBorderBrush (la couleur quand le champ a le focus). BorderBrush et BorderThickness viennent de WPF : tous les contrôles les ont. La ligne « Focus » ci-dessous est masquée pour les contrôles qui ne l'ont pas." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Choisir un contrôle" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Tape le début d'un nom pour filtrer la liste, puis clique sur le contrôle à essayer." Style="{StaticResource Description}" />
+                            <custom:SearchBoxCustom x:Name="bordureSearch" Width="300" Height="36" HorizontalAlignment="Left" Watermark="Rechercher un contrôle..." />
+                            <custom:ListBoxCustom x:Name="bordureListe" Width="300" Height="180" Margin="0,10,0,0" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Essayer la bordure" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le contrôle choisi apparaît ici. Règle la bordure : l'aperçu et le XAML généré suivent en direct." Style="{StaticResource Description}" />
+                            <Border Background="{DynamicResource VitrineFondCarte}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
+                                <ContentControl x:Name="bordureDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Couleur" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:ColorPickerCustom x:Name="bordureCouleur" Width="240" Height="36" SelectedColor="#FF555555" ColorChanged="BordureReglage_Changed" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Épaisseur" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:NumericUpDownCustom x:Name="bordureEpaisseur" Width="120" Height="36" Minimum="0" Maximum="10" Value="1" />
+                            </StackPanel>
+
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="bordureFocusLigne" Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Bordure de focus" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La couleur de la bordure quand le champ a le focus. Visible seulement pour les 12 champs qui ont FocusedBorderBrush." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Focus" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:ColorPickerCustom x:Name="bordureFocus" Width="240" Height="36" SelectedColor="#FF00D1FF" ColorChanged="BordureReglage_Changed" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="XAML généré" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le XAML du contrôle avec tes réglages. Copie-le dans ton projet." Style="{StaticResource Description}" />
+                            <TextBox x:Name="bordureXaml" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Régler la bordure en XAML et en C#." Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_Bordure" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+
+                <!-- ===== Watermark ===== -->
+                <StackPanel x:Name="page_Watermark" Visibility="Collapsed">
+                    <TextBlock Text="Watermark" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="Le texte fantôme dans les champs : Watermark (le texte affiché quand le champ est vide) et WatermarkColor (sa couleur). 10 champs l'ont : TextBox, PasswordBox, PasswordReveal, SearchBox, DatePicker, TagBox, AutoCompleteBox, FilePicker, TimePicker et ColorPicker (champ Hex)." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Choisir un contrôle" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Tape le début d'un nom pour filtrer la liste, puis clique sur le contrôle à essayer." Style="{StaticResource Description}" />
+                            <custom:SearchBoxCustom x:Name="watermarkSearch" Width="300" Height="36" HorizontalAlignment="Left" Watermark="Rechercher un contrôle..." />
+                            <custom:ListBoxCustom x:Name="watermarkListe" Width="300" Height="180" Margin="0,10,0,0" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Essayer le watermark" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le contrôle choisi apparaît ici. Vide le champ pour voir le watermark : l'aperçu et le XAML généré suivent en direct." Style="{StaticResource Description}" />
+                            <Border Background="{DynamicResource VitrineFondCarte}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
+                                <ContentControl x:Name="watermarkDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Texte" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:TextBoxCustom x:Name="watermarkTexte" Width="220" Height="36" Text="Écris ici..." TextChanged="WatermarkReglage_Changed" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <TextBlock Text="Couleur" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Width="130" />
+                                <custom:ColorPickerCustom x:Name="watermarkCouleur" Width="240" Height="36" SelectedColor="Gray" ColorChanged="WatermarkReglage_Changed" />
+                            </StackPanel>
+
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="XAML généré" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le XAML du contrôle avec tes réglages. Copie-le dans ton projet." Style="{StaticResource Description}" />
+                            <TextBox x:Name="watermarkXaml" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Mettre un watermark en XAML et en C#." Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_Watermark" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
 
             </Grid>
         </custom:ScrollViewerCustom>
