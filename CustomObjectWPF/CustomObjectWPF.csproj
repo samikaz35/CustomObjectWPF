@@ -8,7 +8,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Model\*.bmp" />
+    <EmbeddedResource Include="Icons\*.bmp">
+      <LogicalName>CustomObjectWPF.Model.%(Filename).bmp</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
 </Project>

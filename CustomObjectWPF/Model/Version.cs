@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 41
+// VERSION : 42
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -299,6 +299,14 @@
 //        de base de WPF ; Pagination et Divider redessinés pour
 //        être plus lisibles). Les icônes de la v40 étaient trop
 //        pixelisées (dessinées en 16x16 sans anti-crénelage).
+//   v42 (2026-11-29) : les 30 icônes déménagent dans un dossier
+//        à part (CustomObjectWPF/Icons/, au lieu de Model/) ;
+//        le .csproj embarque Icons\*.bmp avec un LogicalName
+//        qui garde le nom de ressource attendu par Visual
+//        Studio (CustomObjectWPF.Model.<Nom>.bmp) pour que les
+//        icônes apparaissent dans la boîte à outils. Icônes
+//        refaites, plus lisses (dessin 256x256 + réduction
+//        LANCZOS à 16x16).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -310,6 +318,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 41;
+    public const int Version = 42;
 }
 
