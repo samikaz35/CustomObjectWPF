@@ -134,12 +134,14 @@ public static class BadgeHelper
     /// « en ligne » sur un avatar). Sinon : le texte est affiché,
     /// avec le Padding 6,2 et la taille minimum 20 x 20.
     /// background null = rouge vif #FFE53935, foreground null =
-    /// blanc (les défauts de l'ancien contrôle de badge, volontaires :
-    /// c'est LE look attendu d'un badge de notification, lisible
-    /// sur fond clair comme sur fond sombre). badge null : ne
-    /// fait rien (RA6.1 : null check au début du handler).
+    /// blanc, borderBrush null = blanc (les défauts de l'ancien
+    /// contrôle de badge, volontaires : c'est LE look attendu d'un
+    /// badge de notification, lisible sur fond clair comme sur
+    /// fond sombre). borderThickness = épaisseur de la bordure
+    /// (défaut 2, posé par le DP BadgeBorderThickness). badge null :
+    /// ne fait rien (RA6.1 : null check au début du handler).
     /// </summary>
-    public static void UpdateBadge(Controls.Border badge, string? text, Brush? background, Brush? foreground)
+    public static void UpdateBadge(Controls.Border badge, string? text, Brush? background, Brush? foreground, Brush? borderBrush, Thickness borderThickness)
     {
         if (badge == null) return;
 
@@ -153,6 +155,8 @@ public static class BadgeHelper
 
         badge.Visibility = Visibility.Visible;
         badge.Background = background ?? new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
+        badge.BorderBrush = borderBrush ?? Media.Brushes.White;
+        badge.BorderThickness = borderThickness;
 
         // Le TextBlock est l'enfant posé par CreateBadge. S'il a
         // disparu (pastille reconstruite à la main), on le recrée
@@ -196,13 +200,32 @@ public static class BadgeHelper
     }
 
     /// <summary>
+    /// Place la pastille juste après le contenu (dans le flux),
+    /// pour les contrôles à libellé (CheckBox, ToggleSwitch,
+    /// RadioButton) : en surimpression sur un coin, elle se
+    /// retrouverait à l'autre bout du contrôle, loin du texte.
+    /// Ici elle se range après le ContentPresenter, centrée
+    /// verticalement, avec 6 px d'espace après le texte. badge
+    /// null : ne fait rien.
+    /// </summary>
+    public static void PositionBadgeInline(Controls.Border badge)
+    {
+        if (badge == null) return;
+        badge.HorizontalAlignment = HorizontalAlignment.Left;
+        badge.VerticalAlignment = VerticalAlignment.Center;
+        badge.Margin = new Thickness(6, 0, 0, 0);
+    }
+
+    /// <summary>
     /// Place la pastille sur le coin choisi. La pastille est
     /// centrée sur le coin : elle dépasse de 10 px (la moitié
     /// d'une pastille standard d'environ 20 px de haut), via une
     /// marge négative — une Grid ne rogne pas ses enfants, donc
-    /// rien n'est coupé. badge null : ne fait rien.
+    /// rien n'est coupé. extraOffset (défaut 0) éloigne la pastille
+    /// du coin de quelques px de plus (ex. : Rating). badge null :
+    /// ne fait rien.
     /// </summary>
-    public static void PositionBadge(Controls.Border badge, BadgePosition position)
+    public static void PositionBadge(Controls.Border badge, BadgePosition position, double extraOffset = 0)
     {
         if (badge == null) return;
 
@@ -211,22 +234,22 @@ public static class BadgeHelper
             case BadgePosition.TopLeft:
                 badge.HorizontalAlignment = HorizontalAlignment.Left;
                 badge.VerticalAlignment = VerticalAlignment.Top;
-                badge.Margin = new Thickness(-10, -10, 0, 0);
+                badge.Margin = new Thickness(-10 - extraOffset, -10 - extraOffset, 0, 0);
                 break;
             case BadgePosition.BottomRight:
                 badge.HorizontalAlignment = HorizontalAlignment.Right;
                 badge.VerticalAlignment = VerticalAlignment.Bottom;
-                badge.Margin = new Thickness(0, 0, -10, -10);
+                badge.Margin = new Thickness(0, 0, -10 - extraOffset, -10 - extraOffset);
                 break;
             case BadgePosition.BottomLeft:
                 badge.HorizontalAlignment = HorizontalAlignment.Left;
                 badge.VerticalAlignment = VerticalAlignment.Bottom;
-                badge.Margin = new Thickness(-10, 0, 0, -10);
+                badge.Margin = new Thickness(-10 - extraOffset, 0, 0, -10 - extraOffset);
                 break;
             default: // TopRight
                 badge.HorizontalAlignment = HorizontalAlignment.Right;
                 badge.VerticalAlignment = VerticalAlignment.Top;
-                badge.Margin = new Thickness(0, -10, -10, 0);
+                badge.Margin = new Thickness(0, -10 - extraOffset, -10 - extraOffset, 0);
                 break;
         }
     }

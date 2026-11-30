@@ -267,6 +267,31 @@ public class ListBoxCustom : Controls.ListBox
             typeof(ListBoxCustom),
             new PropertyMetadata(null, OnBadgeForegroundChanged));
 
+    public static readonly DependencyProperty BadgeBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderBrush),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null, OnBadgeBorderBrushChanged));
+
+    public static readonly DependencyProperty BadgeBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderThickness),
+            typeof(Thickness),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(new Thickness(2), OnBadgeBorderThicknessChanged));
+
+    private static void OnBadgeBorderBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListBoxCustom control) control.RefreshBadge();
+    }
+
+    private static void OnBadgeBorderThicknessChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListBoxCustom control) control.RefreshBadge();
+    }
+
+
     private static void OnBadgeForegroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ListBoxCustom list) list.RefreshBadge();
@@ -389,6 +414,24 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(BadgeForegroundProperty, value);
     }
 
+    /// <summary>
+    /// Couleur de la bordure de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeBorderBrush
+    {
+        get => (Brush?)GetValue(BadgeBorderBrushProperty);
+        set => SetValue(BadgeBorderBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Épaisseur de la bordure de la pastille. Defaut : 2.
+    /// </summary>
+    public Thickness BadgeBorderThickness
+    {
+        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
+        set => SetValue(BadgeBorderThicknessProperty, value);
+    }
+
     private static void OnEmptyTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ListBoxCustom list) list.RefreshEmptyText();
@@ -472,7 +515,7 @@ public class ListBoxCustom : Controls.ListBox
     private void RefreshBadge()
     {
         if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 
@@ -667,8 +710,10 @@ public class ListBoxCustom : Controls.ListBox
             new Thickness(1)));
         style.Setters.Add(new Setter(Controls.ListBoxItem.PaddingProperty,
             new Thickness(8, 6, 8, 6)));
+        // Marge droite de 6 px (v44) : les lignes ne touchent plus
+        // la scrollbar — avant, elles la collaient (0 px à droite).
         style.Setters.Add(new Setter(Controls.ListBoxItem.MarginProperty,
-            new Thickness(0, 0, 0, 4)));
+            new Thickness(0, 0, 6, 4)));
         style.Setters.Add(new Setter(Controls.ListBoxItem.HorizontalContentAlignmentProperty,
             WPF.HorizontalAlignment.Stretch));
 

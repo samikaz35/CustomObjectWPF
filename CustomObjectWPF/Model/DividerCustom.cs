@@ -313,6 +313,27 @@ public class DividerCustom : Separator
         set => SetValue(TextPaddingProperty, value);
     }
 
+    /// <summary>
+    /// Espace vide (en px) entre le fond de la pastille de texte et
+    /// le trait, de chaque côté. Défaut : 0 = le trait touche le
+    /// bord de la pastille (comme avant). Poser 8, par exemple,
+    /// laisse un jour transparent de 8 px entre la pastille et
+    /// chaque bout du trait. Sans effet quand Text est vide (pas
+    /// de pastille : le trait est d'un seul tenant). Négatif = 0.
+    /// </summary>
+    public static readonly DependencyProperty TextLineGapProperty =
+        DependencyProperty.Register(
+            nameof(TextLineGap),
+            typeof(double),
+            typeof(DividerCustom),
+            new PropertyMetadata(0.0, OnVisualPropertyChanged));
+
+    public double TextLineGap
+    {
+        get => (double)GetValue(TextLineGapProperty);
+        set => SetValue(TextLineGapProperty, value);
+    }
+
     // NOTE — collision de noms (à savoir si on touche à ce fichier) :
     // la propriété Thickness (double, l'épaisseur du trait) masque
     // le type System.Windows.Thickness dans cette classe : le struct
@@ -403,10 +424,43 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(null, OnBadgeChanged));
 
+    public static readonly DependencyProperty BadgeBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderBrush),
+            typeof(Brush),
+            typeof(DividerCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    public static readonly DependencyProperty BadgeBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderThickness),
+            typeof(Thickness),
+            typeof(DividerCustom),
+            new PropertyMetadata(new Thickness(2), OnBadgeChanged));
+
+
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
         set => SetValue(BadgeForegroundProperty, value);
+    }
+
+    /// <summary>
+    /// Couleur de la bordure de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeBorderBrush
+    {
+        get => (Brush?)GetValue(BadgeBorderBrushProperty);
+        set => SetValue(BadgeBorderBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Épaisseur de la bordure de la pastille. Defaut : 2.
+    /// </summary>
+    public Thickness BadgeBorderThickness
+    {
+        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
+        set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -467,6 +521,7 @@ public class DividerCustom : Separator
 
     private Grid? _rootGrid;
     private Line? _linePart;
+    private Line? _linePart2; // 2e segment (quand TextLineGap > 0)
     private Border? _textBorder;
     private TextBlock? _textPart;
 
@@ -481,9 +536,12 @@ public class DividerCustom : Separator
         {
             _rootGrid.SizeChanged -= RootGrid_SizeChanged;
         }
+        if (_textBorder != null)
+            _textBorder.SizeChanged -= TextBorder_SizeChanged;
 
         _rootGrid = Template.FindName("rootGrid", this) as Grid;
         _linePart = Template.FindName("linePart", this) as Line;
+        _linePart2 = Template.FindName("linePart2", this) as Line;
         _textBorder = Template.FindName("textBorder", this) as Border;
         _textPart = Template.FindName("textPart", this) as TextBlock;
 
@@ -495,6 +553,8 @@ public class DividerCustom : Separator
             // ActualWidth / ActualHeight passent de 0 à leur valeur).
             _rootGrid.SizeChanged += RootGrid_SizeChanged;
         }
+        if (_textBorder != null)
+            _textBorder.SizeChanged += TextBorder_SizeChanged;
 
         // État visuel initial à partir des valeurs actuelles (RA6.2) :
         // Thickness / Text / Orientation ont pu être posés en XAML
@@ -504,6 +564,13 @@ public class DividerCustom : Separator
     }
 
     private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        RefreshVisual();
+    }
+
+    // La pastille a changé de taille (texte modifié) : les deux
+    // segments du trait doivent se recaler sur ses nouveaux bords.
+    private void TextBorder_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         RefreshVisual();
     }
@@ -531,7 +598,7 @@ public class DividerCustom : Separator
     // ne touche à rien dans ce cas.
     private void RefreshVisual()
     {
-        if (_rootGrid == null || _linePart == null || _textBorder == null || _textPart == null)
+        if (_rootGrid == null || _linePart == null || _linePart2 == null || _textBorder == null || _textPart == null)
             return;
 
         // Marge autour du séparateur (Spacing) : sur la grille
@@ -551,41 +618,92 @@ public class DividerCustom : Separator
         // centré sur la ligne médiane de la grille (ActualHeight /
         // 2 en horizontal, ActualWidth / 2 en vertical) : c'est
         // cette ligne qui passe derrière le texte.
-        _linePart.Stroke = LineBrush ?? DefaultLineBrush;
-        _linePart.StrokeThickness = epaisseur;
-        switch (LineStyle)
+        // Les deux segments portent le même trait (couleur,
+        // épaisseur, tirets) : on les pose d'un coup.
+        foreach (Line seg in new[] { _linePart, _linePart2 })
         {
-            case DividerLineStyle.Dashed:
-                _linePart.StrokeDashArray = DashedPattern;
-                _linePart.StrokeDashCap = PenLineCap.Flat;
-                break;
-            case DividerLineStyle.Dotted:
-                _linePart.StrokeDashArray = DottedPattern;
-                // Capuchon rond + tiret de longueur 0 = des points
-                // (diamètre = l'épaisseur du trait).
-                _linePart.StrokeDashCap = PenLineCap.Round;
-                break;
-            default: // Solid
-                _linePart.StrokeDashArray = null;
-                _linePart.StrokeDashCap = PenLineCap.Flat;
-                break;
+            seg.Stroke = LineBrush ?? DefaultLineBrush;
+            seg.StrokeThickness = epaisseur;
+            switch (LineStyle)
+            {
+                case DividerLineStyle.Dashed:
+                    seg.StrokeDashArray = DashedPattern;
+                    seg.StrokeDashCap = PenLineCap.Flat;
+                    break;
+                case DividerLineStyle.Dotted:
+                    seg.StrokeDashArray = DottedPattern;
+                    // Capuchon rond + tiret de longueur 0 = des points
+                    // (diamètre = l'épaisseur du trait).
+                    seg.StrokeDashCap = PenLineCap.Round;
+                    break;
+                default: // Solid
+                    seg.StrokeDashArray = null;
+                    seg.StrokeDashCap = PenLineCap.Flat;
+                    break;
+            }
         }
+
+        // Jour entre la pastille et le trait (TextLineGap) : 0 par
+        // défaut (trait d'un seul tenant, comme avant), négatif = 0.
+        double gap = double.IsNaN(TextLineGap) ? 0 : Math.Max(0, TextLineGap);
+        bool hasText = !string.IsNullOrEmpty(Text);
 
         if (horizontal)
         {
             double y = _rootGrid.ActualHeight / 2;
-            _linePart.X1 = 0;
-            _linePart.Y1 = y;
-            _linePart.X2 = _rootGrid.ActualWidth;
-            _linePart.Y2 = y;
+            if (!hasText || gap <= 0)
+            {
+                // Un seul tenant (pas de texte, ou pas de jour).
+                _linePart.X1 = 0;
+                _linePart.Y1 = y;
+                _linePart.X2 = _rootGrid.ActualWidth;
+                _linePart.Y2 = y;
+                _linePart2.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                // Deux segments : la pastille est centrée, ses bords
+                // sont à (largeur - largeurPastille) / 2 et symétrique.
+                double pastilleW = _textBorder.ActualWidth;
+                double left = (_rootGrid.ActualWidth - pastilleW) / 2;
+                double right = left + pastilleW;
+                _linePart.X1 = 0;
+                _linePart.Y1 = y;
+                _linePart.X2 = Math.Max(0, left - gap);
+                _linePart.Y2 = y;
+                _linePart2.X1 = Math.Min(_rootGrid.ActualWidth, right + gap);
+                _linePart2.Y1 = y;
+                _linePart2.X2 = _rootGrid.ActualWidth;
+                _linePart2.Y2 = y;
+                _linePart2.Visibility = Visibility.Visible;
+            }
         }
         else
         {
             double x = _rootGrid.ActualWidth / 2;
-            _linePart.X1 = x;
-            _linePart.Y1 = 0;
-            _linePart.X2 = x;
-            _linePart.Y2 = _rootGrid.ActualHeight;
+            if (!hasText || gap <= 0)
+            {
+                _linePart.X1 = x;
+                _linePart.Y1 = 0;
+                _linePart.X2 = x;
+                _linePart.Y2 = _rootGrid.ActualHeight;
+                _linePart2.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                double pastilleH = _textBorder.ActualHeight;
+                double top = (_rootGrid.ActualHeight - pastilleH) / 2;
+                double bottom = top + pastilleH;
+                _linePart.X1 = x;
+                _linePart.Y1 = 0;
+                _linePart.X2 = x;
+                _linePart.Y2 = Math.Max(0, top - gap);
+                _linePart2.X1 = x;
+                _linePart2.Y1 = Math.Min(_rootGrid.ActualHeight, bottom + gap);
+                _linePart2.X2 = x;
+                _linePart2.Y2 = _rootGrid.ActualHeight;
+                _linePart2.Visibility = Visibility.Visible;
+            }
         }
 
         // --- Le texte (pastille qui coupe le trait) ---
@@ -594,7 +712,7 @@ public class DividerCustom : Separator
         // et la marge intérieure — un TextBlock n'a pas de
         // CornerRadius. Quand il n'y a pas de texte, on masque la
         // pastille entière (bordure + texte), pas juste le texte.
-        bool hasText = !string.IsNullOrEmpty(Text);
+        // (hasText est déjà défini plus haut, pour les segments.)
         _textBorder.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
         if (hasText)
         {
@@ -680,7 +798,7 @@ public class DividerCustom : Separator
     private void RefreshBadge()
     {
         if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 
@@ -712,6 +830,19 @@ public class DividerCustom : Separator
         line.SetValue(Line.Y2Property, 0.0);
         line.SetValue(Line.StretchProperty, Media.Stretch.None);
         grid.AppendChild(line);
+
+        // 2e segment du trait (même trait, coupé en deux quand il y
+        // a un jour TextLineGap autour du texte). Masqué quand il
+        // n'y a pas de texte ou quand le jour vaut 0.
+        FrameworkElementFactory line2 = new(typeof(Line));
+        line2.Name = "linePart2";
+        line2.SetValue(Line.X1Property, 0.0);
+        line2.SetValue(Line.Y1Property, 0.0);
+        line2.SetValue(Line.X2Property, 0.0);
+        line2.SetValue(Line.Y2Property, 0.0);
+        line2.SetValue(Line.StretchProperty, Media.Stretch.None);
+        line2.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        grid.AppendChild(line2);
 
         // La pastille de texte : un Border (textBorder) autour du
         // TextBlock (textPart), centré sur le trait — c'est le

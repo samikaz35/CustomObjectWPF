@@ -175,41 +175,47 @@ public class RangeSliderCustom : Control
     }
 
     /// <summary>
-    /// Couleur de la plage entre les deux pastilles. Défaut : null =
-    /// cyan #FF00D1FF, via FirstNonNullBrushConverter (RA5.1 : le
-    /// défaut reste null, la retombée vit dans la résolution, pas
-    /// dans le DP — un Style peut donc toujours poser FillBrush).
+    /// Couleur de la plage entre les deux pastilles. Défaut : cyan
+    /// #FF00D1FF (posé directement dans le DP, comme le SliderCustom
+    /// — la retombée par MultiBinding + convertisseur ne produisait
+    /// rien, la plage restait invisible quand FillBrush était null).
+    /// Un Style peut toujours poser FillBrush (priorité sur le défaut).
     /// </summary>
     public static readonly DependencyProperty FillBrushProperty =
         DependencyProperty.Register(
             nameof(FillBrush),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
-    /// Couleur de la piste (toute la barre). Défaut : null = gris
-    /// #FF555555, via FirstNonNullBrushConverter (RA5.1).
+    /// Couleur de la piste (toute la barre). Défaut : gris #FF555555
+    /// (posé directement dans le DP, comme le SliderCustom — voir
+    /// FillBrush pour la raison).
     /// </summary>
     public static readonly DependencyProperty TrackBrushProperty =
         DependencyProperty.Register(
             nameof(TrackBrush),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF555555"))));
 
     /// <summary>
-    /// Couleur des deux pastilles. Défaut : null = cyan #FF00D1FF,
-    /// via FirstNonNullBrushConverter (RA5.1). Les deux pastilles
-    /// ont la même couleur (une seule propriété, comme le
-    /// SliderCustom n'a qu'un seul ThumbBrush).
+    /// Couleur des deux pastilles. Défaut : cyan #FF00D1FF (posé
+    /// directement dans le DP, comme le SliderCustom — voir
+    /// FillBrush pour la raison). Les deux pastilles ont la même
+    /// couleur (une seule propriété, comme le SliderCustom n'a
+    /// qu'un seul ThumbBrush).
     /// </summary>
     public static readonly DependencyProperty ThumbBrushProperty =
         DependencyProperty.Register(
             nameof(ThumbBrush),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
     /// Diamètre (en px) des pastilles. Défaut : 18 (comme le
@@ -324,6 +330,21 @@ public class RangeSliderCustom : Control
             typeof(Brush),
             typeof(RangeSliderCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderBrush),
+            typeof(Brush),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderThickness),
+            typeof(Thickness),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+
 
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -479,6 +500,24 @@ public class RangeSliderCustom : Control
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
         set => SetValue(BadgeForegroundProperty, value);
+    }
+
+    /// <summary>
+    /// Couleur de la bordure de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeBorderBrush
+    {
+        get => (Brush?)GetValue(BadgeBorderBrushProperty);
+        set => SetValue(BadgeBorderBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Épaisseur de la bordure de la pastille. Defaut : 2.
+    /// </summary>
+    public Thickness BadgeBorderThickness
+    {
+        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
+        set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
     #endregion
@@ -652,7 +691,7 @@ public class RangeSliderCustom : Control
     private void RefreshBadge()
     {
         if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 
@@ -1000,46 +1039,6 @@ public class RangeSliderCustom : Control
         RelativeSource templatedParent =
             new(RelativeSourceMode.TemplatedParent);
 
-        // Premier pinceau non nul (RA5.1) : la propriété, sinon la
-        // retombée neutre. Le convertisseur est sans état, une seule
-        // instance suffit (même pattern que RatingCustom).
-        FirstNonNullBrushConverter firstNonNull = new();
-
-        MultiBinding TrackBackgroundBinding()
-        {
-            MultiBinding binding = new() { Converter = firstNonNull };
-            binding.Bindings.Add(new WPF.Data.Binding(nameof(TrackBrush)) { RelativeSource = templatedParent });
-            binding.Bindings.Add(new WPF.Data.Binding
-            {
-                Source = new SolidColorBrush(
-                    (Color)ColorConverter.ConvertFromString("#FF555555"))
-            });
-            return binding;
-        }
-
-        MultiBinding FillBackgroundBinding()
-        {
-            MultiBinding binding = new() { Converter = firstNonNull };
-            binding.Bindings.Add(new WPF.Data.Binding(nameof(FillBrush)) { RelativeSource = templatedParent });
-            binding.Bindings.Add(new WPF.Data.Binding
-            {
-                Source = new SolidColorBrush(
-                    (Color)ColorConverter.ConvertFromString("#FF00D1FF"))
-            });
-            return binding;
-        }
-
-        MultiBinding ThumbBackgroundBinding()
-        {
-            MultiBinding binding = new() { Converter = firstNonNull };
-            binding.Bindings.Add(new WPF.Data.Binding(nameof(ThumbBrush)) { RelativeSource = ancestor });
-            binding.Bindings.Add(new WPF.Data.Binding
-            {
-                Source = new SolidColorBrush(
-                    (Color)ColorConverter.ConvertFromString("#FF00D1FF"))
-            });
-            return binding;
-        }
 
         FrameworkElementFactory grid = new(typeof(Grid));
         grid.Name = "rangeGrid";
@@ -1065,7 +1064,8 @@ public class RangeSliderCustom : Control
         track.SetBinding(
             Border.CornerRadiusProperty,
             new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        track.SetBinding(Border.BackgroundProperty, TrackBackgroundBinding());
+        track.SetBinding(Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(TrackBrush)) { RelativeSource = templatedParent });
 
         if (vertical)
         {
@@ -1087,7 +1087,8 @@ public class RangeSliderCustom : Control
         fill.SetBinding(
             Border.CornerRadiusProperty,
             new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        fill.SetBinding(Border.BackgroundProperty, FillBackgroundBinding());
+        fill.SetBinding(Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(FillBrush)) { RelativeSource = templatedParent });
 
         if (vertical)
         {
@@ -1113,7 +1114,8 @@ public class RangeSliderCustom : Control
             thumbBorder.SetBinding(
                 Border.CornerRadiusProperty,
                 new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = ancestor });
-            thumbBorder.SetBinding(Border.BackgroundProperty, ThumbBackgroundBinding());
+            thumbBorder.SetBinding(Border.BackgroundProperty,
+                new WPF.Data.Binding(nameof(ThumbBrush)) { RelativeSource = ancestor });
             thumbBorder.SetBinding(
                 Border.WidthProperty,
                 new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });

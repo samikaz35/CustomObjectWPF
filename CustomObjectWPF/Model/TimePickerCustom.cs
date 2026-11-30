@@ -266,6 +266,21 @@ public class TimePickerCustom : Control
             typeof(TimePickerCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    public static readonly DependencyProperty BadgeBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderBrush),
+            typeof(Brush),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderThickness),
+            typeof(Thickness),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+
+
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -403,6 +418,24 @@ public class TimePickerCustom : Control
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
         set => SetValue(BadgeForegroundProperty, value);
+    }
+
+    /// <summary>
+    /// Couleur de la bordure de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeBorderBrush
+    {
+        get => (Brush?)GetValue(BadgeBorderBrushProperty);
+        set => SetValue(BadgeBorderBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Épaisseur de la bordure de la pastille. Defaut : 2.
+    /// </summary>
+    public Thickness BadgeBorderThickness
+    {
+        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
+        set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
     public bool Neon
@@ -763,7 +796,7 @@ public class TimePickerCustom : Control
     private void RefreshBadge()
     {
         if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 

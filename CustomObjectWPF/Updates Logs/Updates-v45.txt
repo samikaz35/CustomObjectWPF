@@ -1,5 +1,18 @@
-Updates prévues — version 44 (CustomObjectWPF)
+Updates prévues — version 45 (CustomObjectWPF)
 ================================================
+v44 LIVRÉE le 2026-11-29 : corrections demandées par Samuel
+après son test visuel — RangeSlider rendu corrigé ; Badge :
+BadgeBorderBrush + BadgeBorderThickness (28 contrôles), Badge
+retiré de TabControl et ScrollViewer, Badge à côté du texte
+(CheckBox / ToggleSwitch / RadioButton), Badge Rating éloigné
+de 4 px, Badge Card pilule indépendante ; TagBox : zone de
+texte vide centrée en Y ; DividerCustom : TextLineGap ;
+Vitrine : texte du switch de thème clair en sombre, piste
+de la scrollbar de nav distincte, lignes de nav espacées,
+texte CheckBox / RadioButton / ToggleSwitch clair en sombre,
+exemple de défilement horizontal refait. Vitrine : 539
+exemples + 30 blocs de code, 30 contrôles, 31 pages.
+
 v43 LIVRÉE le 2026-11-29 : attribut [ToolboxBitmap] ajouté sur
 les 30 contrôles — il pointe explicitement vers l'icône
 embarquée (CustomObjectWPF.Model.<Nom>.bmp) pour la boîte à
@@ -110,7 +123,9 @@ et moins).
 DÉJÀ FAIT
 ------------------------------------------------
 
-- v43 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v44 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v43 (livrée 2026-11-29) : attribut [ToolboxBitmap] sur les
+  30 contrôles (icônes de la boîte à outils).
 - v42 (livrée 2026-11-29) : les 30 icônes dans
   CustomObjectWPF/Icons/ ; .csproj avec LogicalName.
 - v41 (livrée 2026-11-29) : les 30 icônes refaites, plus

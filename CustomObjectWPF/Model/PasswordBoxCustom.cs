@@ -133,7 +133,7 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
 
-    // Badge (pastille sur un coin, comme le Neon) : les 4 DPs sont
+    // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
@@ -162,6 +162,21 @@ public class PasswordBoxCustom : Control
             typeof(Brush),
             typeof(PasswordBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderBrush),
+            typeof(Brush),
+            typeof(PasswordBoxCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderThickness),
+            typeof(Thickness),
+            typeof(PasswordBoxCustom),
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+
     #endregion
 
     #region Propriétés
@@ -256,6 +271,24 @@ public class PasswordBoxCustom : Control
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
         set => SetValue(BadgeForegroundProperty, value);
+    }
+
+    /// <summary>
+    /// Couleur de la bordure de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeBorderBrush
+    {
+        get => (Brush?)GetValue(BadgeBorderBrushProperty);
+        set => SetValue(BadgeBorderBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Épaisseur de la bordure de la pastille. Defaut : 2.
+    /// </summary>
+    public Thickness BadgeBorderThickness
+    {
+        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
+        set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
     public double NeonRadius
@@ -438,7 +471,7 @@ public class PasswordBoxCustom : Control
     private void RefreshBadge()
     {
         if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 

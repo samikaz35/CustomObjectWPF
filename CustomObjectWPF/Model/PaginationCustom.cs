@@ -351,6 +351,21 @@ public class PaginationCustom : Control
             typeof(PaginationCustom),
             new PropertyMetadata(null, OnBadgeChanged));
 
+    public static readonly DependencyProperty BadgeBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderBrush),
+            typeof(Brush),
+            typeof(PaginationCustom),
+            new PropertyMetadata(null, OnBadgeChanged));
+
+    public static readonly DependencyProperty BadgeBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderThickness),
+            typeof(Thickness),
+            typeof(PaginationCustom),
+            new PropertyMetadata(new Thickness(2), OnBadgeChanged));
+
+
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is PaginationCustom control) control.RefreshBadge();
@@ -507,6 +522,24 @@ public class PaginationCustom : Control
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
         set => SetValue(BadgeForegroundProperty, value);
+    }
+
+    /// <summary>
+    /// Couleur de la bordure de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeBorderBrush
+    {
+        get => (Brush?)GetValue(BadgeBorderBrushProperty);
+        set => SetValue(BadgeBorderBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Épaisseur de la bordure de la pastille. Defaut : 2.
+    /// </summary>
+    public Thickness BadgeBorderThickness
+    {
+        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
+        set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
     #endregion
@@ -699,7 +732,7 @@ public class PaginationCustom : Control
     private void RefreshBadge()
     {
         if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 

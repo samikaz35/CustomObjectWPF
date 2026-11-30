@@ -267,6 +267,20 @@ public class CircularProgressBarCustom : Control
             typeof(CircularProgressBarCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    public static readonly DependencyProperty BadgeBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderBrush),
+            typeof(Brush),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderThickness),
+            typeof(Thickness),
+            typeof(CircularProgressBarCustom),
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+
     /// <summary>
     /// Coin où se pose la pastille badge. Défaut : TopRight (en haut
     /// à droite, le coin classique d'un badge de notification).
@@ -391,6 +405,24 @@ public class CircularProgressBarCustom : Control
         set => SetValue(BadgeForegroundProperty, value);
     }
 
+    /// <summary>
+    /// Couleur de la bordure de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeBorderBrush
+    {
+        get => (Brush?)GetValue(BadgeBorderBrushProperty);
+        set => SetValue(BadgeBorderBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Épaisseur de la bordure de la pastille. Defaut : 2.
+    /// </summary>
+    public Thickness BadgeBorderThickness
+    {
+        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
+        set => SetValue(BadgeBorderThicknessProperty, value);
+    }
+
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -513,7 +545,7 @@ public class CircularProgressBarCustom : Control
     private void RefreshBadge()
     {
         if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 

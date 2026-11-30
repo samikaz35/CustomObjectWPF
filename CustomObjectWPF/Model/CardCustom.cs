@@ -84,7 +84,7 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
 
-    // Badge (pastille sur un coin, comme le Neon) : les 4 DPs sont
+    // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
@@ -113,6 +113,20 @@ public class CardCustom : ContentControl
             typeof(Brush),
             typeof(CardCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderBrush),
+            typeof(Brush),
+            typeof(CardCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderThickness),
+            typeof(Thickness),
+            typeof(CardCustom),
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
 
     public bool Neon
     {
@@ -168,6 +182,24 @@ public class CardCustom : ContentControl
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
         set => SetValue(BadgeForegroundProperty, value);
+    }
+
+    /// <summary>
+    /// Couleur de la bordure de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeBorderBrush
+    {
+        get => (Brush?)GetValue(BadgeBorderBrushProperty);
+        set => SetValue(BadgeBorderBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Épaisseur de la bordure de la pastille. Defaut : 2.
+    /// </summary>
+    public Thickness BadgeBorderThickness
+    {
+        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
+        set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -332,7 +364,11 @@ public class CardCustom : ContentControl
     private void RefreshBadge()
     {
         if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
+        // La pastille est une pilule indépendante (CornerRadius
+        // 1000) : elle ne reprend jamais le CornerRadius de la
+        // carte, ni aucun autre effet de la carte.
+        _badge.CornerRadius = new CornerRadius(1000);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 

@@ -87,7 +87,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
 
-    // Badge (pastille sur un coin, comme le Neon) : les 4 DPs sont
+    // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
@@ -116,6 +116,20 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(Brush),
             typeof(CheckBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderBrush),
+            typeof(Brush),
+            typeof(CheckBoxCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderThickness),
+            typeof(Thickness),
+            typeof(CheckBoxCustom),
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
 
     #endregion
 
@@ -201,6 +215,24 @@ public class CheckBoxCustom : Controls.CheckBox
         set => SetValue(BadgeForegroundProperty, value);
     }
 
+    /// <summary>
+    /// Couleur de la bordure de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeBorderBrush
+    {
+        get => (Brush?)GetValue(BadgeBorderBrushProperty);
+        set => SetValue(BadgeBorderBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Épaisseur de la bordure de la pastille. Defaut : 2.
+    /// </summary>
+    public Thickness BadgeBorderThickness
+    {
+        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
+        set => SetValue(BadgeBorderThicknessProperty, value);
+    }
+
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -219,7 +251,10 @@ public class CheckBoxCustom : Controls.CheckBox
         // sur fond blanc. Posé avec SetValue (valeur locale) :
         // SetCurrentValue perd contre l'héritage. Un attribut en XAML
         // reprend le dessus (posé après) ; un Setter de Style, non.
-        SetValue(ForegroundProperty, Media.Brushes.Black);
+        // Pas de Foreground posé en dur : le contrôle hérite celui
+        // de son parent (clair en thème sombre, noir par défaut
+        // dans une fenêtre normale) — sinon le texte reste noir
+        // sur fond sombre, illisible (v44).
         RefreshNeon();
     }
 
@@ -260,7 +295,7 @@ public class CheckBoxCustom : Controls.CheckBox
         base.OnApplyTemplate();
         _glowBox = Template.FindName("checkBoxBorder", this) as Border;
         RefreshNeon();
-        AttachBadge(Template.FindName("rootGrid", this) as Controls.Grid);
+        AttachBadge(Template.FindName("contentPanel", this) as Controls.StackPanel);
     }
 
     private void RefreshNeon()
@@ -278,7 +313,7 @@ public class CheckBoxCustom : Controls.CheckBox
 
     #endregion
 
-    #region Badge (pastille sur un coin)
+    #region Badge (pastille à côté du libellé)
 
     // Pastille du badge : creee une seule fois par grille racine et
     // reutilisee tant que le template ne change pas. Si le template
@@ -288,13 +323,16 @@ public class CheckBoxCustom : Controls.CheckBox
     // BadgeHelper.CreateBadge) : la pastille ne bloque jamais les clics.
     private Border? _badge;
 
-    private void AttachBadge(Controls.Grid? rootGrid)
+    // La pastille se range dans le panneau horizontal, après le
+    // libellé (elle est à côté du texte, pas à l'autre bout du
+    // contrôle — voir PositionBadgeInline).
+    private void AttachBadge(Controls.StackPanel? panel)
     {
-        if (rootGrid == null) return;
-        if (_badge == null || _badge.Parent != rootGrid)
+        if (panel == null) return;
+        if (_badge == null || _badge.Parent != panel)
         {
             _badge = BadgeHelper.CreateBadge();
-            rootGrid.Children.Add(_badge);
+            panel.Children.Add(_badge);
         }
         RefreshBadge();
     }
@@ -306,8 +344,8 @@ public class CheckBoxCustom : Controls.CheckBox
     private void RefreshBadge()
     {
         if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
-        BadgeHelper.PositionBadge(_badge, BadgePosition);
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
+        BadgeHelper.PositionBadgeInline(_badge);
     }
 
     #endregion
@@ -325,6 +363,7 @@ public class CheckBoxCustom : Controls.CheckBox
         rootGrid.Name = "rootGrid";
 
         FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
+        panel.Name = "contentPanel";
 
         panel.SetValue(Controls.StackPanel.OrientationProperty, Controls.Orientation.Horizontal);
         panel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);

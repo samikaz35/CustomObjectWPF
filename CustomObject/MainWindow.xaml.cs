@@ -15,7 +15,7 @@ using CustomObjectWPF.Model;
 namespace Vitrine
 {
     /// <summary>
-    /// Vitrine de navigation v43 : une page par contrôle, un exemple par propriété,
+    /// Vitrine de navigation v44 : une page par contrôle, un exemple par propriété,
     /// plus un bloc « Code à copier-coller » par contrôle (XAML simple sans commentaires
     /// + code C# pour interagir).
     /// Cartes d'exemples claires : les contrôles y montrent leurs vrais défauts.
@@ -297,6 +297,7 @@ namespace Vitrine
                      Icon=""Images/loupe.png"" IconWidth=""20"" IconSpacing=""8"" IconPosition=""Right""
                      IconColor=""Red"" IsLoading=""False"" LoadingColor=""Red""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
+                     BadgeBorderBrush=""White"" BadgeBorderThickness=""2""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             codeCS_ButtonCustom.Text = @"var btn = new ButtonCustom();
 btn.Content = ""Valider"";
@@ -499,7 +500,6 @@ DateTime? choisie = date.SelectedDate; // null = pas de date";
                        TabHeight=""32"" TabSpacing=""4"" TabBackground=""Transparent""
                        SelectedTabBorderBrush=""#FF404040"" TabBorderBrush=""#FF404040""
                        ContentBackground=""White"" ContentBorderBrush=""#FF404040""
-                       BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                        Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"">
     <TabItem Header=""Accueil"">
         <TextBlock Text=""Bienvenue sur l'accueil."" />
@@ -633,8 +633,7 @@ SegmentedItem jour = new SegmentedItem(""Jour"", new BitmapImage(new Uri(""Image
                      ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0""
                      ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
                      ScrollBarWidth=""12"" ScrollBarCornerRadius=""6""
-                     ScrollBarOpacity=""1"" ShowArrowButtons=""False""
-                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"">
+                     ScrollBarOpacity=""1"" ShowArrowButtons=""False"">
     <StackPanel>
         <TextBlock Text=""Contenu long..."" />
     </StackPanel>
@@ -671,7 +670,7 @@ pages.PageChanged += (s, e) => ChargerPage(e.NewValue);";
             code_DividerCustom.Text = @"<custom:DividerCustom Orientation=""Horizontal"" Thickness=""1"" LineBrush=""#FFABADB3""
                      LineStyle=""Solid"" Text=""ou"" TextForeground=""White""
                      TextSpacing=""24"" TextCornerRadius=""1000"" TextBackground=""#FF42A227"" TextPadding=""24,8""
-                     Spacing=""8"" Background=""White""
+                     TextLineGap=""0"" Spacing=""8"" Background=""White""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" />";
             codeCS_DividerCustom.Text = @"var separateur = new DividerCustom();
 separateur.Text = ""ou"";

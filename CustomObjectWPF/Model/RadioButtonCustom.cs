@@ -118,6 +118,21 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(RadioButtonCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    public static readonly DependencyProperty BadgeBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderBrush),
+            typeof(Brush),
+            typeof(RadioButtonCustom),
+            new PropertyMetadata(null, OnBadgePropertyChanged));
+
+    public static readonly DependencyProperty BadgeBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(BadgeBorderThickness),
+            typeof(Thickness),
+            typeof(RadioButtonCustom),
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+
+
     /// <summary>
     /// Coin où se pose la pastille badge. Défaut : TopRight (en haut
     /// à droite, le coin classique d'un badge de notification).
@@ -193,6 +208,24 @@ public class RadioButtonCustom : Controls.RadioButton
         set => SetValue(BadgeForegroundProperty, value);
     }
 
+    /// <summary>
+    /// Couleur de la bordure de la pastille. null par defaut = blanc.
+    /// </summary>
+    public Brush? BadgeBorderBrush
+    {
+        get => (Brush?)GetValue(BadgeBorderBrushProperty);
+        set => SetValue(BadgeBorderBrushProperty, value);
+    }
+
+    /// <summary>
+    /// Épaisseur de la bordure de la pastille. Defaut : 2.
+    /// </summary>
+    public Thickness BadgeBorderThickness
+    {
+        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
+        set => SetValue(BadgeBorderThicknessProperty, value);
+    }
+
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -211,7 +244,10 @@ public class RadioButtonCustom : Controls.RadioButton
         // sur fond blanc. Posé avec SetValue (valeur locale) :
         // SetCurrentValue perd contre l'héritage. Un attribut en XAML
         // reprend le dessus (posé après) ; un Setter de Style, non.
-        SetValue(ForegroundProperty, Media.Brushes.Black);
+        // Pas de Foreground posé en dur : le contrôle hérite celui
+        // de son parent (clair en thème sombre, noir par défaut
+        // dans une fenêtre normale) — sinon le texte reste noir
+        // sur fond sombre, illisible (v44).
         // Fond blanc par défaut, en valeur locale comme Foreground
         // (même compromis : un Setter de Style ne reprend pas le
         // dessus, un attribut en XAML oui).
@@ -307,7 +343,7 @@ public class RadioButtonCustom : Controls.RadioButton
 
     #endregion
 
-    #region Badge (pastille en surimpression)
+    #region Badge (pastille à côté du libellé)
 
     // Pastille badge (v38), créée une seule fois (voir AttachBadge)
     // et ajoutée à la grille racine du template, au-dessus du reste
@@ -319,16 +355,16 @@ public class RadioButtonCustom : Controls.RadioButton
     // Attache la pastille (créée une seule fois) à la grille racine
     // du template. Si le template est réappliqué, on la rattache à
     // la nouvelle grille : Children.Add la détache de l'ancienne.
+    // La pastille se range en colonne 2, juste après le libellé
+    // (elle est à côté du texte, pas à l'autre bout du contrôle —
+    // voir PositionBadgeInline).
     private void AttachBadge(Grid? rootGrid)
     {
         if (rootGrid == null) return;
         if (_badge == null) _badge = BadgeHelper.CreateBadge();
         if (_badge.Parent == rootGrid) return;
         rootGrid.Children.Add(_badge);
-        // La pastille couvre toute la grille (pas juste la cellule
-        // 0,0) : son coin est celui du contrôle entier.
-        Controls.Grid.SetRowSpan(_badge, Math.Max(1, rootGrid.RowDefinitions.Count));
-        Controls.Grid.SetColumnSpan(_badge, Math.Max(1, rootGrid.ColumnDefinitions.Count));
+        Controls.Grid.SetColumn(_badge, 2);
     }
 
     // Texte, fond et coin pilotés par les DPs BadgeText /
@@ -338,8 +374,8 @@ public class RadioButtonCustom : Controls.RadioButton
     private void RefreshBadge()
     {
         if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground);
-        BadgeHelper.PositionBadge(_badge, BadgePosition);
+        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
+        BadgeHelper.PositionBadgeInline(_badge);
     }
 
     #endregion
@@ -351,7 +387,11 @@ public class RadioButtonCustom : Controls.RadioButton
         WPF.Data.RelativeSource templatedParent =
             new(WPF.Data.RelativeSourceMode.TemplatedParent);
 
-        // Grille racine : 2 colonnes, le cercle (Auto) + le libellé (Star).
+        // Grille racine : 3 colonnes, le cercle (Auto) + le libellé
+        // (Auto) + la pastille badge (Auto). Le libellé est en Auto
+        // (pas Star) pour que la pastille colle au texte : en Star,
+        // la colonne prendrait tout l'espace restant et pousserait
+        // la pastille à l'autre bout du contrôle.
         FrameworkElementFactory grid = new(typeof(Controls.Grid));
         grid.Name = "rootGrid";
         grid.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
@@ -359,9 +399,12 @@ public class RadioButtonCustom : Controls.RadioButton
         FrameworkElementFactory colCircle = new(typeof(ColumnDefinition));
         colCircle.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
         FrameworkElementFactory colContent = new(typeof(ColumnDefinition));
-        colContent.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+        colContent.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+        FrameworkElementFactory colBadge = new(typeof(ColumnDefinition));
+        colBadge.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
         grid.AppendChild(colCircle);
         grid.AppendChild(colContent);
+        grid.AppendChild(colBadge);
 
         // Cercle : toujours rond (CornerRadius 1000), taille pilotée
         // par BoxSize (binding dynamique).

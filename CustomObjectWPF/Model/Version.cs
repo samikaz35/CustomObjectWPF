@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 43
+// VERSION : 44
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -314,6 +314,22 @@
 //        convention par nom de ressource seule ne suffisait
 //        pas : les icônes n'apparaissaient pas malgré Nettoyer
 //        + Régénérer + Reset de la boîte + redémarrage de VS.
+//   v44 (2026-11-29) : corrections demandées par Samuel après
+//        son test visuel — RangeSlider rendu corrigé (défauts
+//        directs + Bindings simples, la retombée MultiBinding
+//        ne produisait rien) ; Badge : BadgeBorderBrush +
+//        BadgeBorderThickness (28 contrôles), Badge retiré de
+//        TabControl et ScrollViewer, Badge à côté du texte
+//        (CheckBox / ToggleSwitch / RadioButton), Badge Rating
+//        éloigné de 4 px, Badge Card pilule indépendante ;
+//        TagBox : zone de texte vide centrée en Y ;
+//        DividerCustom : TextLineGap (jour vide entre le texte
+//        et le trait) ; Vitrine : texte du switch de thème
+//        clair en sombre, piste de la scrollbar de nav
+//        distincte, lignes de nav espacées de la scrollbar,
+//        texte CheckBox / RadioButton / ToggleSwitch clair en
+//        sombre (Foreground hérité), exemple de défilement
+//        horizontal refait (12 blocs colorés).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -325,6 +341,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 43;
+    public const int Version = 44;
 }
 
