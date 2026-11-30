@@ -452,6 +452,11 @@ public class ColorPickerCustom : Control
         if (PresetColors == null)
             SetCurrentValue(PresetColorsProperty, DefaultPresetColors());
 
+        // v45 : arrondit les positions au pixel entier — le petit
+        // carré d'aperçu (et les pastilles) paraissaient légèrement
+        // flous quand ils tombaient sur des demi-pixels.
+        UseLayoutRounding = true;
+
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -589,6 +594,7 @@ public class ColorPickerCustom : Control
                 Width = 24,
                 Height = 24,
                 Margin = new Thickness(2),
+                SnapsToDevicePixels = true, // v45 : bords nets
                 FocusVisualStyle = null,
                 Background = new SolidColorBrush(couleur),
                 BorderBrush = new SolidColorBrush(
@@ -993,6 +999,8 @@ public class ColorPickerCustom : Control
         swatch.SetValue(FrameworkElement.HeightProperty, 28.0);
         swatch.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         swatch.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+        // v45 : bords nets, pas de flou de demi-pixel.
+        swatch.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
         swatch.SetBinding(
             Controls.Border.BorderBrushProperty,
             new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });

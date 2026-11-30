@@ -4,6 +4,7 @@ using Microsoft.Win32;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -23,6 +24,12 @@ namespace CustomObjectWPF.Model;
 /// Force d'un mot de passe (PasswordRevealCustom.Strength). 4 niveaux,
 /// du plus faible au plus fort — comparables avec &gt;= pour vérifier
 /// une norme (ex. : Strength &gt;= PasswordStrength.Good).
+/// Règles (v45, vrais regex, difficulté croissante) :
+///   Fort : 12 caractères ou plus ET les 4 types (minuscule,
+///     majuscule, chiffre, spécial) — un vrai mot de passe de la mort.
+///   Bon : 10 caractères ou plus ET au moins 3 types sur 4.
+///   Moyen : 8 caractères ou plus ET au moins 2 types sur 4.
+///   Faible : tout le reste (dont vide).
 /// </summary>
 public enum PasswordStrength
 {
@@ -1094,6 +1101,10 @@ public class PasswordRevealCustom : Control
     // la calcule). À lire en code pour vérifier une norme, ex. :
     //   if (motDePasse.Strength >= PasswordStrength.Good) { ... }
     // (Weak &lt; Fair &lt; Good &lt; Strong, donc &gt;= marche.)
+    // Elle est recalculée à chaque frappe, MÊME si la barre n'est pas
+    // affichée (ShowPasswordStrength = faux) : on peut la récupérer
+    // quand on veut — par exemple avec un bouton « Valider » qui lit
+    // Strength et compare à la norme voulue.
     private static readonly DependencyPropertyKey StrengthPropertyKey =
         DependencyProperty.RegisterReadOnly(
             nameof(Strength),
@@ -1110,29 +1121,35 @@ public class PasswordRevealCustom : Control
         private set => SetValue(StrengthPropertyKey, value);
     }
 
-    // Calcule la force : 1 point par critère (longueur &gt;= 8, majuscules
-    // + minuscules, chiffre, caractère spécial). 0-1 point = Faible,
-    // 2 = Moyen, 3 = Bon, 4 = Fort.
+    // Un regex par type de caractère (v45) : la force est jugée
+    // sur la longueur ET sur la variété, avec des seuils qui montent
+    // avec le niveau — Fort, c'est vraiment un mot de passe de la mort.
+    private static readonly Regex LowerRegex = new("[a-z]", RegexOptions.Compiled);
+    private static readonly Regex UpperRegex = new("[A-Z]", RegexOptions.Compiled);
+    private static readonly Regex DigitRegex = new("[0-9]", RegexOptions.Compiled);
+    private static readonly Regex SpecialRegex = new("[^a-zA-Z0-9]", RegexOptions.Compiled);
+
+    // Calcule la force (v45) : on compte les types de caractères
+    // présents (minuscule, majuscule, chiffre, spécial), puis on
+    // exige longueur + variété ensemble — plus le niveau est haut,
+    // plus il faut des deux :
+    //   Fort : 12 caractères ou plus ET les 4 types.
+    //   Bon : 10 caractères ou plus ET au moins 3 types sur 4.
+    //   Moyen : 8 caractères ou plus ET au moins 2 types sur 4.
+    //   Faible : tout le reste (dont vide).
     private static PasswordStrength ComputeStrength(string password)
     {
         if (string.IsNullOrEmpty(password)) return PasswordStrength.Weak;
-        int score = 0;
-        if (password.Length >= 8) score++;
-        bool hasLower = false, hasUpper = false, hasDigit = false, hasSpecial = false;
-        foreach (char c in password)
-        {
-            if (char.IsLower(c)) hasLower = true;
-            else if (char.IsUpper(c)) hasUpper = true;
-            else if (char.IsDigit(c)) hasDigit = true;
-            else hasSpecial = true;
-        }
-        if (hasLower && hasUpper) score++;
-        if (hasDigit) score++;
-        if (hasSpecial) score++;
-        return score <= 1 ? PasswordStrength.Weak
-            : score == 2 ? PasswordStrength.Fair
-            : score == 3 ? PasswordStrength.Good
-            : PasswordStrength.Strong;
+        int types = 0;
+        if (LowerRegex.IsMatch(password)) types++;
+        if (UpperRegex.IsMatch(password)) types++;
+        if (DigitRegex.IsMatch(password)) types++;
+        if (SpecialRegex.IsMatch(password)) types++;
+        int longueur = password.Length;
+        if (longueur >= 12 && types == 4) return PasswordStrength.Strong;
+        if (longueur >= 10 && types >= 3) return PasswordStrength.Good;
+        if (longueur >= 8 && types >= 2) return PasswordStrength.Fair;
+        return PasswordStrength.Weak;
     }
 
     // Met à jour la force lue en code + les 4 segments visuels.

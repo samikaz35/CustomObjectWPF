@@ -15,7 +15,7 @@ using CustomObjectWPF.Model;
 namespace Vitrine
 {
     /// <summary>
-    /// Vitrine de navigation v44 : une page par contrôle, un exemple par propriété,
+    /// Vitrine de navigation v45 : une page par contrôle, un exemple par propriété,
     /// plus un bloc « Code à copier-coller » par contrôle (XAML simple sans commentaires
     /// + code C# pour interagir).
     /// Cartes d'exemples claires : les contrôles y montrent leurs vrais défauts.
@@ -400,7 +400,9 @@ SeConnecter(mdp.Password); // le mot de passe se lit en code";
 mdp.Password = ""secret"";
 mdp.IsPasswordRevealed = false;
 mdp.ShowPasswordStrength = true;
-PasswordStrength force = mdp.Strength; // Weak, Fair, Good ou Strong";
+PasswordStrength force = mdp.Strength; // Weak, Fair, Good ou Strong
+// La force est lisible même si la barre est cachée (ShowPasswordStrength = faux) :
+if (mdp.Strength >= PasswordStrength.Strong) { /* mot de passe accepté */ }";
             code_SearchBoxCustom.Text = @"<custom:SearchBoxCustom Text="""" Watermark=""Rechercher..."" WatermarkColor=""#FF808080""
                         IconColor=""Black"" IconHoverColor=""DarkBlue"" ClearIconColor=""Red""
                         ClearIconHoverColor=""DarkRed"" SearchIconHoverBackground=""LightBlue""
@@ -644,6 +646,7 @@ defilement.ScrollToVerticalOffset(100); // défiler en code";
             code_RangeSliderCustom.Text = @"<custom:RangeSliderCustom Minimum=""0"" Maximum=""100"" LowerValue=""20"" UpperValue=""80""
                      FillBrush=""#FF00D1FF"" TrackBrush=""#FF555555"" ThumbBrush=""#FF00D1FF""
                      ThumbSize=""18"" Orientation=""Horizontal"" CornerRadius=""1000""
+                     ValueTooltip=""True"" ValueTooltipFormat=""0.##""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
                      LowerValueChanged=""MonSlider_LowerValueChanged"" UpperValueChanged=""MonSlider_UpperValueChanged"" />";
@@ -1180,6 +1183,39 @@ separateur.Thickness = 1;";
         {
             if (apercuColorCode != null && colorDemoCouleur != null)
                 apercuColorCode.Background = new SolidColorBrush(colorDemoCouleur.SelectedColor);
+        }
+
+        // Boutons « Ouvrir la liste / la palette / le sélecteur »
+        // (nouveau v45) : les listes ne sont plus ouvertes par défaut
+        // dans la vitrine (c'était chiant), on les ouvre à la demande.
+        // Le Tag du bouton = le nom du contrôle à ouvrir (ComboBox,
+        // AutoCompleteBox, TimePicker ou ColorPicker : tous ont
+        // IsDropDownOpen).
+        private void OuvrirListe_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            switch (FindName(nom))
+            {
+                case ComboBoxCustom combo: combo.IsDropDownOpen = true; break;
+                case AutoCompleteBoxCustom auto: auto.IsDropDownOpen = true; break;
+                case TimePickerCustom heure: heure.IsDropDownOpen = true; break;
+                case ColorPickerCustom couleurs: couleurs.IsDropDownOpen = true; break;
+            }
+        }
+
+        // Valider la force (nouveau v45) : la force est lisible en
+        // code à tout moment, même si la barre est cachée
+        // (ShowPasswordStrength = faux sur passeValider). Norme
+        // exigée ici : Fort (12 caractères ou plus, minuscule +
+        // majuscule + chiffre + spécial) — change le niveau dans le
+        // test ci-dessous pour exiger Bon ou Moyen à la place.
+        private void ValiderForce_Click(object sender, RoutedEventArgs e)
+        {
+            if (passeValider == null || txtForceValider == null) return;
+            PasswordStrength force = passeValider.Strength;
+            txtForceValider.Text = force >= PasswordStrength.Strong
+                ? "Fort : mot de passe accepté."
+                : "Trop faible (" + force + ") : il faut Fort — 12 caractères ou plus, minuscule + majuscule + chiffre + spécial.";
         }
 
         // SegmentedControlCustom — démo en action (nouveau v37) : le

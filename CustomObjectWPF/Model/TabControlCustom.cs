@@ -628,12 +628,17 @@ public class TabControlCustom : Controls.TabControl
             Controls.Border.BorderBrushProperty,
             new WPF.Data.Binding(nameof(ContentBorderBrush)) { RelativeSource = templatedParent });
         contentBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
-        // Les coins du contenu reprennent ceux des onglets (même rayon) :
-        // une carte carrée sous des onglets arrondis (ou l'inverse)
-        // aurait l'air d'un oubli.
-        contentBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty,
+        // Les coins du contenu : carrés côté onglets (v45, pour
+        // que la zone se pose à plat contre la barre), arrondis
+        // côté extérieur (TabCornerRadius). Avant, les 4 coins
+        // étaient arrondis : la carte flottait, détachée des onglets.
+        MultiBinding contentCornerBinding = new() { Converter = new TabContentCornerRadiusConverter() };
+        contentCornerBinding.Bindings.Add(
             new WPF.Data.Binding(nameof(TabCornerRadius)) { RelativeSource = templatedParent });
+        contentCornerBinding.Bindings.Add(
+            new WPF.Data.Binding(nameof(TabPosition)) { RelativeSource = templatedParent });
+        contentBorder.SetBinding(
+            Controls.Border.CornerRadiusProperty, contentCornerBinding);
 
         FrameworkElementFactory contentHost = new(typeof(Controls.ContentPresenter));
         contentHost.Name = "PART_SelectedContentHost";
@@ -783,6 +788,40 @@ public class TabControlCustom : Controls.TabControl
                 TabPosition.Bottom => new CornerRadius(0, 0, r.BottomRight, r.BottomLeft),
                 TabPosition.Left => new CornerRadius(r.TopLeft, 0, 0, r.BottomLeft),
                 TabPosition.Right => new CornerRadius(0, r.TopRight, r.BottomRight, 0),
+                _ => r
+            };
+        }
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
+    }
+
+
+    // Coins arrondis de la ZONE DE CONTENU, avec les coins côté
+    // onglets mis à 0 (v45). C'est l'inverse de
+    // TabCornerRadiusConverter (qui met les coins des ONGLETS à 0
+    // côté contenu) : ici, c'est la zone de contenu qui se pose à
+    // plat contre la barre d'onglets. Avant, ses 4 coins étaient
+    // arrondis (TabCornerRadius partout) : la carte avait l'air
+    // d'une carte flottante détachée des onglets, et en Left/Right
+    // le coin arrondi faisait une encoche qui donnait l'impression
+    // que le contenu recouvrait les onglets. Les coins extérieurs
+    // gardent le rayon (TabCornerRadius).
+    // Entrées : [0] TabCornerRadius (CornerRadius), [1] TabPosition.
+    private class TabContentCornerRadiusConverter : IMultiValueConverter
+    {
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            CornerRadius r = values.Length > 0 && values[0] is CornerRadius cr ? cr : new CornerRadius(0);
+            TabPosition pos = values.Length > 1 && values[1] is TabPosition tp ? tp : TabPosition.Top;
+            return pos switch
+            {
+                TabPosition.Top => new CornerRadius(0, 0, r.BottomRight, r.BottomLeft),
+                TabPosition.Bottom => new CornerRadius(r.TopLeft, r.TopRight, 0, 0),
+                TabPosition.Left => new CornerRadius(0, r.TopRight, r.BottomRight, 0),
+                TabPosition.Right => new CornerRadius(r.TopLeft, 0, 0, r.BottomLeft),
                 _ => r
             };
         }

@@ -351,6 +351,54 @@ public class RangeSliderCustom : Control
         if (d is RangeSliderCustom control) control.RefreshBadge();
     }
 
+    /// <summary>
+    /// Affiche une bulle avec la valeur pendant qu'on glisse une
+    /// pastille. Faux par défaut (pas de bulle). Une bulle par
+    /// pastille : celle qu'on glisse montre sa valeur (LowerValue
+    /// pour la basse, UpperValue pour la haute). Même pattern que
+    /// le SliderCustom (v45).
+    /// </summary>
+    public static readonly DependencyProperty ValueTooltipProperty =
+        DependencyProperty.Register(
+            nameof(ValueTooltip),
+            typeof(bool),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>
+    /// Format des valeurs dans les bulles (ex. : "0.0", "0 %").
+    /// « 0.## » par défaut : 2 décimales max, pour ne pas afficher
+    /// un méga-float quand on glisse. Null = la valeur telle quelle.
+    /// Un format invalide est ignoré.
+    /// </summary>
+    public static readonly DependencyProperty ValueTooltipFormatProperty =
+        DependencyProperty.Register(
+            nameof(ValueTooltipFormat),
+            typeof(string),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata("0.##"));
+
+    /// <summary>
+    /// Fond des bulles de valeur. Défaut : gris très sombre #FF333333.
+    /// </summary>
+    public static readonly DependencyProperty ValueTooltipBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ValueTooltipBackground),
+            typeof(Brush),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FF333333"))));
+
+    /// <summary>
+    /// Couleur du texte des bulles de valeur. Défaut : blanc.
+    /// </summary>
+    public static readonly DependencyProperty ValueTooltipForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ValueTooltipForeground),
+            typeof(Brush),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(Media.Brushes.White));
+
     #endregion
 
     #region Événements LowerValueChanged / UpperValueChanged
@@ -443,6 +491,34 @@ public class RangeSliderCustom : Control
     {
         get => (double)GetValue(ThumbSizeProperty);
         set => SetValue(ThumbSizeProperty, value);
+    }
+
+    /// <summary>
+    /// Affiche une bulle avec la valeur pendant qu'on glisse une
+    /// pastille. Faux par défaut.
+    /// </summary>
+    public bool ValueTooltip
+    {
+        get => (bool)GetValue(ValueTooltipProperty);
+        set => SetValue(ValueTooltipProperty, value);
+    }
+
+    public string? ValueTooltipFormat
+    {
+        get => (string?)GetValue(ValueTooltipFormatProperty);
+        set => SetValue(ValueTooltipFormatProperty, value);
+    }
+
+    public Brush ValueTooltipBackground
+    {
+        get => (Brush)GetValue(ValueTooltipBackgroundProperty);
+        set => SetValue(ValueTooltipBackgroundProperty, value);
+    }
+
+    public Brush ValueTooltipForeground
+    {
+        get => (Brush)GetValue(ValueTooltipForegroundProperty);
+        set => SetValue(ValueTooltipForegroundProperty, value);
     }
 
     /// <summary>
@@ -730,11 +806,13 @@ public class RangeSliderCustom : Control
         {
             _lowerThumb.DragDelta -= Thumb_DragDelta;
             _lowerThumb.DragStarted -= Thumb_DragStarted;
+            _lowerThumb.DragCompleted -= Thumb_DragCompleted;
         }
         if (_upperThumb != null)
         {
             _upperThumb.DragDelta -= Thumb_DragDelta;
             _upperThumb.DragStarted -= Thumb_DragStarted;
+            _upperThumb.DragCompleted -= Thumb_DragCompleted;
         }
         if (_grid != null) _grid.MouseLeftButtonDown -= Track_MouseDown;
         if (_track != null) _track.SizeChanged -= Track_SizeChanged;
@@ -754,11 +832,13 @@ public class RangeSliderCustom : Control
         {
             _lowerThumb.DragDelta += Thumb_DragDelta;
             _lowerThumb.DragStarted += Thumb_DragStarted;
+            _lowerThumb.DragCompleted += Thumb_DragCompleted;
         }
         if (_upperThumb != null)
         {
             _upperThumb.DragDelta += Thumb_DragDelta;
             _upperThumb.DragStarted += Thumb_DragStarted;
+            _upperThumb.DragCompleted += Thumb_DragCompleted;
         }
         // Le clic est écouté sur la grille entière, pas juste sur
         // la piste de 6 px (RA7.1, même fix que le SliderCustom).
@@ -899,6 +979,7 @@ public class RangeSliderCustom : Control
         // La pastille qu'on vient d'attraper devient la pastille
         // active pour le clavier (flèches = elle qui bouge).
         _activeIsUpper = sender == _upperThumb;
+        ShowValuePopup(sender as Thumb);
     }
 
     private void Thumb_DragDelta(object sender, DragDeltaEventArgs e)
@@ -924,6 +1005,7 @@ public class RangeSliderCustom : Control
         }
         // ClampLower / ClampUpper bloquent la pastille à l'autre
         // pastille : elle ne la dépasse jamais (voir le doc en tête).
+        PositionValuePopup();
     }
 
     private void Track_MouseDown(object sender, MouseButtonEventArgs e)
@@ -1022,6 +1104,137 @@ public class RangeSliderCustom : Control
             else LowerValue = ClampLower(target.Value);
             e.Handled = true;
         }
+    }
+
+
+    #endregion
+
+    #region Bulle de valeur (ValueTooltip)
+
+    // Une seule Popup, qui suit la pastille en cours de drag (c'est
+    // la seule qu'on peut glisser à la fois). Même pattern que le
+    // SliderCustom : Popup à part (pas dans le template), placée en
+    // coordonnées écran (PlacementMode.Absolute) et repositionnée à
+    // chaque DragDelta — une Popup WPF ne se repositionne pas quand
+    // sa cible bouge. Montrée seulement pendant le drag
+    // (DragStarted -> DragCompleted) ; un clic sur la piste ou les
+    // flèches du clavier ne l'ouvrent pas. Le texte est la valeur
+    // de la pastille qu'on glisse (LowerValue / UpperValue).
+    private Popup? _valuePopup;
+    private TextBlock? _valuePopupText;
+    private Thumb? _tooltipThumb;
+
+    private void EnsureValuePopup()
+    {
+        if (_valuePopup != null) return;
+
+        _valuePopupText = new TextBlock
+        {
+            FontSize = 12,
+            Margin = new Thickness(6, 3, 6, 3)
+        };
+        _valuePopupText.SetBinding(
+            TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(ValueTooltipForeground)) { Source = this });
+
+        Border bulle = new()
+        {
+            CornerRadius = new CornerRadius(4),
+            Child = _valuePopupText
+        };
+        bulle.SetBinding(
+            Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(ValueTooltipBackground)) { Source = this });
+
+        _valuePopup = new Popup
+        {
+            Child = bulle,
+            AllowsTransparency = true,
+            StaysOpen = false
+        };
+    }
+
+    private string FormatTooltipValue(double valeur)
+    {
+        if (!string.IsNullOrEmpty(ValueTooltipFormat))
+        {
+            try
+            {
+                return valeur.ToString(ValueTooltipFormat, CultureInfo.InvariantCulture);
+            }
+            catch (FormatException)
+            {
+                // Format invalide : on affiche la valeur telle quelle.
+            }
+        }
+        return valeur.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void ShowValuePopup(Thumb? thumb)
+    {
+        if (!ValueTooltip) return;
+        EnsureValuePopup();
+        if (_valuePopup == null || _valuePopupText == null || thumb == null) return;
+
+        _tooltipThumb = thumb;
+        _valuePopupText.Text = FormatTooltipValue(
+            thumb == _upperThumb ? UpperValue : LowerValue);
+        // Placement ABSOLU (coordonnées écran) : la position est
+        // calculée par PositionValuePopup, juste après l'ouverture.
+        _valuePopup.Placement = PlacementMode.Absolute;
+        _valuePopup.IsOpen = true;
+        PositionValuePopup();
+    }
+
+    // Repositionne la bulle sur la pastille en cours de drag
+    // (coordonnées écran), centrée au-dessus (horizontal) ou à
+    // gauche (vertical). Appelée à l'ouverture et à chaque
+    // DragDelta : la bulle suit la pastille, pas la souris. Le
+    // texte suit la valeur de cette pastille.
+    private void PositionValuePopup()
+    {
+        if (_valuePopup == null || _valuePopupText == null) return;
+        if (!_valuePopup.IsOpen || !IsLoaded) return;
+        if (_valuePopup.Child == null || _tooltipThumb == null) return;
+
+        Thumb thumb = _tooltipThumb;
+        _valuePopupText.Text = FormatTooltipValue(
+            thumb == _upperThumb ? UpperValue : LowerValue);
+
+        // Centre de la pastille, en coordonnées écran.
+        Point centre = thumb.TranslatePoint(
+            new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2), this);
+        Point ecran = PointToScreen(centre);
+        // Taille réelle de la bulle (mesurée à la volée, sinon
+        // DesiredSize serait 0 avant le premier affichage).
+        _valuePopup.Child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Size taille = _valuePopup.Child.DesiredSize;
+
+        if (Orientation == Orientation.Vertical)
+        {
+            // À gauche de la pastille, centrée verticalement sur elle.
+            double gauche = ecran.X - thumb.ActualWidth / 2;
+            _valuePopup.HorizontalOffset = gauche - taille.Width - 10;
+            _valuePopup.VerticalOffset = ecran.Y - taille.Height / 2;
+        }
+        else
+        {
+            // Au-dessus de la pastille, centrée horizontalement sur elle.
+            double haut = ecran.Y - thumb.ActualHeight / 2;
+            _valuePopup.HorizontalOffset = ecran.X - taille.Width / 2;
+            _valuePopup.VerticalOffset = haut - taille.Height - 10;
+        }
+    }
+
+    private void HideValuePopup()
+    {
+        if (_valuePopup != null) _valuePopup.IsOpen = false;
+        _tooltipThumb = null;
+    }
+
+    private void Thumb_DragCompleted(object sender, DragCompletedEventArgs e)
+    {
+        HideValuePopup();
     }
 
     #endregion

@@ -714,8 +714,14 @@ public class TagBoxCustom : Control
             Background = Media.Brushes.Transparent,
             MinWidth = 80,
             VerticalAlignment = VerticalAlignment.Center,
+            // v45 : le texte se centre dans sa propre boîte (avant,
+            // il était en haut de la boîte, donc le curseur paraissait
+            // trop haut quand le champ est vide) et la zone descend
+            // de 2 px (marge haute 4 au lieu de 2, marge basse 0 au
+            // lieu de 2 : la hauteur totale ne change pas).
+            VerticalContentAlignment = VerticalAlignment.Center,
             Padding = new Thickness(0),
-            Margin = new Thickness(0, 2, 0, 2)
+            Margin = new Thickness(0, 4, 0, 0)
         };
         _inputBox.SetBinding(
             Controls.TextBox.ForegroundProperty,

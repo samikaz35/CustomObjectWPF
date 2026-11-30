@@ -1,5 +1,18 @@
-Updates prévues — version 45 (CustomObjectWPF)
+Updates prévues — version 46 (CustomObjectWPF)
 ================================================
+v45 LIVRÉE le 2026-11-29 : corrections demandées par Samuel —
+RangeSlider ValueTooltip (bulle de valeur sur chaque pastille) ;
+ScrollViewer : exemple horizontal sans barre verticale ; TagBox :
+zone de texte descendue de 2 px + centrée dans sa boîte ;
+ColorPicker : carré d'aperçu et pastilles nets, code PresetColors
+visible dans la carte ; TabControl : zone de contenu reliée aux
+onglets (coins carrés côté onglets) ; Vitrine : les 12 exemples
+avec dropdown ouvert sont fermés + bouton « Ouvrir » pour ouvrir
+à la demande ; PasswordReveal : force par vrais regex (Fort =
+12+ caractères ET 4 types), Strength lisible même si la barre
+est cachée, nouvelle carte « Valider la force ». Vitrine : 541
+exemples + 30 blocs de code, 30 contrôles, 31 pages.
+
 v44 LIVRÉE le 2026-11-29 : corrections demandées par Samuel
 après son test visuel — RangeSlider rendu corrigé ; Badge :
 BadgeBorderBrush + BadgeBorderThickness (28 contrôles), Badge
@@ -123,7 +136,11 @@ et moins).
 DÉJÀ FAIT
 ------------------------------------------------
 
-- v44 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v45 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v44 (livrée 2026-11-29) : corrections de Samuel — RangeSlider
+  rendu corrigé, Badge (bordure, position, retrait TabControl /
+  ScrollViewer), TagBox centré en Y, Divider TextLineGap, vitrine
+  thème sombre.
 - v43 (livrée 2026-11-29) : attribut [ToolboxBitmap] sur les
   30 contrôles (icônes de la boîte à outils).
 - v42 (livrée 2026-11-29) : les 30 icônes dans

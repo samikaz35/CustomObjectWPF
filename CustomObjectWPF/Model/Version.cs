@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 44
+// VERSION : 45
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -330,6 +330,22 @@
 //        texte CheckBox / RadioButton / ToggleSwitch clair en
 //        sombre (Foreground hérité), exemple de défilement
 //        horizontal refait (12 blocs colorés).
+//   v45 (2026-11-29) : corrections demandées par Samuel —
+//        RangeSlider : ValueTooltip (bulle de valeur sur
+//        chaque pastille, même pattern que SliderCustom) ;
+//        ScrollViewer : exemple horizontal sans barre
+//        verticale (Hidden) ; TagBox : zone de texte
+//        descendue de 2 px + centrée dans sa boîte ;
+//        ColorPicker : carré d'aperçu et pastilles nets
+//        (UseLayoutRounding + SnapsToDevicePixels), code
+//        PresetColors visible dans la carte ; TabControl :
+//        zone de contenu reliée aux onglets (coins carrés
+//        côté onglets) ; Vitrine : les 12 exemples avec
+//        dropdown ouvert sont fermés + bouton « Ouvrir »
+//        pour ouvrir à la demande ; PasswordReveal : force
+//        par vrais regex (Fort = 12+ caractères ET 4 types),
+//        Strength lisible même si la barre est cachée,
+//        nouvelle carte « Valider la force ».
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -341,6 +357,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 44;
+    public const int Version = 45;
 }
 

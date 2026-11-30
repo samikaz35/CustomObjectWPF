@@ -7,7 +7,7 @@
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v44" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v45" Width="1020" Height="860"
         Background="{DynamicResource VitrineFondFenetre}" Foreground="{DynamicResource VitrineTexte}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -109,7 +109,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" Text="CustomObjectWPF" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource VitrineAccent}" />
-                <TextBlock Grid.Row="1" Text="v44 — 30 contrôles" FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" Margin="0,2,0,0" />
+                <TextBlock Grid.Row="1" Text="v45 — 30 contrôles" FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" Margin="0,2,0,0" />
                 <custom:SearchBoxCustom Grid.Row="2" x:Name="navSearch" Watermark="Rechercher..." CornerRadius="8" Height="38" FontSize="14" Margin="0,14,0,10" />
                 <custom:ListBoxCustom Grid.Row="3" x:Name="navList" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource VitrineTexte}"
                                       SelectedItemBackground="{DynamicResource VitrineAccent}" SelectedItemForeground="Black"
@@ -341,7 +341,7 @@
                             </StackPanel>
                         </Border>
                     </UniformGrid>
-                    <TextBlock Text="Librairie v44 — projet CustomObjectWPF à référencer dans ton projet (ProjectReference), ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF&quot; et c'est prêt." FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" TextWrapping="Wrap" Margin="6,10,6,0" />
+                    <TextBlock Text="Librairie v45 — projet CustomObjectWPF à référencer dans ton projet (ProjectReference), ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF&quot; et c'est prêt." FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" TextWrapping="Wrap" Margin="6,10,6,0" />
                 </StackPanel>
 
                 <!-- ===== ButtonCustom ===== -->
@@ -1740,8 +1740,17 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ShowPasswordStrength : fort" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le même indicateur avec un mot de passe fort (long, majuscules + minuscules, chiffre, caractère spécial) : les 4 segments sont verts." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le même indicateur avec un mot de passe fort (12 caractères ou plus, minuscule + majuscule + chiffre + spécial) : les 4 segments sont verts." Style="{StaticResource Description}" />
                             <custom:PasswordRevealCustom Password="Soleil-2026!" ShowPasswordStrength="True" Width="260" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Valider la force (nouveau v45)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La force est lisible en code à tout moment, même si la barre est cachée (ici, ShowPasswordStrength est faux, donc pas de segments). Tape un mot de passe, puis clique sur « Valider » : le bouton lit passeValider.Strength et dit si ça passe la norme exigée — ici, Fort (12 caractères ou plus, minuscule + majuscule + chiffre + spécial). Change la norme en code (voir MainWindow.xaml.cs, ValiderForce_Click)." Style="{StaticResource Description}" />
+                            <custom:PasswordRevealCustom x:Name="passeValider" Width="320" Height="42" FontSize="16" />
+                            <Button Content="Valider ce mot de passe" Width="220" Height="36" HorizontalAlignment="Left" Margin="0,8,0,0" Click="ValiderForce_Click" />
+                            <TextBlock x:Name="txtForceValider" Text="Tape un mot de passe puis clique sur Valider." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2246,8 +2255,9 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsDropDownOpen" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Ouvre la liste dès le départ (vrai) ou la ferme (faux, défaut). Ici, vrai : la liste est déjà ouverte quand la page s'affiche." Style="{StaticResource Description}" />
-                            <custom:ComboBoxCustom x:Name="comboDemo7" IsDropDownOpen="True" Width="320" Height="42" FontSize="16" />
+                            <TextBlock Text="Ouvre la liste dès le départ (vrai) ou la ferme (faux, défaut). La liste existe toujours : clique sur « Ouvrir la liste » ci-dessous pour l'ouvrir à la demande, sans la laisser ouverte en permanence." Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboDemo7" Width="320" Height="42" FontSize="16" />
+                            <Button Content="Ouvrir la liste" Tag="comboDemo7" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2368,8 +2378,8 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ScrollBarThumbBrush" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="La couleur de la pastille (la partie qu'on attrape pour défiler). Ici, violette. Défaut : gris clair #FFC8C8C8." Style="{StaticResource Description}" />
-                            <custom:ComboBoxCustom IsDropDownOpen="True" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarThumbBrush="#FF7F0799">
+                            <TextBlock Text="La couleur de la pastille (la partie qu'on attrape pour défiler). Ici, violette. Défaut : gris clair #FFC8C8C8. Clique sur « Ouvrir la liste » ci-dessous pour voir la barre." Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboScrollThumb" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarThumbBrush="#FF7F0799">
                                 <custom:ComboBoxCustom.ItemsSource>
                                     <x:Array Type="sys:String">
                                     <sys:String>Documents</sys:String>
@@ -2385,13 +2395,14 @@
                                     </x:Array>
                                 </custom:ComboBoxCustom.ItemsSource>
                             </custom:ComboBoxCustom>
+                            <Button Content="Ouvrir la liste" Tag="comboScrollThumb" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ScrollBarTrackBrush" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="La couleur de la piste (le fond de la barre, là où la pastille glisse). Ici, crème. Défaut : gris très clair #FFF0F0F0." Style="{StaticResource Description}" />
-                            <custom:ComboBoxCustom IsDropDownOpen="True" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarTrackBrush="#FFF9F3E5">
+                            <TextBlock Text="La couleur de la piste (le fond de la barre, là où la pastille glisse). Ici, crème. Défaut : gris très clair #FFF0F0F0. Clique sur « Ouvrir la liste » ci-dessous pour voir la barre." Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboScrollTrack" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarTrackBrush="#FFF9F3E5">
                                 <custom:ComboBoxCustom.ItemsSource>
                                     <x:Array Type="sys:String">
                                     <sys:String>Documents</sys:String>
@@ -2407,13 +2418,14 @@
                                     </x:Array>
                                 </custom:ComboBoxCustom.ItemsSource>
                             </custom:ComboBoxCustom>
+                            <Button Content="Ouvrir la liste" Tag="comboScrollTrack" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ScrollBarHoverBrush" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="La couleur de la pastille quand la souris la survole. Ici, orange : passe la souris sur la pastille, elle devient orange. Défaut : gris moyen #FFA8A8A8." Style="{StaticResource Description}" />
-                            <custom:ComboBoxCustom IsDropDownOpen="True" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarHoverBrush="Orange">
+                            <TextBlock Text="La couleur de la pastille quand la souris la survole. Ici, orange : passe la souris sur la pastille, elle devient orange. Défaut : gris moyen #FFA8A8A8. Clique sur « Ouvrir la liste » ci-dessous pour voir la barre." Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboScrollHover" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarHoverBrush="Orange">
                                 <custom:ComboBoxCustom.ItemsSource>
                                     <x:Array Type="sys:String">
                                     <sys:String>Documents</sys:String>
@@ -2429,13 +2441,14 @@
                                     </x:Array>
                                 </custom:ComboBoxCustom.ItemsSource>
                             </custom:ComboBoxCustom>
+                            <Button Content="Ouvrir la liste" Tag="comboScrollHover" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ScrollBarPressedBrush" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="La couleur de la pastille quand on l'attrape (pendant le drag). Ici, rouge : attrape la pastille et tiens-la, elle devient rouge. Défaut : gris foncé #FF808080." Style="{StaticResource Description}" />
-                            <custom:ComboBoxCustom IsDropDownOpen="True" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarPressedBrush="Red">
+                            <TextBlock Text="La couleur de la pastille quand on l'attrape (pendant le drag). Ici, rouge : attrape la pastille et tiens-la, elle devient rouge. Défaut : gris foncé #FF808080. Clique sur « Ouvrir la liste » ci-dessous pour voir la barre." Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboScrollPressed" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarPressedBrush="Red">
                                 <custom:ComboBoxCustom.ItemsSource>
                                     <x:Array Type="sys:String">
                                     <sys:String>Documents</sys:String>
@@ -2451,13 +2464,14 @@
                                     </x:Array>
                                 </custom:ComboBoxCustom.ItemsSource>
                             </custom:ComboBoxCustom>
+                            <Button Content="Ouvrir la liste" Tag="comboScrollPressed" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ScrollBarWidth" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="La largeur de la barre verticale (et la hauteur de la barre horizontale), en px. Ici, 20 : une grosse barre, facile à attraper. Défaut : 12." Style="{StaticResource Description}" />
-                            <custom:ComboBoxCustom IsDropDownOpen="True" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarWidth="20">
+                            <TextBlock Text="La largeur de la barre verticale (et la hauteur de la barre horizontale), en px. Ici, 20 : une grosse barre, facile à attraper. Défaut : 12. Clique sur « Ouvrir la liste » ci-dessous pour voir la barre." Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboScrollWidth" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarWidth="20">
                                 <custom:ComboBoxCustom.ItemsSource>
                                     <x:Array Type="sys:String">
                                     <sys:String>Documents</sys:String>
@@ -2473,13 +2487,14 @@
                                     </x:Array>
                                 </custom:ComboBoxCustom.ItemsSource>
                             </custom:ComboBoxCustom>
+                            <Button Content="Ouvrir la liste" Tag="comboScrollWidth" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ScrollBarCornerRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Les coins arrondis de la pastille. Ici, 0 : une pastille rectangulaire. Défaut : 6 (bouts bien ronds avec une barre de 12 px)." Style="{StaticResource Description}" />
-                            <custom:ComboBoxCustom IsDropDownOpen="True" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarCornerRadius="0">
+                            <TextBlock Text="Les coins arrondis de la pastille. Ici, 0 : une pastille rectangulaire. Défaut : 6 (bouts bien ronds avec une barre de 12 px). Clique sur « Ouvrir la liste » ci-dessous pour voir la barre." Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboScrollCorner" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarCornerRadius="0">
                                 <custom:ComboBoxCustom.ItemsSource>
                                     <x:Array Type="sys:String">
                                     <sys:String>Documents</sys:String>
@@ -2495,13 +2510,14 @@
                                     </x:Array>
                                 </custom:ComboBoxCustom.ItemsSource>
                             </custom:ComboBoxCustom>
+                            <Button Content="Ouvrir la liste" Tag="comboScrollCorner" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ScrollBarOpacity" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="L'opacité de la barre (0 = invisible, 1 = opaque). Ici, 0,5 : une barre semi-transparente. Défaut : 1." Style="{StaticResource Description}" />
-                            <custom:ComboBoxCustom IsDropDownOpen="True" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarOpacity="0.5">
+                            <TextBlock Text="L'opacité de la barre (0 = invisible, 1 = opaque). Ici, 0,5 : une barre semi-transparente. Défaut : 1. Clique sur « Ouvrir la liste » ci-dessous pour voir la barre." Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboScrollOpacity" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ScrollBarOpacity="0.5">
                                 <custom:ComboBoxCustom.ItemsSource>
                                     <x:Array Type="sys:String">
                                     <sys:String>Documents</sys:String>
@@ -2517,13 +2533,14 @@
                                     </x:Array>
                                 </custom:ComboBoxCustom.ItemsSource>
                             </custom:ComboBoxCustom>
+                            <Button Content="Ouvrir la liste" Tag="comboScrollOpacity" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ShowArrowButtons" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Des flèches aux deux bouts de la barre (haut / bas) pour défiler ligne par ligne, comme la scrollbar WPF classique. Ici, vrai : les flèches sont visibles (elles prennent la couleur de la pastille). Défaut : faux (look moderne, sans flèches)." Style="{StaticResource Description}" />
-                            <custom:ComboBoxCustom IsDropDownOpen="True" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ShowArrowButtons="True">
+                            <TextBlock Text="Des flèches aux deux bouts de la barre (haut / bas) pour défiler ligne par ligne, comme la scrollbar WPF classique. Ici, vrai : les flèches sont visibles (elles prennent la couleur de la pastille). Défaut : faux (look moderne, sans flèches). Clique sur « Ouvrir la liste » ci-dessous pour voir la barre." Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboScrollArrows" MaxDropDownHeight="100" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" ShowArrowButtons="True">
                                 <custom:ComboBoxCustom.ItemsSource>
                                     <x:Array Type="sys:String">
                                     <sys:String>Documents</sys:String>
@@ -2539,6 +2556,7 @@
                                     </x:Array>
                                 </custom:ComboBoxCustom.ItemsSource>
                             </custom:ComboBoxCustom>
+                            <Button Content="Ouvrir la liste" Tag="comboScrollArrows" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -3876,15 +3894,17 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="PresetColors" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="La palette de couleurs prédéfinies, cliquables dans la Popup. Ici, seulement 4 couleurs (rouge, vert, bleu, jaune), posées en code dans MainWindow.xaml.cs — la palette par défaut en a 16. Cliquer une pastille choisit la couleur et referme la Popup." Style="{StaticResource Description}" />
+                            <TextBlock Text="La palette de couleurs prédéfinies, cliquables dans la Popup. Ici, seulement 4 couleurs (rouge, vert, bleu, jaune) au lieu des 16 par défaut. On les pose EN CODE, comme ci-dessous : ça remplace toute la palette d'un coup (en XAML, les couleurs s'ajouteraient aux 16 par défaut au lieu de les remplacer). Cliquer une pastille choisit la couleur et referme la Popup." Style="{StaticResource Description}" />
                             <custom:ColorPickerCustom x:Name="colorDemoPalette" Width="320" Height="42" FontSize="16" />
+                            <TextBox IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" Margin="0,8,0,0" Text="picker.PresetColors = new ObservableCollection&lt;Color&gt; { Colors.Red, Colors.Green, Colors.Blue, Colors.Yellow };" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsDropDownOpen" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Ouvre la Popup dès le départ (vrai) ou la ferme (faux, défaut). Ici, vrai : la palette, les curseurs et le champ Hex sont déjà visibles quand la page s'affiche." Style="{StaticResource Description}" />
-                            <custom:ColorPickerCustom x:Name="colorDemoOuvert" IsDropDownOpen="True" Width="320" Height="42" FontSize="16" />
+                            <TextBlock Text="Ouvre la Popup dès le départ (vrai) ou la ferme (faux, défaut). La palette existe toujours (palette, curseurs, champ Hex) : clique sur « Ouvrir la palette » ci-dessous pour l'ouvrir à la demande, sans la laisser ouverte en permanence." Style="{StaticResource Description}" />
+                            <custom:ColorPickerCustom x:Name="colorDemoOuvert" Width="320" Height="42" FontSize="16" />
+                            <Button Content="Ouvrir la palette" Tag="colorDemoOuvert" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4051,8 +4071,9 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="PopupForeground" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="La couleur du texte dans le sélecteur d'heure (la Popup : nombres, « : » / « . », flèches ▲ / ▼ comprises). Défaut : null = Foreground (noir). Ici, rouge — le sélecteur est déjà ouvert : les nombres et les flèches sont rouges." Style="{StaticResource Description}" />
-                            <custom:TimePickerCustom Width="220" SelectedTime="14:30:00" PopupForeground="Red" IsDropDownOpen="True" />
+                            <TextBlock Text="La couleur du texte dans le sélecteur d'heure (la Popup : nombres, « : » / « . », flèches ▲ / ▼ comprises). Défaut : null = Foreground (noir). Ici, rouge — clique sur « Ouvrir le sélecteur » ci-dessous : les nombres et les flèches sont rouges." Style="{StaticResource Description}" />
+                            <custom:TimePickerCustom x:Name="timeDemoPopup" Width="220" SelectedTime="14:30:00" PopupForeground="Red" />
+                            <Button Content="Ouvrir le sélecteur" Tag="timeDemoPopup" Click="OuvrirListe_Click" Width="180" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4566,8 +4587,9 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsDropDownOpen" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Ouvre la liste dès le départ (vrai) ou la ferme (faux, défaut). Ici, vrai : toutes les villes sont déjà visibles quand la page s'affiche (champ vide = toutes les suggestions). Tape ensuite pour filtrer." Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom x:Name="autoDemoOuvert" Watermark="Tape une ville..." IsDropDownOpen="True" Width="320" Height="42" FontSize="16" />
+                            <TextBlock Text="Ouvre la liste dès le départ (vrai) ou la ferme (faux, défaut). La liste existe toujours : clique sur « Ouvrir la liste » ci-dessous pour l'ouvrir à la demande (champ vide = toutes les suggestions). Tape ensuite pour filtrer." Style="{StaticResource Description}" />
+                            <custom:AutoCompleteBoxCustom x:Name="autoDemoOuvert" Watermark="Tape une ville..." Width="320" Height="42" FontSize="16" />
+                            <Button Content="Ouvrir la liste" Tag="autoDemoOuvert" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -5293,8 +5315,8 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Défilement horizontal (propriété de base de WPF)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="La barre horizontale : mets HorizontalScrollBarVisibility à Auto (héritée du ScrollViewer WPF, pas redéfinie ici) et un contenu plus large que la zone. Ici, des blocs de 120 px côte à côte — la barre du bas apparaît, avec la même pastille custom. VerticalScrollBarVisibility marche pareil (Auto / Visible / Hidden / Disabled)." Style="{StaticResource Description}" />
-                            <custom:ScrollViewerCustom Height="100" Width="420" HorizontalAlignment="Left" HorizontalScrollBarVisibility="Auto" ScrollBarThumbBrush="Orange">
+                            <TextBlock Text="La barre horizontale : mets HorizontalScrollBarVisibility à Auto (héritée du ScrollViewer WPF, pas redéfinie ici) et un contenu plus large que la zone. Ici, 12 blocs de 140 px côte à côte — la barre du bas apparaît, avec la même pastille custom. La barre verticale est cachée (VerticalScrollBarVisibility à Hidden) : sinon elle reste visible par défaut, même quand il n'y a rien à défiler verticalement. VerticalScrollBarVisibility marche pareil (Auto / Visible / Hidden / Disabled)." Style="{StaticResource Description}" />
+                            <custom:ScrollViewerCustom Height="100" Width="420" HorizontalAlignment="Left" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Hidden" ScrollBarThumbBrush="Orange">
                                 <StackPanel Orientation="Horizontal">
                                     <Border Width="140" Height="64" Background="#FF00D1FF" CornerRadius="8" Margin="0,0,8,0"><TextBlock Text="Bloc 1" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" FontWeight="Bold" Foreground="Black" /></Border>
                                     <Border Width="140" Height="64" Background="#FF00D1FF" CornerRadius="8" Margin="0,0,8,0"><TextBlock Text="Bloc 2" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14" FontWeight="Bold" Foreground="Black" /></Border>
@@ -5457,6 +5479,13 @@
                             <custom:RangeSliderCustom x:Name="rangeDemo" LowerValue="20" UpperValue="80" Width="320" Height="42" LowerValueChanged="RangeDemo_ValeurChanged" UpperValueChanged="RangeDemo_ValeurChanged" />
                             <TextBlock x:Name="txtPlageRange" Text="Plage : 20 – 80" FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,8" />
                             <Button x:Name="btnMettrePlageRange" Content="Mettre la plage à 10 – 90" Width="220" Height="36" HorizontalAlignment="Left" Click="BtnMettrePlageRange_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValueTooltip (nouveau v45)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Une bulle avec la valeur pendant qu'on glisse une pastille : celle qu'on glisse montre sa valeur (la basse montre LowerValue, la haute montre UpperValue). Faux par défaut. Ici, vrai : glisse une pastille pour voir sa bulle. Le format suit ValueTooltipFormat (« 0.## » par défaut : 2 décimales max)." Style="{StaticResource Description}" />
+                            <custom:RangeSliderCustom Minimum="0" Maximum="100" LowerValue="20" UpperValue="80" Width="320" Height="42" ValueTooltip="True" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
