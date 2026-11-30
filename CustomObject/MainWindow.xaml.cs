@@ -18,7 +18,7 @@ using CustomObjectWPF.Model;
 namespace Vitrine
 {
     /// <summary>
-    /// Vitrine de navigation v48 : une page par contrôle, un exemple par propriété,
+    /// Vitrine de navigation v49 : une page par contrôle, un exemple par propriété,
     /// plus un bloc « Code à copier-coller » par contrôle (XAML simple sans commentaires
     /// + code C# pour interagir).
     /// Cartes d'exemples claires : les contrôles y montrent leurs vrais défauts.
@@ -43,6 +43,23 @@ namespace Vitrine
             "Thèmes", "Données",
             "Néon", "Coins arrondis", "Badge", "Bordure", "Watermark", "Générateur"
         };
+        // Sections de la barre latérale (v49) : une liste par section,
+        // au lieu d'une seule liste plate (v37-v48).
+        private static readonly string[] _navControles =
+        {
+            "ButtonCustom", "CheckBoxCustom", "ToggleSwitchCustom", "CardCustom",
+            "SliderCustom", "ListBoxCustom", "TextBoxCustom", "PasswordBoxCustom",
+            "PasswordRevealCustom", "SearchBoxCustom", "NumericUpDownCustom", "ComboBoxCustom",
+            "RadioButtonCustom", "ProgressBarCustom", "CircularProgressBarCustom", "DatePickerCustom",
+            "TabControlCustom", "ExpanderCustom", "RatingCustom", "FilePickerCustom",
+            "ColorPickerCustom", "TimePickerCustom", "TagBoxCustom", "ToastCustom",
+            "AutoCompleteBoxCustom", "SegmentedControlCustom", "ScrollViewerCustom", "RangeSliderCustom",
+            "PaginationCustom", "DividerCustom"
+        };
+        private static readonly string[] _navSystemes = { "Thèmes", "Données" };
+        private static readonly string[] _navPartages = { "Néon", "Coins arrondis", "Badge", "Bordure", "Watermark" };
+        private static readonly string[] _navGenerateur = { "Générateur" };
+
 
         // Index de recherche (v37) : une entrée par contrôle + une par
         // propriété (titre de carte). Piloté par les données : pour ajouter
@@ -104,7 +121,6 @@ namespace Vitrine
 
         private readonly List<EntreeRecherche> _indexRecherche = ConstruireIndexRecherche();
         private List<EntreeRecherche> _suggestionsCourantes = new();
-        private bool _themeSombre = true; // thème sombre = défaut (look actuel, RA5.2).
 
         private readonly Dictionary<string, UIElement> _pages = new();
         private string _pageCourante = "Accueil";
@@ -176,9 +192,24 @@ namespace Vitrine
                 if (FindName("page_" + nomPage) is UIElement page) _pages[nom] = page;
             }
 
-            navList.ItemsSource = _navItems;
-            navList.SelectionChanged += NavList_SelectionChanged;
+            // Barre latérale en sections (v49) : une liste par section.
+            navControles.ItemsSource = _navControles;
+            navSystemes.ItemsSource = _navSystemes;
+            navPartages.ItemsSource = _navPartages;
+            navGenerateur.ItemsSource = _navGenerateur;
+            navControles.SelectionChanged += NavSection_SelectionChanged;
+            navSystemes.SelectionChanged += NavSection_SelectionChanged;
+            navPartages.SelectionChanged += NavSection_SelectionChanged;
+            navGenerateur.SelectionChanged += NavSection_SelectionChanged;
             navSearch.TextChanged += NavSearch_TextChanged;
+            // La molette fait défiler la barre latérale d'un bloc : sinon
+            // les listes internes avalent la molette et la barre ne défile
+            // jamais (même motif que le contenu, plus bas).
+            sidebarScroll.PreviewMouseWheel += (s, e) =>
+            {
+                sidebarScroll.ScrollToVerticalOffset(sidebarScroll.VerticalOffset - e.Delta);
+                e.Handled = true;
+            };
             InitialiserPagesPartagees();
 
             // Recherche poussée (v37) : clavier + suggestions.
@@ -304,6 +335,12 @@ namespace Vitrine
             });
             ThemeManager.ApplyTheme("Sombre");
             if (txtThemeActuel != null) txtThemeActuel.Text = "Thème actif : Sombre.";
+            // Sélecteur de thème (v49) : les thèmes viennent de ThemeManager
+            // (Clair, Sombre, Vert). La sélection est surveillée comme pour
+            // les ComboBox des pages partagées (pas d'événement de sélection).
+            themeCombo.ItemsSource = ThemeManager.Themes.Keys.ToList();
+            themeCombo.SelectedItem = ThemeManager.CurrentName ?? "Sombre";
+            SurveillerSelection(themeCombo, AppliquerThemeChoisi);
             ShowPage("Accueil");
         }
 
@@ -848,7 +885,7 @@ controle.BadgeText = ""3"";";
             badgeListe.SelectedIndex = 0;
             bordureListe.SelectedIndex = 0;
             watermarkListe.SelectedIndex = 0;
-            // Câblage en code (comme navSearch / navList) : le compilateur
+            // Câblage en code (comme navSearch / les listes de navigation) : le compilateur
             // XAML ne résout pas TextChanged / SelectionChanged sur ces
             // contrôles custom quand l'événement vient de la base WPF.
             neonSearch.TextChanged += NeonSearch_TextChanged;
@@ -1488,7 +1525,7 @@ controle.BadgeText = ""3"";";
                         Text = section == "propre" ? "Propriétés du contrôle" : "Propriétés héritées de WPF",
                         FontWeight = FontWeights.Bold,
                         FontSize = 15,
-                        Foreground = TryFindResource("VitrineTexte") as Brush ?? Brushes.Black,
+                        Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
                         Margin = new Thickness(0, 14, 0, 4),
                     };
                     genEditeurs.Children.Add(titre);
@@ -1507,7 +1544,7 @@ controle.BadgeText = ""3"";";
                     Text = $"{ignores} propriété(s) non éditables ici (listes, images, valeurs calculées...) — à régler en code.",
                     FontSize = 12,
                     FontStyle = FontStyles.Italic,
-                    Foreground = TryFindResource("VitrineTexte") as Brush ?? Brushes.Black,
+                    Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 14, 0, 0),
                 });
@@ -1548,7 +1585,7 @@ controle.BadgeText = ""3"";";
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 13,
                 VerticalAlignment = VerticalAlignment.Center,
-                Foreground = TryFindResource("VitrineTexte") as Brush ?? Brushes.Black,
+                Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
             };
             Grid.SetColumn(etiquette, 0);
             grille.Children.Add(etiquette);
@@ -1602,7 +1639,7 @@ controle.BadgeText = ""3"";";
                             Text = etiquettes[i],
                             FontSize = 12,
                             VerticalAlignment = VerticalAlignment.Center,
-                            Foreground = TryFindResource("VitrineTexte") as Brush ?? Brushes.Black,
+                            Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
                             Margin = new Thickness(0, 0, 4, 0),
                         });
                         var nombre = new NumericUpDownCustom
@@ -2050,12 +2087,39 @@ controle.BadgeText = ""3"";";
             foreach (UIElement page in _pages.Values) page.Visibility = Visibility.Collapsed;
             if (_pages.TryGetValue(nom, out UIElement? cible)) cible.Visibility = Visibility.Visible;
             contentScroll.ScrollToTop();
-            if ((string)navList.SelectedItem != nom) navList.SelectedItem = nom;
+            SynchroNavGen(nom);
+        }
+        // Synchro de la barre latérale (v49) : la bonne liste montre la
+        // page courante, les autres sont désélectionnées, et le bouton
+        // Accueil est surligné quand on est dessus.
+        private void SynchroNavGen(string nom)
+        {
+            foreach (ListBoxCustom liste in new[] { navControles, navSystemes, navPartages, navGenerateur })
+            {
+                if (liste.Items.Cast<string>().Contains(nom))
+                {
+                    if ((string?)liste.SelectedItem != nom) liste.SelectedItem = nom;
+                }
+                else if (liste.SelectedItem != null)
+                {
+                    liste.SelectedItem = null;
+                }
+            }
+            bool accueil = nom == "Accueil";
+            navAccueil.Background = accueil
+                ? TryFindResource("ThemeAccent") as Brush ?? Brushes.Transparent
+                : Brushes.Transparent;
+            navAccueilTexte.Foreground = accueil
+                ? Brushes.Black
+                : TryFindResource("ThemeForeground") as Brush ?? Brushes.Black;
         }
 
-        private void NavList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void NavAccueil_Click(object sender, MouseButtonEventArgs e) => ShowPage("Accueil");
+
+
+        private void NavSection_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (navList.SelectedItem is string nom && nom != _pageCourante) ShowPage(nom);
+            if (sender is ListBoxCustom liste && liste.SelectedItem is string nom && nom != _pageCourante) ShowPage(nom);
         }
 
         private void NavSearch_TextChanged(object sender, TextChangedEventArgs e)
@@ -2070,80 +2134,35 @@ controle.BadgeText = ""3"";";
                     && entree.Propriete.Contains(filtre, StringComparison.OrdinalIgnoreCase))
                 .Select(entree => entree.Controle)
                 .Distinct(StringComparer.Ordinal);
-            navList.SelectionChanged -= NavList_SelectionChanged;
-            navList.ItemsSource = null;
-            navList.ItemsSource = _navItems
-                .Where(n => n.Contains(filtre, StringComparison.OrdinalIgnoreCase)
-                    || controlesParPropriete.Contains(n))
-                .ToList();
-            if (_navItems.Contains(_pageCourante) && navList.Items.Cast<string>().Contains(_pageCourante))
-                navList.SelectedItem = _pageCourante;
-            navList.SelectionChanged += NavList_SelectionChanged;
+            // Chaque section montre seulement ce qui correspond au filtre ;
+            // une section vide est masquée (titre + liste).
+            FiltrerSectionNav(navControles, titreControles, _navControles, filtre, controlesParPropriete);
+            FiltrerSectionNav(navSystemes, titreSystemes, _navSystemes, filtre, controlesParPropriete);
+            FiltrerSectionNav(navPartages, titrePartages, _navPartages, filtre, controlesParPropriete);
+            FiltrerSectionNav(navGenerateur, titreGenerateur, _navGenerateur, filtre, controlesParPropriete);
+            // La page courante reste sélectionnée si elle est encore visible.
+            SynchroNavGen(_pageCourante);
             MettreAJourSuggestions(filtre);
         }
 
-        // ===== Thème sombre / clair (v37) =====
-
-        // La coquille passe par les ressources Vitrine* (Window.Resources) :
-        // on remplace les pinceaux, les DynamicResource font le reste, y
-        // compris pour les pages ajoutées après (les 7 nouveaux contrôles
-        // v37) tant qu'elles utilisent les styles de la coquille. Les
-        // contrôles gardent leurs défauts blancs/noirs (RA5.7) : on ne
-        // touche à aucun contrôle, seulement à la coquille. Le thème sombre
-        // est le défaut : au premier lancement, rien ne change.
-        private void AppliquerTheme(bool sombre)
+        private static void FiltrerSectionNav(ListBoxCustom liste, TextBlock titre, string[] noms, string filtre, IEnumerable<string> parPropriete)
         {
-            _themeSombre = sombre;
-            void Poser(string cle, byte r, byte g, byte b) =>
-                Resources[cle] = new SolidColorBrush(Color.FromRgb(r, g, b));
-            if (sombre)
-            {
-                Poser("VitrineFondFenetre", 0x1E, 0x1E, 0x1E);
-                Poser("VitrineFondSidebar", 0x23, 0x23, 0x23);
-                Poser("VitrineFondCarte", 0x2D, 0x2D, 0x2D);
-                Poser("VitrineFondCode", 0xF5, 0xF5, 0xF5);
-                Poser("VitrineTexte", 0xED, 0xED, 0xED);
-                Poser("VitrineTexteCode", 0x00, 0x00, 0x00);
-                Poser("VitrineTexteSecondaire", 0xCC, 0xCC, 0xCC);
-                Poser("VitrineTexteFaible", 0x88, 0x88, 0x88);
-                Poser("VitrineAccent", 0x00, 0xD1, 0xFF);
-                Poser("VitrineBordure", 0x40, 0x40, 0x40);
-                Poser("VitrineBordureSidebar", 0x33, 0x33, 0x33);
-            }
-            else
-            {
-                Poser("VitrineFondFenetre", 0xF5, 0xF5, 0xF5);
-                Poser("VitrineFondSidebar", 0xE9, 0xE9, 0xE9);
-                Poser("VitrineFondCarte", 0xFF, 0xFF, 0xFF);
-                Poser("VitrineFondCode", 0xED, 0xED, 0xED);
-                Poser("VitrineTexte", 0x1A, 0x1A, 0x1A);
-                Poser("VitrineTexteCode", 0x00, 0x00, 0x00);
-                Poser("VitrineTexteSecondaire", 0x44, 0x44, 0x44);
-                Poser("VitrineTexteFaible", 0x77, 0x77, 0x77);
-                // Accent assombri en clair : le cyan #00D1FF sur fond blanc
-                // est trop pâle pour du texte (titres). La sélection de la
-                // nav garde du texte noir dessus dans les deux thèmes.
-                Poser("VitrineAccent", 0x00, 0x7A, 0x99);
-                Poser("VitrineBordure", 0xCC, 0xCC, 0xCC);
-                Poser("VitrineBordureSidebar", 0xCC, 0xCC, 0xCC);
-            }
+            var visibles = noms
+                .Where(n => n.Contains(filtre, StringComparison.OrdinalIgnoreCase) || parPropriete.Contains(n))
+                .ToList();
+            liste.ItemsSource = visibles;
+            Visibility visibilite = visibles.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            liste.Visibility = visibilite;
+            titre.Visibility = visibilite;
         }
 
-        // Le ToggleSwitch remplace l'ancien bouton (v38) : coché = sombre,
-        // décoché = clair. Checked se déclenche aussi au chargement
-        // (IsChecked="True" en XAML, RA6.1) : tant que le contrôle n'existe
-        // pas encore, on ne fait rien — le sombre est déjà le défaut
-        // (ressources Vitrine* sombres en XAML, _themeSombre = true).
-        private void ThemeToggle_Checked(object sender, RoutedEventArgs e)
+        // Le thème choisi dans la barre latérale : on l'applique, et la
+        // page Thèmes (si elle est affichée) est mise à jour aussi.
+        private void AppliquerThemeChoisi()
         {
-            if (themeToggle == null) return;
-            AppliquerTheme(true);
-        }
-
-        private void ThemeToggle_Unchecked(object sender, RoutedEventArgs e)
-        {
-            if (themeToggle == null) return;
-            AppliquerTheme(false);
+            if (themeCombo.SelectedItem is string nom && ThemeManager.ApplyTheme(nom)
+                && txtThemeActuel != null)
+                txtThemeActuel.Text = "Thème actif : " + ThemeManager.CurrentName + ".";
         }
 
         // ===== Recherche poussée : autocomplétion (v37) =====

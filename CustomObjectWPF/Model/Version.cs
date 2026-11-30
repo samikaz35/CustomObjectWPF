@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 48
+// VERSION : 49
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -376,6 +376,14 @@
 //        générés (seulement ce qui a changé) ; recherche
 //        de contrôles + filtre de propriétés ; Vitrine :
 //        612 exemples + 38 blocs, 30 contrôles, 39 pages.
+//   v49 (2026-11-29) : refonte navigation + visuel —
+//        barre latérale en 4 sections (Contrôles, Systèmes,
+//        Propriétés partagées, Générateur) + bouton Accueil ;
+//        thème complet de l'app via ThemeManager (les
+//        ressources Vitrine* sont supprimées) ; sélecteur
+//        de thème (Clair/Sombre/Vert) dans la barre ;
+//        Accueil découpé en 4 groupes avec titres ; Vitrine :
+//        612 exemples + 38 blocs, 30 contrôles, 39 pages.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -387,6 +395,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 48;
+    public const int Version = 49;
 }
 
