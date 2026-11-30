@@ -24,6 +24,7 @@ namespace CustomObjectWPF.Model;
 /// flèches du clavier. Value/Minimum/Maximum/Ticks hérités de Slider.
 /// Le template est reconstruit si Orientation change.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(SliderCustom))]
 public class SliderCustom : Slider
 {
     #region Dependency Properties

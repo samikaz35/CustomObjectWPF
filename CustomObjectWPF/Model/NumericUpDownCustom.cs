@@ -42,6 +42,7 @@ public enum StepSymbols
 /// restaure la dernière valeur. Les flèches Haut/Bas du clavier
 /// incrémentent / décrémentent aussi.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(NumericUpDownCustom))]
 public class NumericUpDownCustom : Control
 {
     #region Dependency Properties

@@ -39,6 +39,7 @@ public enum FilePickerMode
 /// est déclenché quand l'utilisateur choisit un fichier.
 /// Si l'utilisateur annule la boîte de dialogue, rien ne change.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(FilePickerCustom))]
 public class FilePickerCustom : Control
 {
     #region Dependency Properties

@@ -1,0 +1,69 @@
+Log — version 43 (CustomObjectWPF) — 2026-11-29
+================================================
+
+RAISON
+------
+Samuel (2026-11-29 19:15) : les icônes n'apparaissent toujours
+pas dans la boîte à outils, malgré Nettoyer + Régénérer + Reset
+de la boîte + redémarrage de Visual Studio. Il m'a demandé de
+faire l'attribut ToolboxBitmap (« oui fait ca car ca ne
+fonctionne toujours pas »).
+
+CE QUI A CHANGÉ (fichiers)
+---------------------------
+Bibliothèque (CustomObjectWPF/) :
+- Model/ : les 30 fichiers de contrôles portent maintenant
+  l'attribut [System.Drawing.ToolboxBitmap(typeof(<Nom>))]
+  juste avant « public class <Nom> ... ». L'attribut pointe
+  explicitement vers l'icône embarquée
+  (CustomObjectWPF.Model.<Nom>.bmp) pour que Visual Studio
+  l'affiche dans la boîte à outils. Aucun using ajouté (nom
+  qualifié complet) ; System.Drawing est déjà disponible dans
+  le projet WPF, aucune référence NuGet ajoutée.
+  Le code des contrôles est inchangé (une seule ligne ajoutée
+  par fichier, l'attribut).
+- Version.cs : VERSION 42 -> 43 + historique.
+
+Vitrine (CustomObject/) :
+- MainWindow.xaml : titre « v43 », barre latérale « v43 — 30
+  contrôles », texte d'accueil « Librairie v43 ».
+- MainWindow.xaml.cs : commentaire « Vitrine de navigation v43 ».
+
+Racine du repo :
+- README.md : v43 ; historique v43 ajouté.
+- CustomObjectWPF/Updates Logs/ : Updates-v43.txt -> Updates-v44.txt
+  (les questions ouvertes roulent à la v44) ; Log-v43.txt (ce fichier).
+
+VÉRIFICATION (faite ici, SDK .NET 10, avant le push)
+---------------------------------------------------
+- dotnet build CustomObject.slnx : Build succeeded, 0 erreur.
+  Les 13 avertissements uniques préexistants (CS8601/CS8618) sont
+  identiques à la v42 ; zéro dans le nouveau code.
+- Attribut ToolboxBitmap présent sur les 30 contrôles (vérifié
+  par grep : 30 fichiers, un attribut chacun).
+- Ressources embarquées vérifiées pour vrai (programme C# qui
+  charge la DLL et liste GetManifestResourceNames()) :
+  30 / 30, toutes nommées CustomObjectWPF.Model.<Nom>.bmp —
+  l'attribut pointe vers des ressources qui existent bien.
+- Parse XML de MainWindow.xaml : 31 pages, toutes enfants
+  directes de la Grille (0 imbriquée) ; 568 cartes CarteExemple
+  (538 exemples + 30 blocs) ; 80 labels « (nouveau v38) »,
+  0 « (nouveau v34) » ; titre v43.
+- Fins de ligne : tous les .cs en CRLF, MainWindow.xaml en CRLF,
+  MainWindow.xaml.cs en LF, README/Updates/Log en CRLF,
+  UTF-8 sans BOM (sauf les .csproj du repo qui gardent leur BOM).
+
+CE QUI RESTE À VÉRIFIER (Windows, par Samuel)
+---------------------------------------------
+- Après le Pull + Rebuild, les 30 icônes s'affichent dans la
+  boîte à outils (faire un Reset de la boîte à outils si elles
+  n'apparaissent pas toutes seules — la DLL a changé, le
+  contenu de la boîte suit la DLL).
+- Si les icônes n'apparaissent TOUJOURS pas, me le dire : la
+  piste suivante serait de vérifier le format du .bmp (32 bits
+  avec alpha) ou de passer les icônes en 24 bits.
+
+PUSH
+----
+1 seul commit sur master (RA18.1 : chaque version = 1 push),
+par-dessus le commit 61ec25c (v42).

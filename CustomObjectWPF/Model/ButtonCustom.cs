@@ -29,6 +29,7 @@ public enum IconPosition
     Right
 }
 
+[System.Drawing.ToolboxBitmap(typeof(ButtonCustom))]
 public class ButtonCustom : Controls.Button
 {
     #region Dependency Properties

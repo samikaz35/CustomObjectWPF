@@ -28,6 +28,7 @@ namespace CustomObjectWPF.Model;
 /// La liste se ferme sur un clic sur un élément, sur Entrée/Échap,
 /// ou sur un clic ailleurs (Popup StaysOpen=false).
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(ComboBoxCustom))]
 public class ComboBoxCustom : Control
 {
     #region Dependency Properties

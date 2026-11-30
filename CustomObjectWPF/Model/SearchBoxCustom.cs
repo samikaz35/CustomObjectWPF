@@ -29,6 +29,7 @@ namespace CustomObjectWPF.Model;
 /// IconColor / ClearIconColor les teintent, SearchIcon / ClearIcon
 /// les remplacent par tes propres images.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(SearchBoxCustom))]
 public class SearchBoxCustom : Controls.TextBox
 {
     #region Dependency Properties

@@ -23,6 +23,7 @@ namespace CustomObjectWPF.Model;
 // possible dans un groupe : les RadioButtonCustom qui partagent le
 // même GroupName (propriété héritée de RadioButton) se décochent
 // entre eux automatiquement, sans code.
+[System.Drawing.ToolboxBitmap(typeof(RadioButtonCustom))]
 public class RadioButtonCustom : Controls.RadioButton
 {
     #region Dependency Properties

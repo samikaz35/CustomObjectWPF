@@ -45,6 +45,7 @@ public enum PasswordStrength
 ///   &lt;custom:PasswordRevealCustom Password="{Binding MotDePasse}"
 ///       IsPasswordRevealed="False" CornerRadius="10" Height="42" /&gt;
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(PasswordRevealCustom))]
 public class PasswordRevealCustom : Control
 {
     #region Images intégrées (base64)

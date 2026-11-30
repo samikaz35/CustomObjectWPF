@@ -67,6 +67,7 @@ public enum ToastPosition
 /// coin du toast (même contrat que le Néon, rendu factorisé dans
 /// BadgeHelper). BadgeText null = pas de pastille.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(ToastCustom))]
 public class ToastCustom : Control
 {
     #region Dependency Properties

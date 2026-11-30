@@ -19,6 +19,7 @@ using WPF = System.Windows;
 
 namespace CustomObjectWPF.Model;
 
+[System.Drawing.ToolboxBitmap(typeof(CheckBoxCustom))]
 public class CheckBoxCustom : Controls.CheckBox
 {
     #region Dependency Properties

@@ -108,6 +108,7 @@ public enum DividerLineStyle
 ///   <custom:DividerCustom Orientation="Vertical" Text="ou" />
 /// En code : monSeparateur.Text = "ou";
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(DividerCustom))]
 public class DividerCustom : Separator
 {
     #region Dependency Properties

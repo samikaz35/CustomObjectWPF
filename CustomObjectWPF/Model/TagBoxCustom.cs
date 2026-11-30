@@ -87,6 +87,7 @@ public delegate void TagEventHandler(object sender, TagEventArgs e);
 /// En code : monTagBox.TryAddTag("C#"); monTagBox.Tags.Remove("WPF");
 ///   foreach (string tag in monTagBox.Tags) { ... }
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(TagBoxCustom))]
 public class TagBoxCustom : Control
 {
     #region Dependency Properties

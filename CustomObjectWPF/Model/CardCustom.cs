@@ -24,6 +24,7 @@ namespace CustomObjectWPF.Model;
 /// Utile pour structurer des sections (ex: panneau d'options).
 /// Néon disponible comme sur les autres contrôles.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(CardCustom))]
 public class CardCustom : ContentControl
 {
     #region Dependency Properties

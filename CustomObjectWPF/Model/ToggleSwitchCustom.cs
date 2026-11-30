@@ -24,6 +24,7 @@ namespace CustomObjectWPF.Model;
 /// Hérite de CheckBox : IsChecked, Checked/Unchecked, bindings TwoWay
 /// et clavier (Espace) fonctionnent sans aucun code supplémentaire.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(ToggleSwitchCustom))]
 public class ToggleSwitchCustom : Controls.CheckBox
 {
     #region Dependency Properties

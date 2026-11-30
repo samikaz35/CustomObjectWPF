@@ -88,6 +88,7 @@ namespace CustomObjectWPF.Model;
 ///   &lt;custom:RangeSliderCustom Minimum="0" Maximum="200" LowerValue="20" UpperValue="80" /&gt;
 /// En code : double bas = monSlider.LowerValue; monSlider.UpperValue = 90;
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(RangeSliderCustom))]
 public class RangeSliderCustom : Control
 {
     #region Dependency Properties

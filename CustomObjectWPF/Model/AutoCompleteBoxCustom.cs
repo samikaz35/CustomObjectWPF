@@ -80,6 +80,7 @@ public delegate void SuggestionSelectedEventHandler(object sender, SuggestionSel
 /// - Pas de CornerRadius sur les lignes de suggestions : elles
 ///   suivent le CornerRadius du champ (comme la liste du ComboBox).
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(AutoCompleteBoxCustom))]
 public class AutoCompleteBoxCustom : Controls.TextBox
 {
     #region Dependency Properties

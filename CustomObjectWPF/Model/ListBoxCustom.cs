@@ -27,6 +27,7 @@ namespace CustomObjectWPF.Model;
 /// supplémentaire. Exemple d'usage dans la Vitrine / une Page :
 /// ItemsSource = liste, SelectedItem = l'objet choisi directement.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(ListBoxCustom))]
 public class ListBoxCustom : Controls.ListBox
 {
     #region Dependency Properties

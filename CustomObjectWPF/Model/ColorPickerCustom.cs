@@ -95,6 +95,7 @@ public delegate void ColorChangedEventHandler(object sender, ColorChangedEventAr
 /// - en code-behind : monPicker.SelectedColor (Color) ou
 ///   monPicker.ColorChanged += ... (e.NewColor).
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(ColorPickerCustom))]
 public class ColorPickerCustom : Control
 {
     #region Dependency Properties

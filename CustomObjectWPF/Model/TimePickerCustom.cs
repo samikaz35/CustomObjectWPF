@@ -73,6 +73,7 @@ namespace CustomObjectWPF.Model;
 ///     s'affichent (champ ET Popup) dès que TimeFormat les contient
 ///     ("ss" / "fff") ; "ff" seul (centièmes) n'est pas détecté.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(TimePickerCustom))]
 public class TimePickerCustom : Control
 {
     #region Dependency Properties

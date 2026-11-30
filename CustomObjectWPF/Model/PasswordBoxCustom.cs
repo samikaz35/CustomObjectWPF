@@ -31,6 +31,7 @@ namespace CustomObjectWPF.Model;
 /// d'origine ne le permet pas, par sécurité). PasswordChar et MaxLength
 /// sont relayés au champ interne.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(PasswordBoxCustom))]
 public class PasswordBoxCustom : Control
 {
     #region Dependency Properties

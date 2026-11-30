@@ -48,6 +48,7 @@ namespace CustomObjectWPF.Model;
 /// NOTE — pas de Watermark (RA4.5) : un texte d'aide n'a pas de sens
 /// sur un indicateur de progression (ce n'est pas un champ de saisie).
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(CircularProgressBarCustom))]
 public class CircularProgressBarCustom : Control
 {
     #region Dependency Properties

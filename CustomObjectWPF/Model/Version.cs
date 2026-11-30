@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 42
+// VERSION : 43
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -307,6 +307,13 @@
 //        icônes apparaissent dans la boîte à outils. Icônes
 //        refaites, plus lisses (dessin 256x256 + réduction
 //        LANCZOS à 16x16).
+//   v43 (2026-11-29) : attribut [ToolboxBitmap] ajouté sur les
+//        30 contrôles — il pointe explicitement vers l'icône
+//        embarquée (CustomObjectWPF.Model.<Nom>.bmp) pour que
+//        Visual Studio l'affiche dans la boîte à outils. La
+//        convention par nom de ressource seule ne suffisait
+//        pas : les icônes n'apparaissaient pas malgré Nettoyer
+//        + Régénérer + Reset de la boîte + redémarrage de VS.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -318,6 +325,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 42;
+    public const int Version = 43;
 }
 

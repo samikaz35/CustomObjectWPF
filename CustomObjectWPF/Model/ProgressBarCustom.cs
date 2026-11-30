@@ -36,6 +36,7 @@ namespace CustomObjectWPF.Model;
 /// Le remplissage est recalculé à chaque changement de Value /
 /// Minimum / Maximum et à chaque redimensionnement (SizeChanged).
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(ProgressBarCustom))]
 public class ProgressBarCustom : Control
 {
     #region Dependency Properties

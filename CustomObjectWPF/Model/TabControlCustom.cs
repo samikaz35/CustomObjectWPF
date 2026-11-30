@@ -128,6 +128,7 @@ public enum TabPosition
 /// (flèches) fonctionne sans code. Voir le gros commentaire au-dessus de
 /// la classe pour le mode d'emploi complet.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(TabControlCustom))]
 public class TabControlCustom : Controls.TabControl
 {
     #region Dependency Properties

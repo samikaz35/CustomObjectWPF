@@ -44,6 +44,7 @@ public enum ExpandDirection
 /// </example>
 /// Néon disponible comme sur les autres contrôles.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(ExpanderCustom))]
 public class ExpanderCustom : ContentControl
 {
     #region Dependency Properties

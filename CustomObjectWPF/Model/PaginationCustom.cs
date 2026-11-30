@@ -67,6 +67,7 @@ namespace CustomObjectWPF.Model;
 ///   <custom:PaginationCustom CurrentPage="5" TotalPages="10" MaxVisiblePages="5" PageChanged="MaPagination_PageChanged" />
 /// En code : maPagination.CurrentPage = 3; int page = maPagination.CurrentPage;
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(PaginationCustom))]
 public class PaginationCustom : Control
 {
     #region Dependency Properties

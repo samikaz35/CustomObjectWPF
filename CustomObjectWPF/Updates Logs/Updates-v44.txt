@@ -1,5 +1,13 @@
-Updates prévues — version 43 (CustomObjectWPF)
+Updates prévues — version 44 (CustomObjectWPF)
 ================================================
+v43 LIVRÉE le 2026-11-29 : attribut [ToolboxBitmap] ajouté sur
+les 30 contrôles — il pointe explicitement vers l'icône
+embarquée (CustomObjectWPF.Model.<Nom>.bmp) pour la boîte à
+outils. La convention par nom de ressource seule ne suffisait
+pas (icônes absentes malgré Nettoyer + Régénérer + Reset +
+redémarrage de VS). Vitrine : 538 exemples + 30 blocs de
+code, 30 contrôles, 31 pages.
+
 v42 LIVRÉE le 2026-11-29 : les 30 icônes déménagent dans un
 dossier à part (CustomObjectWPF/Icons/) ; le .csproj embarque
 Icons\*.bmp avec un LogicalName qui garde le nom de ressource
@@ -102,7 +110,9 @@ et moins).
 DÉJÀ FAIT
 ------------------------------------------------
 
-- v42 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v43 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v42 (livrée 2026-11-29) : les 30 icônes dans
+  CustomObjectWPF/Icons/ ; .csproj avec LogicalName.
 - v41 (livrée 2026-11-29) : les 30 icônes refaites, plus
   lisses et plus détaillées (anti-crénelage 64x64 + LANCZOS).
 - v40 (livrée 2026-11-29) : 30 icônes 16x16 pour la boîte à

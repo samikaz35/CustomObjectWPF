@@ -31,6 +31,7 @@ namespace CustomObjectWPF.Model;
 /// (sauf si ShowErrorMessage est faux). La saisie n'est jamais bloquée :
 /// on valide, on n'empêche pas de taper.
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(TextBoxCustom))]
 public class TextBoxCustom : Controls.TextBox
 {
     #region Dependency Properties

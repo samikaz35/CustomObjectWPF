@@ -44,6 +44,7 @@ namespace CustomObjectWPF.Model;
 ///   CalendarBackground = new ImageBrush(new BitmapImage(
 ///       new Uri("pack://application:,,,/Images/fond.png")));
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(DatePickerCustom))]
 public class DatePickerCustom : Control
 {
     #region Dependency Properties

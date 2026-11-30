@@ -64,6 +64,7 @@ public enum RatingShape
 ///   <custom:RatingCustom Value="4" IsReadOnly="True" />
 /// En code : maNote.Value = 4; double note = maNote.Value;
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(RatingCustom))]
 public class RatingCustom : Control
 {
     #region Dependency Properties

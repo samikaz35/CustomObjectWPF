@@ -129,6 +129,7 @@ public class SegmentedItem
 }
 
 [ContentProperty(nameof(Items))]
+[System.Drawing.ToolboxBitmap(typeof(SegmentedControlCustom))]
 public class SegmentedControlCustom : Control
 {
     #region Dependency Properties

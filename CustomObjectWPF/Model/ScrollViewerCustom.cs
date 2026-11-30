@@ -78,6 +78,7 @@ namespace CustomObjectWPF.Model;
 ///       ScrollBarCornerRadius="5" /&gt;
 /// En code : maZone.ScrollBarThumbBrush = Brushes.Orange;
 /// </summary>
+[System.Drawing.ToolboxBitmap(typeof(ScrollViewerCustom))]
 public class ScrollViewerCustom : Controls.ScrollViewer
 {
     #region Valeurs par défaut partagées (un seul design, RA5.8)
