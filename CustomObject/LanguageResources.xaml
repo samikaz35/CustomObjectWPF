@@ -989,7 +989,6 @@ control.BadgeText = "3";</sys:String>
     <sys:String x:Key="r0062">Three</sys:String>
     <sys:String x:Key="r0063">Hello</sys:String>
     <sys:String x:Key="r0064">Sunday</sys:String>
-    <sys:String x:Key="r0065">Night</sys:String>
     <sys:String x:Key="r0066">New</sys:String>
     <sys:String x:Key="r0067">Color</sys:String>
     <sys:String x:Key="r0068">Background</sys:String>

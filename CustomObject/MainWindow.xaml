@@ -5275,7 +5275,7 @@
                             <TextBlock Text="{DynamicResource t0707}" Style="{StaticResource Description}" />
                             <custom:SegmentedControlCustom SelectedIndex="0">
                                 <custom:SegmentedItem Text="Day" Image="Images/soleil.png" />
-                                <custom:SegmentedItem Text="{DynamicResource r0065}" Image="Images/lune.png" />
+                                <custom:SegmentedItem Text="Night" Image="Images/lune.png" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>

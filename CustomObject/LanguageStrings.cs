@@ -13,7 +13,7 @@ namespace Vitrine;
 /// <summary>Tables de chaînes FR/EN de la Vitrine (v52, générées).</summary>
 public static class LanguageStrings
 {
-    /// <summary>Table English : 1113 entrées.</summary>
+    /// <summary>Table English : 1112 entrées.</summary>
     public static Dictionary<string, string> English { get; } = new()
     {
         { "t0002", "Search..." },
@@ -969,7 +969,6 @@ public static class LanguageStrings
         { "r0062", "Three" },
         { "r0063", "Hello" },
         { "r0064", "Sunday" },
-        { "r0065", "Night" },
         { "r0066", "New" },
         { "r0067", "Color" },
         { "r0068", "Background" },
@@ -1131,7 +1130,7 @@ public static class LanguageStrings
         { "langue_placeholder", "Language..." },
     };
 
-    /// <summary>Table Francais : 1113 entrées.</summary>
+    /// <summary>Table Francais : 1112 entrées.</summary>
     public static Dictionary<string, string> Francais { get; } = new()
     {
         { "t0002", "Rechercher..." },
@@ -2087,7 +2086,6 @@ public static class LanguageStrings
         { "r0062", "Trois" },
         { "r0063", "Bonjour" },
         { "r0064", "Dimanche" },
-        { "r0065", "Nuit" },
         { "r0066", "Nouveau" },
         { "r0067", "Couleur" },
         { "r0068", "Fond" },
