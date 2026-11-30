@@ -1087,9 +1087,14 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             bool actif = optActif.IsChecked == true;
             foreach (DependencyObject el in DataHelper.FindByData(this, "groupe", "options"))
                 if (el is UIElement u) u.IsEnabled = actif;
-            txtOptResultat.Text = actif
-                ? LanguageManager.Get("t0845")
-                : LanguageManager.Get("t0947");
+            // Au chargement, le Checked part pendant InitializeComponent,
+            // avant que txtOptResultat existe (déclaré après optActif) :
+            // on ne touche pas au texte, qui affiche déjà le bon état par
+            // défaut (t0845, « actif », puisque IsChecked vaut True).
+            if (txtOptResultat != null)
+                txtOptResultat.Text = actif
+                    ? LanguageManager.Get("t0845")
+                    : LanguageManager.Get("t0947");
         }
 
         private void FiltrerCategorie()
