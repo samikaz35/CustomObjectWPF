@@ -18,7 +18,7 @@ using CustomObjectWPF.Model;
 namespace Vitrine
 {
     /// <summary>
-    /// Vitrine de navigation v47 : une page par contrôle, un exemple par propriété,
+    /// Vitrine de navigation v48 : une page par contrôle, un exemple par propriété,
     /// plus un bloc « Code à copier-coller » par contrôle (XAML simple sans commentaires
     /// + code C# pour interagir).
     /// Cartes d'exemples claires : les contrôles y montrent leurs vrais défauts.
@@ -41,7 +41,7 @@ namespace Vitrine
             "SegmentedControlCustom", "ScrollViewerCustom",
             "RangeSliderCustom", "PaginationCustom", "DividerCustom",
             "Thèmes", "Données",
-            "Néon", "Coins arrondis", "Badge", "Bordure", "Watermark"
+            "Néon", "Coins arrondis", "Badge", "Bordure", "Watermark", "Générateur"
         };
 
         // Index de recherche (v37) : une entrée par contrôle + une par
@@ -98,6 +98,7 @@ namespace Vitrine
             Ajouter("Badge", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("Bordure", "BorderBrush", "BorderThickness", "FocusedBorderBrush");
             Ajouter("Watermark", "Watermark", "WatermarkColor", "Placeholder");
+            Ajouter("Générateur", "XAML", "C#", "Propriétés", "Éditeur");
             return index;
         }
 
@@ -776,6 +777,16 @@ monChamp.FocusedBorderBrush = Brushes.Cyan; // champs seulement";
 // Le watermark en C# :
 monChamp.Watermark = ""Écris ici..."";
 monChamp.WatermarkColor = Brushes.Gray;";
+            code_Générateur.Text = @"// Un bouton généré ici, en XAML et en C# :
+<custom:ButtonCustom Content=""Exemple"" CornerRadius=""8"" Neon=""True"" NeonColor=""#FF00FFFF"" NeonRadius=""20"" BadgeText=""3"" />
+// Le même en C# :
+var controle = new ButtonCustom();
+controle.Content = ""Exemple"";
+controle.CornerRadius = new CornerRadius(8);
+controle.Neon = true;
+controle.NeonColor = (Color)ColorConverter.ConvertFromString(""#FF00FFFF"");
+controle.NeonRadius = 20;
+controle.BadgeText = ""3"";";
         }
 
         // ===== Pages de propriétés partagées (v47) =====
@@ -870,6 +881,7 @@ monChamp.WatermarkColor = Brushes.Gray;";
             SurveillerNombre(bordureEpaisseur, MajBordure);
             // DataChanged : le suivi de la carte « Réagir à un changement ».
             DataHelper.DataChanged += SuiviDataChanged;
+            InitialiserGenerateur();
         }
 
         private static void SurveillerNombre(NumericUpDownCustom numerique, Action maj)
@@ -1307,6 +1319,730 @@ monChamp.WatermarkColor = Brushes.Gray;";
             txtParNomResultat.Text = $"{trouves.Count} objet(s) ont une donnée « groupe », groupes : " +
                 string.Join(", ", groupes) + ".";
         }
+
+
+        // ===== Générateur XAML + C# (v48) =====
+
+        // Un éditeur = une propriété modifiable du contrôle choisi.
+        // Seules les propriétés avec un accesseur public en écriture et
+        // un type éditable (voir GenreEditeurGen) ont un éditeur.
+        private bool _genSilencieux;
+        private Control? _genDemo;
+        private Control? _genTemoin;
+        private Type? _genType;
+        private readonly List<(string Nom, DependencyProperty Dp)> _genDps = new();
+        private readonly List<(string Nom, UIElement Ligne, string Section)> _genLignes = new();
+        // Abonnements aux descripteurs (nombres, listes, dates) : on les
+        // retire quand on reconstruit les éditeurs, sinon les anciens
+        // éditeurs jetés resteraient abonnés.
+        private readonly List<(DependencyPropertyDescriptor Descripteur, object Cible, EventHandler Handler)> _genAbonnements = new();
+
+        private void InitialiserGenerateur()
+        {
+            genListe.ItemsSource = _tousControlesPartages.ToList();
+            genListe.SelectedIndex = 0;
+            // Câblage en code (leçon v47) : le compilateur XAML ne résout
+            // pas TextChanged / SelectionChanged sur ces contrôles custom
+            // quand l'événement vient de la base WPF.
+            genSearch.TextChanged += GenSearch_TextChanged;
+            genListe.SelectionChanged += GenListe_SelectionChanged;
+            genFiltre.TextChanged += GenFiltre_TextChanged;
+        }
+
+        private void GenSearch_TextChanged(object sender, RoutedEventArgs e)
+        {
+            string filtre = genSearch.Text ?? string.Empty;
+            var noms = _tousControlesPartages
+                .Where(n => n.Contains(filtre, StringComparison.OrdinalIgnoreCase)).ToList();
+            genListe.ItemsSource = noms;
+            if (noms.Count == 0) return;
+            if (_genType != null && noms.Contains(_genType.Name))
+            {
+                _genSilencieux = true;
+                genListe.SelectedItem = _genType.Name;
+                _genSilencieux = false;
+            }
+            else
+            {
+                genListe.SelectedIndex = 0;
+            }
+        }
+
+        private void GenListe_SelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (_genSilencieux) return;
+            if (genListe.SelectedItem is string nom) ChoisirControleGen(nom);
+        }
+
+        private void GenFiltre_TextChanged(object sender, RoutedEventArgs e) => AppliquerFiltreGen();
+
+        private void ChoisirControleGen(string nom)
+        {
+            Type? type = Type.GetType("CustomObjectWPF.Model." + nom + ", CustomObjectWPF");
+            if (type == null) return;
+            _genType = type;
+            genApercuNom.Text = nom;
+            // Démo : mêmes réglages que les playgrounds (v47), mais sans
+            // la taille d'affichage — elle polluerait le code généré.
+            Control? demo = CreerControleDemo(nom);
+            if (demo == null) return;
+            demo.ClearValue(FrameworkElement.WidthProperty);
+            demo.ClearValue(FrameworkElement.HeightProperty);
+            demo.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
+            _genDemo = demo;
+            _genTemoin = Activator.CreateInstance(type) as Control;
+            genApercu.Content = demo;
+            ConstruireEditeursGen();
+            RegenererGen();
+        }
+
+        private void SurveillerGen(DependencyObject cible, DependencyProperty dp, EventHandler handler)
+        {
+            DependencyPropertyDescriptor? descripteur =
+                DependencyPropertyDescriptor.FromProperty(dp, cible.GetType());
+            if (descripteur == null) return;
+            descripteur.AddValueChanged(cible, handler);
+            _genAbonnements.Add((descripteur, cible, handler));
+        }
+
+        // Le genre d'éditeur pour un type de propriété. Chaîne vide = type
+        // non éditable (liste, image, gabarit...). Les nullables sont
+        // déballés (DateTime? -> DateTime, CornerRadius? -> CornerRadius).
+        private static string GenreEditeurGen(Type type)
+        {
+            Type reel = Nullable.GetUnderlyingType(type) ?? type;
+            if (reel == typeof(bool)) return "bool";
+            if (reel == typeof(double)) return "double";
+            if (reel == typeof(int)) return "int";
+            if (reel == typeof(string)) return "string";
+            if (reel == typeof(char)) return "char";
+            if (reel == typeof(Brush)) return "Brush";
+            if (reel == typeof(Color)) return "Color";
+            if (reel == typeof(CornerRadius)) return "CornerRadius";
+            if (reel == typeof(Thickness)) return "Thickness";
+            if (reel == typeof(FontWeight)) return "FontWeight";
+            if (reel == typeof(FontStyle)) return "FontStyle";
+            if (reel == typeof(FontStretch)) return "FontStretch";
+            if (reel == typeof(FontFamily)) return "FontFamily";
+            if (reel == typeof(DateTime)) return "DateTime";
+            if (reel == typeof(TimeSpan)) return "TimeSpan";
+            if (reel == typeof(object)) return "object";
+            if (reel.IsEnum) return "enum";
+            return string.Empty;
+        }
+
+        private void ConstruireEditeursGen()
+        {
+            foreach (var (descripteur, cible, handler) in _genAbonnements)
+                descripteur.RemoveValueChanged(cible, handler);
+            _genAbonnements.Clear();
+            genEditeurs.Children.Clear();
+            _genLignes.Clear();
+            _genDps.Clear();
+            if (_genDemo == null || _genTemoin == null || _genType == null) return;
+
+            // Toutes les propriétés de dépendance du type et de ses bases,
+            // sans doublon (même nom = même DP, on garde la 1re trouvée).
+            var dps = new List<(string Nom, DependencyProperty Dp, Type Declaree)>();
+            var vus = new HashSet<string>();
+            for (Type? courant = _genType; courant != null && courant != typeof(object); courant = courant.BaseType)
+            {
+                foreach (FieldInfo champ in courant.GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                {
+                    if (!champ.Name.EndsWith("Property", StringComparison.Ordinal)) continue;
+                    if (champ.FieldType != typeof(DependencyProperty)) continue;
+                    string nom = champ.Name[..^"Property".Length];
+                    if (!vus.Add(nom)) continue;
+                    if (champ.GetValue(null) is DependencyProperty dp)
+                        dps.Add((nom, dp, courant));
+                }
+            }
+            // Les propriétés propres d'abord, puis les héritées ; tri par nom.
+            dps.Sort((a, b) =>
+            {
+                int sa = a.Declaree == _genType ? 0 : 1;
+                int sb = b.Declaree == _genType ? 0 : 1;
+                return sa != sb ? sa.CompareTo(sb) : string.Compare(a.Nom, b.Nom, StringComparison.OrdinalIgnoreCase);
+            });
+
+            int ignores = 0;
+            string? sectionCourante = null;
+            foreach (var (nom, dp, declaree) in dps)
+            {
+                // SelectedItem dépend de ItemsSource (non générée) : on
+                // l'exclut, sinon le XAML généré la montrerait seule.
+                if (nom == "SelectedItem") { ignores++; continue; }
+                // Il faut un accesseur public en écriture, sinon la
+                // propriété est calculée (IsValid, Strength...) et on ne
+                // peut pas la poser.
+                PropertyInfo? wrapper = _genType.GetProperty(nom);
+                if (wrapper?.SetMethod?.IsPublic != true) { ignores++; continue; }
+                string genre = GenreEditeurGen(dp.PropertyType);
+                if (genre == string.Empty) { ignores++; continue; }
+                string section = declaree == _genType ? "propre" : "héritée";
+                if (section != sectionCourante)
+                {
+                    sectionCourante = section;
+                    var titre = new TextBlock
+                    {
+                        Text = section == "propre" ? "Propriétés du contrôle" : "Propriétés héritées de WPF",
+                        FontWeight = FontWeights.Bold,
+                        FontSize = 15,
+                        Foreground = TryFindResource("VitrineTexte") as Brush ?? Brushes.Black,
+                        Margin = new Thickness(0, 14, 0, 4),
+                    };
+                    genEditeurs.Children.Add(titre);
+                    _genLignes.Add((string.Empty, titre, section));
+                }
+                UIElement? ligne = LigneEditeurGen(nom, dp, genre);
+                if (ligne == null) { ignores++; continue; }
+                genEditeurs.Children.Add(ligne);
+                _genLignes.Add((nom, ligne, section));
+                _genDps.Add((nom, dp));
+            }
+            if (ignores > 0)
+            {
+                genEditeurs.Children.Add(new TextBlock
+                {
+                    Text = $"{ignores} propriété(s) non éditables ici (listes, images, valeurs calculées...) — à régler en code.",
+                    FontSize = 12,
+                    FontStyle = FontStyles.Italic,
+                    Foreground = TryFindResource("VitrineTexte") as Brush ?? Brushes.Black,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 14, 0, 0),
+                });
+            }
+            AppliquerFiltreGen();
+        }
+
+        private void AppliquerFiltreGen()
+        {
+            string filtre = genFiltre.Text ?? string.Empty;
+            var visiblesParSection = new Dictionary<string, bool>();
+            foreach (var (nom, ligne, section) in _genLignes)
+            {
+                if (string.IsNullOrEmpty(nom)) continue;
+                bool visible = filtre.Length == 0
+                    || nom.Contains(filtre, StringComparison.OrdinalIgnoreCase);
+                ligne.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                if (visible) visiblesParSection[section] = true;
+            }
+            foreach (var (nom, ligne, section) in _genLignes)
+            {
+                if (!string.IsNullOrEmpty(nom)) continue;
+                ligne.Visibility = visiblesParSection.ContainsKey(section)
+                    ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        private UIElement? LigneEditeurGen(string nom, DependencyProperty dp, string genre)
+        {
+            if (_genDemo == null) return null;
+            object? courant = _genDemo.GetValue(dp);
+            var grille = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+            grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
+            grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var etiquette = new TextBlock
+            {
+                Text = nom,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 13,
+                VerticalAlignment = VerticalAlignment.Center,
+                Foreground = TryFindResource("VitrineTexte") as Brush ?? Brushes.Black,
+            };
+            Grid.SetColumn(etiquette, 0);
+            grille.Children.Add(etiquette);
+            UIElement? editeur = CreerEditeurGen(nom, dp, genre, courant);
+            if (editeur == null) return null;
+            Grid.SetColumn(editeur, 1);
+            grille.Children.Add(editeur);
+            return grille;
+        }
+
+        private UIElement? CreerEditeurGen(string nom, DependencyProperty dp, string genre, object? courant)
+        {
+            switch (genre)
+            {
+                case "bool":
+                {
+                    var bascule = new ToggleSwitchCustom { IsChecked = courant is true };
+                    bascule.Tag = dp;
+                    bascule.Checked += GenBascule_Changed;
+                    bascule.Unchecked += GenBascule_Changed;
+                    return bascule;
+                }
+                case "double":
+                case "int":
+                {
+                    var nombre = new NumericUpDownCustom
+                    {
+                        Width = 160, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        Minimum = -10000, Maximum = 10000,
+                        Format = genre == "int" ? "0" : "0.##",
+                        Value = courant is double d ? d : courant is int i ? i : 0,
+                    };
+                    nombre.Tag = (dp, genre);
+                    SurveillerGen(nombre, NumericUpDownCustom.ValueProperty, GenNombre_Changed);
+                    return nombre;
+                }
+                case "CornerRadius":
+                case "Thickness":
+                {
+                    // 4 chiffres : coins = haut-gauche, haut-droite,
+                    // bas-droite, bas-gauche ; épaisseur = gauche, haut,
+                    // droite, bas. NaN (ex. TextPadding par défaut) = 0.
+                    var rangee = new StackPanel { Orientation = Orientation.Horizontal };
+                    string[] etiquettes = genre == "CornerRadius"
+                        ? new[] { "HG", "HD", "BD", "BG" } : new[] { "G", "H", "D", "B" };
+                    double[] valeurs = ValeursCoinsGen(courant, genre);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        rangee.Children.Add(new TextBlock
+                        {
+                            Text = etiquettes[i],
+                            FontSize = 12,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Foreground = TryFindResource("VitrineTexte") as Brush ?? Brushes.Black,
+                            Margin = new Thickness(0, 0, 4, 0),
+                        });
+                        var nombre = new NumericUpDownCustom
+                        {
+                            Width = 80, Height = 36, Minimum = -10000, Maximum = 10000,
+                            Format = "0.##", Value = valeurs[i],
+                            Margin = new Thickness(0, 0, 10, 0),
+                        };
+                        nombre.Tag = (dp, genre, rangee);
+                        SurveillerGen(nombre, NumericUpDownCustom.ValueProperty, GenNombre_Changed);
+                        rangee.Children.Add(nombre);
+                    }
+                    return rangee;
+                }
+                case "Brush":
+                {
+                    var couleurs = new ColorPickerCustom
+                    {
+                        Width = 240, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        SelectedColor = (courant as SolidColorBrush)?.Color ?? Colors.Black,
+                    };
+                    couleurs.Tag = (dp, genre);
+                    couleurs.ColorChanged += GenCouleur_Changed;
+                    return couleurs;
+                }
+                case "Color":
+                {
+                    var couleurs = new ColorPickerCustom
+                    {
+                        Width = 240, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        SelectedColor = courant is Color c ? c : Colors.Black,
+                    };
+                    couleurs.Tag = (dp, genre);
+                    couleurs.ColorChanged += GenCouleur_Changed;
+                    return couleurs;
+                }
+                case "string":
+                case "object":
+                {
+                    var texte = new TextBoxCustom
+                    {
+                        Width = 300, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        Text = courant is string s ? s : string.Empty,
+                    };
+                    texte.Tag = (dp, genre);
+                    texte.TextChanged += GenTexte_Changed;
+                    return texte;
+                }
+                case "char":
+                {
+                    var texte = new TextBoxCustom
+                    {
+                        Width = 60, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        Text = courant is char ch ? ch.ToString() : string.Empty,
+                    };
+                    texte.Tag = (dp, genre);
+                    texte.TextChanged += GenTexte_Changed;
+                    return texte;
+                }
+                case "enum":
+                {
+                    var combo = new ComboBoxCustom
+                    {
+                        Width = 240, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        ItemsSource = Enum.GetNames(Nullable.GetUnderlyingType(dp.PropertyType) ?? dp.PropertyType),
+                        SelectedItem = courant?.ToString() ?? string.Empty,
+                    };
+                    combo.Tag = (dp, genre);
+                    SurveillerGen(combo, ComboBoxCustom.SelectedItemProperty, GenSelection_Changed);
+                    return combo;
+                }
+                case "FontWeight":
+                {
+                    string[] noms = { "Thin", "ExtraLight", "Light", "Normal", "Medium", "SemiBold", "Bold", "ExtraBold", "Black" };
+                    var combo = new ComboBoxCustom
+                    {
+                        Width = 200, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        ItemsSource = noms,
+                        SelectedItem = courant is FontWeight poids ? NomPoidsGen(poids) : "Normal",
+                    };
+                    combo.Tag = (dp, genre);
+                    SurveillerGen(combo, ComboBoxCustom.SelectedItemProperty, GenSelection_Changed);
+                    return combo;
+                }
+                case "FontStyle":
+                {
+                    string[] noms = { "Normal", "Italic", "Oblique" };
+                    var combo = new ComboBoxCustom
+                    {
+                        Width = 200, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        ItemsSource = noms,
+                        SelectedItem = courant is FontStyle style ? NomStyleGen(style) : "Normal",
+                    };
+                    combo.Tag = (dp, genre);
+                    SurveillerGen(combo, ComboBoxCustom.SelectedItemProperty, GenSelection_Changed);
+                    return combo;
+                }
+                case "FontStretch":
+                {
+                    string[] noms = { "UltraCondensed", "ExtraCondensed", "Condensed", "SemiCondensed", "Normal", "SemiExpanded", "Expanded", "ExtraExpanded", "UltraExpanded" };
+                    var combo = new ComboBoxCustom
+                    {
+                        Width = 200, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        ItemsSource = noms,
+                        SelectedItem = courant is FontStretch etirement ? NomEtirementGen(etirement) : "Normal",
+                    };
+                    combo.Tag = (dp, genre);
+                    SurveillerGen(combo, ComboBoxCustom.SelectedItemProperty, GenSelection_Changed);
+                    return combo;
+                }
+                case "FontFamily":
+                {
+                    string[] polices = { "Arial", "Calibri", "Cambria", "Consolas", "Courier New", "Georgia", "Segoe UI", "Tahoma", "Times New Roman", "Verdana" };
+                    var combo = new ComboBoxCustom
+                    {
+                        Width = 200, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        ItemsSource = polices,
+                        SelectedItem = (courant as FontFamily)?.Source ?? "Segoe UI",
+                    };
+                    combo.Tag = (dp, genre);
+                    SurveillerGen(combo, ComboBoxCustom.SelectedItemProperty, GenSelection_Changed);
+                    return combo;
+                }
+                case "DateTime":
+                {
+                    var date = new DatePickerCustom
+                    {
+                        Width = 200, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        SelectedDate = courant as DateTime?,
+                    };
+                    date.Tag = dp;
+                    SurveillerGen(date, DatePickerCustom.SelectedDateProperty, GenDate_Changed);
+                    return date;
+                }
+                case "TimeSpan":
+                {
+                    var heure = new TimePickerCustom
+                    {
+                        Width = 200, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        SelectedTime = courant as TimeSpan?,
+                    };
+                    heure.Tag = dp;
+                    SurveillerGen(heure, TimePickerCustom.SelectedTimeProperty, GenHeure_Changed);
+                    return heure;
+                }
+                default:
+                    return null;
+            }
+        }
+
+        private static double[] ValeursCoinsGen(object? courant, string genre)
+        {
+            double[] valeurs = { 0, 0, 0, 0 };
+            if (genre == "CornerRadius" && courant is CornerRadius coins)
+                valeurs = new[] { coins.TopLeft, coins.TopRight, coins.BottomRight, coins.BottomLeft };
+            else if (genre == "Thickness" && courant is Thickness epaisseur)
+                valeurs = new[] { epaisseur.Left, epaisseur.Top, epaisseur.Right, epaisseur.Bottom };
+            for (int i = 0; i < 4; i++)
+                if (double.IsNaN(valeurs[i])) valeurs[i] = 0;
+            return valeurs;
+        }
+
+        private static string NomPoidsGen(FontWeight poids)
+        {
+            if (poids == FontWeights.Thin) return "Thin";
+            if (poids == FontWeights.ExtraLight) return "ExtraLight";
+            if (poids == FontWeights.Light) return "Light";
+            if (poids == FontWeights.Medium) return "Medium";
+            if (poids == FontWeights.SemiBold) return "SemiBold";
+            if (poids == FontWeights.Bold) return "Bold";
+            if (poids == FontWeights.ExtraBold) return "ExtraBold";
+            if (poids == FontWeights.Black) return "Black";
+            return "Normal";
+        }
+
+        private static FontWeight PoidsParNomGen(string nom) => nom switch
+        {
+            "Thin" => FontWeights.Thin,
+            "ExtraLight" => FontWeights.ExtraLight,
+            "Light" => FontWeights.Light,
+            "Medium" => FontWeights.Medium,
+            "SemiBold" => FontWeights.SemiBold,
+            "Bold" => FontWeights.Bold,
+            "ExtraBold" => FontWeights.ExtraBold,
+            "Black" => FontWeights.Black,
+            _ => FontWeights.Normal,
+        };
+
+        private static string NomStyleGen(FontStyle style)
+        {
+            if (style == FontStyles.Italic) return "Italic";
+            if (style == FontStyles.Oblique) return "Oblique";
+            return "Normal";
+        }
+
+        private static FontStyle StyleParNomGen(string nom) => nom switch
+        {
+            "Italic" => FontStyles.Italic,
+            "Oblique" => FontStyles.Oblique,
+            _ => FontStyles.Normal,
+        };
+
+        private static string NomEtirementGen(FontStretch etirement)
+        {
+            if (etirement == FontStretches.UltraCondensed) return "UltraCondensed";
+            if (etirement == FontStretches.ExtraCondensed) return "ExtraCondensed";
+            if (etirement == FontStretches.Condensed) return "Condensed";
+            if (etirement == FontStretches.SemiCondensed) return "SemiCondensed";
+            if (etirement == FontStretches.SemiExpanded) return "SemiExpanded";
+            if (etirement == FontStretches.Expanded) return "Expanded";
+            if (etirement == FontStretches.ExtraExpanded) return "ExtraExpanded";
+            if (etirement == FontStretches.UltraExpanded) return "UltraExpanded";
+            return "Normal";
+        }
+
+        private static FontStretch EtirementParNomGen(string nom) => nom switch
+        {
+            "UltraCondensed" => FontStretches.UltraCondensed,
+            "ExtraCondensed" => FontStretches.ExtraCondensed,
+            "Condensed" => FontStretches.Condensed,
+            "SemiCondensed" => FontStretches.SemiCondensed,
+            "SemiExpanded" => FontStretches.SemiExpanded,
+            "Expanded" => FontStretches.Expanded,
+            "ExtraExpanded" => FontStretches.ExtraExpanded,
+            "UltraExpanded" => FontStretches.UltraExpanded,
+            _ => FontStretches.Normal,
+        };
+
+        private void GenBascule_Changed(object sender, RoutedEventArgs e)
+        {
+            if (sender is ToggleSwitchCustom bascule && bascule.Tag is DependencyProperty dp)
+                AppliquerGen(dp, bascule.IsChecked);
+        }
+
+        private void GenTexte_Changed(object sender, RoutedEventArgs e)
+        {
+            if (sender is not TextBoxCustom texte || texte.Tag is not (DependencyProperty dp, string genre)) return;
+            object? valeur = genre == "char"
+                ? texte.Text.Length == 0 ? _genTemoin?.GetValue(dp) : texte.Text[0]
+                : texte.Text;
+            AppliquerGen(dp, valeur);
+        }
+
+        private void GenCouleur_Changed(object sender, RoutedEventArgs e)
+        {
+            if (sender is not ColorPickerCustom couleurs || couleurs.Tag is not (DependencyProperty dp, string genre)) return;
+            object? valeur = genre == "Brush"
+                ? new SolidColorBrush(couleurs.SelectedColor)
+                : couleurs.SelectedColor;
+            AppliquerGen(dp, valeur);
+        }
+
+        private void GenNombre_Changed(object? sender, EventArgs e)
+        {
+            if (sender is not NumericUpDownCustom nombre) return;
+            if (nombre.Tag is (DependencyProperty dp, string genre, StackPanel rangee))
+            {
+                var nombres = rangee.Children.OfType<NumericUpDownCustom>().ToArray();
+                if (nombres.Length != 4) return;
+                double[] v = nombres.Select(n => n.Value).ToArray();
+                object? valeur = genre == "CornerRadius"
+                    ? new CornerRadius(v[0], v[1], v[2], v[3])
+                    : new Thickness(v[0], v[1], v[2], v[3]);
+                AppliquerGen(dp, valeur);
+            }
+            else if (nombre.Tag is (DependencyProperty dpSimple, string genreSimple))
+            {
+                object? valeur = genreSimple == "int" ? (int)Math.Round(nombre.Value) : nombre.Value;
+                AppliquerGen(dpSimple, valeur);
+            }
+        }
+
+        private void GenSelection_Changed(object? sender, EventArgs e)
+        {
+            if (sender is not ComboBoxCustom combo || combo.Tag is not (DependencyProperty dp, string genre)) return;
+            if (combo.SelectedItem is not string nom) return;
+            Type typeEnum = Nullable.GetUnderlyingType(dp.PropertyType) ?? dp.PropertyType;
+            object? valeur = genre switch
+            {
+                "enum" => Enum.Parse(typeEnum, nom),
+                "FontWeight" => PoidsParNomGen(nom),
+                "FontStyle" => StyleParNomGen(nom),
+                "FontStretch" => EtirementParNomGen(nom),
+                "FontFamily" => new FontFamily(nom),
+                _ => null,
+            };
+            if (valeur != null) AppliquerGen(dp, valeur);
+        }
+
+        private void GenDate_Changed(object? sender, EventArgs e)
+        {
+            if (sender is not DatePickerCustom date || date.Tag is not DependencyProperty dp) return;
+            object? valeur = date.SelectedDate ?? _genTemoin?.GetValue(dp);
+            AppliquerGen(dp, valeur);
+        }
+
+        private void GenHeure_Changed(object? sender, EventArgs e)
+        {
+            if (sender is not TimePickerCustom heure || heure.Tag is not DependencyProperty dp) return;
+            object? valeur = heure.SelectedTime ?? _genTemoin?.GetValue(dp);
+            AppliquerGen(dp, valeur);
+        }
+
+        private void AppliquerGen(DependencyProperty dp, object? valeur)
+        {
+            _genDemo?.SetValue(dp, valeur);
+            RegenererGen();
+        }
+
+        // Seulement ce qui a changé par rapport au contrôle de base
+        // (le témoin) : le XAML et le C# générés restent courts.
+        private void RegenererGen()
+        {
+            if (_genDemo == null || _genTemoin == null || _genType == null) return;
+            var attrsXaml = new List<string>();
+            var lignesCs = new List<string>();
+            foreach (var (nom, dp) in _genDps)
+            {
+                object? actuel = _genDemo.GetValue(dp);
+                object? base_ = _genTemoin.GetValue(dp);
+                if (ValeursEgalesGen(actuel, base_)) continue;
+                string genre = GenreEditeurGen(dp.PropertyType);
+                if (genre == string.Empty) continue;
+                string? xaml = FormaterXamlGen(actuel, genre);
+                string? cs = FormaterCSharpGen(actuel, dp.PropertyType, genre);
+                if (xaml != null) attrsXaml.Add($"{nom}=\"{xaml}\"");
+                if (cs != null) lignesCs.Add($"controle.{nom} = {cs};");
+            }
+            string nomType = _genType.Name;
+            genXaml.Text = attrsXaml.Count == 0
+                ? $"<custom:{nomType} />"
+                : $"<custom:{nomType} {string.Join(" ", attrsXaml)} />";
+            genCs.Text = lignesCs.Count == 0
+                ? $"var controle = new {nomType}();"
+                : $"var controle = new {nomType}();\n" + string.Join("\n", lignesCs);
+        }
+
+        // Comparaison qui supporte NaN (double.NaN == double.NaN est faux
+        // avec ==, vrai avec Equals) et les pinceaux (même couleur).
+        private static bool ValeursEgalesGen(object? a, object? b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null) return false;
+            if (a is double da && b is double db) return da.Equals(db);
+            if (a is float fa && b is float fb) return fa.Equals(fb);
+            if (a is Thickness ta && b is Thickness tb)
+                return ta.Left.Equals(tb.Left) && ta.Top.Equals(tb.Top)
+                    && ta.Right.Equals(tb.Right) && ta.Bottom.Equals(tb.Bottom);
+            if (a is CornerRadius ca && b is CornerRadius cb)
+                return ca.TopLeft.Equals(cb.TopLeft) && ca.TopRight.Equals(cb.TopRight)
+                    && ca.BottomRight.Equals(cb.BottomRight) && ca.BottomLeft.Equals(cb.BottomLeft);
+            if (a is SolidColorBrush ba && b is SolidColorBrush bb) return ba.Color == bb.Color;
+            if (a is Brush || b is Brush) return false;
+            if (a is System.Collections.IEnumerable ea && b is System.Collections.IEnumerable eb && a is not string)
+            {
+                var la = ea.Cast<object?>().ToList();
+                var lb = eb.Cast<object?>().ToList();
+                return la.Count == lb.Count && la.Zip(lb).All(p => ValeursEgalesGen(p.First, p.Second));
+            }
+            return a.Equals(b);
+        }
+
+        private static string FormaterNombreGen(double valeur) =>
+            double.IsNaN(valeur) ? "NaN" : valeur.ToString("0.##", CultureInfo.InvariantCulture);
+
+        private static string FormaterCoinsGen(CornerRadius coins) =>
+            coins.TopLeft.Equals(coins.TopRight) && coins.TopLeft.Equals(coins.BottomRight) && coins.TopLeft.Equals(coins.BottomLeft)
+                ? FormaterNombreGen(coins.TopLeft)
+                : $"{FormaterNombreGen(coins.TopLeft)},{FormaterNombreGen(coins.TopRight)},{FormaterNombreGen(coins.BottomRight)},{FormaterNombreGen(coins.BottomLeft)}";
+
+        private static string FormaterEpaisseurGen(Thickness epaisseur) =>
+            epaisseur.Left.Equals(epaisseur.Top) && epaisseur.Left.Equals(epaisseur.Right) && epaisseur.Left.Equals(epaisseur.Bottom)
+                ? FormaterNombreGen(epaisseur.Left)
+                : $"{FormaterNombreGen(epaisseur.Left)},{FormaterNombreGen(epaisseur.Top)},{FormaterNombreGen(epaisseur.Right)},{FormaterNombreGen(epaisseur.Bottom)}";
+
+        private static string EchappementCSharpGen(string texte) =>
+            texte.Replace("\\", "\\\\").Replace("\"", "\\\"");
+
+        private static string? FormaterXamlGen(object? valeur, string genre)
+        {
+            if (valeur == null) return null;
+            return genre switch
+            {
+                "bool" => (bool)valeur ? "True" : "False",
+                "double" => FormaterNombreGen((double)valeur),
+                "int" => ((int)valeur).ToString(CultureInfo.InvariantCulture),
+                "string" => XmlAttr((string)valeur),
+                "char" => XmlAttr(valeur.ToString() ?? string.Empty),
+                "Brush" => valeur is SolidColorBrush pinceau ? Hex(pinceau.Color) : null,
+                "Color" => Hex((Color)valeur),
+                "CornerRadius" => FormaterCoinsGen((CornerRadius)valeur),
+                "Thickness" => FormaterEpaisseurGen((Thickness)valeur),
+                "FontWeight" => NomPoidsGen((FontWeight)valeur),
+                "FontStyle" => NomStyleGen((FontStyle)valeur),
+                "FontStretch" => NomEtirementGen((FontStretch)valeur),
+                "FontFamily" => (valeur as FontFamily)?.Source,
+                "DateTime" => ((DateTime)valeur).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                "TimeSpan" => ((TimeSpan)valeur).ToString(@"hh\:mm", CultureInfo.InvariantCulture),
+                "object" => valeur is string s ? XmlAttr(s) : null,
+                "enum" => valeur.ToString(),
+                _ => null,
+            };
+        }
+
+        private static string? FormaterCSharpGen(object? valeur, Type type, string genre)
+        {
+            if (valeur == null) return null;
+            return genre switch
+            {
+                "bool" => (bool)valeur ? "true" : "false",
+                "double" => FormaterNombreGen((double)valeur),
+                "int" => ((int)valeur).ToString(CultureInfo.InvariantCulture),
+                "string" => "\"" + EchappementCSharpGen((string)valeur) + "\"",
+                "char" => "'" + EchappementCSharpGen(valeur.ToString() ?? string.Empty) + "'",
+                "Brush" => valeur is SolidColorBrush pinceau
+                    ? $"new SolidColorBrush((Color)ColorConverter.ConvertFromString(\"{Hex(pinceau.Color)}\"))" : null,
+                "Color" => $"(Color)ColorConverter.ConvertFromString(\"{Hex((Color)valeur)}\")",
+                "CornerRadius" => FormaterCoinsCSharpGen((CornerRadius)valeur),
+                "Thickness" => FormaterEpaisseurCSharpGen((Thickness)valeur),
+                "FontWeight" => "FontWeights." + NomPoidsGen((FontWeight)valeur),
+                "FontStyle" => "FontStyles." + NomStyleGen((FontStyle)valeur),
+                "FontStretch" => "FontStretches." + NomEtirementGen((FontStretch)valeur),
+                "FontFamily" => $"new FontFamily(\"{EchappementCSharpGen((valeur as FontFamily)?.Source ?? string.Empty)}\")",
+                "DateTime" => $"new DateTime({((DateTime)valeur).Year}, {((DateTime)valeur).Month}, {((DateTime)valeur).Day})",
+                "TimeSpan" => $"new TimeSpan({((TimeSpan)valeur).Hours}, {((TimeSpan)valeur).Minutes}, 0)",
+                "object" => valeur is string s ? "\"" + EchappementCSharpGen(s) + "\"" : null,
+                "enum" => type.Name + "." + valeur.ToString(),
+                _ => null,
+            };
+        }
+
+        private static string FormaterCoinsCSharpGen(CornerRadius coins) =>
+            coins.TopLeft.Equals(coins.TopRight) && coins.TopLeft.Equals(coins.BottomRight) && coins.TopLeft.Equals(coins.BottomLeft)
+                ? $"new CornerRadius({FormaterNombreGen(coins.TopLeft)})"
+                : $"new CornerRadius({FormaterNombreGen(coins.TopLeft)}, {FormaterNombreGen(coins.TopRight)}, {FormaterNombreGen(coins.BottomRight)}, {FormaterNombreGen(coins.BottomLeft)})";
+
+        private static string FormaterEpaisseurCSharpGen(Thickness epaisseur) =>
+            epaisseur.Left.Equals(epaisseur.Top) && epaisseur.Left.Equals(epaisseur.Right) && epaisseur.Left.Equals(epaisseur.Bottom)
+                ? $"new Thickness({FormaterNombreGen(epaisseur.Left)})"
+                : $"new Thickness({FormaterNombreGen(epaisseur.Left)}, {FormaterNombreGen(epaisseur.Top)}, {FormaterNombreGen(epaisseur.Right)}, {FormaterNombreGen(epaisseur.Bottom)})";
 
         private void ShowPage(string nom)
         {

@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 47
+// VERSION : 48
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -367,7 +367,15 @@
 //        page Données : +10 cartes utilitaires (requis, priorités,
 //        groupe, filtre, identifiant, favoris, DataChanged,
 //        boîte à outils, GetAllData, FindByDataName) ; Vitrine :
-//        607 exemples + 37 blocs, 30 contrôles, 38 pages.
+//        Vitrine : 607 exemples + 37 blocs, 30 contrôles,
+//        38 pages.
+//   v48 (2026-11-29) : page Générateur (méga-custom) —
+//        choisir un contrôle, régler TOUTES ses propriétés
+//        (les siennes + celles héritées de WPF) avec nos
+//        propres contrôles, récupérer le XAML et le C#
+//        générés (seulement ce qui a changé) ; recherche
+//        de contrôles + filtre de propriétés ; Vitrine :
+//        612 exemples + 38 blocs, 30 contrôles, 39 pages.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -379,6 +387,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 47;
+    public const int Version = 48;
 }
 

@@ -1,5 +1,16 @@
-Updates prévues — version 48 (CustomObjectWPF)
+Updates prévues — version 49 (CustomObjectWPF)
 ================================================
+v48 LIVRÉE le 2026-11-29 : page Générateur (méga-custom) —
+choisir un contrôle (recherche), régler TOUTES ses propriétés
+(les siennes + celles héritées de WPF) avec nos propres
+contrôles (ToggleSwitch, NumericUpDown, ColorPicker, ComboBox,
+TextBox, DatePicker, TimePicker), récupérer le XAML et le C#
+générés — seulement ce qui a changé par rapport au contrôle
+de base (comparé à un témoin neuf) ; filtre de propriétés ;
+listes (ItemsSource) et images non générées, SelectedItem
+exclu (dépend des listes). Vitrine : 612 exemples + 38 blocs
+de code, 30 contrôles, 39 pages.
+
 v47 LIVRÉE le 2026-11-29 : propriétés partagées + Données
 enrichie — carte « Propriétés partagées » sur les 30 pages de
 contrôles (liens Hyperlink vers les 5 pages partagées) ; 5
@@ -161,7 +172,8 @@ et moins).
 DÉJÀ FAIT
 ------------------------------------------------
 
-- v47 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v48 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v47 (livrée 2026-11-29) : propriétés partagées + 5 pages partagées + Données enrichie.
 - v46 (livrée 2026-11-29) : les 3 idées approuvées + CustomRegex et validateur, thème et data.
 - v45 (livrée 2026-11-29) : corrections de Samuel — RangeSlider
   ValueTooltip, ScrollViewer sans barre verticale, TagBox

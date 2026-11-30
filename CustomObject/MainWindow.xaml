@@ -7,7 +7,7 @@
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v47" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v48" Width="1020" Height="860"
         Background="{DynamicResource VitrineFondFenetre}" Foreground="{DynamicResource VitrineTexte}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -109,7 +109,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" Text="CustomObjectWPF" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource VitrineAccent}" />
-                <TextBlock Grid.Row="1" Text="v47 — 30 contrôles" FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" Margin="0,2,0,0" />
+                <TextBlock Grid.Row="1" Text="v48 — 30 contrôles" FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" Margin="0,2,0,0" />
                 <custom:SearchBoxCustom Grid.Row="2" x:Name="navSearch" Watermark="Rechercher..." CornerRadius="8" Height="38" FontSize="14" Margin="0,14,0,10" />
                 <custom:ListBoxCustom Grid.Row="3" x:Name="navList" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource VitrineTexte}"
                                       SelectedItemBackground="{DynamicResource VitrineAccent}" SelectedItemForeground="Black"
@@ -143,7 +143,7 @@
                 <!-- ===== Accueil ===== -->
                 <StackPanel x:Name="page_Accueil">
                     <TextBlock Text="Tous les contrôles" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="30 contrôles custom + 2 systèmes (thèmes et données) + 5 propriétés partagées, prêts à copier dans ton projet. Clique une carte pour voir les exemples — chaque exemple montre une propriété et ce qu'elle fait." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="30 contrôles custom + 2 systèmes (thèmes et données) + 5 propriétés partagées + 1 générateur, prêts à copier dans ton projet. Clique une carte pour voir les exemples — chaque exemple montre une propriété et ce qu'elle fait." Style="{StaticResource DescriptionPage}" />
                     <UniformGrid Columns="2">
                         <Border Style="{StaticResource CarteAccueil}" Tag="ButtonCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
@@ -382,8 +382,14 @@
                                 <TextBlock Text="Texte fantôme dans les champs." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource CarteAccueil}" Tag="Générateur" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="Générateur" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Règle toutes les propriétés d'un contrôle et récupère le XAML et le C#." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
                     </UniformGrid>
-                    <TextBlock Text="Librairie v47 — projet CustomObjectWPF à référencer dans ton projet (ProjectReference), ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF&quot; et c'est prêt." FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" TextWrapping="Wrap" Margin="6,10,6,0" />
+                    <TextBlock Text="Librairie v48 — projet CustomObjectWPF à référencer dans ton projet (ProjectReference), ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF&quot; et c'est prêt." FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" TextWrapping="Wrap" Margin="6,10,6,0" />
                 </StackPanel>
 
                 <!-- ===== ButtonCustom ===== -->
@@ -6613,6 +6619,64 @@
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Mettre un watermark en XAML et en C#." Style="{StaticResource Description}" />
                             <TextBox x:Name="code_Watermark" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+
+                <!-- ===== Générateur ===== -->
+                <StackPanel x:Name="page_Générateur" Visibility="Collapsed">
+                    <TextBlock Text="Générateur" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="Choisis un contrôle, règle toutes ses propriétés, récupère le XAML et le C# — seulement ce que tu as changé par rapport au contrôle de base." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Choisir un contrôle" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Tape le début d'un nom pour filtrer la liste, puis clique sur le contrôle à régler. Tous les réglages faits ici apparaissent dans le XAML et le C# générés." Style="{StaticResource Description}" />
+                            <custom:SearchBoxCustom x:Name="genSearch" Width="300" Height="36" HorizontalAlignment="Left" Watermark="Rechercher un contrôle..." />
+                            <custom:ListBoxCustom x:Name="genListe" Width="300" Height="180" Margin="0,10,0,0" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Aperçu" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock x:Name="genApercuNom" Text="ButtonCustom" Style="{StaticResource Description}" />
+                            <Border Background="{DynamicResource VitrineFondCarte}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
+                                <ContentControl x:Name="genApercu" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Propriétés" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Toutes les propriétés du contrôle, les siennes et celles héritées de WPF. Seules celles que tu modifies apparaissent dans le code généré. Utilise le filtre pour retrouver une propriété par son nom." Style="{StaticResource Description}" />
+                            <custom:TextBoxCustom x:Name="genFiltre" Width="300" Height="36" HorizontalAlignment="Left" Watermark="Filtrer les propriétés..." />
+                            <StackPanel x:Name="genEditeurs" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="XAML généré" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le XAML du contrôle avec seulement tes réglages. Les listes (ItemsSource) et les images ne sont pas dedans : à ajouter à la main." Style="{StaticResource Description}" />
+                            <TextBox x:Name="genXaml" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="C# généré" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le même contrôle, en C#. Les listes (ItemsSource) et les images ne sont pas dedans : à ajouter à la main." Style="{StaticResource Description}" />
+                            <TextBox x:Name="genCs" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un exemple de contrôle généré, en XAML et en C#." Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_Générateur" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}" BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
                         </StackPanel>
                     </Border>
 
