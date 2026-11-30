@@ -18,7 +18,7 @@ using CustomObjectWPF.Model;
 namespace Vitrine
 {
     /// <summary>
-    /// Vitrine de navigation v49 : une page par contrôle, un exemple par propriété,
+    /// Vitrine de navigation v50 : une page par contrôle, un exemple par propriété,
     /// plus un bloc « Code à copier-coller » par contrôle (XAML simple sans commentaires
     /// + code C# pour interagir).
     /// Cartes d'exemples claires : les contrôles y montrent leurs vrais défauts.
@@ -30,7 +30,7 @@ namespace Vitrine
     {
         private readonly List<string> _navItems = new()
         {
-            "Accueil", "ButtonCustom", "CheckBoxCustom", "ToggleSwitchCustom",
+            "Home", "ButtonCustom", "CheckBoxCustom", "ToggleSwitchCustom",
             "CardCustom", "SliderCustom", "ListBoxCustom", "TextBoxCustom",
             "PasswordBoxCustom", "PasswordRevealCustom", "SearchBoxCustom",
             "NumericUpDownCustom", "ComboBoxCustom",
@@ -40,8 +40,8 @@ namespace Vitrine
             "TimePickerCustom", "TagBoxCustom", "ToastCustom", "AutoCompleteBoxCustom",
             "SegmentedControlCustom", "ScrollViewerCustom",
             "RangeSliderCustom", "PaginationCustom", "DividerCustom",
-            "Thèmes", "Données",
-            "Néon", "Coins arrondis", "Badge", "Bordure", "Watermark", "Générateur"
+            "Themes", "Data",
+            "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Generator"
         };
         // Sections de la barre latérale (v49) : une liste par section,
         // au lieu d'une seule liste plate (v37-v48).
@@ -56,9 +56,9 @@ namespace Vitrine
             "AutoCompleteBoxCustom", "SegmentedControlCustom", "ScrollViewerCustom", "RangeSliderCustom",
             "PaginationCustom", "DividerCustom"
         };
-        private static readonly string[] _navSystemes = { "Thèmes", "Données" };
-        private static readonly string[] _navPartages = { "Néon", "Coins arrondis", "Badge", "Bordure", "Watermark" };
-        private static readonly string[] _navGenerateur = { "Générateur" };
+        private static readonly string[] _navSystemes = { "Themes", "Data" };
+        private static readonly string[] _navPartages = { "Neon", "Rounded corners", "Badge", "Border", "Watermark" };
+        private static readonly string[] _navGenerateur = { "Generator" };
 
 
         // Index de recherche (v37) : une entrée par contrôle + une par
@@ -94,7 +94,7 @@ namespace Vitrine
             Ajouter("ProgressBarCustom", "ShowPercentage", "Maximum", "FillBrush", "TrackBrush", "BarHeight", "CornerRadius", "Neon", "Minimum", "PercentageForeground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("CircularProgressBarCustom", "ShowPercentage", "PercentageForeground", "Minimum", "Maximum", "FillBrush", "TrackBrush", "RingThickness", "StartAngle", "Neon", "NeonColor", "NeonRadius", "IsIndeterminate", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("DatePickerCustom", "DateFormat", "SelectedDate", "FirstDayOfWeek", "Watermark", "CalendarIconColor", "CalendarBackground", "Neon", "DisplayDate", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "IsDropDownOpen", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("TabControlCustom", "TabPosition", "SelectedTabBackground", "Neon", "TabHeight", "TabBackground", "TabFontWeight", "SelectedTabBorderBrush", "TabSpacing", "TabCornerRadius", "SelectedTabForeground", "UnselectedTabBackground", "UnselectedTabForeground", "TabBorderBrush", "ContentBackground", "ContentBorderBrush", "TabPadding", "TabFontSize", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("TabControlCustom", "TabPosition", "SelectedTabBackground", "Neon", "TabHeight", "TabBackground", "TabFontWeight", "SelectedTabBorderBrush", "TabSpacing", "TabCornerRadius", "SelectedTabForeground", "UnselectedTabBackground", "UnselectedTabForeground", "TabBorderBrush", "ContentBackground", "ContentBorderBrush", "TabPadding", "TabFontSize", "NeonColor", "NeonRadius");
             Ajouter("ExpanderCustom", "IsExpanded", "ExpandDirection", "HeaderBackground", "ArrowColor", "Neon", "HeaderForeground", "HeaderFontSize", "HeaderFontWeight", "ContentPadding", "CornerRadius", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("RatingCustom", "FilledBrush", "EmptyBrush", "HoverBrush", "AllowHalfStars", "IsReadOnly", "Maximum", "StarSize", "StarSpacing", "Neon", "StarShape", "BorderBrush", "BorderThickness", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("FilePickerCustom", "SelectedFilePath", "Filter", "Mode", "DialogTitle", "ButtonContent", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HoverBackground", "HoverBorderBrush", "ButtonBackground", "ButtonHoverBackground", "ButtonForeground", "IsEditable", "InitialDirectory", "DefaultExt", "AddExtension", "ShowTextBox", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
@@ -104,18 +104,18 @@ namespace Vitrine
             Ajouter("ToastCustom", "Title", "Message", "IsOpen", "Duration", "ShowProgressBar", "Position", "ShowCloseButton", "TitleForeground", "MessageForeground", "CornerRadius", "Neon", "ProgressBarBrush", "ProgressBarHeight", "Click", "Closed", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ProgressTrackBrush", "ProgressBarCornerRadius");
             Ajouter("AutoCompleteBoxCustom", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "SuggestionSelected", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "MaxDropDownHeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground");
             Ajouter("SegmentedControlCustom", "ItemsSource", "SelectedItem", "SelectedIndex", "DisplayMemberPath", "SelectedBackground", "SelectedForeground", "CornerRadius", "SegmentSpacing", "Orientation", "HoverBackground", "Neon", "SelectionChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ImageSize", "ImageSpacing", "SegmentedItem");
-            Ajouter("ScrollViewerCustom", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ScrollViewerCustom", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons");
             Ajouter("RangeSliderCustom", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined");
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush");
             Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "Text", "TextForeground", "Spacing", "Orientation", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "TextSpacing", "TextCornerRadius", "TextBackground", "TextPadding");
-            Ajouter("Thèmes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "ThemeChanged");
-            Ajouter("Données", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged");
-            Ajouter("Néon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
-            Ajouter("Coins arrondis", "CornerRadius", "TabCornerRadius", "TrackCornerRadius", "ThumbCornerRadius");
+            Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "ThemeChanged");
+            Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged");
+            Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
+            Ajouter("Rounded corners", "CornerRadius", "TabCornerRadius", "TrackCornerRadius", "ThumbCornerRadius");
             Ajouter("Badge", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "BadgeBorderBrush", "BadgeBorderThickness");
-            Ajouter("Bordure", "BorderBrush", "BorderThickness", "FocusedBorderBrush");
+            Ajouter("Border", "BorderBrush", "BorderThickness", "FocusedBorderBrush");
             Ajouter("Watermark", "Watermark", "WatermarkColor", "Placeholder");
-            Ajouter("Générateur", "XAML", "C#", "Propriétés", "Éditeur");
+            Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             return index;
         }
 
@@ -123,28 +123,28 @@ namespace Vitrine
         private List<EntreeRecherche> _suggestionsCourantes = new();
 
         private readonly Dictionary<string, UIElement> _pages = new();
-        private string _pageCourante = "Accueil";
+        private string _pageCourante = "Home";
 
         private readonly List<string> _documents = new()
         {
             "Rapport.docx", "Budget.xlsx", "Photo.png", "Contrat.pdf",
-            "Notes.txt", "Présentation.pptx", "Facture.pdf", "CV.docx",
+            "Notes.txt", "Presentation.pptx", "Facture.pdf", "CV.docx",
             "Code source.zip", "Manuel.pdf", "Liste.csv", "Dessin.svg"
         };
 
         // Tâches du cas d'utilisation « Filtre de liste » du
-        // SegmentedControlCustom (nouveau v37) : Nom + Statut
-        // (« Actifs » ou « Archivés »).
+        // SegmentedControlCustom (new in v37) : Nom + Statut
+        // ("Active" or "Archived").
         private readonly List<Tache> _taches = new()
         {
-            new("Préparer la présentation", "Actifs"),
-            new("Corriger le bug du Slider", "Actifs"),
-            new("Relire le README", "Actifs"),
-            new("Mettre à jour la vitrine", "Actifs"),
-            new("Exporter le rapport PDF", "Archivés"),
-            new("Nettoyer le dossier Images", "Archivés"),
+            new("Prepare the presentation", "Active"),
+            new("Fix the Slider bug", "Active"),
+            new("Reread the README", "Active"),
+            new("Update the showcase", "Active"),
+            new("Export the PDF report", "Archived"),
+            new("Clean the Images folder", "Archived"),
         };
-        // AutoCompleteBoxCustom (nouveau v37) : les listes des exemples.
+        // AutoCompleteBoxCustom (new in v37) : les listes des exemples.
         private readonly string[] _villes =
         {
             "Montréal", "Québec", "Laval", "Gatineau", "Longueuil", "Sherbrooke",
@@ -185,7 +185,7 @@ namespace Vitrine
 
             // Une page dont le nom contient un espace n'a pas le même x:Name
             // (un x:Name ne peut pas contenir d'espace) : on mappe ici.
-            var nomsPages = new Dictionary<string, string> { ["Coins arrondis"] = "CoinsArrondis" };
+            var nomsPages = new Dictionary<string, string> { ["Rounded corners"] = "RoundedCorners" };
             foreach (string nom in _navItems)
             {
                 string nomPage = nomsPages.TryGetValue(nom, out string? p) ? p : nom;
@@ -254,7 +254,7 @@ namespace Vitrine
             {
                 new("Documents"), new("Images"), new("Code"), new("Notes")
             };
-            // AutoCompleteBoxCustom (nouveau v37) : les listes viennent d'ici (ItemsSource).
+            // AutoCompleteBoxCustom (new in v37) : les listes viennent d'ici (ItemsSource).
             autoDemoDefaut.ItemsSource = _villes;
             autoDemoText.ItemsSource = _villes;
             autoDemoItems.ItemsSource = _villes;
@@ -279,7 +279,7 @@ namespace Vitrine
 
             // Palette prédéfinie custom de l'exemple PresetColors du
             // ColorPicker (4 couleurs seulement, la palette par défaut en
-            // a 16) — nouveau v32.
+            // a 16) — new in v32.
             colorDemoPalette.PresetColors = new ObservableCollection<Color>
             {
                 Colors.Red, Colors.Green, Colors.Blue, Colors.Yellow
@@ -288,14 +288,14 @@ namespace Vitrine
             // comme comboDemo1..16. Les SelectedIndex posés en XAML sont
             // appliqués quand ItemsSource arrive (le contrôle garde la
             // demande en attente tant que la liste est vide).
-            segItemsSourceDemo.ItemsSource = new[] { "Tous", "Actifs", "Archivés" };
+            segItemsSourceDemo.ItemsSource = new[] { "All", "Active", "Archived" };
             segDisplayDemo.ItemsSource = new List<Categorie>
             {
                 new("Documents"), new("Images"), new("Code"), new("Notes")
             };
             // Filtre de liste (cas d'utilisation) : la liste de départ = tout.
             lstTaches.ItemsSource = _taches.Select(t => t.Nom).ToList();
-            txtFiltreStatut.Text = $"{_taches.Count} tâche(s) — filtre : Tous";
+            txtFiltreStatut.Text = $"{_taches.Count} task(s) — filter: All";
 
             // Images des exemples : intégrées en base64 (voir ci-dessous).
             searchIconDemo.SearchIcon = ImageFromBase64(DemoLoupeBase64);
@@ -312,7 +312,7 @@ namespace Vitrine
             searchDemo.TextChanged += SearchDemo_TextChanged;
             searchDemo.Search += SearchDemo_Search;
             lstResultats.ItemsSource = _documents;
-            // SearchBoxCustom : autocomplétion (nouveau v37).
+            // SearchBoxCustom : autocomplétion (new in v37).
             searchAutoDemo.ItemsSource = _documents;
             searchAutoFiltreDemo.ItemsSource = _documents;
             searchAutoChoixDemo.ItemsSource = _documents;
@@ -324,24 +324,24 @@ namespace Vitrine
             btnTimeOpenDemo.Click += (s, e) => timeOpenDemo.IsDropDownOpen = !timeOpenDemo.IsDropDownOpen;
 
             RemplirCodesCopierColler();
-            // Thèmes (nouveau v46) : le thème Vert est défini en code
+            // Thèmes (new in v46) : le thème Vert est défini en code
             // (accent = le vert FitTracker #FF42A227) et le thème Sombre
             // est appliqué au démarrage pour que la zone de démo de la
             // page Thèmes soit habillée tout de suite.
-            ThemeManager.RegisterTheme("Vert", new Theme
+            ThemeManager.RegisterTheme("Green", new Theme
             {
-                Name = "Vert",
+                Name = "Green",
                 Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF42A227")),
             });
-            ThemeManager.ApplyTheme("Sombre");
-            if (txtThemeActuel != null) txtThemeActuel.Text = "Thème actif : Sombre.";
+            ThemeManager.ApplyTheme("Dark");
+            if (txtThemeActuel != null) txtThemeActuel.Text = "Active theme: Dark.";
             // Sélecteur de thème (v49) : les thèmes viennent de ThemeManager
             // (Clair, Sombre, Vert). La sélection est surveillée comme pour
             // les ComboBox des pages partagées (pas d'événement de sélection).
             themeCombo.ItemsSource = ThemeManager.Themes.Keys.ToList();
-            themeCombo.SelectedItem = ThemeManager.CurrentName ?? "Sombre";
+            themeCombo.SelectedItem = ThemeManager.CurrentName ?? "Dark";
             SurveillerSelection(themeCombo, AppliquerThemeChoisi);
-            ShowPage("Accueil");
+            ShowPage("Home");
         }
 
 
@@ -357,7 +357,7 @@ namespace Vitrine
         // est posé ici (en C#) pour éviter d'échapper les < > " dans le XAML.
         private void RemplirCodesCopierColler()
         {
-            code_ButtonCustom.Text = @"<custom:ButtonCustom Content=""Valider"" Width=""140"" Height=""42"" CornerRadius=""15""
+            code_ButtonCustom.Text = @"<custom:ButtonCustom Content=""Validate"" Width=""140"" Height=""42"" CornerRadius=""15""
                      HoverBackground=""DarkBlue"" PressedBackground=""DarkRed""
                      Icon=""Images/loupe.png"" IconWidth=""20"" IconSpacing=""8"" IconPosition=""Right""
                      IconColor=""Red"" IsLoading=""False"" LoadingColor=""Red""
@@ -365,18 +365,18 @@ namespace Vitrine
                      BadgeBorderBrush=""White"" BadgeBorderThickness=""2""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             codeCS_ButtonCustom.Text = @"var btn = new ButtonCustom();
-btn.Content = ""Valider"";
+btn.Content = ""Validate"";
 btn.Width = 140;
 btn.Height = 42;
 btn.CornerRadius = new CornerRadius(15);
-btn.IsLoading = true; // l'arc tourne, le clic est ignoré
+btn.IsLoading = true; // the arc spins, the click is ignored
 btn.Click += (s, e) => ValiderFormulaire();";
-            code_CheckBoxCustom.Text = @"<custom:CheckBoxCustom Content=""Se souvenir de moi"" IsChecked=""True"" CheckColor=""Black""
+            code_CheckBoxCustom.Text = @"<custom:CheckBoxCustom Content=""Remember me"" IsChecked=""True"" CheckColor=""Black""
                        BoxSize=""14"" BoxSpacing=""5"" BorderHover=""#FF2997DE"" CornerRadius=""0""
                        BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                        Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             codeCS_CheckBoxCustom.Text = @"var cb = new CheckBoxCustom();
-cb.Content = ""Se souvenir de moi"";
+cb.Content = ""Remember me"";
 cb.IsChecked = true;
 cb.CheckColor = Brushes.Black;
 cb.Checked += (s, e) => ActiverOption();
@@ -384,44 +384,44 @@ cb.Unchecked += (s, e) => DesactiverOption();";
             code_ToggleSwitchCustom.Text = @"<custom:ToggleSwitchCustom IsChecked=""True"" OnBrush=""#FF00D1FF"" OffBrush=""#FF555555""
                            ThumbBrush=""White"" OnTrackImage=""Images/nuit.png"" OffTrackImage=""Images/jour.png""
                            OnThumbImage=""Images/lune.png"" OffThumbImage=""Images/soleil.png""
-                           OnContent=""Activé"" OffContent=""Désactivé""
+                           OnContent=""On"" OffContent=""Off""
                            BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                            Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
-            codeCS_ToggleSwitchCustom.Text = @"var bascule = new ToggleSwitchCustom();
-bascule.IsChecked = true;
-bascule.OnContent = ""Activé"";
-bascule.OffContent = ""Désactivé"";
-bascule.Checked += (s, e) => ActiverMode();
-bascule.Unchecked += (s, e) => DesactiverMode();";
-            code_CardCustom.Text = @"<custom:CardCustom Title=""Paramètres"" TitleForeground=""Black"" TitleFontSize=""14""
-                   TitleFontWeight=""SemiBold"" CornerRadius=""0"" HeaderBackground=""#FF00D1FF""
-                   BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
-                   Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" Width=""320"">
-    <TextBlock Text=""Contenu de la carte..."" />
+            codeCS_ToggleSwitchCustom.Text = @"var toggle = new ToggleSwitchCustom();
+toggle.IsChecked = true;
+toggle.OnContent = ""On"";
+toggle.OffContent = ""Off"";
+toggle.Checked += (s, e) => ActiverMode();
+toggle.Unchecked += (s, e) => DesactiverMode();";
+            code_CardCustom.Text = @"<custom:CardCustom Title=""Settings"" TitleForeground=""Black"" TitleFontSize=""14"" /
+                    TitleFontWeight=""SemiBold"" CornerRadius=""0"" HeaderBackground=""#FF00D1FF"" /
+                    BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" /
+                    Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" Width=""320"">
+    <TextBlock Text=""Card content..."" />
 </custom:CardCustom>";
-            codeCS_CardCustom.Text = @"var carte = new CardCustom();
-carte.Title = ""Paramètres"";
-carte.Width = 320;
-carte.Content = new TextBlock { Text = ""Contenu de la carte..."" };";
+            codeCS_CardCustom.Text = @"var card = new CardCustom();
+card.Title = ""Settings"";
+card.Width = 320;
+card.Content = new TextBlock { Text = ""Card content..."" };";
             code_SliderCustom.Text = @"<custom:SliderCustom Value=""30"" Minimum=""0"" Maximum=""100"" TrackBrush=""#FF555555""
                      ThumbBrush=""#FF00D1FF"" TrackHeight=""6"" ThumbSize=""18""
                      TrackCornerRadius=""1000"" ThumbCornerRadius=""1000""
                      ValueTooltip=""True"" ValueTooltipFormat=""0.##"" ValueTooltipBackground=""#FF333333"" ValueTooltipForeground=""White""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
-            codeCS_SliderCustom.Text = @"var curseur = new SliderCustom();
-curseur.Minimum = 0;
-curseur.Maximum = 100;
-curseur.Value = 30;
-curseur.ValueChanged += (s, e) => AfficherValeur(e.NewValue);";
-            code_ListBoxCustom.Text = @"<custom:ListBoxCustom Width=""320"" Height=""140"" CornerRadius=""10"" ItemCornerRadius=""8""
-                      SelectedItemBackground=""#FF00D1FF"" SelectedItemForeground=""Black""
-                      SelectedItemBorderBrush=""#FF00D1FF"" SelectedItem=""Code"" EmptyText=""Aucun élément""
-                      ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0""
-                      ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
-                      ScrollBarWidth=""12"" ScrollBarCornerRadius=""6""
-                      ScrollBarOpacity=""1"" ShowArrowButtons=""False""
-                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"">
+            codeCS_SliderCustom.Text = @"var slider = new SliderCustom();
+slider.Minimum = 0;
+slider.Maximum = 100;
+slider.Value = 30;
+slider.ValueChanged += (s, e) => AfficherValeur(e.NewValue);";
+            code_ListBoxCustom.Text = @"<custom:ListBoxCustom Width=""320"" Height=""140"" CornerRadius=""10"" ItemCornerRadius=""8"" /
+                       SelectedItemBackground=""#FF00D1FF"" SelectedItemForeground=""Black"" /
+                       SelectedItemBorderBrush=""#FF00D1FF"" SelectedItem=""Code"" EmptyText=""No items"" /
+                       ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0"" /
+                       ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080"" /
+                       ScrollBarWidth=""12"" ScrollBarCornerRadius=""6"" /
+                       ScrollBarOpacity=""1"" ShowArrowButtons=""False"" /
+                       BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"">
     <ListBoxItem>Documents</ListBoxItem>
     <ListBoxItem>Images</ListBoxItem>
     <ListBoxItem>Code</ListBoxItem>
@@ -444,43 +444,43 @@ champ.Watermark = ""Tape ton nom..."";
 champ.InputMask = @""\d{3}-\d{3}-\d{4}"";
 champ.TextChanged += (s, e) => VerifierChamp(champ.IsValid);";
             code_PasswordBoxCustom.Text = @"<custom:PasswordBoxCustom Password=""secret"" PasswordChar=""•"" MaxLength=""0""
-                          Watermark=""Mot de passe"" WatermarkColor=""#FF808080""
+                          Watermark=""Password"" WatermarkColor=""#FF808080""
                           CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                           CustomRegex=""(?=.*[A-Z])(?=.*\d).{10,}""
                           BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                           Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
-            codeCS_PasswordBoxCustom.Text = @"var mdp = new PasswordBoxCustom();
-mdp.Password = ""secret"";
-mdp.PasswordChar = '•';
-mdp.MaxLength = 0; // 0 = pas de limite
-mdp.CustomRegex = ""(?=.*[A-Z])(?=.*\\d).{10,}"";
-bool valide = mdp.IsValid; // le mot de passe matche ton regex ?
-bool regexOk = mdp.IsRegexValid; // ton regex est légit ?
-string? erreur = mdp.RegexError; // pourquoi il ne l'est pas
-SeConnecter(mdp.Password); // le mot de passe se lit en code";
+            codeCS_PasswordBoxCustom.Text = @"var pwd = new PasswordBoxCustom();
+pwd.Password = ""secret"";
+pwd.PasswordChar = '•';
+pwd.MaxLength = 0; // 0 = no limit
+pwd.CustomRegex = ""(?=.*[A-Z])(?=.*\\d).{10,}"";
+bool valid = pwd.IsValid; // does the password match your regex?
+bool regexOk = pwd.IsRegexValid; // is your regex legit?
+string? error = pwd.RegexError; // why it isn't
+SeConnecter(pwd.Password); // the password is read in code";
             code_PasswordRevealCustom.Text = @"<custom:PasswordRevealCustom Password=""secret"" IsPasswordRevealed=""False"" PasswordChar=""•""
                              MaxLength=""0"" RevealImage=""Images/oeil-ouvert.png""
                              HideImage=""Images/oeil-ferme.png"" EyeColor=""Black""
-                             EyeHoverColor=""Orange"" EyeWidth=""45"" Watermark=""Mot de passe""
+                             EyeHoverColor=""Orange"" EyeWidth=""45"" Watermark=""Password""
                              WatermarkColor=""#FF808080"" CornerRadius=""10"" RevealOnHover=""True""
                              FocusedBorderBrush=""DarkBlue"" ShowPasswordStrength=""True""
                              MinimumStrength=""Good"" CustomRegex=""(?=.*[A-Z])(?=.*\d).{10,}""
                              BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                              Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
-            codeCS_PasswordRevealCustom.Text = @"var mdp = new PasswordRevealCustom();
-mdp.Password = ""secret"";
-mdp.IsPasswordRevealed = false;
-mdp.ShowPasswordStrength = true;
-PasswordStrength force = mdp.Strength; // Weak, Fair, Good ou Strong
-// La force est lisible même si la barre est cachée (ShowPasswordStrength = faux) :
-if (mdp.Strength >= PasswordStrength.Strong) { /* mot de passe accepté */ }
-mdp.MinimumStrength = PasswordStrength.Good;
-bool assezFort = mdp.IsStrongEnough; // la force atteint le niveau exigé ?
-mdp.CustomRegex = ""(?=.*[A-Z])(?=.*\\d).{10,}"";
-bool valide = mdp.IsValid; // le mot de passe matche ton regex ?
-bool regexOk = mdp.IsRegexValid; // ton regex est légit ?
-string? erreur = mdp.RegexError; // pourquoi il ne l'est pas";
-            code_SearchBoxCustom.Text = @"<custom:SearchBoxCustom Text="""" Watermark=""Rechercher..."" WatermarkColor=""#FF808080""
+            codeCS_PasswordRevealCustom.Text = @"var pwd = new PasswordRevealCustom();
+pwd.Password = ""secret"";
+pwd.IsPasswordRevealed = false;
+pwd.ShowPasswordStrength = true;
+PasswordStrength strength = pwd.Strength; // Weak, Fair, Good or Strong
+// Strength is readable even if the bar is hidden (ShowPasswordStrength = false):
+if (pwd.Strength >= PasswordStrength.Strong) { /* password accepted */ }
+pwd.MinimumStrength = PasswordStrength.Good;
+bool strongEnough = pwd.IsStrongEnough; // does the strength reach the required level?
+pwd.CustomRegex = ""(?=.*[A-Z])(?=.*\\d).{10,}"";
+bool valid = pwd.IsValid; // does the password match your regex?
+bool regexOk = pwd.IsRegexValid; // is your regex legit?
+string? error = pwd.RegexError; // why it isn't";
+            code_SearchBoxCustom.Text = @"<custom:SearchBoxCustom Text="""" Watermark=""Search..."" WatermarkColor=""#FF808080""
                         IconColor=""Black"" IconHoverColor=""DarkBlue"" ClearIconColor=""Red""
                         ClearIconHoverColor=""DarkRed"" SearchIconHoverBackground=""LightBlue""
                         ClearIconHoverBackground=""LightCoral"" SearchIcon=""Images/loupe.png""
@@ -496,12 +496,12 @@ string? erreur = mdp.RegexError; // pourquoi il ne l'est pas";
                         BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                         Search=""Recherche_Search"" SearchIconClicked=""Recherche_SearchIconClicked""
                         SuggestionChosen=""Recherche_SuggestionChosen"" />";
-            codeCS_SearchBoxCustom.Text = @"var recherche = new SearchBoxCustom();
-recherche.Watermark = ""Rechercher..."";
-recherche.ItemsSource = new[] { ""Rapport.docx"", ""Budget.xlsx"" };
-recherche.Search += (s, e) => LancerRecherche(recherche.Text);
-recherche.SearchIconClicked += (s, e) => LancerRecherche(recherche.Text);
-recherche.SuggestionChosen += (s, e) => LancerRecherche(e.Suggestion?.ToString() ?? """");";
+            codeCS_SearchBoxCustom.Text = @"var search = new SearchBoxCustom();
+search.Watermark = ""Search..."";
+search.ItemsSource = new[] { ""Rapport.docx"", ""Budget.xlsx"" };
+search.Search += (s, e) => LancerRecherche(search.Text);
+search.SearchIconClicked += (s, e) => LancerRecherche(search.Text);
+search.SuggestionChosen += (s, e) => LancerRecherche(e.Suggestion?.ToString() ?? """");";
             code_NumericUpDownCustom.Text = @"<custom:NumericUpDownCustom Value=""5"" Minimum=""0"" Maximum=""100"" Increment=""1"" Format=""C2""
                             Symbols=""PlusMinus"" ShowUpDownButtons=""True"" IsMouseWheelEnabled=""True""
                             ShowButtonsOnHover=""False""
@@ -509,15 +509,15 @@ recherche.SuggestionChosen += (s, e) => LancerRecherche(e.Suggestion?.ToString()
                             Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
                             Prefix=""$"" Suffix=""kg""
                             BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" />";
-            codeCS_NumericUpDownCustom.Text = @"var nombre = new NumericUpDownCustom();
-nombre.Minimum = 0;
-nombre.Maximum = 100;
-nombre.Value = 5;
-nombre.Increment = 1;
-nombre.Format = ""C2""; // prix : 5,00 $
-double valeur = nombre.Value; // à lire quand on valide";
+            codeCS_NumericUpDownCustom.Text = @"var number = new NumericUpDownCustom();
+number.Minimum = 0;
+number.Maximum = 100;
+number.Value = 5;
+number.Increment = 1;
+number.Format = ""C2""; // price: 5.00 $
+double value = number.Value; // to read when validating";
             code_ComboBoxCustom.Text = @"<custom:ComboBoxCustom ItemsSource=""{Binding Categories}"" SelectedItem=""{Binding CategorieChoisie}""
-                       DisplayMemberPath=""Nom"" Placeholder=""Choisir..."" PlaceholderColor=""#FF808080""
+                       DisplayMemberPath=""Nom"" Placeholder=""Choose..."" PlaceholderColor=""#FF808080""
                        MaxDropDownHeight=""200"" IsDropDownOpen=""False"" IsEditable=""True""
                        SelectedItemBackground=""#FF00D1FF"" SelectedItemForeground=""Black""
                        SelectedItemBorderBrush=""#FF00D1FF"" CornerRadius=""10""
@@ -536,10 +536,10 @@ combo.SelectionChanged += (s, e) => AfficherChoix(combo.SelectedItem);";
                            BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                            Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             codeCS_RadioButtonCustom.Text = @"var radio = new RadioButtonCustom();
-radio.Content = ""Petit"";
-radio.GroupName = ""Taille"";
+radio.Content = ""Small"";
+radio.GroupName = ""Size"";
 radio.IsChecked = true;
-radio.Checked += (s, e) => ChoisirTaille(""Petit"");";
+radio.Checked += (s, e) => ChoisirTaille(""Small"");";
             code_ProgressBarCustom.Text = @"<custom:ProgressBarCustom Value=""42"" Minimum=""0"" Maximum=""100""
                           TrackBrush=""#FF555555"" FillBrush=""#FF00D1FF"" CornerRadius=""6""
                           ShowPercentage=""True"" PercentageForeground=""Black"" BarHeight=""18""
@@ -563,7 +563,7 @@ anneau.Maximum = 100;
 anneau.Value = 42;
 anneau.IsIndeterminate = true; // arc qui tourne, sans %";
             code_DatePickerCustom.Text = @"<custom:DatePickerCustom SelectedDate=""2026-12-25"" DisplayDate=""2026-12-01"" DateFormat=""dd/MM/yyyy""
-                         Watermark=""Choisir une date..."" WatermarkColor=""#FF808080"" FirstDayOfWeek=""Monday""
+                         Watermark=""Choose a date..."" WatermarkColor=""#FF808080"" FirstDayOfWeek=""Monday""
                          CalendarIconColor=""Black"" CalendarBackground=""White"" IsDropDownOpen=""False""
                          CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                          BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
@@ -572,36 +572,36 @@ anneau.IsIndeterminate = true; // arc qui tourne, sans %";
 date.SelectedDate = new DateTime(2026, 12, 25);
 date.DateFormat = ""dd/MM/yyyy"";
 DateTime? choisie = date.SelectedDate; // null = pas de date";
-            code_TabControlCustom.Text = @"<custom:TabControlCustom TabPosition=""Top"" TabCornerRadius=""8""
-                       SelectedTabBackground=""#FF00D1FF"" SelectedTabForeground=""Black""
-                       UnselectedTabBackground=""#FF2D2D2D"" UnselectedTabForeground=""White""
-                       TabPadding=""12,6"" TabFontSize=""14"" TabFontWeight=""Normal""
-                       TabHeight=""32"" TabSpacing=""4"" TabBackground=""Transparent""
-                       SelectedTabBorderBrush=""#FF404040"" TabBorderBrush=""#FF404040""
-                       ContentBackground=""White"" ContentBorderBrush=""#FF404040""
-                       Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"">
-    <TabItem Header=""Accueil"">
-        <TextBlock Text=""Bienvenue sur l'accueil."" />
+            code_TabControlCustom.Text = @"<custom:TabControlCustom TabPosition=""Top"" TabCornerRadius=""8"" /
+                        SelectedTabBackground=""#FF00D1FF"" SelectedTabForeground=""Black"" /
+                        UnselectedTabBackground=""#FF2D2D2D"" UnselectedTabForeground=""White"" /
+                        TabPadding=""12,6"" TabFontSize=""14"" TabFontWeight=""Normal"" /
+                        TabHeight=""32"" TabSpacing=""4"" TabBackground=""Transparent"" /
+                        SelectedTabBorderBrush=""#FF404040"" TabBorderBrush=""#FF404040"" /
+                        ContentBackground=""White"" ContentBorderBrush=""#FF404040"" /
+                        Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"">
+    <TabItem Header=""Home"">
+        <TextBlock Text=""Welcome to the home page."" />
     </TabItem>
-    <TabItem Header=""Paramètres"">
-        <TextBlock Text=""Ici, les paramètres."" />
+    <TabItem Header=""Settings"">
+        <TextBlock Text=""Here, the settings."" />
     </TabItem>
 </custom:TabControlCustom>";
-            codeCS_TabControlCustom.Text = @"var onglets = new TabControlCustom();
-onglets.TabPosition = TabPosition.Top;
-onglets.Items.Add(new TabItem { Header = ""Accueil"" });
-onglets.SelectionChanged += (s, e) => AfficherOnglet(onglets.SelectedItem);";
-            code_ExpanderCustom.Text = @"<custom:ExpanderCustom Header=""Détails"" IsExpanded=""True"" ExpandDirection=""Down""
-                      HeaderBackground=""#FF00D1FF"" HeaderForeground=""Black"" HeaderFontSize=""14"" HeaderFontWeight=""SemiBold""
-                      ArrowColor=""Black"" ContentPadding=""0,8,0,0"" CornerRadius=""10""
-                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
-                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"">
-    <TextBlock Text=""Le contenu caché."" />
+            codeCS_TabControlCustom.Text = @"var tabs = new TabControlCustom();
+tabs.TabPosition = TabPosition.Top;
+tabs.Items.Add(new TabItem { Header = ""Home"" });
+onglets.SelectionChanged += (s, e) => AfficherOnglet(tabs.SelectedItem);";
+            code_ExpanderCustom.Text = @"<custom:ExpanderCustom Header=""Details"" IsExpanded=""True"" ExpandDirection=""Down"" /
+                       HeaderBackground=""#FF00D1FF"" HeaderForeground=""Black"" HeaderFontSize=""14"" HeaderFontWeight=""SemiBold"" /
+                       ArrowColor=""Black"" ContentPadding=""0,8,0,0"" CornerRadius=""10"" /
+                       BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" /
+                       Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"">
+    <TextBlock Text=""The hidden content."" />
 </custom:ExpanderCustom>";
             codeCS_ExpanderCustom.Text = @"var details = new ExpanderCustom();
-details.Header = ""Détails"";
+details.Header = ""Details"";
 details.IsExpanded = true;
-details.Content = new TextBlock { Text = ""Le contenu caché."" };";
+details.Content = new TextBlock { Text = ""The hidden content."" };";
             code_RatingCustom.Text = @"<custom:RatingCustom Value=""3"" Maximum=""5"" AllowHalfStars=""False""
                      IsReadOnly=""False"" StarSize=""24"" StarSpacing=""4"" StarShape=""Star""
                      FilledBrush=""Gold"" EmptyBrush=""#FFD3D3D3"" HoverBrush=""Orange""
@@ -609,23 +609,23 @@ details.Content = new TextBlock { Text = ""Le contenu caché."" };";
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
                      ValueChanged=""Rating_ValueChanged"" />";
-            codeCS_RatingCustom.Text = @"var note = new RatingCustom();
-note.Maximum = 5;
-note.Value = 3;
-note.ValueChanged += (s, e) => EnregistrerNote(e.NewValue);";
-            code_FilePickerCustom.Text = @"<custom:FilePickerCustom x:Name=""monPicker"" SelectedFilePath="""" Filter=""Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*""
-                          DialogTitle=""Choisir un fichier"" Mode=""Open"" ButtonContent=""Parcourir…""
+            codeCS_RatingCustom.Text = @"var rating = new RatingCustom();
+rating.Maximum = 5;
+rating.Value = 3;
+rating.ValueChanged += (s, e) => EnregistrerNote(e.NewValue);";
+            code_FilePickerCustom.Text = @"<custom:FilePickerCustom x:Name=""myPicker"" SelectedFilePath="""" Filter=""Images|*.png;*.jpg;*.jpeg|All files|*.*""
+                          DialogTitle=""Choose a file"" Mode=""Open"" ButtonContent=""Browse…""
                           InitialDirectory=""C:\Users\Public\Documents"" IsEditable=""False""
-                          Watermark=""Aucun fichier choisi"" WatermarkColor=""#FF808080""
+                          Watermark=""No file selected"" WatermarkColor=""#FF808080""
                           CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                           HoverBackground=""#FFE8F4FF"" HoverBorderBrush=""Green""
                           ButtonBackground=""#FFF0F0F0"" ButtonHoverBackground=""#FFE0E0E0""
                           ButtonForeground=""Black"" DefaultExt=""json"" AddExtension=""True"" ShowTextBox=""True""
                           BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                           Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                          FilePicked=""MonPicker_FilePicked"" />";
+                          FilePicked=""MyPicker_FilePicked"" />";
             codeCS_FilePickerCustom.Text = @"var picker = new FilePickerCustom();
-picker.Filter = ""Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*"";
+picker.Filter = ""Images|*.png;*.jpg;*.jpeg|All files|*.*"";
 picker.Mode = FilePickerMode.Open;
 picker.FilePicked += (s, e) => OuvrirFichier(picker.SelectedFilePath);";
             code_ColorPickerCustom.Text = @"<custom:ColorPickerCustom SelectedColor=""Red"" IsDropDownOpen=""False""
@@ -639,12 +639,12 @@ picker.SelectedColor = Colors.Red;
 picker.PresetColors = new ObservableCollection<Color> { Colors.Red, Colors.Green, Colors.Blue, Colors.Yellow };
 picker.ColorChanged += (s, e) => AppliquerCouleur(e.NewColor);";
             code_TimePickerCustom.Text = @"<custom:TimePickerCustom SelectedTime=""14:30:45.250"" TimeFormat=""HH:mm:ss.fff""
-                         Watermark=""Choisir une heure..."" WatermarkColor=""#FF808080""
+                         Watermark=""Choose a time..."" WatermarkColor=""#FF808080""
                          ClockIconColor=""Black"" PopupBackground=""White"" PopupForeground=""Red"" IsDropDownOpen=""False""
                          MinuteStep=""1"" MillisecondStep=""250"" CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                          BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                         TimeChanged=""MonHeure_TimeChanged"" />";
+                         TimeChanged=""MyTime_TimeChanged"" />";
             codeCS_TimePickerCustom.Text = @"var heure = new TimePickerCustom();
 heure.SelectedTime = new TimeSpan(14, 30, 0);
 heure.TimeFormat = ""HH:mm"";
@@ -661,20 +661,20 @@ heure.TimeChanged += (s, e) => AfficherHeure(e.NewValue);";
 tags.TryAddTag(""C#"");
 tags.TagAdded += (s, e) => SauvegarderTags(tags.Tags);
 tags.TagRemoved += (s, e) => SauvegarderTags(tags.Tags);";
-            code_ToastCustom.Text = @"<custom:ToastCustom Title=""Fichier enregistré"" Message=""Ton document est sauvegardé.""
-                     Duration=""4"" ShowProgressBar=""True"" Position=""BottomLeft""
-                     ShowCloseButton=""True"" TitleForeground=""Black"" MessageForeground=""Black""
-                     Background=""White"" CornerRadius=""8"" BorderBrush=""#FFABADB3"" BorderThickness=""1""
-                     ProgressBarBrush=""Black"" ProgressBarHeight=""4""
-                     ProgressTrackBrush=""#FFFFF9C4"" ProgressBarCornerRadius=""0""
-                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
-                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     IsOpen=""True"" Click=""MonToast_Click"" Closed=""MonToast_Closed"" />";
+            code_ToastCustom.Text = @"<custom:ToastCustom Title=""File saved"" Message=""Your document is saved."" /
+                      Duration=""4"" ShowProgressBar=""True"" Position=""BottomLeft"" /
+                      ShowCloseButton=""True"" TitleForeground=""Black"" MessageForeground=""Black"" /
+                      Background=""White"" CornerRadius=""8"" BorderBrush=""#FFABADB3"" BorderThickness=""1"" /
+                      ProgressBarBrush=""Black"" ProgressBarHeight=""4"" /
+                      ProgressTrackBrush=""#FFFFF9C4"" ProgressBarCornerRadius=""0"" /
+                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" /
+                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" /
+                      IsOpen=""True"" Click=""MonToast_Click"" Closed=""MonToast_Closed"" />";
             codeCS_ToastCustom.Text = @"var toast = new ToastCustom();
-toast.Title = ""Fichier enregistré"";
-toast.Message = ""Ton document est sauvegardé."";
+toast.Title = ""File saved"";
+toast.Message = ""Your document is saved."";
 toast.Duration = 4;
-toast.IsOpen = true; // l'ouvrir
+toast.IsOpen = true; // open it
 toast.Click += (s, e) => RouvrirPage();
 toast.Closed += (s, e) => EnchainerToast();";
             code_AutoCompleteBoxCustom.Text = @"<custom:AutoCompleteBoxCustom Text="""" ItemsSource=""{Binding Villes}""
@@ -704,22 +704,22 @@ auto.SuggestionSelected += (s, e) => AfficherChoix(e.Suggestion);";
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
                      SelectionChanged=""MonSeg_SelectionChanged"" />";
             codeCS_SegmentedControlCustom.Text = @"var seg = new SegmentedControlCustom();
-seg.ItemsSource = new[] { ""Jour"", ""Semaine"", ""Mois"" };
+seg.ItemsSource = new[] { ""Day"", ""Week"", ""Month"" };
 seg.SelectedIndex = 1;
 seg.SelectionChanged += (s, e) => AfficherPeriode(seg.SelectedItem);
-SegmentedItem jour = new SegmentedItem(""Jour"", new BitmapImage(new Uri(""Images/soleil.png"", UriKind.Relative)));";
+SegmentedItem day = new SegmentedItem(""Day"", new BitmapImage(new Uri(""Images/soleil.png"", UriKind.Relative)));";
             code_ScrollViewerCustom.Text = @"<custom:ScrollViewerCustom Height=""150"" VerticalScrollBarVisibility=""Auto"" HorizontalScrollBarVisibility=""Auto""
                      ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0""
                      ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
                      ScrollBarWidth=""12"" ScrollBarCornerRadius=""6""
                      ScrollBarOpacity=""1"" ShowArrowButtons=""False"">
     <StackPanel>
-        <TextBlock Text=""Contenu long..."" />
+        <TextBlock Text=""Long content..."" />
     </StackPanel>
 </custom:ScrollViewerCustom>";
-            codeCS_ScrollViewerCustom.Text = @"var defilement = new ScrollViewerCustom();
-defilement.Content = new StackPanel(); // le contenu long va dedans
-defilement.ScrollToVerticalOffset(100); // défiler en code";
+            codeCS_ScrollViewerCustom.Text = @"var scroller = new ScrollViewerCustom();
+scroller.Content = new StackPanel(); // the long content goes inside
+scroller.ScrollToVerticalOffset(100); // scroll in code";
             code_RangeSliderCustom.Text = @"<custom:RangeSliderCustom Minimum=""0"" Maximum=""100"" LowerValue=""20"" UpperValue=""80""
                      FillBrush=""#FF00D1FF"" TrackBrush=""#FF555555"" ThumbBrush=""#FF00D1FF""
                      ThumbSize=""18"" Orientation=""Horizontal"" CornerRadius=""1000""
@@ -727,15 +727,15 @@ defilement.ScrollToVerticalOffset(100); // défiler en code";
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
                      LowerValueChanged=""MonSlider_LowerValueChanged"" UpperValueChanged=""MonSlider_UpperValueChanged"" />";
-            codeCS_RangeSliderCustom.Text = @"var plage = new RangeSliderCustom();
-plage.Minimum = 0;
-plage.Maximum = 100;
-plage.LowerValue = 20;
-plage.UpperValue = 80;
-plage.LowerValueChanged += (s, e) => AfficherPlage(plage.LowerValue, plage.UpperValue);
-plage.UpperValueChanged += (s, e) => AfficherPlage(plage.LowerValue, plage.UpperValue);
-plage.ValueTooltip = true;
-plage.ValueTooltipCombined = true; // une seule bulle « 20 – 80 »";
+            codeCS_RangeSliderCustom.Text = @"var range = new RangeSliderCustom();
+range.Minimum = 0;
+range.Maximum = 100;
+range.LowerValue = 20;
+range.UpperValue = 80;
+range.LowerValueChanged += (s, e) => AfficherPlage(range.LowerValue, range.UpperValue);
+range.UpperValueChanged += (s, e) => AfficherPlage(range.LowerValue, range.UpperValue);
+range.ValueTooltip = true;
+range.ValueTooltipCombined = true; // a single bubble “20 – 80”";
             code_PaginationCustom.Text = @"<custom:PaginationCustom CurrentPage=""1"" TotalPages=""10""
                      ShowFirstLastButtons=""True"" ShowPreviousNextButtons=""True""
                      MaxVisiblePages=""5"" SelectedBackground=""#FF00D1FF"" SelectedForeground=""Black""
@@ -758,72 +758,72 @@ pages.PageChanged += (s, e) => ChargerPage(e.NewValue);";
 separateur.Text = ""ou"";
 separateur.LineStyle = DividerLineStyle.Solid;
 separateur.Thickness = 1;";
-            code_Themes.Text = @"// Un thème custom (accent vert), enregistré puis appliqué :
-Theme vert = new Theme { Name = ""Vert"", Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FF42A227"")) };
-ThemeManager.RegisterTheme(""Vert"", vert);
-ThemeManager.ApplyTheme(""Vert""); // ou ApplyTheme(""Sombre"") / ApplyTheme(""Clair"")
-// Le thème actif se lit en code, et l'événement prévient quand il change :
-Theme? actif = ThemeManager.Current; // le thème appliqué en ce moment
-ThemeManager.ThemeChanged += (s, e) => Console.WriteLine(""Thème : "" + e.Name);";
-            code_Donnees.Text = @"// Poser des données en XAML : DataHelper.Data=""groupe=menu;nom=Accueil""
-// Les lire / les changer en code :
-string? groupe = DataHelper.GetDataValue(monBouton, ""groupe""); // ""menu""
-DataHelper.SetDataValue(monBouton, ""priorite"", ""2"");
-bool aNom = DataHelper.HasDataValue(monBouton, ""nom"");
-// Retrouver tout un groupe sous la fenêtre :
-var groupeMenu = DataHelper.FindByData(maFenetre, ""groupe"", ""menu"");
-foreach (DependencyObject el in groupeMenu) { /* on fait ça pour chaque objet */ }
-// Trouver par le nom de la clé, peu importe la valeur :
-var avecGroupe = DataHelper.FindByDataName(maFenetre, ""groupe"");
-// Tout lire d'un coup, ou tout effacer :
-var toutes = DataHelper.GetAllData(monBouton); // dictionnaire nom -> valeur
-DataHelper.RemoveDataValue(monBouton, ""priorite"");
-DataHelper.ClearDataValues(monBouton);
-// Être prévenu quand une donnée change :
+            code_Themes.Text = @"// A custom theme (green accent), registered then applied:
+Theme green = new Theme { Name = ""Green"", Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FF42A227"")) };
+ThemeManager.RegisterTheme(""Green"", green);
+ThemeManager.ApplyTheme(""Green""); // or ApplyTheme(""Dark"") / ApplyTheme(""Light"")
+// The active theme is readable in code, and the event warns when it changes:
+Theme? active = ThemeManager.Current; // the theme applied right now
+ThemeManager.ThemeChanged += (s, e) => Console.WriteLine(""Theme: "" + e.Name);";
+            code_Data.Text = @"// Set data in XAML: DataHelper.Data=""groupe=menu;nom=Home""
+// Read / change them in code:
+string? group = DataHelper.GetDataValue(myButton, ""groupe""); // ""menu""
+DataHelper.SetDataValue(myButton, ""priorite"", ""2"");
+bool hasName = DataHelper.HasDataValue(myButton, ""nom"");
+// Find a whole group under the window:
+var menuGroup = DataHelper.FindByData(myWindow, ""groupe"", ""menu"");
+foreach (DependencyObject el in menuGroup) { /* do this for each object */ }
+// Find by key name, whatever the value:
+var withGroup = DataHelper.FindByDataName(myWindow, ""groupe"");
+// Read them all at once, or clear them all:
+var all = DataHelper.GetAllData(myButton); // dictionary name -> value
+DataHelper.RemoveDataValue(myButton, ""priorite"");
+DataHelper.ClearDataValues(myButton);
+// Be warned when a data changes:
 DataHelper.DataChanged += (s, e) => Console.WriteLine($""{e.Name} : {e.OldValue} -> {e.NewValue}"");";
-            code_Neon.Text = @"// Le néon en XAML :
-<custom:ButtonCustom Content=""Exemple"" Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
-// Le néon en C# :
-monBouton.Neon = true;
-monBouton.NeonColor = Colors.Cyan;
-monBouton.NeonRadius = 20;";
-            code_CoinsArrondis.Text = @"// Les coins en XAML : un chiffre pour les 4, ou 4 chiffres
-// (haut-gauche, haut-droite, bas-droite, bas-gauche) :
-<custom:ButtonCustom Content=""Exemple"" CornerRadius=""8"" />
-<custom:ButtonCustom Content=""Exemple"" CornerRadius=""8,4,8,4"" />
-// Les coins en C# :
-monBouton.CornerRadius = new CornerRadius(8);
-monBouton.CornerRadius = new CornerRadius(8, 4, 8, 4);";
-            code_Badge.Text = @"// Le badge en XAML :
-<custom:ButtonCustom Content=""Exemple"" BadgeText=""3"" BadgePosition=""TopRight""
+            code_Neon.Text = @"// The neon in XAML:
+<custom:ButtonCustom Content=""Example"" Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />
+// The neon in C#:
+myButton.Neon = true;
+myButton.NeonColor = Colors.Cyan;
+myButton.NeonRadius = 20;";
+            code_RoundedCorners.Text = @"// The corners in XAML: one number for all 4, or 4 numbers
+// (top-left, top-right, bottom-right, bottom-left):
+<custom:ButtonCustom Content=""Example"" CornerRadius=""8"" />
+<custom:ButtonCustom Content=""Example"" CornerRadius=""8,4,8,4"" />
+// The corners in C#:
+myButton.CornerRadius = new CornerRadius(8);
+myButton.CornerRadius = new CornerRadius(8, 4, 8, 4);";
+            code_Badge.Text = @"// The badge in XAML:
+<custom:ButtonCustom Content=""Example"" BadgeText=""3"" BadgePosition=""TopRight""
                      BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      BadgeBorderBrush=""White"" BadgeBorderThickness=""2"" />
-// Le badge en C# :
-monBouton.BadgeText = ""3"";
-monBouton.BadgePosition = BadgePosition.TopRight;
-monBouton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FFE53935""));";
-            code_Bordure.Text = @"// La bordure en XAML :
-<custom:TextBoxCustom Watermark=""Écris ici..."" BorderBrush=""#FF555555"" BorderThickness=""1""
+// The badge in C#:
+myButton.BadgeText = ""3"";
+myButton.BadgePosition = BadgePosition.TopRight;
+myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FFE53935""));";
+            code_Border.Text = @"// The border in XAML:
+<custom:TextBoxCustom Watermark=""Write here..."" BorderBrush=""#FF555555"" BorderThickness=""1""
                       FocusedBorderBrush=""#FF00D1FF"" />
-// La bordure en C# :
-monChamp.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FF555555""));
-monChamp.BorderThickness = new Thickness(1);
-monChamp.FocusedBorderBrush = Brushes.Cyan; // champs seulement";
-            code_Watermark.Text = @"// Le watermark en XAML :
-<custom:TextBoxCustom Watermark=""Écris ici..."" WatermarkColor=""Gray"" />
-// Le watermark en C# :
-monChamp.Watermark = ""Écris ici..."";
-monChamp.WatermarkColor = Brushes.Gray;";
-            code_Générateur.Text = @"// Un bouton généré ici, en XAML et en C# :
-<custom:ButtonCustom Content=""Exemple"" CornerRadius=""8"" Neon=""True"" NeonColor=""#FF00FFFF"" NeonRadius=""20"" BadgeText=""3"" />
-// Le même en C# :
-var controle = new ButtonCustom();
-controle.Content = ""Exemple"";
-controle.CornerRadius = new CornerRadius(8);
-controle.Neon = true;
-controle.NeonColor = (Color)ColorConverter.ConvertFromString(""#FF00FFFF"");
-controle.NeonRadius = 20;
-controle.BadgeText = ""3"";";
+// The border in C#:
+myField.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FF555555""));
+myField.BorderThickness = new Thickness(1);
+myField.FocusedBorderBrush = Brushes.Cyan; // fields only";
+            code_Watermark.Text = @"// The watermark in XAML:
+<custom:TextBoxCustom Watermark=""Write here..."" WatermarkColor=""Gray"" />
+// The watermark in C#:
+myField.Watermark = ""Write here..."";
+myField.WatermarkColor = Brushes.Gray;";
+            code_Generator.Text = @"// A button generated here, in XAML and in C#:
+<custom:ButtonCustom Content=""Example"" CornerRadius=""8"" Neon=""True"" NeonColor=""#FF00FFFF"" NeonRadius=""20"" BadgeText=""3"" />
+// The same in C#:
+var control = new ButtonCustom();
+control.Content = ""Example"";
+control.CornerRadius = new CornerRadius(8);
+control.Neon = true;
+control.NeonColor = (Color)ColorConverter.ConvertFromString(""#FF00FFFF"");
+control.NeonRadius = 20;
+control.BadgeText = ""3"";";
         }
 
         // ===== Pages de propriétés partagées (v47) =====
@@ -899,13 +899,13 @@ controle.BadgeText = ""3"";";
             watermarkSearch.TextChanged += WatermarkSearch_TextChanged;
             watermarkListe.SelectionChanged += WatermarkListe_SelectionChanged;
             badgePosition.ItemsSource = new[] { "TopRight", "TopLeft", "BottomRight", "BottomLeft" };
-            filtreCategorie.ItemsSource = new[] { "Toutes", "Fruits", "Légumes" };
+            filtreCategorie.ItemsSource = new[] { "All", "Fruits", "Vegetables" };
             // ComboBoxCustom n'a pas d'événement de sélection : on surveille
             // la propriété SelectedItem directement (comme pour les nombres).
             SurveillerSelection(badgePosition, MajBadge);
             SurveillerSelection(filtreCategorie, FiltrerCategorie);
             badgePosition.SelectedItem = "TopRight";
-            filtreCategorie.SelectedItem = "Toutes";
+            filtreCategorie.SelectedItem = "All";
             // Les NumericUpDown n'ont pas d'événement ValueChanged : on
             // surveille la propriété Value directement.
             SurveillerNombre(neonRayon, MajNeon);
@@ -981,24 +981,24 @@ controle.BadgeText = ""3"";";
             controle.HorizontalAlignment = HorizontalAlignment.Center;
             switch (nom)
             {
-                case "ButtonCustom": ((ButtonCustom)controle).Content = "Exemple"; break;
-                case "CheckBoxCustom": ((CheckBoxCustom)controle).Content = "Exemple"; break;
-                case "CardCustom": ((CardCustom)controle).Title = "Exemple"; break;
+                case "ButtonCustom": ((ButtonCustom)controle).Content = "Example"; break;
+                case "CheckBoxCustom": ((CheckBoxCustom)controle).Content = "Example"; break;
+                case "CardCustom": ((CardCustom)controle).Title = "Example"; break;
                 case "SliderCustom": ((SliderCustom)controle).Value = 50; break;
                 case "ListBoxCustom":
-                    ((ListBoxCustom)controle).ItemsSource = new[] { "Un", "Deux", "Trois" };
+                    ((ListBoxCustom)controle).ItemsSource = new[] { "One", "Two", "Three" };
                     controle.Height = 120;
                     break;
-                case "TextBoxCustom": ((TextBoxCustom)controle).Text = "Exemple"; break;
-                case "PasswordBoxCustom": ((PasswordBoxCustom)controle).Password = "Exemple"; break;
-                case "PasswordRevealCustom": ((PasswordRevealCustom)controle).Password = "Exemple"; break;
-                case "SearchBoxCustom": ((SearchBoxCustom)controle).Watermark = "Rechercher..."; break;
+                case "TextBoxCustom": ((TextBoxCustom)controle).Text = "Example"; break;
+                case "PasswordBoxCustom": ((PasswordBoxCustom)controle).Password = "Example"; break;
+                case "PasswordRevealCustom": ((PasswordRevealCustom)controle).Password = "Example"; break;
+                case "SearchBoxCustom": ((SearchBoxCustom)controle).Watermark = "Search..."; break;
                 case "NumericUpDownCustom": ((NumericUpDownCustom)controle).Value = 5; break;
                 case "ComboBoxCustom":
-                    ((ComboBoxCustom)controle).ItemsSource = new[] { "Un", "Deux", "Trois" };
+                    ((ComboBoxCustom)controle).ItemsSource = new[] { "One", "Two", "Three" };
                     ((ComboBoxCustom)controle).SelectedItem = "Un";
                     break;
-                case "RadioButtonCustom": ((RadioButtonCustom)controle).Content = "Exemple"; break;
+                case "RadioButtonCustom": ((RadioButtonCustom)controle).Content = "Example"; break;
                 case "ProgressBarCustom": ((ProgressBarCustom)controle).Value = 60; break;
                 case "CircularProgressBarCustom": ((CircularProgressBarCustom)controle).Value = 60; break;
                 case "TabControlCustom":
@@ -1006,20 +1006,20 @@ controle.BadgeText = ""3"";";
                     ((TabControlCustom)controle).Items.Add(new TabItem { Header = "Onglet 2", Content = new TextBlock { Text = "Contenu 2" } });
                     break;
                 case "ExpanderCustom":
-                    ((ExpanderCustom)controle).Header = "Exemple";
+                    ((ExpanderCustom)controle).Header = "Example";
                     ((ExpanderCustom)controle).IsExpanded = true;
-                    ((ExpanderCustom)controle).Content = new TextBlock { Text = "Contenu déplié" };
+                    ((ExpanderCustom)controle).Content = new TextBlock { Text = "Expanded content" };
                     break;
                 case "RatingCustom": ((RatingCustom)controle).Value = 3; break;
                 case "TagBoxCustom":
-                    AppliquerPropriete(controle, "Tags", new ObservableCollection<string> { "Un", "Deux" });
+                    AppliquerPropriete(controle, "Tags", new ObservableCollection<string> { "One", "Two" });
                     break;
                 case "ToastCustom": ((ToastCustom)controle).IsOpen = true; break;
                 case "AutoCompleteBoxCustom":
-                    ((AutoCompleteBoxCustom)controle).ItemsSource = new[] { "Pomme", "Banane", "Orange" };
+                    ((AutoCompleteBoxCustom)controle).ItemsSource = new[] { "Apple", "Banana", "Orange" };
                     break;
                 case "SegmentedControlCustom":
-                    ((SegmentedControlCustom)controle).ItemsSource = new[] { "Un", "Deux", "Trois" };
+                    ((SegmentedControlCustom)controle).ItemsSource = new[] { "One", "Two", "Three" };
                     ((SegmentedControlCustom)controle).SelectedIndex = 0;
                     break;
                 case "ScrollViewerCustom":
@@ -1228,7 +1228,7 @@ controle.BadgeText = ""3"";";
             MajWatermark();
         }
 
-        // ===== Données : les 10 cartes utilitaires (v47) =====
+        // ===== Data: the 10 utility cards (v47) =====
 
         private void VerifierRequis_Click(object sender, RoutedEventArgs e)
         {
@@ -1237,8 +1237,8 @@ controle.BadgeText = ""3"";";
                 .Where(t => string.IsNullOrWhiteSpace(t.Text))
                 .Select(t => t.Watermark ?? "?").ToList();
             txtRequisResultat.Text = vides.Count == 0
-                ? $"Tous les champs obligatoires sont remplis ({requis.Count} vérifiés)."
-                : "Manquant : " + string.Join(", ", vides) + ".";
+                ? $"All required fields are filled ({requis.Count} checked)."
+                : "Missing: " + string.Join(", ", vides) + ".";
         }
 
         private void ColorerParData(string nom, string valeur, Brush fond)
@@ -1252,7 +1252,7 @@ controle.BadgeText = ""3"";";
             ColorerParData("priorite", "haute", new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE53935")));
             ColorerParData("priorite", "moyenne", new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFB8C00")));
             ColorerParData("priorite", "basse", new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF43A047")));
-            txtPrioResultat.Text = "Coloré : haute = rouge, moyenne = orange, basse = vert.";
+            txtPrioResultat.Text = "Colored: haute = red, moyenne = orange, basse = green.";
         }
 
         private void BasculerGroupe_Click(object sender, RoutedEventArgs e)
@@ -1261,14 +1261,14 @@ controle.BadgeText = ""3"";";
             foreach (DependencyObject el in DataHelper.FindByData(this, "groupe", "options"))
                 if (el is UIElement u) u.IsEnabled = actif;
             txtOptResultat.Text = actif
-                ? "Le groupe est actif : 3 contrôles."
-                : "Le groupe est désactivé : 3 contrôles.";
+                ? "The group is active: 3 controls."
+                : "The group is disabled: 3 controls.";
         }
 
         private void FiltrerCategorie()
         {
-            string choix = filtreCategorie.SelectedItem as string ?? "Toutes";
-            string? categorie = choix switch { "Fruits" => "fruit", "Légumes" => "legume", _ => null };
+            string choix = filtreCategorie.SelectedItem as string ?? "All";
+            string? categorie = choix switch { "Fruits" => "fruit", "Vegetables" => "legume", _ => null };
             foreach (DependencyObject el in DataHelper.FindByDataName(this, "categorie"))
                 if (el is UIElement u)
                     u.Visibility = categorie == null || DataHelper.GetDataValue(el, "categorie") == categorie
@@ -1276,8 +1276,8 @@ controle.BadgeText = ""3"";";
             int visibles = DataHelper.FindByDataName(this, "categorie")
                 .Count(el => el is UIElement u && u.Visibility == Visibility.Visible);
             txtFiltreResultat.Text = categorie == null
-                ? "Toutes les catégories : 4 éléments."
-                : $"Catégorie {choix} : {visibles} élément(s).";
+                ? "All categories: 4 items."
+                : $"Category {choix}: {visibles} item(s).";
         }
 
         private void RetrouverId_Click(object sender, RoutedEventArgs e)
@@ -1289,10 +1289,10 @@ controle.BadgeText = ""3"";";
             if (trouves.Count == 1 && trouves[0] is ButtonCustom trouve)
             {
                 trouve.BadgeText = "✓";
-                txtIdResultat.Text = $"Trouvé : {DataHelper.GetDataValue(trouve, "nom")} (id {id}).";
+                txtIdResultat.Text = $"Found: {DataHelper.GetDataValue(trouve, "nom")} (id {id}).";
             }
             else
-                txtIdResultat.Text = $"Aucun objet avec l'id « {id} » (essaie 101, 102 ou 103).";
+                txtIdResultat.Text = $"No object with id “{id}” (try 101, 102 or 103).";
         }
 
         private void BasculerFavori_Click(object sender, RoutedEventArgs e)
@@ -1302,15 +1302,15 @@ controle.BadgeText = ""3"";";
             DataHelper.SetDataValue(bouton, "favori", estFavori ? "non" : "oui");
             bouton.BadgeText = estFavori ? string.Empty : "★";
             var favoris = DataHelper.FindByData(this, "favori", "oui");
-            txtFavResultat.Text = favoris.Count == 0 ? "Aucun favori."
-                : $"{favoris.Count} favori(s) : " + string.Join(", ", favoris.Select(el => DataHelper.GetDataValue(el, "nom") ?? "?")) + ".";
+            txtFavResultat.Text = favoris.Count == 0 ? "No favorites."
+                : $"{favoris.Count} favorite(s): " + string.Join(", ", favoris.Select(el => DataHelper.GetDataValue(el, "nom") ?? "?")) + ".";
         }
 
         private void CompterFavoris_Click(object sender, RoutedEventArgs e)
         {
             var favoris = DataHelper.FindByData(this, "favori", "oui");
-            txtFavResultat.Text = favoris.Count == 0 ? "Aucun favori."
-                : $"{favoris.Count} favori(s) : " + string.Join(", ", favoris.Select(el => DataHelper.GetDataValue(el, "nom") ?? "?")) + ".";
+            txtFavResultat.Text = favoris.Count == 0 ? "No favorites."
+                : $"{favoris.Count} favorite(s): " + string.Join(", ", favoris.Select(el => DataHelper.GetDataValue(el, "nom") ?? "?")) + ".";
         }
 
         private void ChangerPriorite_Click(object sender, RoutedEventArgs e)
@@ -1324,7 +1324,7 @@ controle.BadgeText = ""3"";";
         private void SuiviDataChanged(object? sender, DataChangedEventArgs e)
         {
             if (e.Element != btnSuivi || e.Name != "priorite") return;
-            txtSuiviResultat.Text = $"La donnée « priorite » est passée de {e.OldValue} à {e.NewValue}.";
+            txtSuiviResultat.Text = $"The “priorite” data went from {e.OldValue} to {e.NewValue}.";
         }
 
         private void DataOutils_Click(object sender, RoutedEventArgs e)
@@ -1338,22 +1338,22 @@ controle.BadgeText = ""3"";";
             }
             var donnees = DataHelper.GetAllData(btnOutils);
             txtOutilsResultat.Text = donnees.Count == 0
-                ? "Plus aucune donnée sur ce bouton."
-                : $"{donnees.Count} donnée(s) : " + string.Join(" ; ", donnees.Select(kv => kv.Key + "=" + kv.Value)) + ".";
+                ? "No more data on this button."
+                : $"{donnees.Count} data item(s): " + string.Join(" ; ", donnees.Select(kv => kv.Key + "=" + kv.Value)) + ".";
         }
 
         private void ToutLire_Click(object sender, RoutedEventArgs e)
         {
             var donnees = DataHelper.GetAllData(btnLecture);
-            txtLectureResultat.Text = donnees.Count == 0 ? "Aucune donnée."
-                : $"{donnees.Count} données : " + string.Join(" ; ", donnees.Select(kv => kv.Key + "=" + kv.Value)) + ".";
+            txtLectureResultat.Text = donnees.Count == 0 ? "No data."
+                : $"{donnees.Count} data items: " + string.Join(" ; ", donnees.Select(kv => kv.Key + "=" + kv.Value)) + ".";
         }
 
         private void TrouverParNom_Click(object sender, RoutedEventArgs e)
         {
             var trouves = DataHelper.FindByDataName(this, "groupe");
             var groupes = trouves.Select(el => DataHelper.GetDataValue(el, "groupe") ?? "?").Distinct().ToList();
-            txtParNomResultat.Text = $"{trouves.Count} objet(s) ont une donnée « groupe », groupes : " +
+            txtParNomResultat.Text = $"{trouves.Count} object(s) have a “groupe” data, groups: " +
                 string.Join(", ", groupes) + ".";
         }
 
@@ -1494,7 +1494,7 @@ controle.BadgeText = ""3"";";
                         dps.Add((nom, dp, courant));
                 }
             }
-            // Les propriétés propres d'abord, puis les héritées ; tri par nom.
+            // Own properties first, then inherited ones; sorted by name.
             dps.Sort((a, b) =>
             {
                 int sa = a.Declaree == _genType ? 0 : 1;
@@ -1516,13 +1516,13 @@ controle.BadgeText = ""3"";";
                 if (wrapper?.SetMethod?.IsPublic != true) { ignores++; continue; }
                 string genre = GenreEditeurGen(dp.PropertyType);
                 if (genre == string.Empty) { ignores++; continue; }
-                string section = declaree == _genType ? "propre" : "héritée";
+                string section = declaree == _genType ? "own" : "inherited";
                 if (section != sectionCourante)
                 {
                     sectionCourante = section;
                     var titre = new TextBlock
                     {
-                        Text = section == "propre" ? "Propriétés du contrôle" : "Propriétés héritées de WPF",
+                        Text = section == "own" ? "Control properties" : "Properties inherited from WPF",
                         FontWeight = FontWeights.Bold,
                         FontSize = 15,
                         Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
@@ -1541,7 +1541,7 @@ controle.BadgeText = ""3"";";
             {
                 genEditeurs.Children.Add(new TextBlock
                 {
-                    Text = $"{ignores} propriété(s) non éditables ici (listes, images, valeurs calculées...) — à régler en code.",
+                    Text = $"{ignores} propertie(s) not editable here (lists, images, computed values...) — set in code.",
                     FontSize = 12,
                     FontStyle = FontStyles.Italic,
                     Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
@@ -2105,7 +2105,7 @@ controle.BadgeText = ""3"";";
                     liste.SelectedItem = null;
                 }
             }
-            bool accueil = nom == "Accueil";
+            bool accueil = nom == "Home";
             navAccueil.Background = accueil
                 ? TryFindResource("ThemeAccent") as Brush ?? Brushes.Transparent
                 : Brushes.Transparent;
@@ -2114,7 +2114,7 @@ controle.BadgeText = ""3"";";
                 : TryFindResource("ThemeForeground") as Brush ?? Brushes.Black;
         }
 
-        private void NavAccueil_Click(object sender, MouseButtonEventArgs e) => ShowPage("Accueil");
+        private void NavAccueil_Click(object sender, MouseButtonEventArgs e) => ShowPage("Home");
 
 
         private void NavSection_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2162,7 +2162,7 @@ controle.BadgeText = ""3"";";
         {
             if (themeCombo.SelectedItem is string nom && ThemeManager.ApplyTheme(nom)
                 && txtThemeActuel != null)
-                txtThemeActuel.Text = "Thème actif : " + ThemeManager.CurrentName + ".";
+                txtThemeActuel.Text = "Active theme: " + ThemeManager.CurrentName + ".";
         }
 
         // ===== Recherche poussée : autocomplétion (v37) =====
@@ -2287,7 +2287,7 @@ controle.BadgeText = ""3"";";
         }
 
         // Le titre d'une carte correspond-il à la propriété cherchée ?
-        // « ValueTooltipFormat (nouveau v32) » -> oui pour ValueTooltipFormat,
+        // « ValueTooltipFormat (new in v32) » -> oui pour ValueTooltipFormat,
         // « Format = prix » -> oui pour Format, « OnTrackImage / OffTrackImage »
         // -> oui pour OnTrackImage ET pour OffTrackImage (une entrée par
         // moitié dans l'index), « TabSpacing avec TabPosition = Left » -> oui
@@ -2343,14 +2343,14 @@ controle.BadgeText = ""3"";";
 
         private void SliderDemo_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
-            if (txtSliderValeur != null) txtSliderValeur.Text = $"Valeur: {sliderDemo.Value:0}";
+            if (txtSliderValeur != null) txtSliderValeur.Text = $"Value: {sliderDemo.Value:0}";
         }
 
         private void RatingDemo_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (txtValeurRating != null)
             {
-                txtValeurRating.Text = "Valeur : " + e.NewValue.ToString(CultureInfo.InvariantCulture);
+                txtValeurRating.Text = "Value: " + e.NewValue.ToString(CultureInfo.InvariantCulture);
             }
         }
 
@@ -2389,7 +2389,7 @@ controle.BadgeText = ""3"";";
             rangeDemo.LowerValue = 10;
             rangeDemo.UpperValue = 90;
         }
-        // AutoCompleteBoxCustom (nouveau v37) : le choix d'une suggestion.
+        // AutoCompleteBoxCustom (new in v37) : le choix d'une suggestion.
         private void AutoChoixDemo_SuggestionSelected(object sender, SuggestionSelectedEventArgs e)
         {
             if (txtAutoChoix != null)
@@ -2422,7 +2422,7 @@ controle.BadgeText = ""3"";";
         {
             if (txtToastClic != null)
             {
-                txtToastClic.Text = "Click : tu as cliqué sur le toast (il s'est fermé).";
+                txtToastClic.Text = "Click: you clicked the toast (it closed).";
             }
         }
 
@@ -2450,18 +2450,18 @@ controle.BadgeText = ""3"";";
                 if (FindName(nom) is ToastCustom toast) toast.IsOpen = true;
             }
         }
-        // TagBoxCustom (nouveau v37) : les événements TagAdded /
+        // TagBoxCustom (new in v37) : les événements TagAdded /
         // TagRemoved (e.Tag = le tag) et la lecture de Tags en code.
         private void TagDemo_TagAdded(object sender, TagEventArgs e)
         {
             if (txtTagsDemo != null)
-                txtTagsDemo.Text = "Dernier événement : TagAdded « " + e.Tag + " »";
+                txtTagsDemo.Text = "Last event: TagAdded “" + e.Tag + "”";
         }
 
         private void TagDemo_TagRemoved(object sender, TagEventArgs e)
         {
             if (txtTagsDemo != null)
-                txtTagsDemo.Text = "Dernier événement : TagRemoved « " + e.Tag + " »";
+                txtTagsDemo.Text = "Last event: TagRemoved “" + e.Tag + "”";
         }
 
         private void BtnAjouterTagDemo_Click(object sender, RoutedEventArgs e)
@@ -2469,16 +2469,16 @@ controle.BadgeText = ""3"";";
             if (tagEvenementsDemo == null || txtTagsDemo == null) return;
             bool ajoute = tagEvenementsDemo.TryAddTag("urgent");
             txtTagsDemo.Text = ajoute
-                ? "Dernier événement : TryAddTag(\"urgent\") = ajouté"
-                : "Dernier événement : TryAddTag(\"urgent\") = refusé (déjà là)";
+                ? "Last event: TryAddTag(\"urgent\") = added"
+                : "Last event: TryAddTag(\"urgent\") = refused (already there)";
         }
 
         private void BtnVoirCategories_Click(object sender, RoutedEventArgs e)
         {
             if (tagCategoriesDemo == null || txtCategoriesDemo == null) return;
             txtCategoriesDemo.Text = tagCategoriesDemo.Tags == null || tagCategoriesDemo.Tags.Count == 0
-                ? "Catégories : (aucune)"
-                : "Catégories : " + string.Join(", ", tagCategoriesDemo.Tags);
+                ? "Categories: (none)"
+                : "Categories: " + string.Join(", ", tagCategoriesDemo.Tags);
         }
 
         private void TagTicket_TagAdded(object sender, TagEventArgs e)
@@ -2495,16 +2495,16 @@ controle.BadgeText = ""3"";";
         {
             if (tagTicketDemo == null || txtTicketDemo == null) return;
             txtTicketDemo.Text = tagTicketDemo.Tags == null || tagTicketDemo.Tags.Count == 0
-                ? "Étiquettes : (aucune)"
-                : "Étiquettes : " + string.Join(", ", tagTicketDemo.Tags);
+                ? "Labels: (none)"
+                : "Labels: " + string.Join(", ", tagTicketDemo.Tags);
         }
 
         private void BtnVoirRecette_Click(object sender, RoutedEventArgs e)
         {
             if (tagRecetteDemo == null || txtRecetteDemo == null) return;
             txtRecetteDemo.Text = tagRecetteDemo.Tags == null || tagRecetteDemo.Tags.Count == 0
-                ? "Ingrédients : (aucun)"
-                : "Ingrédients : " + string.Join(", ", tagRecetteDemo.Tags);
+                ? "Ingredients: (none)"
+                : "Ingredients: " + string.Join(", ", tagRecetteDemo.Tags);
         }
         private void TimeDemo_TimeChanged(object sender, RoutedPropertyChangedEventArgs<TimeSpan?> e)
         {
@@ -2534,10 +2534,10 @@ controle.BadgeText = ""3"";";
             string chemin = pickerImageDemo.SelectedFilePath ?? string.Empty;
             if (string.IsNullOrEmpty(chemin))
             {
-                txtImageChemin.Text = "Aucune image choisie.";
+                txtImageChemin.Text = "No image selected.";
                 return;
             }
-            txtImageChemin.Text = "Image choisie : " + chemin;
+            txtImageChemin.Text = "Selected image: " + chemin;
             try
             {
                 imgApercu.Source = new BitmapImage(new Uri(chemin));
@@ -2545,21 +2545,21 @@ controle.BadgeText = ""3"";";
             catch (Exception)
             {
                 imgApercu.Source = null;
-                txtImageChemin.Text = "Impossible d'afficher cette image : " + chemin;
+                txtImageChemin.Text = "Could not display this image: " + chemin;
             }
         }
         private void BtnLireChemin_Click(object sender, RoutedEventArgs e)
         {
             if (pickerValeurDemo == null || txtCheminLu == null) return;
             txtCheminLu.Text = string.IsNullOrEmpty(pickerValeurDemo.SelectedFilePath)
-                ? "Aucun fichier choisi pour l'instant."
-                : "Chemin choisi : " + pickerValeurDemo.SelectedFilePath;
+                ? "No file selected for now."
+                : "Selected path: " + pickerValeurDemo.SelectedFilePath;
         }
 
         private void ColorDemoCouleur_ColorChanged(object sender, ColorChangedEventArgs e)
         {
             if (txtColorDemoCouleur != null)
-                txtColorDemoCouleur.Text = "Hex : " + ColorPickerCustom.ToHex(e.NewColor);
+                txtColorDemoCouleur.Text = "Hex: " + ColorPickerCustom.ToHex(e.NewColor);
         }
         private void BtnAppliquerCouleur_Click(object sender, RoutedEventArgs e)
         {
@@ -2568,7 +2568,7 @@ controle.BadgeText = ""3"";";
         }
 
         // Boutons « Ouvrir la liste / la palette / le sélecteur »
-        // (nouveau v45) : les listes ne sont plus ouvertes par défaut
+        // (new in v45) : les listes ne sont plus ouvertes par défaut
         // dans la vitrine (c'était chiant), on les ouvre à la demande.
         // Le Tag du bouton = le nom du contrôle à ouvrir (ComboBox,
         // AutoCompleteBox, TimePicker ou ColorPicker : tous ont
@@ -2585,7 +2585,7 @@ controle.BadgeText = ""3"";";
             }
         }
 
-        // Valider la force (nouveau v45) : la force est lisible en
+        // Valider la force (new in v45) : la force est lisible en
         // code à tout moment, même si la barre est cachée
         // (ShowPasswordStrength = faux sur passeValider). Norme
         // exigée ici : Fort (12 caractères ou plus, minuscule +
@@ -2596,11 +2596,11 @@ controle.BadgeText = ""3"";";
             if (passeValider == null || txtForceValider == null) return;
             PasswordStrength force = passeValider.Strength;
             txtForceValider.Text = force >= PasswordStrength.Strong
-                ? "Fort : mot de passe accepté."
-                : "Trop faible (" + force + ") : il faut Fort — 12 caractères ou plus, minuscule + majuscule + chiffre + spécial.";
+                ? "Strong: password accepted."
+                : "Too weak (" + force + ") : needs Strong — 12 characters or more, lowercase + uppercase + digit + special.";
         }
 
-        // Valider mon regex (nouveau v46) : le regex est tapé dans
+        // Valider mon regex (new in v46) : le regex est tapé dans
         // txtRegexSaisi, on le pose dans passeRegexTest.CustomRegex —
         // le contrôle dit tout de suite s'il est légit (IsRegexValid)
         // et si le mot de passe le respecte (IsValid). Un regex mal
@@ -2611,16 +2611,16 @@ controle.BadgeText = ""3"";";
             passeRegexTest.CustomRegex = txtRegexSaisi.Text;
             if (!passeRegexTest.IsRegexValid)
             {
-                txtRegexResultat.Text = "Regex invalide : " + (passeRegexTest.RegexError ?? "?")
-                    + " — corrige ton regex, il n'a pas été exécuté.";
+                txtRegexResultat.Text = "Invalid regex: " + (passeRegexTest.RegexError ?? "?")
+                    + " — fix your regex, it was not run.";
                 return;
             }
             txtRegexResultat.Text = passeRegexTest.IsValid
-                ? "Regex valide, et le mot de passe le respecte (IsValid = vrai)."
-                : "Regex valide, mais le mot de passe ne le respecte pas (IsValid = faux).";
+                ? "Valid regex, and the password matches it (IsValid = true)."
+                : "Valid regex, but the password does not match it (IsValid = false).";
         }
 
-        // CustomRegex sur le PasswordBox (nouveau v46) : même
+        // CustomRegex sur le PasswordBox (new in v46) : même
         // validateur que sur le PasswordReveal — IsRegexValid dit si
         // le regex est légit, IsValid si le mot de passe le respecte.
         private void VerifierRegexBox_Click(object sender, RoutedEventArgs e)
@@ -2628,16 +2628,16 @@ controle.BadgeText = ""3"";";
             if (passeBoxRegex == null || txtRegexBoxResultat == null) return;
             if (!passeBoxRegex.IsRegexValid)
             {
-                txtRegexBoxResultat.Text = "Regex invalide : " + (passeBoxRegex.RegexError ?? "?")
-                    + " — corrige ton regex, il n'a pas été exécuté.";
+                txtRegexBoxResultat.Text = "Invalid regex: " + (passeBoxRegex.RegexError ?? "?")
+                    + " — fix your regex, it was not run.";
                 return;
             }
             txtRegexBoxResultat.Text = passeBoxRegex.IsValid
-                ? "Regex valide, et le mot de passe le respecte (IsValid = vrai)."
-                : "Regex valide, mais le mot de passe ne le respecte pas (IsValid = faux).";
+                ? "Valid regex, and the password matches it (IsValid = true)."
+                : "Valid regex, but the password does not match it (IsValid = false).";
         }
 
-        // Thèmes (nouveau v46) : le bouton porte le nom du thème
+        // Thèmes (new in v46) : le bouton porte le nom du thème
         // dans son Tag. On l'applique, et la zone de démo (qui utilise
         // les pinceaux Theme* en DynamicResource) suit toute seule.
         private void AppliquerTheme_Click(object sender, RoutedEventArgs e)
@@ -2645,10 +2645,10 @@ controle.BadgeText = ""3"";";
             if (sender is not Button bouton || bouton.Tag is not string nom) return;
             if (!ThemeManager.ApplyTheme(nom)) return;
             if (txtThemeActuel != null)
-                txtThemeActuel.Text = "Thème actif : " + ThemeManager.CurrentName + ".";
+                txtThemeActuel.Text = "Active theme: " + ThemeManager.CurrentName + ".";
         }
 
-        // Données (nouveau v46) : retrouve tous les objets du groupe
+        // Données (new in v46) : retrouve tous les objets du groupe
         // « menu » sous cette fenêtre et leur met un badge ✓. Les noms
         // (data « nom ») sont listés dans le texte.
         private void TrouverGroupe_Click(object sender, RoutedEventArgs e)
@@ -2662,11 +2662,11 @@ controle.BadgeText = ""3"";";
                 noms.Add(DataHelper.GetDataValue(el, "nom") ?? "?");
             }
             txtGroupeResultat.Text = trouves.Count == 0
-                ? "Aucun objet dans le groupe « menu »."
-                : trouves.Count + " objet(s) dans le groupe « menu » : " + string.Join(", ", noms) + ".";
+                ? "No object in the “menu” group."
+                : trouves.Count + " object(s) in the “menu” group: " + string.Join(", ", noms) + ".";
         }
 
-        // Données (nouveau v46) : enlève les badges ✓ mis par la recherche.
+        // Données (new in v46) : enlève les badges ✓ mis par la recherche.
         private void ReinitialiserGroupe_Click(object sender, RoutedEventArgs e)
         {
             if (txtGroupeResultat == null) return;
@@ -2674,10 +2674,10 @@ controle.BadgeText = ""3"";";
             {
                 if (el is ButtonCustom bouton) bouton.BadgeText = null;
             }
-            txtGroupeResultat.Text = "Badges effacés. Clique sur « Trouver le groupe menu » pour recommencer.";
+            txtGroupeResultat.Text = "Badges cleared. Click “Find the menu group” to start over.";
         }
 
-        // Données (nouveau v46) : lit les données du bouton d'exemple
+        // Données (new in v46) : lit les données du bouton d'exemple
         // (groupe, nom, priorite) et les affiche.
         private void LireData_Click(object sender, RoutedEventArgs e)
         {
@@ -2686,51 +2686,51 @@ controle.BadgeText = ""3"";";
             string? nom = DataHelper.GetDataValue(btnDataExemple, "nom");
             bool aPriorite = DataHelper.HasDataValue(btnDataExemple, "priorite");
             int nombre = DataHelper.GetAllData(btnDataExemple).Count;
-            txtDataLecture.Text = "groupe = " + (groupe ?? "(rien)") + ", nom = " + (nom ?? "(rien)")
-                + ", a une priorité : " + (aPriorite ? "oui" : "non")
-                + " — " + nombre + " donnée(s) au total.";
+            txtDataLecture.Text = "groupe = " + (groupe ?? "(none)") + ", nom = " + (nom ?? "(none)")
+                + ", has a priority: " + (aPriorite ? "yes" : "no")
+                + " — " + nombre + " data item(s) in total.";
         }
 
-        // SegmentedControlCustom — démo en action (nouveau v37) : le
-        // texte suit le segment choisi. e.AddedItems[0] = le nouveau
-        // choix (vide quand la sélection est effacée).
+        // SegmentedControlCustom — live demo (new in v37): the
+        // text follows the selected segment. e.AddedItems[0] = the new
+        // choice (empty when the selection is cleared).
         private void SegDemo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (txtSegValeur == null) return;
             txtSegValeur.Text = e.AddedItems.Count == 0
-                ? "Choix : (aucun)"
-                : "Choix : " + e.AddedItems[0];
+                ? "Choice: (none)"
+                : "Choice: " + e.AddedItems[0];
         }
 
-        // Cas d'utilisation — Jour / Semaine / Mois : le segment change
-        // le texte de vue en dessous (nouveau v37).
+        // Use case — Day / Week / Month: the segment changes
+        // the view text below (new in v37).
         private void SegVue_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (txtVuePeriode == null) return;
-            string vue = e.AddedItems.Count == 0 ? "Jour" : e.AddedItems[0]?.ToString() ?? "Jour";
+            string vue = e.AddedItems.Count == 0 ? "Day" : e.AddedItems[0]?.ToString() ?? "Day";
             txtVuePeriode.Text = vue switch
             {
-                "Semaine" => "Vue Semaine : tes 7 prochains jours, réunions et deadlines.",
-                "Mois" => "Vue Mois : le mois en un coup d'œil, 30 jours sur une grille.",
-                _ => "Vue Jour : ta journée heure par heure, une seule colonne.",
+                "Week" => "Week view: your next 7 days, meetings and deadlines.",
+                "Month" => "Month view: the month at a glance, 30 days on a grid.",
+                _ => "Day view: your day hour by hour, one column.",
             };
         }
 
-        // Cas d'utilisation — Tous / Actifs / Archivés : le segment
-        // refiltre la liste en dessous (nouveau v37).
+        // Use case — All / Active / Archived: the segment
+        // refilters the list below (new in v37).
         private void SegFiltre_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (lstTaches == null || txtFiltreStatut == null) return;
-            string filtre = e.AddedItems.Count == 0 ? "Tous" : e.AddedItems[0]?.ToString() ?? "Tous";
-            IEnumerable<Tache> visibles = filtre == "Tous"
+            string filtre = e.AddedItems.Count == 0 ? "All" : e.AddedItems[0]?.ToString() ?? "All";
+            IEnumerable<Tache> visibles = filtre == "All"
                 ? _taches
                 : _taches.Where(t => t.Statut == filtre);
             lstTaches.ItemsSource = visibles.Select(t => t.Nom).ToList();
-            txtFiltreStatut.Text = $"{lstTaches.Items.Count} tâche(s) — filtre : {filtre}";
+            txtFiltreStatut.Text = $"{lstTaches.Items.Count} task(s) — filter: {filtre}";
         }
 
         // Cas d'utilisation — S / M / L : le segment change le texte
-        // (et le prix) en dessous (nouveau v37).
+        // (et le prix) en dessous (new in v37).
         private void SegTaille_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (txtTaille == null) return;
@@ -2745,22 +2745,22 @@ controle.BadgeText = ""3"";";
         }
 
         // Cas d'utilisation — Clair / Sombre : le segment bascule
-        // l'aperçu en dessous (nouveau v37).
+        // l'aperçu en dessous (new in v37).
         private void SegTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (apercuTheme == null || txtTheme == null) return;
-            string theme = e.AddedItems.Count == 0 ? "Clair" : e.AddedItems[0]?.ToString() ?? "Clair";
-            if (theme == "Sombre")
+            string theme = e.AddedItems.Count == 0 ? "Light" : e.AddedItems[0]?.ToString() ?? "Light";
+            if (theme == "Dark")
             {
                 apercuTheme.Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x1E));
                 txtTheme.Foreground = Brushes.White;
-                txtTheme.Text = "Thème Sombre : fond #FF1E1E1E, texte blanc — le segment actif reste cyan.";
+                txtTheme.Text = "Dark theme: background #FF1E1E1E, white text — the active segment stays cyan.";
             }
             else
             {
                 apercuTheme.Background = Brushes.White;
                 txtTheme.Foreground = Brushes.Black;
-                txtTheme.Text = "Thème Clair : fond blanc, texte noir — le segment actif reste cyan.";
+                txtTheme.Text = "Light theme: white background, black text — the active segment stays cyan.";
             }
         }
 
@@ -2775,19 +2775,19 @@ controle.BadgeText = ""3"";";
 
         private void SearchDemo_Search(object sender, RoutedEventArgs e)
         {
-            txtStatut.Text = $"Recherche lancée pour « {searchDemo.Text} » — {lstResultats.Items.Count} résultat(s).";
+            txtStatut.Text = $"Search started for “{searchDemo.Text}” — {lstResultats.Items.Count} result(s).";
         }
 
-        // Clic sur la loupe (nouveau v15) : même action que Entrée, mais à la souris.
+        // Clic sur la loupe (new in v15) : même action que Entrée, mais à la souris.
         private void SearchLoupeDemo_SearchIconClicked(object sender, RoutedEventArgs e)
         {
             string filtre = searchLoupeDemo.Text ?? string.Empty;
             lstResultats.ItemsSource = _documents
                 .Where(d => d.Contains(filtre, StringComparison.OrdinalIgnoreCase))
                 .ToList();
-            txtLoupeStatut.Text = $"Loupe cliquée ! Recherche lancée pour « {filtre} » — {lstResultats.Items.Count} résultat(s).";
+            txtLoupeStatut.Text = $"Magnifier clicked! Search started for “{filtre}” — {lstResultats.Items.Count} result(s).";
         }
-        // Suggestion choisie (nouveau v37) : la suggestion a déjà rempli
+        // Suggestion choisie (new in v37) : la suggestion a déjà rempli
         // la barre (Text = son texte) ; on lance la recherche dessus,
         // comme Entrée le ferait. Choisir ne lance PAS Search tout seul :
         // c'est ce handler qui décide de lancer la recherche.
@@ -2798,28 +2798,28 @@ controle.BadgeText = ""3"";";
             lstResultatsAuto.ItemsSource = _documents
                 .Where(d => d.Contains(filtre, StringComparison.OrdinalIgnoreCase))
                 .ToList();
-            txtAutoStatut.Text = $"Suggestion choisie : « {e.Suggestion} » — {lstResultatsAuto.Items.Count} résultat(s).";
+            txtAutoStatut.Text = $"Suggestion chosen: “{e.Suggestion}” — {lstResultatsAuto.Items.Count} result(s).";
         }
 
-        // IsLoading en action (nouveau v26) : le bouton tourne pendant
+        // IsLoading en action (new in v26) : le bouton tourne pendant
         // l'opération (sauvegarde, téléchargement), puis redevient normal.
         // Le clic est ignoré tant que IsLoading est vrai (le contrôle s'en charge).
         private async void BtnSaveDemo_Click(object sender, RoutedEventArgs e)
         {
             btnSaveDemo.IsLoading = true;
-            txtSaveDemo.Text = "Sauvegarde en cours...";
+            txtSaveDemo.Text = "Saving...";
             await Task.Delay(2000); // ici : ton appel API / ta sauvegarde
             btnSaveDemo.IsLoading = false;
-            txtSaveDemo.Text = "Enregistré !";
+            txtSaveDemo.Text = "Saved!";
         }
 
         private async void BtnDownloadDemo_Click(object sender, RoutedEventArgs e)
         {
             btnDownloadDemo.IsLoading = true;
-            txtDownloadDemo.Text = "Téléchargement en cours...";
-            await Task.Delay(3000); // ici : ton téléchargement
+            txtDownloadDemo.Text = "Downloading...";
+            await Task.Delay(3000); // here: your download
             btnDownloadDemo.IsLoading = false;
-            txtDownloadDemo.Text = "Téléchargé !";
+            txtDownloadDemo.Text = "Downloaded!";
         }
 
         #region Images des exemples (base64, intégrées)

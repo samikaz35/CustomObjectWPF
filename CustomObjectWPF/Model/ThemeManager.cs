@@ -17,7 +17,7 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public class Theme
 {
-    /// <summary>Nom du thème (ex. : "Sombre", "Vert").</summary>
+    /// <summary>Nom du thème (ex. : "Dark", "Green").</summary>
     public string Name { get; set; } = string.Empty;
 
     /// <summary>Fond de fenêtre. Défaut : blanc.</summary>
@@ -86,10 +86,10 @@ public class ThemeChangedEventArgs : EventArgs
 /// ThemeAccent, ThemeAccentForeground, ThemeBorder, ThemeError,
 /// ThemeSuccess, ThemeWarning) : tout ce qui les utilise en
 /// DynamicResource suit le changement. Ex. :
-///   ThemeManager.ApplyTheme("Sombre");
-///   ThemeManager.ApplyTheme(new Theme { Name = "Vert", Accent = ... });
-///   ThemeManager.RegisterTheme("Vert", monTheme);
-///   ThemeManager.ApplyTheme("Vert");
+///   ThemeManager.ApplyTheme("Dark");
+///   ThemeManager.ApplyTheme(new Theme { Name = "Green", Accent = ... });
+///   ThemeManager.RegisterTheme("Green", monTheme);
+///   ThemeManager.ApplyTheme("Green");
 /// Deux thèmes sont fournis : Clair et Sombre. Les contrôles de la
 /// librairie gardent leurs propres défauts (le thème fournit les
 /// pinceaux, il ne force rien) : on les utilise en liant Background /
@@ -119,12 +119,12 @@ public static class ThemeManager
     public const string WarningKey = "ThemeWarning";
 
     /// <summary>Thème clair fourni (les défauts de Theme).</summary>
-    public static Theme Light { get; } = new Theme { Name = "Clair" };
+    public static Theme Light { get; } = new Theme { Name = "Light" };
 
     /// <summary>Thème sombre fourni (fond #FF212121, accent cyan #FF00D1FF).</summary>
     public static Theme Dark { get; } = new Theme
     {
-        Name = "Sombre",
+        Name = "Dark",
         Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF212121")),
         Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF2D2D2D")),
         Foreground = Brushes.White,
@@ -136,8 +136,8 @@ public static class ThemeManager
 
     private static readonly Dictionary<string, Theme> _themes = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Clair"] = Light,
-        ["Sombre"] = Dark,
+        ["Light"] = Light,
+        ["Dark"] = Dark,
     };
 
     /// <summary>Thèmes enregistrés, par nom (Clair et Sombre fournis).</summary>

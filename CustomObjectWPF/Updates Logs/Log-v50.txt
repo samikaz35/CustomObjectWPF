@@ -1,0 +1,178 @@
+Log — version 50 (CustomObjectWPF)
+====================================
+Date : 2026-11-30. Version anglaise de la Vitrine (la librairie ne change
+que pour les noms de thèmes). Travail fait par petits lots, sans équipe
+d'agents (règle d'utilisation minimale du 2026-11-29).
+
+1. PÉRIMÈTRE DÉCIDÉ (instruction de Samuel : « créé une version anglais,
+   genre on change la langue français vers Anglais »)
+------------------------------------------------------------------------
+TRADUIT (la Vitrine devient anglaise, REMPLACEMENT, pas de bascule) :
+- MainWindow.xaml : tous les textes UI (titres, descriptions, contenus
+  de démo, Watermark/Placeholder, DialogTitle/Filter, Toast Title/Message).
+- MainWindow.xaml.cs : zones de code (exemples XAML/C# affichés) + textes
+  courts du code vivant (messages, démos, libellés du générateur).
+- README.md : prose, titres, tableaux, échantillons de code.
+- Noms de pages : Accueil -> Home, Néon -> Neon, Coins arrondis ->
+  Rounded corners, Bordure -> Border, Thèmes -> Themes, Données -> Data,
+  Générateur -> Generator (Badge / Watermark inchangés).
+- Noms de thèmes : Clair -> Light, Sombre -> Dark, Vert -> Green
+  (ThemeManager.cs : Name + clés du registre + exemples des commentaires
+  XML, qui appellent l'API avec ces noms — sinon les exemples mentiraient).
+
+GARDÉ EN FRANÇAIS (décisions notées, à ne pas « corriger » plus tard) :
+- Commentaires du .cs et de la librairie (notes de dev, historique de
+  Version.cs) ; commentaires XAML ; historique du README (v38-v49).
+- Clés et valeurs des attributs Data (nom=Accueil, priorite=haute,
+  categorie=fruit/légume, favori=oui, groupe=menu...) : ce sont des
+  identifiants, la démo les lit tels quels.
+- Villes (Montréal, Québec, Laval, Gatineau, Sherbrooke,
+  Trois-Rivières) et fragment « qué » (démo de filtre).
+- Noms de handlers et d'éléments internes (NavAccueil_Click, navAccueil,
+  bordureCouleur, BordureReglage_Changed, watermarkTexte...), clés de
+  styles (CarteAccueil, TitreCarteAccueil...), noms de fichiers images
+  (jour.png, nuit.png, soleil.png, lune.png, fond.png).
+- Noms de variables des échantillons (chemin, couleur, choix, nouveau)
+  et chemins de binding ({Binding CategorieChoisie}) : identifiants.
+- Le mot « Vitrine » (nom du projet) et le titre de fenêtre
+  « Vitrine CustomObjectWPF — v50 ».
+- RépertoireDeCode (nom du projet de Samuel, cité dans 2 descriptions).
+
+2. MÉTHODE (traduction en 23 lots + correctifs ciblés)
+------------------------------------------------------------------------
+- Extraction : extraire_v50.py — 1349 entrées (t0001-t1349) dans
+  a_traduire.json (attributs XAML + zones de code entières + prose README).
+- Traduction : trad_01.py … trad_23.py — 1279 traductions ; 70 exclusions
+  (exclusions.json : valeurs de code, noms de propriétés, noms propres,
+  30 titres « ### XxxCustom » du README).
+- Application : appliquer_v50.py (mode traduire, puis final = traductions
+  + renommage). Correctifs après balayages par grep :
+  * fix_cs_textes.py — 82 chaînes du code vivant (démos, thèmes, messages
+    Toast/TagBox, SegDemo Jour/Semaine/Mois, « Exemple » -> « Example »...).
+  * fix_code_zones.py — 28 (11 zones code_ jamais extraites + 22 marqueurs
+    « (nouveau vXX) » -> « (new in vXX) »).
+  * fix_cs_textes2.py — 51 globaux + 13 ancrés (messages Data, regex,
+    force du mot de passe, « Badges effacés... »...).
+  * balayage_xaml.py — 22 + 25 (sys:String, SelectedItem Mois -> Month,
+    Divider « ou » -> « or », boutons Light/Dark/Green de la page Thèmes).
+  * fix_xaml_restes.py — 10 (Content Rechercher/Enregistrer, SegmentedItem
+    Jour, démo Données Accueil/Aide, Pomme/Banane/Carotte/Poivron,
+    « (fruit, légume) »).
+  * fix_xaml_restes2.py — 215 (titres CardCustom x10, ToastCustom x23
+    Title/Message, RadioButton Petit/Moyen/Grand/Rouge/Lumineux,
+    boutons Cliquer/Chargement/Supprimer/Mettre 10:30/Un/Deux/Trois,
+    TextBox « Bonjour », SegmentedItem Nuit, ScrollViewer Bloc 1-12 /
+    Ligne 1-14, Divider Nouveau, labels de playground Couleur/Fond/
+    Épaisseur/Gauche/Droite/Rayon/Texte/Plage/Pourcentage/Âge, FilePicker
+    DialogTitle + Filter x4).
+  * trad_table_01-04.py + appliquer_tables.py — 399 lignes de tableaux README.
+  * fix_readme_prose.py — 102 (liens/ancres TOC, paragraphes coupés,
+    échantillons, puce d'historique v18).
+  * fix_readme_prose2.py — 12 (échantillons TextBox/AutoComplete/TagBox,
+    monTagBox -> myTagBox, SauvegarderAsync -> SaveAsync...).
+  * migrate_v50.py — bascule 49 -> 50 (voir §5).
+
+3. BUGS TROUVÉS ET CORRIGÉS EN ROUTE (RA17.8)
+------------------------------------------------------------------------
+B1. Premier apply : remplacements globaux de chaînes courtes dans le .cs
+    -> 2 zones de code corrompues (« Rechercher... » dans code_SearchBoxCustom
+    et codeCS_SearchBoxCustom). Réparé par éditions ancrées par ligne.
+    Règle adoptée : zones de code UNIQUEMENT en bloc verbatim entier,
+    chaînes vivantes UNIQUEMENT par ancres de ligne exactes.
+B2. trad_10 : `ObservableCollection<string>` brut dans le XAML -> parse
+    cassé. Corrigé (échappement &lt;&gt;) + tous les dicts vérifiés propres.
+B3. code_ToggleSwitchCustom : apply du bloc entier silencieusement manqué
+    (la source avait déjà `OffContent="Disabled"`) -> correctif ancré.
+B4. Extraction incomplète (trous trouvés par balayages grep) : plusieurs
+    chaînes vivantes, 3 zones codeCS_ (SearchBox/Rating/TagBox), 11 zones
+    code_, les 399 lignes de tableaux README, des lignes de prose README,
+    les 23 démos ToastCustom, les titres CardCustom, les Filter/DialogTitle
+    FilePicker, les contenus RadioButton/SegmentedItem/ScrollViewer — tous
+    traduits par les scripts de correctif ci-dessus.
+B5. appliquer_v50.py mode final — 4 bugs trouvés par greps AVANT de lancer :
+    (a) xnom["Accueil"] = "Accueil" (au lieu de "Home") -> la navigation
+    Home aurait cassé (FindName("page_Home") introuvable) ; (b) contenus
+    des Hyperlink non traités (ce sont des contenus d'élément, pas des
+    attributs Text= : >Néon< x27, >Coins arrondis< x28, >Bordure< x30,
+    >Données< x30, >Badge< x28, >Watermark< x10 = 153) ; (c) Header="Accueil"
+    x23 (TabItems de démo) manqué ; (d) formes code_ différentes des formes
+    page_ (code_Neon et code_Themes déjà anglais, code_Donnees sans accent)
+    -> carte CODE_XNAME_PAGES séparée. Corrigés, puis final relancé.
+B6. appliquer_v50.py plantait au chargement : le glob trad_*.py ramassait
+    trad_table_*.py (clés = lignes de tableau, pas des IDs). Corrigé :
+    glob trad_[0-9]*.py seulement.
+B7. Perte des fins de ligne CRLF : les lectures/écritures Python sans
+    newline="" avaient converti MainWindow.xaml et ThemeManager.cs en LF
+    (RA9.4 : .cs librairie = CRLF, MainWindow.xaml = CRLF). Détecté par
+    comparaison avec le miroir exports (v49 : XAML 6716/6716 CRLF,
+    ThemeManager 231/231 CRLF). Réparé par conversion octets LF -> CRLF ;
+    migrate_v50.py lit/écrit désormais avec normalisation explicite.
+    Précision : le README du dépôt est en LF (miroir v49 : 0 CR) — la note
+    RA9.4 « README.md = CRLF » ne correspond pas à la réalité du dépôt ;
+    le README reste donc en LF (aucun diff de fins de ligne au push).
+B8. ThemeManager : le renommage a aussi touché 5 occurrences entre
+    guillemets dans les commentaires XML (ex. « Sombre », « Vert » et les
+    exemples ApplyTheme("Sombre") / RegisterTheme("Vert")). C'est voulu :
+    ce sont des NOMS, pas de la prose — les laisser aurait menti sur les
+    noms réels (Light/Dark/Green).
+B9. Index de recherche périmé (v44) : les lignes Ajouter de TabControlCustom
+    et ScrollViewerCustom listait encore BadgeText/BadgePosition/
+    BadgeBackground/BadgeForeground alors que la v44 avait retiré le Badge
+    de ces 2 contrôles (BadgeTextProperty défini dans 28 fichiers seulement,
+    vérifié par grep). Corrigé dans migrate_v50.py (2 lignes, 4 chaînes
+    retirées chacune). La recherche ne suggère plus un Badge inexistant.
+B10. README — échantillons français sans accent (ratés par les balayages
+    d'accents) : « Nouveau produit »/« Nouveau », « Rechercher »,
+    « Supprimer », « Enregistrer », « Valider » x2, « Grosse case »,
+    « Code PIN », « Choisir... » x2, « Connexion », « Se connecter »,
+    « Aucun fichier choisi », « Enregistrer sous... »,
+    « Fichiers JSON|*.json », sys:String Jour/Semaine/Mois, Petit/Moyen/
+    Grand + GroupName Taille, Header Accueil, « Ex. : jean@email.com » x2.
+    Tous traduits dans migrate_v50.py (remplacements comptés, assertions).
+    Restent (volontaires) : noms de fichiers images, variables
+    (chemin/couleur/choix/nouveau), bindings, commentaires d'échantillons.
+
+4. VÉRIFICATIONS (toutes après la migration finale)
+------------------------------------------------------------------------
+- Compilation : dotnet build CustomObject.slnx --no-incremental :
+  0 erreur, 13 avertissements uniques préexistants (Button, CheckBox,
+  RadioButton, Slider, ToggleSwitch — profil identique v32-v49), zéro
+  dans le code nouveau ou modifié (ThemeManager.cs, MainWindow.xaml.cs).
+- Parse XML MainWindow.xaml : OK (après CRLF aussi).
+- Compteurs : 650 usages TitrePropriete = 612 exemples + 38 blocs ;
+  39 pages, toutes enfants directes du Grid de contenu.
+- Invariant de navigation (verifier_navigation.py) : OK — 39 noms
+  _navItems <-> 39 page_ (via nomsPages : Rounded corners ->
+  RoundedCorners) ; sections = _navItems moins Home (30+2+5+1) ;
+  153 hyperlinks -> pages existantes ; 38 code_ référencés dans le .cs
+  et inversement ; aucune forme française de nom de page (Text/Tag/
+  Header/Hyperlink/x:Name/chaînes entre guillemets) ; aucun nom de thème
+  français entre guillemets ; ThemeManager contient Light/Dark/Green.
+- README : balayage français final (avec et sans accents) — ne reste que
+  les keeps décidés (§1) + 1 variable d'échantillon (« nouveau », §3 B10).
+- RA18.2 : HEAD vérifié par API avant push = 1a5e4267d90027e39766af60c2d36f6f2e8e8c41 (v49).
+- Non testé ici : WPF ne tourne pas sous Linux (Microsoft.WindowsDesktop.App
+  absent). Le test visuel Windows reste à Samuel : navigation renommée
+  (Home + 6 pages), UI anglaise, démos Toast/Card/FilePicker.
+
+5. FICHIERS (§17.1)
+------------------------------------------------------------------------
+LIVRÉS (7) :
+- CustomObjectWPF/Model/Version.cs — VERSION 50 + historique v50.
+- CustomObjectWPF/Model/ThemeManager.cs — noms Light/Dark/Green.
+- CustomObject/MainWindow.xaml — UI anglaise + pages renommées + tampons v50.
+- CustomObject/MainWindow.xaml.cs — zones de code + textes anglais,
+  navigation renommée, index Badge corrigé, en-tête v50.
+- README.md — v50 + 5 faits périmés corrigés (34 fichiers ; 612 exemples
+  + 38 blocs, 39 pages ; sélecteur ComboBoxCustom + Theme* ;
+  Badge 28 contrôles ; Watermark 10 contrôles) + échantillons traduits.
+- CustomObjectWPF/Updates Logs/Log-v50.txt — ce fichier.
+- CustomObjectWPF/Updates Logs/Updates-v51.txt — questions ouvertes (v51).
+SUPPRIMÉ : CustomObjectWPF/Updates Logs/Updates-v50.txt (remplacé).
+INCHANGÉS : les 32 autres fichiers Model/*.cs, les 30 icônes, App.xaml(.cs),
+CustomObject.csproj, Vitrine.csproj, CustomObject.slnx, le cahier de règles.
+
+6. QUESTIONS OUVERTES (§17.9 / Updates-v51.txt)
+------------------------------------------------------------------------
+Voir Updates-v51.txt (questions v47-v49 reportées + v51 RichTextBoxCustom).
+Rappel : la v51 se construit APRÈS la v50 (ordre confirmé par Samuel).

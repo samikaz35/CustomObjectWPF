@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 49
+// VERSION : 50
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -384,6 +384,16 @@
 //        de thème (Clair/Sombre/Vert) dans la barre ;
 //        Accueil découpé en 4 groupes avec titres ; Vitrine :
 //        612 exemples + 38 blocs, 30 contrôles, 39 pages.
+//   v50 (2026-11-30) : version anglaise — toute la
+//        Vitrine passe en anglais (textes UI, exemples
+//        de code, README) ; noms de pages (Home, Neon,
+//        Rounded corners, Border, Themes, Data,
+//        Generator) et de thèmes (Light, Dark, Green) ;
+//        les valeurs Data, les villes et les noms de
+//        handlers restent en français ; index de
+//        recherche corrigé (Badge retiré de TabControl
+//        et ScrollViewer) ; Vitrine : 612 exemples +
+//        38 blocs, 30 contrôles, 39 pages.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -395,6 +405,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 49;
+    public const int Version = 50;
 }
 
