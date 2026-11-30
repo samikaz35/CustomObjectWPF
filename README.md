@@ -4,7 +4,7 @@ My first **VibeCoding** project.
 
 The idea is to experiment with vibe coding — coding by describing what I want to an AI, then iterating — by creating **assets for my future WPF projects**: a custom controls library, in a reusable library project.
 
-> **Current version: v51** — 31 controls, 641 examples + 39 code blocks in the showcase. Library = the `CustomObjectWPF` project (WPF class library, 35 files + 31 16x16 icons for the toolbox, in `Icons/`).
+> **Current version: v52** — 31 controls, 641 examples + 39 code blocks in the showcase. Library = the `CustomObjectWPF` project (WPF class library, 36 files + 31 16x16 icons for the toolbox, in `Icons/`).
 
 ---
 
@@ -19,7 +19,7 @@ The idea is to experiment with vibe coding — coding by describing what I want 
   - [The Badge](#the-badge)
   - [The Watermark (help text)](#the-watermark-help-text)
   - [Neutral defaults (white theme)](#neutral-defaults-white-theme)
-- [The 30 controls, in detail](#the-30-controls-in-detail)
+- [The 31 controls, in detail](#the-31-controls-in-detail)
   - [ButtonCustom](#buttoncustom)
   - [CheckBoxCustom](#checkboxcustom)
   - [ToggleSwitchCustom](#toggleswitchcustom)
@@ -148,7 +148,7 @@ That's it. **No NuGet package, no DLL to copy, no image folder to copy — just 
 
 ## The showcase (demo)
 
-The `Vitrine/` project shows **all the controls** with navigation: **one page per control, one example per property** (612 examples + 38 code blocks, 39 pages: the home + one page per control, 2 system pages, 5 shared-property pages and the generator), with concrete use cases (quantity, rating out of 10, price, email, phone...).
+The `Vitrine/` project shows **all the controls** with navigation: **one page per control, one example per property** (641 examples + 39 code blocks, 40 pages: the home + one page per control, 2 system pages, 5 shared-property pages and the generator), with concrete use cases (quantity, rating out of 10, price, email, phone...).
 
 To launch it:
 
@@ -156,6 +156,7 @@ To launch it:
 - The search bar at the top of the sidebar filters the control list (type “pass”: only the passwords remain).
 - Click a control in the list (or a home card): its page shows.
 - The theme picker is a `ComboBoxCustom` in the sidebar (Light / Dark / Green; Dark is the default at first launch); the whole app theme goes through `ThemeManager` (the `Theme*` resources in `Application.Resources`).
+- The language picker is a `ComboBoxCustom` in the sidebar, under the theme picker (English / Français, each in its own language; English is the default at first launch). Switching the language translates the whole showcase instantly — navigation, page titles, examples, buttons, status texts — while the controls themselves don't change. The switch is powered by `LanguageManager` (in the library: a registry of named string tables, `ApplyLanguage` writes them into `Application.Resources` and raises `LanguageChanged`) and the `LanguageStrings` tables (English / Français, generated from a bilingual table of 1113 keys). Data values, city names and handler names stay in French in both languages (as decided for v50); event history (a toast that was just closed, a search result…) keeps the language of the moment and switches on the next event.
 - **At the bottom of each page, a “Code to copy-paste” block**: the control's full XAML, with all its properties (example values = the defaults). You select, copy, paste into your XAML (you just need the `xmlns:custom`, already at the top of the showcase window).
 - The example cards are **dark** (the showcase decor): the controls there show their real defaults (white background, black text). Each example only changes the property it shows — the rest is the default.
 
@@ -1760,6 +1761,7 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Fixes from Samuel's visual test. `ButtonCustom`: new `LoadingColor` property (`Brush`, `null` = `Foreground`) — the loading arc color (before, it was always the text color). `DatePickerCustom`: the `Calendar` now follows `CalendarBackground` — before, its white inner background stayed visible as a white border around the calendar when changing the Popup background (when `CalendarBackground` isn't set, the calendar stays transparent). `TabControlCustom`: `TabSpacing` no longer adds top or bottom margin — the uniform margin cut the tabs (the `TabPanel` doesn't count vertical margin in its height); the converter is renamed `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 left and right, 0 top and bottom).
 - **v29** — `TabControlCustom`: the tabs were no longer cut, but their 4 rounded corners left a dark notch on the content side. The content-side corners are now square (`TabCornerRadiusConverter`): the tab sits flat on the content area.
 - **v30** — `TabControlCustom`: tabs cut on the right and bottom, and badly embedded. The `TabSpacing` margin moves from the `TabItem` to the `tabBorder` (in the template, so in the desired size); the selected tab no longer has a border on the content side and overlaps the page border by 1 px (one single surface).
+- **v52** — French / English switch in the showcase (v50 had replaced French with English; v52 brings both back, switchable at will, English by default): `LanguageManager` (string-table registry, `ApplyLanguage`, `Get`, `Format`, `LanguageChanged` event), `LanguageStrings` (dictionaries generated from a bilingual table of 1113 keys), XAML texts as `{DynamicResource}`, C# texts via `Get`/`Format`, navigation / themes / segments rebuilt in the current language, `languageCombo` in the sidebar; fix: `RichTextBoxCustom` was missing from `_navControles` since v51 (the sidebar didn't show it). Showcase: 641 examples + 39 code blocks, 40 pages. Labels v46 and older removed (RA2.2.2.1). **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (toggle FR→EN→FR, navigation, search, generator, themes).
 - **v51** — New control: `RichTextBoxCustom` (Word-style field: formatting toolbar with code-drawn icons, one shared setting for all buttons, responsive hamburger menu, Markdown reading like Obsidian, search with `FindNext()` / `FindPrevious()`, zoom 0.5–3.0, word / character count, `Text` + `Document`, `IsReadOnly`, spell check, `ShowToolbar`; + its 16x16 toolbox icon). Showcase: 641 examples + 39 code blocks, 40 pages. Labels v45 and older removed (RA2.2.2.1). **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (toolbar, formatting buttons, hamburger on a narrow field, Markdown preview, color popups).
 - **v50** — English version: the whole showcase goes English (UI text, code samples, README); page names renamed (Home, Neon, Rounded corners, Border, Themes, Data, Generator), themes renamed (Light, Dark, Green); data attribute keys and values, city names and handler names stay in French; search index fixed (Badge no longer suggested on TabControl / ScrollViewer). Showcase: 612 examples + 38 code blocks, 39 pages. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (renamed navigation + English UI + Toast / Card / FilePicker demos).
 - **v49** — Navigation + visual redesign: sidebar in 4 sections (Controls, Systems, Shared properties, Generator) with a highlighted Home button, search filtering each section (empty sections hide), full app theme via ThemeManager (the Vitrine* resources are removed), Light/Dark/Green theme picker in the sidebar, Home split into 4 groups with titles. Example cards unchanged. Showcase: 612 examples + 38 code blocks, 39 pages. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.

@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 51
+// VERSION : 52
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -408,6 +408,20 @@
 //        plus la couleur à l'ouverture de la Popup, Zoom
 //        NaN ramené à 1,0 ; Vitrine : 641 exemples +
 //        39 blocs, 31 contrôles, 40 pages.
+//   v52 (2026-11-30) : interrupteur français / anglais
+//        dans la Vitrine (la v50 avait remplacé le
+//        français par l'anglais ; la v52 remet les deux,
+//        à volonté, anglais par défaut) : LanguageManager
+//        (registre de tables, ApplyLanguage, Get, Format,
+//        événement LanguageChanged), LanguageStrings
+//        (dictionnaires générés depuis une table bilingue
+//        de 1113 clés), textes XAML en {DynamicResource},
+//        textes C# via Get/Format, navigation / thèmes /
+//        segments reconstruits dans la langue courante,
+//        languageCombo dans la sidebar ; correctif :
+//        RichTextBoxCustom oublié dans _navControles à
+//        la v51 (la sidebar ne l'affichait pas) ; Vitrine :
+//        641 exemples + 39 blocs, 31 contrôles, 40 pages.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -419,6 +433,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 51;
+    public const int Version = 52;
 }
 
