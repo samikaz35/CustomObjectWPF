@@ -6188,7 +6188,7 @@
                             <TextBlock Text="WordCount" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="The number of words in the text, read-only (updated on every change). Words are blocks separated by spaces: hyphens and apostrophes stay inside the word, like in Word. Type below and watch the count follow." Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom x:Name="richTextCompteurMots" Text="Hello world, this is a test." Width="400" Height="80" />
-                            <TextBlock Margin="0,8,0,0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"><Run Text="Words: " /><Run Text="{Binding WordCount, ElementName=richTextCompteurMots}" /></TextBlock>
+                            <TextBlock Margin="0,8,0,0" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Text="{Binding WordCount, ElementName=richTextCompteurMots, StringFormat='Words: {0}'}" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -6196,7 +6196,7 @@
                             <TextBlock Text="CharacterCount" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="The number of characters in the text, read-only (updated on every change). Counts every character, spaces and line breaks included." Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom x:Name="richTextCompteurCaracteres" Text="Hello!" Width="400" Height="80" />
-                            <TextBlock Margin="0,8,0,0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"><Run Text="Characters: " /><Run Text="{Binding CharacterCount, ElementName=richTextCompteurCaracteres}" /></TextBlock>
+                            <TextBlock Margin="0,8,0,0" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Text="{Binding CharacterCount, ElementName=richTextCompteurCaracteres, StringFormat='Characters: {0}'}" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
