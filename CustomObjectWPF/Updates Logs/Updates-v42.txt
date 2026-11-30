@@ -1,5 +1,12 @@
-Updates prévues — version 41 (CustomObjectWPF)
+Updates prévues — version 42 (CustomObjectWPF)
 ================================================
+v41 LIVRÉE le 2026-11-29 : les 30 icônes sont refaites, plus
+lisses et plus détaillées (anti-crénelage : dessin en 64x64
+puis réduction LANCZOS à 16x16 ; Pagination et Divider
+redessinés). Les icônes de la v40 étaient trop pixelisées.
+Vitrine : 538 exemples + 30 blocs de code, 30 contrôles,
+31 pages.
+
 v40 LIVRÉE le 2026-11-29 : 30 icônes 16x16 pour la boîte à
 outils (une par contrôle, formes géométriques propres dessinées
 en code, fond transparent, .bmp embarqués dans la DLL comme
@@ -87,7 +94,10 @@ et moins).
 DÉJÀ FAIT
 ------------------------------------------------
 
-- v40 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v41 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v40 (livrée 2026-11-29) : 30 icônes 16x16 pour la boîte à
+  outils (formes géométriques, fond transparent, .bmp
+  embarqués dans la DLL).
 - v39 (livrée 2026-11-29) : la librairie devient un projet de
   bibliothèque de classes WPF ; 32 fichiers dans
   CustomObjectWPF/Model/ ; vitrine par ProjectReference ;

@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 40
+// VERSION : 41
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -293,6 +293,12 @@
 //        (Model\*.bmp, convention Visual Studio :
 //        CustomObjectWPF.Model.<Nom>.bmp) ; 1 label v34 retiré
 //        (RA2.2.2.1 : à la v40, v34 et moins).
+//   v41 (2026-11-29) : icônes refaites — plus lisses et plus
+//        détaillées (anti-crénelage : dessin en 64x64 puis
+//        réduction LANCZOS à 16x16, bords lisses comme les icônes
+//        de base de WPF ; Pagination et Divider redessinés pour
+//        être plus lisibles). Les icônes de la v40 étaient trop
+//        pixelisées (dessinées en 16x16 sans anti-crénelage).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -304,6 +310,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 40;
+    public const int Version = 41;
 }
 

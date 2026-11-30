@@ -1,0 +1,71 @@
+Log — version 41 (CustomObjectWPF) — 2026-11-29
+================================================
+
+RAISON
+------
+Retour de Samuel sur la v40 (2026-11-29 18:59) : « je suis pas fan
+du coté pixelisé, sa ne marche pas avec notre facon de faire,
+faudrais que sa sois plus lisse et plus détaillé, comme les icone
+de base de wpf ». Les icônes de la v40 étaient dessinées en 16x16
+sans anti-crénelage (PIL ne lisse pas les bords), d'où les bords
+en escalier.
+
+CE QUI A CHANGÉ (fichiers)
+---------------------------
+Bibliothèque (CustomObjectWPF/) :
+- Model/ : les 30 .bmp sont REFAITS (mêmes pictogrammes, nouveau
+  rendu) : dessin en 64x64 puis réduction à 16x16 avec LANCZOS
+  (anti-crénelage) — les bords sont lisses, comme les icônes de
+  base de WPF. Formes géométriques dessinées en code, aucune
+  image générée par IA, fond transparent, 32 bits.
+  Deux icônes redessinées pour être plus lisibles :
+  PaginationCustom (deux chevrons qui pointent vers l'extérieur
+  + une page au centre — avant, ça ressemblait à un noeud
+  papillon) et DividerCustom (carré central plein bleu au lieu
+  d'un contour — avant, ça ressemblait à un +).
+  CardCustom : une deuxième ligne de contenu ajoutée (plus
+  détaillée).
+- Version.cs : VERSION 40 -> 41 + historique.
+
+Vitrine (CustomObject/) :
+- MainWindow.xaml : titre « v41 », barre latérale « v41 — 30
+  contrôles », texte d'accueil « Librairie v41 ».
+- MainWindow.xaml.cs : commentaire « Vitrine de navigation v41 ».
+
+Racine du repo :
+- README.md : v41 ; historique v41 ajouté.
+- CustomObjectWPF/Updates Logs/ : Updates-v41.txt -> Updates-v42.txt
+  (les questions ouvertes roulent à la v42) ; Log-v41.txt (ce fichier).
+
+VÉRIFICATION (faite ici, SDK .NET 10, avant le push)
+---------------------------------------------------
+- dotnet build CustomObject.slnx : Build succeeded, 0 erreur.
+  Les 13 avertissements uniques préexistants (CS8601/CS8618) sont
+  identiques à la v40 ; zéro dans le nouveau code.
+- Ressources embarquées vérifiées pour vrai (programme C# qui
+  charge la DLL et liste GetManifestResourceNames()) :
+  30 / 30, toutes nommées CustomObjectWPF.Model.<Nom>.bmp.
+- Les .bmp sont bien 16x16, 32 bits, avec canal alpha (fond
+  transparent).
+- Planche de prévisualisation des 30 icônes vérifiée visuellement
+  (bords lisses, formes nettes, style cohérent — plus de crénelage).
+- Parse XML de MainWindow.xaml : 31 pages, toutes enfants
+  directes de la Grille (0 imbriquée) ; 568 cartes CarteExemple
+  (538 exemples + 30 blocs) ; 80 labels « (nouveau v38) »,
+  0 « (nouveau v34) » ; titre v41.
+- Fins de ligne : tous les .cs en CRLF, MainWindow.xaml en CRLF,
+  MainWindow.xaml.cs en LF, README/Updates/Log en CRLF,
+  UTF-8 sans BOM (sauf les .csproj du repo qui gardent leur BOM).
+
+CE QUI RESTE À VÉRIFIER (Windows, par Samuel)
+---------------------------------------------
+- Les 30 icônes s'affichent dans la boîte à outils (après un Reset
+  de la boîte à outils si elles n'apparaissent pas toutes seules —
+  la DLL a changé, le contenu de la boîte suit la DLL).
+- Si une icône ne s'affiche pas ou si une icône ne ressemble pas
+  au contrôle, me dire laquelle.
+
+PUSH
+----
+1 seul commit sur master (RA18.1 : chaque version = 1 push),
+par-dessus le commit 3efb231 (v40).
