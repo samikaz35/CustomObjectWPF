@@ -7,7 +7,7 @@
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v45" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v46" Width="1020" Height="860"
         Background="{DynamicResource VitrineFondFenetre}" Foreground="{DynamicResource VitrineTexte}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -109,7 +109,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" Text="CustomObjectWPF" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource VitrineAccent}" />
-                <TextBlock Grid.Row="1" Text="v45 — 30 contrôles" FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" Margin="0,2,0,0" />
+                <TextBlock Grid.Row="1" Text="v46 — 30 contrôles" FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" Margin="0,2,0,0" />
                 <custom:SearchBoxCustom Grid.Row="2" x:Name="navSearch" Watermark="Rechercher..." CornerRadius="8" Height="38" FontSize="14" Margin="0,14,0,10" />
                 <custom:ListBoxCustom Grid.Row="3" x:Name="navList" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource VitrineTexte}"
                                       SelectedItemBackground="{DynamicResource VitrineAccent}" SelectedItemForeground="Black"
@@ -143,7 +143,7 @@
                 <!-- ===== Accueil ===== -->
                 <StackPanel x:Name="page_Accueil">
                     <TextBlock Text="Tous les contrôles" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="30 contrôles custom, prêts à copier dans ton projet. Clique une carte pour voir les exemples d'un contrôle — chaque exemple montre une propriété et ce qu'elle fait." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="30 contrôles custom + 2 systèmes (thèmes et données), prêts à copier dans ton projet. Clique une carte pour voir les exemples — chaque exemple montre une propriété et ce qu'elle fait." Style="{StaticResource DescriptionPage}" />
                     <UniformGrid Columns="2">
                         <Border Style="{StaticResource CarteAccueil}" Tag="ButtonCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
@@ -340,8 +340,20 @@
                                 <TextBlock Text="Séparateur stylé : trait plein, tirets ou pointillés, avec texte « ou » au milieu si besoin." Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource CarteAccueil}" Tag="Thèmes" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="Thèmes" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Un système de thèmes sans ResourceDictionary : Clair, Sombre, et tes propres thèmes en une ligne." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CarteAccueil}" Tag="Données" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="Données" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="Des data-attributes comme en HTML : des groupes et de l'info sur n'importe quel objet." Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
                     </UniformGrid>
-                    <TextBlock Text="Librairie v45 — projet CustomObjectWPF à référencer dans ton projet (ProjectReference), ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF&quot; et c'est prêt." FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" TextWrapping="Wrap" Margin="6,10,6,0" />
+                    <TextBlock Text="Librairie v46 — projet CustomObjectWPF à référencer dans ton projet (ProjectReference), ajoute xmlns:custom=&quot;clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF&quot; et c'est prêt." FontSize="12" Foreground="{DynamicResource VitrineTexteFaible}" TextWrapping="Wrap" Margin="6,10,6,0" />
                 </StackPanel>
 
                 <!-- ===== ButtonCustom ===== -->
@@ -1594,6 +1606,15 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="CustomRegex + validateur (nouveau v46)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ton propre regex, vérifié indépendamment de la force (ce contrôle n'a pas de force). Ici, le regex exige 10 caractères ou plus, au moins une majuscule et un chiffre. Tape un mot de passe puis clique sur « Vérifier » : ça te dit si le regex est légit (IsRegexValid) et si le mot de passe le respecte (IsValid). Si ton regex est mal formé, le contrôle ne l'exécute pas — RegexError dit pourquoi." Style="{StaticResource Description}" />
+                            <custom:PasswordBoxCustom x:Name="passeBoxRegex" CustomRegex="(?=.*[A-Z])(?=.*\d).{10,}" Width="320" Height="42" FontSize="16" />
+                            <Button Content="Vérifier" Width="140" Height="36" HorizontalAlignment="Left" Margin="0,8,0,0" Click="VerifierRegexBox_Click" />
+                            <TextBlock x:Name="txtRegexBoxResultat" Text="Tape un mot de passe puis clique sur Vérifier." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Toutes les propriétés du contrôle, prêtes à copier-coller dans ton XAML." Style="{StaticResource Description}" />
                             <TextBox x:Name="code_PasswordBoxCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -1751,6 +1772,23 @@
                             <custom:PasswordRevealCustom x:Name="passeValider" Width="320" Height="42" FontSize="16" />
                             <Button Content="Valider ce mot de passe" Width="220" Height="36" HorizontalAlignment="Left" Margin="0,8,0,0" Click="ValiderForce_Click" />
                             <TextBlock x:Name="txtForceValider" Text="Tape un mot de passe puis clique sur Valider." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="MinimumStrength (nouveau v46)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le niveau de force exigé. IsStrongEnough est vrai quand la force atteint ce niveau — lisible en code, même si la barre est cachée. Ici, Bon est exigé : tape un mot de passe faible, la barre ne monte pas assez ; tape-en un bon, IsStrongEnough devient vrai." Style="{StaticResource Description}" />
+                            <custom:PasswordRevealCustom MinimumStrength="Good" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Valider mon regex (nouveau v46)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ton propre regex, vérifié indépendamment de la force. Tape un regex dans le champ du haut (ex. : (?=.*[A-Z])(?=.*\d).{10,} ), puis clique sur « Tester ce regex » : ça te dit si ton regex est légit (IsRegexValid) et si le mot de passe le respecte (IsValid). Si ton regex est mal formé, le contrôle ne l'exécute pas — RegexError dit pourquoi." Style="{StaticResource Description}" />
+                            <custom:TextBoxCustom x:Name="txtRegexSaisi" Text="(?=.*[A-Z])(?=.*\d).{10,}" Width="320" Height="42" FontSize="14" Margin="0,0,0,8" />
+                            <custom:PasswordRevealCustom x:Name="passeRegexTest" Width="320" Height="42" FontSize="16" />
+                            <Button Content="Tester ce regex" Width="220" Height="36" HorizontalAlignment="Left" Margin="0,8,0,0" Click="TesterRegex_Click" />
+                            <TextBlock x:Name="txtRegexResultat" Text="Tape un regex et un mot de passe, puis clique sur Tester." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -3965,6 +4003,13 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Copier le Hex (nouveau v46)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ouvre la palette : à droite du champ Hex, il y a un bouton « Copier ». Un clic copie le code Hex de la couleur choisie (#RRGGBB) dans le presse-papiers, et le bouton affiche « Copié ! » pendant un instant." Style="{StaticResource Description}" />
+                            <custom:ColorPickerCustom SelectedColor="Red" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Toutes les propriétés du contrôle, prêtes à copier-coller dans ton XAML." Style="{StaticResource Description}" />
                             <TextBox x:Name="code_ColorPickerCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -5488,6 +5533,13 @@
                             <custom:RangeSliderCustom Minimum="0" Maximum="100" LowerValue="20" UpperValue="80" Width="320" Height="42" ValueTooltip="True" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValueTooltipCombined (nouveau v46)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Une seule bulle pour la plage entière (« 20 – 80 ») au lieu d'une bulle par pastille. La bulle est centrée entre les deux pastilles. Glisse une pastille pour voir." Style="{StaticResource Description}" />
+                            <custom:RangeSliderCustom Minimum="0" Maximum="100" LowerValue="20" UpperValue="80" Width="320" Height="42" ValueTooltip="True" ValueTooltipCombined="True" />
+                        </StackPanel>
+                    </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
@@ -5790,6 +5842,89 @@
                                      BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
                             <TextBlock Text="C#" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource VitrineTexteSecondaire}" Margin="0,12,0,4" />
                             <TextBox x:Name="codeCS_DividerCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
+                                     AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}"
+                                     BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ===== Thèmes ===== -->
+                <StackPanel x:Name="page_Thèmes" Visibility="Collapsed">
+                    <TextBlock Text="Thèmes" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="Un système de thèmes sans ResourceDictionary : on définit des thèmes nommés (Theme) et on bascule en une ligne (ThemeManager). La zone de démo ci-dessous suit le thème actif — clique sur un bouton pour voir." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Changer de thème" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Trois thèmes : Clair et Sombre (fournis) et Vert (défini en code, voir MainWindow.xaml.cs). Le thème actif est appliqué à toute l'appli : tout ce qui utilise les pinceaux du thème (DynamicResource ThemeAccent, ...) suit." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Clair" Width="100" Height="36" Margin="0,0,8,0" Tag="Clair" Click="AppliquerTheme_Click" />
+                                <Button Content="Sombre" Width="100" Height="36" Margin="0,0,8,0" Tag="Sombre" Click="AppliquerTheme_Click" />
+                                <Button Content="Vert" Width="100" Height="36" Tag="Vert" Click="AppliquerTheme_Click" />
+                            </StackPanel>
+                            <TextBlock x:Name="txtThemeActuel" Text="Thème actif : (aucun — applique un thème pour voir la démo changer)." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Zone de démo (suit le thème)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Cette zone utilise les pinceaux du thème actif : fond, surface, texte, accent, bordure. Change de thème ci-dessus, elle change avec." Style="{StaticResource Description}" />
+                            <Border Background="{DynamicResource ThemeBackground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="10" Padding="16">
+                                <StackPanel>
+                                    <TextBlock Text="Titre de la zone" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" />
+                                    <TextBlock Text="Un texte secondaire, plus discret." FontSize="14" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,4,0,12" />
+                                    <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                        <StackPanel>
+                                            <TextBlock Text="Une carte dans la zone." FontSize="14" Foreground="{DynamicResource ThemeForeground}" />
+                                            <Button Content="Bouton accent" Background="{DynamicResource ThemeAccent}" Foreground="{DynamicResource ThemeAccentForeground}" BorderThickness="0" Padding="12,6" Margin="0,10,0,0" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Définir un thème et l'appliquer, en C#." Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_Themes" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
+                                     AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}"
+                                     BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ===== Données ===== -->
+                <StackPanel x:Name="page_Données" Visibility="Collapsed">
+                    <TextBlock Text="Données" Style="{StaticResource TitrePage}" />
+                    <TextBlock Text="Des data-attributes, comme en HTML : on colle des paires nom=valeur sur n'importe quel objet, puis on fait des groupes ou on lit l'info en code. Les démos ci-dessous sont en action." Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Trouver un groupe" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Trois boutons : deux dans le groupe « menu », un dans le groupe « autre ». Clique sur « Trouver le groupe menu » : DataHelper.FindByData retrouve les deux du groupe et leur met un badge ✓. Les données sont posées en XAML (DataHelper.Data)." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal">
+                                <custom:ButtonCustom Content="Accueil" Width="110" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="groupe=menu;nom=Accueil" />
+                                <custom:ButtonCustom Content="Réglages" Width="110" Height="42" Margin="0,0,8,0" custom:DataHelper.Data="groupe=menu;nom=Réglages" />
+                                <custom:ButtonCustom Content="Aide" Width="110" Height="42" custom:DataHelper.Data="groupe=autre;nom=Aide" />
+                            </StackPanel>
+                            <Button Content="Trouver le groupe menu" Width="220" Height="36" HorizontalAlignment="Left" Margin="0,12,0,0" Click="TrouverGroupe_Click" />
+                            <Button Content="Réinitialiser" Width="140" Height="36" HorizontalAlignment="Left" Margin="0,8,0,0" Click="ReinitialiserGroupe_Click" />
+                            <TextBlock x:Name="txtGroupeResultat" Text="Clique sur « Trouver le groupe menu »." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Lire les données d'un objet" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ce bouton porte trois données (groupe, nom, priorite). Clique sur « Lire ses données » : GetDataValue lit une donnée, HasDataValue vérifie qu'elle existe, GetAllData les compte toutes." Style="{StaticResource Description}" />
+                            <custom:ButtonCustom x:Name="btnDataExemple" Content="Bouton d'exemple" Width="180" Height="42" custom:DataHelper.Data="groupe=menu;nom=Exemple;priorite=1" />
+                            <Button Content="Lire ses données" Width="180" Height="36" HorizontalAlignment="Left" Margin="0,8,0,0" Click="LireData_Click" />
+                            <TextBlock x:Name="txtDataLecture" Text="Clique sur « Lire ses données »." FontSize="14" Foreground="{DynamicResource VitrineTexte}" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Poser des données en XAML, les lire et retrouver un groupe, en C#." Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_Donnees" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
                                      AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource VitrineFondCode}" Foreground="{DynamicResource VitrineTexteCode}"
                                      BorderBrush="{DynamicResource VitrineBordure}" BorderThickness="1" Padding="10" />
                         </StackPanel>

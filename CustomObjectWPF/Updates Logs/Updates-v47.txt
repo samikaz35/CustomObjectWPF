@@ -1,5 +1,15 @@
-Updates prévues — version 46 (CustomObjectWPF)
+Updates prévues — version 47 (CustomObjectWPF)
 ================================================
+v46 LIVRÉE le 2026-11-29 : les 3 idées approuvées + CustomRegex
+et validateur, thème et data — PasswordReveal MinimumStrength +
+IsStrongEnough ; CustomRegex + IsValid + IsRegexValid +
+RegexError (validateur) sur les 2 mots de passe ; ColorPicker :
+bouton « Copier le Hex » ; RangeSlider : ValueTooltipCombined
+(bulle unique « 20 – 80 ») ; Theme + ThemeManager (Clair /
+Sombre, ApplyTheme, ThemeChanged) ; DataHelper (data-attributes,
+FindByData, DataChanged) ; Vitrine : 550 exemples + 32 blocs
+de code, 30 contrôles, 33 pages (Thèmes + Données).
+
 v45 LIVRÉE le 2026-11-29 : corrections demandées par Samuel —
 RangeSlider ValueTooltip (bulle de valeur sur chaque pastille) ;
 ScrollViewer : exemple horizontal sans barre verticale ; TagBox :
@@ -136,7 +146,12 @@ et moins).
 DÉJÀ FAIT
 ------------------------------------------------
 
-- v45 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v46 (livrée 2026-11-29) : voir l'en-tête ci-dessus.
+- v45 (livrée 2026-11-29) : corrections de Samuel — RangeSlider
+  ValueTooltip, ScrollViewer sans barre verticale, TagBox
+  descendu de 2 px, ColorPicker net, TabControl relié,
+  dropdowns fermés + bouton Ouvrir, PasswordReveal force
+  par regex + carte Valider la force.
 - v44 (livrée 2026-11-29) : corrections de Samuel — RangeSlider
   rendu corrigé, Badge (bordure, position, retrait TabControl /
   ScrollViewer), TagBox centré en Y, Divider TextLineGap, vitrine

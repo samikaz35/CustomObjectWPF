@@ -15,7 +15,7 @@ using CustomObjectWPF.Model;
 namespace Vitrine
 {
     /// <summary>
-    /// Vitrine de navigation v45 : une page par contrôle, un exemple par propriété,
+    /// Vitrine de navigation v46 : une page par contrôle, un exemple par propriété,
     /// plus un bloc « Code à copier-coller » par contrôle (XAML simple sans commentaires
     /// + code C# pour interagir).
     /// Cartes d'exemples claires : les contrôles y montrent leurs vrais défauts.
@@ -36,7 +36,8 @@ namespace Vitrine
             "RatingCustom", "FilePickerCustom", "ColorPickerCustom",
             "TimePickerCustom", "TagBoxCustom", "ToastCustom", "AutoCompleteBoxCustom",
             "SegmentedControlCustom", "ScrollViewerCustom",
-            "RangeSliderCustom", "PaginationCustom", "DividerCustom"
+            "RangeSliderCustom", "PaginationCustom", "DividerCustom",
+            "Thèmes", "Données"
         };
 
         // Index de recherche (v37) : une entrée par contrôle + une par
@@ -63,8 +64,8 @@ namespace Vitrine
             Ajouter("SliderCustom", "Minimum", "Maximum", "TrackBrush", "ThumbBrush", "TrackHeight", "ThumbSize", "TrackCornerRadius", "ThumbCornerRadius", "Neon", "NeonColor", "NeonRadius", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("ListBoxCustom", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "CornerRadius", "ItemCornerRadius", "SelectedItem", "EmptyText", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("TextBoxCustom", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowClearButton", "ClearIconColor", "ClearIconHoverBackground", "ClearIcon", "ClearIconHoverColor", "InputMask", "IsValid", "ErrorMessage", "ErrorBorderBrush", "ErrorForeground", "ShowErrorMessage", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("PasswordBoxCustom", "Watermark", "WatermarkColor", "PasswordChar", "MaxLength", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("PasswordRevealCustom", "IsPasswordRevealed", "RevealOnHover", "Watermark", "WatermarkColor", "PasswordChar", "EyeColor", "EyeHoverColor", "EyeWidth", "RevealImage", "HideImage", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowPasswordStrength", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("PasswordBoxCustom", "Watermark", "WatermarkColor", "PasswordChar", "MaxLength", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "CustomRegex", "IsValid", "IsRegexValid", "RegexError");
+            Ajouter("PasswordRevealCustom", "IsPasswordRevealed", "RevealOnHover", "Watermark", "WatermarkColor", "PasswordChar", "EyeColor", "EyeHoverColor", "EyeWidth", "RevealImage", "HideImage", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowPasswordStrength", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "MinimumStrength", "IsStrongEnough", "CustomRegex", "IsValid", "IsRegexValid", "RegexError");
             Ajouter("SearchBoxCustom", "Watermark", "WatermarkColor", "IconColor", "ClearIconColor", "IconHoverColor", "ClearIconHoverColor", "SearchIconHoverBackground", "ClearIconHoverBackground", "SearchIcon", "ClearIcon", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SearchIconClicked", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "MaxDropDownHeight", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "SuggestionChosen", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground");
             Ajouter("NumericUpDownCustom", "Value", "Minimum", "Maximum", "Increment", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "Format", "Symbols", "ShowUpDownButtons", "IsMouseWheelEnabled", "ShowButtonsOnHover", "Prefix", "Suffix", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("ComboBoxCustom", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
@@ -83,9 +84,11 @@ namespace Vitrine
             Ajouter("AutoCompleteBoxCustom", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "SuggestionSelected", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "MaxDropDownHeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground");
             Ajouter("SegmentedControlCustom", "ItemsSource", "SelectedItem", "SelectedIndex", "DisplayMemberPath", "SelectedBackground", "SelectedForeground", "CornerRadius", "SegmentSpacing", "Orientation", "HoverBackground", "Neon", "SelectionChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ImageSize", "ImageSpacing", "SegmentedItem");
             Ajouter("ScrollViewerCustom", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("RangeSliderCustom", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("RangeSliderCustom", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined");
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush");
             Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "Text", "TextForeground", "Spacing", "Orientation", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "TextSpacing", "TextCornerRadius", "TextBackground", "TextPadding");
+            Ajouter("Thèmes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "ThemeChanged");
+            Ajouter("Données", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged");
             return index;
         }
 
@@ -276,6 +279,17 @@ namespace Vitrine
             btnTimeOpenDemo.Click += (s, e) => timeOpenDemo.IsDropDownOpen = !timeOpenDemo.IsDropDownOpen;
 
             RemplirCodesCopierColler();
+            // Thèmes (nouveau v46) : le thème Vert est défini en code
+            // (accent = le vert FitTracker #FF42A227) et le thème Sombre
+            // est appliqué au démarrage pour que la zone de démo de la
+            // page Thèmes soit habillée tout de suite.
+            ThemeManager.RegisterTheme("Vert", new Theme
+            {
+                Name = "Vert",
+                Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF42A227")),
+            });
+            ThemeManager.ApplyTheme("Sombre");
+            if (txtThemeActuel != null) txtThemeActuel.Text = "Thème actif : Sombre.";
             ShowPage("Accueil");
         }
 
@@ -381,12 +395,17 @@ champ.TextChanged += (s, e) => VerifierChamp(champ.IsValid);";
             code_PasswordBoxCustom.Text = @"<custom:PasswordBoxCustom Password=""secret"" PasswordChar=""•"" MaxLength=""0""
                           Watermark=""Mot de passe"" WatermarkColor=""#FF808080""
                           CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
+                          CustomRegex=""(?=.*[A-Z])(?=.*\d).{10,}""
                           BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                           Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             codeCS_PasswordBoxCustom.Text = @"var mdp = new PasswordBoxCustom();
 mdp.Password = ""secret"";
 mdp.PasswordChar = '•';
 mdp.MaxLength = 0; // 0 = pas de limite
+mdp.CustomRegex = ""(?=.*[A-Z])(?=.*\\d).{10,}"";
+bool valide = mdp.IsValid; // le mot de passe matche ton regex ?
+bool regexOk = mdp.IsRegexValid; // ton regex est légit ?
+string? erreur = mdp.RegexError; // pourquoi il ne l'est pas
 SeConnecter(mdp.Password); // le mot de passe se lit en code";
             code_PasswordRevealCustom.Text = @"<custom:PasswordRevealCustom Password=""secret"" IsPasswordRevealed=""False"" PasswordChar=""•""
                              MaxLength=""0"" RevealImage=""Images/oeil-ouvert.png""
@@ -394,6 +413,7 @@ SeConnecter(mdp.Password); // le mot de passe se lit en code";
                              EyeHoverColor=""Orange"" EyeWidth=""45"" Watermark=""Mot de passe""
                              WatermarkColor=""#FF808080"" CornerRadius=""10"" RevealOnHover=""True""
                              FocusedBorderBrush=""DarkBlue"" ShowPasswordStrength=""True""
+                             MinimumStrength=""Good"" CustomRegex=""(?=.*[A-Z])(?=.*\d).{10,}""
                              BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                              Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             codeCS_PasswordRevealCustom.Text = @"var mdp = new PasswordRevealCustom();
@@ -402,7 +422,13 @@ mdp.IsPasswordRevealed = false;
 mdp.ShowPasswordStrength = true;
 PasswordStrength force = mdp.Strength; // Weak, Fair, Good ou Strong
 // La force est lisible même si la barre est cachée (ShowPasswordStrength = faux) :
-if (mdp.Strength >= PasswordStrength.Strong) { /* mot de passe accepté */ }";
+if (mdp.Strength >= PasswordStrength.Strong) { /* mot de passe accepté */ }
+mdp.MinimumStrength = PasswordStrength.Good;
+bool assezFort = mdp.IsStrongEnough; // la force atteint le niveau exigé ?
+mdp.CustomRegex = ""(?=.*[A-Z])(?=.*\\d).{10,}"";
+bool valide = mdp.IsValid; // le mot de passe matche ton regex ?
+bool regexOk = mdp.IsRegexValid; // ton regex est légit ?
+string? erreur = mdp.RegexError; // pourquoi il ne l'est pas";
             code_SearchBoxCustom.Text = @"<custom:SearchBoxCustom Text="""" Watermark=""Rechercher..."" WatermarkColor=""#FF808080""
                         IconColor=""Black"" IconHoverColor=""DarkBlue"" ClearIconColor=""Red""
                         ClearIconHoverColor=""DarkRed"" SearchIconHoverBackground=""LightBlue""
@@ -646,7 +672,7 @@ defilement.ScrollToVerticalOffset(100); // défiler en code";
             code_RangeSliderCustom.Text = @"<custom:RangeSliderCustom Minimum=""0"" Maximum=""100"" LowerValue=""20"" UpperValue=""80""
                      FillBrush=""#FF00D1FF"" TrackBrush=""#FF555555"" ThumbBrush=""#FF00D1FF""
                      ThumbSize=""18"" Orientation=""Horizontal"" CornerRadius=""1000""
-                     ValueTooltip=""True"" ValueTooltipFormat=""0.##""
+                     ValueTooltip=""True"" ValueTooltipFormat=""0.##"" ValueTooltipCombined=""True""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
                      LowerValueChanged=""MonSlider_LowerValueChanged"" UpperValueChanged=""MonSlider_UpperValueChanged"" />";
@@ -656,7 +682,9 @@ plage.Maximum = 100;
 plage.LowerValue = 20;
 plage.UpperValue = 80;
 plage.LowerValueChanged += (s, e) => AfficherPlage(plage.LowerValue, plage.UpperValue);
-plage.UpperValueChanged += (s, e) => AfficherPlage(plage.LowerValue, plage.UpperValue);";
+plage.UpperValueChanged += (s, e) => AfficherPlage(plage.LowerValue, plage.UpperValue);
+plage.ValueTooltip = true;
+plage.ValueTooltipCombined = true; // une seule bulle « 20 – 80 »";
             code_PaginationCustom.Text = @"<custom:PaginationCustom CurrentPage=""1"" TotalPages=""10""
                      ShowFirstLastButtons=""True"" ShowPreviousNextButtons=""True""
                      MaxVisiblePages=""5"" SelectedBackground=""#FF00D1FF"" SelectedForeground=""Black""
@@ -679,6 +707,21 @@ pages.PageChanged += (s, e) => ChargerPage(e.NewValue);";
 separateur.Text = ""ou"";
 separateur.LineStyle = DividerLineStyle.Solid;
 separateur.Thickness = 1;";
+            code_Themes.Text = @"// Un thème custom (accent vert), enregistré puis appliqué :
+Theme vert = new Theme { Name = ""Vert"", Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FF42A227"")) };
+ThemeManager.RegisterTheme(""Vert"", vert);
+ThemeManager.ApplyTheme(""Vert""); // ou ApplyTheme(""Sombre"") / ApplyTheme(""Clair"")
+// Le thème actif se lit en code, et l'événement prévient quand il change :
+Theme? actif = ThemeManager.Current; // le thème appliqué en ce moment
+ThemeManager.ThemeChanged += (s, e) => Console.WriteLine(""Thème : "" + e.Name);";
+            code_Donnees.Text = @"// Poser des données en XAML : DataHelper.Data=""groupe=menu;nom=Accueil""
+// Les lire / les changer en code :
+string? groupe = DataHelper.GetDataValue(monBouton, ""groupe""); // ""menu""
+DataHelper.SetDataValue(monBouton, ""priorite"", ""2"");
+bool aNom = DataHelper.HasDataValue(monBouton, ""nom"");
+// Retrouver tout un groupe sous la fenêtre :
+var groupeMenu = DataHelper.FindByData(maFenetre, ""groupe"", ""menu"");
+foreach (DependencyObject el in groupeMenu) { /* on fait ça pour chaque objet */ }";
         }
 
         private void ShowPage(string nom)
@@ -1216,6 +1259,97 @@ separateur.Thickness = 1;";
             txtForceValider.Text = force >= PasswordStrength.Strong
                 ? "Fort : mot de passe accepté."
                 : "Trop faible (" + force + ") : il faut Fort — 12 caractères ou plus, minuscule + majuscule + chiffre + spécial.";
+        }
+
+        // Valider mon regex (nouveau v46) : le regex est tapé dans
+        // txtRegexSaisi, on le pose dans passeRegexTest.CustomRegex —
+        // le contrôle dit tout de suite s'il est légit (IsRegexValid)
+        // et si le mot de passe le respecte (IsValid). Un regex mal
+        // formé n'est jamais exécuté : RegexError dit pourquoi.
+        private void TesterRegex_Click(object sender, RoutedEventArgs e)
+        {
+            if (passeRegexTest == null || txtRegexSaisi == null || txtRegexResultat == null) return;
+            passeRegexTest.CustomRegex = txtRegexSaisi.Text;
+            if (!passeRegexTest.IsRegexValid)
+            {
+                txtRegexResultat.Text = "Regex invalide : " + (passeRegexTest.RegexError ?? "?")
+                    + " — corrige ton regex, il n'a pas été exécuté.";
+                return;
+            }
+            txtRegexResultat.Text = passeRegexTest.IsValid
+                ? "Regex valide, et le mot de passe le respecte (IsValid = vrai)."
+                : "Regex valide, mais le mot de passe ne le respecte pas (IsValid = faux).";
+        }
+
+        // CustomRegex sur le PasswordBox (nouveau v46) : même
+        // validateur que sur le PasswordReveal — IsRegexValid dit si
+        // le regex est légit, IsValid si le mot de passe le respecte.
+        private void VerifierRegexBox_Click(object sender, RoutedEventArgs e)
+        {
+            if (passeBoxRegex == null || txtRegexBoxResultat == null) return;
+            if (!passeBoxRegex.IsRegexValid)
+            {
+                txtRegexBoxResultat.Text = "Regex invalide : " + (passeBoxRegex.RegexError ?? "?")
+                    + " — corrige ton regex, il n'a pas été exécuté.";
+                return;
+            }
+            txtRegexBoxResultat.Text = passeBoxRegex.IsValid
+                ? "Regex valide, et le mot de passe le respecte (IsValid = vrai)."
+                : "Regex valide, mais le mot de passe ne le respecte pas (IsValid = faux).";
+        }
+
+        // Thèmes (nouveau v46) : le bouton porte le nom du thème
+        // dans son Tag. On l'applique, et la zone de démo (qui utilise
+        // les pinceaux Theme* en DynamicResource) suit toute seule.
+        private void AppliquerTheme_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            if (!ThemeManager.ApplyTheme(nom)) return;
+            if (txtThemeActuel != null)
+                txtThemeActuel.Text = "Thème actif : " + ThemeManager.CurrentName + ".";
+        }
+
+        // Données (nouveau v46) : retrouve tous les objets du groupe
+        // « menu » sous cette fenêtre et leur met un badge ✓. Les noms
+        // (data « nom ») sont listés dans le texte.
+        private void TrouverGroupe_Click(object sender, RoutedEventArgs e)
+        {
+            if (txtGroupeResultat == null) return;
+            IReadOnlyList<DependencyObject> trouves = DataHelper.FindByData(this, "groupe", "menu");
+            List<string> noms = new();
+            foreach (DependencyObject el in trouves)
+            {
+                if (el is ButtonCustom bouton) bouton.BadgeText = "✓";
+                noms.Add(DataHelper.GetDataValue(el, "nom") ?? "?");
+            }
+            txtGroupeResultat.Text = trouves.Count == 0
+                ? "Aucun objet dans le groupe « menu »."
+                : trouves.Count + " objet(s) dans le groupe « menu » : " + string.Join(", ", noms) + ".";
+        }
+
+        // Données (nouveau v46) : enlève les badges ✓ mis par la recherche.
+        private void ReinitialiserGroupe_Click(object sender, RoutedEventArgs e)
+        {
+            if (txtGroupeResultat == null) return;
+            foreach (DependencyObject el in DataHelper.FindByDataName(this, "groupe"))
+            {
+                if (el is ButtonCustom bouton) bouton.BadgeText = null;
+            }
+            txtGroupeResultat.Text = "Badges effacés. Clique sur « Trouver le groupe menu » pour recommencer.";
+        }
+
+        // Données (nouveau v46) : lit les données du bouton d'exemple
+        // (groupe, nom, priorite) et les affiche.
+        private void LireData_Click(object sender, RoutedEventArgs e)
+        {
+            if (btnDataExemple == null || txtDataLecture == null) return;
+            string? groupe = DataHelper.GetDataValue(btnDataExemple, "groupe");
+            string? nom = DataHelper.GetDataValue(btnDataExemple, "nom");
+            bool aPriorite = DataHelper.HasDataValue(btnDataExemple, "priorite");
+            int nombre = DataHelper.GetAllData(btnDataExemple).Count;
+            txtDataLecture.Text = "groupe = " + (groupe ?? "(rien)") + ", nom = " + (nom ?? "(rien)")
+                + ", a une priorité : " + (aPriorite ? "oui" : "non")
+                + " — " + nombre + " donnée(s) au total.";
         }
 
         // SegmentedControlCustom — démo en action (nouveau v37) : le

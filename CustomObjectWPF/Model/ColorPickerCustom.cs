@@ -13,6 +13,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Controls = System.Windows.Controls;
 using Media = System.Windows.Media;
 using WPF = System.Windows;
@@ -407,6 +408,8 @@ public class ColorPickerCustom : Control
     private Controls.TextBlock? _valueV;
     private Controls.TextBlock? _valueB;
     private Controls.TextBox? _hexBox;
+    private Controls.Button? _copyHexButton;
+    private DispatcherTimer? _copyFeedbackTimer;
     private Controls.TextBlock? _hexWatermark;
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
@@ -812,6 +815,12 @@ public class ColorPickerCustom : Control
             _hexBox.KeyDown -= HexBox_KeyDown;
             _hexBox.LostFocus -= HexBox_LostFocus;
         }
+        if (_copyHexButton != null) _copyHexButton.Click -= CopyHexButton_Click;
+        if (_copyFeedbackTimer != null)
+        {
+            _copyFeedbackTimer.Tick -= CopyFeedbackTimer_Tick;
+            _copyFeedbackTimer.Stop();
+        }
 
         _fieldButton = Template.FindName("fieldButton", this) as Controls.Button;
         _popup = Template.FindName("popup", this) as Popup;
@@ -823,6 +832,7 @@ public class ColorPickerCustom : Control
         _valueV = Template.FindName("valueV", this) as Controls.TextBlock;
         _valueB = Template.FindName("valueB", this) as Controls.TextBlock;
         _hexBox = Template.FindName("hexBox", this) as Controls.TextBox;
+        _copyHexButton = Template.FindName("copyHexButton", this) as Controls.Button;
         _hexWatermark = Template.FindName("hexWatermark", this) as Controls.TextBlock;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
         Grid? fieldGrid = Template.FindName("fieldGrid", this) as Grid;
@@ -843,6 +853,7 @@ public class ColorPickerCustom : Control
             _hexBox.KeyDown += HexBox_KeyDown;
             _hexBox.LostFocus += HexBox_LostFocus;
         }
+        if (_copyHexButton != null) _copyHexButton.Click += CopyHexButton_Click;
 
         // État initial (RA6.2) : la palette, les curseurs et le champ
         // Hex reflètent SelectedColor dès l'affichage.
@@ -856,6 +867,33 @@ public class ColorPickerCustom : Control
     private void FieldButton_Click(object sender, RoutedEventArgs e)
     {
         IsDropDownOpen = !IsDropDownOpen;
+    }
+
+    // Bouton « Copier » (nouveau v46) : copie le code Hex de la
+    // couleur choisie dans le presse-papiers, et affiche « Copié ! »
+    // pendant un instant. Le presse-papiers peut être occupé par une
+    // autre appli : on ignore l'échec (meilleur effort, pas de crash).
+    private void CopyHexButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(ToHex(SelectedColor));
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            return;
+        }
+        if (_copyHexButton != null) _copyHexButton.Content = "Copié !";
+        _copyFeedbackTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        _copyFeedbackTimer.Tick -= CopyFeedbackTimer_Tick;
+        _copyFeedbackTimer.Tick += CopyFeedbackTimer_Tick;
+        _copyFeedbackTimer.Start();
+    }
+
+    private void CopyFeedbackTimer_Tick(object? sender, EventArgs e)
+    {
+        _copyFeedbackTimer?.Stop();
+        if (_copyHexButton != null) _copyHexButton.Content = "Copier";
     }
 
     // La Popup vient de s'ouvrir : le focus va au champ Hex (on peut
@@ -1104,6 +1142,12 @@ public class ColorPickerCustom : Control
         // pour mettre le focus dans le champ.
         FrameworkElementFactory hexGrid = new(typeof(Controls.Grid));
         hexGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 8, 0, 0));
+        FrameworkElementFactory colHexChamp = new(typeof(ColumnDefinition));
+        colHexChamp.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+        FrameworkElementFactory colHexBouton = new(typeof(ColumnDefinition));
+        colHexBouton.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+        hexGrid.AppendChild(colHexChamp);
+        hexGrid.AppendChild(colHexBouton);
 
         FrameworkElementFactory hexWatermark = new(typeof(Controls.TextBlock));
         hexWatermark.Name = "hexWatermark";
@@ -1139,8 +1183,25 @@ public class ColorPickerCustom : Control
             Controls.Control.FontSizeProperty,
             new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
 
+        // Bouton « Copier » (nouveau v46) : copie le code Hex dans
+        // le presse-papiers. À droite du champ, colonne Auto.
+        FrameworkElementFactory copyHexButton = new(typeof(Controls.Button));
+        copyHexButton.Name = "copyHexButton";
+        copyHexButton.SetValue(Controls.Grid.ColumnProperty, 1);
+        copyHexButton.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 0, 0));
+        copyHexButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        copyHexButton.SetValue(Controls.Control.PaddingProperty, new Thickness(8, 2, 8, 2));
+        copyHexButton.SetValue(Controls.ContentControl.ContentProperty, "Copier");
+        copyHexButton.SetBinding(
+            Controls.Control.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        copyHexButton.SetBinding(
+            Controls.Control.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
         hexGrid.AppendChild(hexWatermark);
         hexGrid.AppendChild(hexBox);
+        hexGrid.AppendChild(copyHexButton);
         popupPanel.AppendChild(hexGrid);
 
         dropBorder.AppendChild(popupPanel);

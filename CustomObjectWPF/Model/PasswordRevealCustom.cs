@@ -1072,6 +1072,7 @@ public class PasswordRevealCustom : Control
         {
             c.SyncPasswordToBoxes();
             c.RefreshStrength();
+            c.ValidateCustomRegex();
         }
     }
 
@@ -1158,6 +1159,7 @@ public class PasswordRevealCustom : Control
     private void RefreshStrength()
     {
         Strength = ComputeStrength(Password ?? string.Empty);
+        IsStrongEnough = Strength >= MinimumStrength;
         if (_strengthBar == null) return;
         _strengthBar.Visibility = ShowPasswordStrength
             ? Visibility.Visible : Visibility.Collapsed;
@@ -1176,6 +1178,202 @@ public class PasswordRevealCustom : Control
         {
             if (_segments[i] != null)
                 _segments[i]!.Background = i < remplis ? couleurNiveau : gris;
+        }
+    }
+
+    // Niveau de force exigé (nouveau v46) : IsStrongEnough est vrai
+    // quand Strength atteint ce niveau. Weak par défaut : rien n'est
+    // exigé, IsStrongEnough est vrai tant qu'on ne demande rien de plus.
+    // (Weak < Fair < Good < Strong, donc >= marche.)
+    public static readonly DependencyProperty MinimumStrengthProperty =
+        DependencyProperty.Register(
+            nameof(MinimumStrength),
+            typeof(PasswordStrength),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(PasswordStrength.Weak, OnMinimumStrengthChanged));
+
+    public PasswordStrength MinimumStrength
+    {
+        get => (PasswordStrength)GetValue(MinimumStrengthProperty);
+        set => SetValue(MinimumStrengthProperty, value);
+    }
+
+    private static void OnMinimumStrengthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is PasswordRevealCustom c) c.RefreshStrength();
+    }
+
+    // Vrai quand la force atteint le niveau exigé (MinimumStrength).
+    // Lecture seule : recalculé à chaque frappe, MÊME si la barre
+    // n'est pas affichée — on peut le lire en code quand on veut.
+    private static readonly DependencyPropertyKey IsStrongEnoughPropertyKey =
+        DependencyProperty.RegisterReadOnly(
+            nameof(IsStrongEnough),
+            typeof(bool),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(true));
+
+    public static readonly DependencyProperty IsStrongEnoughProperty =
+        IsStrongEnoughPropertyKey.DependencyProperty;
+
+    public bool IsStrongEnough
+    {
+        get => (bool)GetValue(IsStrongEnoughProperty);
+        private set => SetValue(IsStrongEnoughPropertyKey, value);
+    }
+
+    // Regex personnalisé (nouveau v46) : ta propre règle, vérifiée
+    // INDÉPENDAMMENT de la force (Strength / MinimumStrength).
+    // Le pattern est entouré de ^(?:...)$ en interne : il doit matcher
+    // le mot de passe EN ENTIER, pas juste un bout (comme InputMask
+    // sur TextBoxCustom). null ou vide (défaut) = pas de règle custom,
+    // IsValid reste vrai. Un mot de passe vide est toujours valide.
+    // La saisie n'est jamais bloquée.
+    public static readonly DependencyProperty CustomRegexProperty =
+        DependencyProperty.Register(
+            nameof(CustomRegex),
+            typeof(string),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(null, OnCustomRegexChanged));
+
+    public string? CustomRegex
+    {
+        get => (string?)GetValue(CustomRegexProperty);
+        set => SetValue(CustomRegexProperty, value);
+    }
+
+    private static void OnCustomRegexChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is PasswordRevealCustom c)
+        {
+            c.CompileCustomRegex();
+            c.ValidateCustomRegex();
+        }
+    }
+
+    // Vrai quand le mot de passe matche CustomRegex (ou quand il n'y
+    // a pas de regex custom). Lecture seule : calculé à chaque frappe
+    // et quand CustomRegex change. Faux aussi quand le regex lui-même
+    // est mal formé (voir IsRegexValid / RegexError).
+    private static readonly DependencyPropertyKey IsValidPropertyKey =
+        DependencyProperty.RegisterReadOnly(
+            nameof(IsValid),
+            typeof(bool),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(true));
+
+    public static readonly DependencyProperty IsValidProperty =
+        IsValidPropertyKey.DependencyProperty;
+
+    public bool IsValid
+    {
+        get => (bool)GetValue(IsValidProperty);
+        private set => SetValue(IsValidPropertyKey, value);
+    }
+
+    // Validateur de regex (nouveau v46) : vrai quand CustomRegex est
+    // un pattern valide (ou quand il n'y en a pas). Faux quand le
+    // pattern est mal formé — dans ce cas le contrôle NE L'EXÉCUTE
+    // PAS, IsValid devient faux, et RegexError dit pourquoi.
+    // Ça te le dit juste en posant le regex, pas besoin d'essayer.
+    private static readonly DependencyPropertyKey IsRegexValidPropertyKey =
+        DependencyProperty.RegisterReadOnly(
+            nameof(IsRegexValid),
+            typeof(bool),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(true));
+
+    public static readonly DependencyProperty IsRegexValidProperty =
+        IsRegexValidPropertyKey.DependencyProperty;
+
+    public bool IsRegexValid
+    {
+        get => (bool)GetValue(IsRegexValidProperty);
+        private set => SetValue(IsRegexValidPropertyKey, value);
+    }
+
+    // Message d'erreur du regex quand il est mal formé (null quand
+    // il est valide). Lecture seule. Ex. : "Quantifier {x,y} following
+    // nothing" pour un pattern comme "{3}".
+    private static readonly DependencyPropertyKey RegexErrorPropertyKey =
+        DependencyProperty.RegisterReadOnly(
+            nameof(RegexError),
+            typeof(string),
+            typeof(PasswordRevealCustom),
+            new PropertyMetadata(null));
+
+    public static readonly DependencyProperty RegexErrorProperty =
+        RegexErrorPropertyKey.DependencyProperty;
+
+    public string? RegexError
+    {
+        get => (string?)GetValue(RegexErrorProperty);
+        private set => SetValue(RegexErrorPropertyKey, value);
+    }
+
+    private Regex? _customRegex;
+    private bool _customRegexInvalid;
+    private string? _customRegexError;
+
+    // Compile le regex custom une fois (au lieu de le recompiler à
+    // chaque frappe). Le pattern est entouré de ^(?:...)$ : il doit
+    // matcher le mot de passe EN ENTIER. Un pattern mal formé ne
+    // plante pas : _customRegexInvalid est vrai, le message est gardé
+    // dans _customRegexError, et ValidateCustomRegex met IsValid à
+    // faux avec IsRegexValid à faux — le regex n'est jamais exécuté.
+    private void CompileCustomRegex()
+    {
+        _customRegexInvalid = false;
+        _customRegex = null;
+        _customRegexError = null;
+        if (string.IsNullOrEmpty(CustomRegex)) return;
+        try
+        {
+            _customRegex = new Regex("^(?:" + CustomRegex + ")$", RegexOptions.None);
+        }
+        catch (ArgumentException ex)
+        {
+            _customRegexInvalid = true;
+            _customRegexError = ex.Message;
+        }
+    }
+
+    // Recalcule IsValid + IsRegexValid + RegexError. Appelé à chaque
+    // changement de mot de passe et quand CustomRegex change.
+    // Règles : regex mal formé = IsValid faux, IsRegexValid faux,
+    // RegexError = message ; pas de regex = valide ; mot de passe
+    // vide = valide ; sinon IsValid = le mot de passe matche le regex.
+    private void ValidateCustomRegex()
+    {
+        if (_customRegexInvalid)
+        {
+            IsValid = false;
+            IsRegexValid = false;
+            RegexError = _customRegexError;
+        }
+        else if (_customRegex == null)
+        {
+            IsValid = true;
+            IsRegexValid = true;
+            RegexError = null;
+        }
+        else if (string.IsNullOrEmpty(Password))
+        {
+            IsValid = true;
+            IsRegexValid = true;
+            RegexError = null;
+        }
+        else if (_customRegex.IsMatch(Password))
+        {
+            IsValid = true;
+            IsRegexValid = true;
+            RegexError = null;
+        }
+        else
+        {
+            IsValid = false;
+            IsRegexValid = true;
+            RegexError = null;
         }
     }
 

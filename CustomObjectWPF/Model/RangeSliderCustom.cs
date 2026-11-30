@@ -54,9 +54,9 @@ namespace CustomObjectWPF.Model;
 /// un texte d'aide n'aurait aucun sens ici. Pas de TrackHeight :
 /// la piste garde 6 px comme le SliderCustom (volontaire, pour
 /// garder la même silhouette ; une propriété TrackHeight pourra
-/// s'ajouter plus tard si on la demande). Pas de ValueTooltip
-/// (bulle de valeur) : le SliderCustom l'a, celui-ci ne l'a pas
-/// encore — à ajouter plus tard si on le demande (RA4.5.a).
+/// s'ajouter plus tard si on la demande). ValueTooltip (bulle de
+/// valeur) : comme le SliderCustom, une bulle par pastille (v45) ou
+/// une seule bulle « 20 – 80 » avec ValueTooltipCombined (v46).
 /// Pas de Background blanc posé (comme SliderCustom) : le fond reste
 /// transparent, la partie visible c'est la piste — un fond blanc
 /// peindrait un rectangle derrière le slider sur une fenêtre sombre.
@@ -354,9 +354,10 @@ public class RangeSliderCustom : Control
     /// <summary>
     /// Affiche une bulle avec la valeur pendant qu'on glisse une
     /// pastille. Faux par défaut (pas de bulle). Une bulle par
-    /// pastille : celle qu'on glisse montre sa valeur (LowerValue
-    /// pour la basse, UpperValue pour la haute). Même pattern que
-    /// le SliderCustom (v45).
+    /// pastille par défaut : celle qu'on glisse montre sa valeur
+    /// (LowerValue pour la basse, UpperValue pour la haute) ; avec
+    /// ValueTooltipCombined, une seule bulle « 20 – 80 ». Même
+    /// pattern que le SliderCustom (v45).
     /// </summary>
     public static readonly DependencyProperty ValueTooltipProperty =
         DependencyProperty.Register(
@@ -519,6 +520,25 @@ public class RangeSliderCustom : Control
     {
         get => (Brush)GetValue(ValueTooltipForegroundProperty);
         set => SetValue(ValueTooltipForegroundProperty, value);
+    }
+
+    /// <summary>
+    /// Une seule bulle pour la plage entière (« 20 – 80 ») au lieu
+    /// d'une bulle par pastille. Faux par défaut. Ne fait rien si
+    /// ValueTooltip est faux (pas de bulle du tout). La bulle est
+    /// centrée entre les deux pastilles.
+    /// </summary>
+    public static readonly DependencyProperty ValueTooltipCombinedProperty =
+        DependencyProperty.Register(
+            nameof(ValueTooltipCombined),
+            typeof(bool),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(false));
+
+    public bool ValueTooltipCombined
+    {
+        get => (bool)GetValue(ValueTooltipCombinedProperty);
+        set => SetValue(ValueTooltipCombinedProperty, value);
     }
 
     /// <summary>
@@ -1170,6 +1190,17 @@ public class RangeSliderCustom : Control
         return valeur.ToString(CultureInfo.InvariantCulture);
     }
 
+    // Texte de la bulle : une valeur par défaut (celle de la pastille
+    // qu'on glisse), ou la plage entière « 20 – 80 » quand
+    // ValueTooltipCombined est vrai.
+    private string TooltipText()
+    {
+        if (ValueTooltipCombined)
+            return FormatTooltipValue(LowerValue) + " – " + FormatTooltipValue(UpperValue);
+        return FormatTooltipValue(
+            _tooltipThumb == _upperThumb ? UpperValue : LowerValue);
+    }
+
     private void ShowValuePopup(Thumb? thumb)
     {
         if (!ValueTooltip) return;
@@ -1177,8 +1208,7 @@ public class RangeSliderCustom : Control
         if (_valuePopup == null || _valuePopupText == null || thumb == null) return;
 
         _tooltipThumb = thumb;
-        _valuePopupText.Text = FormatTooltipValue(
-            thumb == _upperThumb ? UpperValue : LowerValue);
+        _valuePopupText.Text = TooltipText();
         // Placement ABSOLU (coordonnées écran) : la position est
         // calculée par PositionValuePopup, juste après l'ouverture.
         _valuePopup.Placement = PlacementMode.Absolute;
@@ -1190,7 +1220,9 @@ public class RangeSliderCustom : Control
     // (coordonnées écran), centrée au-dessus (horizontal) ou à
     // gauche (vertical). Appelée à l'ouverture et à chaque
     // DragDelta : la bulle suit la pastille, pas la souris. Le
-    // texte suit la valeur de cette pastille.
+    // texte suit la valeur de cette pastille — ou la plage entière
+    // (« 20 – 80 ») quand ValueTooltipCombined est vrai, auquel cas
+    // la bulle est centrée entre les deux pastilles.
     private void PositionValuePopup()
     {
         if (_valuePopup == null || _valuePopupText == null) return;
@@ -1198,12 +1230,31 @@ public class RangeSliderCustom : Control
         if (_valuePopup.Child == null || _tooltipThumb == null) return;
 
         Thumb thumb = _tooltipThumb;
-        _valuePopupText.Text = FormatTooltipValue(
-            thumb == _upperThumb ? UpperValue : LowerValue);
+        _valuePopupText.Text = TooltipText();
 
-        // Centre de la pastille, en coordonnées écran.
-        Point centre = thumb.TranslatePoint(
-            new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2), this);
+        // Point d'ancrage de la bulle, en coordonnées écran : le
+        // centre de la pastille qu'on glisse, ou le milieu entre les
+        // deux pastilles quand la bulle est combinée (« 20 – 80 »).
+        Point centre;
+        double largeurPastille;
+        double hauteurPastille;
+        if (ValueTooltipCombined && _lowerThumb != null && _upperThumb != null)
+        {
+            Point centreBas = _lowerThumb.TranslatePoint(
+                new Point(_lowerThumb.ActualWidth / 2, _lowerThumb.ActualHeight / 2), this);
+            Point centreHaut = _upperThumb.TranslatePoint(
+                new Point(_upperThumb.ActualWidth / 2, _upperThumb.ActualHeight / 2), this);
+            centre = new Point((centreBas.X + centreHaut.X) / 2, (centreBas.Y + centreHaut.Y) / 2);
+            largeurPastille = _lowerThumb.ActualWidth;
+            hauteurPastille = _lowerThumb.ActualHeight;
+        }
+        else
+        {
+            centre = thumb.TranslatePoint(
+                new Point(thumb.ActualWidth / 2, thumb.ActualHeight / 2), this);
+            largeurPastille = thumb.ActualWidth;
+            hauteurPastille = thumb.ActualHeight;
+        }
         Point ecran = PointToScreen(centre);
         // Taille réelle de la bulle (mesurée à la volée, sinon
         // DesiredSize serait 0 avant le premier affichage).
@@ -1213,14 +1264,14 @@ public class RangeSliderCustom : Control
         if (Orientation == Orientation.Vertical)
         {
             // À gauche de la pastille, centrée verticalement sur elle.
-            double gauche = ecran.X - thumb.ActualWidth / 2;
+            double gauche = ecran.X - largeurPastille / 2;
             _valuePopup.HorizontalOffset = gauche - taille.Width - 10;
             _valuePopup.VerticalOffset = ecran.Y - taille.Height / 2;
         }
         else
         {
             // Au-dessus de la pastille, centrée horizontalement sur elle.
-            double haut = ecran.Y - thumb.ActualHeight / 2;
+            double haut = ecran.Y - hauteurPastille / 2;
             _valuePopup.HorizontalOffset = ecran.X - taille.Width / 2;
             _valuePopup.VerticalOffset = haut - taille.Height - 10;
         }

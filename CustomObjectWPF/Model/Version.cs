@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 45
+// VERSION : 46
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -346,6 +346,17 @@
 //        par vrais regex (Fort = 12+ caractères ET 4 types),
 //        Strength lisible même si la barre est cachée,
 //        nouvelle carte « Valider la force ».
+//   v46 (2026-11-29) : les 3 idées approuvées + CustomRegex +
+//        validateur, thème et data — PasswordReveal :
+//        MinimumStrength + IsStrongEnough ; CustomRegex +
+//        IsValid + IsRegexValid + RegexError (validateur) sur
+//        les 2 mots de passe ; ColorPicker : bouton « Copier
+//        le Hex » ; RangeSlider : ValueTooltipCombined (bulle
+//        unique « 20 – 80 ») ; Theme + ThemeManager (Clair /
+//        Sombre, ApplyTheme, ThemeChanged) ; DataHelper
+//        (data-attributes, FindByData, DataChanged) ;
+//        Vitrine : 550 exemples + 32 blocs, 30 contrôles,
+//        33 pages (Thèmes + Données).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -357,6 +368,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 45;
+    public const int Version = 46;
 }
 

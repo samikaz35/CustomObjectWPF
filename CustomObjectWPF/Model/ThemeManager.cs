@@ -1,0 +1,231 @@
+// CustomObjectWPF — ThemeManager
+
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Media;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Un thème : les couleurs nommées d'une apparence (fond, surface,
+/// texte, accent, bordures, états). On définit un thème en code — pas
+/// besoin de ResourceDictionary — et ThemeManager l'applique en une
+/// ligne. Les couleurs sont des Brush (on peut mettre un dégradé).
+/// Les valeurs par défaut sont celles du thème Clair : un thème créé
+/// avec juste un nom et un accent, c'est un thème clair avec cet accent.
+/// </summary>
+public class Theme
+{
+    /// <summary>Nom du thème (ex. : "Sombre", "Vert").</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Fond de fenêtre. Défaut : blanc.</summary>
+    public Brush Background { get; set; } = Brushes.White;
+
+    /// <summary>Fond des cartes / panneaux. Défaut : gris très clair #FFF2F2F2.</summary>
+    public Brush Surface { get; set; } = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FFF2F2F2"));
+
+    /// <summary>Texte principal. Défaut : noir.</summary>
+    public Brush Foreground { get; set; } = Brushes.Black;
+
+    /// <summary>Texte secondaire (aide, détails). Défaut : gris #FF666666.</summary>
+    public Brush ForegroundSecondary { get; set; } = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FF666666"));
+
+    /// <summary>Couleur d'accent (sélection, survol, liens). Défaut : cyan sombre #FF007A99 (lisible sur blanc).</summary>
+    public Brush Accent { get; set; } = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FF007A99"));
+
+    /// <summary>Texte sur l'accent (ex. : texte blanc sur un bouton accent). Défaut : blanc.</summary>
+    public Brush AccentForeground { get; set; } = Brushes.White;
+
+    /// <summary>Bordures. Défaut : gris clair #FFCCCCCC.</summary>
+    public Brush Border { get; set; } = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FFCCCCCC"));
+
+    /// <summary>Couleur d'erreur. Défaut : rouge #FFE53935.</summary>
+    public Brush Error { get; set; } = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FFE53935"));
+
+    /// <summary>Couleur de succès. Défaut : vert #FF43A047.</summary>
+    public Brush Success { get; set; } = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FF43A047"));
+
+    /// <summary>Couleur d'avertissement. Défaut : orange #FFFB8C00.</summary>
+    public Brush Warning { get; set; } = new SolidColorBrush(
+        (Color)ColorConverter.ConvertFromString("#FFFB8C00"));
+}
+
+/// <summary>
+/// Arguments de l'événement ThemeChanged : l'ancien thème, le nouveau,
+/// et le nom sous lequel il est enregistré (null si le thème appliqué
+/// n'est pas dans le registre).
+/// </summary>
+public class ThemeChangedEventArgs : EventArgs
+{
+    public ThemeChangedEventArgs(Theme? oldTheme, Theme newTheme, string? name)
+    {
+        OldTheme = oldTheme;
+        NewTheme = newTheme;
+        Name = name;
+    }
+
+    public Theme? OldTheme { get; }
+    public Theme NewTheme { get; }
+    public string? Name { get; }
+}
+
+/// <summary>
+/// Système de thèmes (nouveau v46) : on définit des thèmes nommés
+/// (Theme) et on bascule de l'un à l'autre en une ligne, sans
+/// ResourceDictionary. Les pinceaux du thème actif sont posés dans
+/// Application.Current.Resources sous des clés fixes (ThemeBackground,
+/// ThemeSurface, ThemeForeground, ThemeForegroundSecondary,
+/// ThemeAccent, ThemeAccentForeground, ThemeBorder, ThemeError,
+/// ThemeSuccess, ThemeWarning) : tout ce qui les utilise en
+/// DynamicResource suit le changement. Ex. :
+///   ThemeManager.ApplyTheme("Sombre");
+///   ThemeManager.ApplyTheme(new Theme { Name = "Vert", Accent = ... });
+///   ThemeManager.RegisterTheme("Vert", monTheme);
+///   ThemeManager.ApplyTheme("Vert");
+/// Deux thèmes sont fournis : Clair et Sombre. Les contrôles de la
+/// librairie gardent leurs propres défauts (le thème fournit les
+/// pinceaux, il ne force rien) : on les utilise en liant Background /
+/// Foreground aux ressources du thème. À appeler sur le thread UI.
+/// </summary>
+public static class ThemeManager
+{
+    /// <summary>Clé de ressource du fond de fenêtre.</summary>
+    public const string BackgroundKey = "ThemeBackground";
+    /// <summary>Clé de ressource du fond des cartes / panneaux.</summary>
+    public const string SurfaceKey = "ThemeSurface";
+    /// <summary>Clé de ressource du texte principal.</summary>
+    public const string ForegroundKey = "ThemeForeground";
+    /// <summary>Clé de ressource du texte secondaire.</summary>
+    public const string ForegroundSecondaryKey = "ThemeForegroundSecondary";
+    /// <summary>Clé de ressource de la couleur d'accent.</summary>
+    public const string AccentKey = "ThemeAccent";
+    /// <summary>Clé de ressource du texte sur l'accent.</summary>
+    public const string AccentForegroundKey = "ThemeAccentForeground";
+    /// <summary>Clé de ressource des bordures.</summary>
+    public const string BorderKey = "ThemeBorder";
+    /// <summary>Clé de ressource de la couleur d'erreur.</summary>
+    public const string ErrorKey = "ThemeError";
+    /// <summary>Clé de ressource de la couleur de succès.</summary>
+    public const string SuccessKey = "ThemeSuccess";
+    /// <summary>Clé de ressource de la couleur d'avertissement.</summary>
+    public const string WarningKey = "ThemeWarning";
+
+    /// <summary>Thème clair fourni (les défauts de Theme).</summary>
+    public static Theme Light { get; } = new Theme { Name = "Clair" };
+
+    /// <summary>Thème sombre fourni (fond #FF212121, accent cyan #FF00D1FF).</summary>
+    public static Theme Dark { get; } = new Theme
+    {
+        Name = "Sombre",
+        Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF212121")),
+        Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF2D2D2D")),
+        Foreground = Brushes.White,
+        ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFB0B0B0")),
+        Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF00D1FF")),
+        AccentForeground = Brushes.Black,
+        Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF555555")),
+    };
+
+    private static readonly Dictionary<string, Theme> _themes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Clair"] = Light,
+        ["Sombre"] = Dark,
+    };
+
+    /// <summary>Thèmes enregistrés, par nom (Clair et Sombre fournis).</summary>
+    public static IReadOnlyDictionary<string, Theme> Themes => _themes;
+
+    /// <summary>Thème actif (null tant qu'aucun thème n'a été appliqué).</summary>
+    public static Theme? Current { get; private set; }
+
+    /// <summary>Nom du thème actif (null si le thème appliqué n'est pas dans le registre).</summary>
+    public static string? CurrentName { get; private set; }
+
+    /// <summary>Déclenché après chaque changement de thème.</summary>
+    public static event EventHandler<ThemeChangedEventArgs>? ThemeChanged;
+
+    /// <summary>
+    /// Enregistre un thème sous un nom (remplace celui qui portait ce
+    /// nom, s'il y en avait un). Le nom ne peut pas être vide.
+    /// </summary>
+    public static void RegisterTheme(string name, Theme theme)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Le nom du thème ne peut pas être vide.", nameof(name));
+        ArgumentNullException.ThrowIfNull(theme);
+        _themes[name] = theme;
+    }
+
+    /// <summary>
+    /// Retire un thème du registre. Faux si le nom n'existe pas ou si
+    /// c'est un thème fourni (Clair / Sombre ne se retirent pas).
+    /// </summary>
+    public static bool UnregisterTheme(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        if (!_themes.TryGetValue(name, out Theme? theme)) return false;
+        if (ReferenceEquals(theme, Light) || ReferenceEquals(theme, Dark)) return false;
+        return _themes.Remove(name);
+    }
+
+    /// <summary>
+    /// Applique le thème enregistré sous ce nom. Faux si le nom
+    /// n'existe pas (rien ne change). Insensible à la casse.
+    /// </summary>
+    public static bool ApplyTheme(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        if (!_themes.TryGetValue(name, out Theme? theme)) return false;
+        Apply(theme, name);
+        return true;
+    }
+
+    /// <summary>
+    /// Applique un thème (enregistré ou non). CurrentName devient le
+    /// nom sous lequel il est enregistré, ou son Name s'il ne l'est pas.
+    /// </summary>
+    public static void ApplyTheme(Theme theme)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        string? name = null;
+        foreach (KeyValuePair<string, Theme> paire in _themes)
+        {
+            if (ReferenceEquals(paire.Value, theme)) { name = paire.Key; break; }
+        }
+        Apply(theme, name ?? theme.Name);
+    }
+
+    // Pose le thème : Current / CurrentName, les 10 pinceaux dans les
+    // ressources de l'appli (rien si pas d'Application, ex. en test),
+    // puis l'événement. Les contrôles qui utilisent les clés en
+    // DynamicResource suivent le changement tout seuls.
+    private static void Apply(Theme theme, string? name)
+    {
+        Theme? ancien = Current;
+        Current = theme;
+        CurrentName = name;
+        Application? app = Application.Current;
+        if (app != null)
+        {
+            app.Resources[BackgroundKey] = theme.Background;
+            app.Resources[SurfaceKey] = theme.Surface;
+            app.Resources[ForegroundKey] = theme.Foreground;
+            app.Resources[ForegroundSecondaryKey] = theme.ForegroundSecondary;
+            app.Resources[AccentKey] = theme.Accent;
+            app.Resources[AccentForegroundKey] = theme.AccentForeground;
+            app.Resources[BorderKey] = theme.Border;
+            app.Resources[ErrorKey] = theme.Error;
+            app.Resources[SuccessKey] = theme.Success;
+            app.Resources[WarningKey] = theme.Warning;
+        }
+        ThemeChanged?.Invoke(null, new ThemeChangedEventArgs(ancien, theme, name));
+    }
+}
