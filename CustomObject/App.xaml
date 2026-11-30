@@ -3,5 +3,32 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
+        <ResourceDictionary>
+            <!-- Pinceaux du thème (v52, correctif designer) : les mêmes valeurs
+                 que le thème Sombre de ThemeManager (le thème par défaut au
+                 premier lancement). Le designer Visual Studio ne lance pas
+                 ThemeManager.ApplyTheme, donc sans ces défauts il ne résout
+                 aucun {DynamicResource Theme*} de MainWindow.xaml (50 erreurs
+                 XDG0000). Au démarrage, ApplyTheme("Dark") réécrit ces 10 clés
+                 avec les mêmes valeurs — rien ne change à l'exécution. -->
+            <SolidColorBrush x:Key="ThemeBackground" Color="#FF212121" />
+            <SolidColorBrush x:Key="ThemeSurface" Color="#FF2D2D2D" />
+            <SolidColorBrush x:Key="ThemeForeground" Color="White" />
+            <SolidColorBrush x:Key="ThemeForegroundSecondary" Color="#FFB0B0B0" />
+            <SolidColorBrush x:Key="ThemeAccent" Color="#FF00D1FF" />
+            <SolidColorBrush x:Key="ThemeAccentForeground" Color="Black" />
+            <SolidColorBrush x:Key="ThemeBorder" Color="#FF555555" />
+            <SolidColorBrush x:Key="ThemeError" Color="#FFE53935" />
+            <SolidColorBrush x:Key="ThemeSuccess" Color="#FF43A047" />
+            <SolidColorBrush x:Key="ThemeWarning" Color="#FFFB8C00" />
+            <!-- Textes anglais par défaut (v52) : le dictionnaire généré
+                 LanguageResources.xaml (1113 clés). Même raison : sans lui, le
+                 designer ne résout pas les {DynamicResource clé} de la langue.
+                 Au démarrage, LanguageManager.ApplyLanguage("English") réécrit
+                 chaque clé avec la même valeur anglaise. -->
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="LanguageResources.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>
