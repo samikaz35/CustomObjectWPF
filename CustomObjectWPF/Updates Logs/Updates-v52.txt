@@ -1,5 +1,25 @@
-Updates prévues — version 50 (CustomObjectWPF)
+Updates prévues — version 51 (CustomObjectWPF)
 ================================================
+v51 LIVRÉE le 2026-11-30 : nouveau contrôle
+RichTextBoxCustom (champ de texte riche façon Word : barre
+d'outils de mise en forme avec icônes dessinées en code, une
+seule série de réglages pour tous les boutons, menu hamburger
+quand la barre déborde, lecture Markdown façon Obsidian,
+recherche FindNext / FindPrevious, zoom 0,5-3,0, compteurs de
+mots / caractères, Text + Document, IsReadOnly, correcteur
+orthographique, ShowToolbar ; icône 16x16 pour la boîte à
+outils). Vitrine : 641 exemples + 39 blocs de code,
+31 contrôles, 40 pages.
+
+v50 LIVRÉE le 2026-11-30 : version anglaise — toute la
+Vitrine passe en anglais (textes UI, exemples de code,
+README) ; noms de pages (Home, Neon, Rounded corners,
+Border, Themes, Data, Generator) et de thèmes (Light, Dark,
+Green) ; les valeurs Data, les villes et les noms de handlers
+restent en français ; index de recherche corrigé (Badge
+retiré de TabControl et ScrollViewer). Vitrine : 612 exemples
++ 38 blocs de code, 30 contrôles, 39 pages.
+
 v49 LIVRÉE le 2026-11-29 : refonte navigation + visuel —
 barre latérale en 4 sections (Contrôles, Systèmes,
 Propriétés partagées, Générateur) + bouton Accueil (le

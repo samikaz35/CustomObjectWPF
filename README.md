@@ -4,7 +4,7 @@ My first **VibeCoding** project.
 
 The idea is to experiment with vibe coding — coding by describing what I want to an AI, then iterating — by creating **assets for my future WPF projects**: a custom controls library, in a reusable library project.
 
-> **Current version: v50** — 30 controls, 612 examples + 38 code blocks in the showcase. Library = the `CustomObjectWPF` project (WPF class library, 34 files + 30 16x16 icons for the toolbox, in `Icons/`).
+> **Current version: v51** — 31 controls, 641 examples + 39 code blocks in the showcase. Library = the `CustomObjectWPF` project (WPF class library, 35 files + 31 16x16 icons for the toolbox, in `Icons/`).
 
 ---
 
@@ -50,6 +50,7 @@ The idea is to experiment with vibe coding — coding by describing what I want 
   - [RangeSliderCustom](#rangeslidercustom)
   - [PaginationCustom](#paginationcustom)
   - [DividerCustom](#dividercustom)
+  - [RichTextBoxCustom](#richtextboxcustom)
 - [Events](#events)
 - [Use cases (recipes)](#use-cases-recipes)
 - [Version history](#version-history)
@@ -59,7 +60,7 @@ The idea is to experiment with vibe coding — coding by describing what I want 
 
 ## What is it?
 
-A library of **30 custom WPF controls** in **34 C# files** (one per control + `Common.cs` + `Version.cs` + `ThemeManager.cs` + `DataHelper.cs`), with no external dependencies. The images (eye, magnifier, X) are embedded directly in the file as base64: **the file travels alone**, no image folder needed.
+A library of **31 custom WPF controls** in **35 C# files** (one per control + `Common.cs` + `Version.cs` + `ThemeManager.cs` + `DataHelper.cs`), with no external dependencies. The images (eye, magnifier, X) are embedded directly in the file as base64: **the file travels alone**, no image folder needed.
 
 Each control has its own useful properties (rounded corners, neon, help text, icons...) and **keeps normal WPF behavior**: `Style`, `Trigger` and `Binding` work as usual.
 
@@ -95,6 +96,7 @@ Each control has its own useful properties (rounded corners, neon, help text, ic
 | `RangeSliderCustom` | Two-thumb slider: pick a range (price, age), with bounds that never cross. |
 | `PaginationCustom` | Page navigation: numbers + Previous / Next, with “ … ” when there are too many pages. |
 | `DividerCustom` | Styled divider: solid line, dashes or dots, with text in the middle if needed. |
+| `RichTextBoxCustom` | Rich text field: Word-style toolbar, Markdown reading, search, zoom and word count. |
 
 ---
 
@@ -193,7 +195,7 @@ The glow is painted on a layer **behind** the text: the text stays crisp (an eff
 
 ### The Badge
 
-28 controls have the same 4 properties: a small badge overlaid on a control corner — a number on a button (3 unread notifications), a green dot on an avatar (online), a “New” label on a card. The badge is centered on the chosen corner: it sticks out by 10 px (half a standard badge about 20 px high). It doesn't catch clicks: a click on its corner clicks the element below.
+29 controls have the same 4 properties: a small badge overlaid on a control corner — a number on a button (3 unread notifications), a green dot on an avatar (online), a “New” label on a card. The badge is centered on the chosen corner: it sticks out by 10 px (half a standard badge about 20 px high). It doesn't catch clicks: a click on its corner clicks the element below.
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
@@ -207,11 +209,11 @@ The glow is painted on a layer **behind** the text: the text stays crisp (an eff
 <custom:CardCustom Title="New product" BadgeText="New" BadgeBackground="#FF42A227" Width="220" />
 ```
 
-The badge has pill corners (`CornerRadius` 1000), a Padding of 6,2 in text mode, 11 px bold text, and a 2 px white border (to detach it from a red background or a photo) — these 4 values are fixed, there's no property to change them. In text mode, the badge is at least 20 x 20 px; in dot mode, 12 x 12 px, with no Padding or text. Like the Neon, the rendering is factored into `BadgeHelper` (`Common.cs`): the same badge everywhere, on all 28 controls.
+The badge has pill corners (`CornerRadius` 1000), a Padding of 6,2 in text mode, 11 px bold text, and a 2 px white border (to detach it from a red background or a photo) — these 4 values are fixed, there's no property to change them. In text mode, the badge is at least 20 x 20 px; in dot mode, 12 x 12 px, with no Padding or text. Like the Neon, the rendering is factored into `BadgeHelper` (`Common.cs`): the same badge everywhere, on all 29 controls.
 
 ### The Watermark (help text)
 
-10 controls have a Watermark (`TextBoxCustom`, `PasswordBoxCustom`, `PasswordRevealCustom`, `SearchBoxCustom`, `DatePickerCustom`, `FilePickerCustom`, `TimePickerCustom`, `TagBoxCustom`, `AutoCompleteBoxCustom` and `ColorPickerCustom` — the hex field's `HexWatermark`): a help text shown when the field is empty, disappearing as soon as you type, and coming back if the field becomes empty again.
+11 controls have a Watermark (`TextBoxCustom`, `PasswordBoxCustom`, `PasswordRevealCustom`, `SearchBoxCustom`, `DatePickerCustom`, `FilePickerCustom`, `TimePickerCustom`, `TagBoxCustom`, `AutoCompleteBoxCustom`, `ColorPickerCustom` — the hex field's `HexWatermark` — and `RichTextBoxCustom`): a help text shown when the field is empty, disappearing as soon as you type, and coming back if the field becomes empty again.
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
@@ -243,7 +245,7 @@ And most default values **block nothing**: they're set without creating a local 
 
 ---
 
-## The 30 controls, in detail
+## The 31 controls, in detail
 
 > In the tables, **Default** = the value when you set nothing. Base properties inherited from WPF (e.g.: `IsEnabled`, `Width`, `Height`, `FontSize`, `Background`, `BorderBrush`) are not listed: they work as usual.
 
@@ -1544,6 +1546,82 @@ myDivider.Text = "or";
 myDivider.Text = null; // just the line
 ```
 
+### RichTextBoxCustom
+
+A rich text field, like Word's editing area: a formatting toolbar
+on top, Markdown reading, in-text search, zoom and word count.
+The toolbar is hidden by default (`ShowToolbar`): the field looks
+like a plain text box until you turn it on.
+
+| Property | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `Text` | `string` | `""` | The plain text, without formatting. Setting `Text` replaces the whole document (formatting lost). |
+| `Document` | `FlowDocument` | `null` (= a fresh empty document) | The full document (text + formatting). Set it to start from formatted text; `Text` replaces it afterwards. |
+| `ShowToolbar` | `bool` | `False` | Shows the formatting toolbar above the field: font, size, bold / italic / underline / strikethrough, text color, highlighter, alignment, bullets, numbering, undo / redo, clear formatting. |
+| `MarkdownPreview` | `bool` | `False` | Reads the text as Markdown (like Obsidian): titles, bold, italic, code, lists, quotes, links and rules. The toolbar is disabled while previewing. |
+| `Zoom` | `double` | `1` | Zooms the whole field (editor + preview), from 0.5 to 3.0. Outside the range = brought back inside; NaN = 1.0. |
+| `SearchText` | `string` | `""` | The text to search for. `FindNext()` / `FindPrevious()` select the next / previous match (wrap-around), case-insensitive, `false` when empty or not found. |
+| `WordCount` | `int` | read-only | The number of words (blocks separated by spaces, like Word). |
+| `CharacterCount` | `int` | read-only | The number of characters (spaces and line breaks included). |
+| `IsReadOnly` | `bool` | `False` | Blocks editing (the text stays selectable and copyable). |
+| `SpellCheckEnabled` | `bool` | `False` | The spell checker (red wavy underline, like Word). |
+| `CornerRadius` | `CornerRadius` | `10` | The field's rounded corners. |
+| `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The border color when the field has focus. |
+| `Watermark` / `WatermarkColor` | `string` / `Brush` | `""` / gray `#FF808080` | The help text (hidden in Markdown preview). |
+| `Neon` / `NeonColor` / `NeonRadius` | `bool` / `Color` / `double` | `False` / `Cyan` / `20` | The glow (see [The Neon](#the-neon)). |
+| `ToolbarBackground` | `Brush` | `null` (= transparent) | The toolbar's background. |
+| `ToolbarButtonBackground` | `Brush` | `null` (= transparent) | The background of every toolbar button. |
+| `ToolbarButtonHoverBackground` | `Brush` | `null` (= `#14000000`) | The background of a toolbar button on hover. |
+| `ToolbarButtonPressedBackground` | `Brush` | `null` (= `#29000000`) | The background of a toolbar button while pressed. |
+| `ToolbarButtonActiveBackground` | `Brush` | `null` (= `#FFC7E8F3`) | The background of a toolbar button when its state is active (bold on bold text). |
+| `ToolbarButtonForeground` | `Brush` | `null` (= `Foreground`) | The color of the toolbar buttons' icons and labels. |
+| `ToolbarButtonCornerRadius` | `CornerRadius` | `4` | The rounded corners of every toolbar button. |
+| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
+
+**One setting for all toolbar buttons, on purpose**: the
+background, hover, pressed, active, foreground and corners are
+shared by every button — there is no per-button property (60
+properties would have been unmanageable). The icons are drawn
+in code (geometric shapes): they follow `ToolbarButtonForeground`
+and can't be changed one by one.
+
+**The toolbar is responsive**: when the field is too narrow,
+the buttons that don't fit fall into a ≡ (hamburger) menu
+that opens a dropdown, like a Bootstrap navbar.
+
+**Markdown is a subset** (titles `#` / `##` / `###`, bold
+`**x**`, italic `*x*`, inline code `` `x` `` and fenced
+blocks `` ``` ``, lists `-` / `1.`, quotes `>`, links
+`[text](url)`, rules `---`). A marker without its closing
+marker stays plain text (nothing crashes, nothing is eaten).
+Links open in the default browser. No nested bold+italic,
+no escapes: it's the useful subset for quick reading, not
+a full Markdown parser.
+
+**Search is approximate on formatted text**: `FindNext()` /
+`FindPrevious()` search the plain `Text`, then convert the
+character index to a document position — with mixed
+formatting the selection can land a few characters off.
+On plain text it's exact.
+
+**`TextChanged` / `SelectionChanged` are re-raised** (plain
+`EventHandler`): the inner `RichTextBox` events, relayed
+by the control.
+
+```xml
+<custom:RichTextBoxCustom ShowToolbar="True" Text="Hello world" Watermark="Write your note here..." />
+<custom:RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="# My note&#10;&#10;Some **bold** text." />
+```
+
+```csharp
+// In code: toolbar, Markdown preview, search, count.
+monTexte.ShowToolbar = true;
+monTexte.MarkdownPreview = true;
+monTexte.SearchText = "fox";
+bool trouve = monTexte.FindNext(); // selects the next "fox"
+int mots = monTexte.WordCount; // read-only
+```
+
 ## Events
 
 | Event | Control | Fires when... | In XAML |
@@ -1564,6 +1642,8 @@ myDivider.Text = null; // just the line
 | `LowerValueChanged` | `RangeSliderCustom` | The lower bound **changes** (drag of the lower thumb, click on the track, keyboard, code or binding), with the old and new value (clamped between `Minimum` and `UpperValue`). | `LowerValueChanged="MyMethod"` |
 | `UpperValueChanged` | `RangeSliderCustom` | The upper bound **changes** (drag of the upper thumb, click on the track, keyboard, code or binding), with the old and new value (clamped between `LowerValue` and `Maximum`). | `UpperValueChanged="MyMethod"` |
 | `PageChanged` | `PaginationCustom` | You **click on a number or a navigation button** (or arrows / code): the page changes, with the old and new page. | `PageChanged="MyMethod"` |
+| `TextChanged` | `RichTextBoxCustom` | The text **changes** (typing, paste, code or clear). | `TextChanged="MyMethod"` |
+| `SelectionChanged` | `RichTextBoxCustom` | The **selection or caret moves**. | `SelectionChanged="MyMethod"` |
 
 ```csharp
 // Enter: start the search.
@@ -1680,6 +1760,7 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Fixes from Samuel's visual test. `ButtonCustom`: new `LoadingColor` property (`Brush`, `null` = `Foreground`) — the loading arc color (before, it was always the text color). `DatePickerCustom`: the `Calendar` now follows `CalendarBackground` — before, its white inner background stayed visible as a white border around the calendar when changing the Popup background (when `CalendarBackground` isn't set, the calendar stays transparent). `TabControlCustom`: `TabSpacing` no longer adds top or bottom margin — the uniform margin cut the tabs (the `TabPanel` doesn't count vertical margin in its height); the converter is renamed `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 left and right, 0 top and bottom).
 - **v29** — `TabControlCustom`: the tabs were no longer cut, but their 4 rounded corners left a dark notch on the content side. The content-side corners are now square (`TabCornerRadiusConverter`): the tab sits flat on the content area.
 - **v30** — `TabControlCustom`: tabs cut on the right and bottom, and badly embedded. The `TabSpacing` margin moves from the `TabItem` to the `tabBorder` (in the template, so in the desired size); the selected tab no longer has a border on the content side and overlaps the page border by 1 px (one single surface).
+- **v51** — New control: `RichTextBoxCustom` (Word-style field: formatting toolbar with code-drawn icons, one shared setting for all buttons, responsive hamburger menu, Markdown reading like Obsidian, search with `FindNext()` / `FindPrevious()`, zoom 0.5–3.0, word / character count, `Text` + `Document`, `IsReadOnly`, spell check, `ShowToolbar`; + its 16x16 toolbox icon). Showcase: 641 examples + 39 code blocks, 40 pages. Labels v45 and older removed (RA2.2.2.1). **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (toolbar, formatting buttons, hamburger on a narrow field, Markdown preview, color popups).
 - **v50** — English version: the whole showcase goes English (UI text, code samples, README); page names renamed (Home, Neon, Rounded corners, Border, Themes, Data, Generator), themes renamed (Light, Dark, Green); data attribute keys and values, city names and handler names stay in French; search index fixed (Badge no longer suggested on TabControl / ScrollViewer). Showcase: 612 examples + 38 code blocks, 39 pages. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (renamed navigation + English UI + Toast / Card / FilePicker demos).
 - **v49** — Navigation + visual redesign: sidebar in 4 sections (Controls, Systems, Shared properties, Generator) with a highlighted Home button, search filtering each section (empty sections hide), full app theme via ThemeManager (the Vitrine* resources are removed), Light/Dark/Green theme picker in the sidebar, Home split into 4 groups with titles. Example cards unchanged. Showcase: 612 examples + 38 code blocks, 39 pages. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.
 - **v48** — Generator page (mega-custom): pick a control, adjust all its properties (its own and those inherited from WPF) with our own controls (ToggleSwitch, NumericUpDown, ColorPicker, ComboBox, TextBox, DatePicker, TimePicker), get the generated XAML and C# — only what changed from the base control; control search + property filter; lists (ItemsSource) and images not generated (add by hand). Showcase: 612 examples + 38 code blocks, 39 pages. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.

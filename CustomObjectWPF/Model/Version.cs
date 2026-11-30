@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 50
+// VERSION : 51
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -394,6 +394,20 @@
 //        recherche corrigé (Badge retiré de TabControl
 //        et ScrollViewer) ; Vitrine : 612 exemples +
 //        38 blocs, 30 contrôles, 39 pages.
+//   v51 (2026-11-30) : nouveau contrôle RichTextBoxCustom
+//        (champ de texte riche façon Word : barre d'outils
+//        de mise en forme, icônes dessinées en code, une
+//        seule série de réglages pour tous les boutons,
+//        menu hamburger quand la barre déborde, lecture
+//        Markdown façon Obsidian, recherche FindNext /
+//        FindPrevious, zoom 0,5-3,0, compteurs de mots /
+//        caractères, Text + Document, IsReadOnly,
+//        correcteur orthographique, ShowToolbar ; icône
+//        16x16 pour la boîte à outils) ; 2 correctifs de
+//        relecture : la synchro du ColorPicker n'applique
+//        plus la couleur à l'ouverture de la Popup, Zoom
+//        NaN ramené à 1,0 ; Vitrine : 641 exemples +
+//        39 blocs, 31 contrôles, 40 pages.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -405,6 +419,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 50;
+    public const int Version = 51;
 }
 

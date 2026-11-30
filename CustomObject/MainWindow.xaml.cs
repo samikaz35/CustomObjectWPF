@@ -39,7 +39,7 @@ namespace Vitrine
             "RatingCustom", "FilePickerCustom", "ColorPickerCustom",
             "TimePickerCustom", "TagBoxCustom", "ToastCustom", "AutoCompleteBoxCustom",
             "SegmentedControlCustom", "ScrollViewerCustom",
-            "RangeSliderCustom", "PaginationCustom", "DividerCustom",
+            "RangeSliderCustom", "PaginationCustom", "DividerCustom", "RichTextBoxCustom",
             "Themes", "Data",
             "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Generator"
         };
@@ -108,6 +108,7 @@ namespace Vitrine
             Ajouter("RangeSliderCustom", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined");
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush");
             Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "Text", "TextForeground", "Spacing", "Orientation", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "TextSpacing", "TextCornerRadius", "TextBackground", "TextPadding");
+            Ajouter("RichTextBoxCustom", "Text", "Document", "ShowToolbar", "MarkdownPreview", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius");
             Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "ThemeChanged");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged");
             Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
@@ -133,7 +134,7 @@ namespace Vitrine
         };
 
         // Tâches du cas d'utilisation « Filtre de liste » du
-        // SegmentedControlCustom (new in v37) : Nom + Statut
+        // SegmentedControlCustom : Nom + Statut
         // ("Active" or "Archived").
         private readonly List<Tache> _taches = new()
         {
@@ -144,7 +145,7 @@ namespace Vitrine
             new("Export the PDF report", "Archived"),
             new("Clean the Images folder", "Archived"),
         };
-        // AutoCompleteBoxCustom (new in v37) : les listes des exemples.
+        // AutoCompleteBoxCustom : les listes des exemples.
         private readonly string[] _villes =
         {
             "Montréal", "Québec", "Laval", "Gatineau", "Longueuil", "Sherbrooke",
@@ -254,7 +255,7 @@ namespace Vitrine
             {
                 new("Documents"), new("Images"), new("Code"), new("Notes")
             };
-            // AutoCompleteBoxCustom (new in v37) : les listes viennent d'ici (ItemsSource).
+            // AutoCompleteBoxCustom : les listes viennent d'ici (ItemsSource).
             autoDemoDefaut.ItemsSource = _villes;
             autoDemoText.ItemsSource = _villes;
             autoDemoItems.ItemsSource = _villes;
@@ -312,7 +313,7 @@ namespace Vitrine
             searchDemo.TextChanged += SearchDemo_TextChanged;
             searchDemo.Search += SearchDemo_Search;
             lstResultats.ItemsSource = _documents;
-            // SearchBoxCustom : autocomplétion (new in v37).
+            // SearchBoxCustom : autocomplétion.
             searchAutoDemo.ItemsSource = _documents;
             searchAutoFiltreDemo.ItemsSource = _documents;
             searchAutoChoixDemo.ItemsSource = _documents;
@@ -758,6 +759,23 @@ pages.PageChanged += (s, e) => ChargerPage(e.NewValue);";
 separateur.Text = ""ou"";
 separateur.LineStyle = DividerLineStyle.Solid;
 separateur.Thickness = 1;";
+            code_RichTextBoxCustom.Text = @"<custom:RichTextBoxCustom Text=""Hello world"" Watermark=""Write your note here...""
+                      CornerRadius=""10"" FocusedBorderBrush=""DarkBlue"" ShowToolbar=""True""
+                      MarkdownPreview=""False"" Zoom=""1"" SearchText="""" IsReadOnly=""False""
+                      SpellCheckEnabled=""False"" Neon=""False"" NeonColor=""Cyan"" NeonRadius=""20""
+                      ToolbarBackground=""White"" ToolbarButtonBackground=""#00000000""
+                      ToolbarButtonHoverBackground=""#14000000"" ToolbarButtonPressedBackground=""#29000000""
+                      ToolbarButtonActiveBackground=""#FFC7E8F3"" ToolbarButtonForeground=""Black""
+                      ToolbarButtonCornerRadius=""4"" BadgeText=""3"" BadgePosition=""TopRight""
+                      BadgeBackground=""#FFE53935"" BadgeForeground=""White"" />";
+            codeCS_RichTextBoxCustom.Text = @"var monTexte = new RichTextBoxCustom();
+monTexte.Text = ""Hello world"";
+monTexte.ShowToolbar = true;
+monTexte.MarkdownPreview = true;
+monTexte.SearchText = ""fox"";
+bool trouve = monTexte.FindNext(); // selects the next ""fox""
+int mots = monTexte.WordCount; // read-only
+monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             code_Themes.Text = @"// A custom theme (green accent), registered then applied:
 Theme green = new Theme { Name = ""Green"", Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FF42A227"")) };
 ThemeManager.RegisterTheme(""Green"", green);
@@ -829,9 +847,9 @@ control.BadgeText = ""3"";";
         // ===== Pages de propriétés partagées (v47) =====
 
         // Contrôles qui ont chaque propriété partagée (vérifié dans le code
-        // de la librairie : Néon = 27, Coins = 28, Badge = 28, Watermark = 10).
+        // de la librairie : Néon = 28, Coins = 29, Badge = 29, Watermark = 11).
         // Bordure : BorderBrush/BorderThickness viennent de WPF, tous les
-        // contrôles les ont ; FocusedBorderBrush : 12 champs seulement.
+        // contrôles les ont ; FocusedBorderBrush : 13 champs seulement.
         private static readonly string[] _tousControlesPartages =
         {
             "ButtonCustom", "CheckBoxCustom", "ToggleSwitchCustom", "CardCustom",
@@ -842,7 +860,7 @@ control.BadgeText = ""3"";";
             "ExpanderCustom", "RatingCustom", "FilePickerCustom", "ColorPickerCustom",
             "TimePickerCustom", "TagBoxCustom", "ToastCustom", "AutoCompleteBoxCustom",
             "SegmentedControlCustom", "ScrollViewerCustom", "RangeSliderCustom",
-            "PaginationCustom", "DividerCustom",
+            "PaginationCustom", "DividerCustom", "RichTextBoxCustom",
         };
         private static readonly string[] _controlesNeon =
             _tousControlesPartages.Except(new[] { "ListBoxCustom", "DividerCustom", "ScrollViewerCustom" }).ToArray();
@@ -853,14 +871,14 @@ control.BadgeText = ""3"";";
         private static readonly string[] _controlesWatermark =
         {
             "AutoCompleteBoxCustom", "ColorPickerCustom", "DatePickerCustom",
-            "FilePickerCustom", "PasswordBoxCustom", "PasswordRevealCustom",
+            "FilePickerCustom", "PasswordBoxCustom", "PasswordRevealCustom", "RichTextBoxCustom",
             "SearchBoxCustom", "TagBoxCustom", "TextBoxCustom", "TimePickerCustom",
         };
         private static readonly string[] _champsFocus =
         {
             "AutoCompleteBoxCustom", "ColorPickerCustom", "ComboBoxCustom",
             "DatePickerCustom", "FilePickerCustom", "NumericUpDownCustom",
-            "PasswordBoxCustom", "PasswordRevealCustom", "SearchBoxCustom",
+            "PasswordBoxCustom", "PasswordRevealCustom", "RichTextBoxCustom", "SearchBoxCustom",
             "TagBoxCustom", "TextBoxCustom", "TimePickerCustom",
         };
 
@@ -2287,7 +2305,7 @@ control.BadgeText = ""3"";";
         }
 
         // Le titre d'une carte correspond-il à la propriété cherchée ?
-        // « ValueTooltipFormat (new in v32) » -> oui pour ValueTooltipFormat,
+        // « ValueTooltipFormat » -> oui pour ValueTooltipFormat,
         // « Format = prix » -> oui pour Format, « OnTrackImage / OffTrackImage »
         // -> oui pour OnTrackImage ET pour OffTrackImage (une entrée par
         // moitié dans l'index), « TabSpacing avec TabPosition = Left » -> oui
@@ -2358,6 +2376,18 @@ control.BadgeText = ""3"";";
         {
             ratingDemo.Value = 4;
         }
+        private void RechercherSuivant_Click(object sender, RoutedEventArgs e)
+        {
+            if (richTextRecherche == null) return;
+            richTextRecherche.SearchText = rechercheDemo?.Text ?? string.Empty;
+            richTextRecherche.FindNext();
+        }
+        private void RechercherPrecedent_Click(object sender, RoutedEventArgs e)
+        {
+            if (richTextRecherche == null) return;
+            richTextRecherche.SearchText = rechercheDemo?.Text ?? string.Empty;
+            richTextRecherche.FindPrevious();
+        }
         private void PaginationDemo_PageChanged(object sender, RoutedPropertyChangedEventArgs<int> e)
         {
             if (txtPagePagination != null)
@@ -2389,7 +2419,7 @@ control.BadgeText = ""3"";";
             rangeDemo.LowerValue = 10;
             rangeDemo.UpperValue = 90;
         }
-        // AutoCompleteBoxCustom (new in v37) : le choix d'une suggestion.
+        // AutoCompleteBoxCustom : le choix d'une suggestion.
         private void AutoChoixDemo_SuggestionSelected(object sender, SuggestionSelectedEventArgs e)
         {
             if (txtAutoChoix != null)
@@ -2450,7 +2480,7 @@ control.BadgeText = ""3"";";
                 if (FindName(nom) is ToastCustom toast) toast.IsOpen = true;
             }
         }
-        // TagBoxCustom (new in v37) : les événements TagAdded /
+        // TagBoxCustom : les événements TagAdded /
         // TagRemoved (e.Tag = le tag) et la lecture de Tags en code.
         private void TagDemo_TagAdded(object sender, TagEventArgs e)
         {
@@ -2568,7 +2598,7 @@ control.BadgeText = ""3"";";
         }
 
         // Boutons « Ouvrir la liste / la palette / le sélecteur »
-        // (new in v45) : les listes ne sont plus ouvertes par défaut
+        // Les listes ne sont plus ouvertes par défaut
         // dans la vitrine (c'était chiant), on les ouvre à la demande.
         // Le Tag du bouton = le nom du contrôle à ouvrir (ComboBox,
         // AutoCompleteBox, TimePicker ou ColorPicker : tous ont
@@ -2585,7 +2615,7 @@ control.BadgeText = ""3"";";
             }
         }
 
-        // Valider la force (new in v45) : la force est lisible en
+        // Valider la force : la force est lisible en
         // code à tout moment, même si la barre est cachée
         // (ShowPasswordStrength = faux sur passeValider). Norme
         // exigée ici : Fort (12 caractères ou plus, minuscule +
@@ -2691,7 +2721,7 @@ control.BadgeText = ""3"";";
                 + " — " + nombre + " data item(s) in total.";
         }
 
-        // SegmentedControlCustom — live demo (new in v37): the
+        // SegmentedControlCustom — live demo: the
         // text follows the selected segment. e.AddedItems[0] = the new
         // choice (empty when the selection is cleared).
         private void SegDemo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2703,7 +2733,7 @@ control.BadgeText = ""3"";";
         }
 
         // Use case — Day / Week / Month: the segment changes
-        // the view text below (new in v37).
+        // the view text below.
         private void SegVue_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (txtVuePeriode == null) return;
@@ -2717,7 +2747,7 @@ control.BadgeText = ""3"";";
         }
 
         // Use case — All / Active / Archived: the segment
-        // refilters the list below (new in v37).
+        // refilters the list below.
         private void SegFiltre_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (lstTaches == null || txtFiltreStatut == null) return;
@@ -2730,7 +2760,7 @@ control.BadgeText = ""3"";";
         }
 
         // Cas d'utilisation — S / M / L : le segment change le texte
-        // (et le prix) en dessous (new in v37).
+        // (et le prix) en dessous.
         private void SegTaille_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (txtTaille == null) return;
@@ -2745,7 +2775,7 @@ control.BadgeText = ""3"";";
         }
 
         // Cas d'utilisation — Clair / Sombre : le segment bascule
-        // l'aperçu en dessous (new in v37).
+        // l'aperçu en dessous.
         private void SegTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (apercuTheme == null || txtTheme == null) return;
@@ -2778,7 +2808,7 @@ control.BadgeText = ""3"";";
             txtStatut.Text = $"Search started for “{searchDemo.Text}” — {lstResultats.Items.Count} result(s).";
         }
 
-        // Clic sur la loupe (new in v15) : même action que Entrée, mais à la souris.
+        // Clic sur la loupe : même action que Entrée, mais à la souris.
         private void SearchLoupeDemo_SearchIconClicked(object sender, RoutedEventArgs e)
         {
             string filtre = searchLoupeDemo.Text ?? string.Empty;
@@ -2787,7 +2817,7 @@ control.BadgeText = ""3"";";
                 .ToList();
             txtLoupeStatut.Text = $"Magnifier clicked! Search started for “{filtre}” — {lstResultats.Items.Count} result(s).";
         }
-        // Suggestion choisie (new in v37) : la suggestion a déjà rempli
+        // Suggestion choisie : la suggestion a déjà rempli
         // la barre (Text = son texte) ; on lance la recherche dessus,
         // comme Entrée le ferait. Choisir ne lance PAS Search tout seul :
         // c'est ce handler qui décide de lancer la recherche.
@@ -2801,7 +2831,7 @@ control.BadgeText = ""3"";";
             txtAutoStatut.Text = $"Suggestion chosen: “{e.Suggestion}” — {lstResultatsAuto.Items.Count} result(s).";
         }
 
-        // IsLoading en action (new in v26) : le bouton tourne pendant
+        // IsLoading en action : le bouton tourne pendant
         // l'opération (sauvegarde, téléchargement), puis redevient normal.
         // Le clic est ignoré tant que IsLoading est vrai (le contrôle s'en charge).
         private async void BtnSaveDemo_Click(object sender, RoutedEventArgs e)
