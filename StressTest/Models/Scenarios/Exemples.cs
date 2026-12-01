@@ -2,7 +2,9 @@ using System.Windows;
 using System.Windows.Controls;
 using CustomObjectWPF.Model;
 
-namespace StressTest.Scenarios;
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
 
 /// <summary>
 /// Scénarios d'exemple : ils montrent le patron à suivre pour tous

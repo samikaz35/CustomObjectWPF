@@ -1,32 +1,43 @@
 using System.IO;
 using System.Text;
 
-namespace StressTest;
+namespace StressTest.Services;
 
 /// <summary>
 /// Journal durable du harnais : chaque ligne est écrite et flushée
 /// immédiatement dans un fichier, pour que le journal survive à un
 /// plantage du processus (crash dur, gel tué, fermeture forcée).
-/// Le journal à l'écran reste le miroir visuel ; ce fichier est la
+/// Le journal à l'écran reste le miroir visuel (événement
+/// LigneAjoutee, consommé par le ViewModel) ; ce fichier est la
 /// preuve qui reste quand tout le reste meurt. Un crash inattrapable
 /// (stack overflow, AccessViolation) ne peut pas être journalisé
 /// après coup : seules les lignes déjà écrites survivent — d'où
 /// l'écriture ligne par ligne, sans buffer retenu.
 /// </summary>
-internal static class JournalFichier
+public sealed class JournalService
 {
-    private static readonly object Verrou = new();
-    private static StreamWriter? _ecrivain;
+    private readonly object _verrou = new();
+    private readonly StringBuilder _texte = new();
+    private StreamWriter? _ecrivain;
 
     /// <summary>Chemin du fichier journal courant (null si aucun fichier n'a pu être créé).</summary>
-    public static string? Chemin { get; private set; }
+    public string? Chemin { get; private set; }
 
     /// <summary>
     /// Scénario en cours (« VAL-xx — titre »), posé par le runner avant
     /// l'exécution et retiré après. Lu par les filets globaux pour
     /// attribuer un crash, y compris depuis un autre thread.
     /// </summary>
-    public static string? ScenarioEnCours { get; set; }
+    public string? ScenarioEnCours { get; set; }
+
+    /// <summary>Texte complet du journal (miroir écran, sans l'en-tête fichier).</summary>
+    public string TexteComplet
+    {
+        get { lock (_verrou) return _texte.ToString(); }
+    }
+
+    /// <summary>Levé à chaque ligne journalisée (après écriture disque), depuis le thread appelant.</summary>
+    public event Action<string>? LigneAjoutee;
 
     /// <summary>
     /// Crée le fichier journal et l'ouvre en écriture immédiate
@@ -37,7 +48,7 @@ internal static class JournalFichier
     /// n'a pu être créé (le harnais continue avec le seul journal à
     /// l'écran).
     /// </summary>
-    public static string? Initialiser(string? cheminDemande)
+    public string? Initialiser(string? cheminDemande)
     {
         var candidats = new List<string?>();
         if (!string.IsNullOrWhiteSpace(cheminDemande))
@@ -60,7 +71,7 @@ internal static class JournalFichier
 
     private static string NomHorodate() => $"journal-{DateTime.Now:yyyyMMdd-HHmmss-fff}.txt";
 
-    private static string? EssayerOuvrir(string? cheminDemande)
+    private string? EssayerOuvrir(string? cheminDemande)
     {
         try
         {
@@ -79,16 +90,40 @@ internal static class JournalFichier
     }
 
     /// <summary>
-    /// Écrit une ligne complète et la flush immédiatement. Sûr depuis
+    /// Écrit une ligne complète dans le fichier et la flush
+    /// immédiatement, sans toucher au miroir écran. Sûr depuis
     /// n'importe quel thread ; ne lève jamais (le journal ne doit pas
     /// devenir une source de crash).
     /// </summary>
-    public static void Ecrire(string ligne)
+    public void Ecrire(string ligne)
     {
-        lock (Verrou)
+        lock (_verrou)
         {
             try { _ecrivain?.WriteLine(ligne); }
             catch { /* disque plein, fichier verrouillé… : le journal écran reste */ }
         }
+    }
+
+    /// <summary>
+    /// Journalise un message : horodaté, écrit sur disque d'abord
+    /// (flush immédiat), puis ajouté au miroir écran via
+    /// LigneAjoutee. Même si l'affichage ou le processus meurt juste
+    /// après, la ligne est déjà sauvée.
+    /// </summary>
+    public void Journaliser(string message)
+    {
+        string ligne = $"[{DateTime.Now:HH:mm:ss.fff}] {message}";
+        Ecrire(ligne);
+        lock (_verrou) _texte.AppendLine(ligne);
+        LigneAjoutee?.Invoke(ligne);
+    }
+
+    /// <summary>
+    /// Efface le miroir écran seulement : le fichier journal conserve
+    /// l'historique complet.
+    /// </summary>
+    public void EffacerTexte()
+    {
+        lock (_verrou) _texte.Clear();
     }
 }

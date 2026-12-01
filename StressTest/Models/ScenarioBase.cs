@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
-namespace StressTest.Scenarios;
+namespace StressTest.Models;
 
 /// <summary>Statut d'exécution d'un scénario de stress.</summary>
 public enum StatutScenario
@@ -196,20 +196,4 @@ public abstract class ScenarioBase
     public string LigneListe => $"{Id}  {Titre}  [{Controle}]";
 
     public override string ToString() => LigneListe;
-}
-
-/// <summary>Découverte des scénarios par réflexion, triés par groupe puis Id.</summary>
-public static class RegistreScenarios
-{
-    public static IReadOnlyList<ScenarioBase> Tous { get; } = Charger();
-
-    private static IReadOnlyList<ScenarioBase> Charger()
-    {
-        return typeof(ScenarioBase).Assembly.GetTypes()
-            .Where(t => !t.IsAbstract && typeof(ScenarioBase).IsAssignableFrom(t))
-            .Select(t => (ScenarioBase)Activator.CreateInstance(t)!)
-            .OrderBy(s => s.Groupe, StringComparer.Ordinal)
-            .ThenBy(s => s.Id, StringComparer.Ordinal)
-            .ToList();
-    }
 }

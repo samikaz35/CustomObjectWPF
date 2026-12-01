@@ -12,7 +12,9 @@ using System.Windows.Input;
 using System.Windows.Media;
 using CustomObjectWPF.Model;
 
-namespace StressTest.Scenarios;
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
 
 /// <summary>
 /// Aides des scénarios « Texte et RichTextBox ». L'accès aux champs

@@ -7,7 +7,9 @@ using System.Windows.Input;
 using System.Windows.Media;
 using CustomObjectWPF.Model;
 
-namespace StressTest.Scenarios;
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
 
 // =====================================================================
 // LOT 3 — Scénarios « Cycle de vie » (VIE-01 à VIE-11).

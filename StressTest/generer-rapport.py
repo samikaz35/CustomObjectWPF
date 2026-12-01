@@ -7,7 +7,7 @@ un rapport à remplir pendant un run Windows du harnais de stress
 confirmations W1-W17, constats C déjà prouvés, récapitulatif).
 
 Le registre des scénarios est PARSE depuis les sources du harnais
-(Scenarios/*.cs) à chaque génération : aucun scénario n'est recopié à
+(Models/Scenarios/*.cs) à chaque génération : aucun scénario n'est recopié à
 la main, donc le rapport suit automatiquement les ajouts et retraits.
 La table ATTENDUS donne, par ID de scénario, le résultat sain attendu ;
 un scénario sans attendu curé retombe sur sa Description du code (et le
@@ -197,7 +197,7 @@ def pied_de_page(doc, texte):
     p._p.append(champ)
 
 # ---------------------------------------------------------------------------
-# Parseur du registre des scénarios (intégré — lit Scenarios/*.cs du harnais)
+# Parseur du registre des scénarios (intégré — lit Models/Scenarios/*.cs du harnais)
 # ---------------------------------------------------------------------------
 
 
@@ -609,9 +609,9 @@ def extraire_scenarios(dossier_stress) -> list[dict]:
     Extrait le registre des scénarios du harnais StressTest.
 
     Paramètre : chemin du dossier StressTest/ (str ou Path), quel que soit
-    le dossier de travail courant. Les sources lues sont Scenarios/*.cs
-    sous ce dossier (repli : les *.cs directement sous le dossier si le
-    sous-dossier Scenarios/ n'existe pas).
+    le dossier de travail courant. Les sources lues sont
+    Models/Scenarios/*.cs sous ce dossier (structure MVVM ; replis :
+    Scenarios/*.cs, puis les *.cs directement sous le dossier).
 
     Retourne la liste des scénarios triée par groupe (ordre canonique
     VAL, TXT, PERF, VIE, SEC, PERSO) puis par numéro. Chaque scénario est
@@ -625,7 +625,9 @@ def extraire_scenarios(dossier_stress) -> list[dict]:
     dossier = Path(dossier_stress)
     if not dossier.is_dir():
         raise ErreurParse(f"dossier StressTest introuvable : {dossier}")
-    dossier_scenarios = dossier / "Scenarios"
+    dossier_scenarios = dossier / "Models" / "Scenarios"
+    if not dossier_scenarios.is_dir():
+        dossier_scenarios = dossier / "Scenarios"
     if not dossier_scenarios.is_dir():
         dossier_scenarios = dossier
     fichiers = sorted(dossier_scenarios.glob("*.cs"))

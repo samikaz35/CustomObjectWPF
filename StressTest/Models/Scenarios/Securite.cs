@@ -11,7 +11,9 @@ using System.Windows.Navigation;
 using CustomObjectWPF.Model;
 using Controls = System.Windows.Controls;
 
-namespace StressTest.Scenarios;
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
 
 // Lot 4 — Scénarios « Sécurité ».
 // Attaques : regex catastrophiques (ReDoS), DataHelper malformé et

@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Threading;
 using CustomObjectWPF.Model;
+using StressTest.Services;
+using StressTest.Views;
 
 namespace StressTest;
 
@@ -9,6 +11,12 @@ namespace StressTest;
 /// (valeurs extrêmes, sécurité, performance, personnalisation,
 /// cycle de vie) et journalise ce qui casse. Aucun correctif ici :
 /// les constats vont dans RAPPORT-STRESS.md.
+///
+/// Structure MVVM : Models (scénarios, registre), Services
+/// (JournalService, ScenarioRunner, DialogueService), ViewModels
+/// (MainViewModel), Views (MainWindow). App ne fait que parser les
+/// arguments, créer le JournalService et brancher les filets
+/// globaux.
 ///
 /// Mode automatique (CI Windows, porte pré-push) : --auto lance tous
 /// les scénarios sans confirmation, écrit le journal dans le fichier
@@ -19,7 +27,7 @@ namespace StressTest;
 /// comporte exactement comme avant (interactif).
 ///
 /// Journalisation anti-crash : chaque ligne du journal est écrite et
-/// flushée immédiatement dans un fichier (JournalFichier), et des
+/// flushée immédiatement dans un fichier (JournalService), et des
 /// filets globaux attrapent les exceptions non gérées aux frontières
 /// du harnais pour les journaliser et classer le scénario fautif
 /// Crash — jamais avalées en silence. Un crash inattrapable (stack
@@ -32,6 +40,12 @@ public partial class App : Application
     public static bool ModeAuto { get; private set; }
     public static bool InclureDangereux { get; private set; }
     public static string? CheminJournal { get; private set; }
+
+    /// <summary>
+    /// Journal durable du harnais, créé avant la fenêtre principale
+    /// (les filets ci-dessous écrivent dedans dès le démarrage).
+    /// </summary>
+    public static JournalService Journal { get; } = new();
 
     private const int MaxExceptionsNonGerees = 5;
     private int _exceptionsNonGerees;
@@ -53,7 +67,7 @@ public partial class App : Application
 
         // Journal durable d'abord : les filets ci-dessous écrivent
         // dedans, et la fenêtre principale n'existe pas encore.
-        JournalFichier.Initialiser(CheminJournal);
+        Journal.Initialiser(CheminJournal);
         BrancherFilets();
 
         ThemeManager.ApplyTheme("Light");
@@ -69,17 +83,17 @@ public partial class App : Application
     private void SurExceptionDispatcher(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         _exceptionsNonGerees++;
-        string scenario = JournalFichier.ScenarioEnCours ?? "(aucun scénario en cours)";
-        var mw = Current.MainWindow as MainWindow;
-        if (mw != null)
+        string scenario = Journal.ScenarioEnCours ?? "(aucun scénario en cours)";
+        var vm = (Current.MainWindow as MainWindow)?.ViewModel;
+        if (vm != null)
         {
-            mw.Journaliser($"💥 Exception non gérée (Dispatcher) pendant {scenario} : {e.Exception.GetType().FullName} — {e.Exception.Message}");
-            mw.Journaliser(e.Exception.StackTrace ?? "(pas de pile)");
-            mw.MarquerScenarioCourantCrash(e.Exception);
+            Journal.Journaliser($"💥 Exception non gérée (Dispatcher) pendant {scenario} : {e.Exception.GetType().FullName} — {e.Exception.Message}");
+            Journal.Journaliser(e.Exception.StackTrace ?? "(pas de pile)");
+            vm.MarquerScenarioCourantCrash(e.Exception);
         }
         else
         {
-            JournalFichier.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception non gérée (Dispatcher) pendant {scenario} : {e.Exception}");
+            Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception non gérée (Dispatcher) pendant {scenario} : {e.Exception}");
         }
 
         // Le harnais survit pour recueillir les autres problèmes en un
@@ -89,11 +103,11 @@ public partial class App : Application
         if (_exceptionsNonGerees > MaxExceptionsNonGerees && !_arretDemande)
         {
             _arretDemande = true;
-            JournalFichier.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] ⛔ Plus de {MaxExceptionsNonGerees} exceptions non gérées : arrêt propre du run (le journal fichier contient tout).");
+            Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] ⛔ Plus de {MaxExceptionsNonGerees} exceptions non gérées : arrêt propre du run (le journal fichier contient tout).");
             if (ModeAuto)
                 Shutdown(1);
             else
-                mw?.ArreterApresTropDeCrashs();
+                vm?.ArreterApresTropDeCrashs();
         }
     }
 
@@ -101,14 +115,14 @@ public partial class App : Application
     {
         // Le processus est en train de mourir : on écrit au mieux, sans
         // toucher à l'interface. Tout ce qui précède est déjà sur disque.
-        string scenario = JournalFichier.ScenarioEnCours ?? "(aucun scénario en cours)";
-        JournalFichier.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception AppDomain non gérée pendant {scenario} (terminaison : {e.IsTerminating}) : {e.ExceptionObject}");
+        string scenario = Journal.ScenarioEnCours ?? "(aucun scénario en cours)";
+        Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception AppDomain non gérée pendant {scenario} (terminaison : {e.IsTerminating}) : {e.ExceptionObject}");
     }
 
     private void SurExceptionTacheNonObservee(object? sender, UnobservedTaskExceptionEventArgs e)
     {
-        string scenario = JournalFichier.ScenarioEnCours ?? "(aucun scénario en cours)";
-        JournalFichier.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception de tâche non observée pendant {scenario} : {e.Exception.GetBaseException()}");
+        string scenario = Journal.ScenarioEnCours ?? "(aucun scénario en cours)";
+        Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception de tâche non observée pendant {scenario} : {e.Exception.GetBaseException()}");
         e.SetObserved();
     }
 }

@@ -8,7 +8,9 @@ using System.Windows.Data;
 using System.Windows.Media;
 using CustomObjectWPF.Model;
 
-namespace StressTest.Scenarios;
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
 
 // =====================================================================
 // LOT 3 — Scénarios « Performance » (PERF-01 à PERF-14).
