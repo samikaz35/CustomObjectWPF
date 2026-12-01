@@ -488,11 +488,15 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // défilable imbriqué qui peut défiler dans le sens voulu :
     // son propre handler (ou le défilement natif) s'en charge, et
     // la molette scrolle toujours la zone la plus proche.
-    // - ListBoxCustom / ComboBoxCustom : leurs propres handlers
-    //   molette (3 lignes par cran, via WheelScrollHelper) tournent
-    //   après celui-ci en tunnel ; à leurs bouts, ils ne marquent
-    //   rien et l'événement remonte en bulle jusqu'ici (défilement
-    //   natif).
+    // - ListBoxCustom : son handler molette (3 lignes par cran,
+    //   via WheelScrollHelper) défile sa liste si elle peut
+    //   défiler dans le sens voulu ; sinon (liste de navigation
+    //   dimensionnée au contenu, ou déjà au bout), c'est ce
+    //   viewer qui défile — le retour systématique d'avant
+    //   tuait le défilement de la navigation.
+    // - ComboBoxCustom : aucun handler sur sa face (sa liste
+    //   déroulante vit dans l'arbre visuel du Popup, cet
+    //   événement n'y arrive pas) : la page défile.
     // - NumericUpDownCustom : la molette change sa valeur (son
     //   OnMouseWheel marque l'événement traité quand elle est
     //   activée ; sinon, l'événement remonte et c'est ce viewer
@@ -523,8 +527,18 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         while (source != null)
         {
             if (source is NumericUpDownCustom) return;
-            if (source is ListBoxCustom) return;
-            if (source is ComboBoxCustom) return;
+            if (source is ListBoxCustom liste)
+            {
+                // La liste défile elle-même (son handler, 3 lignes
+                // par cran) SEULEMENT si elle peut défiler dans le
+                // sens voulu. Sinon — liste de navigation
+                // dimensionnée au contenu, ou déjà au bout — on
+                // continue vers ce viewer : avant, le retour
+                // systématique tuait le défilement de la
+                // navigation (il fallait tirer la barre).
+                ScrollViewer? interieur = WheelScrollHelper.FindInnerScrollViewer(liste);
+                if (interieur != null && PeutDefiler(interieur, e.Delta)) return;
+            }
             if (source is RichTextBoxCustom) return;
             if (source is ScrollViewer scroll)
             {
@@ -532,17 +546,33 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 if (scroll == this) break;
                 // Imbriqué : s'il peut défiler dans le sens voulu,
                 // on le laisse faire (son handler / le natif).
-                if (e.Delta > 0 && scroll.VerticalOffset > 0) return;
-                if (e.Delta < 0 && scroll.VerticalOffset < scroll.ScrollableHeight) return;
+                if (PeutDefiler(scroll, e.Delta)) return;
                 // Déjà au bout dans ce sens : on remonte vers ce viewer.
             }
-            source = VisualTreeHelper.GetParent(source);
+            // Remontée protégée : la source peut être un élément de
+            // texte (Run, Paragraph, FlowDocument du RichTextBox),
+            // qui n'est pas un Visual — VisualTreeHelper.GetParent
+            // lève alors InvalidOperationException (crash molette
+            // rapporté par Samuel le 2026-12-01). Les non-Visual
+            // remontent par l'arbre logique (texte -> document ->
+            // RichTextBox), puis l'arbre visuel reprend.
+            source = source is Visual || source is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
         }
 
         if (e.Delta > 0 && VerticalOffset <= 0) return;
         if (e.Delta < 0 && VerticalOffset >= ScrollableHeight) return;
         ScrollToVerticalOffset(VerticalOffset - e.Delta);
         e.Handled = true;
+    }
+
+    // Un ScrollViewer peut-il défiler dans le sens de la molette ?
+    private static bool PeutDefiler(ScrollViewer scroll, int delta)
+    {
+        if (delta > 0) return scroll.VerticalOffset > 0;
+        if (delta < 0) return scroll.VerticalOffset < scroll.ScrollableHeight;
+        return false;
     }
 
     #endregion

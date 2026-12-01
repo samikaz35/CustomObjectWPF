@@ -324,3 +324,22 @@ DÉJÀ FAIT
   souris.
 - v35 (2026-11-29) : découpage en un fichier par contrôle (23 fichiers).
 - v34, v33, v32 : voir l'historique dans README.md et Version.cs.
+
+Correctif post-v54 (2026-12-01, rapports de Samuel)
+===================================================
+- Crash molette RichTextBox : ScrollViewer_PreviewMouseWheel
+  remontait l'arbre avec VisualTreeHelper.GetParent sans
+  garde ; sur un élément de texte (Run, Paragraph,
+  FlowDocument — pas des Visual), GetParent lève
+  InvalidOperationException. Remontée protégée : les
+  non-Visual passent par LogicalTreeHelper (texte ->
+  document -> RichTextBox), comme RichTextBoxCustom le
+  faisait déjà.
+- Scroll de la navigation perdu : le retour systématique
+  sur ListBoxCustom empêchait la sidebar de défiler à la
+  molette (les listes de navigation ne défilent pas
+  elles-mêmes ; il fallait tirer la barre). La liste
+  défile seulement si elle peut défiler dans le sens
+  voulu, sinon le ScrollViewer parent prend le relais.
+  Retour systématique sur ComboBoxCustom retiré aussi
+  (sa liste vit dans l'arbre du Popup).
