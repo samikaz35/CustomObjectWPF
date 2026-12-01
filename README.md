@@ -1,10 +1,7 @@
 # CustomObjectWPF
 
 Created by [samikaz35](https://github.com/samikaz35).
-
-My first **VibeCoding** project.
-
-The idea is to experiment with vibe coding — coding by describing what I want to an AI, then iterating — by creating **assets for my future WPF projects**: a custom controls library, in a reusable library project.
+Made with AI.
 
 > **Current version: v55** — 31 controls, 527 examples + 39 code blocks in the showcase. Library = the `CustomObjectWPF` project (WPF class library, 35 files; the 31 toolbox icons were removed in v53 at Samuel's request).
 
