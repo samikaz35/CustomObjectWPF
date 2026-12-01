@@ -27,12 +27,22 @@ lisait les tables de LanguageManager, pas les ressources de l'app) ; après la
 v55, elles suivent UiLanguage ou la Language héritée — **constat résolu par
 la v55**. MesFilms démontre UiLanguage sur l'éditeur de critique : posé
 depuis la langue de l'app dans `PageFicheFilm.Rafraichir()`
-(`Pages/PageFicheFilm.xaml.cs:119`).
+(`Pages/PageFicheFilm.xaml.cs:125`).
 
 Vérification faite ici : compilation 0 erreur, balayage de résolution des
 ressources (0 manquante), parité des clés FR/EN, couverture des 31 contrôles.
 Le rendu visuel et le démarrage restent à valider sous Windows (machine de
 build Linux : WPF ne s'exécute pas ici).
+
+**Mise à jour v56 (2026-12-01)** : la v56 a corrigé les frictions ci-dessous
+(feu vert de Samuel 07:44). MesFilms a été remis à jour pour utiliser les
+corrections et retirer les contournements devenus inutiles — c'est la preuve
+de régression. Chaque friction de la section 2 est annotée « Résolu en v56 »
+ou « Reste » (avec la raison) ; la section 7 liste les contournements
+retirés et les gardes conservées volontairement. Les thèmes restent un
+niveau application (principe de Samuel, 07:18) : le trio Theme* et les 10
+pinceaux d'App.xaml ne sont pas des frictions à corriger, ils sont
+documentés au README.
 
 ---
 
@@ -45,18 +55,27 @@ build Linux : WPF ne s'exécute pas ici).
   (Rating, NumericUpDown, ProgressBar), PageChanged, SelectedDateChanged,
   FilePicked, SuggestionChosen, Click dans un DataTemplate, Checked/Unchecked.
   Aucun quirk wpftmp rencontré dans cette app.
-- **Événements v54** : chaque valeur qui change lève un vrai événement
-  (clavier, souris, code, Binding). Observer l'app sans polling fonctionne :
-  le badge « * » de modifications non sauvegardées (PageFicheFilm) ne tient
-  que par abonnements aux événements.
+- **Événements v54 + poses silencieuses v56** : chaque valeur qui change
+  lève un vrai événement (clavier, souris, code, Binding). Observer l'app
+  sans polling fonctionne : le badge « * » de modifications non sauvegardées
+  (PageFicheFilm) ne tient que par abonnements aux événements — et depuis la
+  v56, `SilentUpdate.Begin()` rend les poses de chargement silencieuses
+  (événements librairie), donc le badge ne part plus au chargement sans
+  garde maison sur ces événements-là.
 - **Bindings TwoWay qui marchent sans y penser** : Rating.Value,
   Pagination.CurrentPage, ToggleSwitch/CheckBox IsChecked, Slider.Value,
   RangeSlider Lower/Upper, TagBox.Tags, TimePicker.SelectedTime,
-  ColorPicker.SelectedColor, SegmentedControl SelectedIndex. La coercition
-  façon RangeBase préserve les bindings (une note 4,5 survit au bornage).
+  ColorPicker.SelectedColor, SegmentedControl SelectedIndex — et depuis la
+  v56 aussi NumericUpDown.Value, DatePicker.SelectedDate,
+  ComboBox.SelectedItem/SelectedIndex/SelectedValue, RichTextBox.Text,
+  Password, Toast.IsOpen, ProgressBar.Value. La fiche film lie maintenant
+  tous ses champs à la copie de travail par bindings, sans un seul
+  Mode=TwoWay écrit. La coercition façon RangeBase préserve les bindings
+  (une note 4,5 survit au bornage).
 - **ThemeManager** : `ApplyTheme("Dark")` en une ligne ; tout ce qui est lié
   en `{DynamicResource Theme*}` suit instantanément. Le thème personnalisé
-  (accent choisi) se fait par `RegisterTheme` + `ApplyTheme`.
+  (accent choisi) se fait par `CloneTheme` (v56) + `RegisterTheme` +
+  `ApplyTheme` — plus de copie des 10 pinceaux à la main.
 - **DataHelper** : `Data="page=films"` en XAML, `FindByData` pour
   synchroniser la navigation, `FindByDataName` pour les chips — exactement
   comme documenté.
@@ -64,8 +83,11 @@ build Linux : WPF ne s'exécute pas ici).
   page défile » fonctionne avec **zéro code de molette dans l'app** :
   ScrollViewerCustom, listes, RichTextBox et relais aux bouts sont gérés par
   la librairie. C'est la réponse concrète à la question de Samuel du 06:04.
-- **Toast** : Title/Message/IsOpen/Duration simples ; **FilePicker** :
-  Mode=Save existe, annulation silencieuse, DefaultExt sans point accepté.
+- **Toast** : Title/Message/IsOpen/Duration simples, et depuis la v56
+  `ToastCustom.Show` + `Type` (succès vert / erreur rouge en une ligne, sans
+  instance déclarée) ; **FilePicker** : Mode=Save existe, annulation
+  silencieuse, DefaultExt sans point accepté, défauts localisés (v56) et
+  chemin dans `e.FilePath`.
 - **RichTextBox** : FontSize héritée se propage à l'éditeur, à l'aperçu
   Markdown et au watermark ; compteurs de la barre de statut vivants ;
   aperçu Markdown éditable par bloc accessible via Text.
@@ -91,12 +113,31 @@ remontent pas dans le modèle, en silence. Dans MesFilms : Mode=TwoWay
 explicite ou lecture/écriture en code partout où ça compte. Candidat
 harmonisation RA5.8.
 
+**Résolu en v56** : `BindsTwoWayByDefault` partout où ça manquait
+(NumericUpDown.Value, DatePicker.SelectedDate, ComboBox.SelectedItem +
+SelectedIndex/SelectedValue nouveaux, RichTextBox.Text, Password,
+IsPasswordRevealed, Toast.IsOpen, ProgressBar.Value,
+CircularProgressBar.Value). MesFilms ne contenait aucun Mode=TwoWay
+explicite (le junior avait choisi les poses en code) : la fiche film a été
+convertie en bindings contre la copie de travail (`DataContext`), ce qui
+prouve les quatre défauts nommés ici — pose et lecture en code retirées
+(voir §7).
+
 ### ComboBoxCustom : pas de SelectedIndex
 
 C'est un Control, pas un Selector : seul `SelectedItem` (object) existe.
 Logique par index = liste gardée en code + IndexOf. Poser un SelectedItem
 absent de l'ItemsSource ne montre rien (pas d'erreur) → repli manuel. Cast
 `as string` défensif partout (SelectedItem vaut null sans sélection).
+
+**Résolu en v56** : `SelectedIndex`, `SelectedValue` et `SelectedValuePath`
+ajoutés, synchronisés avec SelectedItem. MesFilms pose et lit maintenant
+par `SelectedIndex` (filtre genre de PageFilms, langue des Paramètres) :
+l'IndexOf manuel sur les textes traduits a disparu. `SelectedValue` n'est
+pas utilisé : les items sont des strings, SelectedIndex suffit (ne pas
+forcer). Un SelectedItem absent de la liste est maintenant gardé comme
+choix avec SelectedIndex = -1 (documenté) ; la fiche normalise quand même
+un genre hors liste vers « Drame » avant de lier, comme avant.
 
 ### SegmentedControl : items non traduisibles par ressource
 
@@ -106,6 +147,13 @@ absent de l'ItemsSource ne montre rien (pas d'erreur) → repli manuel. Cast
 garde, car remplacer ItemsSource fait tomber la sélection à -1 et lève
 SelectionChanged). SelectedIndex vaut -1 par défaut : il faut le poser en
 code, sinon aucun segment actif au démarrage.
+
+**Résolu en v56** : `SegmentedItem` est un DependencyObject, Text/Image sont
+des DependencyProperty — les segments vivent en XAML avec
+`Text="{DynamicResource seg_tous}"` et suivent la langue tout seuls.
+`SelectedIndex` vaut 0 par défaut (borné par coercition). Les deux
+`ReconstruireSegments` (Films, Statistiques) et leurs gardes sont retirés ;
+les handlers lisent `SelectedIndex`.
 
 ### Événements levés par les poses en code → gardes partout
 
@@ -123,11 +171,35 @@ sans abonnement `ValueChanged` → Sauvegarder (avec garde IsLoaded, car la
 liaison initiale lève aussi l'événement) — aucun événement « changement par
 l'utilisateur » distinct du changement par liaison.
 
+**Résolu en grande partie en v56** : `SilentUpdate.Begin()` supprime les
+événements levés depuis les callbacks de DependencyProperty de la librairie
+(ValueChanged, SelectionChanged, SelectedDateChanged, ColorChanged,
+TagsChanged, PageChanged, TextChanged du RichTextBox…) pendant les poses
+de chargement/rafraîchissement. Les gardes `_pret` (PageFilms) et les
+checks `_chargement` des handlers librairie sont retirés ; `InitializeComponent`
+est enveloppé dans un scope là où des poses XAML levaient des événements
+(RangeSlider borné, segments, NumericUpDown). **Restent, documentées dans
+le code**, les gardes qui protègent contre des événements hérités de WPF
+que SilentUpdate ne peut pas supprimer : `TextChanged` des champs texte
+(AppliquerRecherche, titre/réalisateur de la fiche), `Checked/Unchecked`
+(interrupteurs, radios, case Vu), `Slider.ValueChanged` (RangeBase),
+`Selector.SelectionChanged` (synchronisation du menu), et les poses par
+Binding des cartes (garde IsLoaded — c'est WPF qui pose, hors de tout
+scope). Vérifié par lecture du code : le badge « * » ne peut plus partir
+au chargement (événements librairie silencieux, événements WPF filtrés par
+la garde réduite, `BadgeText = null` explicite conservé en ceinture).
+
 ### Rating : arrondi silencieux sans AllowHalfIcons
 
 Sans `AllowHalfIcons="True"`, la coercition arrondit Value à l'entier : les
 notes semées 4,5/3,5/2,5 auraient été modifiées à l'ouverture. Rien ne le
 signale au point d'usage ; il faut découvrir la propriété.
+
+**Résolu en v56** (documentation) : l'arrondi est maintenant documenté sur
+le contrôle (coercition vérifiée par test console côté librairie).
+Vérifié dans MesFilms : `AllowHalfIcons="True"` est posé aux deux endroits
+où des demi-notes existent (cartes PageFilms, fiche) — les notes 4,5/3,5
+semées survivent, y compris via le nouveau binding de la fiche.
 
 ### ProgressBarCustom : pas d'IsIndeterminate, pinceaux propres
 
@@ -138,6 +210,15 @@ ignore Background/Foreground : il faut TrackBrush/FillBrush
 de pinceaux (Suggestion*, Selected*, Fill/Track/Thumb, On/Off, Filled/Empty…)
 à découvrir par lecture du code source — aucun style « theme-aware » par
 défaut n'est fourni aux apps externes.
+
+**Résolu en v56 pour IsIndeterminate** : `ProgressBarCustom.IsIndeterminate`
+ajouté ; le DispatcherTimer simulé de la fiche est retiré (barre
+indéterminée pendant l'écriture JSON, affichée via BeginInvoke le temps
+d'un rendu). **Reste** : les noms de pinceaux par contrôle et l'absence de
+style « theme-aware » par défaut — conséquence du principe « les thèmes
+appartiennent aux applications » (Samuel, 07:18) : la librairie fournit le
+système (ThemeManager + convention Theme*), pas de contenu de thème. Le
+trio Theme* par champ reste donc côté app, documenté au README.
 
 ### RA5.4 : le Foreground noir local force la colle Theme*
 
@@ -151,6 +232,12 @@ rien de visible (TrackBrush/ThumbBrush, OnBrush/OffBrush comptent) : le
 junior pose 5 attributs par champ faute de savoir lesquels le template
 consomme.
 
+**Reste (par décision)** : principe de Samuel (2026-12-01 07:18) — les
+thèmes sont relatifs à chaque application ; la librairie fournit le système
+pour faciliter leur création, elle ne livre pas de styles/pinceaux par
+défaut. Le trio Theme* reste dans MesFilms (styles de l'app), et
+l'exigence est documentée au README v56 (section ThemeManager).
+
 ### App.xaml : les 10 pinceaux Light recopiés à la main
 
 Pour que le designer résolve les `{DynamicResource Theme*}`, App.xaml doit
@@ -158,11 +245,21 @@ définir les 10 brushes avec les valeurs Light — duplication des défauts de
 `Theme` (la vitrine fait pareil). Le README « Using it (3 steps) » ne
 documente pas cette exigence.
 
+**Reste (par décision), documenté en v56** : les 10 pinceaux restent dans
+App.xaml (c'est le dictionnaire de l'app, pas du contenu livré par la
+librairie), mais l'exigence est maintenant écrite au README (« Required
+App.xaml dictionary », section ThemeManager, avec le dictionnaire Light à
+copier).
+
 ### Theme sans Clone()
 
 « Base sombre + mon accent » = copier les 10 pinceaux à la main (~15 lignes
 dans DonneesService.AppliquerTheme). Un `Clone()` ou un constructeur de copie
 éliminerait la colle.
+
+**Résolu en v56** : `Theme.Clone()` + `ThemeManager.CloneTheme(name)`.
+`DonneesService.AppliquerTheme` clone la base, remplace Accent, enregistre
+« Personnalisé » — la copie manuelle des 10 pinceaux est retirée.
 
 ### Toast : ni Type, ni helper Show
 
@@ -171,6 +268,20 @@ paramètre `succes` de AfficherToast est inutilisable visuellement), aucun
 helper statique : une instance par fenêtre, Title/Message/IsOpen posés à la
 main, file d'attente = code app.
 
+**Résolu en v56** : `ToastType` (Info/Success/Warning/Error) colore par
+défaut, et `ToastCustom.Show` crée/affiche/retire le toast en une ligne.
+MesFilms : `AfficherToast` passe `ToastType.Success/Error` selon son
+paramètre `succes` (enfin visible), les deux instances déclarées (Login,
+MainWindow) sont retirées. Deux nuances constatées : (1) l'hôte de Show
+doit être un Panel ou un élément dans un Panel — `Show(this, ...)` depuis
+une fenêtre est un no-op silencieux documenté (une fenêtre n'a pas de
+Panel ancêtre) ; MesFilms passe son Grid racine, comme le recommande la
+doc ; (2) Show place le toast en BottomLeft sans paramètre de position —
+l'ancienne instance de MainWindow était BottomRight, le coin change donc
+(mineur, à confirmer par Samuel). Pas de file d'attente : plusieurs Show
+se superposent dans le même coin (documenté) ; MesFilms n'enchaîne pas les
+toasts, donc rien à faire.
+
 ### Badge : pas par item de liste
 
 Le Badge existe sur les contrôles, pas sur les ListBoxItem (classe WPF). La
@@ -178,6 +289,17 @@ pastille « nombre de films vus » de la navigation est fabriquée à la main
 (Border + TextBlock + logique de visibilité). Le Badge système est démontré
 ailleurs : badge « * » de modifications non sauvegardées sur le bouton
 Sauvegarder de la fiche.
+
+**Résolu en v56** : `ListBoxCustom.ItemBadgeTextPath` lit le texte de
+pastille sur le DataContext de chaque ligne (null = cachée). La pastille
+manuelle est retirée ; chaque item de navigation reçoit un `ElementNav`
+modèle minimal (NbVus en INotifyPropertyChanged, null sauf pour Vus) et
+les pinceaux du badge suivent ThemeAccent/ThemeAccentForeground. Nuances :
+le badge se place au coin de la ligne (BadgePosition), plus en ligne après
+le texte ; et le mécanisme suppose un DataContext par item — pour une
+navigation statique en XAML, il faut quand même un mini-modèle (28 lignes)
+là où la pastille manuelle en prenait 16. Le badge « * » de la fiche reste
+le Badge système du bouton.
 
 ### Chips : aucun état « sélectionné » sur ButtonCustom
 
@@ -188,8 +310,15 @@ nécessaire (assigner un pinceau direct gèlerait le thème) — pas évident à
 découvrir. Les chips étant statiques en XAML (FindByData = arbre logique),
 leurs 8 valeurs de genre restent codées en dur dans la page ; les ComboBox
 lisent la liste canonique `DonneesService.GenresFixes`
-(`Services/DonneesService.cs:130`) — un genre sans film ne disparaît donc
+(`Services/DonneesService.cs:122`) — un genre sans film ne disparaît donc
 pas des filtres.
+
+**Résolu en v56** : `ButtonCustom.IsSelected` + `SelectedBackground/
+SelectedForeground/SelectedBorderBrush`. Les chips posent les pinceaux
+Selected* en XAML (ThemeAccent/ThemeAccentForeground) et
+`SurlignerChipGenre` ne fait plus que `chip.IsSelected = ...` — les
+SetResourceReference manuels sont retirés. DataHelper reste utilisé pour
+trouver les chips et lire leur genre (c'est son rôle).
 
 ### FilePicker : défauts français codés en dur, FilePicked sans chemin
 
@@ -202,6 +331,24 @@ chemin dans le champ ne déclenche pas FilePicked (documenté) alors que le
 champ visible laisse croire le contraire. SelectedFilePath doit être remis à
 "" à la réouverture de la fiche, sinon l'ancien chemin reste affiché.
 
+**Résolu en v56** : les défauts (Filter/DialogTitle/ButtonContent/
+Watermark) sont localisés FR/EN/DE/ES et suivent `UiLanguage` ou la
+`Language` héritée de la fenêtre (MesFilms pose déjà la Language des
+fenêtres : aucun UiLanguage à poser, les défauts suivent — vérifié dans le
+code librairie : le contrôle rafraîchit ses textes sur changement de
+Language). Les DynamicResource qui écrasaient DialogTitle/ButtonContent
+sont retirés des deux FilePicker, et les 3 clés Langues devenues
+orphelines (fiche_importer, param_exporter, param_export_titre) aussi.
+`FilePicked` transporte `e.FilePath` : les deux handlers l'utilisent.
+**Reste** : les libellés d'un Filter explicite sont à l'app (le filtre
+« Fichiers texte (*.txt) » de l'import reste français en mode English —
+seul le filtre par défaut est localisé) ; taper un chemin ne lève toujours
+pas FilePicked (documenté, inchangé) ; SelectedFilePath remis à "" à la
+réouverture (inchangé, comportement voulu). Le bouton dit maintenant
+« Parcourir… »/« Browse… » au lieu de « Importer un synopsis »/« Exporter »
+— les défauts localisés suffisent, le libellé spécifique était un
+contournement.
+
 ### ColorPicker : pas d'état « aucune couleur », événements en continu
 
 SelectedColor est un Color non-nullable (défaut Black) alors que le modèle a
@@ -212,6 +359,19 @@ IValueConverter XAML, indécouvrable en code-behind). ColorChanged part en
 continu pendant le glissement des curseurs : chaque pas = écriture JSON +
 AppliquerTheme ; aucun événement « choix terminé » pour différer.
 
+**Résolu en v56** : `AllowEmpty`/`IsEmpty` donnent l'état « aucune couleur »
+natif — CouleurAccent = "" se pose par `IsEmpty = true`, la lecture de
+Resources["ThemeAccent"] et la repose à la bascule de thème sont retirées
+(sans accent, le contrôle est vide et suit le thème ; avec accent, la
+couleur ne change pas quand le thème bascule). `ColorConfirmed` (fermeture
+avec choix, effacer inclus) porte l'enregistrement + AppliquerTheme ;
+`ColorChanged` ne fait plus qu'un aperçu en direct du thème (sans
+enregistrer), et `DropDownClosed` réapplique le thème enregistré — ce qui
+efface l'aperçu après une annulation (Échap restaure la couleur
+d'ouverture côté librairie, sans ColorConfirmed). **Reste mineur** : la
+conversion hex reste manuelle, mais `Color.ToString()` /
+`ColorConverter.ConvertFromString` suffisent ici.
+
 ### TimePicker vs modèle, TagBox, divers types
 
 SelectedTime nullable et effaçable vs HeureRappel TimeSpan : repose de
@@ -221,6 +381,16 @@ modifie la collection sur place → clonage à l'ouverture ou « Retour » garde
 les tags modifiés. CheckBox.IsChecked `bool?` → `== true` partout.
 NumericUpDown.Value `double` → `(int)Math.Round` + Format="0" pour un champ
 entier (durée, films par page).
+
+**Reste en partie** : la repose de l'heure si null est un choix d'app
+(une heure de séance doit exister) — elle est maintenant silencieuse via
+SilentUpdate, sans garde. `TagsChanged` (v56) remplace le couple
+TagAdded/TagRemoved dans la fiche (une seule subscription) ; le clonage
+des tags à l'ouverture reste (copie de travail = code app, à juste titre).
+CheckBox `bool?` → `== true` : inchangé (WPF). NumericUpDown double : la
+fiche lie maintenant `Value="{Binding DureeMinutes}"` (int) — la
+conversion double↔int est faite par le moteur de Binding WPF ; **à
+valider sous Windows** (la durée doit survivre à un aller-retour).
 
 ### RichTextBox : Text remplace le document
 
@@ -235,13 +405,27 @@ externe avant la v55 (le contrôle lisait les tables de LanguageManager) ;
 **résolu par la v55** (tables embarquées FR/EN/DE/ES + UiLanguage, correcteur
 sur la langue effective). MesFilms pose UiLanguage depuis la langue de l'app.
 
+**Résolu en v56 pour le TwoWay** : `Text` est TwoWay par défaut ; la fiche
+lie `Text="{Binding Critique}"` (chargement/sauvegarde en code retirés).
+Changement de contrat v56 à noter : TextChanged est maintenant levé sur
+pose externe — le badge « * » en profite (importer un synopsis marque la
+fiche modifiée), et SilentUpdate le rend silencieux pendant Charger.
+**Reste** : Text remplace le document (la mise en forme de la barre
+d'outils ne survit pas à un modèle texte — par nature, le Markdown est le
+modèle) ; l'étiquette de note suit la culture système (mineur, inchangé).
+
 ### DatePicker : SelectedDate en code ne déplace pas DisplayDate
 
 Poser `SelectedDate` en code synchronise le texte et le calendrier, mais ne
 déplace pas `DisplayDate` : pour Le Parrain (1972), le calendrier s'ouvrait
 sur le mois courant. Contournement : poser aussi
-`dateSortie.DisplayDate = _copie.DateSortie` (`Pages/PageFicheFilm.xaml.cs:89`).
-Invisible quand les dates sont récentes, gênant dès qu'elles sont anciennes.
+`dateSortie.DisplayDate = _copie.DateSortie`. Invisible quand les dates sont
+récentes, gênant dès qu'elles sont anciennes.
+
+**Résolu en v56** : DisplayDate suit SelectedDate (sauf pose explicite plus
+récente, garantie à l'ouverture). La pose manuelle est retirée ; avec le
+binding `SelectedDate="{Binding DateSortie}"`, le calendrier du Parrain
+s'ouvre sur mars 1972.
 
 ### Pagination : entièrement manuelle
 
@@ -252,6 +436,12 @@ flash de 10 pages avant le premier Rafraichir. ItemsControl sans
 virtualisation : les cartes sont régénérées à chaque page (bindings à zéro ;
 sans conséquence à 6 par page).
 
+**Reste (code app à juste titre), garde retirée** : Skip/Take et le calcul
+de TotalPages restent dans l'app ; la garde anti-cascade, elle, est
+remplacée par SilentUpdate (PageChanged est silencieux pendant les poses
+de TotalPages/CurrentPage). `TotalPages="0"` en XAML conservé : le défaut
+10 n'a pas changé.
+
 ### RangeSlider / SearchBox : événements sans « fin de geste »
 
 RangeSlider n'a pas d'événement de fin de glissement : Lower/UpperValueChanged
@@ -260,6 +450,17 @@ SuggestionChosen arrive après TextChanged (le texte est posé avant
 l'événement) → le filtre a déjà tourné, le handler refait un Rafraichir
 redondant ; ItemsSource des suggestions reconstruit à chaque frappe.
 
+**Résolu en v56 pour les sliders** : `DragCompleted` existe sur Slider et
+RangeSlider (RangeDragCompletedEventArgs dit quelle pastille). MesFilms
+branche `Note_DragTermine` → Rafraichir final, et garde le filtre en
+direct sur Lower/UpperValueChanged : le clavier déplace les pastilles
+sans lever DragCompleted, et aucune écriture ne dépend de ce chemin
+(rien à différer). Le Slider des Paramètres garde sa sauvegarde sur
+ValueChanged pour la même raison (clavier). **Reste** : SearchBox —
+SuggestionChosen après TextChanged → Rafraichir redondant (inchangé ;
+les suggestions ne sont reposées que si les titres changent, déjà
+optimisé).
+
 ### Langue : les textes posés en code ne suivent pas
 
 Les {DynamicResource} basculent seuls, mais les textes composés en code
@@ -267,6 +468,13 @@ Les {DynamicResource} basculent seuls, mais les textes composés en code
 LangueChangee + repose manuelle dans chaque page. La Language de la fenêtre
 (correcteur) se pose par fenêtre. C'est le prix du niveau app décidé par
 Samuel — le mini-mécanisme lui-même tient en ~30 lignes.
+
+**Reste, réduit** : les segments sont sortis de cette liste (DP +
+DynamicResource, v56). Restent le titre de page, l'étiquette de note et
+les compteurs (textes composés en code) : LangueChangee + Rafraichir par
+page, comme avant. C'est le niveau app décidé par Samuel ; les contrôles
+qui ont leurs propres textes (RichTextBox, FilePicker) suivent UiLanguage
+ou la Language héritée.
 
 ### Divers
 
@@ -284,6 +492,11 @@ Samuel — le mini-mécanisme lui-même tient en ~30 lignes.
   texte demande un convertisseur ; aucun n'existe dans les contrats de l'app
   → omis plutôt qu'inventé (colle app, mineur).
 
+**Divers — reste** : les quatre points ci-dessus sont inchangés en v56
+(découvrabilité des bordures TabControl, radios sans valeur attachée,
+genres = valeurs de données non traduites, tags des cartes omis). Ce sont
+des constats d'app/domaine, pas des manques librairie bloquants.
+
 ## 3. Code de colle dupliqué (candidats à migrer dans la librairie)
 
 Selon le principe de Samuel, ce que l'app de test a dû écrire et que tout
@@ -293,31 +506,50 @@ projet externe réécrirait :
    Candidats : poser le Foreground des champs en SetCurrentValue (un Style
    pourrait alors le remplacer), ou fournir des styles par défaut
    « theme-aware » dans la librairie.
+   → **Reste (décision Samuel 07:18)** : les thèmes appartiennent aux
+   applications ; la librairie fournit le système (ThemeManager +
+   convention Theme*), pas de contenu de thème. Le trio reste côté app,
+   documenté au README.
 2. **Les 10 pinceaux Light dans App.xaml** — candidat : un ResourceDictionary
    fourni par la librairie, fusionné en une ligne.
+   → **Reste (même décision), documenté** : le dictionnaire est à l'app ;
+   le README v56 donne l'exigence et le dictionnaire Light à copier.
 3. **La copie des 10 pinceaux de Theme** pour « base + accent » — candidat :
    `Theme.Clone()`.
+   → **Résolu en v56** : `Theme.Clone()` / `ThemeManager.CloneTheme`.
 4. **La reconstruction des segments à la bascule de langue** — candidat :
    SegmentedItem en DependencyObject (Text en DP), ou une propriété Key
    résolue via les ressources.
+   → **Résolu en v56** : SegmentedItem DependencyObject, Text/Image en DP.
 5. **Les gardes de chargement partout** — les événements levés par les poses
    en code sont corrects (c'est le contrat v54), mais le patron de garde
    n'est documenté nulle part ; candidat : une recette dans le README
    (« charger sans déclencher : le garde _chargement »), ou une API de pose
    silencieuse.
+   → **Résolu en v56** : `SilentUpdate` (API de pose silencieuse) + section
+   README dédiée. Les gardes restantes ne couvrent que les événements
+   hérités de WPF, documentées dans le code (voir §7).
 6. **Le surlignage de chip actif** — candidat : un état sélectionné sur
    ButtonCustom (ou un ToggleButtonCustom).
+   → **Résolu en v56** : `ButtonCustom.IsSelected` + pinceaux Selected*.
 7. **Le helper Toast** (une instance + IsOpen à la main, succès/erreur
    indiscernables) — candidat : propriété Type/Severity, ou helper statique
    Show.
+   → **Résolu en v56** : `ToastType` + `ToastCustom.Show`.
 8. **La pastille de navigation fabriquée à la main** — candidat : badge par
    item (propriété attachée Badge sur ListBoxItem ?).
+   → **Résolu en v56** : `ListBoxCustom.ItemBadgeTextPath` (chemin lu sur
+   le DataContext de la ligne).
 9. **La fausse progression de sauvegarde** — candidat : IsIndeterminate sur
    ProgressBarCustom (harmonisation avec CircularProgressBarCustom).
+   → **Résolu en v56** : `ProgressBarCustom.IsIndeterminate`.
 10. **Le suivi de modifications** (badge « * ») : ~10 abonnements
     d'événements — c'est le prix normal de l'observation, et les événements
     v54 le rendent possible ; pas un candidat librairie, mais la preuve que
     le modèle d'événements suffit.
+    → **Inchangé, simplifié** : les abonnements restent (c'est
+    l'observation), mais le chargement ne les déclenche plus (SilentUpdate
+    + garde WPF réduite) ; TagsChanged remplace TagAdded/TagRemoved.
 
 Ce qui est resté côté app à juste titre : pagination Skip/Take, copie de
 travail de la fiche (Clone du modèle = code app), mini-mécanisme de langue,
@@ -325,19 +557,30 @@ validation (titre requis), JSON.
 
 ## 4. Manques (ce qu'un junior chercherait)
 
-- `IsIndeterminate` sur ProgressBarCustom.
-- `SelectedIndex` / `SelectedValue` sur ComboBoxCustom.
-- Toast : Type/Severity, helper Show, file d'attente.
-- Badge par item de liste.
-- Bouton bascule (chip avec état sélectionné).
-- `Theme.Clone()`.
+- `IsIndeterminate` sur ProgressBarCustom. → **fait en v56**.
+- `SelectedIndex` / `SelectedValue` sur ComboBoxCustom. → **fait en v56**
+  (+ SelectedValuePath).
+- Toast : Type/Severity, helper Show, file d'attente. → **fait en v56**
+  (Type + Show) ; **reste** : pas de file d'attente (superposition dans le
+  même coin, documentée) et pas de paramètre Position sur Show.
+- Badge par item de liste. → **fait en v56** (ItemBadgeTextPath).
+- Bouton bascule (chip avec état sélectionné). → **fait en v56**
+  (IsSelected sur ButtonCustom, contrôlé par l'app).
+- `Theme.Clone()`. → **fait en v56** (Clone + CloneTheme).
 - Événements « geste terminé » (fin de glissement ColorPicker, RangeSlider,
-  Slider) pour différer les sauvegardes.
-- Pose de valeur silencieuse (ou recette de garde documentée).
+  Slider) pour différer les sauvegardes. → **fait en v56** : ColorConfirmed,
+  DragCompleted (Slider + RangeSlider), DropDownOpened/Closed
+  (ColorPicker, TimePicker, ComboBox), TagsChanged.
+- Pose de valeur silencieuse (ou recette de garde documentée). → **fait en
+  v56** : SilentUpdate + section README (limites honnêtes incluses :
+  événements hérités de WPF non supprimables).
 - README : l'exigence App.xaml (pinceaux Theme* par défaut) n'est pas dans
   « Using it (3 steps) » ; ThemeManager, DataHelper n'ont pas de section
   dédiée (seulement la description de la vitrine et l'historique) — la
   découvrabilité repose sur les commentaires XML du code, qui sont bons.
+  → **fait en v56** : sections dédiées ThemeManager (exigence App.xaml +
+  dictionnaire à copier + CloneTheme), DataHelper, SilentUpdate, TwoWay
+  par défaut.
 
 ## 5. Couverture des 31 contrôles
 
@@ -366,7 +609,7 @@ validation (titre requis), JSON.
 | ColorPickerCustom | Paramètres (accent) |
 | TimePickerCustom | Statistiques (heure de séance) |
 | TagBoxCustom | Fiche (acteurs) |
-| ToastCustom | Login + fenêtre principale |
+| ToastCustom | ToastCustom.Show (Login + fenêtre principale) |
 | AutoCompleteBoxCustom | Fiche (réalisateur) |
 | SegmentedControlCustom | PageFilms (Tous/Vus/À voir), statistiques (période) |
 | ScrollViewerCustom | Zone de contenu principale |
@@ -375,9 +618,10 @@ validation (titre requis), JSON.
 | DividerCustom | Sidebar, statistiques, paramètres |
 | RichTextBoxCustom | Fiche (critique, Markdown) |
 
-Services : ThemeManager ✓ (thèmes + personnalisé), DataHelper ✓ (navigation +
-chips), Badge ✓ (badge « * » de sauvegarde ; pastille de navigation fabriquée
-à la main — constat §2), Néon ✓ (Connexion, Sauvegarder). LanguageManager :
+Services : ThemeManager ✓ (thèmes + personnalisé par CloneTheme), DataHelper ✓
+(navigation + chips), Badge ✓ (badge « * » de sauvegarde + badge par item
+ItemBadgeTextPath sur la navigation, v56), Néon ✓ (Connexion, Sauvegarder).
+SilentUpdate ✓ (poses silencieuses de chargement, v56). LanguageManager :
 non utilisé (décision Samuel 06:35 — la langue est un niveau app).
 
 ## 6. Limites de ce test
@@ -396,3 +640,71 @@ non utilisé (décision Samuel 06:35 — la langue est un niveau app).
   de la période choisie ; deux sliders « Taille de police » coexistent
   (aperçu local des statistiques, non sauvegardé, et réglage des paramètres,
   sauvegardé).
+
+---
+
+## 7. v56 : contournements retirés
+
+Mise à jour de MesFilms pour utiliser les corrections v56 (preuve de
+régression). Comptage : lignes du contournement retirées, comptées sur le
+code du contournement (hors commentaires réécrits) ; au diff brut,
+318 lignes retirées / 389 ajoutées (commentaires explicatifs inclus),
+total app 2890 → 2989 lignes (dont le nouveau `Models/ElementNav.cs`,
+28 lignes). Compilation 0 erreur / 0 avertissement, balayage ressources
+0 manquante (75 DynamicResource distinctes), parité FR/EN 89/89 clés
+(92 avant le retrait des 3 clés orphelines du FilePicker).
+
+| Contournement retiré | Remplacé par | Lignes retirées |
+|---|---|---|
+| Reconstruction des segments à la bascule de langue (2 méthodes `ReconstruireSegments` + appels) | SegmentedItem en XAML, `Text="{DynamicResource ...}"`, SelectedIndex défaut 0 | 33 |
+| Pose manuelle `dateSortie.DisplayDate` | DisplayDate suit SelectedDate (binding) | 3 |
+| Gardes de chargement (`_pret`, checks et poses `_enMiseAJour`, checks `_chargement` des handlers librairie, sets `_chargement` de Rafraichir/HeureSeance) | `using (SilentUpdate.Begin())` sur les poses (y compris InitializeComponent) | ~30 |
+| Surlignage chips par SetResourceReference | `IsSelected` + SelectedBackground/SelectedForeground en XAML | 6 |
+| Pastille de navigation manuelle (Border + TextBlock + visibilité) | `ItemBadgeTextPath="NbVus"` + ElementNav (DataContext par item) | 16 |
+| IndexOf manuels ComboBox (pose SelectedItem, handler par texte) | `SelectedIndex` (pose + lecture) | 7 |
+| Poses/lectures en code de la fiche (10 poses Charger, 7 lignes LireChamps) | Bindings TwoWay par défaut sur la copie (DataContext) | 16 |
+| Instances Toast déclarées + poses Title/Message/IsOpen | `ToastCustom.Show` + `ToastType` | 8 |
+| DispatcherTimer de fausse progression (champ, Tick, poses Value) | `IsIndeterminate` + BeginInvoke | 24 |
+| Lecture Resources["ThemeAccent"] + repose à la bascule (CouleurAffichee) | `AllowEmpty`/`IsEmpty` natifs | 28 |
+| Copie manuelle des 10 pinceaux de Theme | `ThemeManager.CloneTheme` | 19 |
+| Sauvegarde+thème à chaque pas du ColorPicker | Aperçu sur ColorChanged, enregistrement sur ColorConfirmed, restauration sur DropDownClosed | — (réorganisé) |
+| Overrides DynamicResource DialogTitle/ButtonContent (2 FilePicker) + lectures SelectedFilePath | Défauts localisés v56 (Language héritée) + `e.FilePath` ; 3 clés Langues orphelines retirées | 12 |
+| TagAdded + TagRemoved (2 abonnements) | `TagsChanged` (1 abonnement) | 1 |
+
+Total : ~200 lignes de contournements retirées.
+
+**Gardes conservées volontairement** (événements hérités de WPF que
+SilentUpdate ne peut pas supprimer — documentées dans le code) :
+
+- `_enMiseAJour` (PageFilms) : pose du texte de recherche → TextChanged.
+- `_chargement` (fiche) : TextChanged titre/réalisateur + Checked/Unchecked
+  de la case Vu, pendant le remplissage par bindings.
+- `_chargement` (Paramètres, Statistiques) : Checked/Unchecked des
+  interrupteurs et radios, `Slider.ValueChanged` (RangeBase) — y compris
+  pendant InitializeComponent.
+- `_synchronisation` (MainWindow) : `Selector.SelectionChanged` du menu.
+- Gardes `IsLoaded` des cartes (ToggleSwitch Vu, Rating) : les poses par
+  Binding à l'affichage sont faites par WPF, hors de tout scope
+  SilentUpdate ; Checked est un événement routé WPF.
+
+**Choix tranchés dans ce lot** :
+
+- RangeSlider : filtre en direct conservé sur ValueChanged (le clavier ne
+  lève pas DragCompleted) + DragCompleted branché pour le rafraîchissement
+  final ; aucune écriture sur ce chemin, donc rien à différer.
+- ColorPicker : aperçu en direct du thème sur ColorChanged (sans
+  enregistrer), enregistrement sur ColorConfirmed, réapplication du thème
+  enregistré sur DropDownClosed (efface l'aperçu après Échap).
+- Toast : hôte = Grid racine des fenêtres (Show cherche un Panel ancêtre) ;
+  coin BottomLeft de Show (l'ancienne instance MainWindow était
+  BottomRight — pas de paramètre Position sur Show).
+- ComboBox : SelectedIndex partout ; SelectedValue/SelectedValuePath non
+  utilisés (items string, rien à extraire).
+- Fiche : conversion en bindings (le lot 7 ne trouvait aucun Mode=TwoWay
+  explicite à retirer — les poses en code tenaient lieu de contournement).
+
+**À valider sous Windows** (Linux ne peut pas le prouver) : badge par item
+sur items XAML littéraux (rendu au coin de la ligne), conversion
+double↔int du binding durée, aperçu ColorPicker + annulation Échap,
+DragCompleted au relâchement, coin et empilement des toasts Show, badge
+« * » absent au chargement de la fiche, calendrier du Parrain sur 1972.

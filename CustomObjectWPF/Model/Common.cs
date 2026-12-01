@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -499,5 +500,212 @@ public class FirstNonNullBrushConverter : IMultiValueConverter
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
+    }
+}
+
+/// <summary>
+/// Pose silencieuse de valeurs (nouveau v56) : charge des valeurs
+/// dans des contrôles sans lever les événements CLR que la
+/// librairie lève depuis ses callbacks de DependencyProperty.
+/// C'est la réponse aux gardes « _chargement » que chaque projet
+/// externe devait écrire à la main (constat MesFilms) : poser une
+/// valeur en code levait les mêmes événements qu'un geste, et
+/// recharger une page déclenchait sauvegardes et cascades.
+///
+/// Ce qui continue de marcher pendant le scope : les valeurs des
+/// DependencyProperty changent (coercition comprise), les Bindings
+/// circulent — une source TwoWay reçoit la nouvelle valeur et son
+/// setter est appelé — et la synchronisation interne des contrôles
+/// suit (compteurs, aperçu, pastilles, rendu). Seuls les
+/// événements CLR gardés par <see cref="IsSilent"/> sont retenus.
+///
+/// Limites honnêtes :
+/// - Un événement n'est supprimé que si le contrôle le garde par
+///   IsSilent au point où il le lève. Depuis la v56, tous les
+///   événements levés depuis les callbacks de DependencyProperty
+///   sont gardés : ValueChanged (NumericUpDown, Rating,
+///   ProgressBar, CircularProgressBar, RangeSlider),
+///   SelectionChanged (ComboBox, SegmentedControl),
+///   SelectedDateChanged / DisplayDateChanged / CalendarOpened /
+///   CalendarClosed (DatePicker), TimeChanged et DropDownOpened /
+///   DropDownClosed (TimePicker, ComboBox, ColorPicker),
+///   ColorChanged, TagsChanged / TagAdded / TagRemoved,
+///   PageChanged, Expanded / Collapsed, PasswordChanged,
+///   IsPasswordRevealedChanged, SelectedFilePathChanged,
+///   Opened / Closed (Toast), DataChanged (DataHelper) et
+///   TextChanged / SelectionChanged (RichTextBox).
+/// - Les gestes terminés ne sont PAS supprimés : Click,
+///   DragCompleted, ColorConfirmed, FilePicked, Search,
+///   SearchIconClicked, SuggestionChosen / SuggestionSelected.
+///   Ils partent d'un geste, pas d'une pose de valeur — et un
+///   geste ne peut pas survenir pendant le scope (synchrone,
+///   thread UI). ThemeManager.ThemeChanged (action de l'app)
+///   n'est pas supprimé non plus.
+/// - Les événements hérités de WPF ne sont PAS supprimables :
+///   RangeBase.ValueChanged (Slider, ProgressBar de base),
+///   TextBox.TextChanged routé, Checked / Unchecked routés,
+///   Selector.SelectionChanged... WPF les lève lui-même, la
+///   librairie ne peut pas les intercepter. Les notifications de
+///   changement de DependencyProperty (AddValueChanged, Bindings,
+///   INotifyPropertyChanged de la source) continuent aussi.
+/// - Les gestes de l'utilisateur ne sont pas touchés : le scope
+///   est synchrone sur le thread UI, aucun geste ne peut survenir
+///   pendant le bloc ; hors du scope, tout repart normalement.
+///   Ne pas garder le scope ouvert pendant un await, un
+///   Dispatcher.BeginInvoke ou un timer : il doit couvrir
+///   seulement les poses synchrones, et Dispose doit rouler sur
+///   le même thread que Begin (le thread UI).
+/// </summary>
+/// <example>
+/// Charger une fiche sans déclencher les sauvegardes :
+/// <code>
+/// using (SilentUpdate.Begin())
+/// {
+///     note.Value = film.Note;
+///     editeur.Text = film.Critique;
+/// }
+/// // Ici, les événements repartent normalement : la prochaine
+/// // frappe de l'utilisateur lèvera TextChanged comme d'habitude.
+/// </code>
+/// </example>
+public static class SilentUpdate
+{
+    // Compteur par thread : les scopes s'imbriquent (un Begin dans
+    // un Begin reste silencieux jusqu'au Dispose le plus externe)
+    // et un scope ouvert sur un thread d'arrière-plan ne rend pas
+    // le thread UI silencieux. Le thread UI est le cas normal :
+    // toutes les poses de valeurs WPF y roulent.
+    [ThreadStatic]
+    private static int _profondeur;
+
+    /// <summary>
+    /// Vrai pendant un scope ouvert par <see cref="Begin"/> sur ce
+    /// thread. Les callbacks de la librairie testent cette
+    /// propriété avant de lever leur événement CLR :
+    /// <c>if (!SilentUpdate.IsSilent) MonEvenement?.Invoke(...);</c>
+    /// </summary>
+    public static bool IsSilent => _profondeur > 0;
+
+    /// <summary>
+    /// Ouvre un scope silencieux. À utiliser avec using : Dispose
+    /// roule même si le bloc lance une exception, donc le compteur
+    /// ne reste jamais coincé à silencieux. Les scopes s'imbriquent
+    /// sans danger (compteur), et un Dispose double est sans effet.
+    /// </summary>
+    public static IDisposable Begin()
+    {
+        _profondeur++;
+        return new Portee();
+    }
+
+    private sealed class Portee : IDisposable
+    {
+        private bool _terminee;
+
+        public void Dispose()
+        {
+            // Idempotent : un second Dispose (ex. : Dispose manuel
+            // plus celui du using) ne décrémente pas le scope
+            // d'un autre Begin.
+            if (_terminee) return;
+            _terminee = true;
+            if (_profondeur > 0) _profondeur--;
+        }
+    }
+}
+
+/// <summary>
+/// Résolution de langue partagée (nouveau v56) : l'extraction,
+/// fidèle, de la logique v55 de RichTextBoxCustom, pour que les
+/// contrôles qui auront leurs propres textes (FilePicker en
+/// premier) résolvent la langue de la même façon au lieu de
+/// recopier le code. Fonctions pures, sans état : une étiquette
+/// explicite (UiLanguage) gagne, sinon la Language héritée,
+/// sinon en-US. Les tables de textes restent dans chaque
+/// contrôle ; ici on ne décide que QUELLE langue.
+/// </summary>
+internal static class LanguageResolver
+{
+    /// <summary>Étiquette de repli quand rien n'est renseigné.</summary>
+    internal const string FallbackTag = "en-US";
+
+    /// <summary>
+    /// Étiquette de langue effective (BCP 47) : uiLanguage si
+    /// renseignée (espaces ignorés), sinon l'étiquette héritée
+    /// (la Language de la fenêtre), sinon en-US.
+    /// </summary>
+    internal static string EffectiveTag(string? uiLanguage, string? inheritedTag)
+    {
+        string etiquette = (uiLanguage ?? "").Trim();
+        if (etiquette.Length == 0) etiquette = (inheritedTag ?? "").Trim();
+        if (etiquette.Length == 0) etiquette = FallbackTag;
+        return etiquette;
+    }
+
+    /// <summary>
+    /// Sous-étiquette principale normalisée ("fr-CA" -> "fr",
+    /// "FR_fr" -> "fr"). Étiquette vide ou null : "".
+    /// </summary>
+    internal static string PrimarySubtag(string? tag)
+    {
+        string t = (tag ?? "").Trim().Replace('_', '-').ToLowerInvariant();
+        int tiret = t.IndexOf('-');
+        return tiret >= 0 ? t.Substring(0, tiret) : t;
+    }
+
+    /// <summary>
+    /// Clé de table des textes embarqués pour une étiquette :
+    /// fr / de / es explicites, tout le reste -> en (repli
+    /// anglais d'office, Samuel 2026-12-01).
+    /// </summary>
+    internal static string TableKey(string? tag)
+    {
+        string code = PrimarySubtag(tag);
+        return code is "fr" or "de" or "es" ? code : "en";
+    }
+
+    /// <summary>
+    /// Clé de table pour le couple (UiLanguage, Language
+    /// héritée) : EffectiveTag puis TableKey, en un appel.
+    /// </summary>
+    internal static string ResolveTableKey(string? uiLanguage, string? inheritedTag)
+        => TableKey(EffectiveTag(uiLanguage, inheritedTag));
+
+    /// <summary>
+    /// Étiquette du correcteur orthographique : culture
+    /// canonique de la langue effective pour les 4 langues du
+    /// correcteur WPF (fr-FR / en-US / de-DE / es-ES). Hors des
+    /// 4, on garde l'étiquette héritée telle quelle (pas de
+    /// forçage en anglais : un correcteur italien hérité reste
+    /// italien même si les textes retombent en anglais).
+    /// </summary>
+    internal static string SpellCheckTag(string? uiLanguage, string? inheritedTag)
+    {
+        return PrimarySubtag(EffectiveTag(uiLanguage, inheritedTag)) switch
+        {
+            "fr" => "fr-FR",
+            "de" => "de-DE",
+            "es" => "es-ES",
+            "en" => "en-US",
+            _ => string.IsNullOrWhiteSpace(inheritedTag) ? FallbackTag : inheritedTag.Trim(),
+        };
+    }
+
+    /// <summary>
+    /// Langue du correcteur, prête à poser sur
+    /// FrameworkElement.Language : même règle que SpellCheckTag,
+    /// mais hors des 4 langues on renvoie la XmlLanguage héritée
+    /// telle quelle (la même instance, rien de reconstruit).
+    /// </summary>
+    internal static XmlLanguage SpellCheckLanguage(string? uiLanguage, XmlLanguage? inherited)
+    {
+        return PrimarySubtag(EffectiveTag(uiLanguage, inherited?.IetfLanguageTag)) switch
+        {
+            "fr" => XmlLanguage.GetLanguage("fr-FR"),
+            "de" => XmlLanguage.GetLanguage("de-DE"),
+            "es" => XmlLanguage.GetLanguage("es-ES"),
+            "en" => XmlLanguage.GetLanguage("en-US"),
+            _ => inherited ?? XmlLanguage.GetLanguage(FallbackTag),
+        };
     }
 }

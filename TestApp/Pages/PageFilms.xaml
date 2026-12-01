@@ -36,8 +36,10 @@
                                 Search="Recherche_Lancee"
                                 SuggestionChosen="Recherche_SuggestionChoisie" />
 
-        <!-- Segments Tous / Vus / À voir (items reconstruits en code :
-             SegmentedItem n'accepte pas {DynamicResource} sur Text) -->
+        <!-- Segments Tous / Vus / À voir : les textes sont des
+             {DynamicResource} sur SegmentedItem.Text (une
+             DependencyProperty depuis la v56) : ils suivent la
+             langue tout seuls, sans reconstruction en code. -->
         <custom:SegmentedControlCustom x:Name="segments" Height="36" Margin="0,0,0,10"
                                        HorizontalAlignment="Left"
                                        Background="{DynamicResource ThemeSurface}"
@@ -45,46 +47,70 @@
                                        BorderBrush="{DynamicResource ThemeBorder}"
                                        SelectedBackground="{DynamicResource ThemeAccent}"
                                        SelectedForeground="{DynamicResource ThemeAccentForeground}"
-                                       SelectionChanged="Segments_SelectionChangee" />
+                                       SelectionChanged="Segments_SelectionChangee">
+            <custom:SegmentedItem Text="{DynamicResource seg_tous}" />
+            <custom:SegmentedItem Text="{DynamicResource seg_vus}" />
+            <custom:SegmentedItem Text="{DynamicResource seg_a_voir}" />
+        </custom:SegmentedControlCustom>
 
         <!-- Chips genre : statiques en XAML, le genre voyage dans
-             DataHelper.Data. Le premier chip vaut « Tous ». -->
+             DataHelper.Data. Le premier chip vaut « Tous ». Le chip
+             actif est marqué IsSelected en code (v56) : le contrôle
+             peint lui-même SelectedBackground/SelectedForeground. -->
         <WrapPanel Margin="0,0,0,10">
             <custom:ButtonCustom Content="{DynamicResource films_genre_tous}" custom:DataHelper.Data="genre=Tous"
                                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
                                  BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"
+                                 SelectedBackground="{DynamicResource ThemeAccent}"
+                                 SelectedForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="ChipGenre_Click" />
             <custom:ButtonCustom Content="Fantastique" custom:DataHelper.Data="genre=Fantastique"
                                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
                                  BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"
+                                 SelectedBackground="{DynamicResource ThemeAccent}"
+                                 SelectedForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="ChipGenre_Click" />
             <custom:ButtonCustom Content="Crime" custom:DataHelper.Data="genre=Crime"
                                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
                                  BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"
+                                 SelectedBackground="{DynamicResource ThemeAccent}"
+                                 SelectedForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="ChipGenre_Click" />
             <custom:ButtonCustom Content="Comédie" custom:DataHelper.Data="genre=Comédie"
                                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
                                  BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"
+                                 SelectedBackground="{DynamicResource ThemeAccent}"
+                                 SelectedForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="ChipGenre_Click" />
             <custom:ButtonCustom Content="Science-fiction" custom:DataHelper.Data="genre=Science-fiction"
                                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
                                  BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"
+                                 SelectedBackground="{DynamicResource ThemeAccent}"
+                                 SelectedForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="ChipGenre_Click" />
             <custom:ButtonCustom Content="Romance" custom:DataHelper.Data="genre=Romance"
                                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
                                  BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"
+                                 SelectedBackground="{DynamicResource ThemeAccent}"
+                                 SelectedForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="ChipGenre_Click" />
             <custom:ButtonCustom Content="Animation" custom:DataHelper.Data="genre=Animation"
                                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
                                  BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"
+                                 SelectedBackground="{DynamicResource ThemeAccent}"
+                                 SelectedForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="ChipGenre_Click" />
             <custom:ButtonCustom Content="Drame" custom:DataHelper.Data="genre=Drame"
                                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
                                  BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"
+                                 SelectedBackground="{DynamicResource ThemeAccent}"
+                                 SelectedForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="ChipGenre_Click" />
             <custom:ButtonCustom Content="Thriller" custom:DataHelper.Data="genre=Thriller"
                                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
                                  BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"
+                                 SelectedBackground="{DynamicResource ThemeAccent}"
+                                 SelectedForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="ChipGenre_Click" />
         </WrapPanel>
 
@@ -142,7 +168,8 @@
                                                   TrackBrush="{DynamicResource ThemeBorder}"
                                                   ThumbBrush="{DynamicResource ThemeAccent}"
                                                   LowerValueChanged="Note_Changee"
-                                                  UpperValueChanged="Note_Changee" />
+                                                  UpperValueChanged="Note_Changee"
+                                                  DragCompleted="Note_DragTermine" />
                         <TextBlock x:Name="txtNote" Margin="10,0,0,0" VerticalAlignment="Center"
                                    Foreground="{DynamicResource ThemeForegroundSecondary}" />
                     </StackPanel>

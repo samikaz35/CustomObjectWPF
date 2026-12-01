@@ -1,7 +1,7 @@
 <!-- CustomObjectWPF — LanguageResources (Vitrine) -->
 
-<!-- Textes anglais par défaut, générés par script depuis table-v55.json -->
-<!-- (v55). Rôle : que le designer Visual Studio résolve les -->
+<!-- Textes anglais par défaut, générés par script depuis table-v56.json -->
+<!-- (v56). Rôle : que le designer Visual Studio résolve les -->
 <!-- {DynamicResource clé} de MainWindow.xaml (il ne lance pas -->
 <!-- LanguageManager.ApplyLanguage, qui ne tourne qu'à l'exécution). -->
 <!-- Au démarrage, ApplyLanguage("English") réécrit chaque clé dans -->
@@ -44,7 +44,7 @@
     <sys:String x:Key="t0031">Time field + picker with arrows.</sys:String>
     <sys:String x:Key="t0032">Tag field: type a word, Enter, it becomes a pill with an X.</sys:String>
     <sys:String x:Key="t0033">Small message in a corner: title + text, stays until the X or disappears after a while, bar that empties, click to close.</sys:String>
-    <sys:String x:Key="t0034">A field that suggests as you type. New in v37.</sys:String>
+    <sys:String x:Key="t0034">A field that suggests as you type.</sys:String>
     <sys:String x:Key="t0035">Glued buttons, one active: Day / Week / Month filters, view choice, S / M / L size.</sys:String>
     <sys:String x:Key="t0036">Scroll area: fully customizable scrollbar.</sys:String>
     <sys:String x:Key="t0037">Two-thumb slider: pick a range (price, age).</sys:String>
@@ -198,7 +198,7 @@
     <sys:String x:Key="t0238">Concrete case: an email</sys:String>
     <sys:String x:Key="t0239">Use case: an email. Type anything: red border + “This email doesn't look valid”. Type jean@email.com, it passes.</sys:String>
     <sys:String x:Key="t0241">A password field like WPF's, but with a Password you can bind. One card = one property.</sys:String>
-    <sys:String x:Key="t0242">The field as-is, with a password already typed: the dots are black and clearly visible.</sys:String>
+    <sys:String x:Key="t0242">The field as-is, with a password already typed: the dots are black and clearly visible. Password is bound TwoWay by default (v56): Password="{Binding MotDePasse}" pushes typing back to the source with no explicit Mode.</sys:String>
     <sys:String x:Key="t0246">Changes the character hiding the letters. Here, * (asterisk) instead of dots.</sys:String>
     <sys:String x:Key="t0247">MaxLength (PIN code)</sys:String>
     <sys:String x:Key="t0248">Use case: a 4-digit PIN code. MaxLength blocks at 4 characters.</sys:String>
@@ -208,8 +208,8 @@
     <sys:String x:Key="t0252">Check</sys:String>
     <sys:String x:Key="t0253">Type a password then click Check.</sys:String>
     <sys:String x:Key="t0254">A password field with an eye to see the text. Click the eye to show or hide. One card = one property.</sys:String>
-    <sys:String x:Key="t0255">The field as-is. Click the eye on the right to see the password, click again to hide it.</sys:String>
-    <sys:String x:Key="t0256">Shows the password from the start (true) or hides it (false, default). Here, true: the text is visible, not the dots.</sys:String>
+    <sys:String x:Key="t0255">The field as-is. Click the eye on the right to see the password, click again to hide it. Password is bound TwoWay by default (v56): Password="{Binding MotDePasse}" pushes typing back to the source with no explicit Mode.</sys:String>
+    <sys:String x:Key="t0256">Shows the password from the start (true) or hides it (false, default). Here, true: the text is visible, not the dots. IsPasswordRevealed is bound TwoWay by default (v56): the check box below is bound to the same boolean — check it or click the eye, both follow.</sys:String>
     <sys:String x:Key="t0257">The password reveals while the mouse hovers the field (without clicking). The eye disappears (it's useless then). Hover the field to see.</sys:String>
     <sys:String x:Key="t0259">Changes the eye color. Here, red.</sys:String>
     <sys:String x:Key="t0260">Eye color on hover. Here, the eye is red, it turns orange on hover. Try it: hover the eye.</sys:String>
@@ -232,8 +232,8 @@
     <sys:String x:Key="t0281">Search for a document...</sys:String>
     <sys:String x:Key="t0282">Changes the magnifier color. Here, dark blue.</sys:String>
     <sys:String x:Key="t0283">Changes the X color. Here, red. The field is pre-filled to see the X right away.</sys:String>
-    <sys:String x:Key="t0284">Magnifier color on hover. Here, the magnifier is blue, it turns red on hover. New in v13. Try it: hover the magnifier.</sys:String>
-    <sys:String x:Key="t0285">X color on hover. Here, the X is red, it turns blue on hover. New in v13. The field is pre-filled to see the X. Try it: hover the X.</sys:String>
+    <sys:String x:Key="t0284">Magnifier color on hover. Here, the magnifier is blue, it turns red on hover. Try it: hover the magnifier.</sys:String>
+    <sys:String x:Key="t0285">X color on hover. Here, the X is red, it turns blue on hover. The field is pre-filled to see the X. Try it: hover the X.</sys:String>
     <sys:String x:Key="t0286">The background behind the magnifier on hover. Here, light blue. By default, a gray veil. The hover follows the bar's rounded corners (it's no longer a perfect circle). Set Transparent to remove it.</sys:String>
     <sys:String x:Key="t0287">The background behind the X on hover. Here, light red. By default, a gray veil. The hover follows the bar's rounded corners.</sys:String>
     <sys:String x:Key="t0288">Type to see the X</sys:String>
@@ -258,7 +258,7 @@
     <sys:String x:Key="t0311">A suggestion's background on hover. Default: very light blue #FFE5F1FB. Here, orange: hover a suggestion, it turns orange. Type “rap” to open the list.</sys:String>
     <sys:String x:Key="t0312">A suggestion's text color on hover. Default: black. Here, dark red. Type “rap” to open the list.</sys:String>
     <sys:String x:Key="t0313">A number with + and − buttons. You can also type the number, use the mouse wheel or the Up/Down arrows. One card = one property.</sys:String>
-    <sys:String x:Key="t0314">The displayed number. Here, 5. Click + or − to change it, or type a number.</sys:String>
+    <sys:String x:Key="t0314">The displayed number. Here, 5. Click + or − to change it, or type a number. Value is two-way bindable by default (new in v56): Value="{Binding Quantite}" is enough — no more Mode=TwoWay needed.</sys:String>
     <sys:String x:Key="t0315">Minimum (quantity)</sys:String>
     <sys:String x:Key="t0316">Use case: a quantity. Minimum = 1, so you can't go below 1 item.</sys:String>
     <sys:String x:Key="t0317">Maximum (score out of 10)</sys:String>
@@ -335,7 +335,7 @@
     <sys:String x:Key="t0410">A date field: type the date on the keyboard, or click the calendar icon to pick from the calendar. An image background is already possible with no new property: Background = an ImageBrush (see the example below). One card = one property.</sys:String>
     <sys:String x:Key="t0411">The field as-is. Click the calendar icon to open the calendar.</sys:String>
     <sys:String x:Key="t0412">The format of the date shown in the field. Default: dd/MM/yyyy (18/11/2026).</sys:String>
-    <sys:String x:Key="t0413">The selected date, to read or set in code (maDate.SelectedDate). Pick a date in the calendar: the line below updates on its own.</sys:String>
+    <sys:String x:Key="t0413">The selected date, to read or set in code. Bound TwoWay by default: SelectedDate="{Binding MyDate}" sends picks back to the source with no explicit Mode. Pick a date in the calendar: the line below updates on its own, and the calendar will reopen on the chosen date's month.</sys:String>
     <sys:String x:Key="t0415">The first day of the week = the FIRST COLUMN of the calendar. Monday (default): Mon. Tue. Wed... Sunday: Sun. Mon. Tue... Open both calendars and compare the first column. In English, Sunday is the first day by default — that's why the default (Monday) already looks different from a classic English calendar.</sys:String>
     <sys:String x:Key="t0416">Monday (default)</sys:String>
     <sys:String x:Key="t0418">Choose a date...</sys:String>
@@ -345,7 +345,7 @@
     <sys:String x:Key="t0422">The background of the calendar that opens. Default: white. Also accepts an image (ImageBrush), like the field background.</sys:String>
     <sys:String x:Key="t0424">Clear the date</sys:String>
     <sys:String x:Key="t0425">Clear the field then press Enter (or click elsewhere): the date is cleared (SelectedDate becomes null) and the Watermark comes back. Before v31, the old date always came back.</sys:String>
-    <sys:String x:Key="t0426">The month shown when the calendar opens with no date selected. Here, June 2027 (a future month chosen for the example). Default: today. Click the calendar icon.</sys:String>
+    <sys:String x:Key="t0426">The month shown when the calendar opens. Default: today. First example: DisplayDate="2027-06-01" set explicitly, no date selected — the calendar opens on June 2027. Second example: SelectedDate="1972-03-24" with no DisplayDate — DisplayDate follows SelectedDate, the calendar opens on March 1972. An explicit DisplayDate wins until SelectedDate next changes. Click the calendar icon.</sys:String>
     <sys:String x:Key="t0430">Opens or closes the calendar from code (bindable). Default: false. Here, the button does IsDropDownOpen = !IsDropDownOpen.</sys:String>
     <sys:String x:Key="t0431">Open / close from code</sys:String>
     <sys:String x:Key="t0432">Tabs: a tab bar + a content area. You add tabs in XAML with &amp;lt;TabItem Header=&amp;quot;...&amp;quot;&amp;gt;...&amp;lt;/TabItem&amp;gt;, like a normal TabControl. The selected tab shows, the others are hidden. Change the tab in code with SelectedIndex (0 = the first) or SelectedItem. TabPosition puts the bar at the top, bottom, left or right. One card = one property.</sys:String>
@@ -391,7 +391,7 @@
     <sys:String x:Key="t0481">A star rating: click a star to pick the rating, hover to preview. For reviews, polls, favorites. In code: maNote.Value = 4; — the stars follow on their own. One card = one property.</sys:String>
     <sys:String x:Key="t0482">The rating as-is: Value = 3 out of 5, golden 24 px stars. Defaults: Value = 0 (no star filled), Maximum = 5, no half-icons, editable.</sys:String>
     <sys:String x:Key="t0484">The filled stars color, the empty stars color, and the hover preview color. Defaults: gold, light gray, and FilledBrush on hover (null = neutral fallback, a Style can still set them).</sys:String>
-    <sys:String x:Key="t0485">Allows half-icons: a click on the left half of an icon is worth +0.5. Default: false (whole icons only).</sys:String>
+    <sys:String x:Key="t0485">Allows half-icons: a click on the left half of an icon is worth +0.5. Default: false (whole icons only). Without half icons, Value is rounded to the nearest whole number (0.5 rounds up) — the check card below shows it.</sys:String>
     <sys:String x:Key="t0486">Display only: no click, no hover preview, no keyboard — just the rating. Default: false. For a review already given, for example.</sys:String>
     <sys:String x:Key="t0487">The number of stars. Default: 5. Here, 7 out of 10.</sys:String>
     <sys:String x:Key="t0489">A star's size (in px) and the gap between two stars (in px). Defaults: 24 and 4. Here, 32 px stars spaced 8 px apart.</sys:String>
@@ -406,7 +406,7 @@
     <sys:String x:Key="t0501">The control as-is. Click “Browse…”, pick a file: its path appears in the field. The help text says “No file selected” while nothing is selected.</sys:String>
     <sys:String x:Key="t0502">The selected path, readable and writable (TwoWay). Here, it's already filled in XAML: the field shows the path right away. Set it to empty in code (SelectedFilePath = &amp;quot;&amp;quot;) to clear it.</sys:String>
     <sys:String x:Key="t0503">Filter + FilePicked — picking an image</sys:String>
-    <sys:String x:Key="t0504">Use case: the dialog only shows images (Filter), and when a file is picked, the FilePicked event shows the image below. Try it: click “Browse…”, pick a photo.</sys:String>
+    <sys:String x:Key="t0504">Use case: the dialog only shows images (Filter), and when a file is picked, the FilePicked event shows the image below. Try it: click “Browse…”, pick a photo. The handler receives the path in e.FilePath: the line under the image shows it.</sys:String>
     <sys:String x:Key="t0505">Save = “Save as...” dialog (SaveFileDialog) instead of “Open”. Here, the button offers to save a report as .txt.</sys:String>
     <sys:String x:Key="t0506">The title shown at the top of the Windows window when you click “Browse…” (the dialog's title bar). By default: “Choose a file”. Here, a title saying what to pick: a profile picture.</sys:String>
     <sys:String x:Key="t0507">The button text. Here, “Choose...” instead of “Browse…”. You can also put an image instead of the text.</sys:String>
@@ -554,10 +554,10 @@
     <sys:String x:Key="t0687">Your language...</sys:String>
     <sys:String x:Key="t0688">Selected language: none.</sys:String>
     <sys:String x:Key="t0689">Buttons stuck together, one active at a time: a filter, a view choice, a size choice. The active segment is cyan, the others stay white. Click to pick, or use the keyboard arrows. One card = one property.</sys:String>
-    <sys:String x:Key="t0690">The control as-is: three segments Day / Week / Month, written directly in XAML (sys:String children). Defaults: no active segment (SelectedIndex = -1), white background, black text, cyan selection, 10 rounded corners, segments stuck together, height 32.</sys:String>
+    <sys:String x:Key="t0690">The control as-is: three segments Day / Week / Month, written in XAML as SegmentedItem whose Text follows the language ({DynamicResource}). Defaults: first segment active (SelectedIndex = 0), white background, black text, cyan selection, 10 rounded corners, segments stuck together, height 32.</sys:String>
     <sys:String x:Key="t0691">The segment list comes from code (array, List, ObservableCollection…): here, All / Active / Archived, set in the MainWindow.xaml.cs constructor (segItemsSourceDemo.ItemsSource = …), like the comboDemo. Without ItemsSource, the XAML children (Items) are used. Default: null = Items.</sys:String>
-    <sys:String x:Key="t0692">The selected item, readable and writable (TwoWay). Here, “Month” is selected in XAML — it works even if the attribute is read before the children, the selection is applied when the items arrive. An item not in the list resets SelectedItem to null and SelectedIndex to -1. Default: null = none.</sys:String>
-    <sys:String x:Key="t0693">The selected segment index (0 = the first). Default: -1 = no active segment. Here, 1 = “Week”. An out-of-range value is clamped (-1… number of segments - 1). In code: seg.SelectedIndex = 2; — the segments follow on their own.</sys:String>
+    <sys:String x:Key="t0692">The selected item, readable and writable (TwoWay). Here, “Month” is selected in code (InitialiserPageSegmented sets SelectedItem to the Month item). An item not in the list leaves the selection unchanged. Default: the first segment (SelectedIndex = 0).</sys:String>
+    <sys:String x:Key="t0693">The selected segment index (0 = the first). Default: 0 = first segment active. Here, 1 = “Week”. An out-of-range value is clamped (0… number of segments - 1; -1 only if the list is empty). In code: seg.SelectedIndex = 2; — the segments follow on their own.</sys:String>
     <sys:String x:Key="t0694">Base WPF property: the property to show for each item (like ComboBoxCustom). Here, a list of Categorie objects (Nom property) set in code, DisplayMemberPath = “Nom” shows “Documents” instead of “Vitrine.Categorie”. Default: null = the item's ToString().</sys:String>
     <sys:String x:Key="t0696">The ACTIVE segment's background and text. Here, orange background and white text. Defaults: null = cyan #FF00D1FF and black text (neutral fallback, a Style can still set them).</sys:String>
     <sys:String x:Key="t0698">The NON-selected segments' background and text (properties inherited from Control). Here, slate background and white text — the active segment stays cyan with its black text. Defaults: white background, black text.</sys:String>
@@ -567,7 +567,7 @@
     <sys:String x:Key="t0703">Base WPF property: the segments text size (inherited, like Padding). Here, 18. Default: the system size (12).</sys:String>
     <sys:String x:Key="t0704">A segment's background on hover (non-active segments only — the active segment keeps SelectedBackground). Here, very light gray. Default: null = no change on hover (the segment keeps Background).</sys:String>
     <sys:String x:Key="t0706">SegmentedItem — text + image</sys:String>
-    <sys:String x:Key="t0707">A segment can have a text AND an image: SegmentedItem { Text, Image }. The image is set with a path (Images/soleil.png, Build Action = Resource). Size is set with ImageSize (20 by default), the image/text gap with ImageSpacing (8 by default). Here, Day with a sun, Night with a moon.</sys:String>
+    <sys:String x:Key="t0707">A segment can have a text AND an image: SegmentedItem { Text, Image }. The image is set with a path (Images/soleil.png, Build Action = Resource). Size is set with ImageSize (20 by default), the image/text gap with ImageSpacing (8 by default). Here, Day with a sun, Night with a moon. Text and Image are DependencyProperties: Text="{DynamicResource key}" follows the language live, without rebuilding the segments.</sys:String>
     <sys:String x:Key="t0708">SegmentedItem — image only</sys:String>
     <sys:String x:Key="t0709">Without Text, the segment shows only the image: handy for a toolbar or a view choice. Here, sun, moon and magnifier. Empty or null Text = no text.</sys:String>
     <sys:String x:Key="t0710">Direct ImageSource</sys:String>
@@ -933,7 +933,8 @@ btn.Width = 140;
 btn.Height = 42;
 btn.CornerRadius = new CornerRadius(15);
 btn.IsLoading = true; // the arc spins, the click is ignored
-btn.Click += (s, e) =&gt; ValiderFormulaire();</sys:String>
+btn.Click += (s, e) =&gt; ValiderFormulaire(); btn.IsSelected = true; // active chip (cyan by default) — your code decides, the button never toggles on its own
+btn.SelectedBackground = Brushes.DarkViolet; // active chip colors</sys:String>
     <sys:String x:Key="t1342">var card = new CardCustom();
 card.Title = "Settings";
 card.Width = 320;
@@ -948,12 +949,14 @@ cb.Unchecked += (s, e) =&gt; DesactiverOption();</sys:String>
 details.Header = "Details";
 details.IsExpanded = true;
 details.Content = new TextBlock { Text = "The hidden content." };
-details.Expanded += (s, e) =&gt; AfficherDetails();</sys:String>
+details.Expanded += (s, e) =&gt; AfficherDetails(); details.HeaderHoverBackground = Brushes.LightBlue; // header band on hover
+// keyboard: Tab focuses the header, Enter/Space toggles (FocusedBorderBrush = focus ring)</sys:String>
     <sys:String x:Key="b0004">var picker = new FilePickerCustom();
 picker.Filter = "Images|*.png;*.jpg;*.jpeg|All files|*.*";
 picker.Mode = FilePickerMode.Open;
 picker.FilePicked += (s, e) =&gt; OuvrirFichier(picker.SelectedFilePath);
-picker.SelectedFilePathChanged += (s, e) =&gt; CheminChange(picker.SelectedFilePath);</sys:String>
+picker.SelectedFilePathChanged += (s, e) =&gt; CheminChange(picker.SelectedFilePath); picker.UiLanguage = "en-US"; // localized default texts (button, dialog, filter, help) — explicit values always win
+picker.FilePicked += (s, e) =&gt; OuvrirFichier(e.FilePath); // the path arrives in e.FilePath</sys:String>
     <sys:String x:Key="t1345">var number = new NumericUpDownCustom();
 number.Minimum = 0;
 number.Maximum = 100;
@@ -961,7 +964,7 @@ number.Value = 5;
 number.Increment = 1;
 number.Format = "C2"; // price: 5.00 $
 number.ValueChanged += (s, e) =&gt; AfficherValeur(e.NewValue);
-double value = number.Value; // to read when validating</sys:String>
+double value = number.Value; // to read when validating // Value is TwoWay by default: Value="{Binding Quantite}" is enough, no Mode=TwoWay</sys:String>
     <sys:String x:Key="t1343">var pwd = new PasswordBoxCustom();
 pwd.Password = "secret";
 pwd.PasswordChar = '•';
@@ -999,7 +1002,7 @@ range.UpperValue = 80;
 range.LowerValueChanged += (s, e) =&gt; AfficherPlage(range.LowerValue, range.UpperValue);
 range.UpperValueChanged += (s, e) =&gt; AfficherPlage(range.LowerValue, range.UpperValue);
 range.ValueTooltip = true;
-range.ValueTooltipCombined = true; // a single bubble “20 – 80”</sys:String>
+range.ValueTooltipCombined = true; // a single bubble “20 – 80” range.DragCompleted += (s, e) =&gt; Sauvegarder(range.LowerValue, range.UpperValue); // e.DraggedThumb = Lower or Upper</sys:String>
     <sys:String x:Key="b0007">var rating = new RatingCustom();
 rating.Maximum = 5;
 rating.Value = 3;
@@ -1017,12 +1020,13 @@ search.SuggestionChosen += (s, e) =&gt; LancerRecherche(e.Suggestion?.ToString()
 seg.ItemsSource = new[] { "Day", "Week", "Month" };
 seg.SelectedIndex = 1;
 seg.SelectionChanged += (s, e) =&gt; AfficherPeriode(seg.SelectedItem);
-SegmentedItem day = new SegmentedItem("Day", new BitmapImage(new Uri("Images/soleil.png", UriKind.Relative)));</sys:String>
+SegmentedItem day = new SegmentedItem("Day", new BitmapImage(new Uri("Images/soleil.png", UriKind.Relative))); // SegmentedItem: Text/Image are DependencyProperties — in XAML:
+// &lt;custom:SegmentedItem Text="{DynamicResource seg_jour}" Image="Images/soleil.png" /&gt; follows the language live</sys:String>
     <sys:String x:Key="b0010">var slider = new SliderCustom();
 slider.Minimum = 0;
 slider.Maximum = 100;
 slider.Value = 30;
-slider.ValueChanged += (s, e) =&gt; AfficherValeur(e.NewValue);</sys:String>
+slider.ValueChanged += (s, e) =&gt; AfficherValeur(e.NewValue); slider.DragCompleted += (s, e) =&gt; Sauvegarder(slider.Value); // once, on release (e.Canceled = cancelled)</sys:String>
     <sys:String x:Key="b0011">var tabs = new TabControlCustom();
 tabs.TabPosition = TabPosition.Top;
 tabs.Items.Add(new TabItem { Header = "Home" });
@@ -1034,7 +1038,8 @@ toast.Duration = 4;
 toast.IsOpen = true; // open it
 toast.Opened += (s, e) =&gt; ToastAffiche();
 toast.Click += (s, e) =&gt; RouvrirPage();
-toast.Closed += (s, e) =&gt; EnchainerToast();</sys:String>
+toast.Closed += (s, e) =&gt; EnchainerToast(); toast.Type = ToastType.Success; // default colors for the kind
+ToastCustom.Show(grillePrincipale, "File saved", "Your document is saved.", ToastType.Success); // one line, no XAML</sys:String>
     <sys:String x:Key="t1341">var toggle = new ToggleSwitchCustom();
 toggle.IsChecked = true;
 toggle.OnContent = "On";
@@ -1052,7 +1057,7 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
     <sys:String x:Key="b0013">&lt;custom:ButtonCustom Content="Validate" Width="140" Height="42" CornerRadius="15"
                      HoverBackground="DarkBlue" PressedBackground="DarkRed"
                      Icon="Images/loupe.png" IconWidth="20" IconSpacing="8" IconPosition="Right"
-                     IconColor="Red" IsLoading="False" LoadingColor="Red"
+                     IconColor="Red" IsLoading="False" IsSelected="False" SelectedBackground="#FF7F0799" SelectedForeground="White" SelectedBorderBrush="#FF42A227" LoadingColor="Red"
                      BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White"
                      BadgeBorderBrush="White" BadgeBorderThickness="2"
                      Neon="True" NeonColor="Cyan" NeonRadius="20" /&gt;</sys:String>
@@ -1066,7 +1071,8 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
                        BoxSize="14" BoxSpacing="5" BorderHover="#FF2997DE" CornerRadius="0"
                        BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White"
                        Neon="True" NeonColor="Cyan" NeonRadius="20" /&gt;</sys:String>
-    <sys:String x:Key="b0015">&lt;custom:ComboBoxCustom ItemsSource="{Binding Categories}" SelectedItem="{Binding CategorieChoisie}"
+    <sys:String x:Key="b0015">&lt;custom:ComboBoxCustom ItemsSource="{Binding Categories}" SelectedItem="{Binding CategorieChoisie}" SelectedIndex="{Binding GenreIndex}"
+                       SelectedValue="{Binding GenreId}" SelectedValuePath="Id"
                        DisplayMemberPath="Nom" Placeholder="Choose..." PlaceholderColor="#FF808080"
                        MaxDropDownHeight="200" IsDropDownOpen="False" IsEditable="True"
                        SelectedItemBackground="#FF00D1FF" SelectionChanged="MonChoix_SelectionChanged" SelectedItemForeground="Black"
@@ -1085,13 +1091,13 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
                          BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White"
                          Neon="True" NeonColor="Cyan" NeonRadius="20" /&gt;</sys:String>
     <sys:String x:Key="t0928">&lt;custom:ExpanderCustom Header="Details" IsExpanded="True" Expanded="Details_Expanded" Collapsed="Details_Collapsed" ExpandDirection="Down" /
-                       HeaderBackground="#FF00D1FF" HeaderForeground="Black" HeaderFontSize="14" HeaderFontWeight="SemiBold" /
+                       HeaderBackground="#FF00D1FF" HeaderHoverBackground="LightBlue" FocusedBorderBrush="DodgerBlue" HeaderForeground="Black" HeaderFontSize="14" HeaderFontWeight="SemiBold" /
                        ArrowColor="Black" ContentPadding="0,8,0,0" CornerRadius="10" /
                        BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White" /
                        Neon="True" NeonColor="Cyan" NeonRadius="20"&gt;
     &lt;TextBlock Text="The hidden content." /&gt;
 &lt;/custom:ExpanderCustom&gt;</sys:String>
-    <sys:String x:Key="b0017">&lt;custom:FilePickerCustom x:Name="myPicker" SelectedFilePath="" Filter="Images|*.png;*.jpg;*.jpeg|All files|*.*"
+    <sys:String x:Key="b0017">&lt;custom:FilePickerCustom x:Name="myPicker" UiLanguage="en-US" SelectedFilePath="" Filter="Images|*.png;*.jpg;*.jpeg|All files|*.*"
                           DialogTitle="Choose a file" Mode="Open" SelectedFilePathChanged="Fichier_SelectedFilePathChanged" ButtonContent="Browse…"
                           InitialDirectory="C:\Users\Public\Documents" IsEditable="False"
                           Watermark="No file selected" WatermarkColor="#FF808080"
@@ -1104,7 +1110,7 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
                           FilePicked="MyPicker_FilePicked" /&gt;</sys:String>
     <sys:String x:Key="t0926">&lt;custom:ListBoxCustom Width="320" Height="140" CornerRadius="10" ItemCornerRadius="8" /
                        SelectedItemBackground="#FF00D1FF" SelectedItemForeground="Black" /
-                       SelectedItemBorderBrush="#FF00D1FF" SelectedItem="Code" EmptyText="No items" /
+                       SelectedItemBorderBrush="#FF00D1FF" SelectedItem="Code" ItemBadgeTextPath="TexteBadge" EmptyText="No items" /
                        ScrollBarThumbBrush="#FFC8C8C8" ScrollBarTrackBrush="#FFF0F0F0" /
                        ScrollBarHoverBrush="#FFA8A8A8" ScrollBarPressedBrush="#FF808080" /
                        ScrollBarWidth="12" ScrollBarCornerRadius="6" /
@@ -1199,7 +1205,11 @@ ThemeManager.RegisterTheme("Sunset", sunset);
 ThemeManager.ApplyTheme("Sunset");
 // The active theme is readable in code, and the event warns when it changes:
 Theme? active = ThemeManager.Current; // the theme applied right now
-ThemeManager.ThemeChanged += (s, e) =&gt; Console.WriteLine("Theme: " + e.Name);</sys:String>
+ThemeManager.ThemeChanged += (s, e) =&gt; Console.WriteLine("Theme: " + e.Name); // Start from an existing theme (v56): independent copy, the original is never touched:
+Theme custom = ThemeManager.CloneTheme("Dark");
+custom.Accent = new SolidColorBrush(Colors.Orange);
+ThemeManager.RegisterTheme("Custom", custom);
+ThemeManager.ApplyTheme("Custom");</sys:String>
     <sys:String x:Key="b0022">&lt;custom:TimePickerCustom SelectedTime="14:30:45.250" TimeFormat="HH:mm:ss.fff"
                          Watermark="Choose a time..." WatermarkColor="#FF808080"
                          ClockIconColor="Black" PopupBackground="White" PopupForeground="Red" IsDropDownOpen="False"
@@ -1207,9 +1217,9 @@ ThemeManager.ThemeChanged += (s, e) =&gt; Console.WriteLine("Theme: " + e.Name);
                          BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White"
                          Neon="True" NeonColor="Cyan" NeonRadius="20"
                          HoverBackground="LightBlue" HoverBorderBrush="Green" ClockButtonHoverBackground="Orange" ButtonCornerRadius="6"
-                         TimeChanged="MyTime_TimeChanged" /&gt;</sys:String>
+                         TimeChanged="MyTime_TimeChanged" DropDownOpened="MyTime_DropDownOpened" DropDownClosed="MyTime_DropDownClosed" /&gt;</sys:String>
     <sys:String x:Key="t0929">&lt;custom:ToastCustom Title="File saved" Message="Your document is saved." /
-                      Duration="4" ShowProgressBar="True" Position="BottomLeft" Opened="Toast_Opened" /
+                      Type="Success" Duration="4" ShowProgressBar="True" Position="BottomLeft" Opened="Toast_Opened" /
                       Host="{Binding ElementName=grillePrincipale}"
                       ShowCloseButton="True" TitleForeground="Black" MessageForeground="Black" /
                       Background="White" CornerRadius="8" BorderBrush="#FFABADB3" BorderThickness="1" /
@@ -1346,7 +1356,7 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="t1396">Rich text field: Word-style toolbar, Markdown reading, search, zoom and word count.</sys:String>
     <sys:String x:Key="t1397">A card with no colors at all: the title is black by default, so it's readable on a white background. That's the library's base look: white background, black title.</sys:String>
     <sys:String x:Key="t1398">The field as-is. Type some text: no toolbar (ShowToolbar is false by default), plain text, no formatting.</sys:String>
-    <sys:String x:Key="t1399">The plain text of the field, without formatting. Setting Text replaces the whole document: any bold or colors are lost (that's the TextBox contract). Reading Text gives the typed text, one line per line.</sys:String>
+    <sys:String x:Key="t1399">The plain text of the field, without formatting. Setting Text replaces the whole document: any bold or colors are lost (that's the TextBox contract). Reading Text gives the typed text, one line per line. Bound TwoWay by default (v56): Text="{Binding Critique}" pushes typing back to the source with no explicit Mode.</sys:String>
     <sys:String x:Key="t1400">The full document (FlowDocument): text + formatting, paragraphs, lists. Set it in code or in XAML to start from a formatted document; the field adopts it. Setting Text afterwards replaces it with a plain paragraph.</sys:String>
     <sys:String x:Key="t1401">Shows the formatting toolbar above the field (false by default). The toolbar has the font, the size, bold / italic / underline / strikethrough, the text color, the highlighter, the alignment, the bullets, the numbering, undo / redo, clear formatting, the search button (magnifier) and the visible “Source ⇄ Preview” switch at the end. Try the buttons: select some text first, then click Bold.</sys:String>
     <sys:String x:Key="t1402">Reads the text as Markdown, like Obsidian (false by default). The text is rendered: titles, bold, italic, lists, code, quotes, links and rules. Use the visible "Source ⇄ Preview" button at the end of the toolbar to switch between the source and the preview: in preview the formatting buttons are disabled (greyed out), only the switch stays clickable. In the preview, click a block (paragraph, title, list, code…) to edit its Markdown source right there: click elsewhere or press Ctrl+Enter and the block is rendered again, Esc cancels. Click below the last block to add a new one at the end. This is block-by-block source editing, not true WYSIWYG typing inside the rendered text. With IsReadOnly = True, the preview is read-only again (selection and copy still work).</sys:String>
@@ -1392,4 +1402,66 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="t1440">Arrow-key step on the active thumb. 1 by default. Click the slider, then left / right arrows: the thumb moves by this step.</sys:String>
     <sys:String x:Key="t1441">PageUp / PageDown step on the active thumb. 10 by default. Blocked at the other thumb, just like dragging.</sys:String>
     <sys:String x:Key="t1442">Language of the control's own texts (toolbar tooltips, status bar, spell checker): fr-FR, en-US, de-DE, es-ES… Empty (default) follows the window's inherited Language. The texts are embedded in the control (FR/EN/DE/ES); any other language falls back to English for the texts, and the spell checker keeps the inherited Language. Here fr-FR is forced: tooltips and counts in French even when the interface is English, and “tst” is underlined by the French spell checker.</sys:String>
+    <sys:String x:Key="t1443">Fires once when the thumb is released, at the end of the drag — not at every step like ValueChanged. Use it to save or filter on release. e.Canceled tells whether the drag was cancelled. Track clicks and arrow keys do not fire it.</sys:String>
+    <sys:String x:Key="t1444">Released at {0} (after {1} steps)</sys:String>
+    <sys:String x:Key="t1445">Drag the thumb, then release it.</sys:String>
+    <sys:String x:Key="t1446">Fires once when a thumb is released. e.DraggedThumb tells which one (RangeThumb.Lower or RangeThumb.Upper). Use it to save or filter on release.</sys:String>
+    <sys:String x:Key="t1447">Thumb {0} released: {1} – {2}</sys:String>
+    <sys:String x:Key="t1448">Drag a thumb, then release it.</sys:String>
+    <sys:String x:Key="t1449">Loading mode: a block sliding in a loop along the track — no %, the Value is ignored. Default: false. For a load with an unknown duration.</sys:String>
+    <sys:String x:Key="t1450">Check card: both ratings receive Value = 4.5. Without half icons, the effective value is rounded to 5 (0.5 rounds up); with half icons, it stays 4.5. The text under each rating shows the effective Value read by the Binding.</sys:String>
+    <sys:String x:Key="t1451">Without half icons</sys:String>
+    <sys:String x:Key="t1452">With half icons</sys:String>
+    <sys:String x:Key="t1453">The position of the chosen item (0 = first), -1 = nothing. Two-way bindable by default. Setting an out-of-range index clears the selection. Default: -1.</sys:String>
+    <sys:String x:Key="t1454">The path that extracts SelectedValue from each item: "Id", "Genre.Id", "Extra[note]". Empty (default) = the item itself.</sys:String>
+    <sys:String x:Key="t1455">The chosen item's value according to SelectedValuePath. Two-way bindable by default: setting a value selects the first item carrying it; with no match, the selection is cleared.</sys:String>
+    <sys:String x:Key="t1456">Sets a value without raising events: the text changes and the counters follow, but TextChanged is not raised. Click “Normal set”: the counter goes up. Click “Silent set”: the text changes, the counter stays. Type in the field: the counter goes up as usual.</sys:String>
+    <sys:String x:Key="t1457">Normal set</sys:String>
+    <sys:String x:Key="t1458">Silent set</sys:String>
+    <sys:String x:Key="t1459">TextChanged events received: {0}</sys:String>
+    <sys:String x:Key="t1460">Text set normally.</sys:String>
+    <sys:String x:Key="t1461">Text set silently.</sys:String>
+    <sys:String x:Key="t1462">Type here, or click a button.</sys:String>
+    <sys:String x:Key="t1463">Forces the language of the control's default texts (button, dialog title and filter, help text). Empty (default) = follows the window language. Embedded FR/EN/DE/ES texts, any other language falls back to English. An explicit value always wins.</sys:String>
+    <sys:String x:Key="t1464">The message kind colors the toast by default: Info (neutral), Success (green), Warning (orange), Error (red). Your own Background/Foreground/BorderBrush always win.</sys:String>
+    <sys:String x:Key="t1465">Info</sys:String>
+    <sys:String x:Key="t1466">Information message.</sys:String>
+    <sys:String x:Key="t1467">Success</sys:String>
+    <sys:String x:Key="t1468">Everything worked.</sys:String>
+    <sys:String x:Key="t1469">Warning</sys:String>
+    <sys:String x:Key="t1470">Check this field.</sys:String>
+    <sys:String x:Key="t1471">Error</sys:String>
+    <sys:String x:Key="t1472">Something failed.</sys:String>
+    <sys:String x:Key="t1473">Show displays a toast in one line of code, with nothing declared in XAML: it appears over the host and removes itself after 4 seconds.</sys:String>
+    <sys:String x:Key="t1474">Click a button: the toast appears here.</sys:String>
+    <sys:String x:Key="t1475">Each row shows its own badge, bound to a property of the item: text, a dot (empty text) or nothing (null). Same colors as the list badge.</sys:String>
+    <sys:String x:Key="t1476">IsSelected marks the active chip (cyan background by default). The button never toggles on its own: your code or your Binding decides.</sys:String>
+    <sys:String x:Key="t1477">The active chip's colors: background, text and border while IsSelected is true. With nothing set: cyan, black text, normal border.</sys:String>
+    <sys:String x:Key="t1478">Allows the no-color state: a button appears in the dropdown. Default: False.</sys:String>
+    <sys:String x:Key="t1479">True = no color chosen (SelectedColor keeps the last one). Default: False.</sys:String>
+    <sys:String x:Key="t1480">No color</sys:String>
+    <sys:String x:Key="t1481">Fires when the dropdown closes with a choice (Esc cancels).</sys:String>
+    <sys:String x:Key="t1482">Confirmations: {0} — last choice: {1}</sys:String>
+    <sys:String x:Key="t1483">Open the dropdown and pick a color.</sys:String>
+    <sys:String x:Key="t1484">no color</sys:String>
+    <sys:String x:Key="t1485">Fires when the dropdown opens / closes.</sys:String>
+    <sys:String x:Key="t1486">Opened: {0} · Closed: {1} — last: {2}</sys:String>
+    <sys:String x:Key="t1487">Open and close the dropdown.</sys:String>
+    <sys:String x:Key="t1488">Fires on every tag change, including Clear and collection replacement.</sys:String>
+    <sys:String x:Key="t1489">Added: {0} · Removed: {1}</sys:String>
+    <sys:String x:Key="t1490">Add or remove a tag.</sys:String>
+    <sys:String x:Key="t1491">Add</sys:String>
+    <sys:String x:Key="t1492">Clear all</sys:String>
+    <sys:String x:Key="t1493">Replace</sys:String>
+    <sys:String x:Key="t1494">Header band color on mouse hover. Default: null (gray veil).</sys:String>
+    <sys:String x:Key="t1495">Tab focuses the header, Enter and Space expand/collapse.</sys:String>
+    <sys:String x:Key="t1496">Independent copy of a registered theme: start from a base (e.g. Dark), change the accent, register it under your name — the original is never touched.</sys:String>
+    <sys:String x:Key="t1497">Apply Dark + this accent</sys:String>
+    <sys:String x:Key="t1498">Explicit set</sys:String>
+    <sys:String x:Key="t1499">Follows SelectedDate</sys:String>
+    <sys:String x:Key="t1500">Password visible</sys:String>
+    <sys:String x:Key="seg_petit">Small</sys:String>
+    <sys:String x:Key="seg_moyen">Medium</sys:String>
+    <sys:String x:Key="seg_grand">Large</sys:String>
+    <sys:String x:Key="seg_nuit">Night</sys:String>
 </ResourceDictionary>

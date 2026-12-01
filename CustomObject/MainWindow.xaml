@@ -7,7 +7,7 @@
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v55" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v56" Width="1020" Height="860"
         Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -81,6 +81,12 @@
             <Setter Property="Margin" Value="0,4,0,0" />
         </Style>
         <custom:ColorToBrushConverter x:Key="CouleurVersPinceau" />
+        <!-- SegmentedItem en ressources (v56) : assignés en ItemsSource
+             par FindResource (InitialiserPageSegmented) ; Text est une
+             DependencyProperty, DynamicResource suit la langue. -->
+        <custom:SegmentedItem x:Key="segResTous" Text="{DynamicResource seg_tous}" />
+        <custom:SegmentedItem x:Key="segResActifs" Text="{DynamicResource seg_actifs}" />
+        <custom:SegmentedItem x:Key="segResArchives" Text="{DynamicResource seg_archives}" />
             <!-- Titres de section de l'Accueil (v49). Les titres des
                  groupes de la barre latérale sont les en-têtes des
                  ExpanderCustom (v54, lot I) : police posée sur chaque
@@ -546,6 +552,24 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="IsSelected (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1476}" Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal">
+                                <custom:ButtonCustom x:Name="chipTous" Content="{DynamicResource seg_tous}" IsSelected="True" Width="110" Height="36" Margin="0,0,8,0" Click="ChipDemo_Click" />
+                                <custom:ButtonCustom x:Name="chipActifs" Content="{DynamicResource seg_actifs}" Width="110" Height="36" Margin="0,0,8,0" Click="ChipDemo_Click" />
+                                <custom:ButtonCustom x:Name="chipArchives" Content="{DynamicResource seg_archives}" Width="110" Height="36" Click="ChipDemo_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SelectedBackground / SelectedForeground / SelectedBorderBrush (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1477}" Style="{StaticResource Description}" />
+                            <custom:ButtonCustom Content="{DynamicResource seg_actifs}" IsSelected="True" SelectedBackground="#FF7F0799" SelectedForeground="White" SelectedBorderBrush="#FF42A227" Width="140" Height="36" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
                             <TextBox x:Name="code_ButtonCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -949,6 +973,14 @@
                             <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,0" Text="{Binding Value, ElementName=sliderValueTooltipForeground, StringFormat='{}{0}'}" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="DragCompleted (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1443}" Style="{StaticResource Description}" />
+                            <custom:SliderCustom x:Name="sliderDragDemo" Value="40" Width="320" Height="42" ValueChanged="SliderDragDemo_ValueChanged" DragCompleted="SliderDragDemo_DragCompleted" />
+                            <TextBlock x:Name="txtSliderDrag" Text="{DynamicResource t1445}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
@@ -1077,6 +1109,13 @@
                                     </custom:CardCustom>
                                 </ListBoxItem>
                             </custom:ListBoxCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ItemBadgeTextPath (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1475}" Style="{StaticResource Description}" />
+                            <custom:ListBoxCustom x:Name="lstBadgeDemo" ItemBadgeTextPath="TexteBadge" DisplayMemberPath="Nom" Width="320" Height="140" FontSize="14" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1343,9 +1382,10 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IsPasswordRevealed" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsPasswordRevealed (nouveau v56)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0256}" Style="{StaticResource Description}" />
-                            <custom:PasswordRevealCustom Password="secret123" IsPasswordRevealed="True" Width="320" Height="42" FontSize="16" />
+                            <custom:PasswordRevealCustom x:Name="pwdReveleDemo" Password="secret123" IsPasswordRevealed="{Binding IsChecked, ElementName=chkReveleDemo}" Width="320" Height="42" FontSize="16" />
+                            <custom:CheckBoxCustom x:Name="chkReveleDemo" Content="{DynamicResource t1500}" IsChecked="True" FontSize="14" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1716,7 +1756,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Value" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Value (nouveau v56)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0314}" Style="{StaticResource Description}" />
                             <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="20" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
@@ -1949,6 +1989,38 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="SelectedIndex (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1453}" Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboIndexDemo" Width="320" Height="42" FontSize="16" />
+                            <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,8" Text="{Binding SelectedIndex, ElementName=comboIndexDemo, StringFormat='SelectedIndex : {0}'}" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="= 0" Width="100" Height="32" Margin="0,0,8,0" Click="ComboIndexDemo_Click" Tag="0" />
+                                <Button Content="= -1" Width="100" Height="32" Click="ComboIndexDemo_Click" Tag="-1" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SelectedValuePath (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1454}" Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboValuePathDemo" DisplayMemberPath="Nom" SelectedValuePath="Id" Width="320" Height="42" FontSize="16" />
+                            <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,0" Text="{Binding SelectedValue, ElementName=comboValuePathDemo, StringFormat='SelectedValue : {0}'}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SelectedValue (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1455}" Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboValueDemo" DisplayMemberPath="Nom" SelectedValuePath="Id" Width="320" Height="42" FontSize="16" />
+                            <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,8" Text="{Binding SelectedValue, ElementName=comboValueDemo, StringFormat='SelectedValue : {0}'}" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="SelectedValue = 20" Width="180" Height="32" Margin="0,0,8,0" Click="ComboValueDemo_Click" Tag="20" />
+                                <Button Content="SelectedValue = 999" Width="180" Height="32" Click="ComboValueDemo_Click" Tag="999" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
                             <TextBox x:Name="code_ComboBoxCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -2112,6 +2184,13 @@
                             <TextBlock Text="PercentageForeground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0392}" Style="{StaticResource Description}" />
                             <custom:ProgressBarCustom Value="50" ShowPercentage="True" PercentageForeground="Red" Width="300" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="IsIndeterminate (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1449}" Style="{StaticResource Description}" />
+                            <custom:ProgressBarCustom IsIndeterminate="True" Width="300" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2333,9 +2412,18 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="DisplayDate (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="DisplayDate (nouveau v56)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0426}" Style="{StaticResource Description}" />
-                            <custom:DatePickerCustom Width="220" DisplayDate="2027-06-01" Watermark="{DynamicResource t0418}" />
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource t1498}" Style="{StaticResource Description}" Margin="0,0,0,4" />
+                                    <custom:DatePickerCustom Width="220" DisplayDate="2027-06-01" Watermark="{DynamicResource t0418}" />
+                                </StackPanel>
+                                <StackPanel Margin="12,0,0,0">
+                                    <TextBlock Text="{DynamicResource t1499}" Style="{StaticResource Description}" Margin="0,0,0,4" />
+                                    <custom:DatePickerCustom Width="220" SelectedDate="1972-03-24" />
+                                </StackPanel>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2767,6 +2855,24 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="HeaderHoverBackground (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1494}" Style="{StaticResource Description}" />
+                            <custom:ExpanderCustom Header="{DynamicResource t0465}" Width="320" HeaderHoverBackground="LightBlue" IsExpanded="True">
+                                <TextBlock Text="{DynamicResource t0473}" TextWrapping="Wrap" />
+                            </custom:ExpanderCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="FocusedBorderBrush (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1495}" Style="{StaticResource Description}" />
+                            <custom:ExpanderCustom Header="{DynamicResource t0465}" Width="320" FocusedBorderBrush="DodgerBlue">
+                                <TextBlock Text="{DynamicResource t0468}" TextWrapping="Wrap" />
+                            </custom:ExpanderCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
                             <TextBox x:Name="code_ExpanderCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -2864,6 +2970,18 @@
                                 <custom:RatingCustom Value="3" IconShape="Flame" Margin="0,0,16,0" />
                                 <custom:RatingCustom Value="3" IconShape="Lightning" />
                             </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Value (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1450}" Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1451}" Style="{StaticResource Description}" Margin="0,0,0,4" />
+                            <custom:RatingCustom x:Name="ratingVerifSans" Value="4.5" />
+                            <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,10" Text="{Binding Value, ElementName=ratingVerifSans, StringFormat='Value : {0}'}" />
+                            <TextBlock Text="{DynamicResource t1452}" Style="{StaticResource Description}" Margin="0,0,0,4" />
+                            <custom:RatingCustom x:Name="ratingVerifAvec" Value="4.5" AllowHalfIcons="True" />
+                            <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,0" Text="{Binding Value, ElementName=ratingVerifAvec, StringFormat='Value : {0}'}" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -2994,6 +3112,16 @@
                             <TextBlock Text="ShowTextBox" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0527}" Style="{StaticResource Description}" />
                             <custom:FilePickerCustom Mode="Save" ShowTextBox="False" ButtonContent="{DynamicResource t0528}" Filter="{DynamicResource r0082}" DefaultExt="json" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="UiLanguage (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1463}" Style="{StaticResource Description}" />
+                            <TextBlock Text="UiLanguage=&quot;fr-FR&quot;" Style="{StaticResource Description}" Margin="0,0,0,4" />
+                            <custom:FilePickerCustom UiLanguage="fr-FR" Width="320" Height="42" FontSize="16" />
+                            <TextBlock Text="UiLanguage=&quot;en-US&quot;" Style="{StaticResource Description}" Margin="0,10,0,4" />
+                            <custom:FilePickerCustom UiLanguage="en-US" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -3132,6 +3260,37 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="AllowEmpty (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1478}" Style="{StaticResource Description}" />
+                            <custom:ColorPickerCustom AllowEmpty="True" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="IsEmpty (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1479}" Style="{StaticResource Description}" />
+                            <custom:ColorPickerCustom x:Name="colorVideDemo" AllowEmpty="True" IsEmpty="{Binding IsChecked, ElementName=chkVideDemo}" Width="320" Height="42" FontSize="16" />
+                            <custom:CheckBoxCustom x:Name="chkVideDemo" Content="{DynamicResource t1480}" FontSize="14" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ColorConfirmed (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1481}" Style="{StaticResource Description}" />
+                            <custom:ColorPickerCustom x:Name="colorConfirmeDemo" AllowEmpty="True" Width="320" Height="42" FontSize="16" ColorConfirmed="ColorConfirmeDemo_ColorConfirmed" />
+                            <TextBlock x:Name="txtColorConfirme" Text="{DynamicResource t1483}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="DropDownOpened / DropDownClosed (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1485}" Style="{StaticResource Description}" />
+                            <custom:ColorPickerCustom x:Name="colorJournalDemo" Width="320" Height="42" FontSize="16" DropDownOpened="ColorJournalDemo_DropDownOpened" DropDownClosed="ColorJournalDemo_DropDownClosed" />
+                            <TextBlock x:Name="txtColorJournal" Text="{DynamicResource t1487}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
                             <TextBox x:Name="code_ColorPickerCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -3266,6 +3425,14 @@
                             <TextBlock Text="ButtonCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1360}" Style="{StaticResource Description}" />
                             <custom:TimePickerCustom Width="320" Height="42" FontSize="16" ButtonCornerRadius="0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="DropDownOpened / DropDownClosed (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1485}" Style="{StaticResource Description}" />
+                            <custom:TimePickerCustom x:Name="timeJournalDemo" Width="320" Height="42" FontSize="16" DropDownOpened="TimeJournalDemo_DropDownOpened" DropDownClosed="TimeJournalDemo_DropDownClosed" />
+                            <TextBlock x:Name="txtTimeJournal" Text="{DynamicResource t1487}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -3443,6 +3610,19 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="TagsChanged (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1488}" Style="{StaticResource Description}" />
+                            <custom:TagBoxCustom x:Name="tagChangesDemo" Watermark="{DynamicResource t0596}" Width="420" HorizontalAlignment="Left" TagsChanged="TagChangesDemo_TagsChanged" />
+                            <TextBlock x:Name="txtTagsChanges" Text="{DynamicResource t1490}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,8" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="{DynamicResource t1491}" Width="110" Height="32" Margin="0,0,8,0" Click="BtnTagChangesAjouter_Click" />
+                                <Button Content="{DynamicResource t1492}" Width="130" Height="32" Margin="0,0,8,0" Click="BtnTagChangesEffacer_Click" />
+                                <Button Content="{DynamicResource t1493}" Width="120" Height="32" Click="BtnTagChangesRemplacer_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
                             <TextBox x:Name="code_TagBoxCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -3608,6 +3788,32 @@
                             <custom:ToastCustom x:Name="toastDemo19" Title="{DynamicResource r0047}" Message="{DynamicResource r0048}" Duration="6" Width="320" />
                             <custom:ToastCustom x:Name="toastDemo20" Title="{DynamicResource r0049}" Message="{DynamicResource r0050}" Duration="0" Width="320" Margin="0,10,0,0" />
                             <Button Content="{DynamicResource t0622}" Width="160" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnToastSpawn_Click" Tag="toastDemo19,toastDemo20" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Type (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1464}" Style="{StaticResource Description}" />
+                            <custom:ToastCustom x:Name="toastTypeInfo" Type="Info" Title="{DynamicResource t1465}" Message="{DynamicResource t1466}" Width="320" />
+                            <custom:ToastCustom x:Name="toastTypeSuccess" Type="Success" Title="{DynamicResource t1467}" Message="{DynamicResource t1468}" Width="320" Margin="0,10,0,0" />
+                            <custom:ToastCustom x:Name="toastTypeWarning" Type="Warning" Title="{DynamicResource t1469}" Message="{DynamicResource t1470}" Width="320" Margin="0,10,0,0" />
+                            <custom:ToastCustom x:Name="toastTypeError" Type="Error" Title="{DynamicResource t1471}" Message="{DynamicResource t1472}" Width="320" Margin="0,10,0,0" />
+                            <Button Content="{DynamicResource t0624}" Width="160" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnToastSpawn_Click" Tag="toastTypeInfo,toastTypeSuccess,toastTypeWarning,toastTypeError" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Show (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1473}" Style="{StaticResource Description}" />
+                            <Grid x:Name="grilleToastShow" Height="160">
+                                <TextBlock Text="{DynamicResource t1474}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" VerticalAlignment="Top" HorizontalAlignment="Left" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="{DynamicResource t1465}" Width="110" Height="32" Margin="0,0,8,0" Click="BtnToastShow_Click" Tag="Info" />
+                                <Button Content="{DynamicResource t1467}" Width="110" Height="32" Margin="0,0,8,0" Click="BtnToastShow_Click" Tag="Success" />
+                                <Button Content="{DynamicResource t1469}" Width="110" Height="32" Margin="0,0,8,0" Click="BtnToastShow_Click" Tag="Warning" />
+                                <Button Content="{DynamicResource t1471}" Width="110" Height="32" Click="BtnToastShow_Click" Tag="Error" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -3884,9 +4090,9 @@
                             <TextBlock Text="{DynamicResource t0051}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0690}" Style="{StaticResource Description}" />
                             <custom:SegmentedControlCustom>
-                                <sys:String>Day</sys:String>
-                                <sys:String>Week</sys:String>
-                                <sys:String>Month</sys:String>
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>
@@ -3894,17 +4100,17 @@
                         <StackPanel>
                             <TextBlock Text="ItemsSource" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0691}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom x:Name="segItemsSourceDemo" SelectedIndex="0" />
+                            <custom:SegmentedControlCustom x:Name="segItemsSourceDemo" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="SelectedItem" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0692}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom SelectedItem="Month">
-                                <sys:String>Day</sys:String>
-                                <sys:String>Week</sys:String>
-                                <sys:String>Month</sys:String>
+                            <custom:SegmentedControlCustom x:Name="segSelectedItemDemo">
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem x:Name="segItemMois" Text="{DynamicResource seg_mois}" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>
@@ -3913,9 +4119,9 @@
                             <TextBlock Text="SelectedIndex" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0693}" Style="{StaticResource Description}" />
                             <custom:SegmentedControlCustom SelectedIndex="1">
-                                <sys:String>Day</sys:String>
-                                <sys:String>Week</sys:String>
-                                <sys:String>Month</sys:String>
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>
@@ -3931,9 +4137,9 @@
                             <TextBlock Text="SelectedBackground / SelectedForeground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0696}" Style="{StaticResource Description}" />
                             <custom:SegmentedControlCustom SelectedIndex="1" SelectedBackground="Orange" SelectedForeground="White">
-                                <sys:String>Day</sys:String>
-                                <sys:String>Week</sys:String>
-                                <sys:String>Month</sys:String>
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>
@@ -3941,10 +4147,10 @@
                         <StackPanel>
                             <TextBlock Text="Background / Foreground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0698}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom SelectedIndex="0" Background="#FF2D2D2D" Foreground="White">
-                                <sys:String>Day</sys:String>
-                                <sys:String>Week</sys:String>
-                                <sys:String>Month</sys:String>
+                            <custom:SegmentedControlCustom Background="#FF2D2D2D" Foreground="White">
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>
@@ -3953,9 +4159,9 @@
                             <TextBlock Text="SegmentSpacing" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0700}" Style="{StaticResource Description}" />
                             <custom:SegmentedControlCustom SelectedIndex="1" SegmentSpacing="8">
-                                <sys:String>Day</sys:String>
-                                <sys:String>Week</sys:String>
-                                <sys:String>Month</sys:String>
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>
@@ -3963,10 +4169,10 @@
                         <StackPanel>
                             <TextBlock Text="Orientation" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0701}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom Orientation="Vertical" SelectedIndex="0" Width="160" Height="132" HorizontalAlignment="Left">
-                                <sys:String>Petit</sys:String>
-                                <sys:String>Moyen</sys:String>
-                                <sys:String>Grand</sys:String>
+                            <custom:SegmentedControlCustom Orientation="Vertical" Width="160" Height="132" HorizontalAlignment="Left">
+                                <custom:SegmentedItem Text="{DynamicResource seg_petit}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_moyen}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_grand}" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>
@@ -3975,9 +4181,9 @@
                             <TextBlock Text="Padding" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0702}" Style="{StaticResource Description}" />
                             <custom:SegmentedControlCustom SelectedIndex="1" Padding="24,12">
-                                <sys:String>Day</sys:String>
-                                <sys:String>Week</sys:String>
-                                <sys:String>Month</sys:String>
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>
@@ -3986,9 +4192,9 @@
                             <TextBlock Text="FontSize" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0703}" Style="{StaticResource Description}" />
                             <custom:SegmentedControlCustom SelectedIndex="1" FontSize="18">
-                                <sys:String>Day</sys:String>
-                                <sys:String>Week</sys:String>
-                                <sys:String>Month</sys:String>
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>
@@ -3996,9 +4202,9 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0706}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0707}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom SelectedIndex="0">
-                                <custom:SegmentedItem Text="Day" Image="Images/soleil.png" />
-                                <custom:SegmentedItem Text="Night" Image="Images/lune.png" />
+                            <custom:SegmentedControlCustom>
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" Image="Images/soleil.png" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_nuit}" Image="Images/lune.png" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>
@@ -4006,7 +4212,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0708}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0709}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom SelectedIndex="0">
+                            <custom:SegmentedControlCustom>
                                 <custom:SegmentedItem Image="Images/soleil.png" />
                                 <custom:SegmentedItem Image="Images/lune.png" />
                                 <custom:SegmentedItem Image="Images/loupe.png" />
@@ -4017,7 +4223,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0710}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0711}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom SelectedIndex="0">
+                            <custom:SegmentedControlCustom>
                                 <media:BitmapImage UriSource="Images/soleil.png" />
                                 <media:BitmapImage UriSource="Images/lune.png" />
                             </custom:SegmentedControlCustom>
@@ -4027,10 +4233,10 @@
                         <StackPanel>
                             <TextBlock Text="SelectionChanged" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0712}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom x:Name="segDemo" SelectedIndex="0" SelectionChanged="SegDemo_SelectionChanged">
-                                <sys:String>Day</sys:String>
-                                <sys:String>Week</sys:String>
-                                <sys:String>Month</sys:String>
+                            <custom:SegmentedControlCustom x:Name="segDemo" SelectionChanged="SegDemo_SelectionChanged">
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
                             </custom:SegmentedControlCustom>
                             <TextBlock x:Name="txtSegValeur" Text="{DynamicResource t0713}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,0" />
                         </StackPanel>
@@ -4039,7 +4245,11 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0714}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0715}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom x:Name="segVue" SelectedIndex="0" SelectionChanged="SegVue_SelectionChanged" />
+                            <custom:SegmentedControlCustom x:Name="segVue" SelectionChanged="SegVue_SelectionChanged">
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
+                            </custom:SegmentedControlCustom>
                             <TextBlock x:Name="txtVuePeriode" Text="{DynamicResource t0716}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
@@ -4047,7 +4257,11 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0717}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0718}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom x:Name="segFiltreListe" SelectedIndex="0" SelectionChanged="SegFiltre_SelectionChanged" />
+                            <custom:SegmentedControlCustom x:Name="segFiltreListe" SelectionChanged="SegFiltre_SelectionChanged">
+                                <custom:SegmentedItem Text="{DynamicResource seg_tous}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_actifs}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_archives}" />
+                            </custom:SegmentedControlCustom>
                             <custom:ListBoxCustom x:Name="lstTaches" Width="320" Height="120" CornerRadius="8" Margin="0,10,0,0" />
                             <TextBlock x:Name="txtFiltreStatut" Text="{DynamicResource t0719}" FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
@@ -4056,7 +4270,11 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0720}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0721}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom x:Name="segTaille" SelectedIndex="1" SelectionChanged="SegTaille_SelectionChanged" />
+                            <custom:SegmentedControlCustom x:Name="segTaille" SelectedIndex="1" SelectionChanged="SegTaille_SelectionChanged">
+                                <custom:SegmentedItem Text="{DynamicResource seg_petit}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_moyen}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_grand}" />
+                            </custom:SegmentedControlCustom>
                             <TextBlock x:Name="txtTaille" Text="{DynamicResource t0722}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
@@ -4064,7 +4282,10 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0723}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0724}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom x:Name="segTheme" SelectedIndex="0" SelectionChanged="SegTheme_SelectionChanged" />
+                            <custom:SegmentedControlCustom x:Name="segTheme" SelectionChanged="SegTheme_SelectionChanged">
+                                <custom:SegmentedItem Text="{DynamicResource theme_Light}" />
+                                <custom:SegmentedItem Text="{DynamicResource theme_Dark}" />
+                            </custom:SegmentedControlCustom>
                             <Border x:Name="apercuTheme" Background="White" BorderBrush="#FF404040" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,10,0,0">
                                 <TextBlock x:Name="txtTheme" Text="{DynamicResource t0725}" FontSize="13" Foreground="Black" TextWrapping="Wrap" />
                             </Border>
@@ -4298,6 +4519,14 @@
                             <TextBlock Text="{DynamicResource t0759}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0760}" Style="{StaticResource Description}" />
                             <custom:RangeSliderCustom Minimum="0" Maximum="100" LowerValue="20" UpperValue="80" Width="320" Height="42" ValueTooltip="True" ValueTooltipCombined="True" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="DragCompleted (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1446}" Style="{StaticResource Description}" />
+                            <custom:RangeSliderCustom x:Name="rangeDragDemo" Minimum="0" Maximum="100" LowerValue="20" UpperValue="80" Width="320" Height="42" DragCompleted="RangeDragDemo_DragCompleted" />
+                            <TextBlock x:Name="txtRangeDrag" Text="{DynamicResource t1448}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -4811,6 +5040,18 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="SilentUpdate (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1456}" Style="{StaticResource Description}" />
+                            <custom:RichTextBoxCustom x:Name="richSilencieux" ShowToolbar="True" Width="400" Height="110" />
+                            <TextBlock x:Name="txtSilencieuxCompteur" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,8" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="{DynamicResource t1457}" Width="160" Height="32" Margin="0,0,8,0" Click="BtnPoseNormale_Click" />
+                                <Button Content="{DynamicResource t1458}" Width="160" Height="32" Click="BtnPoseSilencieuse_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
                             <TextBox x:Name="code_RichTextBoxCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -4896,6 +5137,18 @@
                                     </Border>
                                 </StackPanel>
                             </Border>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="CloneTheme (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1496}" Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="{DynamicResource t1384}" Width="90" VerticalAlignment="Center" />
+                                <custom:ColorPickerCustom x:Name="cloneAccent" Width="220" Height="36" SelectedColor="#FFFF8C42" />
+                            </StackPanel>
+                            <Border Width="320" Height="42" CornerRadius="8" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" HorizontalAlignment="Left" Margin="0,10,0,0" Background="{Binding SelectedColor, ElementName=cloneAccent, Converter={StaticResource CouleurVersPinceau}}" />
+                            <Button Content="{DynamicResource t1497}" Width="240" Height="40" HorizontalAlignment="Left" Margin="0,12,0,0" Click="BtnCloneTheme_Click" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -5439,10 +5692,10 @@
                         <StackPanel>
                             <TextBlock Text="HoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0704}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom SelectedIndex="0" HoverBackground="#FFE8E8E8">
-                                <sys:String>Day</sys:String>
-                                <sys:String>Week</sys:String>
-                                <sys:String>Month</sys:String>
+                            <custom:SegmentedControlCustom HoverBackground="#FFE8E8E8">
+                                <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
+                                <custom:SegmentedItem Text="{DynamicResource c0030}" />
+                                <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
                             </custom:SegmentedControlCustom>
                         </StackPanel>
                     </Border>

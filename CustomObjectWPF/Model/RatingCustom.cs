@@ -73,9 +73,15 @@ public class RatingCustom : Control
     /// dans les deux sens : on récupère la valeur ET on met la nôtre).
     /// Une valeur hors bornes est bornée (0..Maximum) ; un NaN devient
     /// 0 (comme NumericUpDown en v31, Math.Clamp ne borne pas NaN).
-    /// Sans AllowHalfIcons, la valeur est arrondie à l'entier le plus
-    /// proche ; avec, au 0,5 le plus proche. Le changement lève
-    /// l'événement ValueChanged (ancien / nouveau).
+    /// Sans AllowHalfIcons, Value est arrondie à l'entier le plus
+    /// proche (0,5 monte : 4,5 devient 5 ; 4,24 devient 4) ; avec
+    /// AllowHalfIcons, au 0,5 le plus proche (4,25 devient 4,5).
+    /// L'arrondi fait partie de la valeur EFFECTIVE (coercition) :
+    /// un Binding TwoWay reçoit la valeur arrondie — la source liée
+    /// est mise à jour avec la valeur arrondie, pas la valeur brute
+    /// (v56, lot F : vérifié par test console de ClampAndSnap).
+    /// Le changement lève l'événement ValueChanged (ancien /
+    /// nouveau, valeurs effectives).
     /// Bornage par coercition (v54, lot H — même correctif que le
     /// lot G partout) : la valeur EFFECTIVE est bornée et arrondie,
     /// un Binding TwoWay posé par l'app survit (avant, le callback
@@ -122,8 +128,14 @@ public class RatingCustom : Control
     /// <summary>
     /// Autorise les demi-icônes (faux par défaut). Vrai : un clic
     /// sur la moitié gauche d'une icône vaut +0,5, et Value est
-    /// arrondie au 0,5 le plus proche. Faux : que des icônes
-    /// entières (clic n'importe où sur l'icône = +1).
+    /// arrondie au 0,5 le plus proche (4,25 devient 4,5). Faux :
+    /// que des icônes entières (clic n'importe où sur l'icône =
+    /// +1), et Value est arrondie à l'entier le plus proche
+    /// (0,5 monte : 4,5 devient 5). Dans les deux cas, la valeur
+    /// arrondie est la valeur effective : une source liée en
+    /// TwoWay reçoit la valeur arrondie. Passer de Vrai à Faux
+    /// re-borne la valeur (3,5 devient 4) et lève ValueChanged
+    /// si la valeur effective change.
     /// </summary>
     public static readonly DependencyProperty AllowHalfIconsProperty =
         DependencyProperty.Register(
@@ -556,7 +568,7 @@ public class RatingCustom : Control
         // oldValue / newValue sont les valeurs EFFECTIVES, donc
         // ValueChanged se lève une fois par changement effectif.
         RefreshIcons();
-        if (oldValue != newValue)
+        if (!SilentUpdate.IsSilent && oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
                 oldValue, newValue, ValueChangedEvent));

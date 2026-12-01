@@ -7,7 +7,8 @@
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource ThemeBackground}"
         Loaded="Fenetre_Loaded">
-    <Grid>
+    <!-- x:Name="racine" : hôte des toasts (ToastCustom.Show) -->
+    <Grid x:Name="racine">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="240" />
             <ColumnDefinition Width="*" />
@@ -39,39 +40,32 @@
                                          Click="Deconnexion_Click" />
                 </StackPanel>
 
+                <!-- ItemBadgeTextPath (v56) : la pastille du nombre de
+                     films vus est le badge par item de la ListBox —
+                     elle lit NbVus sur le DataContext de chaque item
+                     (ElementNav, posé dans MainWindow.xaml.cs). -->
                 <custom:ListBoxCustom x:Name="nav" BorderThickness="0"
                                       Background="{DynamicResource ThemeSurface}"
                                       Foreground="{DynamicResource ThemeForeground}"
+                                      ItemBadgeTextPath="NbVus"
+                                      BadgeBackground="{DynamicResource ThemeAccent}"
+                                      BadgeForeground="{DynamicResource ThemeAccentForeground}"
                                       SelectionChanged="Nav_SelectionChangee">
-                    <ListBoxItem custom:DataHelper.Data="page=films">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{DynamicResource nav_films}" FontSize="14"
-                                       Foreground="{DynamicResource ThemeForeground}" />
-                        </StackPanel>
+                    <ListBoxItem x:Name="itemFilms" custom:DataHelper.Data="page=films">
+                        <TextBlock Text="{DynamicResource nav_films}" FontSize="14"
+                                   Foreground="{DynamicResource ThemeForeground}" />
                     </ListBoxItem>
-                    <ListBoxItem custom:DataHelper.Data="page=vus">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{DynamicResource nav_vus}" FontSize="14"
-                                       Foreground="{DynamicResource ThemeForeground}" />
-                            <Border x:Name="pastilleBordure" Margin="8,0,0,0" Padding="6,1"
-                                    CornerRadius="9" VerticalAlignment="Center"
-                                    Background="{DynamicResource ThemeAccent}">
-                                <TextBlock x:Name="pastilleVus" Text="0" FontSize="11"
-                                           Foreground="{DynamicResource ThemeAccentForeground}" />
-                            </Border>
-                        </StackPanel>
+                    <ListBoxItem x:Name="itemVus" custom:DataHelper.Data="page=vus">
+                        <TextBlock Text="{DynamicResource nav_vus}" FontSize="14"
+                                   Foreground="{DynamicResource ThemeForeground}" />
                     </ListBoxItem>
-                    <ListBoxItem custom:DataHelper.Data="page=statistiques">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{DynamicResource nav_statistiques}" FontSize="14"
-                                       Foreground="{DynamicResource ThemeForeground}" />
-                        </StackPanel>
+                    <ListBoxItem x:Name="itemStatistiques" custom:DataHelper.Data="page=statistiques">
+                        <TextBlock Text="{DynamicResource nav_statistiques}" FontSize="14"
+                                   Foreground="{DynamicResource ThemeForeground}" />
                     </ListBoxItem>
-                    <ListBoxItem custom:DataHelper.Data="page=parametres">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{DynamicResource nav_parametres}" FontSize="14"
-                                       Foreground="{DynamicResource ThemeForeground}" />
-                        </StackPanel>
+                    <ListBoxItem x:Name="itemParametres" custom:DataHelper.Data="page=parametres">
+                        <TextBlock Text="{DynamicResource nav_parametres}" FontSize="14"
+                                   Foreground="{DynamicResource ThemeForeground}" />
                     </ListBoxItem>
                 </custom:ListBoxCustom>
             </DockPanel>
@@ -87,6 +81,5 @@
             </Grid>
         </custom:ScrollViewerCustom>
 
-        <custom:ToastCustom x:Name="toast" Grid.ColumnSpan="2" Position="BottomRight" Duration="4" />
     </Grid>
 </Window>

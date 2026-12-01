@@ -11,7 +11,12 @@
         <!-- Titre du film -->
         <TextBlock Text="{DynamicResource fiche_titre}" FontSize="13" FontWeight="SemiBold"
                    Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-        <custom:TextBoxCustom x:Name="titre" Height="36" Margin="0,0,0,12"
+        <!-- Les champs sont liés à la copie de travail (DataContext,
+             posé dans Charger) : les bindings sont TwoWay par
+             défaut, y compris DatePicker, NumericUpDown, ComboBox
+             et RichTextBox depuis la v56 — aucun Mode=TwoWay à
+             écrire, aucune pose/lecture en code. -->
+        <custom:TextBoxCustom x:Name="titre" Height="36" Margin="0,0,0,12" Text="{Binding Titre}"
                               Foreground="{DynamicResource ThemeForeground}"
                               Background="{DynamicResource ThemeBackground}"
                               BorderBrush="{DynamicResource ThemeBorder}" />
@@ -26,7 +31,7 @@
             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                 <TextBlock Text="{DynamicResource fiche_genre}" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-                <custom:ComboBoxCustom x:Name="genre" Height="36"
+                <custom:ComboBoxCustom x:Name="genre" Height="36" SelectedItem="{Binding Genre}"
                                        Foreground="{DynamicResource ThemeForeground}"
                                        Background="{DynamicResource ThemeBackground}"
                                        BorderBrush="{DynamicResource ThemeBorder}" />
@@ -35,7 +40,7 @@
             <StackPanel Grid.Column="1" Margin="8,0,0,0">
                 <TextBlock Text="{DynamicResource fiche_realisateur}" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-                <custom:AutoCompleteBoxCustom x:Name="realisateur" Height="36"
+                <custom:AutoCompleteBoxCustom x:Name="realisateur" Height="36" Text="{Binding Realisateur}"
                                               Foreground="{DynamicResource ThemeForeground}"
                                               Background="{DynamicResource ThemeBackground}"
                                               BorderBrush="{DynamicResource ThemeBorder}" />
@@ -45,7 +50,7 @@
         <!-- Acteurs (étiquettes) -->
         <TextBlock Text="{DynamicResource fiche_acteurs}" FontSize="13" FontWeight="SemiBold"
                    Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-        <custom:TagBoxCustom x:Name="acteurs" MinHeight="36" Margin="0,0,0,12"
+        <custom:TagBoxCustom x:Name="acteurs" MinHeight="36" Margin="0,0,0,12" Tags="{Binding Tags}"
                              Foreground="{DynamicResource ThemeForeground}"
                              Background="{DynamicResource ThemeBackground}"
                              BorderBrush="{DynamicResource ThemeBorder}" />
@@ -56,7 +61,7 @@
         <!-- UiLanguage (v55) : posée en code dans Rafraichir() depuis
              la langue de l'app ; les infobulles viennent des tables
              embarquées de la librairie. -->
-        <custom:RichTextBoxCustom x:Name="critique" ShowToolbar="True" MinHeight="220"
+        <custom:RichTextBoxCustom x:Name="critique" ShowToolbar="True" MinHeight="220" Text="{Binding Critique}"
                                   Margin="0,0,0,12"
                                   Foreground="{DynamicResource ThemeForeground}"
                                   Background="{DynamicResource ThemeBackground}"
@@ -72,7 +77,7 @@
             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                 <TextBlock x:Name="txtNote" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-                <custom:RatingCustom x:Name="note" AllowHalfIcons="True"
+                <custom:RatingCustom x:Name="note" AllowHalfIcons="True" Value="{Binding Note}"
                                      HorizontalAlignment="Left"
                                      Foreground="{DynamicResource ThemeForeground}"
                                      Background="{DynamicResource ThemeBackground}"
@@ -80,7 +85,7 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
-                <custom:CheckBoxCustom x:Name="vu" Content="{DynamicResource fiche_vu}"
+                <custom:CheckBoxCustom x:Name="vu" Content="{DynamicResource fiche_vu}" IsChecked="{Binding Vu}"
                                        Foreground="{DynamicResource ThemeForeground}"
                                        Background="{DynamicResource ThemeBackground}"
                                        BorderBrush="{DynamicResource ThemeBorder}" />
@@ -97,7 +102,7 @@
             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                 <TextBlock Text="{DynamicResource fiche_date_sortie}" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-                <custom:DatePickerCustom x:Name="dateSortie" Height="36"
+                <custom:DatePickerCustom x:Name="dateSortie" Height="36" SelectedDate="{Binding DateSortie}"
                                          Foreground="{DynamicResource ThemeForeground}"
                                          Background="{DynamicResource ThemeBackground}"
                                          BorderBrush="{DynamicResource ThemeBorder}" />
@@ -106,7 +111,7 @@
             <StackPanel Grid.Column="1" Margin="8,0,0,0">
                 <TextBlock Text="{DynamicResource fiche_duree}" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-                <custom:NumericUpDownCustom x:Name="duree" Height="36"
+                <custom:NumericUpDownCustom x:Name="duree" Height="36" Value="{Binding DureeMinutes}"
                                             Minimum="0" Maximum="600" Format="0"
                                             Foreground="{DynamicResource ThemeForeground}"
                                             Background="{DynamicResource ThemeBackground}"
@@ -114,27 +119,29 @@
             </StackPanel>
         </Grid>
 
-        <!-- Importer un synopsis (.txt) dans la critique -->
+        <!-- Importer un synopsis (.txt) dans la critique. Le titre
+             du dialogue et le bouton sont les défauts localisés de
+             la librairie (v56) : ils suivent la Language de la
+             fenêtre, plus besoin de les écraser en DynamicResource.
+             Le Filter reste explicite : ses libellés sont à l'app. -->
         <custom:FilePickerCustom x:Name="importeur" Height="36" Margin="0,0,0,16"
                                  Filter="Fichiers texte (*.txt)|*.txt"
-                                 DialogTitle="{DynamicResource fiche_importer}"
-                                 ButtonContent="{DynamicResource fiche_importer}"
                                  Watermark=""
                                  Foreground="{DynamicResource ThemeForeground}"
                                  Background="{DynamicResource ThemeBackground}"
                                  BorderBrush="{DynamicResource ThemeBorder}"
                                  FilePicked="Importer_FilePicked" />
 
-        <!-- Barre de progression pendant la sauvegarde (cachée au repos) -->
+        <!-- Barre indéterminée pendant la sauvegarde (cachée au
+             repos) : IsIndeterminate (v56) remplace la progression
+             simulée par minuteur. -->
         <StackPanel x:Name="zoneSauvegarde" Visibility="Collapsed" Margin="0,0,0,12">
             <TextBlock Text="{DynamicResource fiche_sauvegarde_en_cours}" FontSize="13"
                        Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,0,0,4" />
             <custom:ProgressBarCustom x:Name="barreSauvegarde" Height="18"
-                                      Minimum="0" Maximum="100" Value="0"
-                                      ShowPercentage="True"
+                                      IsIndeterminate="True"
                                       FillBrush="{DynamicResource ThemeAccent}"
-                                      TrackBrush="{DynamicResource ThemeSurface}"
-                                      PercentageForeground="{DynamicResource ThemeForeground}" />
+                                      TrackBrush="{DynamicResource ThemeSurface}" />
         </StackPanel>
 
         <!-- Boutons : sauvegarder, supprimer, retour -->

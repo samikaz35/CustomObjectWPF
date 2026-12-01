@@ -622,7 +622,7 @@ public class PaginationCustom : Control
     {
         // La valeur reçue est déjà bornée par CoerceCurrentPage.
         RebuildButtons();
-        if (oldValue != newValue)
+        if (!SilentUpdate.IsSilent && oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<int>(
                 oldValue, newValue, PageChangedEvent));

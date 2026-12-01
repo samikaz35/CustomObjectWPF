@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Markup;
+using CustomObjectWPF.Model;
 using MesFilms.Services;
 
 namespace MesFilms;
@@ -56,9 +57,11 @@ public partial class LoginWindow : Window
         // Filet de sécurité : champs vides = message d'erreur.
         if (string.IsNullOrWhiteSpace(txtUtilisateur.Text) || string.IsNullOrEmpty(txtMotDePasse.Password))
         {
-            toast.Title = Langues.Get("msg_erreur");
-            toast.Message = Langues.Get("login_champs_vides");
-            toast.IsOpen = true;
+            // ToastCustom.Show (v56) : durée 0 = le message reste
+            // jusqu'au X ou au clic, comme l'ancienne instance.
+            // L'hôte est le Grid racine (Show cherche un Panel).
+            ToastCustom.Show(racine, Langues.Get("msg_erreur"),
+                             Langues.Get("login_champs_vides"), ToastType.Error, 0);
             return;
         }
 

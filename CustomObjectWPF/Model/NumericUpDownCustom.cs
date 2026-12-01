@@ -52,14 +52,26 @@ public class NumericUpDownCustom : Control
     #region Dependency Properties
 
     /// <summary>
-    /// Valeur courante. Bornée entre Minimum et Maximum.
+    /// Valeur courante. Bornée entre Minimum et Maximum, bindable
+    /// dans les deux sens par défaut (nouveau v56 : avant, il
+    /// fallait écrire Mode=TwoWay, sinon les boutons, la molette
+    /// et la saisie ne mettaient pas la source à jour — même
+    /// défaut que Rating.Value, harmonisé RA5.8). Le bornage est
+    /// fait par coercition : un Binding TwoWay survit aux
+    /// dépassements (les poses internes utilisent SetCurrentValue).
+    /// En XAML : Value="{Binding Quantite}".
+    /// En code : monNombre.Value = 42; double n = monNombre.Value;
     /// </summary>
     public static readonly DependencyProperty ValueProperty =
         DependencyProperty.Register(
             nameof(Value),
             typeof(double),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(0.0, OnValueChanged, CoerceValue));
+            new FrameworkPropertyMetadata(
+                0.0,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnValueChanged,
+                CoerceValue));
 
     /// <summary>
     /// Valeur minimale. Défaut : 0.
@@ -541,7 +553,7 @@ public class NumericUpDownCustom : Control
             // elle, borne la valeur effective sans toucher au
             // Binding — c'est le mécanisme de RangeBase (Slider).
             c.SyncTextFromValue();
-            if (oldValue != newValue)
+            if (!SilentUpdate.IsSilent && oldValue != newValue)
             {
                 c.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
                     oldValue, newValue, ValueChangedEvent));

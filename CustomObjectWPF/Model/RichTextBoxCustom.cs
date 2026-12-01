@@ -18,7 +18,10 @@
 // Les textes du contrôle (infobulles, barre de statut,
 // correcteur) sont embarqués en FR/EN/DE/ES (v55) : la langue
 // suit UiLanguage (ou la Language héritée), repli anglais hors
-// des 4 langues.
+// des 4 langues. La résolution de langue vit dans
+// LanguageResolver (Common.cs, v56) ; Text est lié TwoWay par
+// défaut et les poses silencieuses passent par SilentUpdate
+// (Common.cs, v56).
 // Wrapper Control (comme PasswordBoxCustom) autour d'un vrai RichTextBox :
 // la barre d'outils et l'aperçu imposent un conteneur, et on garde le
 // Document / la sélection du RichTextBox d'origine.
@@ -66,13 +69,31 @@ public class RichTextBoxCustom : Control
     /// Texte brut du contrôle (ou source Markdown quand MarkdownPreview
     /// est vrai). Lecture/écriture dans les deux sens avec la zone
     /// interne. Poser Text remplace le document (mise en forme perdue).
+    /// Lié TwoWay par défaut (BindsTwoWayByDefault, v56) : un Binding
+    /// sans Mode explicite remonte la frappe dans la source, comme
+    /// le TextBox de WPF — avant, il fallait écrire Mode=TwoWay ou
+    /// relire Text en code (constat MesFilms). La remontée se fait
+    /// à chaque changement (UpdateSourceTrigger PropertyChanged,
+    /// le défaut de la métadonnée), pas seulement à la perte de
+    /// focus comme le TextBox de WPF : les compteurs et les
+    /// aperçus liés suivent la frappe en direct.
+    ///   &lt;custom:RichTextBoxCustom Text="{Binding Critique}" /&gt;
+    /// Pour charger un texte sans lever TextChanged, poser dans
+    /// un scope SilentUpdate (Common.cs) : la valeur et le Binding
+    /// circulent, l'événement est retenu. null est ramené à ""
+    /// (coercition, comme le TextBox de WPF : un Binding peut
+    /// pousser null, Text ne vaut jamais null).
     /// </summary>
     public static readonly DependencyProperty TextProperty =
         DependencyProperty.Register(
             nameof(Text),
             typeof(string),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(string.Empty, OnTextChanged));
+            new FrameworkPropertyMetadata(
+                string.Empty,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnTextChanged,
+                CoerceTextValue));
 
     /// <summary>
     /// Document mis en forme (FlowDocument du RichTextBox interne).
@@ -194,6 +215,8 @@ public class RichTextBoxCustom : Control
     /// (celle de la fenêtre). Textes embarqués FR/EN/DE/ES ;
     /// une autre langue retombe en anglais pour les textes, et
     /// le correcteur garde la Language héritée telle quelle.
+    /// La résolution (langue effective, table, correcteur) est
+    /// partagée : LanguageResolver (Common.cs, v56).
     /// </summary>
     public static readonly DependencyProperty UiLanguageProperty =
         DependencyProperty.Register(
@@ -684,10 +707,26 @@ public class RichTextBoxCustom : Control
 
     #region Événements
 
-    /// <summary>Levé quand le texte change (re-levé du RichTextBox interne).</summary>
+    /// <summary>
+    /// Levé quand le texte change : frappe ou collage dans la
+    /// zone interne, confirmation d'un bloc de l'aperçu, et pose
+    /// externe de Text ou de Document (code, XAML, Binding —
+    /// v56 : avant, poser Text en code ne levait rien, un projet
+    /// externe ne pouvait pas observer le changement). Retenu
+    /// pendant un scope SilentUpdate (Common.cs) : charger un
+    /// texte silencieusement ne déclenche pas les handlers.
+    /// Au chargement XAML, il peut partir pendant
+    /// InitializeComponent, avant que les contrôles suivants
+    /// existent : garder les champs null dans le handler (RA6.1).
+    /// </summary>
     public event EventHandler? TextChanged;
 
-    /// <summary>Levé quand la sélection change (re-levé du RichTextBox interne).</summary>
+    /// <summary>
+    /// Levé quand la sélection change (re-levé du RichTextBox
+    /// interne : geste de l'utilisateur ou resynchronisation
+    /// après une pose de Text / Document). Retenu pendant un
+    /// scope SilentUpdate (Common.cs).
+    /// </summary>
     public event EventHandler? SelectionChanged;
 
     #endregion
@@ -869,6 +908,16 @@ public class RichTextBoxCustom : Control
     {
         if (d is RichTextBoxCustom c)
         {
+            // Pose externe (code, XAML, Binding) : _isSyncing est
+            // faux, et c'est ici que TextChanged part (v56 —
+            // avant, poser Text en code ne levait rien). Pose
+            // interne (frappe recopiée dans Text, Document relu,
+            // bloc d'aperçu confirmé) : _isSyncing est vrai et
+            // l'appelant lève TextChanged lui-même, une seule
+            // fois — sans cette garde, chaque frappe lèverait
+            // deux fois (ici pendant le SetCurrentValue, puis
+            // dans InnerBox_TextChanged).
+            bool poseExterne = !c._isSyncing;
             c.SyncTextToInner();
             // Les compteurs viennent de Text : on les recalcule
             // meme si le template n'est pas encore applique (Text
@@ -876,8 +925,16 @@ public class RichTextBoxCustom : Control
             // WordCount / CharacterCount resteraient a 0 jusqu'a
             // OnApplyTemplate (v54, lot J).
             c.RefreshCounts();
+            if (poseExterne) c.LeverTextChanged();
         }
     }
+
+    // Coercition de Text (v56) : null -> "". Le setter CLR
+    // faisait déjà ce ménage, mais un Binding pose la valeur
+    // sans passer par le setter : sans coercition, Text pouvait
+    // valoir null pendant que le champ affichait "".
+    private static object CoerceTextValue(DependencyObject d, object baseValue)
+        => baseValue as string ?? string.Empty;
 
     private static void OnSearchTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -903,11 +960,12 @@ public class RichTextBoxCustom : Control
         if (e.NewValue is not FlowDocument doc)
         {
             // Document mis a null : on repart d'un document vide
-            // (le SetValue redeclenche ce callback avec le nouveau
-            // document). Avant le template, Text suit le vide.
+            // (le SetCurrentValue redeclenche ce callback avec le
+            // nouveau document, sans detruire un Binding sur
+            // Document — v56). Avant le template, Text suit le vide.
             if (c._innerBox != null)
             {
-                c.SetValue(DocumentProperty, new FlowDocument(new Paragraph()));
+                c.SetCurrentValue(DocumentProperty, new FlowDocument(new Paragraph()));
             }
             else
             {
@@ -949,7 +1007,11 @@ public class RichTextBoxCustom : Control
             {
                 _innerBox.Document = doc;
             }
-            if (texteChange) SetValue(TextProperty, nouveauTexte);
+            // SetCurrentValue (v56) : Text est TwoWay par défaut,
+            // un SetValue détruirait le Binding de l'app dès le
+            // premier Document posé. La valeur effective change
+            // et la source liée reçoit le nouveau texte.
+            if (texteChange) SetCurrentValue(TextProperty, nouveauTexte);
         }
         finally
         {
@@ -958,7 +1020,7 @@ public class RichTextBoxCustom : Control
         RefreshCounts();
         RefreshWatermark();
         if (MarkdownPreview) RendreApercu();
-        if (texteChange) TextChanged?.Invoke(this, EventArgs.Empty);
+        if (texteChange) LeverTextChanged();
     }
 
     private static void OnMarkdownPreviewChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -974,18 +1036,21 @@ public class RichTextBoxCustom : Control
         if (d is RichTextBoxCustom c)
         {
             // Borné 0,5 - 3,0 : une valeur hors bornes est ramenée
-            // (le SetValue redéclenche ce callback avec la valeur bornée).
+            // (le SetCurrentValue redéclenche ce callback avec la
+            // valeur bornée, sans détruire un Binding sur Zoom —
+            // v56 ; avant, un SetValue tuait le Binding dès la
+            // première valeur hors bornes).
             // NaN (binding erroné) : ramené à 1,0 (Math.Clamp(NaN) = NaN).
             double z = c.Zoom;
             if (double.IsNaN(z))
             {
-                c.SetValue(ZoomProperty, 1.0);
+                c.SetCurrentValue(ZoomProperty, 1.0);
                 return;
             }
             double borne = Math.Clamp(z, 0.5, 3.0);
             if (borne != z)
             {
-                c.SetValue(ZoomProperty, borne);
+                c.SetCurrentValue(ZoomProperty, borne);
                 return;
             }
             c.RefreshZoom();
@@ -1097,7 +1162,8 @@ public class RichTextBoxCustom : Control
         // Le document interne vient d'etre remplace : Document suit
         // (sinon la propriete pointerait sur l'ancien document).
         // OnDocumentChanged voit la meme instance et ne fait rien.
-        SetValue(DocumentProperty, _innerBox.Document);
+        // SetCurrentValue (v56) : un Binding sur Document survit.
+        SetCurrentValue(DocumentProperty, _innerBox.Document);
         RefreshCounts();
         RefreshWatermark();
         // En aperçu, le rendu suit Text (v54 : sans ça, la
@@ -1116,8 +1182,12 @@ public class RichTextBoxCustom : Control
         {
             // Le texte vient du champ : on le recopie dans Text (la
             // garde empêche OnTextChanged de le recopier en retour).
+            // SetCurrentValue (v56) : la frappe remonte dans la
+            // source du Binding TwoWay sans détruire le Binding
+            // (un SetValue le remplacerait par une valeur locale
+            // dès la première lettre).
             string t = LireTexteInner();
-            if (Text != t) SetValue(TextProperty, t);
+            if (Text != t) SetCurrentValue(TextProperty, t);
             RefreshCounts();
             RefreshWatermark();
         }
@@ -1125,15 +1195,40 @@ public class RichTextBoxCustom : Control
         {
             _isSyncing = false;
         }
+        // Réconciliation (v56) : si la source du Binding TwoWay a
+        // transformé la valeur pendant la remontée (setter qui
+        // réécrit, ex. : tout en majuscules), Text diffère du
+        // champ — la source gagne, le champ est resynchronisé.
+        // Frappe normale : Text == champ, aucun effet, le curseur
+        // ne bouge pas.
+        if (Text != LireTexteInner()) SyncTextToInner();
         RefreshBarreOutils();
         if (MarkdownPreview) RendreApercu();
-        TextChanged?.Invoke(this, EventArgs.Empty);
+        LeverTextChanged();
     }
 
     private void InnerBox_SelectionChanged(object sender, RoutedEventArgs e)
     {
         RefreshBarreOutils();
-        SelectionChanged?.Invoke(this, EventArgs.Empty);
+        LeverSelectionChanged();
+    }
+
+    // Levées des événements CLR du contrôle (v56) : un seul
+    // endroit par événement, gardé par SilentUpdate. Pendant un
+    // scope silencieux (chargement d'une fiche, pose en code),
+    // les valeurs et les Bindings circulent mais les handlers de
+    // l'app ne sont pas déclenchés. Hors scope — frappe, clics,
+    // poses normales — tout part comme avant. La
+    // synchronisation interne (compteurs, aperçu, barre
+    // d'outils) n'est jamais retenue : seul l'événement l'est.
+    private void LeverTextChanged()
+    {
+        if (!SilentUpdate.IsSilent) TextChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void LeverSelectionChanged()
+    {
+        if (!SilentUpdate.IsSilent) SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -1664,7 +1759,9 @@ public class RichTextBoxCustom : Control
         _isSyncing = true;
         try
         {
-            SetValue(TextProperty, nouveauTexte);
+            // SetCurrentValue (v56) : le texte confirmé remonte
+            // dans la source du Binding TwoWay, Binding intact.
+            SetCurrentValue(TextProperty, nouveauTexte);
         }
         finally
         {
@@ -1674,7 +1771,7 @@ public class RichTextBoxCustom : Control
         RefreshCounts();
         RefreshWatermark();
         RendreApercu();
-        TextChanged?.Invoke(this, EventArgs.Empty);
+        LeverTextChanged();
     }
 
     #endregion
@@ -2046,7 +2143,9 @@ public class RichTextBoxCustom : Control
         {
             if (Document == null)
             {
-                SetValue(DocumentProperty, _innerBox.Document);
+                // SetCurrentValue (v56) : adopter le document du
+                // champ interne sans détruire un Binding.
+                SetCurrentValue(DocumentProperty, _innerBox.Document);
             }
             else if (!ReferenceEquals(_innerBox.Document, Document))
             {
@@ -3374,13 +3473,17 @@ public class RichTextBoxCustom : Control
 
     #region Barre d'outils (langue embarquée v55, bascule, recherche, statut, molette)
 
-    // --- Langue de l'interface du contrôle (v55) ---
+    // --- Langue de l'interface du contrôle (v55, résolveur v56) ---
     // Textes embarqués (FR/EN/DE/ES) : le contrôle se suffit à
     // lui-même, sans le gestionnaire de langue (fonctionnalité
-    // de la vitrine, déménagée en v55). La langue effective vient de
-    // UiLanguage, sinon de la Language héritée ; hors des 4
-    // langues, les textes retombent en anglais et le correcteur
-    // garde la Language héritée telle quelle (Samuel, 2026-12-01).
+    // de la vitrine, déménagée en v55). La résolution — langue
+    // effective (UiLanguage, sinon Language héritée), clé de
+    // table, langue du correcteur — vit dans LanguageResolver
+    // (Common.cs, v56), partagée avec les contrôles qui auront
+    // leurs propres textes ; les tables ci-dessous restent ici.
+    // Hors des 4 langues, les textes retombent en anglais et le
+    // correcteur garde la Language héritée telle quelle
+    // (Samuel, 2026-12-01).
 
     private static readonly Dictionary<string, string> TextesFr = new()
     {
@@ -3506,42 +3609,20 @@ public class RichTextBoxCustom : Control
         { "RichTextBox_BlockEdit_Tooltip", "Fuente Markdown — Esc cancela, Ctrl+Enter confirma" },
     };
 
-    // Étiquette de langue effective (BCP 47) : UiLanguage si
-    // renseignée, sinon la Language héritée.
-    private string EtiquetteLangueEffective()
-    {
-        string etiquette = (UiLanguage ?? "").Trim();
-        if (etiquette.Length == 0) etiquette = Language.IetfLanguageTag;
-        return etiquette;
-    }
-
-    // Sous-étiquette principale normalisée ("fr-FR" -> "fr").
-    private static string SousEtiquettePrincipale(string etiquette)
-    {
-        string t = (etiquette ?? "").Trim().Replace('_', '-').ToLowerInvariant();
-        int tiret = t.IndexOf('-');
-        return tiret >= 0 ? t.Substring(0, tiret) : t;
-    }
-
-    // Code de table des textes : fr/de/es explicites, tout le
-    // reste -> en (repli anglais d'office).
-    private static string CodeLangueTextes(string etiquette)
-    {
-        string code = SousEtiquettePrincipale(etiquette);
-        return code is "fr" or "de" or "es" ? code : "en";
-    }
-
     // Texte d'interface dans la langue effective : table
-    // embarquée, sinon le repli anglais du site d'appel.
+    // embarquée choisie par LanguageResolver (UiLanguage, sinon
+    // Language héritée ; hors fr/de/es -> anglais), sinon le
+    // repli anglais du site d'appel si la clé est absente.
     private string TexteLangue(string cle, string repliAnglais)
     {
-        Dictionary<string, string> table = CodeLangueTextes(EtiquetteLangueEffective()) switch
-        {
-            "fr" => TextesFr,
-            "de" => TextesDe,
-            "es" => TextesEs,
-            _ => TextesEn,
-        };
+        Dictionary<string, string> table =
+            LanguageResolver.ResolveTableKey(UiLanguage, Language.IetfLanguageTag) switch
+            {
+                "fr" => TextesFr,
+                "de" => TextesDe,
+                "es" => TextesEs,
+                _ => TextesEn,
+            };
         return table.TryGetValue(cle, out string? valeur) ? valeur : repliAnglais;
     }
 
@@ -3654,18 +3735,10 @@ public class RichTextBoxCustom : Control
     /// effective pour les 4 langues du correcteur WPF (fr-FR /
     /// en-US / de-DE / es-ES). Hors des 4, on garde la Language
     /// héritée telle quelle (pas de forçage en anglais).
+    /// Résolution partagée : LanguageResolver (Common.cs, v56).
     /// </summary>
     private XmlLanguage LangueCorrecteur()
-    {
-        return SousEtiquettePrincipale(EtiquetteLangueEffective()) switch
-        {
-            "fr" => XmlLanguage.GetLanguage("fr-FR"),
-            "de" => XmlLanguage.GetLanguage("de-DE"),
-            "es" => XmlLanguage.GetLanguage("es-ES"),
-            "en" => XmlLanguage.GetLanguage("en-US"),
-            _ => Language,
-        };
-    }
+        => LanguageResolver.SpellCheckLanguage(UiLanguage, Language);
 
     /// <summary>
     /// Molette sur l'éditeur ou l'aperçu (v53, C3) : elle fait
@@ -3971,7 +4044,10 @@ public class RichTextBoxCustom : Control
     private void Recherche_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (_champRecherche == null) return;
-        SearchText = _champRecherche.Text ?? string.Empty;
+        // SetCurrentValue (v56) : la frappe dans le champ de
+        // recherche recopie SearchText sans détruire un Binding
+        // posé dessus par l'app (le setter CLR ferait un SetValue).
+        SetCurrentValue(SearchTextProperty, _champRecherche.Text ?? string.Empty);
         if (string.IsNullOrEmpty(SearchText))
         {
             if (_texteResultatRecherche != null) _texteResultatRecherche.Text = string.Empty;

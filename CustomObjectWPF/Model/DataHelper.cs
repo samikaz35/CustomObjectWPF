@@ -101,11 +101,11 @@ public static class DataHelper
             string cle = changees[0];
             ancien.TryGetValue(cle, out string? vAncien);
             nouveau.TryGetValue(cle, out string? vNouveau);
-            DataChanged?.Invoke(null, new DataChangedEventArgs(d, cle, vAncien, vNouveau));
+            if (!SilentUpdate.IsSilent) DataChanged?.Invoke(null, new DataChangedEventArgs(d, cle, vAncien, vNouveau));
         }
         else
         {
-            DataChanged?.Invoke(null, new DataChangedEventArgs(d, null, null, null));
+            if (!SilentUpdate.IsSilent) DataChanged?.Invoke(null, new DataChangedEventArgs(d, null, null, null));
         }
     }
 

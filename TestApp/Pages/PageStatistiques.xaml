@@ -26,10 +26,10 @@
             <!-- Onglet Vue d'ensemble -->
             <TabItem Header="{DynamicResource stats_vue}" Foreground="{DynamicResource ThemeForeground}">
                 <StackPanel Margin="14">
-                    <!-- Période : les segments sont posés en code (les textes
-                         suivent la langue ; SegmentedItem n'est pas un
-                         DependencyObject, {DynamicResource} ne peut pas
-                         les traduire tout seul). -->
+                    <!-- Période : les textes des segments sont des
+                         {DynamicResource} sur SegmentedItem.Text
+                         (v56) — ils suivent la langue tout seuls.
+                         SelectedIndex="2" = Tout au départ. -->
                     <TextBlock Text="{DynamicResource stats_periode}" FontSize="14" FontWeight="SemiBold"
                                Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,6" />
                     <custom:SegmentedControlCustom x:Name="segPeriode" Height="36" Width="340"
@@ -39,7 +39,12 @@
                                                    BorderBrush="{DynamicResource ThemeBorder}"
                                                    SelectedBackground="{DynamicResource ThemeAccent}"
                                                    SelectedForeground="{DynamicResource ThemeAccentForeground}"
-                                                   SelectionChanged="Periode_Changee" />
+                                                   SelectedIndex="2"
+                                                   SelectionChanged="Periode_Changee">
+                        <custom:SegmentedItem Text="{DynamicResource per_semaine}" />
+                        <custom:SegmentedItem Text="{DynamicResource per_mois}" />
+                        <custom:SegmentedItem Text="{DynamicResource per_tout}" />
+                    </custom:SegmentedControlCustom>
 
                     <!-- Jauge des films vus -->
                     <custom:CircularProgressBarCustom x:Name="jaugeVus" Width="150" Height="150"

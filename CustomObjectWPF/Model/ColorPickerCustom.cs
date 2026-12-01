@@ -84,6 +84,40 @@ public class ColorChangedEventArgs : RoutedEventArgs
 public delegate void ColorChangedEventHandler(object sender, ColorChangedEventArgs e);
 
 /// <summary>
+/// Arguments de l'événement ColorConfirmed (nouveau v56) : la
+/// couleur au moment où la Popup s'est ouverte et celle au moment
+/// où elle se referme avec un choix, plus l'état vide avant / après
+/// (OldIsEmpty / IsEmpty). La valeur courante est aussi lisible via
+/// SelectedColor et IsEmpty sur le contrôle.
+/// </summary>
+public class ColorConfirmedEventArgs : RoutedEventArgs
+{
+    public ColorConfirmedEventArgs(
+        RoutedEvent routedEvent,
+        Media.Color ancienneCouleur,
+        Media.Color nouvelleCouleur,
+        bool ancienVide,
+        bool nouveauVide)
+        : base(routedEvent)
+    {
+        OldColor = ancienneCouleur;
+        NewColor = nouvelleCouleur;
+        OldIsEmpty = ancienVide;
+        IsEmpty = nouveauVide;
+    }
+
+    public Media.Color OldColor { get; }
+
+    public Media.Color NewColor { get; }
+
+    public bool OldIsEmpty { get; }
+
+    public bool IsEmpty { get; }
+}
+
+public delegate void ColorConfirmedEventHandler(object sender, ColorConfirmedEventArgs e);
+
+/// <summary>
 /// Sélecteur de couleur : un champ qui montre la couleur choisie
 /// (aperçu + code hex, visibles même quand la Popup est fermée) et
 /// une Popup qui s'ouvre au clic : palette prédéfinie, trois
@@ -95,6 +129,11 @@ public delegate void ColorChangedEventHandler(object sender, ColorChangedEventAr
 ///   Converter={StaticResource CouleurVersPinceau}}" ;
 /// - en code-behind : monPicker.SelectedColor (Color) ou
 ///   monPicker.ColorChanged += ... (e.NewColor).
+/// ColorChanged se déclenche en continu (chaque mouvement de
+/// curseur) ; pour réagir une seule fois, quand le choix est
+/// terminé, écoute ColorConfirmed (nouveau v56) : il se déclenche
+/// quand la Popup se referme avec un choix. Avec AllowEmpty = True,
+/// l'utilisateur peut aussi choisir « aucune couleur » (IsEmpty).
 /// </summary>
 public class ColorPickerCustom : Control
 {
@@ -143,7 +182,47 @@ public class ColorPickerCustom : Control
             nameof(IsDropDownOpen),
             typeof(bool),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(false));
+            new PropertyMetadata(false, OnIsDropDownOpenChanged));
+
+    /// <summary>
+    /// Autorise l'état « aucune couleur » (nouveau v56). Faux
+    /// (défaut) = comportement d'avant : il y a toujours une
+    /// couleur choisie, et IsEmpty reste faux. Vrai : un bouton
+    /// « Aucune couleur » apparaît dans la Popup ; il pose
+    /// IsEmpty = True (l'aperçu montre alors un damier barré).
+    /// En XAML : AllowEmpty="True".
+    /// </summary>
+    public static readonly DependencyProperty AllowEmptyProperty =
+        DependencyProperty.Register(
+            nameof(AllowEmpty),
+            typeof(bool),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(false, OnAllowEmptyChanged));
+
+    /// <summary>
+    /// Vrai = aucune couleur n'est choisie (nouveau v56). Ne peut
+    /// être vrai que si AllowEmpty est vrai : poser IsEmpty = True
+    /// avec AllowEmpty = False est coercé à False (la coercition
+    /// du DP le ramène à faux, sans erreur — l'état vide n'existe
+    /// pas tant qu'il n'est pas autorisé). Repasser AllowEmpty à
+    /// False re-coerce IsEmpty à False. SelectedColor garde la
+    /// dernière couleur choisie pendant l'état vide : elle revient
+    /// telle quelle dès qu'on re-choisit une couleur (pastille,
+    /// curseur, champ Hex ou code), ce qui repose IsEmpty à False.
+    /// Bindable dans les deux sens (TwoWay par défaut).
+    /// En XAML : IsEmpty="{Binding SansCouleur}".
+    /// En code : if (monPicker.IsEmpty) { ... }
+    /// </summary>
+    public static readonly DependencyProperty IsEmptyProperty =
+        DependencyProperty.Register(
+            nameof(IsEmpty),
+            typeof(bool),
+            typeof(ColorPickerCustom),
+            new FrameworkPropertyMetadata(
+                false,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                null,
+                CoerceIsEmpty));
 
     /// <summary>
     /// Coins arrondis du champ (et de la Popup). 0 = rectangle vif.
@@ -408,6 +487,18 @@ public class ColorPickerCustom : Control
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
+    public bool AllowEmpty
+    {
+        get => (bool)GetValue(AllowEmptyProperty);
+        set => SetValue(AllowEmptyProperty, value);
+    }
+
+    public bool IsEmpty
+    {
+        get => (bool)GetValue(IsEmptyProperty);
+        set => SetValue(IsEmptyProperty, value);
+    }
+
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -548,7 +639,7 @@ public class ColorPickerCustom : Control
 
     #endregion
 
-    #region Événement ColorChanged
+    #region Événements ColorChanged / ColorConfirmed / DropDownOpened / DropDownClosed
 
     /// <summary>
     /// Déclenché quand la couleur change, d'où que vienne le
@@ -567,6 +658,71 @@ public class ColorPickerCustom : Control
         remove => RemoveHandler(ColorChangedEvent, value);
     }
 
+    /// <summary>
+    /// Se déclenche quand la Popup se referme AVEC un choix
+    /// (nouveau v56) : couleur choisie (pastille, curseurs, champ
+    /// Hex validé) ou couleur effacée (« Aucune couleur »). C'est
+    /// l'événement « le choix est terminé » : parfait pour
+    /// sauvegarder une seule fois, là où ColorChanged se déclenche
+    /// en continu pendant le glissement des curseurs.
+    /// Pas de ColorConfirmed si la Popup se referme sans choix :
+    /// Échap (annulation : la couleur d'ouverture est restaurée),
+    /// clic extérieur sans avoir rien touché, ou curseurs ramenés
+    /// à la couleur d'ouverture. Un clic extérieur APRÈS un
+    /// changement confirme (les changements sont appliqués en
+    /// direct, comme avant). e.OldColor / e.NewColor donnent la
+    /// couleur d'ouverture et la couleur confirmée ; e.IsEmpty dit
+    /// si le choix confirmé est « aucune couleur ».
+    /// En XAML : ColorConfirmed="MonPicker_ColorConfirmed".
+    /// En code : monPicker.ColorConfirmed += (s, e) => { if (e.IsEmpty) ... else Sauver(e.NewColor); };
+    /// </summary>
+    public static readonly RoutedEvent ColorConfirmedEvent = EventManager.RegisterRoutedEvent(
+        nameof(ColorConfirmed), RoutingStrategy.Bubble, typeof(ColorConfirmedEventHandler), typeof(ColorPickerCustom));
+
+    public event ColorConfirmedEventHandler ColorConfirmed
+    {
+        add => AddHandler(ColorConfirmedEvent, value);
+        remove => RemoveHandler(ColorConfirmedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand la Popup s'ouvre (IsDropDownOpen passe
+    /// à vrai), comme le ComboBox de WPF (nouveau v56).
+    /// En XAML : DropDownOpened="MonPicker_DropDownOpened".
+    /// </summary>
+    public static readonly RoutedEvent DropDownOpenedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DropDownOpened),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(ColorPickerCustom));
+
+    public event RoutedEventHandler DropDownOpened
+    {
+        add => AddHandler(DropDownOpenedEvent, value);
+        remove => RemoveHandler(DropDownOpenedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand la Popup se ferme (IsDropDownOpen passe
+    /// à faux), comme le ComboBox de WPF (nouveau v56). Quand un
+    /// choix est confirmé, ColorConfirmed se déclenche juste avant
+    /// DropDownClosed.
+    /// En XAML : DropDownClosed="MonPicker_DropDownClosed".
+    /// </summary>
+    public static readonly RoutedEvent DropDownClosedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DropDownClosed),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(ColorPickerCustom));
+
+    public event RoutedEventHandler DropDownClosed
+    {
+        add => AddHandler(DropDownClosedEvent, value);
+        remove => RemoveHandler(DropDownClosedEvent, value);
+    }
+
     #endregion
 
     #region Champs
@@ -582,6 +738,7 @@ public class ColorPickerCustom : Control
     private Controls.TextBlock? _valueB;
     private Controls.TextBox? _hexBox;
     private Controls.Button? _copyHexButton;
+    private Controls.Button? _clearColorButton;
     private DispatcherTimer? _copyFeedbackTimer;
     private Controls.TextBlock? _hexWatermark;
 
@@ -595,6 +752,28 @@ public class ColorPickerCustom : Control
     // vers les curseurs / le champ Hex, on ne doit pas relire ces
     // mêmes curseurs pour réécrire SelectedColor (boucle infinie).
     private bool _isSyncing;
+
+    // Photo de l'état à l'ouverture de la Popup (nouveau v56) :
+    // sert à décider, à la fermeture, si un choix a été fait
+    // (ColorConfirmed) et à restaurer l'état si l'utilisateur
+    // annule avec Échap.
+    private Media.Color _couleurOuverture;
+    private bool _videOuverture;
+
+    // Vrai quand l'utilisateur a fait un choix explicite pendant
+    // cette ouverture (pastille, champ Hex validé, « Aucune
+    // couleur ») : confirme même si la valeur finale égale celle
+    // d'ouverture (ex. re-cliquer la même pastille).
+    private bool _choixExplicite;
+
+    // Vrai pendant une fermeture par Échap : pas de
+    // ColorConfirmed, et l'état d'ouverture est restauré.
+    private bool _annulation;
+
+    // Vrai pendant la restauration d'Échap : le callback de
+    // SelectedColor ne doit pas reposer IsEmpty à False pendant
+    // qu'on restaure (l'état vide d'ouverture doit revenir).
+    private bool _restauration;
 
     #endregion
 
@@ -667,7 +846,66 @@ public class ColorPickerCustom : Control
             Media.Color ancienne = e.OldValue is Media.Color a ? a : Media.Colors.Black;
             Media.Color nouvelle = e.NewValue is Media.Color n ? n : Media.Colors.Black;
             picker.RefreshFromColor();
-            picker.RaiseEvent(new ColorChangedEventArgs(ColorChangedEvent, ancienne, nouvelle));
+            // Choisir une couleur sort de l'état vide (nouveau
+            // v56) : pastille, curseur, Hex ou code, tout passe par
+            // ici. Pendant la restauration d'Échap, on laisse
+            // AnnulerEtFermer reposer l'état vide d'ouverture.
+            if (picker.IsEmpty && !picker._restauration)
+                picker.SetCurrentValue(IsEmptyProperty, false);
+            if (!SilentUpdate.IsSilent) picker.RaiseEvent(new ColorChangedEventArgs(ColorChangedEvent, ancienne, nouvelle));
+        }
+    }
+
+    // Coercition d'IsEmpty (nouveau v56) : l'état vide n'existe
+    // que si AllowEmpty est vrai. Poser IsEmpty = True avec
+    // AllowEmpty = False donne False (pas d'erreur, pas d'état
+    // impossible à afficher).
+    private static object CoerceIsEmpty(DependencyObject d, object baseValue)
+    {
+        if (baseValue is true && d is ColorPickerCustom picker && !picker.AllowEmpty)
+            return false;
+        return baseValue;
+    }
+
+    private static void OnAllowEmptyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // AllowEmpty vient de changer : re-coercer IsEmpty
+        // (repasser AllowEmpty à False éteint l'état vide).
+        if (d is ColorPickerCustom picker) picker.CoerceValue(IsEmptyProperty);
+    }
+
+    // Ouverture / fermeture de la Popup (nouveau v56) : même
+    // patron que ComboBoxCustom / DatePickerCustom — le callback
+    // du DP est le seul endroit qui lève DropDownOpened /
+    // DropDownClosed, donc tous les chemins (clic, code, Binding,
+    // clic extérieur qui referme le Popup) sont couverts.
+    private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not ColorPickerCustom picker) return;
+        if ((bool)e.NewValue)
+        {
+            picker._couleurOuverture = picker.SelectedColor;
+            picker._videOuverture = picker.IsEmpty;
+            picker._choixExplicite = false;
+            picker._annulation = false;
+            if (!SilentUpdate.IsSilent) picker.RaiseEvent(new RoutedEventArgs(DropDownOpenedEvent, picker));
+        }
+        else
+        {
+            bool confirme = !picker._annulation
+                && (picker._choixExplicite
+                    || picker.SelectedColor != picker._couleurOuverture
+                    || picker.IsEmpty != picker._videOuverture);
+            if (confirme)
+            {
+                picker.RaiseEvent(new ColorConfirmedEventArgs(
+                    ColorConfirmedEvent,
+                    picker._couleurOuverture,
+                    picker.SelectedColor,
+                    picker._videOuverture,
+                    picker.IsEmpty));
+            }
+            if (!SilentUpdate.IsSilent) picker.RaiseEvent(new RoutedEventArgs(DropDownClosedEvent, picker));
         }
     }
 
@@ -796,13 +1034,26 @@ public class ColorPickerCustom : Control
         }
     }
 
+    // Bouton « Aucune couleur » (nouveau v56, visible seulement
+    // si AllowEmpty) : pose l'état vide et referme la Popup.
+    // SelectedColor garde la dernière couleur choisie.
+    private void ClearColorButton_Click(object sender, RoutedEventArgs e)
+    {
+        _choixExplicite = true;
+        SetCurrentValue(IsEmptyProperty, true);
+        SetCurrentValue(IsDropDownOpenProperty, false);
+        Focus();
+    }
+
     // Clic sur une pastille : la couleur est choisie et la Popup se
     // referme (le clic a déjà posé la sélection via SelectedColor).
     private void PresetButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Controls.Button pastille && pastille.Tag is Media.Color couleur)
         {
+            _choixExplicite = true;
             SetCurrentValue(SelectedColorProperty, couleur);
+            SetCurrentValue(IsEmptyProperty, false);
             SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
         }
@@ -821,6 +1072,10 @@ public class ColorPickerCustom : Control
     {
         if (_isSyncing) return;
         if (_sliderR == null || _sliderV == null || _sliderB == null) return;
+        // Bouger un curseur, c'est choisir une couleur : on sort de
+        // l'état vide même si la couleur reconstruite égale celle
+        // gardée en mémoire (nouveau v56).
+        if (IsEmpty) SetCurrentValue(IsEmptyProperty, false);
         Media.Color couleur = Media.Color.FromRgb(
             (byte)_sliderR.Value,
             (byte)_sliderV.Value,
@@ -849,9 +1104,7 @@ public class ColorPickerCustom : Control
         }
         else if (e.Key == Key.Escape)
         {
-            _hexBox.Text = ToHex(SelectedColor);
-            SetCurrentValue(IsDropDownOpenProperty, false);
-            Focus();
+            AnnulerEtFermer();
             e.Handled = true;
         }
     }
@@ -874,6 +1127,8 @@ public class ColorPickerCustom : Control
         if (_hexBox == null) return;
         if (TryParseHex(_hexBox.Text, out Media.Color couleur))
         {
+            _choixExplicite = true;
+            if (IsEmpty) SetCurrentValue(IsEmptyProperty, false);
             if (couleur != SelectedColor)
                 SetCurrentValue(SelectedColorProperty, couleur);
             else
@@ -1002,6 +1257,9 @@ public class ColorPickerCustom : Control
             _hexBox.LostFocus -= HexBox_LostFocus;
         }
         if (_copyHexButton != null) _copyHexButton.Click -= CopyHexButton_Click;
+        if (_clearColorButton != null) _clearColorButton.Click -= ClearColorButton_Click;
+        if (_popup?.Child is UIElement ancienContenuPopup)
+            ancienContenuPopup.PreviewKeyDown -= PopupChild_PreviewKeyDown;
         if (_copyFeedbackTimer != null)
         {
             _copyFeedbackTimer.Tick -= CopyFeedbackTimer_Tick;
@@ -1019,6 +1277,7 @@ public class ColorPickerCustom : Control
         _valueB = Template.FindName("valueB", this) as Controls.TextBlock;
         _hexBox = Template.FindName("hexBox", this) as Controls.TextBox;
         _copyHexButton = Template.FindName("copyHexButton", this) as Controls.Button;
+        _clearColorButton = Template.FindName("clearColorButton", this) as Controls.Button;
         _hexWatermark = Template.FindName("hexWatermark", this) as Controls.TextBlock;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
         Grid? fieldGrid = Template.FindName("fieldGrid", this) as Grid;
@@ -1029,6 +1288,8 @@ public class ColorPickerCustom : Control
             _popup.PlacementTarget = this;
             _popup.Opened += Popup_Opened;
             _popup.Closed += Popup_Closed;
+            if (_popup.Child is UIElement contenuPopup)
+                contenuPopup.PreviewKeyDown += PopupChild_PreviewKeyDown;
         }
         if (_sliderR != null) _sliderR.ValueChanged += Slider_ValueChanged;
         if (_sliderV != null) _sliderV.ValueChanged += Slider_ValueChanged;
@@ -1040,6 +1301,7 @@ public class ColorPickerCustom : Control
             _hexBox.LostFocus += HexBox_LostFocus;
         }
         if (_copyHexButton != null) _copyHexButton.Click += CopyHexButton_Click;
+        if (_clearColorButton != null) _clearColorButton.Click += ClearColorButton_Click;
 
         // État initial (RA6.2) : la palette, les curseurs et le champ
         // Hex reflètent SelectedColor dès l'affichage.
@@ -1120,6 +1382,50 @@ public class ColorPickerCustom : Control
         }
     }
 
+    // Échap dans la Popup (nouveau v56) : annulation complète.
+    // Les curseurs appliquent en direct (ColorChanged en continu),
+    // donc annuler veut dire restaurer la couleur et l'état vide
+    // d'ouverture — ColorChanged se déclenche pour la restauration
+    // (la valeur finale redevient celle d'ouverture) — puis fermer
+    // sans ColorConfirmed. Avant la v56, Échap ne fermait que la
+    // Popup et gardait les mouvements de curseurs : c'est le seul
+    // changement de comportement, et il rend Échap cohérent avec
+    // « pas de choix ». Le clic extérieur, lui, confirme toujours
+    // les changements faits (modèle en direct inchangé).
+    private void AnnulerEtFermer()
+    {
+        _annulation = true;
+        _restauration = true;
+        try
+        {
+            SetCurrentValue(SelectedColorProperty, _couleurOuverture);
+            SetCurrentValue(IsEmptyProperty, _videOuverture);
+        }
+        finally
+        {
+            _restauration = false;
+        }
+        if (_hexBox != null) _hexBox.Text = ToHex(SelectedColor);
+        SetCurrentValue(IsDropDownOpenProperty, false);
+        Focus();
+    }
+
+    // Échap n'importe où dans la Popup (curseur, pastille, bouton
+    // « Copier »...) : les touches dans un Popup ne remontent pas
+    // jusqu'au contrôle (fenêtre séparée), donc on écoute en
+    // PreviewKeyDown sur le contenu du Popup. Le champ Hex a son
+    // propre Échap (HexBox_KeyDown) : il marque Handled, mais le
+    // Preview passe avant — AnnulerEtFermer fait la même chose
+    // (restaure + ferme), donc un seul chemin, pas de double.
+    private void PopupChild_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            AnnulerEtFermer();
+            e.Handled = true;
+        }
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -1131,7 +1437,7 @@ public class ColorPickerCustom : Control
         }
         else if (IsDropDownOpen && e.Key == Key.Escape)
         {
-            SetCurrentValue(IsDropDownOpenProperty, false);
+            AnnulerEtFermer();
             e.Handled = true;
         }
     }
@@ -1162,6 +1468,40 @@ public class ColorPickerCustom : Control
     // null : le gris d'avant (#FFABADB3).
     private static readonly Brush DefaultDropdownBorderBrush =
         new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFABADB3"));
+
+    // Fond de l'aperçu quand IsEmpty est vrai (nouveau v56) : un
+    // damier blanc / gris clair (la convention « transparent /
+    // aucune couleur ») barré d'une diagonale rouge (#FFE53935, le
+    // rouge des badges de la librairie). Dessiné en code, gelé,
+    // partagé par tous les pickers.
+    private static readonly Brush EmptySwatchBrush = BuildEmptySwatchBrush();
+
+    private static Brush BuildEmptySwatchBrush()
+    {
+        DrawingGroup dessin = new();
+        dessin.Children.Add(new GeometryDrawing(
+            Media.Brushes.White, null,
+            new RectangleGeometry(new Rect(0, 0, 28, 28))));
+        SolidColorBrush gris = new((Color)ColorConverter.ConvertFromString("#FFD9D9D9"));
+        foreach ((double x, double y) in new[]
+        {
+            (0.0, 0.0), (14.0, 0.0), (7.0, 7.0), (21.0, 7.0),
+            (0.0, 14.0), (14.0, 14.0), (7.0, 21.0), (21.0, 21.0)
+        })
+        {
+            dessin.Children.Add(new GeometryDrawing(
+                gris, null,
+                new RectangleGeometry(new Rect(x, y, 7, 7))));
+        }
+        dessin.Children.Add(new GeometryDrawing(
+            null,
+            new Pen(new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FFE53935")), 2.5),
+            new LineGeometry(new Point(2, 26), new Point(26, 2))));
+        DrawingBrush pinceau = new(dessin) { Stretch = Stretch.Fill };
+        pinceau.Freeze();
+        return pinceau;
+    }
 
     private Controls.ControlTemplate BuildTemplate()
     {
@@ -1246,6 +1586,7 @@ public class ColorPickerCustom : Control
 
         // Le code hex de la couleur choisie, à côté de l'aperçu.
         FrameworkElementFactory hexText = new(typeof(Controls.TextBlock));
+        hexText.Name = "hexText";
         hexText.SetValue(Controls.Grid.ColumnProperty, 1);
         hexText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         hexText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
@@ -1273,8 +1614,46 @@ public class ColorPickerCustom : Control
             Controls.TextBlock.ForegroundProperty,
             new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
 
+        // État vide (nouveau v56) : un second aperçu par-dessus le
+        // premier (damier barré, voir EmptySwatchBrush) et le texte
+        // « Aucune couleur » à la place du code hex. Cachés par
+        // défaut, montrés par le trigger IsEmpty (voir plus bas).
+        FrameworkElementFactory swatchEmpty = new(typeof(Controls.Border));
+        swatchEmpty.Name = "swatchEmptyBorder";
+        swatchEmpty.SetValue(Controls.Grid.ColumnProperty, 0);
+        swatchEmpty.SetValue(FrameworkElement.WidthProperty, 28.0);
+        swatchEmpty.SetValue(FrameworkElement.HeightProperty, 28.0);
+        swatchEmpty.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        swatchEmpty.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+        swatchEmpty.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+        swatchEmpty.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        swatchEmpty.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        swatchEmpty.SetValue(Controls.Border.BackgroundProperty, EmptySwatchBrush);
+        swatchEmpty.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        swatchEmpty.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+
+        FrameworkElementFactory emptyText = new(typeof(Controls.TextBlock));
+        emptyText.Name = "emptyText";
+        emptyText.SetValue(Controls.Grid.ColumnProperty, 1);
+        emptyText.SetValue(Controls.TextBlock.TextProperty, "Aucune couleur");
+        emptyText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        emptyText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
+        emptyText.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        emptyText.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        emptyText.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
         contentGrid.AppendChild(swatch);
+        contentGrid.AppendChild(swatchEmpty);
         contentGrid.AppendChild(hexText);
+        contentGrid.AppendChild(emptyText);
         contentGrid.AppendChild(arrow);
         fieldButton.AppendChild(contentGrid);
 
@@ -1358,6 +1737,25 @@ public class ColorPickerCustom : Control
         presetGrid.SetValue(UniformGrid.ColumnsProperty, 8);
         presetGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
         popupPanel.AppendChild(presetGrid);
+
+        // Bouton « Aucune couleur » (nouveau v56) : visible
+        // seulement si AllowEmpty (trigger plus bas), caché sinon —
+        // avec AllowEmpty = False, la Popup est exactement celle
+        // d'avant.
+        FrameworkElementFactory clearColorButton = new(typeof(Controls.Button));
+        clearColorButton.Name = "clearColorButton";
+        clearColorButton.SetValue(Controls.ContentControl.ContentProperty, "Aucune couleur");
+        clearColorButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+        clearColorButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
+        clearColorButton.SetValue(Controls.Control.PaddingProperty, new Thickness(8, 2, 8, 2));
+        clearColorButton.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+        clearColorButton.SetBinding(
+            Controls.Control.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        clearColorButton.SetBinding(
+            Controls.Control.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+        popupPanel.AppendChild(clearColorButton);
 
         // Les trois curseurs R / V / B, chacun avec sa valeur 0-255.
         popupPanel.AppendChild(BuildSliderRow(templatedParent, "R", "sliderR", "valueR"));
@@ -1474,6 +1872,50 @@ public class ColorPickerCustom : Control
             Value = openBinding
         });
         template.Triggers.Add(openTrigger);
+
+        // État vide autorisé (nouveau v56) : le bouton « Aucune
+        // couleur » apparaît dans la Popup.
+        Trigger allowEmptyTrigger = new()
+        {
+            Property = AllowEmptyProperty,
+            Value = true
+        };
+        allowEmptyTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.VisibilityProperty,
+            TargetName = "clearColorButton",
+            Value = Visibility.Visible
+        });
+        template.Triggers.Add(allowEmptyTrigger);
+
+        // État vide actif (nouveau v56) : l'aperçu montre le
+        // damier barré et le texte « Aucune couleur » remplace le
+        // code hex (SelectedColor garde la dernière couleur, mais
+        // elle n'est plus « choisie »).
+        Trigger emptyTrigger = new()
+        {
+            Property = IsEmptyProperty,
+            Value = true
+        };
+        emptyTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.VisibilityProperty,
+            TargetName = "swatchEmptyBorder",
+            Value = Visibility.Visible
+        });
+        emptyTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.VisibilityProperty,
+            TargetName = "hexText",
+            Value = Visibility.Collapsed
+        });
+        emptyTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.VisibilityProperty,
+            TargetName = "emptyText",
+            Value = Visibility.Visible
+        });
+        template.Triggers.Add(emptyTrigger);
 
         // Désactivé : champ estompé.
         Trigger disabledTrigger = new()

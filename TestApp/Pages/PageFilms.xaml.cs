@@ -32,23 +32,26 @@ public partial class PageFilms : UserControl
     // Titres déjà posés dans les suggestions de la recherche.
     private List<string> _titresSuggestions = new();
 
-    // Garde anti-cascade : vrai pendant qu'on pose des valeurs en code
-    // (sélections, pagination, texte de recherche) pour ne pas
-    // re-déclencher les handlers en boucle.
+    // Garde anti-cascade, réduite à un seul cas : poser le texte de
+    // la recherche en code (AppliquerRecherche) lève TextChanged,
+    // un événement hérité de WPF que SilentUpdate (v56) ne peut pas
+    // supprimer. Tous les autres événements de la page sont des
+    // événements librairie, silencieux pendant les poses en code
+    // grâce à SilentUpdate.
     private bool _enMiseAJour = false;
-
-    // Faux tant que le constructeur n'a pas fini : un handler peut
-    // partir pendant InitializeComponent (ex. : UpperValue du
-    // RangeSlider posé en XAML), avant que les champs existent.
-    private bool _pret = false;
 
     private bool _modeVus = false;
 
     public PageFilms()
     {
-        InitializeComponent();
-        ReconstruireSegments();
-        _pret = true;
+        // SilentUpdate (v56) pendant le chargement XAML : les poses
+        // de valeurs du XAML (RangeSlider borné à son Maximum,
+        // Pagination) ne lèvent pas leurs événements librairie,
+        // donc aucun handler ne part avant que les champs existent.
+        using (SilentUpdate.Begin())
+        {
+            InitializeComponent();
+        }
         Langues.LangueChangee += SurLangueChangee;
     }
 
@@ -66,9 +69,10 @@ public partial class PageFilms : UserControl
             _segmentChoisi = value ? 1 : 0;
             if (segments != null)
             {
-                _enMiseAJour = true;
-                segments.SelectedIndex = _segmentChoisi;
-                _enMiseAJour = false;
+                using (SilentUpdate.Begin())
+                {
+                    segments.SelectedIndex = _segmentChoisi;
+                }
             }
         }
     }
@@ -80,8 +84,6 @@ public partial class PageFilms : UserControl
     /// </summary>
     public void Rafraichir()
     {
-        if (!_pret) return;
-
         // ComboBox genre : "Tous" + les genres des films. On compare
         // par index (les valeurs), jamais par le texte traduit.
         _valeursGenres = new List<string> { "Tous" };
@@ -97,11 +99,17 @@ public partial class PageFilms : UserControl
             indexGenre = 0;
         }
 
-        _enMiseAJour = true;
-        comboGenre.ItemsSource = _textesGenres;
-        comboGenre.SelectedItem = _textesGenres[indexGenre];
-        segments.SelectedIndex = _segmentChoisi;
-        _enMiseAJour = false;
+        // SilentUpdate (v56) : poser ItemsSource, SelectedIndex et
+        // le segment en code ne lève pas SelectionChanged — les
+        // handlers ne partent que sur un vrai choix de
+        // l'utilisateur. SelectedIndex (v56) remplace la pose par
+        // SelectedItem + IndexOf.
+        using (SilentUpdate.Begin())
+        {
+            comboGenre.ItemsSource = _textesGenres;
+            comboGenre.SelectedIndex = indexGenre;
+            segments.SelectedIndex = _segmentChoisi;
+        }
 
         SurlignerChipGenre();
         MettreAJourSuggestions();
@@ -119,10 +127,11 @@ public partial class PageFilms : UserControl
         if (_pageActuelle > Math.Max(1, totalPages)) _pageActuelle = Math.Max(1, totalPages);
         if (_pageActuelle < 1) _pageActuelle = 1;
 
-        _enMiseAJour = true;
-        pagination.TotalPages = totalPages;
-        pagination.CurrentPage = _pageActuelle;
-        _enMiseAJour = false;
+        using (SilentUpdate.Begin())
+        {
+            pagination.TotalPages = totalPages;
+            pagination.CurrentPage = _pageActuelle;
+        }
 
         listeFilms.ItemsSource = filtres
             .Skip((_pageActuelle - 1) * parPage)
@@ -197,40 +206,23 @@ public partial class PageFilms : UserControl
         }
     }
 
-    // Reconstruit les segments dans la langue active, en gardant
-    // l'index choisi (SegmentedItem.Text ne prend pas DynamicResource).
-    private void ReconstruireSegments()
-    {
-        _enMiseAJour = true;
-        segments.ItemsSource = new List<SegmentedItem>
-        {
-            new SegmentedItem(Langues.Get("seg_tous"), null),
-            new SegmentedItem(Langues.Get("seg_vus"), null),
-            new SegmentedItem(Langues.Get("seg_a_voir"), null)
-        };
-        segments.SelectedIndex = _segmentChoisi;
-        _enMiseAJour = false;
-    }
-
+    // Les segments suivent la langue tout seuls ({DynamicResource}
+    // sur SegmentedItem.Text, v56) : il ne reste que le
+    // rafraîchissement (textes du ComboBox, compteur).
     private void SurLangueChangee()
     {
-        ReconstruireSegments();
         Rafraichir();
     }
 
-    // Surligne le chip du genre choisi (accent), les autres en surface.
+    // Marque le chip du genre choisi comme sélectionné : IsSelected
+    // (v56) fait peindre SelectedBackground/SelectedForeground par
+    // le contrôle — plus de SetResourceReference à la main.
     private void SurlignerChipGenre()
     {
         foreach (DependencyObject objet in DataHelper.FindByDataName(this, "genre"))
         {
             if (objet is ButtonCustom chip)
-            {
-                bool choisi = DataHelper.GetDataValue(chip, "genre") == _genreChoisi;
-                chip.SetResourceReference(Control.BackgroundProperty,
-                    choisi ? "ThemeAccent" : "ThemeSurface");
-                chip.SetResourceReference(Control.ForegroundProperty,
-                    choisi ? "ThemeAccentForeground" : "ThemeForeground");
-            }
+                chip.IsSelected = DataHelper.GetDataValue(chip, "genre") == _genreChoisi;
         }
     }
 
@@ -251,21 +243,21 @@ public partial class PageFilms : UserControl
 
     private void Recherche_Changee(object sender, TextChangedEventArgs e)
     {
-        if (!_pret || _enMiseAJour) return;
+        // TextChanged est un événement hérité de WPF : SilentUpdate
+        // ne le supprime pas, la garde _enMiseAJour reste pour lui.
+        if (_enMiseAJour) return;
         _pageActuelle = 1;
         Rafraichir();
     }
 
     private void Recherche_Lancee(object sender, RoutedEventArgs e)
     {
-        if (!_pret || _enMiseAJour) return;
         _pageActuelle = 1;
         Rafraichir();
     }
 
     private void Recherche_SuggestionChoisie(object sender, SuggestionSelectedEventArgs e)
     {
-        if (!_pret || _enMiseAJour) return;
         // Le Text de la SearchBox vaut déjà la suggestion choisie :
         // il ne reste qu'à refiltrer.
         _pageActuelle = 1;
@@ -276,7 +268,6 @@ public partial class PageFilms : UserControl
 
     private void Segments_SelectionChangee(object sender, SelectionChangedEventArgs e)
     {
-        if (!_pret || _enMiseAJour) return;
         if (segments.SelectedIndex < 0) return;
         _segmentChoisi = segments.SelectedIndex;
         _pageActuelle = 1;
@@ -285,7 +276,6 @@ public partial class PageFilms : UserControl
 
     private void ChipGenre_Click(object sender, RoutedEventArgs e)
     {
-        if (!_pret) return;
         if (sender is ButtonCustom chip)
         {
             string? genre = DataHelper.GetDataValue(chip, "genre");
@@ -300,37 +290,43 @@ public partial class PageFilms : UserControl
 
     private void ComboGenre_SelectionChangee(object sender, SelectionChangedEventArgs e)
     {
-        if (!_pret || _enMiseAJour) return;
-        if (comboGenre.SelectedItem is string texte)
+        // SelectedIndex (v56) donne directement la position : on
+        // retrouve la valeur dans la liste parallèle, sans comparer
+        // le texte traduit.
+        int index = comboGenre.SelectedIndex;
+        if (index >= 0 && index < _valeursGenres.Count)
         {
-            // On retrouve la valeur par l'index, pas par le texte traduit.
-            int index = _textesGenres.IndexOf(texte);
-            if (index >= 0 && index < _valeursGenres.Count)
-            {
-                _genreChoisi = _valeursGenres[index];
-                _pageActuelle = 1;
-                Rafraichir();
-            }
+            _genreChoisi = _valeursGenres[index];
+            _pageActuelle = 1;
+            Rafraichir();
         }
     }
 
     private void DateDepuis_Changee(object sender, RoutedPropertyChangedEventArgs<DateTime?> e)
     {
-        if (!_pret || _enMiseAJour) return;
         _pageActuelle = 1;
         Rafraichir();
     }
 
     private void Note_Changee(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (!_pret || _enMiseAJour) return;
+        _pageActuelle = 1;
+        Rafraichir();
+    }
+
+    // Fin de glissement d'une pastille (DragCompleted, v56) :
+    // dernier rafraîchissement une fois le geste terminé. Le filtre
+    // en direct reste sur Lower/UpperValueChanged (le clavier ne
+    // lève pas DragCompleted) ; aucune écriture ne dépend de ce
+    // chemin, donc rien à différer ici.
+    private void Note_DragTermine(object sender, RangeDragCompletedEventArgs e)
+    {
         _pageActuelle = 1;
         Rafraichir();
     }
 
     private void VusSeulement_Change(object sender, RoutedEventArgs e)
     {
-        if (!_pret || _enMiseAJour) return;
         _pageActuelle = 1;
         Rafraichir();
     }
@@ -339,7 +335,6 @@ public partial class PageFilms : UserControl
 
     private void Pagination_PageChangee(object sender, RoutedPropertyChangedEventArgs<int> e)
     {
-        if (!_pret || _enMiseAJour) return;
         _pageActuelle = e.NewValue;
         Rafraichir();
     }
@@ -350,6 +345,9 @@ public partial class PageFilms : UserControl
     // puis on sauvegarde. Garde IsLoaded : à l'affichage des cartes,
     // la liaison pose IsChecked et Checked part tout seul — sans la
     // garde, chaque carte affichée déclencherait une sauvegarde.
+    // SilentUpdate ne peut pas couvrir ce cas : c'est WPF qui pose
+    // la valeur (Binding), hors de tout scope, et Checked est un
+    // événement routé de WPF.
     private void ToggleVu_Change(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement element && !element.IsLoaded) return;
@@ -361,9 +359,10 @@ public partial class PageFilms : UserControl
         }
     }
 
-    // La note d'une carte : même garde IsLoaded, on sauvegarde le
-    // changement (sans refiltrer : la carte ne doit pas bouger
-    // pendant qu'on clique les étoiles).
+    // La note d'une carte : même garde IsLoaded (la pose par
+    // Binding à l'affichage n'est pas dans un scope SilentUpdate),
+    // on sauvegarde le changement (sans refiltrer : la carte ne
+    // doit pas bouger pendant qu'on clique les étoiles).
     private void NoteFilm_Changee(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (sender is FrameworkElement element && !element.IsLoaded) return;

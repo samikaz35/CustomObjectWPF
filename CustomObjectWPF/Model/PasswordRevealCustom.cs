@@ -612,28 +612,39 @@ public class PasswordRevealCustom : Control
     #region Dependency Properties
 
     /// <summary>
-    /// Le mot de passe. Synchronisé dans les deux sens avec le champ
-    /// visible : taper dans le champ met Password à jour, et poser
-    /// Password en code remplit le champ.
+    /// Le mot de passe. Lié en TwoWay par défaut (nouveau v56) :
+    /// Password="{Binding MotDePasse}" met à jour la source à chaque
+    /// frappe, sans avoir à écrire Mode=TwoWay. Synchronisé dans les
+    /// deux sens avec le champ visible : taper dans le champ met
+    /// Password à jour (posé avec SetCurrentValue, donc le Binding
+    /// survit), et poser Password en code remplit le champ.
     /// </summary>
     public static readonly DependencyProperty PasswordProperty =
         DependencyProperty.Register(
             nameof(Password),
             typeof(string),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(string.Empty, OnPasswordChanged));
+            new FrameworkPropertyMetadata(string.Empty,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnPasswordChanged));
 
     /// <summary>
     /// True = mot de passe visible (mode texte), False = masqué
     /// (mode mot de passe). Lecture/écriture : l'œil la bascule,
-    /// et on peut aussi la basculer en code (get/set).
+    /// et on peut aussi la basculer en code (get/set). Liée en
+    /// TwoWay par défaut (nouveau v56) : IsPasswordRevealed="{Binding
+    /// Visible}" voit chaque bascule de l'œil (et du survol, en mode
+    /// RevealOnHover — posé avec SetCurrentValue, donc le Binding
+    /// survit), sans avoir à écrire Mode=TwoWay.
     /// </summary>
     public static readonly DependencyProperty IsPasswordRevealedProperty =
         DependencyProperty.Register(
             nameof(IsPasswordRevealed),
             typeof(bool),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(false, OnIsPasswordRevealedChanged));
+            new FrameworkPropertyMetadata(false,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnIsPasswordRevealedChanged));
 
     /// <summary>
     /// Le mot de passe se révèle tant que la souris survole le champ
@@ -1116,7 +1127,7 @@ public class PasswordRevealCustom : Control
             c.SyncPasswordToBoxes();
             c.RefreshStrength();
             c.ValidateCustomRegex();
-            c.RaiseEvent(new RoutedEventArgs(PasswordChangedEvent, c));
+            if (!SilentUpdate.IsSilent) c.RaiseEvent(new RoutedEventArgs(PasswordChangedEvent, c));
         }
     }
 
@@ -1155,7 +1166,9 @@ public class PasswordRevealCustom : Control
     // Elle est recalculée à chaque frappe, MÊME si la barre n'est pas
     // affichée (ShowPasswordStrength = faux) : on peut la récupérer
     // quand on veut — par exemple avec un bouton « Valider » qui lit
-    // Strength et compare à la norme voulue.
+    // Strength et compare à la norme voulue. Elle ne se lie jamais
+    // en TwoWay (c'est un résultat calculé, pas une entrée) : on la
+    // lit en code, ou on la lie en OneWay.
     private static readonly DependencyPropertyKey StrengthPropertyKey =
         DependencyProperty.RegisterReadOnly(
             nameof(Strength),
@@ -1465,8 +1478,11 @@ public class PasswordRevealCustom : Control
         {
             c.SyncPasswordToBoxes();
             c.RefreshEyeImage();
-            c.RaiseEvent(new RoutedPropertyChangedEventArgs<bool>(
-                (bool)e.OldValue, (bool)e.NewValue, IsPasswordRevealedChangedEvent));
+            if (!SilentUpdate.IsSilent)
+            {
+                c.RaiseEvent(new RoutedPropertyChangedEventArgs<bool>(
+                    (bool)e.OldValue, (bool)e.NewValue, IsPasswordRevealedChangedEvent));
+            }
         }
     }
 
@@ -1791,17 +1807,20 @@ public class PasswordRevealCustom : Control
         {
             _revealButton.Visibility = RevealOnHover ? Visibility.Collapsed : Visibility.Visible;
         }
-        if (RevealOnHover) IsPasswordRevealed = false;
+        // SetCurrentValue (v56) : basculer IsPasswordRevealed sans
+        // détruire un Binding TwoWay posé dessus (même raison dans
+        // Control_MouseEnter / Control_MouseLeave).
+        if (RevealOnHover) SetCurrentValue(IsPasswordRevealedProperty, false);
     }
 
     private void Control_MouseEnter(object sender, MouseEventArgs e)
     {
-        if (RevealOnHover) IsPasswordRevealed = true;
+        if (RevealOnHover) SetCurrentValue(IsPasswordRevealedProperty, true);
     }
 
     private void Control_MouseLeave(object sender, MouseEventArgs e)
     {
-        if (RevealOnHover) IsPasswordRevealed = false;
+        if (RevealOnHover) SetCurrentValue(IsPasswordRevealedProperty, false);
     }
 
     #endregion

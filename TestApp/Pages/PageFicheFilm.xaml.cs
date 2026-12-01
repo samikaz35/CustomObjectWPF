@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using CustomObjectWPF.Model;
 using MesFilms.Models;
 using MesFilms.Services;
 
@@ -11,8 +12,10 @@ namespace MesFilms.Pages;
 /// <summary>
 /// Fiche d'un film : titre, genre, réalisateur, acteurs, critique en
 /// Markdown, note, vu ou non, date de sortie et durée. On travaille
-/// sur une copie du film (chargée et relue en code, acteurs clonés) :
-/// rien n'est appliqué avant la sauvegarde, et Retour abandonne tout.
+/// sur une copie du film (acteurs clonés) : les champs y sont liés
+/// par bindings TwoWay (DataContext posé dans Charger), rien n'est
+/// appliqué au vrai film avant la sauvegarde, et Retour abandonne
+/// tout.
 /// La langue du RichTextBox de la critique vient de la propriété
 /// UiLanguage de la librairie (v55), posée dans Rafraichir() depuis
 /// la langue de l'app ; ses textes viennent des tables embarquées.
@@ -27,13 +30,13 @@ public partial class PageFicheFilm : UserControl
     // copie n'est appliquée au vrai film qu'à la sauvegarde.
     private Film _copie = new();
 
-    // Vrai pendant Charger() : les champs se remplissent en code, ce
-    // ne sont pas des modifications de l'utilisateur.
+    // Vrai pendant Charger() : les champs se remplissent par les
+    // bindings, ce ne sont pas des modifications de l'utilisateur.
+    // La garde ne sert plus qu'aux événements hérités de WPF
+    // (TextChanged des champs texte, Checked/Unchecked) :
+    // SilentUpdate (v56) rend déjà les événements librairie
+    // silencieux pendant le remplissage.
     private bool _chargement;
-
-    // Le minuteur qui fait monter la barre de sauvegarde (60 ms par
-    // pas, de 0 à 100 par pas de 10 : environ 600 ms).
-    private readonly DispatcherTimer _minuteurSauvegarde;
 
     public PageFicheFilm()
     {
@@ -44,30 +47,29 @@ public partial class PageFicheFilm : UserControl
         genre.ItemsSource = DonneesService.GenresFixes;
 
         // Toute modification pose le badge « * » sur Sauvegarder.
-        titre.TextChanged += (sender, e) => MarquerModifie();
+        // Les événements de la librairie (SelectionChanged,
+        // ValueChanged, TagsChanged, TextChanged du RichTextBox...)
+        // sont silencieux pendant Charger grâce à SilentUpdate
+        // (v56) : ils marquent directement. TextChanged des champs
+        // texte et Checked/Unchecked, eux, sont des événements
+        // hérités de WPF que SilentUpdate ne peut pas supprimer :
+        // la garde _chargement reste pour eux seuls.
+        titre.TextChanged += (sender, e) => { if (!_chargement) MarquerModifie(); };
         genre.SelectionChanged += (sender, e) => MarquerModifie();
-        realisateur.TextChanged += (sender, e) => MarquerModifie();
-        acteurs.TagAdded += (sender, e) => MarquerModifie();
-        acteurs.TagRemoved += (sender, e) => MarquerModifie();
+        realisateur.TextChanged += (sender, e) => { if (!_chargement) MarquerModifie(); };
+        acteurs.TagsChanged += (sender, e) => MarquerModifie();
         critique.TextChanged += (sender, e) => MarquerModifie();
-        vu.Checked += (sender, e) => MarquerModifie();
-        vu.Unchecked += (sender, e) => MarquerModifie();
+        vu.Checked += (sender, e) => { if (!_chargement) MarquerModifie(); };
+        vu.Unchecked += (sender, e) => { if (!_chargement) MarquerModifie(); };
         dateSortie.SelectedDateChanged += (sender, e) => MarquerModifie();
         duree.ValueChanged += (sender, e) => MarquerModifie();
         note.ValueChanged += Note_ValueChanged;
-
-        _minuteurSauvegarde = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(60)
-        };
-        _minuteurSauvegarde.Tick += MinuteurSauvegarde_Tick;
     }
 
     /// <summary>Ouvre la fiche sur un film (null = nouveau film).</summary>
     public void Charger(Film? film)
     {
         _chargement = true;
-        _minuteurSauvegarde.Stop();
         btnSauvegarder.IsEnabled = true;
         btnSupprimer.IsEnabled = true;
         btnRetour.IsEnabled = true;
@@ -75,23 +77,27 @@ public partial class PageFicheFilm : UserControl
         _film = film;
         _copie = film == null ? NouveauFilm() : Copier(film);
 
-        // Les champs sont remplis en code depuis la copie.
-        titre.Text = _copie.Titre;
-        genre.SelectedItem = DonneesService.GenresFixes.Contains(_copie.Genre) ? _copie.Genre : "Drame";
-        realisateur.Text = _copie.Realisateur;
-        acteurs.Tags = _copie.Tags;
-        critique.Text = _copie.Critique;
-        note.Value = _copie.Note;
-        vu.IsChecked = _copie.Vu;
-        dateSortie.SelectedDate = _copie.DateSortie;
-        // DisplayDate aussi : sinon le calendrier s'ouvre sur le mois
-        // courant, loin d'une sortie de 1972 par exemple.
-        dateSortie.DisplayDate = _copie.DateSortie;
-        duree.Value = _copie.DureeMinutes;
+        // Genre hors liste (données modifiées à la main) : repli
+        // sur Drame, comme avant les bindings.
+        if (!DonneesService.GenresFixes.Contains(_copie.Genre))
+            _copie.Genre = "Drame";
+
+        // Les champs sont liés à la copie (DataContext + bindings
+        // TwoWay par défaut, v56) : poser le DataContext remplit
+        // tout — y compris le calendrier, qui suit SelectedDate
+        // tout seul (DisplayDate n'a plus à être posée à la main).
+        // SilentUpdate rend les événements librairie silencieux
+        // pendant ce remplissage ; _chargement couvre les
+        // événements WPF (TextChanged, Checked). Dans les deux
+        // cas, ce ne sont pas des modifications : le badge « * »
+        // ne part jamais au chargement.
+        using (SilentUpdate.Begin())
+        {
+            DataContext = _copie;
+        }
 
         // On repart sans fichier importé et sans barre de sauvegarde.
         importeur.SelectedFilePath = "";
-        barreSauvegarde.Value = 0;
         zoneSauvegarde.Visibility = Visibility.Collapsed;
 
         // Supprimer n'existe que pour un film déjà enregistré.
@@ -121,11 +127,12 @@ public partial class PageFicheFilm : UserControl
         txtNote.Text = Langues.Format("fiche_note", note.Value);
     }
 
-    // Pose le badge « * » sur Sauvegarder (sauf pendant le chargement,
-    // où les champs se remplissent en code).
+    // Pose le badge « * » sur Sauvegarder. Pendant Charger, les
+    // événements librairie sont silencieux (SilentUpdate) et les
+    // événements WPF sont filtrés par _chargement : ce handler
+    // n'est donc appelé que pour de vraies modifications.
     private void MarquerModifie()
     {
-        if (_chargement) return;
         btnSauvegarder.BadgeText = "*";
     }
 
@@ -139,9 +146,11 @@ public partial class PageFicheFilm : UserControl
 
     // Un synopsis .txt a été choisi : son texte va dans la critique,
     // et si le titre est vide, il prend le nom du fichier.
-    private void Importer_FilePicked(object sender, RoutedEventArgs e)
+    private void Importer_FilePicked(object sender, FilePickedEventArgs e)
     {
-        string chemin = importeur.SelectedFilePath;
+        // e.FilePath (v56) : le chemin choisi voyage avec
+        // l'événement, plus besoin de relire SelectedFilePath.
+        string chemin = e.FilePath;
         if (string.IsNullOrWhiteSpace(chemin)) return;
 
         try
@@ -164,7 +173,7 @@ public partial class PageFicheFilm : UserControl
 
     private void Sauvegarder_Click(object sender, RoutedEventArgs e)
     {
-        if (_minuteurSauvegarde.IsEnabled) return;
+        if (!btnSauvegarder.IsEnabled) return; // sauvegarde déjà en cours
 
         if (string.IsNullOrWhiteSpace(titre.Text))
         {
@@ -177,26 +186,15 @@ public partial class PageFicheFilm : UserControl
         LireChampsDansCopie();
         AppliquerCopie();
 
-        // La barre monte pendant environ 600 ms, puis on écrit le
-        // fichier JSON (voir MinuteurSauvegarde_Tick).
-        barreSauvegarde.Value = 0;
+        // Barre indéterminée (v56) pendant l'écriture : on
+        // l'affiche, puis BeginInvoke laisse l'interface la
+        // dessiner avant d'écrire le fichier JSON — l'écriture
+        // elle-même est trop rapide pour être vue autrement.
         zoneSauvegarde.Visibility = Visibility.Visible;
         btnSauvegarder.IsEnabled = false;
         btnSupprimer.IsEnabled = false;
         btnRetour.IsEnabled = false;
-        _minuteurSauvegarde.Start();
-    }
-
-    // Un pas de la barre de sauvegarde : +10 toutes les 60 ms.
-    private void MinuteurSauvegarde_Tick(object? sender, EventArgs e)
-    {
-        barreSauvegarde.Value += 10;
-
-        if (barreSauvegarde.Value >= 100)
-        {
-            _minuteurSauvegarde.Stop();
-            TerminerSauvegarde();
-        }
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, TerminerSauvegarde);
     }
 
     // Fin de la sauvegarde : écriture JSON, badge retiré, retour à la
@@ -206,7 +204,6 @@ public partial class PageFicheFilm : UserControl
         DonneesService.Sauvegarder();
         btnSauvegarder.BadgeText = null;
         zoneSauvegarde.Visibility = Visibility.Collapsed;
-        barreSauvegarde.Value = 0;
         btnSauvegarder.IsEnabled = true;
         btnSupprimer.IsEnabled = true;
         btnRetour.IsEnabled = true;
@@ -236,19 +233,14 @@ public partial class PageFicheFilm : UserControl
         MainWindow.Instance?.AfficherPage("films");
     }
 
-    // Relit tous les champs dans la copie de travail. Les acteurs y
-    // sont déjà : le TagBox écrit directement dans la collection de
-    // la copie (posée dans Charger).
+    // Les champs sont liés à la copie (bindings TwoWay) : il ne
+    // reste que les finitions — espaces en trop retirés, date
+    // effacée remplacée par aujourd'hui, année synchronisée.
     private void LireChampsDansCopie()
     {
         _copie.Titre = titre.Text.Trim();
-        _copie.Genre = genre.SelectedItem as string ?? "Drame";
         _copie.Realisateur = realisateur.Text.Trim();
-        _copie.Critique = critique.Text;
-        _copie.Note = note.Value;
-        _copie.Vu = vu.IsChecked == true;
         _copie.DateSortie = dateSortie.SelectedDate ?? DateTime.Today;
-        _copie.DureeMinutes = (int)Math.Round(duree.Value);
 
         // L'année suit toujours la date de sortie.
         _copie.Annee = _copie.DateSortie.Year;

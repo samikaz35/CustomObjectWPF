@@ -19,10 +19,14 @@ namespace MesFilms.Pages;
 public partial class PageParametres : UserControl
 {
     // Vrai pendant qu'on recharge les contrôles depuis les paramètres
-    // (Rafraichir) : les handlers ignorent alors les événements, pour
-    // ne pas sauvegarder ni appliquer le thème en cascade. Vrai dès
-    // le départ : les événements levés pendant InitializeComponent
-    // (ex. : le NumericUpDown borné à son Minimum) sont ignorés aussi.
+    // (Rafraichir) : les handlers des événements hérités de WPF
+    // (Checked/Unchecked des interrupteurs et radios, ValueChanged
+    // du Slider) ignorent alors les événements, pour ne pas
+    // sauvegarder ni appliquer le thème en cascade — SilentUpdate
+    // (v56) ne peut pas supprimer ces événements-là, il couvre les
+    // événements librairie (ComboBox, NumericUpDown, ColorPicker).
+    // Vrai dès le départ : le ValueChanged WPF du Slider levé
+    // pendant InitializeComponent est absorbé aussi.
     private bool _chargement = true;
 
     // Les langues proposées (noms propres : pas de traduction).
@@ -30,7 +34,14 @@ public partial class PageParametres : UserControl
 
     public PageParametres()
     {
-        InitializeComponent();
+        // SilentUpdate (v56) pendant le chargement XAML : le
+        // NumericUpDown borné à son Minimum ne lève pas
+        // ValueChanged. Le Slider, lui, lève son ValueChanged WPF
+        // quand même : _chargement (vrai au départ) l'absorbe.
+        using (SilentUpdate.Begin())
+        {
+            InitializeComponent();
+        }
         cboLangue.ItemsSource = _langues;
         Langues.LangueChangee += Rafraichir;
         Rafraichir();
@@ -42,41 +53,46 @@ public partial class PageParametres : UserControl
         _chargement = true;
         Parametres p = DonneesService.Parametres;
 
-        tglThemeSombre.IsChecked = p.ThemeSombre;
-        cboLangue.SelectedItem = p.Langue == "English" ? _langues[1] : _langues[0];
-        couleurAccent.SelectedColor = CouleurAffichee(p);
-        sldPolice.Value = Math.Clamp(p.TaillePolice, 10, 24);
+        // SilentUpdate (v56) rend les événements librairie
+        // silencieux pendant ces poses ; _chargement couvre en
+        // plus les événements hérités de WPF (Checked/Unchecked,
+        // Slider.ValueChanged).
+        using (SilentUpdate.Begin())
+        {
+            tglThemeSombre.IsChecked = p.ThemeSombre;
+            cboLangue.SelectedIndex = p.Langue == "English" ? 1 : 0;
+            PoserAccent(p);
+            sldPolice.Value = Math.Clamp(p.TaillePolice, 10, 24);
+            numParPage.Value = p.FilmsParPage;
+            radioTitre.IsChecked = p.TriParDefaut == "Titre";
+            radioAnnee.IsChecked = p.TriParDefaut == "Année";
+            radioNote.IsChecked = p.TriParDefaut == "Note";
+            tglNotifications.IsChecked = p.Notifications;
+        }
         txtPoliceValeur.Text = ((int)Math.Round(sldPolice.Value)).ToString();
-        numParPage.Value = p.FilmsParPage;
-        radioTitre.IsChecked = p.TriParDefaut == "Titre";
-        radioAnnee.IsChecked = p.TriParDefaut == "Année";
-        radioNote.IsChecked = p.TriParDefaut == "Note";
-        tglNotifications.IsChecked = p.Notifications;
 
         _chargement = false;
     }
 
-    // La couleur à montrer dans le ColorPicker : l'accent choisi, ou
-    // (aucun accent choisi = "") l'accent du thème actuel, juste pour
-    // l'affichage — sans l'enregistrer (le ColorPicker n'a pas d'état
-    // "aucune couleur", il montre toujours une couleur).
-    private Color CouleurAffichee(Parametres p)
+    // Pose la couleur d'accent dans le ColorPicker : aucun accent
+    // choisi ("") = l'état vide natif (IsEmpty, v56 — le contrôle
+    // montre « aucune couleur » au lieu d'une couleur inventée
+    // lue dans les ressources).
+    private void PoserAccent(Parametres p)
     {
         if (!string.IsNullOrWhiteSpace(p.CouleurAccent))
         {
             try
             {
-                return (Color)ColorConverter.ConvertFromString(p.CouleurAccent);
+                couleurAccent.SelectedColor = (Color)ColorConverter.ConvertFromString(p.CouleurAccent);
+                return;
             }
             catch
             {
-                // Couleur illisible : on retombe sur l'accent du thème.
+                // Couleur illisible : on retombe sur l'état vide.
             }
         }
-
-        if (Application.Current?.Resources["ThemeAccent"] is SolidColorBrush pinceau)
-            return pinceau.Color;
-        return Colors.Black;
+        couleurAccent.IsEmpty = true;
     }
 
     private void ThemeSombre_Change(object sender, RoutedEventArgs e)
@@ -86,32 +102,54 @@ public partial class PageParametres : UserControl
         DonneesService.AppliquerTheme();
         DonneesService.Sauvegarder();
 
-        // L'accent du thème vient peut-être de changer : si aucun
-        // accent personnalisé n'est choisi, on repose l'affichage du
-        // ColorPicker sur le nouvel accent (sans enregistrer).
-        _chargement = true;
-        couleurAccent.SelectedColor = CouleurAffichee(DonneesService.Parametres);
-        _chargement = false;
+        // Rien à reposer dans le ColorPicker : sans accent
+        // personnalisé, il est à l'état vide (IsEmpty) et suit le
+        // thème tout seul ; avec un accent, la couleur choisie ne
+        // change pas quand le thème bascule.
     }
 
     private void Langue_Changee(object sender, SelectionChangedEventArgs e)
     {
-        if (_chargement) return;
-        if (cboLangue.SelectedItem is string langue)
-        {
-            DonneesService.Parametres.Langue = langue;
-            // La propriété Language de la fenêtre (correcteur) suit via
-            // MainWindow, abonnée à LangueChangee : on ne la pose pas ici.
-            Langues.Appliquer(langue);
-            DonneesService.Sauvegarder();
-        }
+        // SelectedIndex (v56) : les poses en code sont silencieuses
+        // (SilentUpdate dans Rafraichir), donc ce handler ne part
+        // que sur un vrai choix de l'utilisateur.
+        int index = cboLangue.SelectedIndex;
+        if (index < 0 || index >= _langues.Count) return;
+        string langue = _langues[index];
+        DonneesService.Parametres.Langue = langue;
+        // La propriété Language de la fenêtre (correcteur) suit via
+        // MainWindow, abonnée à LangueChangee : on ne la pose pas ici.
+        Langues.Appliquer(langue);
+        DonneesService.Sauvegarder();
     }
 
-    private void Accent_Change(object sender, ColorChangedEventArgs e)
+    // Aperçu en direct pendant le choix (ColorChanged part à
+    // chaque pas des curseurs) : le thème suit la couleur en
+    // cours, sans rien enregistrer — l'enregistrement attend
+    // ColorConfirmed.
+    private void Accent_Apercu(object sender, ColorChangedEventArgs e)
     {
-        if (_chargement) return;
-        DonneesService.Parametres.CouleurAccent = e.NewColor.ToString();
+        string sauvegarde = DonneesService.Parametres.CouleurAccent;
+        DonneesService.Parametres.CouleurAccent = couleurAccent.IsEmpty ? "" : e.NewColor.ToString();
+        DonneesService.AppliquerTheme();
+        DonneesService.Parametres.CouleurAccent = sauvegarde;
+    }
+
+    // Choix terminé (ColorConfirmed, v56 : la liste se referme
+    // avec un choix, effacer inclus) : on enregistre et on
+    // applique pour vrai.
+    private void Accent_Confirme(object sender, ColorConfirmedEventArgs e)
+    {
+        DonneesService.Parametres.CouleurAccent = e.IsEmpty ? "" : e.NewColor.ToString();
         DonneesService.Sauvegarder();
+        DonneesService.AppliquerTheme();
+    }
+
+    // Liste refermée : réappliquer le thème enregistré. Après un
+    // choix confirmé, ça ne change rien ; après une annulation
+    // (Échap), ça efface l'aperçu en direct.
+    private void Accent_Ferme(object sender, RoutedEventArgs e)
+    {
         DonneesService.AppliquerTheme();
     }
 
@@ -125,7 +163,8 @@ public partial class PageParametres : UserControl
 
     private void ParPage_Change(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_chargement) return;
+        // ValueChanged est silencieux pendant les poses en code
+        // (SilentUpdate) : pas de garde nécessaire ici.
         DonneesService.Parametres.FilmsParPage = (int)e.NewValue;
         DonneesService.Sauvegarder();
     }
@@ -160,9 +199,11 @@ public partial class PageParametres : UserControl
         MainWindow.Instance?.AfficherToast(Langues.Get("msg_succes"), Langues.Get("msg_mdp_change"));
     }
 
-    private void Exporter_Choisi(object sender, RoutedEventArgs e)
+    private void Exporter_Choisi(object sender, FilePickedEventArgs e)
     {
-        string chemin = exporteur.SelectedFilePath;
+        // e.FilePath (v56) : le chemin choisi voyage avec
+        // l'événement, plus besoin de relire SelectedFilePath.
+        string chemin = e.FilePath;
         if (string.IsNullOrWhiteSpace(chemin)) return;
 
         try

@@ -30,10 +30,13 @@
                                SelectedItemForeground="{DynamicResource ThemeAccentForeground}"
                                SelectionChanged="Langue_Changee" />
 
-        <!-- Couleur d'accent -->
+        <!-- Couleur d'accent : AllowEmpty (v56) donne l'état
+             « aucune couleur » natif (IsEmpty) pour CouleurAccent
+             vide ; ColorChanged = aperçu en direct, ColorConfirmed
+             = choix terminé (enregistrement). -->
         <TextBlock Text="{DynamicResource param_accent}" FontSize="14" FontWeight="SemiBold"
                    Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,6" />
-        <custom:ColorPickerCustom x:Name="couleurAccent" Height="38" Width="220"
+        <custom:ColorPickerCustom x:Name="couleurAccent" Height="38" Width="220" AllowEmpty="True"
                                   HorizontalAlignment="Left" Margin="0,0,0,14"
                                   Foreground="{DynamicResource ThemeForeground}"
                                   Background="{DynamicResource ThemeSurface}"
@@ -41,7 +44,9 @@
                                   FocusedBorderBrush="{DynamicResource ThemeAccent}"
                                   DropdownBackground="{DynamicResource ThemeSurface}"
                                   DropdownBorderBrush="{DynamicResource ThemeBorder}"
-                                  ColorChanged="Accent_Change" />
+                                  ColorChanged="Accent_Apercu"
+                                  ColorConfirmed="Accent_Confirme"
+                                  DropDownClosed="Accent_Ferme" />
 
         <!-- Taille de police -->
         <TextBlock Text="{DynamicResource param_police}" FontSize="14" FontWeight="SemiBold"
@@ -125,10 +130,10 @@
                              Foreground="{DynamicResource ThemeAccentForeground}"
                              Click="ChangerMdp_Click" />
 
-        <!-- Export JSON des films -->
+        <!-- Export JSON des films : titre du dialogue et bouton
+             sont les défauts localisés de la librairie (v56, ils
+             suivent la Language de la fenêtre). -->
         <custom:FilePickerCustom x:Name="exporteur" Mode="Save" Filter="JSON|*.json" DefaultExt="json"
-                                 DialogTitle="{DynamicResource param_export_titre}"
-                                 ButtonContent="{DynamicResource param_exporter}"
                                  Height="38" Width="440" HorizontalAlignment="Left" Margin="0,0,0,14"
                                  Foreground="{DynamicResource ThemeForeground}"
                                  Background="{DynamicResource ThemeSurface}"

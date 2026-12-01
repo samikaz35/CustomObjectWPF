@@ -329,7 +329,58 @@ public class ListBoxCustom : Controls.ListBox
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(ListBoxCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgeBorderThicknessChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgeBorderThicknessChanged, CoerceBadgeBorderThickness));
+
+    // Garde géométrique (v56) : Border.BorderThickness refuse
+    // les composantes négatives — une épaisseur négative posée
+    // sur BadgeBorderThickness est ramenée à 0 par côté, en
+    // valeur effective (coercition : un Binding survit, comme
+    // Duration du ToastCustom en v54). BadgeHelper.UpdateBadge
+    // garde sa propre garde, en ceinture et bretelles.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            Math.Max(0, t.Left), Math.Max(0, t.Top),
+            Math.Max(0, t.Right), Math.Max(0, t.Bottom));
+    }
+
+    /// <summary>
+    /// Chemin de la propriété de CHAQUE item qui donne le texte
+    /// de sa pastille (nouveau v56) : chaque ligne affiche alors
+    /// sa propre pastille (BadgeHelper, comme celle du contrôle),
+    /// liée par Binding à ce chemin sur le DataContext de la
+    /// ligne. null (défaut) = aucun badge d'item (la pastille de
+    /// la liste entière, BadgeText, continue de fonctionner).
+    /// Valeur liée null = pas de pastille sur cette ligne ;
+    /// "" = point sans texte ; sinon le texte (un nombre
+    /// s'affiche tel quel, ex. : un compteur de non-lus).
+    /// Pinceaux et coin : BadgeBackground / BadgeForeground /
+    /// BadgeBorderBrush / BadgeBorderThickness / BadgePosition
+    /// du contrôle — les mêmes que la pastille de la liste.
+    /// Exemple (XAML + modèle) :
+    ///   &lt;custom:ListBoxCustom ItemsSource="{Binding Conversations}"
+    ///       ItemBadgeTextPath="NombreNonLus" /&gt;
+    ///   // modèle : public int? NombreNonLus { get; set; } // null = rien, 0... (0 s'affiche « 0 » : mets null pour cacher)
+    /// Chemin imbriqué accepté : ItemBadgeTextPath="Badge.Texte".
+    /// Un chemin invalide laisse simplement les pastilles
+    /// cachées (erreur de Binding dans la sortie de débogage,
+    /// pas de crash). Limite (documentée) : les pastilles
+    /// d'item vivent dans le template de ligne par défaut — si
+    /// tu remplaces ItemContainerStyle par le tien, elles
+    /// n'apparaissent pas.
+    /// </summary>
+    public static readonly DependencyProperty ItemBadgeTextPathProperty =
+        DependencyProperty.Register(
+            nameof(ItemBadgeTextPath),
+            typeof(string),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null, OnItemBadgeTextPathChanged));
+
+    private static void OnItemBadgeTextPathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListBoxCustom list) list.RefreshItemBadges(relier: true);
+    }
 
     private static void OnBadgeBorderBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -506,6 +557,12 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    public string? ItemBadgeTextPath
+    {
+        get => (string?)GetValue(ItemBadgeTextPathProperty);
+        set => SetValue(ItemBadgeTextPathProperty, value);
+    }
+
     private static void OnEmptyTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ListBoxCustom list) list.RefreshEmptyText();
@@ -569,6 +626,30 @@ public class ListBoxCustom : Controls.ListBox
         RefreshEmptyText();
     }
 
+    // Pastille d'item (nouveau v56) : chaque conteneur généré
+    // reçoit sa pastille et son Binding dès sa préparation.
+    // Au recyclage (virtualisation), ClearContainerForItemOverride
+    // retire le Binding pour ne pas laisser la valeur de l'ancien
+    // item fuiter sur le nouveau.
+    protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
+    {
+        base.PrepareContainerForItemOverride(element, item);
+        if (element is ListBoxItem conteneur &&
+            TrouverBadgeItem(conteneur, creer: ItemBadgeTextPath != null) is Border badge)
+            LierBadgeItem(badge);
+    }
+
+    protected override void ClearContainerForItemOverride(DependencyObject element, object item)
+    {
+        if (element is ListBoxItem conteneur &&
+            TrouverBadgeItem(conteneur, creer: false) is Border badge)
+        {
+            BindingOperations.ClearBinding(badge, ItemBadgeTextInternalProperty);
+            AppliquerBadgeItem(badge, null);
+        }
+        base.ClearContainerForItemOverride(element, item);
+    }
+
     private void RefreshEmptyText()
     {
         if (_emptyText == null) return;
@@ -588,9 +669,143 @@ public class ListBoxCustom : Controls.ListBox
     // avant OnApplyTemplate, quand _badge n'existe pas encore.
     private void RefreshBadge()
     {
+        // Les pastilles d'item (v56) partagent pinceaux et coin
+        // avec celle du contrôle : même rafraîchissement. (Avant
+        // le null check : les lignes peuvent exister avant la
+        // pastille du contrôle, et RefreshItemBadges sans
+        // conteneur réalisé ne fait rien.)
+        RefreshItemBadges(relier: false);
         if (_badge == null) return;
         BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
+    }
+
+    #endregion
+
+    #region Badge par item (nouveau v56)
+
+    // Marqueur posé dans Tag des pastilles d'item : distingue une
+    // pastille d'item (créée par ce contrôle) d'un autre Border
+    // qui traînerait dans la grille de la ligne.
+    private static readonly object MarqueurBadgeItem = new();
+
+    // Propriété attachée INTERNE : le Binding de l'item y dépose
+    // la valeur du chemin ItemBadgeTextPath (lue sur le
+    // DataContext de la ligne), et le callback la traduit en
+    // pastille via BadgeHelper.UpdateBadge — qui pose lui-même
+    // TextBlock.Text, donc on ne peut pas binder TextBlock.Text
+    // directement (UpdateBadge écraserait le Binding). Le Binding
+    // n'a pas de Source : il lit le DataContext hérité de la
+    // ligne, donc il suit tout seul les changements de valeur
+    // (INotifyPropertyChanged) et le recyclage des conteneurs.
+    private static readonly DependencyProperty ItemBadgeTextInternalProperty =
+        DependencyProperty.RegisterAttached(
+            "ItemBadgeTextInternal",
+            typeof(object),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null, OnItemBadgeTextInternalChanged));
+
+    private static void OnItemBadgeTextInternalChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is Border badge && TrouverListBox(badge) is ListBoxCustom list)
+            list.AppliquerBadgeItem(badge, e.NewValue);
+    }
+
+    // La ListBoxCustom qui contient cette pastille (remontée
+    // protégée : VisualTreeHelper.GetParent exige un Visual —
+    // leçon v54, repli sur LogicalTreeHelper pour les non-Visual).
+    private static ListBoxCustom? TrouverListBox(DependencyObject depart)
+    {
+        DependencyObject? courant = depart;
+        while (courant != null)
+        {
+            if (courant is ListBoxCustom list) return list;
+            courant = courant is Visual
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+
+    // Traduit la valeur liée en pastille : null = pas de
+    // pastille, "" = point, sinon le texte (ToString pour les
+    // nombres : un compteur int s'affiche tel quel). Pinceaux et
+    // coin : ceux du contrôle (BadgeBackground & co,
+    // BadgePosition) — les mêmes que la pastille de la liste.
+    private void AppliquerBadgeItem(Border badge, object? valeur)
+    {
+        // UnsetValue = chemin invalide ou source absente : pas
+        // de pastille (sans ce garde, ToString afficherait
+        // « DependencyProperty.UnsetValue » dans la pastille).
+        string? texte = valeur switch
+        {
+            null => null,
+            string s => s,
+            _ when ReferenceEquals(valeur, DependencyProperty.UnsetValue) => null,
+            _ => valeur.ToString()
+        };
+        BadgeHelper.UpdateBadge(badge, texte, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
+        BadgeHelper.PositionBadge(badge, BadgePosition);
+    }
+
+    // Trouve (et crée au besoin) la pastille d'une ligne : elle
+    // vit dans la grille « itemRoot » du template de ligne, en
+    // surimpression sur le Border de la ligne. Template absent
+    // ou ItemContainerStyle remplacé par l'application (pas de
+    // grille itemRoot) : null — pas de pastille d'item, sans
+    // planter (documenté sur ItemBadgeTextPath).
+    private Border? TrouverBadgeItem(ListBoxItem conteneur, bool creer)
+    {
+        conteneur.ApplyTemplate();
+        if (conteneur.Template.FindName("itemRoot", conteneur) is not Grid grille) return null;
+        foreach (UIElement enfant in grille.Children)
+        {
+            if (enfant is Border b && ReferenceEquals(b.Tag, MarqueurBadgeItem)) return b;
+        }
+        if (!creer) return null;
+        Border badge = BadgeHelper.CreateBadge();
+        badge.Tag = MarqueurBadgeItem;
+        grille.Children.Add(badge);
+        return badge;
+    }
+
+    // (Re)pose le Binding de la pastille sur le chemin actuel.
+    // Chemin null : Binding retiré et pastille masquée (elle
+    // reste dans la grille, prête à resservir si un chemin est
+    // reposé). Après SetBinding, on applique tout de suite la
+    // valeur lue : si le DataContext de la ligne n'est pas
+    // encore posé, le Binding mettra la pastille à jour dès
+    // qu'il le sera (callback).
+    private void LierBadgeItem(Border badge)
+    {
+        BindingOperations.ClearBinding(badge, ItemBadgeTextInternalProperty);
+        if (ItemBadgeTextPath == null)
+        {
+            AppliquerBadgeItem(badge, null);
+            return;
+        }
+        BindingOperations.SetBinding(badge, ItemBadgeTextInternalProperty,
+            new Binding(ItemBadgeTextPath) { Mode = BindingMode.OneWay, FallbackValue = null });
+        AppliquerBadgeItem(badge, badge.GetValue(ItemBadgeTextInternalProperty));
+    }
+
+    // Rafraîchit les pastilles des lignes réalisées (celles que
+    // le générateur a créées ; les autres naîtront avec leur
+    // pastille dans PrepareContainerForItemOverride). relier =
+    // vrai quand le chemin a changé : on repose les Bindings
+    // (désabonnement propre par ClearBinding dans LierBadgeItem).
+    // Sinon, on réapplique seulement pinceaux et position
+    // (BadgeBackground / BadgePosition & co ont changé).
+    private void RefreshItemBadges(bool relier)
+    {
+        for (int i = 0; i < Items.Count; i++)
+        {
+            if (ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem conteneur) continue;
+            Border? badge = TrouverBadgeItem(conteneur, creer: ItemBadgeTextPath != null);
+            if (badge == null) continue;
+            if (relier) LierBadgeItem(badge);
+            else AppliquerBadgeItem(badge, badge.GetValue(ItemBadgeTextInternalProperty));
+        }
     }
 
     // Molette (nouveau v38, P31 ; rebranchée sur WheelScrollHelper
@@ -804,7 +1019,16 @@ public class ListBoxCustom : Controls.ListBox
             VerticalAlignment.Center);
 
         itemBorder.AppendChild(presenter);
-        itemTemplate.VisualTree = itemBorder;
+
+        // Grille de la ligne (nouveau v56) : le Border de fond +
+        // la pastille d'item en surimpression (ajoutée en code
+        // par TrouverBadgeItem, BadgeHelper.CreateBadge). La
+        // grille ne rogne pas ses enfants : la pastille peut
+        // déborder du coin de la ligne, comme celle du contrôle.
+        FrameworkElementFactory itemRoot = new(typeof(Controls.Grid));
+        itemRoot.Name = "itemRoot";
+        itemRoot.AppendChild(itemBorder);
+        itemTemplate.VisualTree = itemRoot;
 
         // Sélectionné : fond + bordure + texte pilotés par les 3
         // propriétés du ListBoxCustom. Sans TargetName, le setter de

@@ -25,10 +25,13 @@ namespace CustomObjectWPF.Model;
 /// icône calendrier qui ouvre un calendrier (Popup) pour choisir
 /// la date à la souris. L'icône est dessinée en code (formes WPF) :
 /// sa couleur se change avec CalendarIconColor (null = Foreground).
-/// SelectedDate = la date choisie (null = rien, bindable dans les
-/// deux sens) ; DisplayDate = le mois affiché quand le calendrier
+/// SelectedDate = la date choisie (null = rien, liée TwoWay par
+/// défaut : un Binding sans Mode remonte les choix dans la
+/// source) ; DisplayDate = le mois affiché quand le calendrier
 /// s'ouvre (ça ne remplit pas le champ : le champ montre
-/// SelectedDate) ; DateFormat = le format d'affichage (défaut
+/// SelectedDate ; DisplayDate suit SelectedDate quand elle
+/// change, sauf pose explicite plus récente — voir DisplayDate) ;
+/// DateFormat = le format d'affichage (défaut
 /// "dd/MM/yyyy") ; Watermark = le texte d'aide quand le champ est
 /// vide ; FirstDayOfWeek = le premier jour du calendrier (lundi).
 /// Le calendrier est un vrai Calendar WPF (pas un calendrier
@@ -50,14 +53,25 @@ public class DatePickerCustom : Control
     #region Dependency Properties
 
     /// <summary>
-    /// La date choisie (null = rien). Bindable dans les deux sens.
+    /// La date choisie (null = rien). Liée TwoWay par défaut
+    /// (BindsTwoWayByDefault, v56 — RA12.8 disait déjà « SelectedDate
+    /// TwoWay », le code ne le faisait pas) : un Binding sans Mode
+    /// explicite remonte les choix (clic dans le calendrier, date
+    /// tapée) dans la source, comme le DatePicker de WPF.
+    ///   &lt;custom:DatePickerCustom SelectedDate="{Binding DateSortie}" /&gt;
+    /// Quand SelectedDate change et a une valeur, DisplayDate la
+    /// suit si le mois affiché diffère (voir DisplayDate).
+    /// SelectedDate effacée (null) ne déplace pas DisplayDate.
     /// </summary>
     public static readonly DependencyProperty SelectedDateProperty =
         DependencyProperty.Register(
             nameof(SelectedDate),
             typeof(DateTime?),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null, OnSelectedDateChanged));
+            new FrameworkPropertyMetadata(
+                null,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnSelectedDateChanged));
 
     /// <summary>
     /// Le mois affiché dans le calendrier quand il s'ouvre (la date
@@ -67,14 +81,21 @@ public class DatePickerCustom : Control
     /// fois, au premier chargement de la classe — comme le DatePicker
     /// de WPF). Pour bien voir l'effet, pose un mois loin
     /// d'aujourd'hui (ex. : DisplayDate="2027-06-01" ouvre sur
-    /// juin 2027). DisplayDate suit ensuite la navigation (flèches
-    /// du calendrier, via la liaison TwoWay) et la date choisie
-    /// (clic dans le calendrier ou date tapée, voir
-    /// OnCalendarSelected et CommitText) : à la prochaine ouverture,
-    /// on revoit le mois de la dernière date choisie. Depuis la v53,
-    /// ouvrir le calendrier n'écrase plus DisplayDate avec
-    /// SelectedDate (P3, rapport v52 : « on dirait que ça ne
-    /// fonctionne pas » — c'était l'ouverture qui l'écrasait).
+    /// juin 2027). Règle de suivi (v56, comme le DatePicker de
+    /// WPF) : quand SelectedDate change et a une valeur — clic,
+    /// date tapée, code ou Binding — si le mois affiché diffère
+    /// du mois de SelectedDate, DisplayDate devient SelectedDate
+    /// (posée avec SetCurrentValue : un Binding sur DisplayDate
+    /// survit). Poser SelectedDate=1972 ouvre donc le calendrier
+    /// sur 1972, plus sur le mois courant. Une pose explicite de
+    /// DisplayDate plus récente (code, XAML, Binding ou flèches
+    /// du calendrier via la liaison TwoWay) gagne ensuite,
+    /// jusqu'au prochain changement de SelectedDate : ouvrir le
+    /// calendrier n'écrase pas cette pose (P3, rapport v52,
+    /// corrigé en v53 et conservé). SelectedDate effacée (null)
+    /// ne déplace pas DisplayDate. À l'ouverture, le mois de
+    /// SelectedDate est garanti sauf pose explicite plus récente
+    /// (voir OnIsDropDownOpenChanged).
     /// </summary>
     public static readonly DependencyProperty DisplayDateProperty =
         DependencyProperty.Register(
@@ -490,6 +511,16 @@ public class DatePickerCustom : Control
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
 
+    // Suivi DisplayDate -> SelectedDate (v56). _displayDateExplicite :
+    // DisplayDate a été déplacée APRÈS le dernier changement de
+    // SelectedDate (pose de l'app ou navigation aux flèches) : cette
+    // pose gagne à l'ouverture, jusqu'au prochain changement de
+    // SelectedDate. _displayDateSuitSelection : vrai seulement
+    // pendant la pose interne de suivi, pour ne pas la confondre
+    // avec une pose explicite dans OnDisplayDateChanged.
+    private bool _displayDateExplicite;
+    private bool _displayDateSuitSelection;
+
     #endregion
 
     #region Constructeur
@@ -528,10 +559,21 @@ public class DatePickerCustom : Control
     {
         if (d is DatePickerCustom c)
         {
+            // v56 : DisplayDate suit SelectedDate (voir
+            // AlignDisplayDateWithSelectedDate). Posé AVANT
+            // l'événement : un handler SelectedDateChanged qui pose
+            // DisplayDate exprès gagne donc sur le suivi, et il lit
+            // un DisplayDate déjà aligné. Le nouveau changement
+            // efface la marque « pose explicite » : le suivi reprend.
+            c._displayDateExplicite = false;
+            c.AlignDisplayDateWithSelectedDate();
             c.SyncText();
             c.RefreshCalendar();
-            c.RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime?>(
-                (DateTime?)e.OldValue, (DateTime?)e.NewValue, SelectedDateChangedEvent));
+            if (!SilentUpdate.IsSilent)
+            {
+                c.RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime?>(
+                    (DateTime?)e.OldValue, (DateTime?)e.NewValue, SelectedDateChangedEvent));
+            }
         }
     }
 
@@ -539,9 +581,18 @@ public class DatePickerCustom : Control
     {
         if (d is DatePickerCustom c)
         {
+            // v56 : un changement qui ne vient pas du suivi interne
+            // est une pose explicite (app ou navigation aux flèches
+            // via la liaison TwoWay du Calendar) : elle gagne à
+            // l'ouverture jusqu'au prochain changement de
+            // SelectedDate (P3 v53 conservé).
+            if (!c._displayDateSuitSelection) c._displayDateExplicite = true;
             c.RefreshCalendar();
-            c.RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime>(
-                (DateTime)e.OldValue, (DateTime)e.NewValue, DisplayDateChangedEvent));
+            if (!SilentUpdate.IsSilent)
+            {
+                c.RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime>(
+                    (DateTime)e.OldValue, (DateTime)e.NewValue, DisplayDateChangedEvent));
+            }
         }
     }
 
@@ -549,8 +600,21 @@ public class DatePickerCustom : Control
     {
         if (d is DatePickerCustom c)
         {
-            c.RaiseEvent(new RoutedEventArgs(
-                (bool)e.NewValue ? CalendarOpenedEvent : CalendarClosedEvent, c));
+            // v56 : à l'ouverture (bouton ou IsDropDownOpen posé en
+            // code), garantir que le mois de SelectedDate est
+            // affiché — sauf pose explicite de DisplayDate plus
+            // récente, qui gagne (P3). Posé avant l'événement :
+            // un handler CalendarOpened lit l'état final.
+            if ((bool)e.NewValue)
+            {
+                if (!c._displayDateExplicite) c.AlignDisplayDateWithSelectedDate();
+                c.RefreshCalendar();
+            }
+            if (!SilentUpdate.IsSilent)
+            {
+                c.RaiseEvent(new RoutedEventArgs(
+                    (bool)e.NewValue ? CalendarOpenedEvent : CalendarClosedEvent, c));
+            }
         }
     }
 
@@ -614,8 +678,37 @@ public class DatePickerCustom : Control
     private void RefreshCalendar()
     {
         if (_calendar == null) return;
-        if (_calendar.SelectedDate != SelectedDate) _calendar.SelectedDate = SelectedDate;
-        if (_calendar.DisplayDate != DisplayDate) _calendar.DisplayDate = DisplayDate;
+        // SetCurrentValue (v56) : recaler le Calendar ne doit pas
+        // détruire ses liaisons TwoWay vers SelectedDate/DisplayDate.
+        if (_calendar.SelectedDate != SelectedDate) _calendar.SetCurrentValue(Controls.Calendar.SelectedDateProperty, SelectedDate);
+        if (_calendar.DisplayDate != DisplayDate) _calendar.SetCurrentValue(Controls.Calendar.DisplayDateProperty, DisplayDate);
+    }
+
+    /// <summary>
+    /// Fait suivre DisplayDate sur SelectedDate (v56, comme le
+    /// DatePicker de WPF) : si SelectedDate a une valeur et que le
+    /// mois affiché diffère de son mois, DisplayDate devient
+    /// SelectedDate. Même mois = rien ne bouge (le jour de
+    /// DisplayDate ne change pas l'affichage). SelectedDate null =
+    /// rien ne bouge. SetCurrentValue : un Binding sur DisplayDate
+    /// survit au suivi (RA2.5). Appelée par OnSelectedDateChanged
+    /// (tout changement de SelectedDate : clic, saisie, code,
+    /// Binding) et à l'ouverture du calendrier.
+    /// </summary>
+    private void AlignDisplayDateWithSelectedDate()
+    {
+        if (!SelectedDate.HasValue) return;
+        DateTime choisie = SelectedDate.Value;
+        if (DisplayDate.Year == choisie.Year && DisplayDate.Month == choisie.Month) return;
+        _displayDateSuitSelection = true;
+        try
+        {
+            SetCurrentValue(DisplayDateProperty, choisie);
+        }
+        finally
+        {
+            _displayDateSuitSelection = false;
+        }
     }
 
     /// <summary>
@@ -751,18 +844,13 @@ public class DatePickerCustom : Control
 
         if (IsDropDownOpen && _calendar != null)
         {
-            // Le calendrier s'ouvre sur DisplayDate (le mois demandé) :
-            // on ne force plus la date choisie ici (v53, P3). Avant,
-            // on posait _calendar.DisplayDate = SelectedDate ??
-            // DisplayDate à chaque ouverture : dès qu'une date était
-            // choisie, DisplayDate était ignoré — et la liaison TwoWay
-            // réécrivait même le DP DisplayDate avec le mois de la
-            // date choisie, donc la valeur posée par l'utilisateur
-            // était perdue. Maintenant, DisplayDate survit à
-            // l'ouverture ; il suit la navigation (liaison TwoWay :
-            // les flèches du calendrier le mettent à jour) et il suit
-            // la date choisie quand on en choisit une (voir
-            // OnCalendarSelected et CommitText).
+            // Le mois affiché à l'ouverture est réglé par
+            // OnIsDropDownOpenChanged (v56) : le mois de
+            // SelectedDate est garanti, sauf pose explicite de
+            // DisplayDate plus récente (P3 v53 : avant, l'ouverture
+            // forçait SelectedDate et la valeur posée par
+            // l'utilisateur était perdue). Ici, on ne fait que
+            // donner le focus au calendrier.
             // Le focus va au calendrier : les flèches naviguent
             // dedans tout de suite (comme la liste du ComboBox à
             // l'ouverture).
@@ -785,14 +873,13 @@ public class DatePickerCustom : Control
         // SetCurrentValue : le choix met à jour la source du
         // Binding TwoWay au lieu de le détruire (RA2.5).
         SetCurrentValue(SelectedDateProperty, choisie);
-        // La date choisie devient aussi le mois affiché (P3) : à la
-        // prochaine ouverture, le calendrier s'ouvre sur le mois de
-        // la date qu'on vient de choisir, pas sur l'ancien DisplayDate.
-        // Posé sur le DP (pas sur le Calendar) : la liaison TwoWay le
-        // recopie dans le calendrier. Sans danger ici : la date choisie
-        // est dans le mois affiché (on ne peut cliquer que sur un jour
-        // visible), donc le mois ne change pas, juste le jour.
-        SetCurrentValue(DisplayDateProperty, choisie);
+        // DisplayDate suit via OnSelectedDateChanged (v56, suivi
+        // centralisé) : un jour de bordure du mois voisin fait
+        // basculer le mois affiché sur le mois de la date choisie ;
+        // un jour du mois affiché ne déplace rien. Avant la v56,
+        // la pose DisplayDate=choisie vivait ici (et dans
+        // CommitText) : les poses en code ou par Binding ne la
+        // déclenchaient pas — c'est la friction MesFilms corrigée.
         SetCurrentValue(IsDropDownOpenProperty, false);
         _dateTextBox?.Focus();
     }
@@ -808,15 +895,13 @@ public class DatePickerCustom : Control
     private void CommitText()
     {
         if (_dateTextBox == null) return;
-        // P3 (v53) : quand la date tapée change vraiment la date
-        // choisie, DisplayDate la suit (sinon, rouvrir le calendrier
-        // après avoir tapé une date montrerait toujours l'ancien
-        // mois). On ne touche à DisplayDate que si SelectedDate a
-        // changé : un simple passage dans le champ (Entrée ou perte
-        // de focus sans rien changer) ne doit pas écraser un
-        // DisplayDate posé exprès en XAML. Effacer le champ
-        // (SelectedDate = null) ne touche pas à DisplayDate.
-        DateTime? avant = SelectedDate;
+        // DisplayDate suit via OnSelectedDateChanged (v56, suivi
+        // centralisé) : taper une date d'un autre mois déplace le
+        // mois affiché ; un simple passage dans le champ sans
+        // changement ne déclenche aucun callback (valeur identique)
+        // et ne touche donc pas à un DisplayDate posé exprès.
+        // Effacer le champ (SelectedDate = null) ne déplace pas
+        // DisplayDate non plus.
         if (string.IsNullOrWhiteSpace(_dateTextBox.Text))
         {
             SetCurrentValue(SelectedDateProperty, null);
@@ -824,10 +909,6 @@ public class DatePickerCustom : Control
         else if (TryParseDate(_dateTextBox.Text, out DateTime date))
         {
             SetCurrentValue(SelectedDateProperty, date);
-        }
-        if (SelectedDate != avant && SelectedDate.HasValue)
-        {
-            SetCurrentValue(DisplayDateProperty, SelectedDate.Value);
         }
         SyncText();
     }

@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 55
+// VERSION : 56
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -454,6 +454,68 @@
 //        repli anglais hors des 4 langues (correcteur : Language
 //        héritée gardée telle quelle) ; la bascule FR/EN de la
 //        vitrine pose la Language de la fenêtre. Détails : Log-v55.txt.
+//   v56 (2026-12-01) : corriger les frictions de MesFilms — le
+//        projet de test externe (v55) a prouvé ce qui coinçait
+//        quand on utilise la librairie seule, sans le code de
+//        colle de la vitrine ; la v56 corrige ces frictions.
+//        TwoWay par défaut cohérents : NumericUpDown.Value,
+//        DatePicker.SelectedDate, ComboBox.SelectedItem,
+//        RichTextBox.Text, PasswordBox/PasswordReveal.Password,
+//        PasswordReveal.IsPasswordRevealed, Toast.IsOpen et
+//        ProgressBar.Value lient maintenant dans les deux sens
+//        sans Mode=TwoWay (avant, le Binding restait OneWay en
+//        silence). ComboBox : SelectedIndex / SelectedValue /
+//        SelectedValuePath (synchronisation centrale unique,
+//        demandes en attente au chargement). DatePicker :
+//        DisplayDate suit SelectedDate (une pose explicite de
+//        DisplayDate plus récente gagne jusqu'au prochain
+//        changement de SelectedDate). SegmentedItem devient un
+//        DependencyObject (Text / Image en DependencyProperty :
+//        traduisibles par {DynamicResource}, bindables) et
+//        SegmentedControl.SelectedIndex vaut 0 par défaut (le
+//        premier segment est actif au démarrage ; -1 seulement
+//        si la liste est vide) — changement de défaut à valider.
+//        SilentUpdate (Common.cs) : poser des valeurs en code
+//        sans lever les événements-échos des callbacks de
+//        DependencyProperty (chargement silencieux) ; les
+//        gestes terminés (DragCompleted, ColorConfirmed,
+//        FilePicked, Search, Click...) et les événements
+//        hérités de WPF ne sont pas supprimés — documenté
+//        honnêtement dans le README. Nouveaux événements de
+//        geste terminé : SliderCustom.DragCompleted et
+//        RangeSliderCustom.DragCompleted (args dédiés + enum
+//        RangeThumb), ColorPicker.ColorConfirmed (Échap =
+//        annulation : la couleur d'ouverture est restaurée),
+//        DropDownOpened / DropDownClosed sur ColorPicker et
+//        TimePicker, TagBox.TagsChanged (couvre aussi
+//        Tags.Clear()). FilePicker : UiLanguage + défauts
+//        localisés FR/EN/DE/ES (Filter, DialogTitle,
+//        ButtonContent, Watermark : les getters valent null
+//        quand rien n'est posé, le texte localisé est résolu à
+//        l'usage) et FilePicked enrichi (e.FilePath).
+//        ProgressBar : IsIndeterminate (bloc animé, comme
+//        l'anneau). Rating : arrondi vérifié et documenté (la
+//        valeur coercée est celle que la source liée reçoit).
+//        RichTextBox : TextChanged est maintenant levé sur
+//        pose externe de Text (observabilité — réversible, à
+//        valider). Toast : Type (Info / Success / Warning /
+//        Error) pilote les couleurs par défaut quand aucun
+//        pinceau n'est posé, et ToastCustom.Show affiche un
+//        toast en une ligne. ListBox : ItemBadgeTextPath (une
+//        pastille par ligne). Button : IsSelected +
+//        SelectedBackground / SelectedForeground /
+//        SelectedBorderBrush (chips et filtres, contrôlés par
+//        l'application). ColorPicker : AllowEmpty / IsEmpty
+//        (état « aucune couleur », coercé). Expander :
+//        HeaderHoverBackground + FocusedBorderBrush + en-tête
+//        focusable au clavier (Entrée / Espace). Theme :
+//        Clone() + ThemeManager.CloneTheme (copie modifiable
+//        d'un thème fourni ; les thèmes restent ceux des
+//        applications, la librairie fournit le système).
+//        Vitrine : 550 exemples + 39 blocs de code (589 cartes
+//        TitrePropriete), 31 contrôles, 42 pages, 742
+//        propriétés, 43 événements, 1142 clés de langue.
+//        Détails : Log-v56.txt.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -465,6 +527,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 55;
+    public const int Version = 56;
 }
 

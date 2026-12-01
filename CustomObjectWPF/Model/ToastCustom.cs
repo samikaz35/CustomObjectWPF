@@ -39,6 +39,23 @@ public enum ToastPosition
 }
 
 /// <summary>
+/// Genre de message du toast (nouveau v56) : il pilote les
+/// couleurs PAR DÉFAUT (fond, texte, bordure) quand
+/// l'application n'a pas posé ses propres pinceaux.
+/// Info = neutre sombre (défaut), Success = vert (ça a marché),
+/// Warning = orange (attention), Error = rouge (ça a échoué).
+/// Un pinceau posé par l'application (Background, Foreground,
+/// BorderBrush) gagne toujours sur le Type — voir Type.
+/// </summary>
+public enum ToastType
+{
+    Info,    // Neutre sombre (défaut)
+    Success, // Vert : confirmation, réussite
+    Warning, // Orange : avertissement
+    Error    // Rouge : erreur, échec
+}
+
+/// <summary>
 /// Petit message qui apparaît dans un coin de la fenêtre : un titre,
 /// un texte, un X pour le fermer. Il reste affiché jusqu'au X, ou il
 /// disparaît tout seul après un temps (Duration) — avec une barre qui
@@ -78,6 +95,16 @@ public enum ToastPosition
 /// focus. Pas de HoverBackground / PressedBackground : le clic ferme
 /// le toast, il n'y a pas d'état survol / pressé à colorer — c'est
 /// volontaire, pas un oubli.
+/// Type (nouveau v56) : le genre de message (Info / Success /
+/// Warning / Error) colore le toast par défaut — un succès et
+/// une erreur se distinguent enfin au premier coup d'œil. Les
+/// pinceaux posés par l'application gagnent toujours :
+///   &lt;custom:ToastCustom Title="Enregistré" Message="C'est fait." Type="Success" IsOpen="True" /&gt;
+///   &lt;custom:ToastCustom Title="Oups" Message="Échec de la sauvegarde." Type="Error" Duration="6" IsOpen="True" /&gt;
+/// En code, sans rien déclarer en XAML (Show crée le toast,
+/// l'affiche par-dessus host, puis le retire tout seul) :
+///   ToastCustom.Show(this, "Fichier enregistré.", ToastType.Success);
+///   ToastCustom.Show(maCarte, "Attention", "Vérifie le champ Nom.", ToastType.Warning, 6);
 /// NOTE — Badge (v38) : BadgeText / BadgePosition /
 /// BadgeBackground / BadgeForeground posent une pastille dans un
 /// coin du toast (même contrat que le Néon, rendu factorisé dans
@@ -121,13 +148,20 @@ public class ToastCustom : Control
     /// pour l'ouvrir. Le mettre à faux le ferme (et lève Closed).
     /// La visibilité est gérée par un trigger du template sur IsOpen
     /// (pas une valeur locale en code, pour ne pas bloquer un Style).
+    /// TwoWay par défaut (v56) : un Binding IsOpen="{Binding ...}"
+    /// reçoit la fermeture (X, clic, fin de Duration) sans avoir
+    /// à écrire Mode=TwoWay — la fermeture passe par
+    /// SetCurrentValue, qui met à jour la source au lieu de
+    /// détruire le Binding.
     /// </summary>
     public static readonly DependencyProperty IsOpenProperty =
         DependencyProperty.Register(
             nameof(IsOpen),
             typeof(bool),
             typeof(ToastCustom),
-            new PropertyMetadata(false, OnIsOpenChanged));
+            new FrameworkPropertyMetadata(false,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnIsOpenChanged));
 
     private static void OnIsOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -196,6 +230,39 @@ public class ToastCustom : Control
             // on le repositionne tout de suite.
             control.MettreAJourPositionHote();
         }
+    }
+
+    /// <summary>
+    /// Le genre de message (nouveau v56) : Info (défaut, neutre
+    /// sombre), Success (vert), Warning (orange), Error (rouge).
+    /// Type pilote les couleurs PAR DÉFAUT — fond (Background),
+    /// texte (Foreground, donc aussi titre, message, X et barre
+    /// de progression) et bordure (BorderBrush) — seulement tant
+    /// que l'application n'a pas posé ses propres pinceaux :
+    /// un Background / Foreground / BorderBrush posé en XAML, en
+    /// code, par Binding ou par Style gagne toujours, et changer
+    /// Type ne l'écrase jamais (voir RefreshTypeBrushes).
+    /// Exemple :
+    ///   &lt;custom:ToastCustom Title="Enregistré" Message="C'est fait."
+    ///       Type="Success" Duration="4" IsOpen="True" /&gt;
+    ///   &lt;custom:ToastCustom Title="Personnalisé" Message="Mes couleurs."
+    ///       Type="Error" Background="#FF3B0764" Foreground="White" IsOpen="True" /&gt;
+    /// (dans le 2e exemple, Type est sans effet visible : les
+    /// pinceaux de l'application ont priorité, c'est voulu).
+    /// Contrastes texte/fond calculés (WCAG) : Info 9,65:1,
+    /// Success 5,13:1, Warning 8,85:1, Error 5,62:1 — tous
+    /// lisibles sur fenêtre claire comme sombre (RA5.2).
+    /// </summary>
+    public static readonly DependencyProperty TypeProperty =
+        DependencyProperty.Register(
+            nameof(Type),
+            typeof(ToastType),
+            typeof(ToastCustom),
+            new PropertyMetadata(ToastType.Info, OnTypeChanged));
+
+    private static void OnTypeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ToastCustom control) control.RefreshTypeBrushes();
     }
 
     /// <summary>
@@ -516,6 +583,12 @@ public class ToastCustom : Control
         set => SetValue(PositionProperty, value);
     }
 
+    public ToastType Type
+    {
+        get => (ToastType)GetValue(TypeProperty);
+        set => SetValue(TypeProperty, value);
+    }
+
     public FrameworkElement? Host
     {
         get => (FrameworkElement?)GetValue(HostProperty);
@@ -637,18 +710,13 @@ public class ToastCustom : Control
     public ToastCustom()
     {
         Template = BuildTemplate();
-        // Thème blanc par défaut (RA5.7) : fond blanc, texte noir,
-        // bordure gris clair #FFABADB3.
-        // Background : SetCurrentValue (pas hérité, un Style peut
-        // toujours le poser — RA5.3). Foreground : SetValue, parce que
-        // SetCurrentValue perd contre l'héritage (RA5.4) — dit
-        // franchement ici : un attribut XAML reprend le dessus, mais
-        // un Setter de Style ne peut pas écraser ce noir par défaut.
-        // BorderBrush / BorderThickness : SetCurrentValue (RA5.3).
-        SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetValue(ForegroundProperty, Media.Brushes.Black);
-        SetCurrentValue(BorderBrushProperty,
-            new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFABADB3")));
+        // Couleurs par défaut : celles du Type (Info = neutre
+        // sombre, nouveau v56 — avant, fond blanc / texte noir
+        // RA5.7 pour tous les toasts, succès et erreurs
+        // indiscernables). RefreshTypeBrushes pose fond, texte et
+        // bordure tant que l'application n'a pas posé les siens
+        // (RA5.3 / RA5.4 : voir la région Type).
+        RefreshTypeBrushes();
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         // Largeur raisonnable pour un toast : pas trop étroit, pas
         // toute la fenêtre — SetCurrentValue, un Width en XAML reprend
@@ -661,6 +729,244 @@ public class ToastCustom : Control
         _timer.Tick += Timer_Tick;
         ApplyPosition();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Type (couleurs par défaut selon le genre de message, nouveau v56)
+
+    // Pinceaux par défaut de chaque Type (nouveau v56) : ils ne
+    // s'appliquent QUE si l'application n'a pas posé ses propres
+    // pinceaux (Background / Foreground / BorderBrush). Un pinceau
+    // posé par l'application (attribut XAML, code, Binding, Style)
+    // gagne toujours, et changer Type ne l'écrase jamais.
+    //
+    // Contrastes texte/fond calculés (WCAG, luminance relative —
+    // pas au jugé) :
+    //   Info    : blanc sur #FF37474F = 9,65:1
+    //   Success : blanc sur #FF2E7D32 = 5,13:1
+    //   Warning : noir  sur #FFFB8C00 = 8,85:1
+    //   Error   : blanc sur #FFC62828 = 5,62:1
+    // Tous au-dessus du 4,5:1 (AA, texte normal), sur fenêtre
+    // claire comme sombre (RA5.2) : le fond du toast est opaque,
+    // la fenêtre derrière ne change rien à la lisibilité.
+    private static readonly Brush TypeInfoBackground = PinceauType("#FF37474F");
+    private static readonly Brush TypeInfoBorder = PinceauType("#FF78909C");
+    private static readonly Brush TypeSuccessBackground = PinceauType("#FF2E7D32");
+    private static readonly Brush TypeSuccessBorder = PinceauType("#FF1B5E20");
+    private static readonly Brush TypeWarningBackground = PinceauType("#FFFB8C00");
+    private static readonly Brush TypeWarningBorder = PinceauType("#FFE65100");
+    private static readonly Brush TypeErrorBackground = PinceauType("#FFC62828");
+    private static readonly Brush TypeErrorBorder = PinceauType("#FFB71C1C");
+
+    private static Brush PinceauType(string hex)
+    {
+        SolidColorBrush pinceau = new((Color)ColorConverter.ConvertFromString(hex));
+        pinceau.Freeze();
+        return pinceau;
+    }
+
+    // Vrai pendant que RefreshTypeBrushes (ou le retrait d'une de
+    // nos valeurs) pose ses changements : ils ne doivent pas être
+    // pris pour des poses de l'application (voir OnPropertyChanged).
+    private bool _applicationTypeEnCours;
+
+    // Chaque pinceau est-il encore géré par Type ? Il l'est tant
+    // que l'application n'a pas posé le sien. Background et
+    // BorderBrush sont posés en SetCurrentValue (RA5.3 : la
+    // source reste Default, un Style peut toujours gagner).
+    // Foreground est posé en SetValue (RA5.4 : SetCurrentValue
+    // perdrait contre le Foreground hérité d'une fenêtre sombre
+    // — texte clair sur fond clair, illisible) ; dit franchement
+    // (RA5.4) : un attribut XAML ou un Binding Foreground
+    // reprend le dessus, et un Setter de Style aussi (détecté
+    // dans OnPropertyChanged, qui retire alors notre valeur
+    // locale pour laisser le Style gagner — RA5.6).
+    private bool _fondGereParType = true;
+    private bool _texteGereParType = true;
+    private bool _bordureGereeParType = true;
+
+    private void RefreshTypeBrushes()
+    {
+        (Brush fond, Brush texte, Brush bordure) = Type switch
+        {
+            ToastType.Success => (TypeSuccessBackground, Media.Brushes.White, TypeSuccessBorder),
+            ToastType.Warning => (TypeWarningBackground, Media.Brushes.Black, TypeWarningBorder),
+            ToastType.Error => (TypeErrorBackground, Media.Brushes.White, TypeErrorBorder),
+            _ => (TypeInfoBackground, Media.Brushes.White, TypeInfoBorder)
+        };
+
+        _applicationTypeEnCours = true;
+        try
+        {
+            // Test de source (GetValueSource == Default) en plus
+            // des drapeaux : on ne pose le défaut du Type que si
+            // l'application n'a rien posé (ni attribut, ni
+            // Binding, ni Style). Les drapeaux couvrent le cas
+            // Foreground, dont notre SetValue fait passer la
+            // source à Local : sans eux, le 2e changement de Type
+            // croirait à un pinceau de l'application.
+            if (_fondGereParType &&
+                DependencyPropertyHelper.GetValueSource(this, BackgroundProperty).BaseValueSource == BaseValueSource.Default)
+                SetCurrentValue(BackgroundProperty, fond);
+            if (_bordureGereeParType &&
+                DependencyPropertyHelper.GetValueSource(this, BorderBrushProperty).BaseValueSource == BaseValueSource.Default)
+                SetCurrentValue(BorderBrushProperty, bordure);
+            if (_texteGereParType)
+                SetValue(ForegroundProperty, texte);
+        }
+        finally
+        {
+            _applicationTypeEnCours = false;
+        }
+    }
+
+    // Détecte les pinceaux posés par l'application (voir
+    // RefreshTypeBrushes) : dès qu'elle pose le sien, Type cesse
+    // de gérer ce pinceau. Un Style qui le pose fait retirer
+    // notre valeur (sinon notre SetValue de Foreground battrait
+    // le Style, RA5.4) ; si l'application retire ensuite sa
+    // valeur (ClearValue, Style retiré), Type reprend la main.
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (_applicationTypeEnCours) return;
+
+        if (e.Property == BackgroundProperty)
+            SuivrePinceau(BackgroundProperty, () => _fondGereParType, v => _fondGereParType = v);
+        else if (e.Property == ForegroundProperty)
+            SuivrePinceau(ForegroundProperty, () => _texteGereParType, v => _texteGereParType = v);
+        else if (e.Property == BorderBrushProperty)
+            SuivrePinceau(BorderBrushProperty, () => _bordureGereeParType, v => _bordureGereeParType = v);
+    }
+
+    private void SuivrePinceau(DependencyProperty propriete, Func<bool> gereParType, Action<bool> poserGereParType)
+    {
+        BaseValueSource source =
+            DependencyPropertyHelper.GetValueSource(this, propriete).BaseValueSource;
+        if (source == BaseValueSource.Style || source == BaseValueSource.StyleTrigger)
+        {
+            // Un Style pose ce pinceau : on retire notre valeur
+            // pour le laisser gagner (RA5.6). Pour Background /
+            // BorderBrush posés en SetCurrentValue, il n'y a
+            // souvent rien à retirer : ClearValue est alors sans
+            // effet, mais sans danger.
+            _applicationTypeEnCours = true;
+            try { ClearValue(propriete); }
+            finally { _applicationTypeEnCours = false; }
+            poserGereParType(false);
+        }
+        else if (source == BaseValueSource.Local)
+        {
+            // Attribut XAML, code ou Binding de l'application.
+            poserGereParType(false);
+        }
+        else if (!gereParType())
+        {
+            // L'application a retiré son pinceau (source redevenue
+            // Default / Inherited) : Type reprend la main et
+            // repose sa couleur tout de suite.
+            poserGereParType(true);
+            RefreshTypeBrushes();
+        }
+    }
+
+    #endregion
+
+    #region Show (afficher un toast en une ligne, nouveau v56)
+
+    /// <summary>
+    /// Affiche un toast par-dessus host, sans déclarer de
+    /// ToastCustom en XAML : le toast est créé, ajouté au Panel
+    /// le plus proche (host lui-même s'il est un Panel, sinon son
+    /// ancêtre Panel le plus proche — idéalement le Grid racine
+    /// de la fenêtre, pour un vrai effet « par-dessus »), ouvert,
+    /// puis retiré de l'arbre visuel quand il se ferme (fin de
+    /// Duration, clic ou X). Durée par défaut : 4 secondes.
+    /// Exemples (code, dans un handler de bouton) :
+    ///   ToastCustom.Show(this, "Fichier enregistré.", ToastType.Success);
+    ///   ToastCustom.Show(maCarte, "Attention", "Vérifie le champ Nom.", ToastType.Warning, 6);
+    /// Le toast se place dans le coin BottomLeft de host (comme
+    /// s'il était déclaré avec Host="..." — voir la propriété
+    /// Host) ; avec host = le Grid racine, c'est le coin de la
+    /// fenêtre. Plusieurs Show de suite se superposent dans le
+    /// même coin (pas d'empilement automatique) : espacer les
+    /// appels ou attendre la fermeture.
+    /// Si aucun Panel n'est trouvé au-dessus de host (host pas
+    /// encore dans l'arbre visuel, ou null), Show ne fait RIEN —
+    /// pas d'exception : un message de confirmation ne doit pas
+    /// planter l'application. Appelable depuis n'importe quel
+    /// thread : l'appel est ramené sur le thread d'interface.
+    /// </summary>
+    public static void Show(FrameworkElement host, string message, ToastType type = ToastType.Info)
+    {
+        Show(host, string.Empty, message, type, null);
+    }
+
+    /// <summary>
+    /// Comme Show(host, message, type), avec un titre et une
+    /// durée au choix. duration null (défaut) = 4 secondes ;
+    /// duration 0 = le toast reste jusqu'au X ou au clic (il est
+    /// quand même retiré de l'arbre visuel à la fermeture).
+    /// </summary>
+    public static void Show(FrameworkElement host, string title, string message, ToastType type = ToastType.Info, double? duration = null)
+    {
+        if (host == null) return;
+        if (!host.Dispatcher.CheckAccess())
+        {
+            host.Dispatcher.Invoke(() => Show(host, title, message, type, duration));
+            return;
+        }
+
+        Panel? panneau = TrouverPanneau(host);
+        if (panneau == null) return; // aucun Panel : no-op documenté, pas de crash
+
+        ToastCustom toast = new()
+        {
+            Title = title ?? string.Empty,
+            Message = message ?? string.Empty,
+            Type = type,
+            Duration = duration ?? 4.0
+        };
+        // host est le Panel lui-même : l'alignement normal suffit
+        // (le toast est son enfant direct). Sinon, Host fait
+        // spawn le toast dans le coin de host (P24).
+        if (!ReferenceEquals(panneau, host)) toast.Host = host;
+        Panel.SetZIndex(toast, int.MaxValue);
+        panneau.Children.Add(toast);
+
+        // Retrait de l'arbre visuel à la fermeture (durée écoulée,
+        // clic ou X) : un toast de Show ne laisse pas de trace.
+        RoutedEventHandler retrait = null!;
+        retrait = (s, e) =>
+        {
+            toast.Closed -= retrait;
+            panneau.Children.Remove(toast);
+        };
+        toast.Closed += retrait;
+
+        toast.IsOpen = true;
+    }
+
+    // Le Panel le plus proche : host lui-même s'il est un Panel,
+    // sinon le premier ancêtre Panel (Grid, StackPanel...). Un
+    // Grid donne le vrai effet « par-dessus » ; dans un
+    // StackPanel, le toast prend une place dans le flux (mais le
+    // suivi Host déplace quand même son rendu vers le coin de
+    // host). Remontée protégée : VisualTreeHelper.GetParent
+    // exige un Visual (leçon v54) — repli sur LogicalTreeHelper
+    // pour les non-Visual.
+    private static Panel? TrouverPanneau(FrameworkElement host)
+    {
+        DependencyObject? courant = host;
+        while (courant != null)
+        {
+            if (courant is Panel panneau) return panneau;
+            courant = courant is Visual
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
     }
 
     #endregion
@@ -699,13 +1005,13 @@ public class ToastCustom : Control
 
         // Closed seulement sur la transition vrai -> faux (pas à la
         // construction, IsOpen y est déjà faux).
-        if (oldValue && !newValue)
+        if (!SilentUpdate.IsSilent && oldValue && !newValue)
         {
             RaiseEvent(new RoutedEventArgs(ClosedEvent, this));
         }
 
         // Opened seulement sur la transition faux -> vrai.
-        if (!oldValue && newValue)
+        if (!SilentUpdate.IsSilent && !oldValue && newValue)
         {
             RaiseEvent(new RoutedEventArgs(OpenedEvent, this));
         }

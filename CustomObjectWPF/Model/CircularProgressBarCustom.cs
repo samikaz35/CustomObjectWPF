@@ -62,7 +62,9 @@ public class CircularProgressBarCustom : Control
     /// 0 = anneau vide, Maximum = anneau plein. L'arc suit tout seul
     /// quand elle change (callback -> RefreshRing). Une valeur hors
     /// bornes est juste bornée à l'affichage (l'arc ne déborde pas
-    /// de la piste). Bindable dans les deux sens (TwoWay par défaut).
+    /// de la piste). Bindable dans les deux sens (TwoWay par
+    /// défaut, comme RangeBase.Value — vérifié en v56, déjà en
+    /// place ; ProgressBarCustom a reçu le même réglage en v56).
     /// </summary>
     public static readonly DependencyProperty ValueProperty =
         DependencyProperty.Register(
@@ -79,8 +81,11 @@ public class CircularProgressBarCustom : Control
         if (d is CircularProgressBarCustom control)
         {
             control.RefreshRing();
-            control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
-                (double)e.OldValue, (double)e.NewValue, ValueChangedEvent));
+            if (!SilentUpdate.IsSilent)
+            {
+                control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
+                    (double)e.OldValue, (double)e.NewValue, ValueChangedEvent));
+            }
         }
     }
 
@@ -524,9 +529,13 @@ public class CircularProgressBarCustom : Control
         _percentageText = Template.FindName("percentageText", this) as TextBlock;
         Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
 
-        // On se désabonne d'abord (sécurité si le template est réappliqué).
+        // On se désabonne d'abord (sécurité si le template est réappliqué, RA6.3).
         SizeChanged -= OnSizeChanged;
         SizeChanged += OnSizeChanged;
+        Loaded -= OnLoaded;
+        Loaded += OnLoaded;
+        Unloaded -= OnUnloaded;
+        Unloaded += OnUnloaded;
 
         RefreshNeon();
         // Premier calcul de l'arc (ActualWidth / ActualHeight sont
@@ -843,10 +852,30 @@ public class CircularProgressBarCustom : Control
     // lancée directement sur le RotateTransform (BeginAnimation).
     // La v33 utilisait un Storyboard : aucune animation visible,
     // donc on reprend le pattern du bouton, qui lui marche.
-    // Appelée par le callback IsIndeterminate et par OnApplyTemplate.
+    // Appelée par le callback IsIndeterminate, par OnApplyTemplate
+    // et par Loaded (reprise après déchargement, v56).
     // RenderTransformOrigin (0,5, 0,5) = centre du contrôle : pas
     // besoin de ActualWidth, ça marche même avant le layout et ça
     // survit aux redimensionnements sans relancer l'animation.
+    // Arrêt propre (v56) : IsIndeterminate = faux ou déchargé
+    // (StopSpin) — aucune horloge ne survit, pas de fuite.
+
+    // Rechargé dans l'arbre visuel : la rotation repart si le mode
+    // indéterminé est toujours actif (elle avait été arrêtée au
+    // déchargement).
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        RefreshSpin();
+    }
+
+    // Déchargé (retiré de la fenêtre, onglet fermé...) : on arrête
+    // la rotation pour ne pas faire tourner une horloge pour rien.
+    // IsIndeterminate reste vrai : au rechargement, elle repart.
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        StopSpin();
+    }
+
     private void RefreshSpin()
     {
         if (_fillPath == null) return;
@@ -874,10 +903,20 @@ public class CircularProgressBarCustom : Control
         }
         else
         {
-            if (_fillPath.RenderTransform is Media.RotateTransform rotate && !rotate.IsFrozen)
-                rotate.BeginAnimation(Media.RotateTransform.AngleProperty, null);
-            _fillPath.RenderTransform = null;
+            StopSpin();
         }
+    }
+
+    // Arrête la rotation indéterminée et retire le transform :
+    // l'arc redevient statique (il est de toute façon recalculé
+    // par RefreshRing quand IsIndeterminate est faux, ou hors
+    // arbre quand déchargé).
+    private void StopSpin()
+    {
+        if (_fillPath == null) return;
+        if (_fillPath.RenderTransform is Media.RotateTransform rotate && !rotate.IsFrozen)
+            rotate.BeginAnimation(Media.RotateTransform.AngleProperty, null);
+        _fillPath.RenderTransform = null;
     }
 
     #endregion

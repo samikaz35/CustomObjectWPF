@@ -102,16 +102,6 @@ namespace Vitrine
             _ => "seg_tous",
         };
 
-        private static string CleTableVue(string cle) => cle switch
-        {
-            "Week" => "c0030",
-            "Month" => "seg_mois",
-            _ => "seg_jour",
-        };
-
-        private static string CleTableTheme(string cle) => cle == "Dark" ? "theme_Dark" : "theme_Light";
-
-
         // Index de recherche (v37) : une entrée par contrôle + une par
         // propriété (titre de carte). Piloté par les données : pour ajouter
         // un contrôle, on ajoute son nom dans _navItems ET une ligne ici
@@ -129,38 +119,38 @@ namespace Vitrine
                 index.Add(new EntreeRecherche(controle, string.Empty));
                 foreach (string p in proprietes) index.Add(new EntreeRecherche(controle, p));
             }
-            Ajouter("ButtonCustom", "CornerRadius", "HoverBackground", "PressedBackground", "Neon", "NeonColor", "NeonRadius", "IsEnabled", "Icon", "IconWidth", "IconSpacing", "IconPosition", "IconColor", "IsLoading", "LoadingColor", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ButtonCustom", "IsSelected", "SelectedBackground", "SelectedForeground", "SelectedBorderBrush", "CornerRadius", "HoverBackground", "PressedBackground", "Neon", "NeonColor", "NeonRadius", "IsEnabled", "Icon", "IconWidth", "IconSpacing", "IconPosition", "IconColor", "IsLoading", "LoadingColor", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("CheckBoxCustom", "IsChecked", "CheckColor", "BoxSize", "BoxSpacing", "BorderHover", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("ToggleSwitchCustom", "IsChecked", "InvertOnOff", "OnBrush", "OffBrush", "ThumbBrush", "OnTrackImage", "OffTrackImage", "OnThumbImage", "OffThumbImage", "OnContent", "OffContent", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("CardCustom", "Title", "TitleFontSize", "TitleForeground", "HeaderBackground", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "TitleFontWeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("SliderCustom", "Minimum", "Maximum", "TrackBrush", "ThumbBrush", "TrackHeight", "ThumbSize", "TrackCornerRadius", "ThumbCornerRadius", "Neon", "NeonColor", "NeonRadius", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ListBoxCustom", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "CornerRadius", "ItemCornerRadius", "SelectedItem", "EmptyText", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("SliderCustom", "DragCompleted", "Minimum", "Maximum", "TrackBrush", "ThumbBrush", "TrackHeight", "ThumbSize", "TrackCornerRadius", "ThumbCornerRadius", "Neon", "NeonColor", "NeonRadius", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ListBoxCustom", "ItemBadgeTextPath", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "CornerRadius", "ItemCornerRadius", "SelectedItem", "EmptyText", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("TextBoxCustom", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowClearButton", "ClearIconColor", "ClearIconHoverBackground", "ClearIcon", "ClearIconHoverColor", "InputMask", "IsValid", "ErrorMessage", "ErrorBorderBrush", "ErrorBorderThickness", "ErrorForeground", "ShowErrorMessage", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("PasswordBoxCustom", "Watermark", "WatermarkColor", "PasswordChar", "MaxLength", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "CustomRegex", "IsValid", "IsRegexValid", "RegexError");
             Ajouter("PasswordRevealCustom", "IsPasswordRevealed", "RevealOnHover", "Watermark", "WatermarkColor", "PasswordChar", "EyeColor", "EyeHoverColor", "EyeWidth", "RevealImage", "HideImage", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowPasswordStrength", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "MinimumStrength", "IsStrongEnough", "CustomRegex", "IsValid", "IsRegexValid", "RegexError");
             Ajouter("SearchBoxCustom", "Watermark", "WatermarkColor", "IconColor", "ClearIconColor", "IconHoverColor", "ClearIconHoverColor", "SearchIconHoverBackground", "ClearIconHoverBackground", "SearchIcon", "ClearIcon", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SearchIconClicked", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "MaxDropDownHeight", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "SuggestionChosen", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("NumericUpDownCustom", "Value", "Minimum", "Maximum", "Increment", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "Format", "Symbols", "ShowUpDownButtons", "IsMouseWheelEnabled", "ShowButtonsOnHover", "Prefix", "Suffix", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ComboBoxCustom", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ComboBoxCustom", "SelectedIndex", "SelectedValue", "SelectedValuePath", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("RadioButtonCustom", "GroupName", "CheckColor", "BoxSize", "BoxSpacing", "Neon", "BorderHover", "HoverBackground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ProgressBarCustom", "ShowPercentage", "Maximum", "FillBrush", "TrackBrush", "BarHeight", "CornerRadius", "Neon", "Minimum", "PercentageForeground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ProgressBarCustom", "IsIndeterminate", "ShowPercentage", "Maximum", "FillBrush", "TrackBrush", "BarHeight", "CornerRadius", "Neon", "Minimum", "PercentageForeground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("CircularProgressBarCustom", "ShowPercentage", "PercentageForeground", "Minimum", "Maximum", "FillBrush", "TrackBrush", "RingThickness", "StartAngle", "Neon", "NeonColor", "NeonRadius", "IsIndeterminate", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("DatePickerCustom", "DateFormat", "SelectedDate", "FirstDayOfWeek", "Watermark", "CalendarIconColor", "CalendarBackground", "Neon", "DisplayDate", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "IsDropDownOpen", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("TabControlCustom", "TabPosition", "SelectedTabBackground", "Neon", "TabHeight", "TabBackground", "TabFontWeight", "SelectedTabBorderBrush", "TabSpacing", "TabCornerRadius", "SelectedTabForeground", "UnselectedTabBackground", "UnselectedTabForeground", "TabBorderBrush", "ContentBackground", "ContentBorderBrush", "TabPadding", "TabFontSize", "NeonColor", "NeonRadius");
-            Ajouter("ExpanderCustom", "IsExpanded", "ExpandDirection", "HeaderBackground", "ArrowColor", "Neon", "HeaderForeground", "HeaderFontSize", "HeaderFontWeight", "ContentPadding", "CornerRadius", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ExpanderCustom", "HeaderHoverBackground", "FocusedBorderBrush", "IsExpanded", "ExpandDirection", "HeaderBackground", "ArrowColor", "Neon", "HeaderForeground", "HeaderFontSize", "HeaderFontWeight", "ContentPadding", "CornerRadius", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("RatingCustom", "FilledBrush", "EmptyBrush", "HoverBrush", "AllowHalfIcons", "IsReadOnly", "Maximum", "IconSize", "IconSpacing", "Neon", "IconShape", "BorderBrush", "BorderThickness", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("FilePickerCustom", "SelectedFilePath", "Filter", "Mode", "DialogTitle", "ButtonContent", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HoverBackground", "HoverBorderBrush", "ButtonBackground", "ButtonHoverBackground", "ButtonForeground", "IsEditable", "InitialDirectory", "DefaultExt", "AddExtension", "ShowTextBox", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ColorPickerCustom", "SelectedColor", "PresetColors", "IsDropDownOpen", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HexWatermark", "HexWatermarkColor", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "PresetSwatchSize", "PresetSwatchSpacing", "PresetSwatchCornerRadius", "PresetSwatchBorderBrush", "PresetSwatchHoverBorderBrush");
-            Ajouter("TimePickerCustom", "SelectedTime", "TimeFormat", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "ClockIconColor", "PopupBackground", "IsDropDownOpen", "MinuteStep", "Neon", "NeonColor", "NeonRadius", "TimeChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PopupForeground", "MillisecondStep", "HoverBackground", "HoverBorderBrush", "ClockButtonHoverBackground", "ButtonCornerRadius");
-            Ajouter("TagBoxCustom", "Tags", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "TagBackground", "TagForeground", "TagCornerRadius", "TagSpacing", "AllowDuplicates", "MaxTags", "TagAdded", "TagRemoved", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
-            Ajouter("ToastCustom", "Title", "Message", "IsOpen", "Duration", "ShowProgressBar", "Position", "ShowCloseButton", "TitleForeground", "MessageForeground", "CornerRadius", "Neon", "ProgressBarBrush", "ProgressBarHeight", "Click", "Closed", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ProgressTrackBrush", "ProgressBarCornerRadius", "Host");
+            Ajouter("FilePickerCustom", "UiLanguage", "SelectedFilePath", "Filter", "Mode", "DialogTitle", "ButtonContent", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HoverBackground", "HoverBorderBrush", "ButtonBackground", "ButtonHoverBackground", "ButtonForeground", "IsEditable", "InitialDirectory", "DefaultExt", "AddExtension", "ShowTextBox", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ColorPickerCustom", "AllowEmpty", "IsEmpty", "ColorConfirmed", "DropDownOpened", "DropDownClosed", "SelectedColor", "PresetColors", "IsDropDownOpen", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HexWatermark", "HexWatermarkColor", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "PresetSwatchSize", "PresetSwatchSpacing", "PresetSwatchCornerRadius", "PresetSwatchBorderBrush", "PresetSwatchHoverBorderBrush");
+            Ajouter("TimePickerCustom", "DropDownOpened", "DropDownClosed", "SelectedTime", "TimeFormat", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "ClockIconColor", "PopupBackground", "IsDropDownOpen", "MinuteStep", "Neon", "NeonColor", "NeonRadius", "TimeChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PopupForeground", "MillisecondStep", "HoverBackground", "HoverBorderBrush", "ClockButtonHoverBackground", "ButtonCornerRadius");
+            Ajouter("TagBoxCustom", "TagsChanged", "Tags", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "TagBackground", "TagForeground", "TagCornerRadius", "TagSpacing", "AllowDuplicates", "MaxTags", "TagAdded", "TagRemoved", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
+            Ajouter("ToastCustom", "Type", "Show", "Title", "Message", "IsOpen", "Duration", "ShowProgressBar", "Position", "ShowCloseButton", "TitleForeground", "MessageForeground", "CornerRadius", "Neon", "ProgressBarBrush", "ProgressBarHeight", "Click", "Closed", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ProgressTrackBrush", "ProgressBarCornerRadius", "Host");
             Ajouter("AutoCompleteBoxCustom", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "SuggestionSelected", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "MaxDropDownHeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("SegmentedControlCustom", "ItemsSource", "SelectedItem", "SelectedIndex", "DisplayMemberPath", "SelectedBackground", "SelectedForeground", "CornerRadius", "SegmentSpacing", "Orientation", "HoverBackground", "Neon", "SelectionChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ImageSize", "ImageSpacing", "SegmentedItem");
             Ajouter("ScrollViewerCustom", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
-            Ajouter("RangeSliderCustom", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined", "ShowValuesLabel", "SmallChange", "LargeChange");
+            Ajouter("RangeSliderCustom", "DragCompleted", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined", "ShowValuesLabel", "SmallChange", "LargeChange");
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush");
             Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextCornerRadius", "TextBackground");
-            Ajouter("RichTextBoxCustom", "Text", "Document", "ShowToolbar", "MarkdownPreview", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush");
-            Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "ThemeChanged");
+            Ajouter("RichTextBoxCustom", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush");
+            Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged");
             Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
             Ajouter("Rounded corners", "CornerRadius", "TabCornerRadius", "TrackCornerRadius", "ThumbCornerRadius");
@@ -199,7 +189,18 @@ namespace Vitrine
         private string? _choixVille;
         private string? _choixVilles;
         private string? _choixLangage;
-        private bool _majSegmentsSilencieuse;
+        // v56 : compteurs des démos (DragCompleted, SilentUpdate,
+        // ColorConfirmed, journaux DropDown, TagsChanged).
+        private int _sliderDragPas;
+        private int _silencieuxCompteur;
+        private int _colorConfirmeCompteur;
+        private string _colorConfirmeDernier = string.Empty;
+        private int _colorJournalOuvertures;
+        private int _colorJournalFermetures;
+        private string _colorJournalDernier = string.Empty;
+        private int _timeJournalOuvertures;
+        private int _timeJournalFermetures;
+        private string _timeJournalDernier = string.Empty;
 
         private readonly List<string> _documents = new()
         {
@@ -385,7 +386,7 @@ namespace Vitrine
                      TrackCornerRadius=""1000"" ThumbCornerRadius=""1000""
                      ValueTooltip=""True"" ValueTooltipFormat=""0.##"" ValueTooltipBackground=""#FF333333"" ValueTooltipForeground=""White""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
-                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
+                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" DragCompleted=""MonSlider_DragCompleted"" />";
                     codeCS_SliderCustom.Text = LanguageManager.Get("b0010");
                     break;
                 case "ListBoxCustom":
@@ -393,6 +394,7 @@ namespace Vitrine
                     codeCS_ListBoxCustom.Text = @"var liste = new ListBoxCustom();
 liste.ItemsSource = new[] { ""Documents"", ""Images"", ""Code"" };
 liste.SelectedItem = ""Code"";
+liste.ItemBadgeTextPath = ""TexteBadge""; // pastille par ligne (v56)
 liste.SelectionChanged += (s, e) => AfficherChoix(liste.SelectedItem);";
                     break;
                 case "TextBoxCustom":
@@ -423,7 +425,7 @@ champ.TextChanged += (s, e) => VerifierChamp(champ.IsValid);";
                     codeCS_SearchBoxCustom.Text = LanguageManager.Get("b0008");
                     break;
                 case "NumericUpDownCustom":
-                    code_NumericUpDownCustom.Text = @"<custom:NumericUpDownCustom Value=""5"" Minimum=""0"" Maximum=""100"" Increment=""1"" Format=""C2""
+                    code_NumericUpDownCustom.Text = @"<custom:NumericUpDownCustom Value=""{Binding Quantite}"" Minimum=""0"" Maximum=""100"" Increment=""1"" Format=""C2""
                             Symbols=""PlusMinus"" ShowUpDownButtons=""True"" IsMouseWheelEnabled=""True""
                             ShowButtonsOnHover=""False""
                             CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
@@ -438,6 +440,7 @@ champ.TextChanged += (s, e) => VerifierChamp(champ.IsValid);";
                     codeCS_ComboBoxCustom.Text = @"var combo = new ComboBoxCustom();
 combo.ItemsSource = new[] { ""Documents"", ""Images"", ""Code"" };
 combo.SelectedItem = ""Code"";
+combo.SelectedIndex = 0; // ou combo.SelectedValue = 20 avec SelectedValuePath = ""Id"" (v56)
 combo.SelectionChanged += (s, e) => AfficherChoix(combo.SelectedItem);";
                     break;
                 case "RadioButtonCustom":
@@ -452,12 +455,13 @@ combo.SelectionChanged += (s, e) => AfficherChoix(combo.SelectedItem);";
                           TrackBrush=""#FF555555"" FillBrush=""#FF00D1FF"" CornerRadius=""6""
                           ShowPercentage=""True"" PercentageForeground=""Black"" BarHeight=""18""
                           BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
-                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" ValueChanged=""Barre_ValueChanged"" />";
+                          Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" IsIndeterminate=""False"" ValueChanged=""Barre_ValueChanged"" />";
                     codeCS_ProgressBarCustom.Text = @"var barre = new ProgressBarCustom();
 barre.Minimum = 0;
 barre.Maximum = 100;
 barre.Value = 42;
 barre.ShowPercentage = true;
+barre.IsIndeterminate = true; // chargement sans % : un bloc glisse en boucle (v56)
 barre.ValueChanged += (s, e) => AfficherValeur(e.NewValue);";
                     break;
                 case "CircularProgressBarCustom":
@@ -480,7 +484,9 @@ anneau.ValueChanged += (s, e) => AfficherValeur(e.NewValue); // arc qui tourne, 
                     codeCS_DatePickerCustom.Text = @"var date = new DatePickerCustom();
 date.SelectedDate = new DateTime(2026, 12, 25);
 date.DateFormat = ""dd/MM/yyyy"";
-DateTime? choisie = date.SelectedDate; // null = pas de date";
+DateTime? choisie = date.SelectedDate; // null = pas de date
+// SelectedDate est TwoWay par défaut : SelectedDate=""{Binding MaDate}"" suffit (v56)
+// DisplayDate suit SelectedDate ; une pose explicite gagne jusqu'au prochain changement de SelectedDate (v56)";
                     break;
                 case "TabControlCustom":
                     code_TabControlCustom.Text = LanguageManager.Get("t0927");
@@ -512,18 +518,22 @@ DateTime? choisie = date.SelectedDate; // null = pas de date";
                      PresetSwatchSize=""24"" PresetSwatchCornerRadius=""4"" PresetSwatchBorderBrush=""#FFABADB3"" PresetSwatchBorderThickness=""1"" PresetSwatchSpacing=""4""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     ColorChanged=""Picker_ColorChanged"" />";
+                     AllowEmpty=""True"" IsEmpty=""{Binding SansCouleur}"" ColorChanged=""Picker_ColorChanged"" ColorConfirmed=""Picker_ColorConfirmed"" DropDownOpened=""Picker_DropDownOpened"" DropDownClosed=""Picker_DropDownClosed"" />";
                     codeCS_ColorPickerCustom.Text = @"var picker = new ColorPickerCustom();
 picker.SelectedColor = Colors.Red;
 picker.PresetColors = new ObservableCollection<Color> { Colors.Red, Colors.Green, Colors.Blue, Colors.Yellow };
-picker.ColorChanged += (s, e) => AppliquerCouleur(e.NewColor);";
+picker.ColorChanged += (s, e) => AppliquerCouleur(e.NewColor);
+picker.ColorConfirmed += (s, e) => SauverCouleur(e.NewColor); // choix terminé (v56)
+picker.AllowEmpty = true; // état « aucune couleur » (IsEmpty)";
                     break;
                 case "TimePickerCustom":
                     code_TimePickerCustom.Text = LanguageManager.Get("b0022");
                     codeCS_TimePickerCustom.Text = @"var heure = new TimePickerCustom();
 heure.SelectedTime = new TimeSpan(14, 30, 0);
 heure.TimeFormat = ""HH:mm"";
-heure.TimeChanged += (s, e) => AfficherHeure(e.NewValue);";
+heure.TimeChanged += (s, e) => AfficherHeure(e.NewValue);
+heure.DropDownOpened += (s, e) => Journal(""); // liste ouverte (v56)
+heure.DropDownClosed += (s, e) => Journal(""); // liste fermée (v56)";
                     break;
                 case "TagBoxCustom":
                     code_TagBoxCustom.Text = @"<custom:TagBoxCustom Watermark=""Ajoute un tag..."" WatermarkColor=""#FF808080""
@@ -536,11 +546,12 @@ heure.TimeChanged += (s, e) => AfficherHeure(e.NewValue);";
                      AllowDuplicates=""False"" MaxTags=""0""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     TagAdded=""MesTags_TagAdded"" TagRemoved=""MesTags_TagRemoved"" />";
+                     TagAdded=""MesTags_TagAdded"" TagRemoved=""MesTags_TagRemoved"" TagsChanged=""MesTags_TagsChanged"" />";
                     codeCS_TagBoxCustom.Text = @"var tags = new TagBoxCustom();
 tags.TryAddTag(""C#"");
 tags.TagAdded += (s, e) => SauvegarderTags(tags.Tags);
-tags.TagRemoved += (s, e) => SauvegarderTags(tags.Tags);";
+tags.TagRemoved += (s, e) => SauvegarderTags(tags.Tags);
+tags.TagsChanged += (s, e) => SauvegarderTags(tags.Tags); // tout changement, Clear compris (v56)";
                     break;
                 case "ToastCustom":
                     code_ToastCustom.Text = LanguageManager.Get("t0929");
@@ -577,7 +588,11 @@ auto.SuggestionSelected += (s, e) => AfficherChoix(e.Suggestion);";
                      ImageSize=""20"" ImageSpacing=""8""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     SelectionChanged=""MonSeg_SelectionChanged"" />";
+                     SelectionChanged=""MonSeg_SelectionChanged"" />
+<custom:SegmentedControlCustom>
+    <custom:SegmentedItem Text=""{DynamicResource seg_jour}"" Image=""Images/soleil.png"" />
+    <custom:SegmentedItem Text=""{DynamicResource seg_nuit}"" Image=""Images/lune.png"" />
+</custom:SegmentedControlCustom>";
                     codeCS_SegmentedControlCustom.Text = LanguageManager.Get("b0009");
                     break;
                 case "ScrollViewerCustom":
@@ -591,7 +606,7 @@ auto.SuggestionSelected += (s, e) => AfficherChoix(e.Suggestion);";
                      ValueTooltip=""True"" ValueTooltipFormat=""0.##"" ValueTooltipCombined=""True"" ShowValuesLabel=""True"" SmallChange=""5"" LargeChange=""50""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     LowerValueChanged=""MonSlider_LowerValueChanged"" UpperValueChanged=""MonSlider_UpperValueChanged"" />";
+                     LowerValueChanged=""MonSlider_LowerValueChanged"" UpperValueChanged=""MonSlider_UpperValueChanged"" DragCompleted=""MonSlider_DragCompleted"" />";
                     codeCS_RangeSliderCustom.Text = LanguageManager.Get("b0006");
                     break;
                 case "PaginationCustom":
@@ -620,7 +635,7 @@ separateur.LineStyle = DividerLineStyle.Solid;
 separateur.Thickness = 1;";
                     break;
                 case "RichTextBoxCustom":
-                    code_RichTextBoxCustom.Text = @"<custom:RichTextBoxCustom Text=""Hello world"" Watermark=""Write your note here...""
+                    code_RichTextBoxCustom.Text = @"<custom:RichTextBoxCustom Text=""{Binding Critique}"" Watermark=""Write your note here...""
                       CornerRadius=""10"" FocusedBorderBrush=""DarkBlue"" ShowToolbar=""True""
                       MarkdownPreview=""False"" Zoom=""1"" SearchText="""" IsReadOnly=""False""
                       SpellCheckEnabled=""False"" UiLanguage=""fr-FR"" Neon=""False"" NeonColor=""Cyan"" NeonRadius=""20""
@@ -642,7 +657,9 @@ monTexte.ShowStatusBar = true; // status bar with the counts, like Word
 monTexte.UiLanguage = ""fr-FR""; // tooltips, status bar and spell checker in French
 monTexte.ToolbarDropDownBackground = Brushes.White; // font/size lists
 int mots = monTexte.WordCount; // read-only
-monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
+monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);
+// Text est TwoWay par défaut (v56) : Text=""{Binding Critique}"" remonte la frappe sans Mode explicite
+using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } // pose silencieuse : TextChanged n'est pas levé (v56)";
                     break;
                 case "Themes":
                     code_Themes.Text = LanguageManager.Get("t0930");
@@ -740,6 +757,8 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
                 case "AutoCompleteBoxCustom": InitialiserPageAutoComplete(); break;
                 case "ColorPickerCustom": InitialiserPageColorPicker(); break;
                 case "SegmentedControlCustom": InitialiserPageSegmented(); break;
+                case "RichTextBoxCustom": InitialiserPageRichTextBox(); break;
+                case "ListBoxCustom": InitialiserPageListBox(); break;
                 case "Neon": InitialiserPageNeon(); break;
                 case "Rounded corners": InitialiserPageCoins(); break;
                 case "Badge": InitialiserPageBadge(); break;
@@ -808,6 +827,43 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             {
                 new("Documents"), new("Images"), new("Code"), new("Notes")
             };
+            // v56 : SelectedIndex (mêmes catégories) et
+            // SelectedValuePath / SelectedValue (objets avec Id :
+            // SelectedValue = 20 choisit « Images »).
+            comboIndexDemo.ItemsSource = categories;
+            var categoriesId = new List<CategorieId>
+            {
+                new(10, "Documents"), new(20, "Images"), new(30, "Code"), new(40, "Notes")
+            };
+            comboValuePathDemo.ItemsSource = categoriesId;
+            comboValueDemo.ItemsSource = categoriesId;
+            comboValuePathDemo.SelectedValue = 20;
+        }
+
+        private void InitialiserPageListBox()
+        {
+            // v56 : ItemBadgeTextPath — chaque ligne porte sa
+            // pastille (texte, point si vide, rien si null).
+            lstBadgeDemo.ItemsSource = new List<ElementBadge>
+            {
+                new("Documents", "3"),
+                new("Images", ""),
+                new("Code", null),
+                new("Notes", "99+")
+            };
+        }
+
+        private void InitialiserPageRichTextBox()
+        {
+            // v56 : SilentUpdate — TextChanged est un événement CLR
+            // (pas routé), il se branche en code, pas en XAML.
+            richSilencieux.TextChanged += RichSilencieux_TextChanged;
+            // Texte de départ posé en silence : le compteur part à 0.
+            using (SilentUpdate.Begin())
+            {
+                richSilencieux.Text = LanguageManager.Get("t1462");
+            }
+            ActualiserSilencieux();
         }
 
         private void InitialiserPageAutoComplete()
@@ -849,15 +905,25 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
 
         private void InitialiserPageSegmented()
         {
-            // SegmentedControlCustom : les listes viennent d'ici (ItemsSource),
-            // comme comboDemo1..16. Les SelectedIndex posés en XAML sont
-            // appliqués quand ItemsSource arrive (le contrôle garde la
-            // demande en attente tant que la liste est vide).
-            segItemsSourceDemo.ItemsSource = new[] { "All", "Active", "Archived" };
+            // SegmentedControlCustom (v56) : les libellés des cartes
+            // vivent en XAML (SegmentedItem Text="{DynamicResource …}",
+            // Text est une DependencyProperty depuis la v56) — ils
+            // suivent la langue tout seuls, plus de reconstruction.
+            // ItemsSource : SegmentedItem en ressources XAML (x:Key),
+            // assignés par FindResource.
+            segItemsSourceDemo.ItemsSource = new[]
+            {
+                (SegmentedItem)FindResource("segResTous"),
+                (SegmentedItem)FindResource("segResActifs"),
+                (SegmentedItem)FindResource("segResArchives")
+            };
             segDisplayDemo.ItemsSource = new List<Categorie>
             {
                 new("Documents"), new("Images"), new("Code"), new("Notes")
             };
+            // SelectedItem : « Mois » choisi en code (l'item nommé
+            // en XAML) — SelectedIndex suit tout seul.
+            segSelectedItemDemo.SelectedItem = segItemMois;
             // Filtre de liste (cas d'utilisation) : lstTaches et
             // txtFiltreStatut sont posés par ActualiserFiltreStatut
             // (AppliquerLangue), dès le démarrage comme avant.
@@ -2365,7 +2431,6 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             RemplirCodesCopierColler(_pageCourante);
             ReconstruireNav();
             ReconstruireThemesCombo();
-            ReconstruireSegments();
             ActualiserTampons();
             ActualiserDateChoisie();
             ActualiserThemeActuel();
@@ -2380,43 +2445,10 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             ActualiserHeure();
             ActualiserAutoChoix();
             ActualiserSegValeur();
-        }
-
-        // Segments (v52) : les libellés suivent la langue, les clés
-        // anglaises restent stables pour la logique.
-        private void ReconstruireSegments()
-        {
-            _majSegmentsSilencieuse = true;
-            try
-            {
-                if (segFiltreListe != null)
-                {
-                    segFiltreListe.ItemsSource = new[] { "All", "Active", "Archived" }
-                        .Select(cle => LanguageManager.Get(CleTableFiltre(cle))).ToList();
-                    segFiltreListe.SelectedItem = LanguageManager.Get(CleTableFiltre(_filtreTachesCle));
-                }
-                if (segVue != null)
-                {
-                    segVue.ItemsSource = new[] { "Day", "Week", "Month" }
-                        .Select(cle => LanguageManager.Get(CleTableVue(cle))).ToList();
-                    segVue.SelectedItem = LanguageManager.Get(CleTableVue(_vueCle));
-                }
-                if (segTaille != null)
-                {
-                    segTaille.ItemsSource = new[] { "S", "M", "L" }.ToList();
-                    segTaille.SelectedItem = _tailleCle;
-                }
-                if (segTheme != null)
-                {
-                    segTheme.ItemsSource = new[] { "Light", "Dark" }
-                        .Select(cle => LanguageManager.Get(CleTableTheme(cle))).ToList();
-                    segTheme.SelectedItem = LanguageManager.Get(CleTableTheme(_themeApercuCle));
-                }
-            }
-            finally
-            {
-                _majSegmentsSilencieuse = false;
-            }
+            ActualiserSilencieux();
+            ActualiserColorConfirme();
+            ActualiserColorJournal();
+            ActualiserTimeJournal();
         }
 
         // Tampons de version (v52) : « v51 — 31 contrôles » /
@@ -2506,9 +2538,11 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         private void ActualiserSegValeur()
         {
             if (txtSegValeur == null || segDemo == null) return;
-            txtSegValeur.Text = segDemo.SelectedItem == null
-                ? LanguageManager.Get("c0027")
-                : LanguageManager.Get("c0028") + segDemo.SelectedItem;
+            // v56 : SelectedIndex vaut 0 par défaut, il y a toujours
+            // un choix (plus de branche « aucun choix ») ; l'item
+            // est un SegmentedItem, on affiche son Text traduit.
+            txtSegValeur.Text = LanguageManager.Get("c0028")
+                + (segDemo.SelectedItem as SegmentedItem)?.Text;
         }
 
         private void ActualiserVue()
@@ -2874,6 +2908,194 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             if (txtSliderValeur != null) txtSliderValeur.Text = LanguageManager.Format("fmt_slider_valeur", sliderDemo.Value);
         }
 
+        // ===== v56 : démos des nouvelles cartes =====
+
+        private void SliderDragDemo_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            // IsLoaded : la pose initiale en XAML ne compte pas
+            // comme un pas de glissement.
+            if (sliderDragDemo?.IsLoaded == true) _sliderDragPas++;
+        }
+
+        private void SliderDragDemo_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+        {
+            if (txtSliderDrag == null || sliderDragDemo == null) return;
+            txtSliderDrag.Text = LanguageManager.Format("t1444", sliderDragDemo.Value, _sliderDragPas);
+            _sliderDragPas = 0;
+        }
+
+        private void RangeDragDemo_DragCompleted(object sender, RangeDragCompletedEventArgs e)
+        {
+            if (txtRangeDrag == null || rangeDragDemo == null) return;
+            txtRangeDrag.Text = LanguageManager.Format("t1447", e.DraggedThumb, rangeDragDemo.LowerValue, rangeDragDemo.UpperValue);
+        }
+
+        private void ComboIndexDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (comboIndexDemo == null || sender is not Button bouton) return;
+            comboIndexDemo.SelectedIndex = bouton.Tag as string == "0" ? 0 : -1;
+        }
+
+        private void ComboValueDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (comboValueDemo == null || sender is not Button bouton) return;
+            comboValueDemo.SelectedValue = bouton.Tag as string == "20" ? 20 : 999;
+        }
+
+        private void RichSilencieux_TextChanged(object? sender, EventArgs e)
+        {
+            _silencieuxCompteur++;
+            ActualiserSilencieux();
+        }
+
+        private void ActualiserSilencieux()
+        {
+            if (txtSilencieuxCompteur != null)
+                txtSilencieuxCompteur.Text = LanguageManager.Format("t1459", _silencieuxCompteur);
+        }
+
+        private void BtnPoseNormale_Click(object sender, RoutedEventArgs e)
+        {
+            if (richSilencieux != null) richSilencieux.Text = LanguageManager.Get("t1460");
+        }
+
+        private void BtnPoseSilencieuse_Click(object sender, RoutedEventArgs e)
+        {
+            if (richSilencieux == null) return;
+            using (SilentUpdate.Begin())
+            {
+                richSilencieux.Text = LanguageManager.Get("t1461");
+            }
+        }
+
+        private void BtnToastShow_Click(object sender, RoutedEventArgs e)
+        {
+            if (grilleToastShow == null || sender is not Button bouton) return;
+            ToastType type = (bouton.Tag as string) switch
+            {
+                "Success" => ToastType.Success,
+                "Warning" => ToastType.Warning,
+                "Error" => ToastType.Error,
+                _ => ToastType.Info
+            };
+            string titre = type switch
+            {
+                ToastType.Success => LanguageManager.Get("t1467"),
+                ToastType.Warning => LanguageManager.Get("t1469"),
+                ToastType.Error => LanguageManager.Get("t1471"),
+                _ => LanguageManager.Get("t1465")
+            };
+            string message = type switch
+            {
+                ToastType.Success => LanguageManager.Get("t1468"),
+                ToastType.Warning => LanguageManager.Get("t1470"),
+                ToastType.Error => LanguageManager.Get("t1472"),
+                _ => LanguageManager.Get("t1466")
+            };
+            ToastCustom.Show(grilleToastShow, titre, message, type);
+        }
+
+        private void ChipDemo_Click(object sender, RoutedEventArgs e)
+        {
+            // Exclusif : le code décide qui est le chip actif
+            // (le bouton ne bascule jamais tout seul).
+            if (chipTous == null || chipActifs == null || chipArchives == null) return;
+            chipTous.IsSelected = sender == chipTous;
+            chipActifs.IsSelected = sender == chipActifs;
+            chipArchives.IsSelected = sender == chipArchives;
+        }
+
+        private void ColorConfirmeDemo_ColorConfirmed(object sender, ColorConfirmedEventArgs e)
+        {
+            _colorConfirmeCompteur++;
+            _colorConfirmeDernier = e.IsEmpty
+                ? LanguageManager.Get("t1484")
+                : e.NewColor.ToString();
+            ActualiserColorConfirme();
+        }
+
+        private void ActualiserColorConfirme()
+        {
+            if (txtColorConfirme == null || _colorConfirmeCompteur == 0) return;
+            txtColorConfirme.Text = LanguageManager.Format("t1482", _colorConfirmeCompteur, _colorConfirmeDernier);
+        }
+
+        private void ColorJournalDemo_DropDownOpened(object sender, RoutedEventArgs e)
+        {
+            _colorJournalOuvertures++;
+            _colorJournalDernier = "DropDownOpened";
+            ActualiserColorJournal();
+        }
+
+        private void ColorJournalDemo_DropDownClosed(object sender, RoutedEventArgs e)
+        {
+            _colorJournalFermetures++;
+            _colorJournalDernier = "DropDownClosed";
+            ActualiserColorJournal();
+        }
+
+        private void ActualiserColorJournal()
+        {
+            if (txtColorJournal == null || _colorJournalOuvertures + _colorJournalFermetures == 0) return;
+            txtColorJournal.Text = LanguageManager.Format("t1486", _colorJournalOuvertures, _colorJournalFermetures, _colorJournalDernier);
+        }
+
+        private void TimeJournalDemo_DropDownOpened(object sender, RoutedEventArgs e)
+        {
+            _timeJournalOuvertures++;
+            _timeJournalDernier = "DropDownOpened";
+            ActualiserTimeJournal();
+        }
+
+        private void TimeJournalDemo_DropDownClosed(object sender, RoutedEventArgs e)
+        {
+            _timeJournalFermetures++;
+            _timeJournalDernier = "DropDownClosed";
+            ActualiserTimeJournal();
+        }
+
+        private void ActualiserTimeJournal()
+        {
+            if (txtTimeJournal == null || _timeJournalOuvertures + _timeJournalFermetures == 0) return;
+            txtTimeJournal.Text = LanguageManager.Format("t1486", _timeJournalOuvertures, _timeJournalFermetures, _timeJournalDernier);
+        }
+
+        private void TagChangesDemo_TagsChanged(object sender, TagsChangedEventArgs e)
+        {
+            if (txtTagsChanges == null) return;
+            txtTagsChanges.Text = LanguageManager.Format("t1489",
+                string.Join(", ", e.AddedTags), string.Join(", ", e.RemovedTags));
+        }
+
+        private void BtnTagChangesAjouter_Click(object sender, RoutedEventArgs e)
+        {
+            tagChangesDemo?.TryAddTag("WPF");
+        }
+
+        private void BtnTagChangesEffacer_Click(object sender, RoutedEventArgs e)
+        {
+            tagChangesDemo?.Tags?.Clear();
+        }
+
+        private void BtnTagChangesRemplacer_Click(object sender, RoutedEventArgs e)
+        {
+            if (tagChangesDemo != null)
+                tagChangesDemo.Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "C#", "XAML" };
+        }
+
+        private void BtnCloneTheme_Click(object sender, RoutedEventArgs e)
+        {
+            if (cloneAccent == null) return;
+            Theme? perso = ThemeManager.CloneTheme("Dark");
+            if (perso == null) return;
+            perso.Name = "Perso";
+            perso.Accent = new SolidColorBrush(cloneAccent.SelectedColor);
+            ThemeManager.RegisterTheme("Perso", perso);
+            if (!ThemeManager.ApplyTheme("Perso")) return;
+            ReconstruireThemesCombo();
+            ActualiserThemeActuel();
+        }
+
         private void RatingDemo_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (txtValeurRating != null)
@@ -3064,10 +3286,12 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             }
         }
 
-        private void PickerImageDemo_FilePicked(object sender, RoutedEventArgs e)
+        private void PickerImageDemo_FilePicked(object sender, FilePickedEventArgs e)
         {
             if (pickerImageDemo == null || imgApercu == null || txtImageChemin == null) return;
-            string chemin = pickerImageDemo.SelectedFilePath ?? string.Empty;
+            // v56 : le chemin arrive dans e.FilePath (avant, il
+            // fallait relire SelectedFilePath).
+            string chemin = e.FilePath ?? string.Empty;
             if (string.IsNullOrEmpty(chemin))
             {
                 txtImageChemin.Text = LanguageManager.Get("c0041");
@@ -3207,17 +3431,19 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             var surface = themePersoSurface.SelectedColor;
             var texte = themePersoTexte.SelectedColor;
             var accent = themePersoAccent.SelectedColor;
-            ThemeManager.RegisterTheme("Custom", new Theme
-            {
-                Name = "Custom",
-                Background = new SolidColorBrush(fond),
-                Surface = new SolidColorBrush(surface),
-                Foreground = new SolidColorBrush(texte),
-                ForegroundSecondary = new SolidColorBrush(texte),
-                Accent = new SolidColorBrush(accent),
-                AccentForeground = Brushes.White,
-                Border = new SolidColorBrush(MelangerCouleurs(accent, fond, 0.5)),
-            });
+            // v56 : base + accent — on part d'une copie de Dark
+            // (CloneTheme) au lieu de recopier les 10 pinceaux à
+            // la main ; seuls les choix du playground écrasent.
+            Theme perso = ThemeManager.CloneTheme("Dark") ?? new Theme();
+            perso.Name = "Custom";
+            perso.Background = new SolidColorBrush(fond);
+            perso.Surface = new SolidColorBrush(surface);
+            perso.Foreground = new SolidColorBrush(texte);
+            perso.ForegroundSecondary = new SolidColorBrush(texte);
+            perso.Accent = new SolidColorBrush(accent);
+            perso.AccentForeground = Brushes.White;
+            perso.Border = new SolidColorBrush(MelangerCouleurs(accent, fond, 0.5));
+            ThemeManager.RegisterTheme("Custom", perso);
             if (!ThemeManager.ApplyTheme("Custom")) return;
             ReconstruireThemesCombo();
             ActualiserThemeActuel();
@@ -3303,10 +3529,10 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         // the view text below.
         private void SegVue_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_majSegmentsSilencieuse) return;
-            string affiche = e.AddedItems.Count == 0 ? LanguageManager.Get("seg_jour") : e.AddedItems[0]?.ToString() ?? LanguageManager.Get("seg_jour");
-            _vueCle = affiche == LanguageManager.Get("c0030") ? "Week"
-                : affiche == LanguageManager.Get("seg_mois") ? "Month" : "Day";
+            // v56 : par SelectedIndex (0/1/2), plus de comparaison
+            // de textes traduits — les libellés suivent la langue
+            // tout seuls (SegmentedItem.Text en DynamicResource).
+            _vueCle = segVue.SelectedIndex switch { 1 => "Week", 2 => "Month", _ => "Day" };
             ActualiserVue();
         }
 
@@ -3314,10 +3540,7 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         // refilters the list below.
         private void SegFiltre_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_majSegmentsSilencieuse) return;
-            string affiche = e.AddedItems.Count == 0 ? LanguageManager.Get("seg_tous") : e.AddedItems[0]?.ToString() ?? LanguageManager.Get("seg_tous");
-            _filtreTachesCle = affiche == LanguageManager.Get("seg_actifs") ? "Active"
-                : affiche == LanguageManager.Get("seg_archives") ? "Archived" : "All";
+            _filtreTachesCle = segFiltreListe.SelectedIndex switch { 1 => "Active", 2 => "Archived", _ => "All" };
             ActualiserFiltreStatut();
         }
 
@@ -3325,8 +3548,7 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         // (et le prix) en dessous.
         private void SegTaille_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_majSegmentsSilencieuse) return;
-            _tailleCle = e.AddedItems.Count == 0 ? string.Empty : e.AddedItems[0]?.ToString() ?? string.Empty;
+            _tailleCle = segTaille.SelectedIndex switch { 0 => "S", 2 => "L", _ => "M" };
             ActualiserTaille();
         }
 
@@ -3334,9 +3556,7 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         // l'aperçu en dessous.
         private void SegTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_majSegmentsSilencieuse) return;
-            string affiche = e.AddedItems.Count == 0 ? LanguageManager.Get("theme_Light") : e.AddedItems[0]?.ToString() ?? LanguageManager.Get("theme_Light");
-            _themeApercuCle = affiche == LanguageManager.Get("theme_Dark") ? "Dark" : "Light";
+            _themeApercuCle = segTheme.SelectedIndex == 1 ? "Dark" : "Light";
             ActualiserThemeApercu();
         }
 
@@ -3478,6 +3698,12 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         #endregion
 
         public record Categorie(string Nom);
+
+        // v56 : objets des cartes ComboBox SelectedValuePath /
+        // SelectedValue (Id = la valeur extraite) et ListBox
+        // ItemBadgeTextPath (TexteBadge = la pastille de la ligne).
+        public record CategorieId(int Id, string Nom);
+        public record ElementBadge(string Nom, string? TexteBadge);
         public record Tache(string Nom, string Statut);
     }
 }

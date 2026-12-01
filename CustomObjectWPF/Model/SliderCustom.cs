@@ -21,7 +21,10 @@ namespace CustomObjectWPF.Model;
 
 /// <summary>
 /// Slider custom : glisser de la pastille, clic sur la piste pour sauter,
-/// flèches du clavier. Value/Minimum/Maximum/Ticks hérités de Slider.
+/// flèches du clavier. Value/Minimum/Maximum/Ticks hérités de Slider
+/// (Value est donc déjà bindable dans les deux sens par défaut,
+/// comme tout RangeBase). DragCompleted (nouveau v56) signale le
+/// relâchement de la pastille, une seule fois à la fin du geste.
 /// Le template est reconstruit si Orientation change.
 /// </summary>
 public class SliderCustom : Slider
@@ -203,6 +206,43 @@ public class SliderCustom : Slider
             typeof(Brush),
             typeof(SliderCustom),
             new PropertyMetadata(Media.Brushes.White));
+
+    #endregion
+
+    #region Événement DragCompleted
+
+    /// <summary>
+    /// Se déclenche quand on RELÂCHE la pastille après un glissement
+    /// (nouveau v56) : une seule fois, à la fin du geste — pas à
+    /// chaque pas comme ValueChanged. C'est l'événement à écouter
+    /// pour sauvegarder ou filtrer une seule fois, au relâchement,
+    /// au lieu de réagir à chaque valeur intermédiaire du drag.
+    /// La valeur finale est dans Value (déjà bornée et snappée).
+    /// Les arguments sont ceux du Thumb de WPF
+    /// (DragCompletedEventArgs) : e.Canceled dit si le glissement
+    /// a été annulé (ex. : Échap), e.HorizontalChange /
+    /// e.VerticalChange donnent le déplacement total du geste.
+    /// Un simple clic sur la pastille sans bouger lève aussi
+    /// l'événement (déplacement 0), comme le Thumb de WPF.
+    /// Un clic sur la piste et les flèches du clavier ne le lèvent
+    /// PAS (ce ne sont pas des glissements) : pour eux, écouter
+    /// ValueChanged. Événement de geste : il part seulement sur un
+    /// vrai relâchement, jamais sur une pose en code ou un Binding.
+    /// En XAML : DragCompleted="MonSlider_DragCompleted".
+    /// En code : monSlider.DragCompleted += (s, e) => { double n = monSlider.Value; };
+    /// </summary>
+    public static readonly RoutedEvent DragCompletedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DragCompleted),
+            RoutingStrategy.Bubble,
+            typeof(DragCompletedEventHandler),
+            typeof(SliderCustom));
+
+    public event DragCompletedEventHandler DragCompleted
+    {
+        add => AddHandler(DragCompletedEvent, value);
+        remove => RemoveHandler(DragCompletedEvent, value);
+    }
 
     #endregion
 
@@ -430,7 +470,10 @@ public class SliderCustom : Slider
     {
         base.OnApplyTemplate();
 
-        // On se désabonne d'abord (sécurité si le template est réappliqué)
+        // On se désabonne d'abord (RA6.3 : sécurité si le template
+        // est réappliqué — le DragCompleted de la pastille, relayé
+        // comme événement DragCompleted du SliderCustom, suit le
+        // même branchement que DragDelta / DragStarted).
         if (_thumb != null)
         {
             _thumb.DragDelta -= Thumb_DragDelta;
@@ -779,6 +822,24 @@ public class SliderCustom : Slider
     private void Thumb_DragCompleted(object sender, DragCompletedEventArgs e)
     {
         HideValuePopup();
+
+        // On relaye la fin du glissement comme événement du
+        // SliderCustom (nouveau v56) : la classe de base Slider
+        // n'expose pas de DragCompleted (RA4.1 — c'est le Thumb
+        // qui le lève, et notre template n'a pas de PART_Track :
+        // la pastille est « sliderThumb », branchée dans
+        // OnApplyTemplate avec désabonnement préalable, RA6.3).
+        // Nouveaux arguments (on ne mute pas ceux du Thumb) :
+        // même déplacement total et même Canceled, mais
+        // l'événement levé est DragCompletedEvent et la source
+        // est le SliderCustom — en XAML, DragCompleted="..."
+        // marche directement sur le contrôle.
+        var args = new DragCompletedEventArgs(
+            e.HorizontalChange, e.VerticalChange, e.Canceled)
+        {
+            RoutedEvent = DragCompletedEvent
+        };
+        RaiseEvent(args);
     }
 
     #endregion

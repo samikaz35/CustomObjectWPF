@@ -154,6 +154,79 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null));
 
+    /// <summary>
+    /// État « sélectionné » du bouton (nouveau v56) : pour les
+    /// chips / filtres / onglets maison. Faux par défaut.
+    /// Contrôlé par l'APPLICATION : le bouton ne bascule jamais
+    /// tout seul au clic — c'est ton code (ou ton Binding, la
+    /// propriété est TwoWay par défaut) qui pose IsSelected sur
+    /// le chip actif et le retire des autres. Exemple (chips) :
+    ///   &lt;custom:ButtonCustom Content="Tous" IsSelected="{Binding FiltreTous}" /&gt;
+    ///   &lt;custom:ButtonCustom Content="Actifs" IsSelected="{Binding FiltreActifs}" /&gt;
+    /// En code, dans le Click d'un chip : chip1.IsSelected = true;
+    /// chip2.IsSelected = false; Le clic lui-même passe par
+    /// l'événement Click habituel (aucun événement nouveau :
+    /// IsSelected est une DependencyProperty, un Binding ou un
+    /// trigger suffit pour réagir).
+    /// </summary>
+    public static readonly DependencyProperty IsSelectedProperty =
+        DependencyProperty.Register(
+            nameof(IsSelected),
+            typeof(bool),
+            typeof(ButtonCustom),
+            new FrameworkPropertyMetadata(false,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnIsSelectedChanged));
+
+    private static void OnIsSelectedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // Le fond / le texte / la bordure sont gérés par les
+        // triggers du template ; en code, seule la teinte de
+        // l'icône suit l'état sélectionné (voir RefreshIconColor).
+        if (d is ButtonCustom button) button.RefreshIconColor();
+    }
+
+    /// <summary>
+    /// Fond du bouton quand IsSelected est vrai. null (défaut) =
+    /// le cyan de sélection RA5.7 (#FF00D1FF, comme l'item
+    /// sélectionné de ListBoxCustom — RA5.8).
+    /// </summary>
+    public static readonly DependencyProperty SelectedBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(SelectedBackground),
+            typeof(Brush),
+            typeof(ButtonCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur du texte quand IsSelected est vrai. null (défaut)
+    /// = noir (lisible sur le cyan par défaut : 11,56:1 calculé,
+    /// fenêtre sombre OK — RA5.2). Si tu poses un
+    /// SelectedBackground foncé, pose aussi SelectedForeground.
+    /// </summary>
+    public static readonly DependencyProperty SelectedForegroundProperty =
+        DependencyProperty.Register(
+            nameof(SelectedForeground),
+            typeof(Brush),
+            typeof(ButtonCustom),
+            new PropertyMetadata(null, OnSelectedForegroundChanged));
+
+    private static void OnSelectedForegroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ButtonCustom button) button.RefreshIconColor();
+    }
+
+    /// <summary>
+    /// Couleur de la bordure quand IsSelected est vrai. null
+    /// (défaut) = BorderBrush (la bordure normale du bouton).
+    /// </summary>
+    public static readonly DependencyProperty SelectedBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(SelectedBorderBrush),
+            typeof(Brush),
+            typeof(ButtonCustom),
+            new PropertyMetadata(null));
+
     // FIX (2026-11-08) : « bouton toujours pressé » suivi par nous-mêmes.
     // ButtonBase.IsPressed n'est PAS « bouton de souris enfoncé » : WPF le
     // met à false dès que la souris sort du bouton, même si on tient
@@ -375,6 +448,48 @@ public class ButtonCustom : Controls.Button
     {
         get => (Brush)GetValue(PressedBackgroundProperty);
         set => SetValue(PressedBackgroundProperty, value);
+    }
+
+    /// <summary>
+    /// Vrai = le bouton est le chip / filtre actif (fond
+    /// SelectedBackground ou cyan RA5.7, texte SelectedForeground
+    /// ou noir). Contrôlé par l'application : jamais basculé
+    /// tout seul au clic. Faux par défaut, TwoWay par défaut.
+    /// </summary>
+    public bool IsSelected
+    {
+        get => (bool)GetValue(IsSelectedProperty);
+        set => SetValue(IsSelectedProperty, value);
+    }
+
+    /// <summary>
+    /// Fond quand IsSelected est vrai. null (défaut) = cyan
+    /// #FF00D1FF (RA5.7).
+    /// </summary>
+    public Brush? SelectedBackground
+    {
+        get => (Brush?)GetValue(SelectedBackgroundProperty);
+        set => SetValue(SelectedBackgroundProperty, value);
+    }
+
+    /// <summary>
+    /// Couleur du texte quand IsSelected est vrai. null (défaut)
+    /// = noir.
+    /// </summary>
+    public Brush? SelectedForeground
+    {
+        get => (Brush?)GetValue(SelectedForegroundProperty);
+        set => SetValue(SelectedForegroundProperty, value);
+    }
+
+    /// <summary>
+    /// Couleur de la bordure quand IsSelected est vrai. null
+    /// (défaut) = BorderBrush.
+    /// </summary>
+    public Brush? SelectedBorderBrush
+    {
+        get => (Brush?)GetValue(SelectedBorderBrushProperty);
+        set => SetValue(SelectedBorderBrushProperty, value);
     }
 
     /// <summary>
@@ -600,13 +715,19 @@ public class ButtonCustom : Controls.Button
     private void RefreshIconColor()
     {
         if (_iconImage == null) return;
-        if (IconColor == null || Icon == null)
+        // Teinte effective : IconColor si posé ; sinon, chip
+        // sélectionné (v56) = la couleur du texte sélectionné
+        // (SelectedForeground, ou noir sur cyan) — une icône
+        // monochrome blanche resterait illisible sur le fond
+        // cyan. Sans sélection ni IconColor : image telle quelle.
+        Brush? teinte = IconColor ?? (IsSelected ? SelectedForeground ?? Media.Brushes.Black : null);
+        if (teinte == null || Icon == null)
         {
             _iconImage.Source = Icon;
             return;
         }
         if (Icon is Media.Imaging.BitmapSource bitmap && IsMonochromeImage(bitmap))
-            _iconImage.Source = TintedButtonIcon(Icon, IconColor);
+            _iconImage.Source = TintedButtonIcon(Icon, teinte);
         else
             _iconImage.Source = Icon;
     }
@@ -799,6 +920,38 @@ public class ButtonCustom : Controls.Button
 
     #region Template
 
+    // Fond de sélection par défaut (RA5.7 : cyan #FF00D1FF +
+    // texte noir, comme l'item sélectionné de ListBoxCustom —
+    // RA5.8, un même défaut partout).
+    private static readonly Brush SelectedDefaultBackground = CreateSelectedDefaultBackground();
+
+    private static Brush CreateSelectedDefaultBackground()
+    {
+        SolidColorBrush brush = new((Color)ColorConverter.ConvertFromString("#FF00D1FF"));
+        brush.Freeze();
+        return brush;
+    }
+
+    // Premier pinceau non nul parmi les sources : un string =
+    // propriété du bouton (binding TemplatedParent), un Brush =
+    // constante de retombée (binding sur Source). Même principe
+    // que les MultiBindings écrits à la main plus bas (survol /
+    // pressé), factorisé pour les triggers de sélection (v56).
+    private static MultiBinding FirstNonNullBinding(params object[] sources)
+    {
+        MultiBinding binding = new() { Converter = new FirstNonNullBrushConverter() };
+        foreach (object source in sources)
+        {
+            binding.Bindings.Add(source is string propertyName
+                ? new WPF.Data.Binding(propertyName)
+                {
+                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+                }
+                : new WPF.Data.Binding { Source = source });
+        }
+        return binding;
+    }
+
     private static Controls.ControlTemplate BuildTemplate()
     {
         // Structure : un Grid avec DEUX couches superposées.
@@ -958,6 +1111,55 @@ public class ButtonCustom : Controls.Button
         });
         template.Triggers.Add(hoverTrigger);
 
+        // Sélectionné (nouveau v56) : l'état « chip actif », piloté
+        // par l'application (IsSelected) — jamais basculé tout
+        // seul au clic. Fond = SelectedBackground, ou le cyan de
+        // sélection RA5.7 (#FF00D1FF) ; texte = SelectedForeground,
+        // ou noir (lisible sur cyan : 11,56:1 calculé, fenêtre
+        // sombre OK — RA5.2) ; bordure = SelectedBorderBrush, ou
+        // BorderBrush. Posé APRÈS le survol : la sélection gagne
+        // sur le survol (voir l'ordre complet au trigger Désactivé).
+        Trigger selectedTrigger = new()
+        {
+            Property = IsSelectedProperty,
+            Value = true
+        };
+        selectedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "glowBorder",
+            Value = FirstNonNullBinding(nameof(SelectedBackground), SelectedDefaultBackground)
+        });
+        selectedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Control.ForegroundProperty,
+            Value = FirstNonNullBinding(nameof(SelectedForeground), Media.Brushes.Black)
+        });
+        selectedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = FirstNonNullBinding(nameof(SelectedBorderBrush), nameof(BorderBrush))
+        });
+        template.Triggers.Add(selectedTrigger);
+
+        // Sélectionné + survolé : le retour de survol reste
+        // possible sur un chip actif SI HoverBackground est posé ;
+        // sinon le fond sélectionné ne bouge pas (la sélection
+        // gagne sur le survol, HoverBackground absent = rien à
+        // montrer). Sans ce MultiTrigger, le trigger de sélection
+        // écraserait le survol dans tous les cas.
+        MultiTrigger selectedHoverTrigger = new();
+        selectedHoverTrigger.Conditions.Add(new Condition(IsSelectedProperty, true));
+        selectedHoverTrigger.Conditions.Add(new Condition(UIElement.IsMouseOverProperty, true));
+        selectedHoverTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "glowBorder",
+            Value = FirstNonNullBinding(nameof(HoverBackground), nameof(SelectedBackground), SelectedDefaultBackground)
+        });
+        template.Triggers.Add(selectedHoverTrigger);
+
         // Clic : fond PressedBackground (ajouté après = prioritaire sur le survol),
         // ou HoverBackground si défini, sinon Background.
         Trigger pressedTrigger = new()
@@ -1003,6 +1205,68 @@ public class ButtonCustom : Controls.Button
             Value = pressedBinding
         });
         template.Triggers.Add(pressedHeldTrigger);
+
+        // Sélectionné + pressé (clavier, ou souris tenue hors du
+        // bouton) : le fond pressé gagne sur le fond sélectionné,
+        // mais la retombée est le fond SÉLECTIONNÉ, pas le fond
+        // normal — sinon un chip actif « clignoterait » en fond
+        // normal pendant le clic quand PressedBackground et
+        // HoverBackground sont absents.
+        MultiBinding selectedPressedBinding = FirstNonNullBinding(
+            nameof(PressedBackground), nameof(HoverBackground),
+            nameof(SelectedBackground), SelectedDefaultBackground);
+        MultiTrigger selectedPressedTrigger = new();
+        selectedPressedTrigger.Conditions.Add(new Condition(IsSelectedProperty, true));
+        selectedPressedTrigger.Conditions.Add(new Condition(Controls.Primitives.ButtonBase.IsPressedProperty, true));
+        selectedPressedTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "glowBorder",
+            Value = selectedPressedBinding
+        });
+        template.Triggers.Add(selectedPressedTrigger);
+
+        MultiTrigger selectedPressedHeldTrigger = new();
+        selectedPressedHeldTrigger.Conditions.Add(new Condition(IsSelectedProperty, true));
+        selectedPressedHeldTrigger.Conditions.Add(new Condition(IsPressedHeldProperty, true));
+        selectedPressedHeldTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "glowBorder",
+            Value = selectedPressedBinding
+        });
+        template.Triggers.Add(selectedPressedHeldTrigger);
+
+        // Désactivé : contrôle estompé (opacité 0,5 sur la grille
+        // racine, comme ToastCustom — RA5.8 ; avant v56, un
+        // ButtonCustom désactivé avait l'air actif). Posé EN
+        // DERNIER : prioritaire sur tout le reste. Il ne touche
+        // qu'à l'opacité : un chip sélectionné désactivé garde
+        // ses couleurs de sélection, estompées. (IsMouseOver et
+        // IsPressed retombent à faux quand le bouton est
+        // désactivé : survol et pression ne se déclenchent pas.)
+        //
+        // ORDRE DE PRIORITÉ DES TRIGGERS (v56, du plus faible au
+        // plus fort — dans un template WPF, le dernier trigger
+        // actif qui pose une propriété gagne) :
+        //   Survol < Sélectionné < Sélectionné+Survol < Pressé
+        //   < Pressé tenu < Sélectionné+Pressé(+tenu) < Désactivé
+        // IsLoading ne pose aucun fond (il échange le contenu
+        // contre l'arc) : il compose avec tous les états sans
+        // conflit, et l'arc suit Foreground (donc la couleur de
+        // sélection quand le chip est actif).
+        Trigger disabledTrigger = new()
+        {
+            Property = UIElement.IsEnabledProperty,
+            Value = false
+        };
+        disabledTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.OpacityProperty,
+            TargetName = "rootGrid",
+            Value = 0.5
+        });
+        template.Triggers.Add(disabledTrigger);
 
         return template;
     }

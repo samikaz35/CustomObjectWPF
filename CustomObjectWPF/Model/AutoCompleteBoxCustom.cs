@@ -66,6 +66,18 @@ public delegate void SuggestionSelectedEventHandler(object sender, SuggestionSel
 /// main et dupliquerait le comportement du TextBox. Précédent :
 /// SearchBoxCustom hérite aussi du TextBox WPF.
 ///
+/// BINDINGS (audit v56) : Text est héritée de TextBox, donc liée en
+/// TwoWay par défaut comme dans WPF — Text="{Binding Ville}" met à
+/// jour la source (au LostFocus, le comportement natif du TextBox ;
+/// UpdateSourceTrigger=PropertyChanged pour du temps réel). Le choix
+/// d'une suggestion pose Text avec SetCurrentValue : le Binding
+/// survit et reçoit la valeur choisie. IsDropDownOpen, elle, n'est
+/// pas TwoWay par défaut (comme le ComboBox de WPF et
+/// ComboBoxCustom) : pour observer les ouvertures / fermetures,
+/// lie-la avec Mode=TwoWay explicite — le contrôle la pose toujours
+/// avec SetCurrentValue, donc ce Binding survit et voit chaque
+/// bascule.
+///
 /// NOTE (RA4.5.a) — propriétés volontairement ABSENTES :
 /// - Pas de SelectedItem : le choix devient le Text du champ ; on
 ///   récupère la suggestion choisie (l'objet, pas juste son texte)
@@ -150,7 +162,10 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     /// en code/XAML, comme IsDropDownOpen du ComboBoxCustom.)
     /// La Popup s'ouvre toute seule quand il y a des suggestions
     /// pendant qu'on tape ; la mettre à vrai sans suggestion ne
-    /// montre qu'une liste vide.
+    /// montre qu'une liste vide. Pas TwoWay par défaut (comme le
+    /// ComboBox de WPF) : Mode=TwoWay explicite pour observer les
+    /// bascules — le contrôle la pose avec SetCurrentValue, donc ce
+    /// Binding survit (audit v56).
     /// </summary>
     public static readonly DependencyProperty IsDropDownOpenProperty =
         DependencyProperty.Register(

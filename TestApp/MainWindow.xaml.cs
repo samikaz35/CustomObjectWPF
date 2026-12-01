@@ -18,13 +18,28 @@ public partial class MainWindow : Window
     public static MainWindow? Instance { get; private set; }
 
     // Vrai pendant qu'on synchronise la sélection du menu en code
-    // (évite de re-déclencher la navigation en boucle).
+    // (évite de re-déclencher la navigation en boucle). Cette garde
+    // reste nécessaire même avec SilentUpdate (v56) :
+    // SelectionChanged d'une ListBox est un événement hérité de WPF
+    // (Selector), que la librairie ne peut pas supprimer.
     private bool _synchronisation;
+
+    // Le DataContext de l'item Vus : RafraichirBadges y pose le
+    // nombre de films vus, ItemBadgeTextPath l'affiche en pastille.
+    private readonly ElementNav _navVus = new();
 
     public MainWindow()
     {
         InitializeComponent();
         Instance = this;
+
+        // Badge par item (v56) : chaque item de navigation reçoit
+        // un ElementNav comme DataContext ; seul Vus affiche un
+        // nombre (RafraichirBadges), les autres restent à null.
+        itemFilms.DataContext = new ElementNav();
+        itemVus.DataContext = _navVus;
+        itemStatistiques.DataContext = new ElementNav();
+        itemParametres.DataContext = new ElementNav();
 
         AppliquerLangueFenetre();
         Langues.LangueChangee += SurLangueChangee;
@@ -118,20 +133,22 @@ public partial class MainWindow : Window
         SynchroniserMenu("films");
     }
 
-    /// <summary>Affiche un message temporaire en bas à droite.</summary>
+    /// <summary>Affiche un message temporaire (succès en vert, erreur en rouge).</summary>
     public void AfficherToast(string titre, string message, bool succes = true)
     {
-        toast.Title = titre;
-        toast.Message = message;
-        toast.IsOpen = true;
+        // ToastCustom.Show (v56) crée le toast, l'affiche 4 s et le
+        // retire tout seul ; Type colore selon le succès ou
+        // l'erreur — plus d'instance déclarée à gérer. L'hôte est
+        // le Grid racine : Show cherche un Panel ancêtre, et une
+        // fenêtre n'en a pas (Show(this, ...) serait un no-op).
+        ToastCustom.Show(racine, titre, message, succes ? ToastType.Success : ToastType.Error);
     }
 
     /// <summary>Met à jour la pastille Vus et le libellé utilisateur.</summary>
     public void RafraichirBadges()
     {
         int nbVus = DonneesService.Films.Count(f => f.Vu);
-        pastilleVus.Text = nbVus.ToString();
-        pastilleBordure.Visibility = nbVus > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _navVus.NbVus = nbVus > 0 ? nbVus : null;
 
         txtUtilisateur.Text = Langues.Format("nav_connecte", DonneesService.Utilisateur);
     }

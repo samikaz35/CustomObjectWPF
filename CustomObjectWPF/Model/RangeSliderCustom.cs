@@ -20,6 +20,66 @@ using WPF = System.Windows;
 namespace CustomObjectWPF.Model;
 
 /// <summary>
+/// Quelle pastille du RangeSliderCustom a été glissée : la basse
+/// (Lower, LowerValue) ou la haute (Upper, UpperValue). Comme
+/// Visibility en WPF : des options prédéfinies, pas du texte libre.
+/// Sert dans RangeDragCompletedEventArgs (événement DragCompleted,
+/// nouveau v56) pour savoir quelle borne vient d'être relâchée.
+/// </summary>
+public enum RangeThumb
+{
+    /// <summary>La pastille basse (LowerValue).</summary>
+    Lower,
+
+    /// <summary>La pastille haute (UpperValue).</summary>
+    Upper
+}
+
+/// <summary>
+/// Arguments de l'événement DragCompleted du RangeSliderCustom
+/// (nouveau v56) : quelle pastille vient d'être relâchée, si le
+/// glissement a été annulé, et le déplacement total du geste.
+/// Les valeurs finales sont dans LowerValue / UpperValue du
+/// contrôle (sender) : elles sont déjà bornées au relâchement.
+/// (Même forme que SuggestionSelectedEventArgs dans
+/// AutoCompleteBoxCustom : constructeur avec l'événement routé,
+/// propriétés en lecture seule.)
+/// </summary>
+public class RangeDragCompletedEventArgs : RoutedEventArgs
+{
+    public RangeDragCompletedEventArgs(
+        RoutedEvent routedEvent,
+        RangeThumb draggedThumb,
+        bool canceled,
+        double horizontalChange,
+        double verticalChange)
+        : base(routedEvent)
+    {
+        DraggedThumb = draggedThumb;
+        Canceled = canceled;
+        HorizontalChange = horizontalChange;
+        VerticalChange = verticalChange;
+    }
+
+    /// <summary>La pastille relâchée : Lower (borne basse) ou Upper (borne haute).</summary>
+    public RangeThumb DraggedThumb { get; }
+
+    /// <summary>Vrai si le glissement a été annulé (ex. : Échap pendant le drag), comme DragCompletedEventArgs.Canceled du Thumb de WPF.</summary>
+    public bool Canceled { get; }
+
+    /// <summary>Déplacement horizontal total du geste, en pixels (0 si la pastille n'a pas bougé).</summary>
+    public double HorizontalChange { get; }
+
+    /// <summary>Déplacement vertical total du geste, en pixels (utile en Orientation Vertical).</summary>
+    public double VerticalChange { get; }
+}
+
+/// <summary>
+/// Handler de l'événement DragCompleted du RangeSliderCustom.
+/// </summary>
+public delegate void RangeDragCompletedEventHandler(object sender, RangeDragCompletedEventArgs e);
+
+/// <summary>
 /// Slider à deux pastilles pour choisir une PLAGE (min / max) :
 /// glisser de chaque pastille, clic sur la piste = la pastille la
 /// plus proche saute là, flèches du clavier sur la pastille active.
@@ -37,6 +97,9 @@ namespace CustomObjectWPF.Model;
 /// déplacement (RA4.3). Les pas du clavier sont réglables
 /// (SmallChange / LargeChange, nouveau v54 — mêmes noms et mêmes
 /// défauts 1 / 10 que RangeBase / SliderCustom).
+/// DragCompleted (nouveau v56) signale le relâchement d'une
+/// pastille, une seule fois à la fin du geste (e.DraggedThumb
+/// dit laquelle : RangeThumb.Lower ou RangeThumb.Upper).
 ///
 /// Règle d'ordre (documentée, pas devinée) : LowerValue est TOUJOURS
 /// &lt;= UpperValue. Quand on glisse une pastille sur l'autre, elle
@@ -437,7 +500,7 @@ public class RangeSliderCustom : Control
 
     #endregion
 
-    #region Événements LowerValueChanged / UpperValueChanged
+    #region Événements
 
     /// <summary>
     /// Se déclenche quand LowerValue change (drag, clic sur la
@@ -475,6 +538,40 @@ public class RangeSliderCustom : Control
     {
         add => AddHandler(UpperValueChangedEvent, value);
         remove => RemoveHandler(UpperValueChangedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand on RELÂCHE une pastille après un
+    /// glissement (nouveau v56) : une seule fois, à la fin du
+    /// geste — pas à chaque pas comme LowerValueChanged /
+    /// UpperValueChanged. C'est l'événement à écouter pour
+    /// sauvegarder ou filtrer une seule fois, au relâchement,
+    /// au lieu de réagir à chaque valeur intermédiaire du drag.
+    /// e.DraggedThumb dit quelle pastille vient d'être relâchée
+    /// (RangeThumb.Lower ou RangeThumb.Upper) ; les valeurs
+    /// finales sont dans LowerValue / UpperValue (déjà bornées).
+    /// e.Canceled dit si le glissement a été annulé (ex. : Échap).
+    /// Un simple clic sur une pastille sans bouger lève aussi
+    /// l'événement (déplacement 0), comme le Thumb de WPF.
+    /// Un clic sur la piste et les flèches du clavier ne le
+    /// lèvent PAS (ce ne sont pas des glissements) : pour eux,
+    /// écouter LowerValueChanged / UpperValueChanged. Événement
+    /// de geste : il part seulement sur un vrai relâchement,
+    /// jamais sur une pose en code ou un Binding.
+    /// En XAML : DragCompleted="MonSlider_DragCompleted".
+    /// En code : monSlider.DragCompleted += (s, e) => { bool haute = e.DraggedThumb == RangeThumb.Upper; };
+    /// </summary>
+    public static readonly RoutedEvent DragCompletedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DragCompleted),
+            RoutingStrategy.Bubble,
+            typeof(RangeDragCompletedEventHandler),
+            typeof(RangeSliderCustom));
+
+    public event RangeDragCompletedEventHandler DragCompleted
+    {
+        add => AddHandler(DragCompletedEvent, value);
+        remove => RemoveHandler(DragCompletedEvent, value);
     }
 
     #endregion
@@ -845,7 +942,7 @@ public class RangeSliderCustom : Control
         // La valeur reçue est déjà bornée par CoerceLowerValue.
         PositionThumbs();
         RefreshValuesLabel();
-        if (oldValue != newValue)
+        if (!SilentUpdate.IsSilent && oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
                 oldValue, newValue, LowerValueChangedEvent));
@@ -856,7 +953,7 @@ public class RangeSliderCustom : Control
     {
         PositionThumbs();
         RefreshValuesLabel();
-        if (oldValue != newValue)
+        if (!SilentUpdate.IsSilent && oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
                 oldValue, newValue, UpperValueChangedEvent));
@@ -1442,6 +1539,22 @@ public class RangeSliderCustom : Control
     private void Thumb_DragCompleted(object sender, DragCompletedEventArgs e)
     {
         HideValuePopup();
+
+        // On relaye la fin du glissement comme événement du
+        // RangeSliderCustom (nouveau v56), en disant quelle
+        // pastille vient d'être relâchée : les deux pastilles
+        // partagent ce handler (branchées dans OnApplyTemplate
+        // avec désabonnement préalable, RA6.3), sender dit
+        // laquelle — même test que Thumb_DragStarted /
+        // Thumb_DragDelta. La source de l'événement levé est
+        // le contrôle : en XAML, DragCompleted="..." marche
+        // directement sur le RangeSliderCustom.
+        RaiseEvent(new RangeDragCompletedEventArgs(
+            DragCompletedEvent,
+            sender == _upperThumb ? RangeThumb.Upper : RangeThumb.Lower,
+            e.Canceled,
+            e.HorizontalChange,
+            e.VerticalChange));
     }
 
     #endregion

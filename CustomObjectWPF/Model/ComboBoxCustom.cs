@@ -3,8 +3,10 @@
 using Microsoft.Win32;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -24,17 +26,42 @@ namespace CustomObjectWPF.Model;
 /// Liste déroulante dans le style de la librairie : un champ qui montre
 /// la valeur choisie (ou le Placeholder si rien n'est choisi), une
 /// flèche ▼, et une liste qui se déroule en dessous (Popup).
-/// ItemsSource = la liste, SelectedItem = l'élément choisi (bindable),
-/// DisplayMemberPath = la propriété à afficher (sinon ToString()).
+/// ItemsSource = la liste, DisplayMemberPath = la propriété à afficher
+/// (sinon ToString()). La sélection se pilote de trois façons
+/// synchronisées (nouveau v56, comme le Selector de WPF) :
+/// SelectedItem (l'élément), SelectedIndex (sa position, -1 = rien)
+/// et SelectedValue + SelectedValuePath (une valeur extraite de
+/// l'élément, ex. son Id). Les trois sont bindables dans les deux sens
+/// par défaut (BindsTwoWayByDefault) et restent toujours d'accord :
+/// poser l'une met les deux autres à jour, et SelectionChanged est
+/// levé une seule fois par changement effectif.
 /// La liste se ferme sur un clic sur un élément, sur Entrée/Échap,
 /// ou sur un clic ailleurs (Popup StaysOpen=false).
+///
+/// Classe de base (RA4.1) : Control, pas Selector — le ComboBox de WPF
+/// hérite de Selector, mais ici la liste est un vrai ListBox WPF caché
+/// dans le Popup du template, et la sélection vit dans ce contrôle-ci
+/// (synchronisation centrale unique, voir SyncSelection). Le ListBox
+/// interne ne fait qu'afficher et capter le clic / les flèches.
+///
+/// NOTE — sélection posée avant les items (RA6.1) : SelectedItem,
+/// SelectedIndex ou SelectedValue posés en XAML (ou par Binding) avant
+/// que ItemsSource arrive ne sont pas perdus : la demande est gardée
+/// en attente et appliquée dès que les items sont matérialisés. Si la
+/// demande ne correspond à rien dans la liste arrivée, la sélection
+/// est effacée (précédent WPF).
 /// </summary>
 public class ComboBoxCustom : Control
 {
     #region Dependency Properties
 
     /// <summary>
-    /// La liste des éléments à proposer.
+    /// La liste des éléments à proposer (tableau, List,
+    /// ObservableCollection…). Remplacer la liste garde la sélection
+    /// si l'élément choisi y est encore (SelectedIndex est recalculé),
+    /// sinon la sélection est effacée et SelectionChanged est levé.
+    /// Une ObservableCollection est suivie : ajouter l'élément choisi
+    /// synchronise son index, le retirer efface la sélection.
     /// </summary>
     public static readonly DependencyProperty ItemsSourceProperty =
         DependencyProperty.Register(
@@ -44,14 +71,91 @@ public class ComboBoxCustom : Control
             new PropertyMetadata(null, OnItemsSourceChanged));
 
     /// <summary>
-    /// L'élément choisi (null = rien). Bindable dans les deux sens.
+    /// L'élément choisi (null = rien). Bindable dans les deux sens par
+    /// défaut (BindsTwoWayByDefault, v56 — avant, la doc le promettait
+    /// mais le Binding restait OneWay en silence). Poser un élément
+    /// absent de la liste le garde comme choix avec SelectedIndex = -1
+    /// (précédent WPF) : si l'élément arrive plus tard dans la liste,
+    /// l'index se synchronise tout seul. Remplacer ItemsSource par une
+    /// liste qui ne contient pas l'élément, par contre, efface la
+    /// sélection.
+    /// En XAML : SelectedItem="{Binding GenreChoisi}".
+    /// En code : combo.SelectedItem = genres[1];
     /// </summary>
     public static readonly DependencyProperty SelectedItemProperty =
         DependencyProperty.Register(
             nameof(SelectedItem),
             typeof(object),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, OnSelectedItemChanged));
+            new FrameworkPropertyMetadata(
+                null,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnSelectedItemChanged));
+
+    /// <summary>
+    /// La position de l'élément choisi dans ItemsSource (0 = le
+    /// premier), -1 = rien de choisi (défaut). Bindable dans les deux
+    /// sens par défaut (nouveau v56). Poser un index valide choisit
+    /// l'élément à cette position ; poser -1 ou un index hors limites
+    /// efface la sélection et l'index effectif redevient -1 (précédent
+    /// WPF Selector). Quand SelectedItem change (clic, code, Binding),
+    /// l'index est recalculé (-1 si l'élément n'est pas dans la liste).
+    /// L'index compte les éléments de ItemsSource au complet (le filtre
+    /// du mode éditable ne le décale pas).
+    /// En XAML : SelectedIndex="{Binding GenreIndex}".
+    /// En code : combo.SelectedIndex = 0; // premier élément
+    /// </summary>
+    public static readonly DependencyProperty SelectedIndexProperty =
+        DependencyProperty.Register(
+            nameof(SelectedIndex),
+            typeof(int),
+            typeof(ComboBoxCustom),
+            new FrameworkPropertyMetadata(
+                -1,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnSelectedIndexChanged));
+
+    /// <summary>
+    /// La valeur de l'élément choisi, extraite par SelectedValuePath
+    /// (ex. l'Id d'une catégorie). Bindable dans les deux sens par
+    /// défaut (nouveau v56). Lecture : la valeur du chemin sur
+    /// SelectedItem (l'élément lui-même si SelectedValuePath est vide,
+    /// null si rien n'est choisi). Écriture : le premier élément dont
+    /// la valeur de chemin égale la valeur posée (Equals) devient le
+    /// choix ; si aucun élément ne correspond, la sélection est
+    /// effacée (précédent WPF Selector). Poser null efface aussi.
+    /// Attention aux types : la comparaison est un Equals strict, donc
+    /// un Id int ne matche pas la chaîne "3" — lier un int à un int.
+    /// En XAML : SelectedValuePath="Id" SelectedValue="{Binding GenreId}".
+    /// En code : combo.SelectedValue = 20;
+    /// </summary>
+    public static readonly DependencyProperty SelectedValueProperty =
+        DependencyProperty.Register(
+            nameof(SelectedValue),
+            typeof(object),
+            typeof(ComboBoxCustom),
+            new FrameworkPropertyMetadata(
+                null,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnSelectedValueChanged));
+
+    /// <summary>
+    /// Le chemin de la propriété qui donne SelectedValue pour chaque
+    /// élément (nouveau v56). Défaut : "" (vide) = SelectedValue est
+    /// l'élément lui-même. Chemin simple ("Id"), pointé ("Genre.Id")
+    /// ou avec indexeur ("Extra[note]") : propriétés publiques et
+    /// indexeurs string/int, null-safe (un maillon null ou introuvable
+    /// donne null, sans erreur). Changer le chemin recalcule
+    /// SelectedValue à partir de l'élément choisi, sans changer la
+    /// sélection.
+    /// En XAML : SelectedValuePath="Genre.Id".
+    /// </summary>
+    public static readonly DependencyProperty SelectedValuePathProperty =
+        DependencyProperty.Register(
+            nameof(SelectedValuePath),
+            typeof(string),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(string.Empty, OnSelectedValuePathChanged));
 
     /// <summary>
     /// Couleur de fond de l'élément choisi dans la liste déroulante.
@@ -90,7 +194,9 @@ public class ComboBoxCustom : Control
 
     /// <summary>
     /// Nom de la propriété à afficher pour chaque élément
-    /// (ex. "Nom"). null (défaut) = ToString() de l'élément.
+    /// (ex. "Nom", ou un chemin pointé "Genre.Nom" — même résolution
+    /// que SelectedValuePath depuis la v56). null (défaut) =
+    /// ToString() de l'élément.
     /// </summary>
     public static readonly DependencyProperty DisplayMemberPathProperty =
         DependencyProperty.Register(
@@ -468,11 +574,15 @@ public class ComboBoxCustom : Control
     #region Événements SelectionChanged / DropDownOpened / DropDownClosed
 
     /// <summary>
-    /// Se déclenche quand SelectedItem change (clic dans la liste,
-    /// clavier, code ou Binding), avec l'élément retiré
-    /// (RemovedItems) et l'élément ajouté (AddedItems) — même
-    /// événement que le ComboBox de WPF (Selector.SelectionChanged)
-    /// (nouveau v54).
+    /// Se déclenche quand la sélection change vraiment (clic dans la
+    /// liste, flèches, SelectedItem / SelectedIndex / SelectedValue
+    /// posés en code ou par Binding, ItemsSource remplacé), avec
+    /// l'élément retiré (RemovedItems) et l'élément ajouté
+    /// (AddedItems) — même événement que le ComboBox de WPF
+    /// (Selector.SelectionChanged) (nouveau v54). Levée une seule fois
+    /// par changement effectif d'élément : reposer la même sélection,
+    /// ou un remplacement de liste qui garde le même élément, ne
+    /// lève rien.
     /// En XAML : SelectionChanged="MonCombo_SelectionChanged".
     /// En code : monCombo.SelectionChanged += (s, e) => { object? n = monCombo.SelectedItem; };
     /// </summary>
@@ -530,10 +640,59 @@ public class ComboBoxCustom : Control
         set => SetValue(ItemsSourceProperty, value);
     }
 
+    /// <summary>
+    /// L'élément choisi (null = rien). Bindable dans les deux sens par
+    /// défaut : un clic dans la liste met à jour la source du Binding.
+    /// Exemple XAML :
+    /// &lt;custom:ComboBoxCustom ItemsSource="{Binding Genres}"
+    ///     DisplayMemberPath="Nom" SelectedItem="{Binding GenreChoisi}" /&gt;
+    /// </summary>
     public object SelectedItem
     {
         get => GetValue(SelectedItemProperty);
         set => SetValue(SelectedItemProperty, value);
+    }
+
+    /// <summary>
+    /// La position de l'élément choisi (0 = premier), -1 = rien
+    /// (défaut). Bindable dans les deux sens par défaut (nouveau v56).
+    /// Poser un index hors limites efface la sélection (index effectif
+    /// -1). Exemple XAML :
+    /// &lt;custom:ComboBoxCustom ItemsSource="{Binding Genres}"
+    ///     SelectedIndex="{Binding GenreIndex}" /&gt;
+    /// En code : combo.SelectedIndex = 0;
+    /// </summary>
+    public int SelectedIndex
+    {
+        get => (int)GetValue(SelectedIndexProperty);
+        set => SetValue(SelectedIndexProperty, value);
+    }
+
+    /// <summary>
+    /// La valeur de l'élément choisi selon SelectedValuePath (l'élément
+    /// lui-même si le chemin est vide, null si rien n'est choisi).
+    /// Bindable dans les deux sens par défaut (nouveau v56). Poser une
+    /// valeur choisit le premier élément qui la porte ; sans
+    /// correspondance, la sélection est effacée. Exemple XAML :
+    /// &lt;custom:ComboBoxCustom ItemsSource="{Binding Genres}"
+    ///     DisplayMemberPath="Nom" SelectedValuePath="Id"
+    ///     SelectedValue="{Binding GenreId}" /&gt;
+    /// </summary>
+    public object SelectedValue
+    {
+        get => GetValue(SelectedValueProperty);
+        set => SetValue(SelectedValueProperty, value);
+    }
+
+    /// <summary>
+    /// Le chemin qui extrait SelectedValue de chaque élément : "Id",
+    /// "Genre.Id", "Extra[note]"… Défaut : "" = l'élément lui-même
+    /// (nouveau v56). Null-safe : un maillon manquant donne null.
+    /// </summary>
+    public string SelectedValuePath
+    {
+        get => (string)GetValue(SelectedValuePathProperty);
+        set => SetValue(SelectedValuePathProperty, value);
     }
 
     public Brush SelectedItemBackground
@@ -746,6 +905,25 @@ public class ComboBoxCustom : Control
     private Controls.TextBlock? _editWatermark;
     private bool _isUpdatingEditBox;
 
+    // Synchronisation de la sélection (nouveau v56) : un seul cœur
+    // (SyncSelection) met à jour SelectedItem / SelectedIndex /
+    // SelectedValue ensemble. _isSyncingSelection empêche les
+    // callbacks des trois DPs de se relancer en boucle pendant que le
+    // cœur pose les valeurs. _itemsCache est la copie matérialisée de
+    // ItemsSource (les index et les recherches se font dedans, jamais
+    // dans la ListBox interne). Tant que le cache est vide, une
+    // demande de sélection est gardée en attente (_pendingKind) et
+    // appliquée quand les items arrivent (piège load-order, RA6.1) :
+    // la dernière demande gagnante écrase les précédentes.
+    private bool _isSyncingSelection;
+    private List<object?> _itemsCache = new();
+    private INotifyCollectionChanged? _observedCollection;
+
+    private enum SelectionRequestKind { None, Item, Index, Value }
+    private SelectionRequestKind _pendingKind = SelectionRequestKind.None;
+    private object? _pendingItemOrValue;
+    private int _pendingIndex;
+
     // Pastille du badge (nouveau v38) : créée une seule fois par
     // BadgeHelper.CreateBadge, ajoutée à la grille racine du
     // template dans OnApplyTemplate (voir RefreshBadge).
@@ -796,28 +974,597 @@ public class ComboBoxCustom : Control
     {
         if (d is ComboBoxCustom c)
         {
-            c.RefreshDisplayText();
+            c.OnItemsSourceChangedInternal(
+                e.OldValue as System.Collections.IEnumerable,
+                e.NewValue as System.Collections.IEnumerable);
         }
     }
 
     private static void OnSelectedItemChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ComboBoxCustom c)
+        if (d is ComboBoxCustom c) c.OnSelectedItemChangedInternal(e.OldValue, e.NewValue);
+    }
+
+    private static void OnSelectedIndexChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom c) c.OnSelectedIndexChangedInternal((int)e.NewValue);
+    }
+
+    private static void OnSelectedValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom c) c.OnSelectedValueChangedInternal(e.NewValue);
+    }
+
+    private static void OnSelectedValuePathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom c) c.OnSelectedValuePathChangedInternal();
+    }
+
+    #endregion
+
+    #region Sélection (SelectedItem / SelectedIndex / SelectedValue, nouveau v56)
+
+    // Machine à états (testée par test_combobox.py, lot W3) :
+    // - SyncSelection est le SEUL endroit qui pose les trois DPs de
+    //   sélection (SetCurrentValue : les Bindings TwoWay survivent,
+    //   RA2.5) et qui lève SelectionChanged, une fois par changement
+    //   effectif d'élément.
+    // - RequestItem / RequestIndex / RequestValue traduisent une
+    //   demande externe (callback DP, clic dans la ListBox interne)
+    //   en appel à SyncSelection.
+    // - Cache vide = items pas encore matérialisés : la demande est
+    //   gardée en attente (dernière gagnante) au lieu d'être effacée.
+    //   Un remplacement d'ItemsSource la résout strictement (absent /
+    //   hors bornes / sans correspondance = effacé, précédent WPF) ;
+    //   une croissance par ajouts (ObservableCollection) la résout
+    //   avec indulgence (un index en attente attend que la liste
+    //   grandisse, un item absent est gardé et se synchronise quand
+    //   il apparaît).
+    // - Item absent posé directement (liste matérialisée) : gardé,
+    //   SelectedIndex = -1 (précédent WPF). Retiré de la collection :
+    //   effacé. ItemsSource remplacé sans lui : effacé.
+
+    private void OnSelectedItemChangedInternal(object? oldItem, object? newItem)
+    {
+        if (_isSyncingSelection) return;
+        RequestItem(newItem, oldItem);
+    }
+
+    private void OnSelectedIndexChangedInternal(int newIndex)
+    {
+        if (_isSyncingSelection) return;
+        RequestIndex(newIndex);
+    }
+
+    private void OnSelectedValueChangedInternal(object? newValue)
+    {
+        if (_isSyncingSelection) return;
+        RequestValue(newValue);
+    }
+
+    private void OnSelectedValuePathChangedInternal()
+    {
+        if (_isSyncingSelection) return;
+        // Le chemin change : SelectedValue se recalcule à partir de
+        // l'élément choisi, la sélection ne bouge pas. Une valeur en
+        // attente est gardée telle quelle : elle se résoudra avec le
+        // nouveau chemin quand les items arriveront.
+        object? current = SelectedItem;
+        if (current != null)
+            SyncSelection(current, current, SelectedIndex, GetPathValue(current, SelectedValuePath));
+        else if (_pendingKind == SelectionRequestKind.None)
+            SyncSelection(null, null, -1, null);
+        // Sinon (index ou valeur en attente) : les valeurs en attente
+        // sont gardées telles quelles, la résolution utilisera le
+        // nouveau chemin.
+    }
+
+    private void RequestItem(object? item, object? oldItem)
+    {
+        if (item == null)
         {
-            c.RefreshDisplayText();
-            c.RaiseEvent(new SelectionChangedEventArgs(
-                Selector.SelectionChangedEvent,
-                e.OldValue == null ? new List<object>() : new List<object> { e.OldValue },
-                e.NewValue == null ? new List<object>() : new List<object> { e.NewValue }));
+            _pendingKind = SelectionRequestKind.None;
+            SyncSelection(null, oldItem, -1, null);
+            return;
+        }
+        if (_itemsCache.Count == 0)
+        {
+            // Items pas encore là (pose en XAML avant ItemsSource,
+            // RA6.1) : demande en attente, affichage optimiste.
+            _pendingKind = SelectionRequestKind.Item;
+            _pendingItemOrValue = item;
+            SyncSelection(item, oldItem, -1, GetPathValue(item, SelectedValuePath));
+            return;
+        }
+        _pendingKind = SelectionRequestKind.None;
+        SyncSelection(item, oldItem, IndexOfItem(item), GetPathValue(item, SelectedValuePath));
+    }
+
+    private void RequestIndex(int index)
+    {
+        object? oldItem = SelectedItem;
+        if (index < 0)
+        {
+            _pendingKind = SelectionRequestKind.None;
+            SyncSelection(null, oldItem, -1, null);
+            return;
+        }
+        if (_itemsCache.Count == 0)
+        {
+            _pendingKind = SelectionRequestKind.Index;
+            _pendingIndex = index;
+            SyncSelection(null, oldItem, index, null);
+            return;
+        }
+        _pendingKind = SelectionRequestKind.None;
+        if (index < _itemsCache.Count)
+        {
+            object? item = _itemsCache[index];
+            // Index explicite : avec des doublons Equals, l'index posé
+            // reste celui demandé (IndexOf donnerait le premier).
+            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
+        }
+        else
+        {
+            // Hors limites : effacer, index effectif -1 (précédent WPF).
+            SyncSelection(null, oldItem, -1, null);
         }
     }
+
+    private void RequestValue(object? value)
+    {
+        object? oldItem = SelectedItem;
+        if (value == null)
+        {
+            // Null efface : il ne matche pas un élément dont la valeur
+            // de chemin serait null (précédent WPF).
+            _pendingKind = SelectionRequestKind.None;
+            SyncSelection(null, oldItem, -1, null);
+            return;
+        }
+        if (_itemsCache.Count == 0)
+        {
+            _pendingKind = SelectionRequestKind.Value;
+            _pendingItemOrValue = value;
+            SyncSelection(null, oldItem, -1, value);
+            return;
+        }
+        _pendingKind = SelectionRequestKind.None;
+        int index = IndexOfValue(value);
+        if (index >= 0)
+        {
+            object? item = _itemsCache[index];
+            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
+        }
+        else
+        {
+            SyncSelection(null, oldItem, -1, null);
+        }
+    }
+
+    // Le cœur unique : pose les trois DPs ensemble (SetCurrentValue,
+    // donc les sources des Bindings TwoWay sont mises à jour au lieu
+    // d'être détruites), rafraîchit le champ et lève SelectionChanged
+    // une seule fois — seulement si l'élément a vraiment changé.
+    private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue)
+    {
+        _isSyncingSelection = true;
+        try
+        {
+            SetCurrentValue(SelectedItemProperty, newItem);
+            SetCurrentValue(SelectedIndexProperty, newIndex);
+            SetCurrentValue(SelectedValueProperty, newValue);
+        }
+        finally
+        {
+            _isSyncingSelection = false;
+        }
+
+        RefreshDisplayText();
+
+        if (!SilentUpdate.IsSilent && !Equals(oldItem, newItem))
+        {
+            RaiseEvent(new SelectionChangedEventArgs(
+                Selector.SelectionChangedEvent,
+                oldItem == null ? new List<object>() : new List<object> { oldItem },
+                newItem == null ? new List<object>() : new List<object> { newItem }));
+        }
+    }
+
+    private void OnItemsSourceChangedInternal(
+        System.Collections.IEnumerable? oldSource, System.Collections.IEnumerable? newSource)
+    {
+        if (_observedCollection != null)
+        {
+            _observedCollection.CollectionChanged -= OnItemsCollectionChanged;
+            _observedCollection = null;
+        }
+        if (newSource is INotifyCollectionChanged observable)
+        {
+            _observedCollection = observable;
+            observable.CollectionChanged += OnItemsCollectionChanged;
+        }
+
+        bool wasReady = _itemsCache.Count > 0;
+        _itemsCache = MaterializeItems(newSource);
+
+        if (_itemsCache.Count > 0)
+        {
+            ResolveOnReplacement();
+        }
+        else if (wasReady)
+        {
+            // La liste vient de se vider par remplacement : la
+            // sélection ne peut plus exister.
+            _pendingKind = SelectionRequestKind.None;
+            SyncSelection(null, SelectedItem, -1, null);
+        }
+        else
+        {
+            // Rien de matérialisé encore : une demande en attente
+            // reste en attente (elle ne doit pas être effacée par
+            // l'arrivée d'une source encore vide).
+            RefreshDisplayText();
+        }
+    }
+
+    private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        List<object?> oldCache = _itemsCache;
+        _itemsCache = MaterializeItems(ItemsSource);
+
+        if (_itemsCache.Count == 0)
+        {
+            object? current = SelectedItem;
+            if (current != null && ContainsItem(oldCache, current))
+            {
+                // L'élément choisi vient d'être retiré : effacer.
+                _pendingKind = SelectionRequestKind.None;
+                SyncSelection(null, current, -1, null);
+            }
+            else if (current != null)
+            {
+                // Élément absent gardé : il redevient une demande en
+                // attente pour le prochain peuplement.
+                _pendingKind = SelectionRequestKind.Item;
+                _pendingItemOrValue = current;
+            }
+            return;
+        }
+
+        if (oldCache.Count == 0)
+        {
+            ResolveOnGrowth();
+            return;
+        }
+
+        if (_pendingKind == SelectionRequestKind.Index || _pendingKind == SelectionRequestKind.Value)
+        {
+            TryResolvePendingLenient();
+            return;
+        }
+
+        RevalidateCurrentSelection(oldCache);
+    }
+
+    // Arrivée d'une nouvelle source non vide : résolution stricte.
+    private void ResolveOnReplacement()
+    {
+        object? oldItem = SelectedItem;
+
+        if (_pendingKind == SelectionRequestKind.None)
+        {
+            if (oldItem == null)
+            {
+                SyncSelection(null, oldItem, -1, null);
+                return;
+            }
+            int keptIndex = IndexOfItem(oldItem);
+            if (keptIndex >= 0)
+                SyncSelection(oldItem, oldItem, keptIndex, GetPathValue(oldItem, SelectedValuePath));
+            else
+                SyncSelection(null, oldItem, -1, null);
+            return;
+        }
+
+        SelectionRequestKind kind = _pendingKind;
+        _pendingKind = SelectionRequestKind.None;
+
+        if (kind == SelectionRequestKind.Item)
+        {
+            object? item = _pendingItemOrValue;
+            int index = IndexOfItem(item);
+            if (index >= 0)
+                SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
+            else
+                SyncSelection(null, oldItem, -1, null);
+        }
+        else if (kind == SelectionRequestKind.Index)
+        {
+            if (_pendingIndex < _itemsCache.Count)
+            {
+                object? item = _itemsCache[_pendingIndex];
+                SyncSelection(item, oldItem, _pendingIndex, GetPathValue(item, SelectedValuePath));
+            }
+            else
+            {
+                SyncSelection(null, oldItem, -1, null);
+            }
+        }
+        else // Value
+        {
+            int index = IndexOfValue(_pendingItemOrValue);
+            if (index >= 0)
+            {
+                object? item = _itemsCache[index];
+                SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
+            }
+            else
+            {
+                SyncSelection(null, oldItem, -1, null);
+            }
+        }
+    }
+
+    // Premier peuplement par ajouts (collection liée vide, remplie
+    // ensuite) : résolution indulgente — un item absent est gardé,
+    // un index / une valeur en attente attendent la croissance.
+    private void ResolveOnGrowth()
+    {
+        object? oldItem = SelectedItem;
+
+        if (_pendingKind == SelectionRequestKind.None)
+        {
+            if (oldItem != null)
+                SyncSelection(oldItem, oldItem, IndexOfItem(oldItem), GetPathValue(oldItem, SelectedValuePath));
+            return;
+        }
+
+        if (_pendingKind == SelectionRequestKind.Item)
+        {
+            object? item = _pendingItemOrValue;
+            _pendingKind = SelectionRequestKind.None;
+            SyncSelection(item, oldItem, IndexOfItem(item), GetPathValue(item, SelectedValuePath));
+            return;
+        }
+
+        TryResolvePendingLenient();
+    }
+
+    private void TryResolvePendingLenient()
+    {
+        object? oldItem = SelectedItem;
+
+        if (_pendingKind == SelectionRequestKind.Index)
+        {
+            if (_pendingIndex < _itemsCache.Count)
+            {
+                _pendingKind = SelectionRequestKind.None;
+                object? item = _itemsCache[_pendingIndex];
+                SyncSelection(item, oldItem, _pendingIndex, GetPathValue(item, SelectedValuePath));
+            }
+            // Sinon l'attente reste : la liste peut encore grandir.
+        }
+        else if (_pendingKind == SelectionRequestKind.Value)
+        {
+            int index = IndexOfValue(_pendingItemOrValue);
+            if (index >= 0)
+            {
+                _pendingKind = SelectionRequestKind.None;
+                object? item = _itemsCache[index];
+                SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
+            }
+        }
+    }
+
+    private void RevalidateCurrentSelection(List<object?> oldCache)
+    {
+        object? current = SelectedItem;
+        if (current == null) return;
+
+        int index = IndexOfItem(current);
+        if (index >= 0)
+        {
+            // Toujours là (peut-être déplacé) : l'index suit, sans événement.
+            SyncSelection(current, current, index, GetPathValue(current, SelectedValuePath));
+        }
+        else if (ContainsItem(oldCache, current))
+        {
+            // Retiré de la collection : effacer.
+            SyncSelection(null, current, -1, null);
+        }
+        else
+        {
+            // Absent gardé (posé directement) : toujours en attente d'apparition.
+            SyncSelection(current, current, -1, GetPathValue(current, SelectedValuePath));
+        }
+    }
+
+    private static List<object?> MaterializeItems(System.Collections.IEnumerable? source)
+    {
+        List<object?> items = new();
+        if (source == null) return items;
+        if (source is System.Collections.IList list)
+        {
+            for (int i = 0; i < list.Count; i++) items.Add(list[i]);
+        }
+        else
+        {
+            foreach (object? item in source) items.Add(item);
+        }
+        return items;
+    }
+
+    private int IndexOfItem(object? item)
+    {
+        for (int i = 0; i < _itemsCache.Count; i++)
+        {
+            if (Equals(_itemsCache[i], item)) return i;
+        }
+        return -1;
+    }
+
+    private int IndexOfValue(object? value)
+    {
+        for (int i = 0; i < _itemsCache.Count; i++)
+        {
+            if (Equals(GetPathValue(_itemsCache[i], SelectedValuePath), value)) return i;
+        }
+        return -1;
+    }
+
+    private static bool ContainsItem(List<object?> cache, object? item)
+    {
+        foreach (object? candidate in cache)
+        {
+            if (Equals(candidate, item)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Valeur d'un chemin sur un élément : chemin vide = l'élément
+    /// lui-même ; sinon segments pointés ("Genre.Id"), chaque segment
+    /// une propriété publique ou un indexeur ("Extra[note]", "[note]").
+    /// Null-safe : un maillon null, introuvable ou qui lève donne null.
+    /// Sert à SelectedValue et à DisplayMemberPath.
+    /// </summary>
+    private static object? GetPathValue(object? item, string? path)
+    {
+        if (item == null) return null;
+        if (string.IsNullOrEmpty(path)) return item;
+
+        object? current = item;
+        foreach (string segment in path.Split('.'))
+        {
+            if (current == null) return null;
+            current = ResolvePathSegment(current, segment);
+        }
+        return current;
+    }
+
+    private static object? ResolvePathSegment(object current, string segment)
+    {
+        string name = segment;
+        string? key = null;
+        int open = segment.IndexOf('[');
+        if (open >= 0 && segment.EndsWith(']'))
+        {
+            name = segment.Substring(0, open);
+            key = segment.Substring(open + 1, segment.Length - open - 2).Trim().Trim('\'', '"');
+        }
+
+        object? value = current;
+        if (name.Length > 0) value = ResolvePropertyValue(value, name);
+        if (key != null) value = value == null ? null : ResolveIndexerValue(value, key);
+        return value;
+    }
+
+    private static object? ResolvePropertyValue(object current, string name)
+    {
+        if (current is System.Collections.IDictionary dictionary)
+            return dictionary.Contains(name) ? dictionary[name] : null;
+
+        PropertyInfo? property;
+        try
+        {
+            property = current.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
+        }
+        catch (AmbiguousMatchException)
+        {
+            property = null;
+            foreach (PropertyInfo candidate in current.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (candidate.Name == name && candidate.GetIndexParameters().Length == 0)
+                {
+                    property = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (property == null || !property.CanRead || property.GetIndexParameters().Length != 0)
+            return null;
+
+        try
+        {
+            return property.GetValue(current);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static object? ResolveIndexerValue(object current, string key)
+    {
+        if (current is System.Collections.IDictionary dictionary)
+            return dictionary.Contains(key) ? dictionary[key] : null;
+
+        Type type = current.GetType();
+
+        PropertyInfo? stringIndexer;
+        try
+        {
+            stringIndexer = type.GetProperty("Item", new[] { typeof(string) });
+        }
+        catch (AmbiguousMatchException)
+        {
+            return null;
+        }
+        if (stringIndexer != null)
+        {
+            try
+            {
+                return stringIndexer.GetValue(current, new object[] { key });
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        if (int.TryParse(key, out int index))
+        {
+            PropertyInfo? intIndexer;
+            try
+            {
+                intIndexer = type.GetProperty("Item", new[] { typeof(int) });
+            }
+            catch (AmbiguousMatchException)
+            {
+                return null;
+            }
+            if (intIndexer != null)
+            {
+                try
+                {
+                    return intIndexer.GetValue(current, new object[] { index });
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    #endregion
+
+    #region Callbacks (IsDropDownOpen / DisplayMemberPath / Néon)
+
 
     private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ComboBoxCustom c)
         {
-            c.RaiseEvent(new RoutedEventArgs(
-                (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, c));
+            if (!SilentUpdate.IsSilent)
+            {
+                c.RaiseEvent(new RoutedEventArgs(
+                    (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, c));
+            }
         }
     }
 
@@ -850,7 +1597,10 @@ public class ComboBoxCustom : Control
         if (item == null) return string.Empty;
         if (!string.IsNullOrEmpty(DisplayMemberPath))
         {
-            object? value = item.GetType().GetProperty(DisplayMemberPath)?.GetValue(item);
+            // Même résolution que SelectedValuePath (v56) : les chemins
+            // pointés ("Genre.Nom") et les indexeurs marchent aussi
+            // pour l'affichage.
+            object? value = GetPathValue(item, DisplayMemberPath);
             return value?.ToString() ?? string.Empty;
         }
         return item.ToString() ?? string.Empty;
@@ -1093,6 +1843,7 @@ public class ComboBoxCustom : Control
         if (_popup != null) _popup.Closed -= Popup_Closed;
         if (_listBox != null)
         {
+            _listBox.SelectionChanged -= ListBox_SelectionChanged;
             _listBox.PreviewMouseLeftButtonUp -= ListBox_PreviewMouseLeftButtonUp;
             _listBox.KeyDown -= ListBox_KeyDown;
             _listBox.RemoveHandler(UIElement.PreviewMouseWheelEvent,
@@ -1131,6 +1882,10 @@ public class ComboBoxCustom : Control
         }
         if (_listBox != null)
         {
+            // La sélection de la ListBox interne (clic, flèches) est
+            // routée vers la synchronisation centrale (v56) : voir
+            // ListBox_SelectionChanged.
+            _listBox.SelectionChanged += ListBox_SelectionChanged;
             _listBox.PreviewMouseLeftButtonUp += ListBox_PreviewMouseLeftButtonUp;
             _listBox.KeyDown += ListBox_KeyDown;
             // Molette (nouveau v38) : handledEventsToo = true, voir
@@ -1327,6 +2082,22 @@ public class ComboBoxCustom : Control
         style.Setters.Add(new Setter(Controls.Control.TemplateProperty, itemTemplate));
 
         return style;
+    }
+
+    // Sélection dans la ListBox interne (clic ou flèches) : on la
+    // route vers la synchronisation centrale, qui met à jour
+    // SelectedIndex / SelectedValue et lève NOTRE SelectionChanged.
+    // L'événement de la ListBox est marqué Handled pour qu'il ne
+    // remonte pas jusqu'à l'application en double. Un effacement
+    // automatique de la ListBox (AddedItems vide, ex. items retirés)
+    // est ignoré : c'est la synchro centrale qui décide des
+    // effacements, à partir d'ItemsSource.
+    private void ListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        e.Handled = true;
+        if (_isSyncingSelection) return;
+        if (e.AddedItems.Count == 0) return;
+        RequestItem(e.AddedItems[0], SelectedItem);
     }
 
     // Clic dans la liste : si c'est sur un élément, on ferme (la
@@ -1559,12 +2330,18 @@ public class ComboBoxCustom : Control
         listBox.SetBinding(
             Controls.ItemsControl.DisplayMemberPathProperty,
             new WPF.Data.Binding(nameof(DisplayMemberPath)) { RelativeSource = templatedParent });
+        // OneWay (v56) : la sélection vit dans CE contrôle (synchro
+        // centrale) et descend vers la ListBox pour le surlignage. Les
+        // changements venus de la ListBox (clic, flèches) remontent
+        // par ListBox_SelectionChanged, pas par le Binding — sinon un
+        // effacement automatique de la ListBox (items remplacés)
+        // pousserait un null qui effacerait une sélection à garder.
         listBox.SetBinding(
             Selector.SelectedItemProperty,
             new WPF.Data.Binding(nameof(SelectedItem))
             {
                 RelativeSource = templatedParent,
-                Mode = WPF.Data.BindingMode.TwoWay
+                Mode = WPF.Data.BindingMode.OneWay
             });
         listBox.SetBinding(
             FrameworkElement.MaxHeightProperty,

@@ -29,7 +29,9 @@ namespace CustomObjectWPF.Model;
 /// en code (formes WPF) : sa couleur se change avec ClockIconColor
 /// (null = Foreground).
 /// SelectedTime = l'heure choisie (null = rien, bindable dans les
-/// deux sens) ; TimeFormat = le format d'affichage (défaut "HH:mm",
+/// deux sens) ; DropDownOpened / DropDownClosed (nouveau v56)
+/// signalent l'ouverture et la fermeture du sélecteur, comme le
+/// ComboBox de WPF ; TimeFormat = le format d'affichage (défaut "HH:mm",
 /// 24 h) ; Watermark = le texte d'aide quand le champ est vide ;
 /// MinuteStep = le pas des flèches des minutes (défaut 1).
 /// Le format et l'analyse passent par DateTime (comme le DatePicker
@@ -240,7 +242,8 @@ public class TimePickerCustom : Control
             typeof(TimePickerCustom),
             new FrameworkPropertyMetadata(
                 false,
-                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnIsDropDownOpenChanged));
 
     /// <summary>
     /// Le pas des flèches des minutes, en minutes (1 = une minute à
@@ -374,6 +377,48 @@ public class TimePickerCustom : Control
     {
         add => AddHandler(TimeChangedEvent, value);
         remove => RemoveHandler(TimeChangedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand le sélecteur d'heure s'ouvre
+    /// (IsDropDownOpen passe à vrai), comme le ComboBox de WPF
+    /// (nouveau v56).
+    /// En XAML : DropDownOpened="MonHeure_DropDownOpened".
+    /// </summary>
+    public static readonly RoutedEvent DropDownOpenedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DropDownOpened),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(TimePickerCustom));
+
+    public event RoutedEventHandler DropDownOpened
+    {
+        add => AddHandler(DropDownOpenedEvent, value);
+        remove => RemoveHandler(DropDownOpenedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand le sélecteur d'heure se ferme
+    /// (IsDropDownOpen passe à faux : bouton horloge, clic
+    /// extérieur, code ou Binding), comme le ComboBox de WPF
+    /// (nouveau v56). C'est le bon moment pour sauvegarder
+    /// l'heure choisie une seule fois, là où TimeChanged se
+    /// déclenche à chaque flèche.
+    /// En XAML : DropDownClosed="MonHeure_DropDownClosed".
+    /// En code : monHeure.DropDownClosed += (s, e) => Sauver(monHeure.SelectedTime);
+    /// </summary>
+    public static readonly RoutedEvent DropDownClosedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DropDownClosed),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(TimePickerCustom));
+
+    public event RoutedEventHandler DropDownClosed
+    {
+        add => AddHandler(DropDownClosedEvent, value);
+        remove => RemoveHandler(DropDownClosedEvent, value);
     }
 
     #endregion
@@ -611,8 +656,29 @@ public class TimePickerCustom : Control
         {
             c.SyncText();
             c.RefreshPopup();
-            c.RaiseEvent(new RoutedPropertyChangedEventArgs<TimeSpan?>(
-                (TimeSpan?)e.OldValue, (TimeSpan?)e.NewValue, TimeChangedEvent));
+            if (!SilentUpdate.IsSilent)
+            {
+                c.RaiseEvent(new RoutedPropertyChangedEventArgs<TimeSpan?>(
+                    (TimeSpan?)e.OldValue, (TimeSpan?)e.NewValue, TimeChangedEvent));
+            }
+        }
+    }
+
+    // Ouverture / fermeture du sélecteur (nouveau v56) : même
+    // patron que ComboBoxCustom / DatePickerCustom — le callback
+    // du DP est le seul endroit qui lève DropDownOpened /
+    // DropDownClosed, donc tous les chemins (bouton horloge, code,
+    // Binding, clic extérieur qui referme le Popup via le binding
+    // TwoWay) sont couverts, sans doublon.
+    private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TimePickerCustom c)
+        {
+            if (!SilentUpdate.IsSilent)
+            {
+                c.RaiseEvent(new RoutedEventArgs(
+                    (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, c));
+            }
         }
     }
 

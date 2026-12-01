@@ -32,6 +32,10 @@ namespace CustomObjectWPF.Model;
 ///     en octets, Value = octets déjà reçus.
 ///   — ShowPercentage : True pour afficher "42 %" centré sur la barre
 ///     (faux par défaut : juste la barre, sans texte).
+///   — IsIndeterminate : True = mode indéterminé (nouveau v56) : un
+///     bloc animé glisse en boucle, sans %, Value ignorée — pour les
+///     attentes dont on ne connaît pas la durée (comme le
+///     CircularProgressBarCustom).
 /// En code : maBarre.Value = 75; — le remplissage suit tout seul.
 /// Le remplissage est recalculé à chaque changement de Value /
 /// Minimum / Maximum et à chaque redimensionnement (SizeChanged).
@@ -45,22 +49,31 @@ public class ProgressBarCustom : Control
     /// 0 = barre vide, Maximum = barre pleine. Le remplissage suit
     /// tout seul quand elle change (callback -> RefreshFill). Une
     /// valeur hors bornes est juste bornée à l'affichage (la barre
-    /// ne déborde pas de la piste).
+    /// ne déborde pas de la piste). Bindable dans les deux sens
+    /// (TwoWay par défaut, comme RangeBase.Value du ProgressBar WPF
+    /// et comme CircularProgressBarCustom — v56 : la classe de base
+    /// est Control, pas RangeBase, le TwoWay n'était donc pas natif).
     /// </summary>
     public static readonly DependencyProperty ValueProperty =
         DependencyProperty.Register(
             nameof(Value),
             typeof(double),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(0.0, OnValueChanged));
+            new FrameworkPropertyMetadata(
+                0.0,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnValueChanged));
 
     private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ProgressBarCustom control)
         {
             control.RefreshFill();
-            control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
-                (double)e.OldValue, (double)e.NewValue, ValueChangedEvent));
+            if (!SilentUpdate.IsSilent)
+            {
+                control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
+                    (double)e.OldValue, (double)e.NewValue, ValueChangedEvent));
+            }
         }
     }
 
@@ -140,6 +153,30 @@ public class ProgressBarCustom : Control
     private static void OnShowPercentageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ProgressBarCustom control) control.RefreshFill();
+    }
+
+    /// <summary>
+    /// Vrai = mode indéterminé (nouveau v56) : un bloc animé glisse
+    /// en boucle le long de la piste (comme un gif de chargement),
+    /// sans %. La Value est ignorée visuellement. Défaut : faux.
+    /// Même nom et même comportement que
+    /// CircularProgressBarCustom.IsIndeterminate (RA5.8) et que le
+    /// ProgressBar de WPF.
+    /// </summary>
+    public static readonly DependencyProperty IsIndeterminateProperty =
+        DependencyProperty.Register(
+            nameof(IsIndeterminate),
+            typeof(bool),
+            typeof(ProgressBarCustom),
+            new PropertyMetadata(false, OnIsIndeterminateChanged));
+
+    private static void OnIsIndeterminateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ProgressBarCustom control)
+        {
+            control.RefreshFill();
+            control.RefreshIndeterminateAnimation();
+        }
     }
 
     /// <summary>
@@ -328,6 +365,15 @@ public class ProgressBarCustom : Control
         set => SetValue(ShowPercentageProperty, value);
     }
 
+    /// <summary>
+    /// Mode indéterminé : bloc animé qui glisse, sans %. Défaut : faux.
+    /// </summary>
+    public bool IsIndeterminate
+    {
+        get => (bool)GetValue(IsIndeterminateProperty);
+        set => SetValue(IsIndeterminateProperty, value);
+    }
+
     public Brush? PercentageForeground
     {
         get => (Brush?)GetValue(PercentageForegroundProperty);
@@ -430,10 +476,16 @@ public class ProgressBarCustom : Control
     // (sinon ClearType désactivé + flou). Le remplissage et le texte
     // sont des frères de la piste (rendus par-dessus) : la lueur ne
     // se voit qu'en halo autour de la barre, c'est ce qu'on veut.
-    // Les 3 parties nommées du template (retrouvées au OnApplyTemplate).
+    // Les parties nommées du template (retrouvées au OnApplyTemplate).
     private Border? _trackBorder;
     private Border? _fillBorder;
+    private Border? _indeterminateClip;
+    private Border? _indeterminateBorder;
     private TextBlock? _percentageText;
+
+    // Découpe arrondie du bloc indéterminé (créée en code, jamais
+    // gelée : son Rect suit la taille dans RefreshFill).
+    private Media.RectangleGeometry? _indeterminateClipGeometry;
 
     public override void OnApplyTemplate()
     {
@@ -441,16 +493,29 @@ public class ProgressBarCustom : Control
 
         _trackBorder = Template.FindName("trackBorder", this) as Border;
         _fillBorder = Template.FindName("fillBorder", this) as Border;
+        _indeterminateClip = Template.FindName("indeterminateClip", this) as Border;
+        _indeterminateBorder = Template.FindName("indeterminateBorder", this) as Border;
         _percentageText = Template.FindName("percentageText", this) as TextBlock;
+        if (_indeterminateClip != null)
+        {
+            _indeterminateClipGeometry = new Media.RectangleGeometry();
+            _indeterminateClip.Clip = _indeterminateClipGeometry;
+        }
 
-        // On se désabonne d'abord (sécurité si le template est réappliqué).
+        // On se désabonne d'abord (sécurité si le template est réappliqué, RA6.3).
         SizeChanged -= OnSizeChanged;
         SizeChanged += OnSizeChanged;
+        Loaded -= OnLoaded;
+        Loaded += OnLoaded;
+        Unloaded -= OnUnloaded;
+        Unloaded += OnUnloaded;
 
         RefreshNeon();
         // Premier calcul du remplissage (ActualWidth est connu ici,
         // et SizeChanged recalculera à chaque redimensionnement).
+        // État initial posé ici, pas par un trigger (RA6.2).
         RefreshFill();
+        RefreshIndeterminateAnimation();
         // Badge : créée une seule fois, ajoutée à la grille racine
         // (par-dessus la barre). Si le template est réappliqué, on
         // garde la même pastille et on la rattache à la nouvelle
@@ -566,6 +631,47 @@ public class ProgressBarCustom : Control
         fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
         fill.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
 
+        // Bloc indéterminé (v56) : un bloc de 30 % de la largeur qui
+        // glisse en boucle (animation en code, RefreshIndeterminateAnimation).
+        // Il vit dans un conteneur de la hauteur de la barre, découpé
+        // aux coins arrondis (Clip posé en code) : le bloc ne déborde
+        // jamais de la piste. Le conteneur est un frère de la piste :
+        // le néon (sur la piste) n'est pas découpé par ce Clip.
+        FrameworkElementFactory indeterminateClip = new(typeof(Controls.Border));
+        indeterminateClip.Name = "indeterminateClip";
+        indeterminateClip.SetBinding(
+            Controls.Border.HeightProperty,
+            new WPF.Data.Binding(nameof(BarHeight))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        indeterminateClip.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+        indeterminateClip.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+
+        FrameworkElementFactory indeterminate = new(typeof(Controls.Border));
+        indeterminate.Name = "indeterminateBorder";
+        indeterminate.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(FillBrush))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        indeterminate.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        indeterminate.SetBinding(
+            Controls.Border.HeightProperty,
+            new WPF.Data.Binding(nameof(BarHeight))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        indeterminate.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
+        indeterminate.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+        indeterminateClip.AppendChild(indeterminate);
+
         // Pourcentage : centré sur la barre, caché tant que
         // ShowPercentage est faux (RefreshFill gère le texte + la visibilité).
         FrameworkElementFactory percentage = new(typeof(Controls.TextBlock));
@@ -596,6 +702,7 @@ public class ProgressBarCustom : Control
 
         grid.AppendChild(track);
         grid.AppendChild(fill);
+        grid.AppendChild(indeterminateClip);
         grid.AppendChild(percentage);
 
         Controls.ControlTemplate template = new(typeof(ProgressBarCustom));
@@ -614,17 +721,48 @@ public class ProgressBarCustom : Control
     }
 
     // La largeur a changé : le remplissage (en px) doit suivre.
+    // En mode indéterminé, l'animation repart avec la nouvelle
+    // largeur (sa course va de -bloc à ActualWidth).
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
         RefreshFill();
+        if (IsIndeterminate) RefreshIndeterminateAnimation();
+    }
+
+    // Rechargé dans l'arbre visuel : l'animation indéterminée repart
+    // (elle avait été arrêtée au déchargement, pas de fuite).
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        RefreshIndeterminateAnimation();
+    }
+
+    // Déchargé (retiré de la fenêtre, onglet fermé...) : on arrête
+    // l'animation pour ne pas faire tourner une horloge pour rien.
+    // IsIndeterminate reste vrai : au rechargement, elle repart.
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        StopIndeterminateAnimation();
     }
 
     // Calcule la largeur du remplissage + le texte du pourcentage.
     // Appelée par les callbacks Value / Minimum / Maximum /
-    // ShowPercentage, par le SizeChanged et au OnApplyTemplate.
+    // ShowPercentage / IsIndeterminate, par le SizeChanged et au
+    // OnApplyTemplate. En mode indéterminé : le remplissage est
+    // caché, le bloc glissant est montré (géométrie ici, animation
+    // dans RefreshIndeterminateAnimation) et le % disparaît —
+    // même comportement que CircularProgressBarCustom (RA5.8).
     private void RefreshFill()
     {
         if (_fillBorder == null) return;
+
+        _fillBorder.Visibility = IsIndeterminate
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        if (_indeterminateClip != null)
+            _indeterminateClip.Visibility = IsIndeterminate
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        if (IsIndeterminate) RefreshIndeterminateGeometry();
 
         // Ratio de progression entre 0 et 1. Maximum == Minimum (ou
         // Maximum < Minimum) : division par 0 impossible -> barre
@@ -651,11 +789,93 @@ public class ProgressBarCustom : Control
         if (_percentageText != null)
         {
             // Arrondi à l'entier le plus proche ("42 %", pas "42,3 %").
+            // Indéterminé : pas de % du tout (juste le bloc qui glisse).
             _percentageText.Text = ((int)Math.Round(ratio * 100)).ToString(CultureInfo.InvariantCulture) + " %";
-            _percentageText.Visibility = ShowPercentage
+            _percentageText.Visibility = (!IsIndeterminate && ShowPercentage)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         }
+    }
+
+    // Géométrie du mode indéterminé : bloc de 30 % de la largeur et
+    // découpe aux coins arrondis de la piste. Appelée par
+    // RefreshFill (donc au SizeChanged aussi) ; l'animation, elle,
+    // n'est relancée qu'aux points de redémarrage (voir
+    // RefreshIndeterminateAnimation) pour ne pas saccader à chaque
+    // changement de Value.
+    private void RefreshIndeterminateGeometry()
+    {
+        if (_indeterminateBorder == null) return;
+
+        double width = double.IsFinite(ActualWidth) ? Math.Max(0, ActualWidth) : 0;
+        _indeterminateBorder.Width = width * 0.3;
+
+        if (_indeterminateClipGeometry != null && _indeterminateClip != null)
+        {
+            double height = _indeterminateClip.ActualHeight;
+            if (double.IsFinite(height) && height > 0 && width > 0)
+            {
+                // Rayon = coin haut-gauche, borné à la moitié de la
+                // hauteur et de la largeur (1000 = pilule).
+                double radius = Math.Min(
+                    Math.Max(0, CornerRadius.TopLeft),
+                    Math.Min(height, width) / 2);
+                _indeterminateClipGeometry.Rect = new Rect(0, 0, width, height);
+                _indeterminateClipGeometry.RadiusX = radius;
+                _indeterminateClipGeometry.RadiusY = radius;
+            }
+        }
+    }
+
+    // Animation du mode indéterminé (v56) : fait glisser le bloc de
+    // -largeur-du-bloc à ActualWidth, en boucle (1,2 s, linéaire).
+    // Même pattern que CircularProgressBarCustom.RefreshSpin et
+    // ButtonCustom.RefreshLoading : une DoubleAnimation lancée
+    // directement sur le transform (BeginAnimation), pas de
+    // Storyboard. Le TranslateTransform est créé en code : un
+    // Freezable de template est gelé et ne peut pas être animé
+    // (RA6.6). Appelée par le callback IsIndeterminate, par
+    // OnApplyTemplate, par Loaded et par le SizeChanged (nouvelle
+    // course). Arrêt propre : IsIndeterminate = faux ou déchargé
+    // (StopIndeterminateAnimation) — aucune horloge ne survit.
+    private void RefreshIndeterminateAnimation()
+    {
+        if (_indeterminateBorder == null) return;
+        if (!IsIndeterminate)
+        {
+            StopIndeterminateAnimation();
+            return;
+        }
+
+        Media.TranslateTransform translate;
+        if (_indeterminateBorder.RenderTransform is Media.TranslateTransform tr && !tr.IsFrozen)
+        {
+            translate = tr;
+        }
+        else
+        {
+            translate = new Media.TranslateTransform();
+            _indeterminateBorder.RenderTransform = translate;
+        }
+        double blockWidth = double.IsFinite(_indeterminateBorder.Width)
+            ? _indeterminateBorder.Width : 0;
+        double width = double.IsFinite(ActualWidth) ? Math.Max(0, ActualWidth) : 0;
+        var anim = new Media.Animation.DoubleAnimation(-blockWidth, width, TimeSpan.FromSeconds(1.2))
+        {
+            RepeatBehavior = Media.Animation.RepeatBehavior.Forever
+        };
+        translate.BeginAnimation(Media.TranslateTransform.XProperty, anim);
+    }
+
+    // Arrête l'animation indéterminée et retire le transform : le
+    // bloc redevient statique (il est de toute façon caché quand
+    // IsIndeterminate est faux, ou hors arbre quand déchargé).
+    private void StopIndeterminateAnimation()
+    {
+        if (_indeterminateBorder == null) return;
+        if (_indeterminateBorder.RenderTransform is Media.TranslateTransform translate && !translate.IsFrozen)
+            translate.BeginAnimation(Media.TranslateTransform.XProperty, null);
+        _indeterminateBorder.RenderTransform = null;
     }
 
     #endregion

@@ -51,6 +51,14 @@ namespace CustomObjectWPF.Model;
 /// toujours « Jour »). La taille des images se règle avec ImageSize
 /// (20 par défaut, boîte carrée, proportions gardées), l'écart
 /// image/texte avec ImageSpacing (8 par défaut).
+/// SEGMENTS TRADUISIBLES (v56) : SegmentedItem est un
+/// DependencyObject, Text et Image sont des DependencyProperty :
+/// Text="{DynamicResource cle}" suit la langue en direct (le visuel
+/// du segment est lié à la DP de l'item, aucun rebuild à la bascule),
+/// et un Binding sur Text/Image marche aussi. Un contrôle segmenté
+/// a toujours un segment actif quand il a des items (SelectedIndex
+/// vaut 0 par défaut, borné à [0, nombre - 1] ; -1 seulement quand
+/// la liste est vide) — comme un TabControl.
 /// BADGE (v38) : BadgeText / BadgePosition / BadgeBackground /
 /// BadgeForeground posent une pastille sur le coin du groupe
 /// (contrat v38, comme le Néon — rendu factorisé dans BadgeHelper).
@@ -66,11 +74,19 @@ namespace CustomObjectWPF.Model;
 /// NOTE — sélection posée avant les items (RA6.1) : en XAML, les
 /// attributs sont appliqués AVANT les enfants, donc SelectedIndex="1"
 /// ou SelectedItem="Semaine" arrive quand la liste est encore vide.
-/// La demande n'est pas perdue : elle est gardée dans le DP et appliquée
-/// dès que les items arrivent (RebuildItems). De même, SelectedItem
-/// posé en code avant ItemsSource est résolu quand ItemsSource arrive.
-/// Un SelectedItem qui n'existe pas dans la liste, une fois les items
-/// connus, remet SelectedItem à null et SelectedIndex à -1.
+/// La demande n'est pas perdue : SelectedIndex est borné par
+/// coercition (CoerceSelectedIndex) — tant que la liste est vide, la
+/// valeur effective vaut -1 mais la valeur de base demandée (1) est
+/// retenue par le moteur de propriétés, et RebuildItems re-coerce dès
+/// que les items arrivent : la demande s'applique alors. De même,
+/// SelectedItem posé en code avant ItemsSource est résolu quand
+/// ItemsSource arrive (RebuildItems le résout en premier, avant
+/// l'index). Un SelectedItem qui n'existe pas dans la liste, une fois
+/// les items connus, ne change pas la sélection : l'index borné
+/// décide (le segment à la même position reste actif) — avec des
+/// items, il y a toujours un segment actif (v56, comme un
+/// TabControl). SelectedItem ne vaut null (et SelectedIndex -1) que
+/// quand la liste est vide.
 ///
 /// NOTE — ce que le contrôle n'a volontairement PAS (RA4.5.a) :
 /// pas de Watermark (rien à saisir, un texte d'aide n'aurait aucun
@@ -101,14 +117,52 @@ namespace CustomObjectWPF.Model;
 /// Image est une ImageSource : en XAML, un chemin se convertit tout
 /// seul (le convertisseur intégré d'ImageSource) ; en code, un
 /// BitmapImage, un DrawingImage… Text vide ou null = pas de texte.
-/// C'est une simple donnée (pas un Control) : chaque reconstruction
-/// des segments recrée un nouvel élément Image à partir d'ImageSource,
-/// donc aucun problème de parent visuel.
-/// DisplayMemberPath ne s'applique pas à SegmentedItem (son Text est
-/// direct) ni aux ImageSource — il ne sert que pour les autres objets.
+///
+/// TRADUISIBLE (v56) : SegmentedItem est un DependencyObject et Text
+/// / Image sont des DependencyProperty — {DynamicResource} et
+/// {Binding} marchent donc dessus, ce qui était impossible avant
+/// (DynamicResource exige une DP d'un DependencyObject) :
+///   &lt;custom:SegmentedItem Text="{DynamicResource seg_jour}" /&gt;
+/// Le visuel du segment est lié (Binding) à la DP de l'item : quand
+/// la ressource bascule (changement de langue) ou que le Binding
+/// change, le texte / l'image du segment suit en direct, sans
+/// reconstruire les segments ni toucher à la sélection. Le contrôle
+/// pose chaque SegmentedItem comme enfant logique : la recherche de
+/// ressource remonte alors par le contrôle (dictionnaires de la
+/// fenêtre, pas seulement ceux de l'Application).
+/// C'est une donnée, pas un Control : chaque reconstruction des
+/// segments recrée un nouvel élément Image lié à la DP Image, donc
+/// aucun problème de parent visuel. DisplayMemberPath ne s'applique
+/// pas à SegmentedItem (son Text est direct) ni aux ImageSource —
+/// il ne sert que pour les autres objets.
 /// </summary>
-public class SegmentedItem
+public class SegmentedItem : DependencyObject
 {
+    /// <summary>
+    /// Le texte du segment. Défaut : null = pas de texte (vide = pas
+    /// de texte non plus). DependencyProperty (v56) : traduisible par
+    /// ressource — Text="{DynamicResource cle}" suit la bascule de
+    /// langue en direct — et bindable.
+    /// </summary>
+    public static readonly DependencyProperty TextProperty =
+        DependencyProperty.Register(
+            nameof(Text),
+            typeof(string),
+            typeof(SegmentedItem),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// L'image du segment. Défaut : null = pas d'image.
+    /// DependencyProperty (v56) : Image="{DynamicResource cle}" ou un
+    /// Binding suit en direct (ex. : une icône par langue).
+    /// </summary>
+    public static readonly DependencyProperty ImageProperty =
+        DependencyProperty.Register(
+            nameof(Image),
+            typeof(ImageSource),
+            typeof(SegmentedItem),
+            new PropertyMetadata(null));
+
     public SegmentedItem()
     {
     }
@@ -120,10 +174,18 @@ public class SegmentedItem
     }
 
     /// <summary>Le texte du segment (null ou vide = pas de texte).</summary>
-    public string? Text { get; set; }
+    public string? Text
+    {
+        get => (string?)GetValue(TextProperty);
+        set => SetValue(TextProperty, value);
+    }
 
     /// <summary>L'image du segment (null = pas d'image).</summary>
-    public ImageSource? Image { get; set; }
+    public ImageSource? Image
+    {
+        get => (ImageSource?)GetValue(ImageProperty);
+        set => SetValue(ImageProperty, value);
+    }
 
     public override string ToString() => Text ?? string.Empty;
 }
@@ -139,8 +201,11 @@ public class SegmentedControlCustom : Control
     /// ou objet — avec DisplayMemberPath, on choisit la propriété à
     /// afficher). Défaut : null = on utilise Items (les enfants XAML).
     /// Changer la liste reconstruit les segments ; si l'élément choisi
-    /// n'y est plus, la sélection tombe à -1 (et l'événement
-    /// SelectionChanged est levé).
+    /// n'y est plus, l'index borné décide (SelectedIndex borné à
+    /// [0, nombre - 1], v56 : le segment à la même position devient
+    /// actif) et l'événement SelectionChanged est levé. Vider la
+    /// liste remet SelectedItem à null et SelectedIndex à -1 (avec
+    /// l'événement).
     /// </summary>
     public static readonly DependencyProperty ItemsSourceProperty =
         DependencyProperty.Register(
@@ -155,9 +220,13 @@ public class SegmentedControlCustom : Control
     }
 
     /// <summary>
-    /// L'élément choisi (null = aucun). Bindable dans les deux sens.
-    /// Poser un élément qui n'est pas dans la liste remet SelectedItem
-    /// à null et SelectedIndex à -1 (une fois les items connus).
+    /// L'élément choisi (null seulement quand la liste est vide, v56 :
+    /// avec des items, un segment est toujours actif). Bindable dans
+    /// les deux sens. Poser un élément qui n'est pas dans la liste ne
+    /// change pas la sélection (une fois les items connus) :
+    /// SelectedItem revient sur l'item actif, sans événement. Posé
+    /// avant les items (XAML, RA6.1), il est résolu quand ils
+    /// arrivent.
     /// </summary>
     public static readonly DependencyProperty SelectedItemProperty =
         DependencyProperty.Register(
@@ -175,9 +244,16 @@ public class SegmentedControlCustom : Control
     }
 
     /// <summary>
-    /// L'index du segment choisi (0 = le premier). Défaut : -1 = aucun
-    /// segment actif. Bindable dans les deux sens. Une valeur hors
-    /// bornes est bornée (-1..nombre de segments - 1).
+    /// L'index du segment choisi (0 = le premier). Défaut : 0 = le
+    /// premier segment est actif dès le démarrage (v56 — avant, -1 :
+    /// aucun segment actif tant que le code ne posait pas l'index).
+    /// Bindable dans les deux sens. Borné par coercition
+    /// (CoerceSelectedIndex) : [0, nombre de segments - 1] quand il y
+    /// a des items — poser -1 ou un index trop grand donne le segment
+    /// borné, jamais « aucun » — et -1 seulement quand la liste est
+    /// vide. La coercition retient la valeur demandée pendant que la
+    /// liste est vide (SelectedIndex="1" en XAML, lu avant les
+    /// enfants, RA6.1) et l'applique quand les items arrivent.
     /// </summary>
     public static readonly DependencyProperty SelectedIndexProperty =
         DependencyProperty.Register(
@@ -185,13 +261,31 @@ public class SegmentedControlCustom : Control
             typeof(int),
             typeof(SegmentedControlCustom),
             new FrameworkPropertyMetadata(
-                -1,
+                0,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnSelectedIndexChanged));
+                OnSelectedIndexChanged,
+                CoerceSelectedIndex));
 
     private static void OnSelectedIndexChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is SegmentedControlCustom control) control.OnSelectedIndexChangedInternal((int)e.NewValue);
+    }
+
+    // Borne l'index (v56, même patron que PaginationCustom /
+    // NumericUpDownCustom : la coercition borne la valeur effective
+    // sans détruire le Binding TwoWay). Liste vide : -1 effectif,
+    // mais la valeur de base demandée est retenue par le moteur de
+    // propriétés — RebuildItems rappelle CoerceValue quand les items
+    // arrivent et la demande (ex. SelectedIndex="1" en XAML) prend
+    // effet. Avec des items : [0, nombre - 1], donc toujours un
+    // segment actif, comme un TabControl.
+    private static object CoerceSelectedIndex(DependencyObject d, object baseValue)
+    {
+        if (d is not SegmentedControlCustom control) return baseValue;
+        int index = (int)baseValue;
+        int count = control._items.Count;
+        if (count == 0) return -1;
+        return Math.Clamp(index, 0, count - 1);
     }
 
     /// <summary>
@@ -444,6 +538,11 @@ public class SegmentedControlCustom : Control
     /// parsing du XAML (sélection posée en XAML avant que les items
     /// existent) — le handler doit vérifier que les contrôles qu'il
     /// touche existent (null check), comme RatingDemo_ValueChanged.
+    /// Depuis la v56, il se déclenche aussi une fois au chargement
+    /// quand les items arrivent et que la sélection par défaut (le
+    /// premier segment) prend effet : e.AddedItems[0] = le premier
+    /// item. Une seule fois — la synchronisation index/élément passe
+    /// par SetSelection, qui ne lève rien si rien n'a changé.
     /// </summary>
     public event SelectionChangedEventHandler SelectionChanged
     {
@@ -630,6 +729,11 @@ public class SegmentedControlCustom : Control
         Items = new ObservableCollection<object>();
         Items.CollectionChanged += OnItemsCollectionChanged;
 
+        // SelectedIndex effectif à -1 tant qu'il n'y a aucun item
+        // (la base 0 est retenue : dès que les items arrivent,
+        // RebuildItems re-coerce et le premier segment s'active, v56).
+        CoerceValue(SelectedIndexProperty);
+
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -640,6 +744,16 @@ public class SegmentedControlCustom : Control
     // La liste effective : ItemsSource si elle est posée, sinon Items
     // (les enfants XAML). Reconstruite à chaque changement de source.
     private readonly List<object?> _items = new();
+
+    // Les SegmentedItem posés comme enfants logiques du contrôle
+    // (v56) : un enfant logique hérite du contexte du contrôle, donc
+    // {DynamicResource} sur son Text / Image remonte par la fenêtre
+    // (dictionnaires de langue au niveau fenêtre compris) et suit les
+    // bascules. Sans ça, un item orphelin ne verrait que les
+    // ressources de l'Application. Synchronisés dans RebuildItems
+    // (retrait avant ajout, RA6.3).
+    private readonly HashSet<SegmentedItem> _itemsLogiques = new();
+
     private bool _isSyncing;
 
     private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -669,7 +783,27 @@ public class SegmentedControlCustom : Control
         // enfants, RA6.1) : on garde la valeur, RebuildItems la
         // résoudra quand les items arriveront.
         if (_items.Count == 0) return;
-        SetSelection(IndexOfItem(SelectedItem));
+        int index = IndexOfItem(SelectedItem);
+        if (index >= 0)
+        {
+            SetSelection(index);
+            return;
+        }
+        // Élément introuvable (v56) : la sélection ne change pas —
+        // avec des items, un segment reste toujours actif (bornage
+        // [0, nombre - 1]). SelectedItem revient sur l'item actif,
+        // sans SelectionChanged : pour l'utilisateur, rien n'a bougé.
+        // (SelectedIndex effectif est déjà borné, donc >= 0 ici.)
+        _isSyncing = true;
+        try
+        {
+            SetCurrentValue(SelectedItemProperty, _items[SelectedIndex]);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+        RefreshSelection();
     }
 
     private void OnSelectedIndexChangedInternal(int newIndex)
@@ -691,6 +825,40 @@ public class SegmentedControlCustom : Control
         return -1;
     }
 
+    // Pose les SegmentedItem actuels comme enfants logiques du
+    // contrôle et retire ceux qui n'y sont plus (v56, RA6.3 :
+    // retrait avant ajout, aucun double abonnement). Un item déjà
+    // enfant logique d'un autre contrôle (partagé entre deux
+    // contrôles) garde son premier parent : son DynamicResource
+    // résout par là, et le Binding du visuel suit quand même.
+    private void SynchroniserEnfantsLogiques()
+    {
+        HashSet<SegmentedItem> actuels = new();
+        foreach (object? item in _items)
+        {
+            if (item is SegmentedItem segmentItem) actuels.Add(segmentItem);
+        }
+
+        List<SegmentedItem> aRetirer = new();
+        foreach (SegmentedItem ancien in _itemsLogiques)
+        {
+            if (!actuels.Contains(ancien)) aRetirer.Add(ancien);
+        }
+        foreach (SegmentedItem ancien in aRetirer)
+        {
+            RemoveLogicalChild(ancien);
+            _itemsLogiques.Remove(ancien);
+        }
+
+        foreach (SegmentedItem nouveau in actuels)
+        {
+            if (_itemsLogiques.Contains(nouveau)) continue;
+            if (LogicalTreeHelper.GetParent(nouveau) != null) continue;
+            AddLogicalChild(nouveau);
+            _itemsLogiques.Add(nouveau);
+        }
+    }
+
     // Reconstruit la liste effective + les segments, puis applique (ou
     // préserve) la sélection. Appelée au OnApplyTemplate, quand
     // ItemsSource / Items change, et quand la collection observable
@@ -698,6 +866,12 @@ public class SegmentedControlCustom : Control
     private void RebuildItems()
     {
         int ancienNombre = _items.Count;
+        // Sélection effective AVANT la reconstruction : sert au cas
+        // « liste vidée » (l'index effectif passera à -1 par
+        // coercition, on doit savoir s'il y avait un choix).
+        object? choixAvant = SelectedItem;
+        int indexAvant = SelectedIndex;
+
         _items.Clear();
         if (ItemsSource != null)
         {
@@ -708,7 +882,25 @@ public class SegmentedControlCustom : Control
             foreach (object item in Items) _items.Add(item);
         }
 
+        SynchroniserEnfantsLogiques();
         RebuildSegments();
+
+        // Re-borner l'index contre le nouveau nombre d'items (v56) :
+        // la demande retenue pendant l'attente (SelectedIndex="1" en
+        // XAML, liste encore vide) prend effet ici. _isSyncing pendant
+        // la coercition : son callback ne fait que repeindre, la
+        // résolution complète (SelectedItem d'abord) se fait juste
+        // après, en un seul SetSelection — donc un seul
+        // SelectionChanged au chargement.
+        _isSyncing = true;
+        try
+        {
+            CoerceValue(SelectedIndexProperty);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
 
         // La liste vient de se vider (elle avait des items avant) :
         // la sélection ne peut plus exister — on l'efface et on lève
@@ -718,16 +910,16 @@ public class SegmentedControlCustom : Control
         // tête de fichier).
         if (_items.Count == 0 && ancienNombre > 0)
         {
-            object? ancienChoix = SelectedItem;
-            int ancienIndex = SelectedIndex;
-            if (ancienChoix != null || ancienIndex != -1)
+            if (choixAvant != null || indexAvant != -1)
             {
                 _isSyncing = true;
                 try
                 {
                     // SetCurrentValue : l'effacement met à jour les
                     // sources des Bindings TwoWay au lieu de les
-                    // détruire (RA2.5).
+                    // détruire (RA2.5). La base -1 remplace la
+                    // demande retenue : si des items reviennent, la
+                    // coercition donne le premier segment (0).
                     SetCurrentValue(SelectedIndexProperty, -1);
                     SetCurrentValue(SelectedItemProperty, null);
                 }
@@ -736,10 +928,13 @@ public class SegmentedControlCustom : Control
                     _isSyncing = false;
                 }
                 RefreshSelection();
-                RaiseEvent(new SelectionChangedEventArgs(
-                    Selector.SelectionChangedEvent,
-                    ancienChoix == null ? new List<object>() : new List<object> { ancienChoix },
-                    new List<object>()));
+                if (!SilentUpdate.IsSilent)
+                {
+                    RaiseEvent(new SelectionChangedEventArgs(
+                        Selector.SelectionChangedEvent,
+                        choixAvant == null ? new List<object>() : new List<object> { choixAvant },
+                        new List<object>()));
+                }
             }
             return;
         }
@@ -747,16 +942,11 @@ public class SegmentedControlCustom : Control
         // Appliquer la sélection demandée : SelectedItem d'abord (il
         // est plus précis qu'un index quand la liste a changé), sinon
         // l'index demandé (qui a pu être posé en XAML avant que les
-        // items existent). Un élément introuvable tombe à -1 et remet
-        // SelectedItem à null.
-        if (SelectedItem != null)
-        {
-            SetSelection(IndexOfItem(SelectedItem));
-        }
-        else
-        {
-            SetSelection(SelectedIndex);
-        }
+        // items existent, et que la coercition vient d'appliquer).
+        // Élément disparu de la liste : l'index borné décide — le
+        // segment à la même position devient actif (v56).
+        int indexItem = SelectedItem != null ? IndexOfItem(SelectedItem) : -1;
+        SetSelection(indexItem >= 0 ? indexItem : SelectedIndex);
     }
 
     // Le seul endroit qui change la sélection : borne l'index, met à
@@ -765,16 +955,20 @@ public class SegmentedControlCustom : Control
     // les segments et lève SelectionChanged une seule fois — sauf si
     // rien n'a vraiment changé (même index ET même élément).
     // Si la liste est vide, on ne touche à rien : la demande reste
-    // dans le DP et sera appliquée quand les items arriveront.
+    // dans la valeur de base du DP (la coercition la retient) et sera
+    // appliquée quand les items arriveront.
     private void SetSelection(int index)
     {
         int count = _items.Count;
         if (count == 0) return;
 
-        int clamped = Math.Clamp(index, -1, count - 1);
+        // Bornage [0, nombre - 1] (v56, comme CoerceSelectedIndex) :
+        // avec des items, il y a toujours un segment actif — un index
+        // hors bornes donne le segment borné le plus proche.
+        int clamped = Math.Clamp(index, 0, count - 1);
         int oldIndex = SelectedIndex;
         object? oldItem = SelectedItem;
-        object? newItem = clamped < 0 ? null : _items[clamped];
+        object? newItem = _items[clamped];
 
         if (clamped == oldIndex && Equals(oldItem, newItem))
         {
@@ -795,7 +989,7 @@ public class SegmentedControlCustom : Control
 
         RefreshSelection();
 
-        if (!Equals(oldItem, newItem))
+        if (!SilentUpdate.IsSilent && !Equals(oldItem, newItem))
         {
             RaiseEvent(new SelectionChangedEventArgs(
                 Selector.SelectionChangedEvent,
@@ -1029,25 +1223,26 @@ public class SegmentedControlCustom : Control
 
         if (item is SegmentedItem segmentItem)
         {
-            bool avecImage = segmentItem.Image != null;
-            bool avecTexte = !string.IsNullOrEmpty(segmentItem.Text);
-            if (avecImage && avecTexte)
+            // Visuel lié aux DPs de l'item (v56) : le panneau contient
+            // toujours l'image et le texte, chacun visible seulement
+            // quand sa DP le demande (convertisseurs de visibilité).
+            // Quand Text/Image change (DynamicResource basculé,
+            // Binding), le segment suit en direct — apparition et
+            // disparition comprises — sans reconstruction ni perte de
+            // sélection. L'écart image/texte suit Image via le
+            // convertisseur de marge (paramètre : ImageSpacing, posé
+            // à la construction ; ImageSpacing changé = reconstruction,
+            // comme avant).
+            StackPanel panneau = new()
             {
-                StackPanel panneau = new()
-                {
-                    Orientation = Orientation.Horizontal,
-                    HorizontalAlignment = WPF.HorizontalAlignment.Center,
-                    VerticalAlignment = WPF.VerticalAlignment.Center
-                };
-                panneau.Children.Add(BuildSegmentImage(segmentItem.Image!));
-                texte = BuildSegmentText(segmentItem.Text!);
-                texte.Margin = new Thickness(ImageSpacing, 0, 0, 0);
-                panneau.Children.Add(texte);
-                return panneau;
-            }
-            if (avecImage) return BuildSegmentImage(segmentItem.Image!);
-            texte = BuildSegmentText(segmentItem.Text ?? string.Empty);
-            return texte;
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = WPF.HorizontalAlignment.Center,
+                VerticalAlignment = WPF.VerticalAlignment.Center
+            };
+            panneau.Children.Add(BuildSegmentImage(segmentItem));
+            texte = BuildSegmentText(segmentItem);
+            panneau.Children.Add(texte);
+            return panneau;
         }
 
         texte = BuildSegmentText(GetDisplayText(item));
@@ -1078,6 +1273,108 @@ public class SegmentedControlCustom : Control
             TextWrapping = TextWrapping.NoWrap,
             FontSize = FontSize
         };
+    }
+
+    // Image d'un SegmentedItem, liée à sa DP Image (v56) : Source et
+    // visibilité suivent l'item en direct (null = image cachée).
+    private Controls.Image BuildSegmentImage(SegmentedItem item)
+    {
+        double taille = Math.Max(0.0, ImageSize);
+        Controls.Image image = new()
+        {
+            Width = taille,
+            Height = taille,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = WPF.HorizontalAlignment.Center,
+            VerticalAlignment = WPF.VerticalAlignment.Center
+        };
+        image.SetBinding(
+            Controls.Image.SourceProperty,
+            new Binding(nameof(SegmentedItem.Image)) { Source = item });
+        image.SetBinding(
+            UIElement.VisibilityProperty,
+            new Binding(nameof(SegmentedItem.Image))
+            {
+                Source = item,
+                Converter = ImageToVisibilityConverter
+            });
+        return image;
+    }
+
+    // Texte d'un SegmentedItem, lié à sa DP Text (v56) : le texte,
+    // sa visibilité (null/vide = caché) et sa marge de gauche
+    // (ImageSpacing quand une image est là, sinon 0) suivent l'item
+    // en direct. RefreshSelection pose le Foreground dessus comme
+    // avant (caché ou non, sans effet visible quand il est caché).
+    private TextBlock BuildSegmentText(SegmentedItem item)
+    {
+        TextBlock texte = new()
+        {
+            HorizontalAlignment = WPF.HorizontalAlignment.Center,
+            VerticalAlignment = WPF.VerticalAlignment.Center,
+            TextWrapping = TextWrapping.NoWrap,
+            FontSize = FontSize
+        };
+        texte.SetBinding(
+            TextBlock.TextProperty,
+            new Binding(nameof(SegmentedItem.Text)) { Source = item });
+        texte.SetBinding(
+            UIElement.VisibilityProperty,
+            new Binding(nameof(SegmentedItem.Text))
+            {
+                Source = item,
+                Converter = TextToVisibilityConverter
+            });
+        texte.SetBinding(
+            FrameworkElement.MarginProperty,
+            new Binding(nameof(SegmentedItem.Image))
+            {
+                Source = item,
+                Converter = ImageMarginConverter,
+                ConverterParameter = ImageSpacing
+            });
+        return texte;
+    }
+
+    // Convertisseurs du visuel lié (v56) : sans état, une instance
+    // chacun suffit. Ils vivent dans ce fichier (RA2.4 : la classe
+    // d'un contrôle vit dans son fichier) et ne servent qu'ici.
+    private static readonly NullImageToVisibilityConverter ImageToVisibilityConverter = new();
+    private static readonly EmptyTextToVisibilityConverter TextToVisibilityConverter = new();
+    private static readonly ImageToMarginConverter ImageMarginConverter = new();
+
+    // ImageSource non nulle = Visible, null = Collapsed.
+    private sealed class NullImageToVisibilityConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is ImageSource ? Visibility.Visible : Visibility.Collapsed;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => Binding.DoNothing;
+    }
+
+    // Texte non vide = Visible, null ou vide = Collapsed.
+    private sealed class EmptyTextToVisibilityConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is string texte && texte.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => Binding.DoNothing;
+    }
+
+    // Marge de gauche du texte : l'écart (paramètre, ImageSpacing)
+    // quand une image est présente, sinon 0.
+    private sealed class ImageToMarginConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            double ecart = parameter is double nombre ? Math.Max(0.0, nombre) : 0.0;
+            return value is ImageSource ? new Thickness(ecart, 0, 0, 0) : new Thickness(0);
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => Binding.DoNothing;
     }
 
     // Les coins d'un segment : les coins EXTÉRIEURS du groupe gardent
@@ -1258,13 +1555,15 @@ public class SegmentedControlCustom : Control
         {
             case Key.Left:
             case Key.Up:
-                // Rien de choisi : on part du dernier ; au premier, on reste.
+                // Au premier, on reste. (courant < 0 ne peut plus
+                // arriver avec des items depuis la v56 — la coercition
+                // borne à [0, nombre - 1] — la garde reste par défense.)
                 SetSelection(courant < 0 ? count - 1 : Math.Max(0, courant - 1));
                 e.Handled = true;
                 break;
             case Key.Right:
             case Key.Down:
-                // Rien de choisi : on part du premier ; au dernier, on reste.
+                // Au dernier, on reste (même garde défensive).
                 SetSelection(courant < 0 ? 0 : Math.Min(count - 1, courant + 1));
                 e.Handled = true;
                 break;

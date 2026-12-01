@@ -28,8 +28,10 @@ namespace CustomObjectWPF.Model;
 /// Ce contrôle est donc un wrapper : il hérite de Control et contient
 /// un vrai PasswordBox dans son template.
 /// Bonus par rapport au PasswordBox classique : Password est exposé
-/// comme DependencyProperty, donc BINDABLE en XAML (le PasswordBox
-/// d'origine ne le permet pas, par sécurité). PasswordChar et MaxLength
+/// comme DependencyProperty, donc BINDABLE en XAML et lié en TwoWay
+/// par défaut (v56) : la frappe met à jour la source du Binding
+/// (le PasswordBox d'origine ne le permet pas, par sécurité).
+/// PasswordChar et MaxLength
 /// sont relayés au champ interne.
 /// </summary>
 public class PasswordBoxCustom : Control
@@ -37,15 +39,21 @@ public class PasswordBoxCustom : Control
     #region Dependency Properties
 
     /// <summary>
-    /// Le mot de passe. Bindable (contrairement au PasswordBox d'origine).
-    /// Synchronisé dans les deux sens avec le champ interne.
+    /// Le mot de passe. Bindable (contrairement au PasswordBox
+    /// d'origine) et lié en TwoWay par défaut (nouveau v56) :
+    /// Password="{Binding MotDePasse}" met à jour la source à chaque
+    /// frappe, sans avoir à écrire Mode=TwoWay. Synchronisé dans les
+    /// deux sens avec le champ interne (la frappe pose la valeur
+    /// avec SetCurrentValue, donc le Binding survit).
     /// </summary>
     public static readonly DependencyProperty PasswordProperty =
         DependencyProperty.Register(
             nameof(Password),
             typeof(string),
             typeof(PasswordBoxCustom),
-            new PropertyMetadata(string.Empty, OnPasswordChanged));
+            new FrameworkPropertyMetadata(string.Empty,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnPasswordChanged));
 
     /// <summary>
     /// Coins arrondis du champ. 0 = rectangle vif.
@@ -386,7 +394,7 @@ public class PasswordBoxCustom : Control
         {
             c.SyncPasswordToInner();
             c.ValidateCustomRegex();
-            c.RaiseEvent(new RoutedEventArgs(PasswordChangedEvent, c));
+            if (!SilentUpdate.IsSilent) c.RaiseEvent(new RoutedEventArgs(PasswordChangedEvent, c));
         }
     }
 

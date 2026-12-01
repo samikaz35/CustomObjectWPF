@@ -14,6 +14,8 @@ namespace CustomObjectWPF.Model;
 /// ligne. Les couleurs sont des Brush (on peut mettre un dégradé).
 /// Les valeurs par défaut sont celles du thème Clair : un thème créé
 /// avec juste un nom et un accent, c'est un thème clair avec cet accent.
+/// Clone() donne une copie indépendante à personnaliser (voir
+/// ThemeManager.CloneTheme).
 /// </summary>
 public class Theme
 {
@@ -56,6 +58,53 @@ public class Theme
     /// <summary>Couleur d'avertissement. Défaut : orange #FFFB8C00.</summary>
     public Brush Warning { get; set; } = new SolidColorBrush(
         (Color)ColorConverter.ConvertFromString("#FFFB8C00"));
+
+    /// <summary>
+    /// Copie indépendante de ce thème (nouveau v56) : le Name et les
+    /// 10 pinceaux. Sert à partir d'un thème existant et à changer
+    /// juste ce qu'on veut (ex. : base sombre + mon accent) sans
+    /// toucher à l'original :
+    ///   var t = ThemeManager.CloneTheme("Dark");
+    ///   t.Accent = monPinceau;
+    ///   ThemeManager.RegisterTheme("Perso", t);
+    ///   ThemeManager.ApplyTheme("Perso");
+    /// Les pinceaux sont des Freezable : un pinceau gelé (Brushes.*)
+    /// est partagé tel quel — il est immuable, donc sans danger ;
+    /// un pinceau non gelé est cloné (Brush.Clone), donc même
+    /// changer sa couleur en place sur la copie ne touche jamais
+    /// au thème d'origine.
+    /// </summary>
+    public Theme Clone()
+    {
+        return new Theme
+        {
+            Name = Name,
+            Background = CopierPinceau(Background),
+            Surface = CopierPinceau(Surface),
+            Foreground = CopierPinceau(Foreground),
+            ForegroundSecondary = CopierPinceau(ForegroundSecondary),
+            Accent = CopierPinceau(Accent),
+            AccentForeground = CopierPinceau(AccentForeground),
+            Border = CopierPinceau(Border),
+            Error = CopierPinceau(Error),
+            Success = CopierPinceau(Success),
+            Warning = CopierPinceau(Warning),
+        };
+    }
+
+    // Copie d'un pinceau pour Clone() : gelé = partagé (immuable,
+    // donc sans danger) ; non gelé = cloné (copie profonde du
+    // Freezable : dégradés et transformations suivent), pour que la
+    // copie ne partage jamais un pinceau modifiable avec l'original.
+    // Les thèmes fournis créent leurs SolidColorBrush sans Freeze() :
+    // sans ce clonage, changer la couleur d'un pinceau de la copie
+    // changerait aussi le thème d'origine. null reste null (un
+    // pinceau posé à null en code est recopié tel quel).
+    private static Brush CopierPinceau(Brush? pinceau)
+    {
+        if (pinceau == null || pinceau.IsFrozen) return pinceau!;
+        return (Brush)pinceau.Clone();
+    }
 }
 
 /// <summary>
@@ -90,6 +139,7 @@ public class ThemeChangedEventArgs : EventArgs
 ///   ThemeManager.ApplyTheme(new Theme { Name = "Green", Accent = ... });
 ///   ThemeManager.RegisterTheme("Green", monTheme);
 ///   ThemeManager.ApplyTheme("Green");
+///   var t = ThemeManager.CloneTheme("Dark"); // copie indépendante à personnaliser (nouveau v56)
 /// Quatre thèmes sont fournis : Clair, Sombre, Vert et Coucher de soleil. Les contrôles de la
 /// librairie gardent leurs propres défauts (le thème fournit les
 /// pinceaux, il ne force rien) : on les utilise en liant Background /
@@ -214,6 +264,27 @@ public static class ThemeManager
         if (ReferenceEquals(theme, Light) || ReferenceEquals(theme, Dark)
             || ReferenceEquals(theme, Green) || ReferenceEquals(theme, Sunset)) return false;
         return _themes.Remove(name);
+    }
+
+    /// <summary>
+    /// Retourne une copie indépendante du thème enregistré sous ce
+    /// nom (voir Theme.Clone), ou null si le nom n'existe pas.
+    /// Insensible à la casse, comme ApplyTheme. Sert à partir d'un
+    /// thème fourni et à le personnaliser sans toucher à l'original
+    /// (nouveau v56) :
+    ///   var t = ThemeManager.CloneTheme("Dark");
+    ///   t.Accent = monPinceau;
+    ///   ThemeManager.RegisterTheme("Perso", t);
+    ///   ThemeManager.ApplyTheme("Perso");
+    /// CloneTheme n'ajoute rien au registre : c'est RegisterTheme
+    /// qui y met la copie, sous le nom choisi. Le Name de la copie
+    /// est celui du thème d'origine (ex. : "Dark") — on peut le
+    /// changer avant de l'enregistrer.
+    /// </summary>
+    public static Theme? CloneTheme(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        return _themes.TryGetValue(name, out Theme? theme) ? theme.Clone() : null;
     }
 
     /// <summary>

@@ -5,7 +5,8 @@
         Title="{DynamicResource app_titre}" Width="420" Height="380"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource ThemeBackground}">
-    <Grid Margin="28">
+    <!-- x:Name="racine" : hôte des toasts (ToastCustom.Show) -->
+    <Grid x:Name="racine" Margin="28">
         <StackPanel VerticalAlignment="Center">
             <TextBlock Text="{DynamicResource login_titre}" FontSize="24" FontWeight="Bold"
                        Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,20" />
@@ -38,6 +39,5 @@
                                  Click="Connexion_Click" />
         </StackPanel>
 
-        <custom:ToastCustom x:Name="toast" Duration="0" />
     </Grid>
 </Window>

@@ -95,7 +95,6 @@ public static class Langues
         ["fiche_vu"] = "Vu",
         ["fiche_date_sortie"] = "Date de sortie",
         ["fiche_duree"] = "Durée (minutes)",
-        ["fiche_importer"] = "Importer un synopsis",
         ["fiche_sauvegarder"] = "Sauvegarder",
         ["fiche_supprimer"] = "Supprimer",
         ["fiche_retour"] = "Retour",
@@ -140,10 +139,8 @@ public static class Langues
         ["param_notifications"] = "Notifications",
         ["param_motdepasse"] = "Mot de passe",
         ["param_changer_mdp"] = "Changer le mot de passe",
-        ["param_exporter"] = "Exporter",
         ["msg_exporte"] = "Exporté : {0}",
         ["param_reinitialiser"] = "Réinitialiser les données",
-        ["param_export_titre"] = "Exporter les films",
     };
 
     private static readonly Dictionary<string, string> English = new()
@@ -191,7 +188,6 @@ public static class Langues
         ["fiche_vu"] = "Watched",
         ["fiche_date_sortie"] = "Release date",
         ["fiche_duree"] = "Runtime (minutes)",
-        ["fiche_importer"] = "Import a synopsis",
         ["fiche_sauvegarder"] = "Save",
         ["fiche_supprimer"] = "Delete",
         ["fiche_retour"] = "Back",
@@ -236,9 +232,7 @@ public static class Langues
         ["param_notifications"] = "Notifications",
         ["param_motdepasse"] = "Password",
         ["param_changer_mdp"] = "Change password",
-        ["param_exporter"] = "Export",
         ["msg_exporte"] = "Exported: {0}",
         ["param_reinitialiser"] = "Reset data",
-        ["param_export_titre"] = "Export movies",
     };
 }

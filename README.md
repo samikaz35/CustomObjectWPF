@@ -1,9 +1,10 @@
 # CustomObjectWPF
 
 Created by [samikaz35](https://github.com/samikaz35).
+
 Made with AI.
 
-> **Current version: v55** — 31 controls, 527 examples + 39 code blocks in the showcase. Library = the `CustomObjectWPF` project (WPF class library, 35 files; the 31 toolbox icons were removed in v53 at Samuel's request).
+> **Current version: v56** — 31 controls, 550 examples + 39 code blocks in the showcase, 742 properties, 43 events. Library = the `CustomObjectWPF` project (WPF class library, 35 files; the 31 toolbox icons were removed in v53 at Samuel's request). v56 fixes the frictions found by the MesFilms test project (using the library alone, outside the showcase): coherent TwoWay-by-default bindings, silent loading with `SilentUpdate`, gesture-finished events, and the missing pieces an external project needed (`ComboBoxCustom` selection by index/value, `ToastCustom.Show`, `ThemeManager.CloneTheme`…).
 
 ---
 
@@ -18,6 +19,10 @@ Made with AI.
   - [The Badge](#the-badge)
   - [The Watermark (help text)](#the-watermark-help-text)
   - [Neutral defaults (white theme)](#neutral-defaults-white-theme)
+  - [Properties bound TwoWay by default](#properties-bound-twoway-by-default)
+  - [Silent loading (SilentUpdate)](#silent-loading-silentupdate)
+  - [The theme system (ThemeManager)](#the-theme-system-thememanager)
+  - [Data attributes (DataHelper)](#data-attributes-datahelper)
 - [The 31 controls, in detail](#the-31-controls-in-detail)
   - [ButtonCustom](#buttoncustom)
   - [CheckBoxCustom](#checkboxcustom)
@@ -147,7 +152,7 @@ That's it. **No NuGet package, no DLL to copy, no image folder to copy — just 
 
 ## The showcase (demo)
 
-The `Vitrine/` project shows **all the controls** with navigation: **one page per control, one example per property** (527 examples + 39 code blocks, 42 pages: the home + one page per control, 2 system pages, 7 shared-property pages and the generator), with concrete use cases (quantity, rating out of 10, price, email, phone...). The sidebar groups are collapsible sections (`ExpanderCustom`, expanded by default — new in v54): click a group header to fold it; while you search, groups with results unfold automatically and your folds come back when the search is cleared.
+The `Vitrine/` project shows **all the controls** with navigation: **one page per control, one example per property** (550 examples + 39 code blocks, 42 pages: the home + one page per control, 2 system pages, 7 shared-property pages and the generator), with concrete use cases (quantity, rating out of 10, price, email, phone...). The sidebar groups are collapsible sections (`ExpanderCustom`, expanded by default — new in v54): click a group header to fold it; while you search, groups with results unfold automatically and your folds come back when the search is cleared.
 
 To launch it:
 
@@ -155,7 +160,7 @@ To launch it:
 - The search bar at the top of the sidebar filters the control list (type “pass”: only the passwords remain).
 - Click a control in the list (or a home card): its page shows.
 - The theme picker is a `ComboBoxCustom` in the sidebar (Light / Dark / Green; Dark is the default at first launch); the whole app theme goes through `ThemeManager` (the `Theme*` resources in `Application.Resources`).
-- The language picker is a `ComboBoxCustom` in the sidebar, under the theme picker (English / Français, each in its own language; English is the default at first launch). Switching the language translates the whole showcase instantly — navigation, page titles, examples, buttons, status texts — while the controls themselves don't change (`RichTextBoxCustom`'s own texts follow the window language, see below). The switch is powered by the showcase's own `LanguageManager` (a registry of named string tables, `ApplyLanguage` writes them into `Application.Resources` and raises `LanguageChanged`) and the `LanguageStrings` tables (English / Français, generated from a bilingual table of 1080 keys). `LanguageManager` lives in the showcase since v55 — it was in the library in v52–v54, moved because a language switch is an application feature, not a control feature. The one control with its own texts, `RichTextBoxCustom`, localizes itself: its toolbar tooltips, status-bar counts and spell checker follow `UiLanguage` (or the inherited `Language`), with French, English, German and Spanish texts embedded in the control, and any other language falls back to English. Data values, city names and handler names stay in French in both languages (as decided for v50); event history (a toast that was just closed, a search result…) keeps the language of the moment and switches on the next event.
+- The language picker is a `ComboBoxCustom` in the sidebar, under the theme picker (English / Français, each in its own language; English is the default at first launch). Switching the language translates the whole showcase instantly — navigation, page titles, examples, buttons, status texts — while the controls themselves don't change (`RichTextBoxCustom`'s own texts follow the window language, see below). The switch is powered by the showcase's own `LanguageManager` (a registry of named string tables, `ApplyLanguage` writes them into `Application.Resources` and raises `LanguageChanged`) and the `LanguageStrings` tables (English / Français, generated from a bilingual table of 1142 keys). `LanguageManager` lives in the showcase since v55 — it was in the library in v52–v54, moved because a language switch is an application feature, not a control feature. The one control with its own texts, `RichTextBoxCustom`, localizes itself: its toolbar tooltips, status-bar counts and spell checker follow `UiLanguage` (or the inherited `Language`), with French, English, German and Spanish texts embedded in the control, and any other language falls back to English. Data values, city names and handler names stay in French in both languages (as decided for v50); event history (a toast that was just closed, a search result…) keeps the language of the moment and switches on the next event.
 - **At the bottom of each page, a “Code to copy-paste” block**: the control's full XAML, with all its properties (example values = the defaults). You select, copy, paste into your XAML (you just need the `xmlns:custom`, already at the top of the showcase window).
 - The example cards are **dark** (the showcase decor): the controls there show their real defaults (white background, black text). Each example only changes the property it shows — the rest is the default.
 
@@ -243,6 +248,168 @@ The library assumes everything is on a **white theme, with WPF's default colors*
 
 And most default values **block nothing**: they're set without creating a local value, so a `Style`, a `Trigger` or a XAML value takes over, as usual. **Exception: the black text (`Foreground`)** of text controls is set as a local value (otherwise it would inherit the window's light color): to change it, write `Foreground="..."` directly on the control — a `Style` `Setter` doesn't replace it.
 
+### Properties bound TwoWay by default
+
+A `Binding` without `Mode` binds **TwoWay by default** on the value properties below (new coherence in v56 — before, several of them silently stayed OneWay, so a bound source never received the user's changes unless you wrote `Mode=TwoWay`). The table is extracted from the code (`BindsTwoWayByDefault` on the property's metadata):
+
+| Control | Properties bound TwoWay by default |
+| --- | --- |
+| `ButtonCustom` | `IsSelected` |
+| `CircularProgressBarCustom` | `Value` |
+| `ColorPickerCustom` | `SelectedColor`, `IsEmpty` |
+| `ComboBoxCustom` | `SelectedItem`, `SelectedIndex`, `SelectedValue` |
+| `DatePickerCustom` | `SelectedDate` |
+| `ExpanderCustom` | `IsExpanded` |
+| `FilePickerCustom` | `SelectedFilePath` |
+| `NumericUpDownCustom` | `Value` |
+| `PaginationCustom` | `CurrentPage` |
+| `PasswordBoxCustom` | `Password` |
+| `PasswordRevealCustom` | `Password`, `IsPasswordRevealed` |
+| `ProgressBarCustom` | `Value` |
+| `RangeSliderCustom` | `LowerValue`, `UpperValue` |
+| `RatingCustom` | `Value` |
+| `RichTextBoxCustom` | `Text` |
+| `SegmentedControlCustom` | `SelectedItem`, `SelectedIndex` |
+| `TagBoxCustom` | `Tags` |
+| `TimePickerCustom` | `SelectedTime`, `IsDropDownOpen` |
+| `ToastCustom` | `IsOpen` |
+
+The value properties **inherited from WPF** are TwoWay by default too, as in plain WPF: `SliderCustom.Value` (`RangeBase`), `TextBoxCustom.Text` / `SearchBoxCustom.Text` / `AutoCompleteBoxCustom.Text` (`TextBox`), `ListBoxCustom` and `TabControlCustom` `SelectedItem` / `SelectedIndex` / `SelectedValue` (`Selector`), `CheckBoxCustom` / `ToggleSwitchCustom` / `RadioButtonCustom` `IsChecked` (`ToggleButton`).
+
+Two honest notes:
+
+- `DatePickerCustom.DisplayDate` is **not** in the table: it binds OneWay by default (like the native WPF `DatePicker`) — but since v56 it **follows** `SelectedDate` (see [DatePickerCustom](#datepickercustom)), so the calendar opens on the chosen month without a second binding.
+- Bounded values are **coerced** the RangeBase way: the *effective* value is clamped/rounded, and a TwoWay source receives the effective (displayed) value — never a raw out-of-range one, and the binding is never destroyed by clamping. `RatingCustom` is the visible case: with `AllowHalfIcons="False"`, binding `Value` to 4.5 shows 5 stars and your source is updated to 5.
+
+```xml
+<!-- No Mode needed: the source receives every change. -->
+<custom:NumericUpDownCustom Value="{Binding Quantity}" Minimum="0" Maximum="99" />
+<custom:ComboBoxCustom ItemsSource="{Binding Genres}" SelectedValuePath="Id"
+                       SelectedValue="{Binding GenreId}" />
+```
+
+### Silent loading (SilentUpdate)
+
+Loading a record into controls used to fire the same events as user gestures — every project ended up writing its own “loading” flag to avoid saves and cascades. `SilentUpdate` (in `Common.cs`, new in v56) is that flag, built into the library:
+
+```csharp
+using CustomObjectWPF.Model;
+
+using (SilentUpdate.Begin())
+{
+    note.Value = film.Note;              // RatingCustom
+    editeur.Text = film.Critique;        // RichTextBoxCustom
+    dateSortie.SelectedDate = film.Date; // DatePickerCustom
+    DataHelper.SetDataValue(carte, "id", film.Id.ToString());
+}
+// Here the events flow again: the next user gesture raises them as usual.
+```
+
+**What still works during the scope**: the property values change (coercion included), bindings circulate (a TwoWay source receives the new value and its setter runs), and each control's internal synchronization follows (counters, previews, swatches, rendering). Only the library's own CLR events raised from dependency-property callbacks are held back.
+
+**Suppressed** (the “echoes” of setting a value): `ValueChanged` (`NumericUpDownCustom`, `RatingCustom`, `ProgressBarCustom`, `CircularProgressBarCustom`, `RangeSliderCustom`), `SelectionChanged` (`ComboBoxCustom`, `SegmentedControlCustom`), `SelectedDateChanged` / `DisplayDateChanged` / `CalendarOpened` / `CalendarClosed` (`DatePickerCustom`), `TimeChanged` and `DropDownOpened` / `DropDownClosed` (`TimePickerCustom`, `ComboBoxCustom`, `ColorPickerCustom`), `ColorChanged`, `TagsChanged` / `TagAdded` / `TagRemoved`, `PageChanged`, `Expanded` / `Collapsed`, `PasswordChanged`, `IsPasswordRevealedChanged`, `SelectedFilePathChanged`, `Opened` / `Closed` (`ToastCustom`), `DataChanged` (`DataHelper`), `TextChanged` / `SelectionChanged` (`RichTextBoxCustom`).
+
+**Not suppressed** — deliberately, and worth knowing:
+
+- **Gesture-finished events**: `Click`, `DragCompleted` (both sliders), `ColorConfirmed`, `FilePicked`, `Search`, `SearchIconClicked`, `SuggestionChosen` / `SuggestionSelected`, the `ToastCustom` `Click`. They come from a gesture, not from setting a value — and no gesture can happen during the scope anyway (it is synchronous, on the UI thread). `ThemeManager.ThemeChanged` (an application action) is not suppressed either.
+- **Events inherited from WPF**: `SliderCustom.ValueChanged` (the `RangeBase` routed event), `TextChanged` on `TextBoxCustom` / `SearchBoxCustom` / `AutoCompleteBoxCustom`, `SelectionChanged` on `ListBoxCustom` / `TabControlCustom`, `Checked` / `Unchecked`, `Click`. WPF raises them itself; the library cannot intercept them. Dependency-property change notifications (`AddValueChanged`, bindings, your source's `INotifyPropertyChanged`) also keep flowing.
+
+Rules of use: scopes nest safely (a counter per thread); `Dispose` is idempotent and runs even if the block throws (that's why `using` matters); never keep a scope open across an `await`, a `Dispatcher.BeginInvoke` or a timer — it must cover only the synchronous sets, on the UI thread. `SilentUpdate.IsSilent` tells you whether a scope is open on the current thread.
+
+**Load-order recipe** (the other loading trap, learned in v52): a handler wired in XAML fires during `InitializeComponent`, **before** the fields declared after the control exist. Guard every such handler against null fields:
+
+```csharp
+// XAML: <custom:ToggleSwitchCustom Checked="OptActif_Checked" /> placed
+// BEFORE the TextBlock it touches in the XAML file.
+private void OptActif_Checked(object sender, RoutedEventArgs e)
+{
+    // During InitializeComponent, txtResultat is still null:
+    // the handler already fires. Guard, then act.
+    if (txtResultat == null) return;
+    txtResultat.Text = "On";
+}
+```
+
+### The theme system (ThemeManager)
+
+The library provides the **system**; the **themes belong to your application** (Samuel's principle, 2026-12-01). `ThemeManager` keeps a registry of named `Theme` objects (10 brushes each) and applies one by writing its brushes into `Application.Current.Resources` under 10 fixed keys — anything bound to them with `{DynamicResource}` follows the change instantly:
+
+| Resource key | `Theme` property | Role |
+| --- | --- | --- |
+| `ThemeBackground` | `Background` | Window background |
+| `ThemeSurface` | `Surface` | Cards / panels background |
+| `ThemeForeground` | `Foreground` | Main text |
+| `ThemeForegroundSecondary` | `ForegroundSecondary` | Secondary text (help, details) |
+| `ThemeAccent` | `Accent` | Accent (selection, hover, links) |
+| `ThemeAccentForeground` | `AccentForeground` | Text on the accent |
+| `ThemeBorder` | `Border` | Borders |
+| `ThemeError` | `Error` | Error color |
+| `ThemeSuccess` | `Success` | Success color |
+| `ThemeWarning` | `Warning` | Warning color |
+
+The library's controls keep their own neutral defaults (white background, black text) — a theme forces nothing on them. You use the keys where *your* application wants them (window background, panel styles, control `Background`/`Foreground` bindings…). Four example themes ship as starting points (`Light`, `Dark`, `Green`, `Sunset`); they are examples of what the system can do, not a look imposed on your app.
+
+**Required `App.xaml` dictionary**: the Visual Studio designer does not run `ApplyTheme`, so without the 10 keys in `App.xaml` it cannot resolve any `{DynamicResource Theme*}` in your windows (designer errors), and the first render before `ApplyTheme` runs has no theme brushes. Declare the dictionary once (Light values below; `ApplyTheme` at startup rewrites the same keys):
+
+```xml
+<Application x:Class="MonApp.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <SolidColorBrush x:Key="ThemeBackground" Color="White" />
+        <SolidColorBrush x:Key="ThemeSurface" Color="#FFF2F2F2" />
+        <SolidColorBrush x:Key="ThemeForeground" Color="Black" />
+        <SolidColorBrush x:Key="ThemeForegroundSecondary" Color="#FF666666" />
+        <SolidColorBrush x:Key="ThemeAccent" Color="#FF007A99" />
+        <SolidColorBrush x:Key="ThemeAccentForeground" Color="White" />
+        <SolidColorBrush x:Key="ThemeBorder" Color="#FFCCCCCC" />
+        <SolidColorBrush x:Key="ThemeError" Color="#FFE53935" />
+        <SolidColorBrush x:Key="ThemeSuccess" Color="#FF43A047" />
+        <SolidColorBrush x:Key="ThemeWarning" Color="#FFFB8C00" />
+    </Application.Resources>
+</Application>
+```
+
+Then, in code (UI thread):
+
+```csharp
+ThemeManager.ApplyTheme("Dark");            // by name (case-insensitive); false if unknown
+ThemeManager.RegisterTheme("Perso", monTheme); // add/replace a theme in the registry
+ThemeManager.ApplyTheme(monTheme);          // apply a Theme object directly
+ThemeManager.ThemeChanged += (s, e) => { /* e.OldTheme, e.NewTheme, e.Name */ };
+```
+
+**Clone a theme and tweak it** (new in v56) — start from a shipped theme and change only what you want (a dark base + your accent, for example). `Theme.Clone()` copies the name and the 10 brushes (non-frozen brushes are deep-copied, so editing the copy never touches the original); `ThemeManager.CloneTheme(name)` returns such a copy of a registered theme, or `null` if the name is unknown. Cloning registers nothing: you register the copy under your own name.
+
+```csharp
+Theme? perso = ThemeManager.CloneTheme("Dark");
+if (perso != null)
+{
+    perso.Name = "Perso";
+    perso.Accent = new SolidColorBrush(Color.FromRgb(0x7F, 0x07, 0x99));
+    ThemeManager.RegisterTheme("Perso", perso);
+    ThemeManager.ApplyTheme("Perso");
+}
+```
+
+### Data attributes (DataHelper)
+
+`DataHelper` (since v46) sticks HTML-style `name=value` pairs on **any** `DependencyObject` — the library's controls, but also plain WPF `Button`/`TextBox` — through the attached property `DataHelper.Data`. Names are case-insensitive, values are not; a token without `=` becomes a key with an empty value.
+
+```xml
+<custom:ButtonCustom local:DataHelper.Data="groupe=menu;priorite=1" />
+```
+
+```csharp
+DataHelper.GetDataValue(monBouton, "groupe");        // "menu" (null if absent)
+DataHelper.SetDataValue(monBouton, "priorite", "2"); // set one pair, others kept
+DataHelper.RemoveDataValue(monBouton, "groupe");     // true if it existed
+DataHelper.FindByData(maFenetre, "groupe", "menu");  // every object in the group
+```
+
+`FindByData` walks the logical tree from the root you give it (XAML-declared objects, even hidden ones; elements generated by a `DataTemplate` are not found). Every change raises `DataChanged` with the touched element, the changed key (`Name`, `null` when the whole data string was replaced), and the old/new values — rewriting the same pairs in another order raises nothing. And `DataChanged` respects `SilentUpdate`: set data inside a silent scope while loading and no event fires (the values are still set).
+
 ---
 
 ## The 31 controls, in detail
@@ -266,6 +433,10 @@ A button. It stays “held” even if the mouse slides off the button afterwards
 | `Padding` | `Thickness` | `12,4,12,4` | The space between the button's edge and its content (new in v54 — before, `Padding` was silently ignored). The text stays centered in the remaining area, the icon offset is added on top. |
 | `MinHeight` | `double` | `32` | The button's minimum height (new in v54 — before, a button with no `Height` was squeezed to about 18 px). Set `MinHeight="0"` to get the old freedom back. |
 | `IsLoading` | `bool` | `False` | When true, the content is replaced by a spinning arc, and the click is ignored while loading. You set it back to `False` when the action is done. See [IsLoading in action](#isloading-en-action). |
+| `IsSelected` | `bool` | `False` | The “selected” state, for chips / filters / homemade tabs (new in v56). Bound TwoWay by default. **Controlled by your application**: the button never toggles itself on click — your `Click` handler (or your binding) sets `IsSelected` on the active chip and clears it on the others. No new event: `Click` + the property are enough. |
+| `SelectedBackground` | `Brush` | `null` (= cyan `#FF00D1FF`) | The background while `IsSelected` is true. `null` = the library's selection cyan (same as a selected list row). |
+| `SelectedForeground` | `Brush` | `null` (= black) | The text (and monochrome icon tint) while selected. Black reads on the default cyan; if you set a dark `SelectedBackground`, set this too. |
+| `SelectedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The border while selected. |
 | `LoadingColor` | `Brush` | `null` (= `Foreground`) | The spinning arc color (the loading “logo”). By default, it's the text color. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow (see [The Neon](#the-neon)). |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
@@ -274,6 +445,13 @@ A button. It stays “held” even if the mouse slides off the button afterwards
 <custom:ButtonCustom Content="Validate" Width="140" Height="42" CornerRadius="10" />
 <custom:ButtonCustom Content="Search" Icon="Images/loupe.png" IconWidth="24" Height="42" />
 <custom:ButtonCustom Content="Delete" HoverBackground="DarkBlue" PressedBackground="DarkRed" />
+```
+
+**Filter chips** (new in v56): one `ButtonCustom` per filter, `IsSelected` bound to your view-model — the active chip takes the selection colors, the click just moves the state:
+
+```xml
+<custom:ButtonCustom Content="All" IsSelected="{Binding FiltreTous}" Click="Filtre_Click" />
+<custom:ButtonCustom Content="Active" IsSelected="{Binding FiltreActifs}" Click="Filtre_Click" />
 ```
 
 ### CheckBoxCustom
@@ -372,6 +550,7 @@ A slider (track + thumb). The value, minimum and maximum are the base properties
 | `ValueTooltipFormat` | `string` | `"0.##"` | The value format in the bubble (e.g.: `"0.0"`, `"0 %"`). `"0.##"` = 2 decimals max, so no mega-float shows while dragging. `null` = the value as-is. An invalid format is ignored. |
 | `ValueTooltipBackground` | `Brush` | very dark gray `#FF333333` | The bubble background. |
 | `ValueTooltipForeground` | `Brush` | white | The bubble text color. |
+| `DragCompleted` | event | — | Fires **once, when you release the thumb** after a drag (new in v56) — the event to save/filter once at the end of the gesture instead of reacting to every intermediate `ValueChanged`. Args are WPF's `DragCompletedEventArgs` (`e.Canceled`, total movement); the final value is in `Value`. A click on the thumb without moving also fires it (movement 0, like WPF's `Thumb`); a track click and the keyboard arrows do **not** (listen to `ValueChanged` for those). It is a gesture event: `SilentUpdate` never suppresses it. |
 
 ```xml
 <custom:SliderCustom Value="30" Minimum="0" Maximum="100" Width="320" />
@@ -392,6 +571,7 @@ A list. The selection is styled, and rows can hold anything (text, or even cards
 | `SelectedItemForeground` | `Brush` | Black | The chosen row's text. |
 | `SelectedItemBorderBrush` | `Brush` | Cyan `#FF00D1FF` | The chosen row's border. |
 | `EmptyText` | `string` | `""` (nothing) | The text shown in the center when the list is empty (e.g.: “No items”). Empty = nothing shows. |
+| `ItemBadgeTextPath` | `string` | `null` (no per-row badge) | The property path on **each item** that gives its row badge text (new in v56) — every row shows its own badge (same look as the control badge), bound to that path on the row's data. `null` value = no badge on that row; `""` = a dot; anything else = the text (a number shows as-is — use `null`, not `0`, to hide a counter). Nested paths work (`"Badge.Texte"`). Brushes and corner come from the control's `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` / `BadgePosition`. An invalid path just leaves the badges hidden. Limit: the per-row badges live in the default row template — replacing `ItemContainerStyle` with your own removes them. |
 | `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the list — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](#scrollviewercustom) for the details. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
@@ -450,7 +630,7 @@ A classic password. In WPF, `PasswordBox` is **sealed** (you can't inherit from 
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `Password` | `string` | `""` | The password, bindable both ways. |
+| `Password` | `string` | `""` | The password, bindable both ways — TwoWay **by default** since v56 (no `Mode=TwoWay` needed; every keystroke reaches your source). |
 | `PasswordChar` | `char` | `•` | The character shown instead of the letters. |
 | `MaxLength` | `int` | `0` (= unlimited) | The max length. |
 | `CornerRadius` | `CornerRadius` | `10` | The field's rounded corners. |
@@ -471,9 +651,9 @@ The fusion of both: a password + an eye button to reveal the text. Both fields (
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `Password` | `string` | `""` | The password, bindable both ways. |
-| `IsPasswordRevealed` | `bool` | `False` | The switch: `True` = visible text, `False` = masked. Read and change in code (`get`/`set`). |
-| `RevealOnHover` | `bool` | `False` | The password reveals while the mouse hovers the field (no click). When `True`, the eye disappears (it's useless). |
+| `Password` | `string` | `""` | The password, bindable both ways — TwoWay **by default** since v56. |
+| `IsPasswordRevealed` | `bool` | `False` | The switch: `True` = visible text, `False` = masked. Read and change in code (`get`/`set`); TwoWay by default since v56, so a bound “show password” checkbox stays in sync with the eye. |
+| `RevealOnHover` | `bool` | `False` | The password reveals while the mouse hovers the field (no click). When `True`, the eye disappears (it's useless). The hover reveal writes through `SetCurrentValue` (v56 fix): it updates a TwoWay-bound source instead of destroying the binding. |
 | `ShowPasswordStrength` | `bool` | `False` | Shows 4 segments under the field: the password strength. False by default (you have to turn it on, like Neon). The strength is also readable in code: `Strength` (`PasswordStrength` enum: `Weak` / `Fair` / `Good` / `Strong`) — e.g.: `if (password.Strength >= PasswordStrength.Good)` to check your standard. |
 | `PasswordChar` | `char` | `•` | The character shown instead of the letters. |
 | `MaxLength` | `int` | `0` (= unlimited) | The max length. |
@@ -569,7 +749,7 @@ A number with +/− buttons, mouse wheel and arrows. Holding a button = repeat. 
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `Value` | `double` | `0` | The current value (bindable). |
+| `Value` | `double` | `0` | The current value (bindable, TwoWay by default since v56 — buttons, wheel, arrows and typing all reach your source without `Mode=TwoWay`). Coerced between `Minimum` and `Maximum` the RangeBase way: the binding survives clamping, and negative values stay possible when `Minimum` allows them. |
 | `Minimum` | `double` | `0` | The lower bound. |
 | `Maximum` | `double` | `100` | The upper bound. |
 | `Increment` | `double` | `1` | The step (+/−, wheel, arrows). |
@@ -601,7 +781,10 @@ A dropdown list. The list is a `Popup` (a floating window): it follows the field
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `ItemsSource` | `IEnumerable` | `null` | The choices list. |
-| `SelectedItem` | `object` | `null` | The chosen item (bindable). |
+| `SelectedItem` | `object` | `null` | The chosen item (bindable, TwoWay by default since v56 — before, the doc promised it but the binding silently stayed OneWay). Setting an item that is not in the list keeps it as the choice with `SelectedIndex = -1` (WPF precedent): if the item arrives later, the index syncs itself. Replacing `ItemsSource` with a list that no longer contains it clears the selection instead. |
+| `SelectedIndex` | `int` | `-1` (nothing chosen) | The chosen item's position in `ItemsSource` (0 = first), TwoWay by default (new in v56). Setting a valid index chooses that item; `-1` or an out-of-range index clears the selection. The index always counts the **full** `ItemsSource` — the editable-mode filter never shifts it. |
+| `SelectedValue` | `object` | `null` | The chosen item's value, extracted by `SelectedValuePath` (e.g. a category `Id`), TwoWay by default (new in v56). Reading: the path's value on `SelectedItem` (the item itself if the path is empty, `null` if nothing is chosen). Writing: the first item whose path value equals the set value becomes the choice; no match (or `null`) clears the selection. The comparison is a strict `Equals`: an `int` id does not match the string `"3"` — bind an `int` to an `int`. |
+| `SelectedValuePath` | `string` | `""` (the item itself) | The property path that gives `SelectedValue` for each item (new in v56): simple (`"Id"`), dotted (`"Genre.Id"`) or with an indexer (`"Extra[note]"`) — public properties and `string`/`int` indexers, null-safe (a missing link gives `null`, no crash). Changing the path recomputes `SelectedValue` without changing the selection. |
 | `DisplayMemberPath` | `string` | `null` | The property to show when the choices are objects (e.g.: `"Nom"`). |
 | `Placeholder` | `string` | `"Choose..."` | The text when nothing is chosen. |
 | `PlaceholderColor` | `Brush` | Gray `#FF808080` | The Placeholder color. |
@@ -620,7 +803,10 @@ A dropdown list. The list is a `Popup` (a floating window): it follows the field
 ```xml
 <custom:ComboBoxCustom ItemsSource="{Binding Categories}" SelectedItem="{Binding CategorieChoisie}" DisplayMemberPath="Nom" Placeholder="Choose a category..." />
 <custom:ComboBoxCustom x:Name="combo" Placeholder="Choose..." IsDropDownOpen="True" />
+<custom:ComboBoxCustom ItemsSource="{Binding Genres}" DisplayMemberPath="Nom" SelectedValuePath="Id" SelectedValue="{Binding GenreId}" />
 ```
+
+**Selection, kept in sync three ways**: `SelectedItem`, `SelectedIndex` and `SelectedValue` always agree (one central synchronization, new in v56) — set any of the three, by click, code or binding, and the other two follow. Requests made before the items exist (XAML attribute order) are kept pending and applied when `ItemsSource` arrives. An `ObservableCollection` is watched: adding the chosen item syncs its index, removing it clears the selection. The editable filter no longer destroys the selection while you type.
 
 **With objects** (the shown text comes from the `Nom` property):
 
@@ -665,13 +851,14 @@ A progress bar: a track + a fill + an optional centered percentage. For download
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `Value` | `double` | `0` | The current value (bindable). A value out of bounds doesn't overflow the bar (it's clamped 0–100 %). |
+| `Value` | `double` | `0` | The current value (bindable, TwoWay by default since v56 — this control is a `Control`, not a `RangeBase`, so the flag had to be added explicitly). A value out of bounds doesn't overflow the bar (it's clamped 0–100 %). |
 | `Minimum` | `double` | `0` | The lower bound. |
 | `Maximum` | `double` | `100` | The upper bound (the value worth 100 %). If `Maximum` = `Minimum`, the bar is empty. |
 | `TrackBrush` | `Brush` | `#FF555555` | The track color (the background). |
 | `FillBrush` | `Brush` | Cyan `#FF00D1FF` | The fill color. |
 | `CornerRadius` | `CornerRadius` | `6` (rectangle, slightly rounded corners) | The bar's rounded corners (track + fill). `0` = sharp rectangle, `1000` = pill (the old default). |
 | `ShowPercentage` | `bool` | `False` | Shows the percentage in the bar center (rounded to the integer: “42 %”). |
+| `IsIndeterminate` | `bool` | `False` | Loading mode (new in v56, back from v32 — it was removed in v38): an animated block slides back and forth along the track, no % (`Value` is ignored visually). For a load whose duration is unknown. Same name and behavior as `CircularProgressBarCustom.IsIndeterminate` and WPF's `ProgressBar`. The animation stops when the control is unloaded. |
 | `PercentageForeground` | `Brush` | Black | The percentage text color. |
 | `BarHeight` | `double` | `18` | The bar height, in px. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
@@ -739,8 +926,8 @@ A date field: type the date on the keyboard, or click the calendar icon to pick 
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `SelectedDate` | `DateTime?` | `null` (no date) | The chosen date, to read or set in code (bindable, two-way). |
-| `DisplayDate` | `DateTime` | Today | The month shown in the calendar. |
+| `SelectedDate` | `DateTime?` | `null` (no date) | The chosen date, to read or set in code (bindable, TwoWay by default since v56). |
+| `DisplayDate` | `DateTime` | Today | The month shown in the calendar. **It follows `SelectedDate`** (new in v56, like the native WPF `DatePicker`): when `SelectedDate` changes to a date in another month — calendar click, typed date, code or binding — `DisplayDate` moves to it (via `SetCurrentValue`, so a binding on `DisplayDate` survives), so setting `SelectedDate` to 1972 opens the calendar on 1972, not on the current month. An explicit `DisplayDate` set afterwards (code, XAML, binding, calendar arrows) wins until the next `SelectedDate` change; opening the calendar does not overwrite it. Clearing `SelectedDate` (`null`) does not move `DisplayDate`. `DisplayDate` itself binds OneWay by default, as in WPF. |
 | `DateFormat` | `string` | `"dd/MM/yyyy"` | The format of the date shown in the field. |
 | `Watermark` | `string` | `""` (no help) | The help text when no date is chosen. |
 | `WatermarkColor` | `Brush` | Gray `#FF808080` | The help text color. |
@@ -804,6 +991,8 @@ A collapsible section: a clickable header (title + ▸ / ▾ arrow) and content 
 | `Header` | `object` | `null` | The header title (text or content). |
 | `HeaderBackground` | `Brush` | `null` (transparent) | The header band color. |
 | `HeaderForeground` | `Brush` | Black | The header text color. |
+| `HeaderHoverBackground` | `Brush` | `null` (= light gray veil) | The header band color while the mouse hovers it (new in v56). `null` keeps the previous light veil — the default look doesn't change; a set color replaces the veil exactly. |
+| `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`, then `HeaderForeground`) | The header's keyboard-focus border color (new in v56). The header is now focusable: Tab reaches it, Enter/Space expands/collapses like the WPF `Expander`, and the focus ring shows for keyboard focus only (not on mouse click). |
 | `HeaderFontSize` | `double` | `14` | The header text size. |
 | `HeaderFontWeight` | `FontWeight` | `SemiBold` | The header text weight. |
 | `IsExpanded` | `bool` | `False` | Expanded or collapsed (bindable, two-way). Read and change in code. |
@@ -846,6 +1035,8 @@ A star rating: click a star to pick the rating, hover to preview (HoverBrush). F
 
 **Keyboard** (in addition to the mouse): right / up arrows = +1 (or +0.5 with `AllowHalfIcons`), left / down arrows = −1, Home = 0, End = `Maximum`. Blocked when `IsReadOnly`.
 
+**Rounding — what your source sees** (verified in v56): `Value` is coerced — clamped to 0–`Maximum` and snapped (to the integer, or to 0.5 with `AllowHalfIcons`; 0.5 rounds up, so 4.5 becomes 5 without half-icons). The coerced value is the effective value everywhere: the stars show it, `ValueChanged` reports it, and a TwoWay-bound source is updated **to the displayed value**, never left holding a raw 4.5 the user can't see. Switching `AllowHalfIcons` from true to false re-snaps (3.5 becomes 4) and raises `ValueChanged` if the effective value moved.
+
 ```xml
 <custom:RatingCustom Value="3" Maximum="5" />
 <custom:RatingCustom Value="3.5" Maximum="5" AllowHalfIcons="True" />
@@ -874,16 +1065,17 @@ A field showing a file path + a “Browse…” button opening the Windows dialo
 | Property | Type | Default | What it does |
 |---|---|---|---|
 | `SelectedFilePath` | `string` | `""` | The chosen file's full path. TwoWay: readable, editable in code, bindable. `null` is brought back to `""`. |
-| `Filter` | `string` | `"All files\|*.*"` | The dialog filter, in Windows format (`"Name\|*.ext\|Name\|*.ext"`). |
-| `DialogTitle` | `string` | `"Choose a file"` | Title shown at the top of the Windows window when you click “Browse…” (the dialog's title bar). |
+| `Filter` | `string` | `null` (= localized “all files”) | The dialog filter, in Windows format (`"Name\|*.ext\|Name\|*.ext"`). `null` (default since v56) = the localized all-files filter for `UiLanguage` (`"All files\|*.*"`, `"Tous les fichiers\|*.*"`…), resolved when the dialog opens; an explicit value always wins. |
+| `DialogTitle` | `string` | `null` (= localized title) | Title shown at the top of the Windows window when you click “Browse…” (the dialog's title bar). `null` = localized (`"Choose a file"`, `"Choisir un fichier"`…); empty = a dialog without title. |
 | `Mode` | `FilePickerMode` | `Open` | `Open` = OpenFileDialog (pick an existing file), `Save` = SaveFileDialog (“Save as...”). |
 | `DefaultExt` | `string` | `null` | Extension suggested in Save mode (e.g.: `"json"` — with or without the dot). If the typed name has no extension, Windows adds this one (if `AddExtension` is true). `null` = Windows suggests `.txt`. |
 | `AddExtension` | `bool` | `True` | In Save mode, automatically adds the extension if the typed name doesn't have one (standard Windows behavior). |
-| `ButtonContent` | `object` | `"Browse…"` | The button content. `object`: text, or an image. |
+| `ButtonContent` | `object` | `null` (= localized “Browse…”) | The button content. `null` = the localized browse text for `UiLanguage`; an explicit value always wins. `object`: text, or an image. |
+| `UiLanguage` | `string` | `""` (= inherited `Language`) | Language of the control's own default texts — the browse button, the dialog title and filter, the help text (new in v56, same mechanism as `RichTextBoxCustom`): a BCP 47 tag (`"fr-FR"`, `"en-US"`, `"de-DE"`, `"es-ES"`…). Texts are embedded in French, English, German and Spanish; any other language falls back to English. Empty follows the `Language` inherited from the window. An explicitly set `Filter` / `DialogTitle` / `ButtonContent` / `Watermark` always wins over the table. |
 | `InitialDirectory` | `string` | `null` | Folder opened by the dialog at first. `null` = Windows chooses, or the already-chosen file's folder. |
 | `IsEditable` | `bool` | `False` | `True` = you can type / paste a path by hand (SelectedFilePath updates on each letter). `False` = read-only, pick via the dialog. |
 | `ShowTextBox` | `bool` | `True` | `False` = the text zone is hidden, only the button remains (it stretches over the full width, margin 0, field frame hidden, full CornerRadius). Handy for “Save as...”. |
-| `Watermark` | `string` | `"No file selected"` | Help text when no file is chosen. |
+| `Watermark` | `string` | `null` (= localized help text) | Help text when no file is chosen. `null` = localized (`"No file selected"`, `"Aucun fichier choisi"`…); empty = no help text. |
 | `WatermarkColor` | `Brush` | gray `#FF808080` | The help text color. |
 | `CornerRadius` | `CornerRadius` | `10` | The field's rounded corners. The button follows the right corners. |
 | `FocusedBorderBrush` | `Brush` | `null` (= BorderBrush) | Border when the field has focus. |
@@ -912,9 +1104,9 @@ Properties inherited from `Control` (already in WPF, no duplicate — RA4.1): `B
 
 ```csharp
 // In the FilePicked handler (choice in the dialog):
-private void MonPicker_FilePicked(object sender, RoutedEventArgs e)
+private void MonPicker_FilePicked(object sender, FilePickedEventArgs e)
 {
-    string chemin = monPicker.SelectedFilePath;
+    string chemin = e.FilePath; // new in v56: the picked path, directly
     // ... open the file, display it, copy it, etc.
 }
 
@@ -922,6 +1114,8 @@ private void MonPicker_FilePicked(object sender, RoutedEventArgs e)
 string chemin = monPicker.SelectedFilePath;
 if (string.IsNullOrEmpty(chemin)) { /* aucun fichier choisi */ }
 ```
+
+**Localized defaults — reading the properties back**: since v56, `Filter`, `DialogTitle`, `ButtonContent` and `Watermark` read back as `null` when you haven't set them (the localized text is resolved at use time, not written into the property). Code that compared `picker.Filter == "All files|*.*"` should test for `null` instead. Existing `(object, RoutedEventArgs)` handlers for `FilePicked` keep compiling (contravariance); new handlers can take `FilePickedEventArgs` and read `e.FilePath`.
 
 **Application case — pick a profile picture and show it:** a `FilePickerCustom` with `Filter="Images|*.png;*.jpg;*.jpeg"`, `DialogTitle="Choose your profile picture"`, and in the `FilePicked` handler, you put the path in an `Image` control (`new BitmapImage(new Uri(chemin))`). The filter prevents picking anything but an image, cancelling changes nothing, and the path stays available in `SelectedFilePath` to save it later (in a database, for example). See the showcase's `FilePickerCustom` page (“Filter + FilePicked” card).
 
@@ -936,6 +1130,8 @@ A color picker. The field shows the selected color — a preview (rectangle) and
 | `SelectedColor` | `Color` | Black | The chosen color (bindable both ways). Changing the value in code updates the sliders, the Hex field and the preview. |
 | `PresetColors` | `ObservableCollection<Color>` | 16 colors | The predefined color palette (clickable in the Popup). You can add / remove colors in code, the palette rebuilds itself. Each picker has its own collection. |
 | `IsDropDownOpen` | `bool` | `False` | Opens/closes the Popup (bindable, in code). |
+| `AllowEmpty` | `bool` | `False` | Allows the “no color” state (new in v56). False = the previous behavior (there is always a color, `IsEmpty` stays false). True: a “No color” button appears in the Popup; picking it sets `IsEmpty` and the preview shows a crossed checkerboard. |
+| `IsEmpty` | `bool` | `False` | True = no color is chosen (new in v56, TwoWay by default). It can only be true while `AllowEmpty` is true: setting `IsEmpty = True` with `AllowEmpty = False` is coerced back to false (no error, no impossible state), and switching `AllowEmpty` off clears the empty state. `SelectedColor` keeps the last chosen color during the empty state — picking a color again (swatch, slider, Hex, code) restores it and clears `IsEmpty`. |
 | `CornerRadius` | `CornerRadius` | `10` | The field's, Popup's and preview's rounded corners. |
 | `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The border color when the field has focus (kept while the Popup is open). |
 | `HexWatermark` | `string` | `"#RRGGBB"` | The Hex field's help text, in the Popup. It only appears when the Hex field is empty (when you clear its content to type a new code). |
@@ -952,13 +1148,16 @@ A color picker. The field shows the selected color — a preview (rectangle) and
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
-**Event:** `ColorChanged` — fired when the color changes, wherever the change comes from (palette, slider, Hex field, code or binding). `e.OldColor` / `e.NewColor` give the old and new colors. Raised once per change.
+**Events:** `ColorChanged` — fired when the color changes, wherever the change comes from (palette, slider, Hex field, code or binding). `e.OldColor` / `e.NewColor` give the old and new colors. Raised once per change. `ColorConfirmed` (new in v56) — fired **once, when the Popup closes with a choice**: `e.OldColor` / `e.NewColor` are the colors at opening and at closing, `e.OldIsEmpty` / `e.IsEmpty` the empty states (clearing the color counts as a choice). This is the “save once” event, where `ColorChanged` fires on every slider step. `DropDownOpened` / `DropDownClosed` (new in v56) — the Popup opens/closes, like the WPF `ComboBox`.
 
-**No `Watermark` on the main field — on purpose** (RA4.5.a): the field always shows a color (preview + hex), it's never “empty”, a help text would make no sense there. The Watermark is on the Popup's Hex field (`HexWatermark`).
+**Escape cancels** (behavior change in v56): pressing Escape in the Popup now **restores the color (and empty state) from when the Popup opened** and closes without `ColorConfirmed` — slider moves made in between are undone. Before v56, Escape closed the Popup but kept the in-between changes. Closing any other way (click outside, swatch pick, Enter in the Hex field) confirms.
+
+**No `Watermark` on the main field — on purpose** (RA4.5.a): with `AllowEmpty` off the field always shows a color (preview + hex); with the empty state on, the crossed checkerboard preview *is* the “nothing chosen” signal. The Watermark is on the Popup's Hex field (`HexWatermark`).
 
 ```xml
 <custom:ColorPickerCustom SelectedColor="Red" Width="320" Height="42" />
 <custom:ColorPickerCustom x:Name="picker" SelectedColor="#FF00D1FF" ColorChanged="Picker_ColorChanged" />
+<custom:ColorPickerCustom AllowEmpty="True" IsEmpty="{Binding SansCouleur}" ColorConfirmed="Picker_ColorConfirmed" />
 ```
 
 **Get the value in XAML** (another control's background follows the color — you need the converter, as a window resource):
@@ -989,7 +1188,7 @@ picker.PresetColors = new ObservableCollection<Color>
 };
 ```
 
-**Hex field:** you type `#RRGGBB` (or `RRGGBB`, or the short form `#RGB`), Enter or focus loss to validate. An invalid code is refused: the field takes back the current color, nothing is lost. Escape cancels the typing and closes the Popup.
+**Hex field:** you type `#RRGGBB` (or `RRGGBB`, or the short form `#RGB`), Enter or focus loss to validate. An invalid code is refused: the field takes back the current color, nothing is lost. Escape cancels the whole popup session: the opening color is restored (see above) and the Popup closes.
 
 ### TimePickerCustom
 
@@ -1048,9 +1247,12 @@ background of the Popup that opens, not the field):
 <custom:TimePickerCustom SelectedTime="14:30:00" TimeFormat="HH:mm" Watermark="Choose a time..." />
 ```
 
-**Event:** `TimeChanged` — fired when the time changes (picker arrows,
+**Events:** `TimeChanged` — fired when the time changes (picker arrows,
 keyboard input, up / down arrows in the field, or code), with the old and the
-new time (`TimeSpan?`, `null` = no time).
+new time (`TimeSpan?`, `null` = no time). `DropDownOpened` / `DropDownClosed`
+(new in v56, like the WPF `ComboBox`) — the picker opens/closes (clock button,
+outside click, code or binding). `DropDownClosed` is the “save once” moment:
+`TimeChanged` fires on every arrow step, the close fires once.
 
 **The arrows wrap around**: 23 + 1 h = 00 h, 23:59 + 1 min = 00:00. When nothing is
 selected, the picker shows 00:00 as a starting point (just the display,
@@ -1086,6 +1288,7 @@ A tag field (chips): you type a word, Enter or comma, and the word becomes a chi
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow around the field. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 | `TagAdded` / `TagRemoved` | events | — | Fire when a tag is added / removed (keyboard, chip X, or `Tags.Add` / `Tags.Remove` in code), with `e.Tag`. |
+| `TagsChanged` | event | — | Fires once per collection change (new in v56): `e.Action` (`Add` / `Remove` / `Replace` / `Move` / `Reset`), `e.AddedTags`, `e.RemovedTags`. Unlike `TagAdded`/`TagRemoved`, it also covers `Tags.Clear()` and replacing the whole `Tags` collection (`Reset`, with the removed tags listed) — the one event to listen to for “save the list now”. |
 
 **No `ShowClearButton` (on purpose, RA4.5.a)**: each chip already has its own X; a global X would clear all tags at once. To clear everything in code: `myTagBox.Tags.Clear()`. **No `Text` / `InputText` property (on purpose)**: the text being typed is transient, it becomes a tag on Enter or comma; `Tags` is the only source of truth. **No `IsReadOnly` (on purpose)**: not asked for v37 — `IsEnabled = False` grays the control out for display only.
 
@@ -1125,7 +1328,8 @@ for an error that must stay, leave `Duration = 0`.
 |---|---|---|---|
 | `Title` | `string` | `""` (empty) | The toast title (bold, on top). Line hidden while there's no title. |
 | `Message` | `string` | `""` (empty) | The toast text (under the title, automatic line wrap). Line hidden while there's no text. |
-| `IsOpen` | `bool` | `False` | True = the toast is shown, false = hidden. Setting it to false closes it (and raises `Closed`). |
+| `IsOpen` | `bool` | `False` | True = the toast is shown, false = hidden. Setting it to false closes it (and raises `Closed`). TwoWay by default since v56: a bound `IsOpen` receives the close (X, click, end of `Duration`) without `Mode=TwoWay` — closes go through `SetCurrentValue`, so the binding survives. |
+| `Type` | `ToastType` | `Info` | The message kind (new in v56): `Info` (dark slate `#FF37474F`, white text), `Success` (green), `Warning` (orange), `Error` (red). `Type` drives the **default** colors — background, text and border — only while your application hasn't set its own brushes: a `Background` / `Foreground` / `BorderBrush` set in XAML, code, binding or `Style` always wins, and changing `Type` never overwrites it (if you later clear your brush, `Type` takes over again). Text/background contrasts are ≥ 4.5:1 (WCAG) for all four types, readable on light and dark windows. **Default look change**: a toast with no brush set is now dark `Info`, where v55 showed white — set `Background`/`Foreground` explicitly to keep the old look. |
 | `Duration` | `double` | `0` | Display duration in seconds. 0 = stays shown until the X. A negative value is brought back to 0. Changing `Duration` while the toast is open restarts the countdown. |
 | `ShowProgressBar` | `bool` | `True` | Shows the draining bar during `Duration`. It only appears if a duration is set (`Duration > 0`) and the toast is open. Once empty, the toast disappears. |
 | `Position` | `ToastPosition` | `BottomLeft` | The corner: `BottomLeft` (bottom-left), `BottomRight`, `TopLeft`, `TopRight`. The control aligns itself (+ 16 px margin at the edge). |
@@ -1133,7 +1337,7 @@ for an error that must stay, leave `Duration = 0`.
 | `ShowCloseButton` | `bool` | `True` | Shows the X button. False: no X, the toast only closes by clicking on it, at the end of `Duration`, or in code. |
 | `TitleForeground` | `Brush` | `null` = `Foreground` | The title color. |
 | `MessageForeground` | `Brush` | `null` = `Foreground` | The text color. |
-| `Background` | `Brush` | White | The toast background (inherited from `Control`, set to white by default). |
+| `Background` | `Brush` | `Type`-driven (dark for `Info`) | The toast background (inherited from `Control`). While unset, `Type` provides it (see `Type`); setting it — XAML, code, binding or `Style` — makes it yours. |
 | `CornerRadius` | `CornerRadius` | `8` | The corners' rounding. 0 = sharp corners. |
 | `BorderBrush` / `BorderThickness` | `Brush` / `Thickness` | `#FFABADB3` / `1` | The toast outline (inherited from `Control`). |
 | `ProgressBarBrush` | `Brush` | `null` = `Foreground` | The draining bar color. The track is set with `ProgressTrackBrush`. |
@@ -1164,6 +1368,15 @@ over, but a `Style` `Setter` can't override it — like the library's other cont
 <custom:ToastCustom Title="Error" Message="Could not open the file." Duration="0" Background="#FFFDE8E8" TitleForeground="Red" IsOpen="True" />
 <custom:ToastCustom Title="Reminder" Message="Top right." Position="TopRight" Duration="8" IsOpen="True" />
 ```
+
+**Show a toast in one line** (new in v56) — no `ToastCustom` to declare in XAML: `Show` creates the toast, adds it to the nearest `Panel` above `host` (the window's root `Grid` ideally), shows it in `host`'s bottom-left corner, and removes it from the visual tree when it closes:
+
+```csharp
+ToastCustom.Show(this, "File saved.", ToastType.Success);
+ToastCustom.Show(maCarte, "Warning", "Check the Name field.", ToastType.Warning, 6);
+```
+
+The default duration is 4 seconds (`0` = stays until the X or a click). Several `Show` calls in a row overlap in the same corner (no automatic stacking — space the calls or wait for the close). If no `Panel` is found above `host` (not in the visual tree yet, or `null`), `Show` does nothing — no exception: a confirmation message must not crash the application. It can be called from any thread (the call is marshalled to the UI thread).
 
 ```csharp
 // In code: open / close.
@@ -1278,10 +1491,10 @@ in XAML (`Items`, e.g.: `<sys:String>Day</sys:String>` with
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `ItemsSource` | `IEnumerable` | `null` (= `Items`) | The segments list (strings or objects). Changing the list rebuilds the segments; if the chosen item is no longer there, the selection drops to -1. |
+| `ItemsSource` | `IEnumerable` | `null` (= `Items`) | The segments list (strings or objects). Changing the list rebuilds the segments; the selection is clamped to the new list (the segment at the clamped index becomes active). |
 | `Items` | `ObservableCollection<object>` | (empty) | Segments written directly in XAML (control children). Ignored when `ItemsSource` is set. |
-| `SelectedItem` | `object` | `null` (= none) | The chosen item (bindable both ways). An item that's not in the list resets `SelectedItem` to `null` and `SelectedIndex` to -1. |
-| `SelectedIndex` | `int` | `-1` (= none) | The chosen segment's index (0 = first, bindable both ways). An out-of-bounds value is clamped. |
+| `SelectedItem` | `object` | `null` (= none) | The chosen item (bindable both ways). Setting an item that's not in the list (once the items are known) leaves the selection unchanged — `SelectedItem` snaps back to the active segment, no event. Set before the items arrive (XAML), it is resolved when they do. |
+| `SelectedIndex` | `int` | `0` (= first segment) | The chosen segment's index (0 = first, bindable both ways). **Default changed in v56**: the first segment is active at startup (before, `-1` = none until code set the index). Coerced to `[0, count-1]` whenever segments exist — setting `-1` or an oversized index gives the clamped segment, never “none”; `-1` only while the list is empty. A `SelectedIndex` written in XAML (read before the children) is kept pending and applied when the segments arrive, with a single `SelectionChanged`. |
 | `DisplayMemberPath` | `string` | `null` (= `ToString()`) | The property to show for each item (base WPF property, like `ComboBoxCustom`). |
 | `SelectedBackground` | `Brush` | `null` (= cyan `#FF00D1FF`) | The active segment's background. |
 | `SelectedForeground` | `Brush` | `null` (= black) | The active segment's text. |
@@ -1294,13 +1507,30 @@ in XAML (`Items`, e.g.: `<sys:String>Day</sys:String>` with
 | `FontSize` | `double` | `12` (system) | The segments' text size (property inherited from `Control`). |
 | `ImageSize` | `double` | `20` | The segments' image size, in px (square box, proportions kept). Only useful with `SegmentedItem`s that have an `Image`. |
 | `ImageSpacing` | `double` | `8` | The gap between a segment's image and text, in px. Only useful with `SegmentedItem`s that have an image AND a text. |
-| `SegmentedItem` | class | `Text` + `Image` | A segment with image and/or text: image on the left, text on the right (strings alone = text, as before). `Image` is an `ImageSource` (a path in XAML converts by itself). `DisplayMemberPath` doesn't apply to `SegmentedItem`. |
+| `SegmentedItem` | class (`DependencyObject`) | `Text` + `Image` | A segment with image and/or text: image on the left, text on the right (strings alone = text, as before). `Image` is an `ImageSource` (a path in XAML converts by itself). `DisplayMemberPath` doesn't apply to `SegmentedItem`. Since v56, `Text` and `Image` are **dependency properties**: `Text="{DynamicResource myKey}"` follows a language switch live, and both are bindable — segments no longer need to be rebuilt in code when the language changes. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow around the whole group (on the background layer, the text stays sharp). |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
 **Event:** `SelectionChanged` — fired when the selection changes (click, keyboard, code or list change), with the old and new choice (`e.RemovedItems[0]` / `e.AddedItems[0]` — an empty list when there is none). It's the standard WPF event (the same as `ListBox` / `ComboBox`). Raised once per change (re-clicking the active segment raises nothing).
 
 **Selection set before the items — on purpose:** in XAML, attributes are applied BEFORE the children, so `SelectedIndex="1"` or `SelectedItem="Week"` arrives when the list is still empty. The request isn't lost: it's kept and applied as soon as the items arrive. Likewise, `SelectedItem` set in code before `ItemsSource` is resolved when `ItemsSource` arrives.
+
+**Translatable segments** (new in v56): declare `SegmentedItem`s as resources with `{DynamicResource}` texts and bind `ItemsSource` to them — a language switch retranslates the segments in place, no rebuild code:
+
+```xml
+<Window.Resources>
+    <custom:SegmentedItem x:Key="segDay" Text="{DynamicResource Day}" />
+    <custom:SegmentedItem x:Key="segWeek" Text="{DynamicResource Week}" />
+</Window.Resources>
+<custom:SegmentedControlCustom>
+    <custom:SegmentedControlCustom.ItemsSource>
+        <x:Array Type="{x:Type custom:SegmentedItem}">
+            <StaticResource ResourceKey="segDay" />
+            <StaticResource ResourceKey="segWeek" />
+        </x:Array>
+    </custom:SegmentedControlCustom.ItemsSource>
+</custom:SegmentedControlCustom>
+```
 
 **What the control deliberately does NOT have (RA4.5.a):** no `Watermark` (nothing to type); no `IsReadOnly` (the selection isn't an input — `IsEnabled="False"` is enough to freeze it); no `PressedBackground` (the click selects immediately, a “pressed” background would only show for an instant); no own `SegmentPadding` (the inherited `Padding` serves as each segment's inner margin); no `FocusedBorderBrush` (no field to outline on focus — the keyboard focus has no own visual for now, see open questions).
 
@@ -1416,7 +1646,14 @@ it's the low one that moves).
 
 **Events:** `LowerValueChanged` and `UpperValueChanged` — fired when
 the bound changes (drag, click on the track, keyboard, or code), with the old
-and the new value (clamped). See also the “Events” table.
+and the new value (clamped). `DragCompleted` (new in v56) — fired **once,
+when a thumb is released** after a drag: `e.Thumb` (`RangeThumb.Lower` /
+`RangeThumb.Upper`) says which bound was released, `e.Canceled` whether the
+drag was cancelled; the final values are in `LowerValue` / `UpperValue`. The
+event to filter/save once at the end of the gesture. Track clicks and the
+keyboard don't raise it (listen to `LowerValueChanged` / `UpperValueChanged`
+for those), and `SilentUpdate` never suppresses it. See also the “Events”
+table.
 
 **No `Watermark` (on purpose, RA4.5.a)**: there's no text to type.
 **No `TrackHeight`**: the track stays 6 px like the `SliderCustom`
@@ -1585,7 +1822,7 @@ like a plain text box until you turn it on.
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `Text` | `string` | `""` | The plain text, without formatting. Setting `Text` replaces the whole document (formatting lost). |
+| `Text` | `string` | `""` | The plain text, without formatting. Setting `Text` replaces the whole document (formatting lost). Bound TwoWay by default since v56 (like the WPF `TextBox`): typing reaches your source on every change (not only on focus loss), and `null` from a binding is coerced to `""`. |
 | `Document` | `FlowDocument` | `null` (= a fresh empty document) | The full document (text + formatting). Set it to start from formatted text; `Text` replaces it afterwards. |
 | `ShowToolbar` | `bool` | `False` | Shows the formatting toolbar above the field: font, size, bold / italic / underline / strikethrough, text color, highlighter, alignment, bullets, numbering, undo / redo, clear formatting, the search button (magnifier) and the visible “Source ⇄ Preview” switch at the end. |
 | `MarkdownPreview` | `bool` | `False` | Reads the text as Markdown (like Obsidian): titles, bold, italic, code, lists, quotes, links and rules. Use the visible “Source ⇄ Preview” button at the end of the toolbar to switch between the source and the preview: in preview, the formatting buttons are disabled (greyed out), only the switch stays clickable. The source text is never changed. In preview, **click a block to edit its Markdown source in place** (like Obsidian's live preview, simplified): the block is replaced by an editable field with its source — **Esc cancels, Ctrl+Enter (or clicking elsewhere) confirms** and the preview re-renders. Enter or F2 on a focused block does the same; clicking below the last block starts a new one. One block at a time, and never when `IsReadOnly` is true. The word/character counts update live while you type in the block (Esc restores the previous counts). The mouse wheel scrolls the preview even while a block is being edited, and at the top/bottom ends the wheel is handed over to the surrounding page instead of getting stuck. Editing is per block (a whole list at once), not character-by-character WYSIWYG. |
@@ -1641,7 +1878,12 @@ formatting (fixed in v53, P9).
 
 **`TextChanged` / `SelectionChanged` are re-raised** (plain
 `EventHandler`): the inner `RichTextBox` events, relayed
-by the control.
+by the control. Since v56, `TextChanged` is also raised when
+`Text` (or `Document`) is set from outside — code or binding —
+so an external project can observe loads the same way it
+observes typing. To load a text **without** the event, set it
+inside a [`SilentUpdate` scope](#silent-loading-silentupdate):
+the value and the binding circulate, the event is held back.
 
 ```xml
 <custom:RichTextBoxCustom ShowToolbar="True" Text="Hello world" Watermark="Write your note here..." />
@@ -1665,7 +1907,7 @@ int mots = monTexte.WordCount; // read-only
 | `SearchIconClicked` | `SearchBoxCustom` | You **click on the magnifier**. Its own action, separate from `Search`: you attach whatever you want to it (e.g.: start the search). | `SearchIconClicked="MyMethod"` |
 | `SuggestionChosen` | `SearchBoxCustom` | You **choose a suggestion** in the search bar (click or Enter). `e.Suggestion` = the chosen object. Doesn't fire `Search` by itself. | `SuggestionChosen="MyMethod"` |
 | `ValueChanged` | `RatingCustom` | You **click on a star** (or arrows / code): the rating changes, with the old and new value. | `ValueChanged="MyMethod"` |
-| `FilePicked` | `FilePickerCustom` | You pick a file in the dialog (click on “Open” / “Save”). Not raised if you cancel, not raised for a path typed by hand. | `FilePicked="MyMethod"` |
+| `FilePicked` | `FilePickerCustom` | You pick a file in the dialog (click on “Open” / “Save”). `e.FilePath` gives the picked path directly (new in v56). Not raised if you cancel, not raised for a path typed by hand. | `FilePicked="MyMethod"` |
 | `ColorChanged` | `ColorPickerCustom` | The chosen color **changes** (palette, sliders, Hex field, code or binding), with the old and new color. | `ColorChanged="MyMethod"` |
 | `TimeChanged` | `TimePickerCustom` | The chosen time **changes** (picker arrows, keyboard input, up / down arrows in the field, or code), with the old and new time (`null` = no time). | `TimeChanged="MyMethod"` |
 | `TagAdded` | `TagBoxCustom` | A tag is **added** (Enter / comma in the field, `TryAddTag`, or `Tags.Add` in code). `e.Tag` = the added tag. | `TagAdded="MyMethod"` |
@@ -1691,6 +1933,13 @@ int mots = monTexte.WordCount; // read-only
 | `ValueChanged` | `ProgressBarCustom` / `CircularProgressBarCustom` | The value **changes** (code or binding), with the old and new value. | `ValueChanged="MyMethod"` |
 | `SelectedFilePathChanged` | `FilePickerCustom` | The path **changes** (dialog pick, typing or code), with the old and new path. Unlike `FilePicked`, it also fires for a path typed by hand. | `SelectedFilePathChanged="MyMethod"` |
 | `Opened` | `ToastCustom` | The toast **appears** (`IsOpen` set to true). | `Opened="MyMethod"` |
+| `DragCompleted` | `SliderCustom` | You **release the thumb** after a drag — once, at the end of the gesture. Final value in `Value`; `e.Canceled` says if the drag was cancelled. Track clicks and keyboard don't raise it. | `DragCompleted="MyMethod"` |
+| `DragCompleted` | `RangeSliderCustom` | You **release a thumb** after a drag — once. `e.Thumb` says which bound (`Lower` / `Upper`); final values in `LowerValue` / `UpperValue`. | `DragCompleted="MyMethod"` |
+| `ColorConfirmed` | `ColorPickerCustom` | The Popup **closes with a choice** (swatch, sliders, Hex, outside click, clearing) — once. `e.OldColor`/`e.NewColor`, `e.OldIsEmpty`/`e.IsEmpty`. Escape cancels instead: the opening color is restored and no `ColorConfirmed` fires. | `ColorConfirmed="MyMethod"` |
+| `DropDownOpened` / `DropDownClosed` | `ColorPickerCustom` / `TimePickerCustom` | The popup **opens / closes**. `DropDownClosed` is the “save once” moment. | `DropDownClosed="MyMethod"` |
+| `TagsChanged` | `TagBoxCustom` | The tag list **changes** — add, remove, replace, move, or `Tags.Clear()` / whole-collection replacement (`Reset`). `e.Action`, `e.AddedTags`, `e.RemovedTags`. | `TagsChanged="MyMethod"` |
+
+**Loading without the echoes (new in v56):** every event above that is raised from a value change can be held back while you load data — wrap the sets in a `SilentUpdate` scope (see [Silent loading](#silent-loading-silentupdate)). Gesture events (`DragCompleted`, `ColorConfirmed`, `FilePicked`, `Search`, `Click`…) and WPF-inherited events are never suppressed.
 
 **Observing values (new in v54):** every control that holds a value now raises a real event when it changes (keyboard, mouse, code or binding), so a project using only the library can react without polling. Bounded values (`NumericUpDownCustom.Value`, `RatingCustom.Value`, the `RangeSliderCustom` bounds, `PaginationCustom.CurrentPage`, `SliderCustom.Value`…) are *coerced* the RangeBase way: the effective value is clamped, but your TwoWay binding is never destroyed by the clamping, and internal gestures (clicks, drags, typing) always write back to your source. The library respects its properties (`Minimum`, `Maximum`, masks…) and imposes no showcase validation: negative numbers, for example, stay possible whenever `Minimum` allows them.
 
@@ -1809,6 +2058,7 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Fixes from Samuel's visual test. `ButtonCustom`: new `LoadingColor` property (`Brush`, `null` = `Foreground`) — the loading arc color (before, it was always the text color). `DatePickerCustom`: the `Calendar` now follows `CalendarBackground` — before, its white inner background stayed visible as a white border around the calendar when changing the Popup background (when `CalendarBackground` isn't set, the calendar stays transparent). `TabControlCustom`: `TabSpacing` no longer adds top or bottom margin — the uniform margin cut the tabs (the `TabPanel` doesn't count vertical margin in its height); the converter is renamed `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 left and right, 0 top and bottom).
 - **v29** — `TabControlCustom`: the tabs were no longer cut, but their 4 rounded corners left a dark notch on the content side. The content-side corners are now square (`TabCornerRadiusConverter`): the tab sits flat on the content area.
 - **v30** — `TabControlCustom`: tabs cut on the right and bottom, and badly embedded. The `TabSpacing` margin moves from the `TabItem` to the `tabBorder` (in the template, so in the desired size); the selected tab no longer has a border on the content side and overlaps the page border by 1 px (one single surface).
+- **v56** — The MesFilms frictions, fixed: the external test project (v55) proved what hurt when using the library alone, without showcase glue code, and v56 corrects it. **Coherent TwoWay-by-default bindings** — `NumericUpDownCustom.Value`, `DatePickerCustom.SelectedDate`, `ComboBoxCustom.SelectedItem`, `RichTextBoxCustom.Text`, both passwords' `Password`, `PasswordRevealCustom.IsPasswordRevealed`, `ToastCustom.IsOpen` and `ProgressBarCustom.Value` now bind two-way without `Mode=TwoWay` (before, the binding silently stayed OneWay). **ComboBox selection completed**: `SelectedIndex` / `SelectedValue` / `SelectedValuePath` with one central synchronization (pending requests at load, strict `Equals`, index over the full list during filtering). **DatePicker**: `DisplayDate` follows `SelectedDate`. **Silent loading**: `SilentUpdate.Begin()` sets values without the dependency-property echo events (gesture events and WPF-inherited events are honestly not suppressed); the RichTextBox is its first consumer, `DataHelper.DataChanged` respects it too. **Gesture-finished events**: `DragCompleted` on both sliders, `ColorPickerCustom.ColorConfirmed` (Escape now cancels and restores the opening color), `DropDownOpened`/`Closed` on `ColorPickerCustom` and `TimePickerCustom`, `TagBoxCustom.TagsChanged` (covers `Tags.Clear()`). **Missing pieces**: `ProgressBarCustom.IsIndeterminate`, `SegmentedItem` as a `DependencyObject` (translatable `Text`/`Image`) with `SelectedIndex` defaulting to 0, `FilePickerCustom.UiLanguage` + localized defaults (getters read `null` when unset) and `FilePicked`'s `e.FilePath`, `ToastCustom.Type` + `ToastCustom.Show`, `ListBoxCustom.ItemBadgeTextPath`, `ButtonCustom.IsSelected` chips, `ColorPickerCustom.AllowEmpty`/`IsEmpty`, `ExpanderCustom` header hover + keyboard focus, `Theme.Clone()` / `ThemeManager.CloneTheme`. **Behavior changes to validate**: `SegmentedControlCustom.SelectedIndex` default 0, `RichTextBoxCustom.TextChanged` raised on external `Text` sets, `ToastCustom` default look (dark `Info`), ColorPicker Escape restores the opening color, `FilePickerCustom` getters `null` when unset. Showcase: 550 examples + 39 code blocks, 42 pages, 742 properties, 43 events, 1142 language keys. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.
 - **v55** — `LanguageManager` moves into the showcase: the FR/EN switch is an application feature, not a control feature, so the language registry (in the library since v52 by a placement misunderstanding) now lives in the showcase project, and the library is back to 35 files. `RichTextBoxCustom` — the one control with its own texts — now localizes itself: new `UiLanguage` property (`""` = the inherited `Language`), toolbar tooltips, status-bar counts and spell checker in French, English, German and Spanish with the texts embedded in the control; any other language falls back to English for the texts (the spell checker keeps the inherited `Language` as-is). The showcase's language switch now also sets the window `Language`, so the field follows the switch with no extra code — and in your own project, `Language="fr-FR"` on your window is all it takes. Showcase: 527 examples + 39 code blocks, 42 pages, 725 properties, 35 events, 1080 language keys. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.
 - **v54** — The rest of the v52 test report + Samuel's 2026-12-01 requests: **17 new events** on 10 controls (`NumericUpDownCustom.ValueChanged`, `ComboBoxCustom.SelectionChanged` + `DropDownOpened`/`Closed`, `DatePickerCustom.SelectedDateChanged` + `DisplayDateChanged` + `CalendarOpened`/`Closed`, `ExpanderCustom.Expanded`/`Collapsed`, `PasswordChanged` on both password fields, `PasswordRevealCustom.IsPasswordRevealedChanged`, `ValueChanged` on both progress bars, `FilePickerCustom.SelectedFilePathChanged`, `ToastCustom.Opened`) — the showcase's `Surveiller*` workarounds are gone, it now uses the real events; **library-only audit**: bounded values are coerced the RangeBase way everywhere (a TwoWay binding survives clamping, internal gestures write back to the source, negatives stay possible when `Minimum` allows them, no more showcase validation inside the library); **Markdown preview is editable per block** (click a rendered block = edit its Markdown source in place, Esc cancels, Ctrl+Enter confirms); the whole **RichTextBox page now translates** FR/EN (25 descriptions were hard-coded English); remaining v53 fixes — loading time (V15: 15 pages initialize on first visit, code blocks fill per page, `ApplyLanguage`/`ApplyTheme` skip useless rewrites), `RatingCustom` neon effect per icon (RA8.1) + `AllowHalfStars` renamed `AllowHalfIcons`, the squashed Neon-page button (`ButtonCustom` now has `MinHeight` 32 and a working `Padding` 12,4,12,4), `RadioButtonCustom` dark text (theme/ancestor foreground fallback, same as `CheckBoxCustom`), `RangeSliderCustom.SmallChange`/`LargeChange` (RangeBase names and defaults); `loupe-noir.png` replaced by a real PNG (the repo file was a renamed WebP); the showcase sidebar groups are now collapsible `ExpanderCustom` sections (expanded by default; search unfolds the matching groups); test template updated (RA11.7/RA17.10) + new rules 17.11/17.12 verified. Showcase: 526 examples + 39 code blocks, 42 pages, 724 properties, 35 events, 1106 language keys. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.
 - **v53** — Fixes from Samuel's v52 test report (721 OK, 18 Problems, 36 actionable lines): crashes fixed — `RichTextBoxCustom` Clear Formatting + mouse wheel (the crash was in the showcase's wheel handler: a `FlowDocument` is not a `Visual`), generator validation (no more crash on invalid values); properties fixed / added / removed — `DividerCustom`: `TextPadding` + the 6 `Badge*` removed, `LinePattern` added (custom dash pattern as text); `RatingCustom`: `StarSize` / `StarSpacing` / `StarShape` renamed `IconSize` / `IconSpacing` / `IconShape`, Flame redrawn with a hole; new: `TextBoxCustom.ErrorBorderThickness`, `ToggleSwitchCustom.InvertOnOff`, `RangeSliderCustom.ShowValuesLabel`, `RadioButtonCustom.HoverBackground`, `RichTextBoxCustom.ShowStatusBar` (true by default, Word-style counts bar) + `ToolbarDropDownBackground` / `Foreground` / `BorderBrush`, the 12 shared scrollbar properties (`ScrollBar*`, incl. `ScrollBarTrackCornerRadius` + `ScrollBarArrow*`) on `ComboBoxCustom`, `ListBoxCustom`, `AutoCompleteBoxCustom`, `ScrollViewerCustom`, `SearchBoxCustom` and `TagBoxCustom`, `TimePickerCustom` hover properties + `ClockButtonHoverBackground` / `ButtonCornerRadius`, `ColorPickerCustom` dropdown + preset swatch properties, `ToastCustom.Host`; visuals — dark-theme text (`CheckBoxCustom`, progress percentages), `NumericUpDown` drawn symbols, uniform `SearchBox` / `TextBox` sizes, single-background `TabControl`, `TagBox` input lowered, `AutoCompleteBox` widths, Neon page ring, sidebar scrollbar; generator — validation everywhere, responsive color pickers, CornerRadius (single / per-corner), Copy button, visible labeled witness; Themes page rebuilt + greener Green theme + 4th theme Sunset (custom-theme playground); shared-property example cards removed from the control pages (link cards kept); toolbox icons removed at Samuel's request (`.bmp` files, `[ToolboxBitmap]` attributes, `EmbeddedResource` in the `.csproj`); test template updated (RA11.7 / RA17.10). Not fixed: loading time (V15 — investigated, no sure cause found) and the `RatingCustom` RA8.1 letter (to be decided by Samuel); `AllowHalfStars` keeps its name (to be decided by Samuel). Showcase: 524 examples + 39 code blocks, 42 pages (2 new shared pages: Hover, Scrollbar). **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.

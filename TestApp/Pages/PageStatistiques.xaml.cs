@@ -14,11 +14,14 @@ namespace MesFilms.Pages;
 /// </summary>
 public partial class PageStatistiques : UserControl
 {
-    // Vrai pendant qu'on pose des valeurs en code (chargement,
-    // reconstruction des segments) : les handlers ignorent alors les
-    // événements, pour ne pas recalculer en cascade. Vrai dès le
-    // départ : les événements levés pendant InitializeComponent
-    // (ex. : le Slider borné à son Minimum) sont ignorés aussi.
+    // Vrai au départ seulement : le ValueChanged du Slider est un
+    // événement hérité de WPF (RangeBase) que SilentUpdate (v56)
+    // ne peut pas supprimer — il part pendant InitializeComponent
+    // (Slider borné à son Minimum) et pendant la pose initiale du
+    // constructeur, avant que txtApercu existe. La garde absorbe
+    // ces deux cas ; les événements librairie (segments,
+    // TimePicker) sont silencieux pendant les poses grâce à
+    // SilentUpdate.
     private bool _chargement = true;
 
     // Période choisie : 0 = Semaine, 1 = Mois, 2 = Tout.
@@ -26,45 +29,36 @@ public partial class PageStatistiques : UserControl
 
     public PageStatistiques()
     {
-        InitializeComponent();
+        // SilentUpdate (v56) pendant le chargement XAML : le
+        // SelectionChanged des segments (SelectedIndex="2" appliqué
+        // quand les items arrivent) ne part pas avant que les
+        // champs existent. Le ValueChanged WPF du Slider, lui,
+        // part quand même : _chargement l'absorbe.
+        using (SilentUpdate.Begin())
+        {
+            InitializeComponent();
+        }
 
         // L'aperçu de police part de la taille des paramètres.
         sldPolice.Value = Math.Clamp(DonneesService.Parametres.TaillePolice, 10, 28);
         txtApercu.FontSize = sldPolice.Value;
 
-        ReconstruireSegments();
         _chargement = false;
 
         Langues.LangueChangee += SurLangueChangee;
         Rafraichir();
     }
 
+    // Les segments suivent la langue tout seuls ({DynamicResource}
+    // sur SegmentedItem.Text, v56) : il ne reste que le
+    // rafraîchissement des compteurs.
     private void SurLangueChangee()
     {
-        ReconstruireSegments();
         Rafraichir();
-    }
-
-    // (Re)pose les segments de période dans la langue active.
-    // SegmentedItem n'est pas un DependencyObject : {DynamicResource}
-    // ne peut pas suivre la langue tout seul, on reconstruit la liste
-    // en gardant l'index choisi.
-    private void ReconstruireSegments()
-    {
-        _chargement = true;
-        segPeriode.ItemsSource = new List<SegmentedItem>
-        {
-            new SegmentedItem(Langues.Get("per_semaine"), null),
-            new SegmentedItem(Langues.Get("per_mois"), null),
-            new SegmentedItem(Langues.Get("per_tout"), null)
-        };
-        segPeriode.SelectedIndex = _periodeIndex;
-        _chargement = false;
     }
 
     private void Periode_Changee(object sender, SelectionChangedEventArgs e)
     {
-        if (_chargement) return;
         if (segPeriode.SelectedIndex < 0) return;
         _periodeIndex = segPeriode.SelectedIndex;
         Rafraichir();
@@ -78,15 +72,16 @@ public partial class PageStatistiques : UserControl
 
     private void HeureSeance_Changee(object sender, RoutedPropertyChangedEventArgs<TimeSpan?> e)
     {
-        if (_chargement) return;
-
         if (e.NewValue == null)
         {
             // Champ vidé : une heure de séance doit toujours exister,
-            // on repose celle des paramètres.
-            _chargement = true;
-            heureSeance.SelectedTime = DonneesService.Parametres.HeureRappel;
-            _chargement = false;
+            // on repose celle des paramètres. SilentUpdate (v56)
+            // rend la repose silencieuse (pas de TimeChanged en
+            // retour, donc pas de boucle).
+            using (SilentUpdate.Begin())
+            {
+                heureSeance.SelectedTime = DonneesService.Parametres.HeureRappel;
+            }
             return;
         }
 
@@ -97,26 +92,27 @@ public partial class PageStatistiques : UserControl
     /// <summary>Recalcule les statistiques selon la période choisie.</summary>
     public void Rafraichir()
     {
-        _chargement = true;
-
         List<Film> films = FilmsPeriode();
         int total = films.Count;
         int vus = films.Count(f => f.Vu);
         int pct = total == 0 ? 0 : (int)Math.Round(vus * 100.0 / total);
         double moyenne = total == 0 ? 0 : films.Average(f => f.Note);
 
-        jaugeVus.Value = pct;
         txtVusPct.Text = Langues.Format("stats_vus_pct", pct);
         txtTotal.Text = total.ToString();
         txtVus.Text = vus.ToString();
         txtNoteMoyenne.Text = moyenne.ToString("0.0");
 
-        heureSeance.SelectedTime = DonneesService.Parametres.HeureRappel;
+        // SilentUpdate (v56) : reposer l'heure en code ne lève pas
+        // TimeChanged (donc pas de sauvegarde en cascade).
+        using (SilentUpdate.Begin())
+        {
+            jaugeVus.Value = pct;
+            heureSeance.SelectedTime = DonneesService.Parametres.HeureRappel;
+        }
         txtApercu.FontSize = sldPolice.Value;
 
         RemplirGenres(films);
-
-        _chargement = false;
     }
 
     // Les films de la période : DateSortie >= dateMax - période, où

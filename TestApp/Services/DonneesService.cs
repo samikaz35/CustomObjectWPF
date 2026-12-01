@@ -91,27 +91,19 @@ public static class DonneesService
             try
             {
                 Color accent = (Color)ColorConverter.ConvertFromString(Parametres.CouleurAccent);
-                Theme baseTheme = Parametres.ThemeSombre ? ThemeManager.Dark : ThemeManager.Light;
 
-                // Theme n'a pas de Clone() : on copie les 10 pinceaux à la main.
-                Theme personnalise = new Theme
+                // CloneTheme (v56) : une copie du thème de base à
+                // personnaliser, au lieu de recopier les 10 pinceaux.
+                Theme? personnalise = ThemeManager.CloneTheme(Parametres.ThemeSombre ? "Dark" : "Light");
+                if (personnalise != null)
                 {
-                    Name = "Personnalisé",
-                    Background = baseTheme.Background,
-                    Surface = baseTheme.Surface,
-                    Foreground = baseTheme.Foreground,
-                    ForegroundSecondary = baseTheme.ForegroundSecondary,
-                    Accent = new SolidColorBrush(accent),
-                    AccentForeground = baseTheme.AccentForeground,
-                    Border = baseTheme.Border,
-                    Error = baseTheme.Error,
-                    Success = baseTheme.Success,
-                    Warning = baseTheme.Warning
-                };
+                    personnalise.Name = "Personnalisé";
+                    personnalise.Accent = new SolidColorBrush(accent);
 
-                ThemeManager.RegisterTheme("Personnalisé", personnalise);
-                ThemeManager.ApplyTheme("Personnalisé");
-                return;
+                    ThemeManager.RegisterTheme("Personnalisé", personnalise);
+                    ThemeManager.ApplyTheme("Personnalisé");
+                    return;
+                }
             }
             catch
             {

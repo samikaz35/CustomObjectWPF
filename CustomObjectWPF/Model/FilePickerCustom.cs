@@ -1,6 +1,14 @@
 // CustomObjectWPF — FilePickerCustom
+//
+// Langue (v56) : les textes par défaut (bouton, titre et filtre
+// du dialogue, texte d'aide) suivent UiLanguage (ou la Language
+// héritée), textes FR/EN/DE/ES embarqués, repli anglais hors
+// des 4 langues — même mécanisme que RichTextBoxCustom (v55).
+// FilePicked transporte le chemin choisi (e.FilePath, v56).
 
 using Microsoft.Win32;
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
@@ -32,12 +40,51 @@ public enum FilePickerMode
 }
 
 /// <summary>
+/// Arguments de l'événement FilePicked (v56) : le chemin complet
+/// du fichier choisi dans la boîte de dialogue, en plus des
+/// informations habituelles d'un événement routé (Source...).
+/// Avant la v56, il fallait relire SelectedFilePath dans le
+/// handler ; e.FilePath donne le chemin directement (c'est la
+/// même valeur que SelectedFilePath après le choix).
+/// </summary>
+public class FilePickedEventArgs : RoutedEventArgs
+{
+    public FilePickedEventArgs(RoutedEvent routedEvent, object source, string filePath)
+        : base(routedEvent, source)
+    {
+        FilePath = filePath;
+    }
+
+    /// <summary>
+    /// Chemin complet du fichier choisi (jamais vide : l'événement
+    /// n'est levé que quand un fichier est choisi).
+    /// </summary>
+    public string FilePath { get; }
+}
+
+/// <summary>
+/// Handler de l'événement FilePicked (v56) : reçoit des
+/// FilePickedEventArgs, donc e.FilePath est directement lisible.
+/// Les handlers existants en (object, RoutedEventArgs) et les
+/// lambdas (s, e) =&gt; continuent de compiler (contravariance :
+/// FilePickedEventArgs dérive de RoutedEventArgs) ; seul du code
+/// qui typerait explicitement un RoutedEventHandler pour cet
+/// événement devrait passer à FilePickedEventHandler.
+/// </summary>
+public delegate void FilePickedEventHandler(object sender, FilePickedEventArgs e);
+
+/// <summary>
 /// Champ en lecture seule qui affiche le chemin d'un fichier + bouton
 /// « Parcourir… » qui ouvre la boîte de dialogue Windows.
 /// Le chemin choisi est dans SelectedFilePath (TwoWay : lisible et
 /// modifiable en code, bindable en XAML) et l'événement FilePicked
-/// est déclenché quand l'utilisateur choisit un fichier.
+/// est déclenché quand l'utilisateur choisit un fichier, avec le
+/// chemin dans e.FilePath (v56).
 /// Si l'utilisateur annule la boîte de dialogue, rien ne change.
+/// Ses textes par défaut (bouton, titre et filtre du dialogue,
+/// texte d'aide) suivent UiLanguage (ou la Language héritée),
+/// textes FR/EN/DE/ES embarqués (v56) ; une valeur explicite
+/// (Filter, DialogTitle, ButtonContent, Watermark) gagne toujours.
 /// </summary>
 public class FilePickerCustom : Control
 {
@@ -64,8 +111,11 @@ public class FilePickerCustom : Control
     {
         if (d is FilePickerCustom c)
         {
-            c.RaiseEvent(new RoutedPropertyChangedEventArgs<string>(
-                (string)e.OldValue, (string)e.NewValue, SelectedFilePathChangedEvent));
+            if (!SilentUpdate.IsSilent)
+            {
+                c.RaiseEvent(new RoutedPropertyChangedEventArgs<string>(
+                    (string)e.OldValue, (string)e.NewValue, SelectedFilePathChangedEvent));
+            }
         }
     }
 
@@ -76,27 +126,35 @@ public class FilePickerCustom : Control
 
     /// <summary>
     /// Filtre de la boîte de dialogue, au format Windows :
-    /// "Nom|*.ext|Nom|*.ext". Défaut : "Tous les fichiers|*.*".
-    /// Ex. : "Images|*.png;*.jpg;*.jpeg|Tous les fichiers|*.*".
-    /// Un filtre mal formé fait planter la boîte de dialogue
-    /// (ArgumentException, comme avec un OpenFileDialog classique).
+    /// "Nom|*.ext|Nom|*.ext". null (défaut, v56) = filtre
+    /// localisé « tous les fichiers » selon UiLanguage (FR
+    /// "Tous les fichiers|*.*", EN "All files|*.*", DE "Alle
+    /// Dateien|*.*", ES "Todos los archivos|*.*") ; une valeur
+    /// explicite gagne toujours. Ex. : "Images|*.png;*.jpg;*.jpeg|
+    /// Tous les fichiers|*.*". Un filtre mal formé fait planter
+    /// la boîte de dialogue (ArgumentException, comme avec un
+    /// OpenFileDialog classique).
     /// </summary>
     public static readonly DependencyProperty FilterProperty =
         DependencyProperty.Register(
             nameof(Filter),
             typeof(string),
             typeof(FilePickerCustom),
-            new PropertyMetadata("Tous les fichiers|*.*"));
+            new PropertyMetadata(null));
 
     /// <summary>
-    /// Titre de la boîte de dialogue. Défaut : "Choisir un fichier".
+    /// Titre de la boîte de dialogue. null (défaut, v56) = titre
+    /// localisé selon UiLanguage (FR "Choisir un fichier", EN
+    /// "Choose a file", DE "Datei auswählen", ES "Elegir un
+    /// archivo") ; une valeur explicite gagne toujours (vide =
+    /// dialogue sans titre).
     /// </summary>
     public static readonly DependencyProperty DialogTitleProperty =
         DependencyProperty.Register(
             nameof(DialogTitle),
             typeof(string),
             typeof(FilePickerCustom),
-            new PropertyMetadata("Choisir un fichier"));
+            new PropertyMetadata(null));
 
     /// <summary>
     /// Open (défaut) = OpenFileDialog, Save = SaveFileDialog.
@@ -109,16 +167,19 @@ public class FilePickerCustom : Control
             new PropertyMetadata(FilePickerMode.Open));
 
     /// <summary>
-    /// Contenu du bouton (texte par défaut : "Parcourir…").
-    /// object, pas string : tu peux mettre autre chose qu'un texte
-    /// (ex. : une Image, pour un bouton avec une icône).
+    /// Contenu du bouton. null (défaut, v56) = texte localisé
+    /// selon UiLanguage (FR "Parcourir…", EN "Browse…", DE
+    /// "Durchsuchen…", ES "Examinar…") ; une valeur explicite
+    /// gagne toujours. object, pas string : tu peux mettre autre
+    /// chose qu'un texte (ex. : une Image, pour un bouton avec
+    /// une icône).
     /// </summary>
     public static readonly DependencyProperty ButtonContentProperty =
         DependencyProperty.Register(
             nameof(ButtonContent),
             typeof(object),
             typeof(FilePickerCustom),
-            new PropertyMetadata("Parcourir…"));
+            new PropertyMetadata(null, OnButtonContentChanged));
 
     /// <summary>
     /// Dossier ouvert par la boîte de dialogue au départ.
@@ -132,6 +193,25 @@ public class FilePickerCustom : Control
             typeof(string),
             typeof(FilePickerCustom),
             new PropertyMetadata(null));
+
+    /// <summary>
+    /// Langue des textes par défaut du contrôle (bouton
+    /// « Parcourir… », titre et filtre de la boîte de dialogue,
+    /// texte d'aide) : une étiquette BCP 47 ("fr-FR", "en-US",
+    /// "de-DE", "es-ES"...). Vide (défaut) = suit la Language
+    /// héritée (celle de la fenêtre). Textes embarqués
+    /// FR/EN/DE/ES ; une autre langue retombe en anglais. Une
+    /// valeur explicite (Filter, DialogTitle, ButtonContent,
+    /// Watermark posés par l'app) gagne toujours sur la table.
+    /// Même mécanisme que RichTextBoxCustom (v55), étendu ici
+    /// en v56.
+    /// </summary>
+    public static readonly DependencyProperty UiLanguageProperty =
+        DependencyProperty.Register(
+            nameof(UiLanguage),
+            typeof(string),
+            typeof(FilePickerCustom),
+            new PropertyMetadata("", OnUiLanguageChanged));
 
     /// <summary>
     /// Vrai = l'utilisateur peut aussi taper / coller un chemin à la
@@ -188,16 +268,19 @@ public class FilePickerCustom : Control
             new PropertyMetadata(null));
 
     /// <summary>
-    /// Texte d'aide affiché quand aucun fichier n'est choisi
-    /// (ex. "Aucun fichier choisi"). Défaut : "Aucun fichier choisi".
-    /// Vide = pas de texte d'aide.
+    /// Texte d'aide affiché quand aucun fichier n'est choisi.
+    /// null (défaut, v56) = texte localisé selon UiLanguage (FR
+    /// "Aucun fichier choisi", EN "No file selected", DE "Keine
+    /// Datei ausgewählt", ES "Ningún archivo seleccionado") ;
+    /// une valeur explicite gagne toujours. Vide = pas de texte
+    /// d'aide.
     /// </summary>
     public static readonly DependencyProperty WatermarkProperty =
         DependencyProperty.Register(
             nameof(Watermark),
             typeof(string),
             typeof(FilePickerCustom),
-            new PropertyMetadata("Aucun fichier choisi"));
+            new PropertyMetadata(null, OnWatermarkChanged));
 
     /// <summary>
     /// Couleur du texte d'aide. Défaut : gris #FF808080.
@@ -397,15 +480,15 @@ public class FilePickerCustom : Control
         set => SetValue(SelectedFilePathProperty, value);
     }
 
-    public string Filter
+    public string? Filter
     {
-        get => (string)GetValue(FilterProperty);
+        get => (string?)GetValue(FilterProperty);
         set => SetValue(FilterProperty, value);
     }
 
-    public string DialogTitle
+    public string? DialogTitle
     {
-        get => (string)GetValue(DialogTitleProperty);
+        get => (string?)GetValue(DialogTitleProperty);
         set => SetValue(DialogTitleProperty, value);
     }
 
@@ -427,6 +510,12 @@ public class FilePickerCustom : Control
         set => SetValue(InitialDirectoryProperty, value);
     }
 
+    public string UiLanguage
+    {
+        get => (string)GetValue(UiLanguageProperty);
+        set => SetValue(UiLanguageProperty, value);
+    }
+
     public bool IsEditable
     {
         get => (bool)GetValue(IsEditableProperty);
@@ -445,9 +534,9 @@ public class FilePickerCustom : Control
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
-    public string Watermark
+    public string? Watermark
     {
-        get => (string)GetValue(WatermarkProperty);
+        get => (string?)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
@@ -644,6 +733,14 @@ public class FilePickerCustom : Control
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+
+        // Langue (v56) : le texte du bouton et le texte d'aide
+        // suivent UiLanguage (ou la Language héritée). Au Loaded,
+        // l'héritage de Language est résolu : on rafraîchit une
+        // fois ; ensuite OnPropertyChanged (LanguageProperty) et
+        // le callback de UiLanguage gardent tout à jour. Aucun
+        // abonnement statique : le contrôle se suffit à lui-même.
+        Loaded += (_, _) => RefreshLangueUi();
     }
 
     #endregion
@@ -666,6 +763,21 @@ public class FilePickerCustom : Control
         }
     }
 
+    private static void OnUiLanguageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is FilePickerCustom picker) picker.RefreshLangueUi();
+    }
+
+    private static void OnButtonContentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is FilePickerCustom picker) picker.RefreshButtonContent();
+    }
+
+    private static void OnWatermarkChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is FilePickerCustom picker) picker.RefreshWatermarkText();
+    }
+
     #endregion
 
     #region Néon (lueur sur la bordure, texte net)
@@ -675,6 +787,7 @@ public class FilePickerCustom : Control
     // désactivé + flou). RA8.1 / RA8.2.
     private Border? _glowBorder;
     private Controls.TextBox? _pathTextBox;
+    private Controls.TextBlock? _watermarkText;
     private Controls.Button? _browseButton;
     private Controls.Border? _browseButtonBorder;
     private bool _isBrowseHovered;
@@ -816,22 +929,154 @@ public class FilePickerCustom : Control
 
     #endregion
 
+    #region Langue (textes par défaut localisés, v56)
+
+    // --- Langue de l'interface du contrôle (v56) ---
+    // Textes embarqués (FR/EN/DE/ES) : le contrôle se suffit à
+    // lui-même, sans le gestionnaire de langue de la vitrine.
+    // La langue effective vient de UiLanguage, sinon de la
+    // Language héritée ; hors des 4 langues, les textes
+    // retombent en anglais (Samuel, 2026-12-01, décision v55
+    // étendue à FilePicker en v56). Résolution à l'usage : les
+    // DPs Filter / DialogTitle / ButtonContent / Watermark ne
+    // sont jamais réécrits — null veut dire « table », une
+    // valeur explicite (locale, Style ou Binding) gagne
+    // toujours. La résolution de la langue (quelle table) est
+    // partagée : LanguageResolver (Common.cs, v56) — même
+    // logique que RichTextBoxCustom, les tables restent ici.
+
+    private static readonly Dictionary<string, string> TextesFr = new()
+    {
+        { "FilePicker_Button_Browse", "Parcourir…" },
+        { "FilePicker_Dialog_Title", "Choisir un fichier" },
+        { "FilePicker_Dialog_FilterAllFiles", "Tous les fichiers" },
+        { "FilePicker_Watermark_NoFile", "Aucun fichier choisi" },
+    };
+
+    private static readonly Dictionary<string, string> TextesEn = new()
+    {
+        { "FilePicker_Button_Browse", "Browse…" },
+        { "FilePicker_Dialog_Title", "Choose a file" },
+        { "FilePicker_Dialog_FilterAllFiles", "All files" },
+        { "FilePicker_Watermark_NoFile", "No file selected" },
+    };
+
+    private static readonly Dictionary<string, string> TextesDe = new()
+    {
+        { "FilePicker_Button_Browse", "Durchsuchen…" },
+        { "FilePicker_Dialog_Title", "Datei auswählen" },
+        { "FilePicker_Dialog_FilterAllFiles", "Alle Dateien" },
+        { "FilePicker_Watermark_NoFile", "Keine Datei ausgewählt" },
+    };
+
+    private static readonly Dictionary<string, string> TextesEs = new()
+    {
+        { "FilePicker_Button_Browse", "Examinar…" },
+        { "FilePicker_Dialog_Title", "Elegir un archivo" },
+        { "FilePicker_Dialog_FilterAllFiles", "Todos los archivos" },
+        { "FilePicker_Watermark_NoFile", "Ningún archivo seleccionado" },
+    };
+
+    // Texte d'interface dans la langue effective : table
+    // embarquée choisie par LanguageResolver (UiLanguage, sinon
+    // Language héritée ; hors fr/de/es -> anglais), sinon le
+    // repli anglais du site d'appel si la clé est absente.
+    private string TexteLangue(string cle, string repliAnglais)
+    {
+        Dictionary<string, string> table =
+            LanguageResolver.ResolveTableKey(UiLanguage, Language.IetfLanguageTag) switch
+            {
+                "fr" => TextesFr,
+                "de" => TextesDe,
+                "es" => TextesEs,
+                _ => TextesEn,
+            };
+        return table.TryGetValue(cle, out string? valeur) ? valeur : repliAnglais;
+    }
+
+    // Rafraîchit tout ce qui dépend de la langue et qui est
+    // affiché en continu : contenu du bouton et texte d'aide.
+    // Le titre et le filtre du dialogue sont résolus à
+    // l'ouverture (FiltreEffectif / TitreEffectif), pas ici.
+    // Appelé au changement de UiLanguage, au changement de la
+    // Language héritée et au Loaded. Chaque méthode appelée
+    // garde ses champs null (RA6.1 : template pas encore
+    // appliqué pendant le chargement).
+    private void RefreshLangueUi()
+    {
+        RefreshButtonContent();
+        RefreshWatermarkText();
+    }
+
+    // Contenu effectif du bouton : ButtonContent explicite, ou
+    // le texte localisé « Parcourir… » quand ButtonContent vaut
+    // null. Posé en code sur le bouton interne (pas de Binding
+    // dans le template : la valeur effective dépend de la
+    // langue, pas seulement de la DP). Bouton pas encore créé :
+    // ne fait rien, OnApplyTemplate rappellera.
+    private void RefreshButtonContent()
+    {
+        if (_browseButton == null) return;
+        _browseButton.Content = ButtonContent ?? TexteLangue("FilePicker_Button_Browse", "Browse…");
+    }
+
+    // Texte d'aide effectif : Watermark explicite (vide = pas
+    // de texte d'aide), ou le texte localisé quand Watermark
+    // vaut null. Posé en code sur le TextBlock du template
+    // (même raison que RefreshButtonContent).
+    private void RefreshWatermarkText()
+    {
+        if (_watermarkText == null) return;
+        _watermarkText.Text = Watermark ?? TexteLangue("FilePicker_Watermark_NoFile", "No file selected");
+    }
+
+    // Filtre effectif du dialogue : Filter explicite, ou le
+    // filtre localisé « tous les fichiers » (libellé de la
+    // table + pattern *.*).
+    private string FiltreEffectif()
+    {
+        return Filter ?? (TexteLangue("FilePicker_Dialog_FilterAllFiles", "All files") + "|*.*");
+    }
+
+    // Titre effectif du dialogue : DialogTitle explicite, ou
+    // le titre localisé de la table.
+    private string TitreEffectif()
+    {
+        return DialogTitle ?? TexteLangue("FilePicker_Dialog_Title", "Choose a file");
+    }
+
+    #endregion
+
     #region Template et événements
 
     /// <summary>
     /// Événement levé quand l'utilisateur choisit un fichier dans la
     /// boîte de dialogue (clic sur « Ouvrir » / « Enregistrer »).
-    /// Le chemin est dans SelectedFilePath. Si l'utilisateur annule,
+    /// Le chemin choisi est dans e.FilePath (v56 ; c'est aussi la
+    /// nouvelle valeur de SelectedFilePath). Si l'utilisateur annule,
     /// l'événement n'est PAS levé et SelectedFilePath ne change pas.
     /// Un chemin tapé à la main (IsEditable) ne lève PAS cet événement.
+    /// En XAML : FilePicked="MonFichier_FilePicked".
+    /// En code : monFichier.FilePicked += (s, e) =&gt; { string p = e.FilePath; };
     /// </summary>
     public static readonly RoutedEvent FilePickedEvent = EventManager.RegisterRoutedEvent(
-        nameof(FilePicked), RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(FilePickerCustom));
+        nameof(FilePicked), RoutingStrategy.Bubble, typeof(FilePickedEventHandler), typeof(FilePickerCustom));
 
-    public event RoutedEventHandler FilePicked
+    public event FilePickedEventHandler FilePicked
     {
         add => AddHandler(FilePickedEvent, value);
         remove => RemoveHandler(FilePickedEvent, value);
+    }
+
+    // La Language héritée change (xml:lang de la fenêtre, bascule
+    // de langue de l'app hôte) : les textes par défaut suivent,
+    // comme au changement de UiLanguage (v56). Les méthodes de
+    // rafraîchissement gardent leurs champs null (template pas
+    // encore appliqué pendant le chargement : aucun plantage).
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == LanguageProperty) RefreshLangueUi();
     }
 
     public override void OnApplyTemplate()
@@ -850,6 +1095,7 @@ public class FilePickerCustom : Control
 
         _glowBorder = Template.FindName("glowBorder", this) as Border;
         _pathTextBox = Template.FindName("pathTextBox", this) as Controls.TextBox;
+        _watermarkText = Template.FindName("watermark", this) as Controls.TextBlock;
         _browseButton = Template.FindName("browseButton", this) as Controls.Button;
         Grid? fieldGrid = Template.FindName("fieldGrid", this) as Grid;
         // La bordure du bouton n'existe pas encore ici (son template
@@ -870,6 +1116,8 @@ public class FilePickerCustom : Control
         RefreshReadOnly();
         RefreshButtonBackground();
         RefreshButtonForeground();
+        RefreshButtonContent();
+        RefreshWatermarkText();
         RefreshTextBoxVisibility();
         RefreshNeon();
         AttachBadge(fieldGrid);
@@ -919,8 +1167,11 @@ public class FilePickerCustom : Control
         FileDialog dialog = Mode == FilePickerMode.Save
             ? new SaveFileDialog()
             : new OpenFileDialog();
-        dialog.Filter = Filter ?? "Tous les fichiers|*.*";
-        dialog.Title = DialogTitle ?? "Choisir un fichier";
+        // Résolution à l'usage (v56) : valeur explicite si
+        // l'app en a posé une, sinon le texte localisé de la
+        // table (les DPs ne sont jamais réécrits).
+        dialog.Filter = FiltreEffectif();
+        dialog.Title = TitreEffectif();
         // Extension par défaut (Save surtout) : si l'utilisateur tape
         // un nom sans extension, Windows ajoute celle-ci (si
         // AddExtension est vrai). Sans le point : « json », pas « .json ».
@@ -965,7 +1216,7 @@ public class FilePickerCustom : Control
             // SetCurrentValue : le choix met à jour la source du
             // Binding TwoWay au lieu de le détruire (RA2.5).
             SetCurrentValue(SelectedFilePathProperty, dialog.FileName);
-            RaiseEvent(new RoutedEventArgs(FilePickedEvent, this));
+            RaiseEvent(new FilePickedEventArgs(FilePickedEvent, this, dialog.FileName));
         }
         // Annulé (resultat != true) : rien ne change, pas d'événement.
     }
@@ -1064,9 +1315,10 @@ public class FilePickerCustom : Control
         watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
         watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
         watermark.SetValue(UIElement.OpacityProperty, 0.6);
-        watermark.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
+        // Texte posé en code (RefreshWatermarkText, v56) : la
+        // valeur effective dépend de la langue (Watermark null
+        // = texte localisé), un Binding direct sur la DP ne
+        // peut pas l'exprimer.
         watermark.SetBinding(
             Controls.TextBlock.ForegroundProperty,
             new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
@@ -1087,9 +1339,9 @@ public class FilePickerCustom : Control
         browseButton.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
         browseButton.SetValue(FrameworkElement.CursorProperty, Cursors.Hand);
         browseButton.SetValue(Controls.Control.TemplateProperty, BuildBrowseButtonTemplate());
-        browseButton.SetBinding(
-            Controls.ContentControl.ContentProperty,
-            new WPF.Data.Binding(nameof(ButtonContent)) { RelativeSource = templatedParent });
+        // Contenu posé en code (RefreshButtonContent, v56) :
+        // même raison que le texte d'aide (ButtonContent null
+        // = texte localisé selon la langue effective).
 
         grid.AppendChild(pathTextBox);
         grid.AppendChild(watermark);
@@ -1196,7 +1448,8 @@ public class FilePickerCustom : Control
     /// <summary>
     /// Template du bouton « Parcourir… » : une bordure (le fond de
     /// survol est posé en code, RefreshButtonBackground) + le contenu
-    /// (ButtonContent, affiché par le ContentPresenter). Les coins de
+    /// (contenu effectif du bouton, posé par RefreshButtonContent,
+    /// affiché par le ContentPresenter). Les coins de
     /// gauche sont à 0, ceux de droite suivent le CornerRadius du
     /// champ (RefreshButtonCornerRadius).
     /// </summary>

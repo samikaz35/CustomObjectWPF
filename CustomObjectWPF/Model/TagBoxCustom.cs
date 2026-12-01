@@ -40,6 +40,38 @@ public class TagEventArgs : RoutedEventArgs
 public delegate void TagEventHandler(object sender, TagEventArgs e);
 
 /// <summary>
+/// Arguments de l'événement TagsChanged (nouveau v56) : ce qui a
+/// changé dans la collection Tags, en une seule fois.
+/// AddedTags = les tags ajoutés, RemovedTags = les tags enlevés,
+/// Action = le genre de changement (Add, Remove, Replace, Move,
+/// Reset — Reset couvre Tags.Clear() et le remplacement complet
+/// de la collection). Le contenu complet est aussi lisible via
+/// Tags sur le contrôle.
+/// </summary>
+public class TagsChangedEventArgs : RoutedEventArgs
+{
+    public TagsChangedEventArgs(
+        RoutedEvent routedEvent,
+        NotifyCollectionChangedAction action,
+        IReadOnlyList<string> tagsAjoutes,
+        IReadOnlyList<string> tagsEnleves)
+        : base(routedEvent)
+    {
+        Action = action;
+        AddedTags = tagsAjoutes;
+        RemovedTags = tagsEnleves;
+    }
+
+    public NotifyCollectionChangedAction Action { get; }
+
+    public IReadOnlyList<string> AddedTags { get; }
+
+    public IReadOnlyList<string> RemovedTags { get; }
+}
+
+public delegate void TagsChangedEventHandler(object sender, TagsChangedEventArgs e);
+
+/// <summary>
 /// Champ de tags (pastilles) : on tape un mot, Entrée ou virgule, et
 /// le mot devient une pastille avec un X pour l'enlever. Backspace
 /// sur le champ vide enlève le dernier tag. Le champ se vide après
@@ -89,6 +121,11 @@ public delegate void TagEventHandler(object sender, TagEventArgs e);
 /// dans la fenêtre pour la syntaxe par élément ci-dessus.)
 /// En code : monTagBox.TryAddTag("C#"); monTagBox.Tags.Remove("WPF");
 ///   foreach (string tag in monTagBox.Tags) { ... }
+/// Événements : TagAdded / TagRemoved (un tag à la fois) et
+/// TagsChanged (nouveau v56 : un seul événement par changement de
+/// la collection, y compris Tags.Clear() et le remplacement de la
+/// collection par Binding ou code — c'est lui qu'on écoute pour
+/// sauvegarder sans rater un cas).
 /// </summary>
 public class TagBoxCustom : Control
 {
@@ -506,7 +543,7 @@ public class TagBoxCustom : Control
 
     #endregion
 
-    #region Événements TagAdded / TagRemoved
+    #region Événements TagAdded / TagRemoved / TagsChanged
 
     /// <summary>
     /// Se déclenche quand un tag est ajouté (Entrée / virgule dans
@@ -532,7 +569,8 @@ public class TagBoxCustom : Control
     /// Backspace sur le champ vide, ou Tags.Remove en code).
     /// e.Tag = le tag enlevé. Attention : Tags.Clear() ne lève PAS
     /// TagRemoved un par un (la collection lève un seul événement
-    /// Reset, sans la liste des tags enlevés) — voir API.md.
+    /// Reset, sans la liste des tags enlevés) — TagsChanged, lui,
+    /// donne la liste complète des tags enlevés (nouveau v56).
     /// </summary>
     public static readonly RoutedEvent TagRemovedEvent =
         EventManager.RegisterRoutedEvent(
@@ -545,6 +583,33 @@ public class TagBoxCustom : Control
     {
         add => AddHandler(TagRemovedEvent, value);
         remove => RemoveHandler(TagRemovedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand la collection Tags change, en une seule
+    /// fois par changement (nouveau v56) : ajout, retrait,
+    /// Tags.Clear(), ou remplacement complet de la collection
+    /// (Binding, code, XAML). e.AddedTags / e.RemovedTags donnent
+    /// les tags ajoutés et enlevés (pour Clear, RemovedTags
+    /// contient tous les tags qui étaient là) ; e.Action donne le
+    /// genre de changement. Ordre : TagAdded / TagRemoved (un par
+    /// tag) se déclenchent d'abord, puis TagsChanged une fois —
+    /// écoute TagsChanged pour sauvegarder sans rater le cas
+    /// Clear, que TagRemoved ne couvre pas.
+    /// En XAML : TagsChanged="MesTags_TagsChanged".
+    /// En code : monTagBox.TagsChanged += (s, e) => Sauver(monTagBox.Tags);
+    /// </summary>
+    public static readonly RoutedEvent TagsChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(TagsChanged),
+            RoutingStrategy.Bubble,
+            typeof(TagsChangedEventHandler),
+            typeof(TagBoxCustom));
+
+    public event TagsChangedEventHandler TagsChanged
+    {
+        add => AddHandler(TagsChangedEvent, value);
+        remove => RemoveHandler(TagsChangedEvent, value);
     }
 
     #endregion
@@ -799,6 +864,12 @@ public class TagBoxCustom : Control
 
     #region Tags : ajout / retrait / collection
 
+    // Photo du contenu de Tags après le dernier changement
+    // (nouveau v56) : un Reset de la collection (Tags.Clear()) ne
+    // dit pas quels tags ont disparu, donc on garde la copie
+    // d'avant pour remplir RemovedTags de TagsChanged.
+    private List<string> _contenuPrecedent = new();
+
     private void OnTagsChangedInternal(
         ObservableCollection<string>? ancienne,
         ObservableCollection<string>? nouvelle)
@@ -809,6 +880,23 @@ public class TagBoxCustom : Control
             nouvelle.CollectionChanged += Tags_CollectionChanged;
         RebuildTags();
         RefreshWatermark();
+
+        // Remplacement complet de la collection (nouveau v56) :
+        // TagsChanged avec l'ancien contenu en RemovedTags et le
+        // nouveau en AddedTags. Rien si le contenu est le même
+        // (ex. la collection vide posée par le constructeur) : pas
+        // d'événement pendant le chargement interne du contrôle.
+        List<string> avant = ancienne == null ? new List<string>() : new List<string>(ancienne);
+        List<string> apres = nouvelle == null ? new List<string>() : new List<string>(nouvelle);
+        _contenuPrecedent = apres;
+        if (!SilentUpdate.IsSilent && !avant.SequenceEqual(apres))
+        {
+            RaiseEvent(new TagsChangedEventArgs(
+                TagsChangedEvent,
+                NotifyCollectionChangedAction.Reset,
+                apres,
+                avant));
+        }
     }
 
     // La collection a changé (ajout / retrait en code ou via
@@ -822,7 +910,7 @@ public class TagBoxCustom : Control
         {
             foreach (object? item in e.NewItems)
             {
-                if (item is string ajoute)
+                if (item is string ajoute && !SilentUpdate.IsSilent)
                     RaiseEvent(new TagEventArgs(TagAddedEvent, ajoute));
             }
         }
@@ -830,10 +918,39 @@ public class TagBoxCustom : Control
         {
             foreach (object? item in e.OldItems)
             {
-                if (item is string enleve)
+                if (item is string enleve && !SilentUpdate.IsSilent)
                     RaiseEvent(new TagEventArgs(TagRemovedEvent, enleve));
             }
         }
+
+        // TagsChanged (nouveau v56) : un seul événement pour tout
+        // le changement, après les TagAdded / TagRemoved un par un.
+        // Pour un Reset (Tags.Clear()), la collection ne dit pas ce
+        // qui a disparu : on le déduit de la photo d'avant.
+        List<string> ajoutes = new();
+        List<string> enleves = new();
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            List<string> apres = Tags == null ? new List<string>() : new List<string>(Tags);
+            enleves.AddRange(_contenuPrecedent);
+            ajoutes.AddRange(apres);
+        }
+        else
+        {
+            if (e.NewItems != null)
+                foreach (object? item in e.NewItems)
+                    if (item is string ajoute) ajoutes.Add(ajoute);
+            if (e.OldItems != null)
+                foreach (object? item in e.OldItems)
+                    if (item is string enleve) enleves.Add(enleve);
+        }
+        _contenuPrecedent = Tags == null ? new List<string>() : new List<string>(Tags);
+        if (!SilentUpdate.IsSilent)
+        {
+            RaiseEvent(new TagsChangedEventArgs(
+                TagsChangedEvent, e.Action, ajoutes, enleves));
+        }
+
         RebuildTags();
         RefreshWatermark();
     }
