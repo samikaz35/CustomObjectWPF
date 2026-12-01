@@ -6,7 +6,7 @@ My first **VibeCoding** project.
 
 The idea is to experiment with vibe coding — coding by describing what I want to an AI, then iterating — by creating **assets for my future WPF projects**: a custom controls library, in a reusable library project.
 
-> **Current version: v53** — 31 controls, 524 examples + 39 code blocks in the showcase. Library = the `CustomObjectWPF` project (WPF class library, 36 files; the 31 toolbox icons were removed in v53 at Samuel's request).
+> **Current version: v54** — 31 controls, 526 examples + 39 code blocks in the showcase. Library = the `CustomObjectWPF` project (WPF class library, 36 files; the 31 toolbox icons were removed in v53 at Samuel's request).
 
 ---
 
@@ -150,7 +150,7 @@ That's it. **No NuGet package, no DLL to copy, no image folder to copy — just 
 
 ## The showcase (demo)
 
-The `Vitrine/` project shows **all the controls** with navigation: **one page per control, one example per property** (524 examples + 39 code blocks, 42 pages: the home + one page per control, 2 system pages, 7 shared-property pages and the generator), with concrete use cases (quantity, rating out of 10, price, email, phone...).
+The `Vitrine/` project shows **all the controls** with navigation: **one page per control, one example per property** (526 examples + 39 code blocks, 42 pages: the home + one page per control, 2 system pages, 7 shared-property pages and the generator), with concrete use cases (quantity, rating out of 10, price, email, phone...). The sidebar groups are collapsible sections (`ExpanderCustom`, expanded by default — new in v54): click a group header to fold it; while you search, groups with results unfold automatically and your folds come back when the search is cleared.
 
 To launch it:
 
@@ -266,6 +266,8 @@ A button. It stays “held” even if the mouse slides off the button afterwards
 | `IconSpacing` | `double` | `16` | The spacing between the icon and the text. The text stays centered in the button. |
 | `IconPosition` | `IconPosition` | `Left` | The icon position: `Left` (left of the text) or `Right` (right of the text). The icon is at `IconSpacing` from the text, the text stays centered. |
 | `IconColor` | `Brush` | `null` (original icon) | The icon color (tint). It only works if the icon is **monochrome** (one color, like the black magnifier): a color image shows as-is, with no tint. |
+| `Padding` | `Thickness` | `12,4,12,4` | The space between the button's edge and its content (new in v54 — before, `Padding` was silently ignored). The text stays centered in the remaining area, the icon offset is added on top. |
+| `MinHeight` | `double` | `32` | The button's minimum height (new in v54 — before, a button with no `Height` was squeezed to about 18 px). Set `MinHeight="0"` to get the old freedom back. |
 | `IsLoading` | `bool` | `False` | When true, the content is replaced by a spinning arc, and the click is ignored while loading. You set it back to `False` when the action is done. See [IsLoading in action](#isloading-en-action). |
 | `LoadingColor` | `Brush` | `null` (= `Foreground`) | The spinning arc color (the loading “logo”). By default, it's the text color. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow (see [The Neon](#the-neon)). |
@@ -829,9 +831,9 @@ A star rating: click a star to pick the rating, hover to preview (HoverBrush). F
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `Value` | `double` | `0` | The current rating (bindable both ways). Clamped to 0–Maximum, rounded to the integer (or to 0.5 if `AllowHalfStars`). A NaN becomes 0. |
+| `Value` | `double` | `0` | The current rating (bindable both ways). Coerced to 0–Maximum and rounded to the integer (or to 0.5 if `AllowHalfIcons`) the RangeBase way: the *effective* value is clamped but a TwoWay binding is never destroyed by clamping (new in v54). A NaN becomes 0. |
 | `Maximum` | `int` | `5` | The star count (minimum 1). If `Maximum` drops below `Value`, `Value` is clamped. |
-| `AllowHalfStars` | `bool` | `False` | Allows half-stars: click on the left half of a star = +0.5. |
+| `AllowHalfIcons` | `bool` | `False` | Allows half-icons: click on the left half of an icon = +0.5. |
 | `IsReadOnly` | `bool` | `False` | Display only: no click, no hover preview, no keyboard. |
 | `IconSize` | `double` | `24` | One icon's size, in px (width = height). |
 | `IconSpacing` | `double` | `4` | The horizontal spacing between two icons, in px (no spacing after the last one). |
@@ -845,11 +847,11 @@ A star rating: click a star to pick the rating, hover to preview (HoverBrush). F
 
 **No `CornerRadius` (on purpose, RA4.5.a)**: this control has no rectangle to round (only stars). **No `Watermark` (RA4.5)**: there's no text to type. **No default `Foreground` / `Background`**: the stars have their own neutral fallbacks (gold / light gray) and the background stays transparent so the whole surface catches clicks. **`BorderBrush` = each icon's outline** (`null` by default = no outline), `BorderThickness` = its thickness (1 if `BorderBrush` is set but thickness is 0) — it follows the icon's shape, even a heart.
 
-**Keyboard** (in addition to the mouse): right / up arrows = +1 (or +0.5 with `AllowHalfStars`), left / down arrows = −1, Home = 0, End = `Maximum`. Blocked when `IsReadOnly`.
+**Keyboard** (in addition to the mouse): right / up arrows = +1 (or +0.5 with `AllowHalfIcons`), left / down arrows = −1, Home = 0, End = `Maximum`. Blocked when `IsReadOnly`.
 
 ```xml
 <custom:RatingCustom Value="3" Maximum="5" />
-<custom:RatingCustom Value="3.5" Maximum="5" AllowHalfStars="True" />
+<custom:RatingCustom Value="3.5" Maximum="5" AllowHalfIcons="True" />
 <custom:RatingCustom Value="4" IsReadOnly="True" />
 <custom:RatingCustom Value="4" FilledBrush="Orange" EmptyBrush="#FF777777" HoverBrush="Red" ValueChanged="MaNote_ValueChanged" />
 <custom:RatingCustom Value="4" IconShape="Heart" BorderBrush="Red" BorderThickness="2" />
@@ -1410,6 +1412,8 @@ it's the low one that moves).
 | `Orientation` | `Orientation` | `Horizontal` | The slider direction: `Horizontal` (default) or `Vertical` (0 at the bottom, 100 at the top). |
 | `CornerRadius` | `CornerRadius` | `1000` | The track's, range's and thumbs' rounded corners. `0` = sharp corners, `1000` = pill (default, like the `SliderCustom` track). |
 | `ShowValuesLabel` | `bool` | `False` | Always shows both values below the slider (“20 – 80”), updated as you drag the thumbs. |
+| `SmallChange` | `double` | `1` | The arrow-key step on the active thumb (new in v54). Same name and default as `RangeBase.SmallChange`. A negative step reverses the arrows, `0` freezes them; NaN / infinity falls back to `1`. |
+| `LargeChange` | `double` | `10` | The PageUp / PageDown step on the active thumb (new in v54). Same name and default as `RangeBase.LargeChange`. NaN / infinity falls back to `10`. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow around the track. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
@@ -1423,15 +1427,17 @@ and the new value (clamped). See also the “Events” table.
 white set** (like the `SliderCustom`): the background stays transparent, the part
 visible is the track.
 
-**Keyboard** (in addition to the mouse): right / up arrows = +1, left
-/ down arrows = −1, PgUp / PgDn = ±10, Home / End = bounds — on the
-active thumb, i.e. the last dragged or clicked (the lower one by default).
+**Keyboard** (in addition to the mouse): right / up arrows = +`SmallChange`
+(1 by default), left / down arrows = −`SmallChange`, PgUp / PgDn =
+±`LargeChange` (10 by default), Home / End = bounds — on the active
+thumb, i.e. the last dragged or clicked (the lower one by default).
 Blocked when `IsEnabled` is false.
 
 ```xml
 <custom:RangeSliderCustom LowerValue="20" UpperValue="80" />
 <custom:RangeSliderCustom Minimum="0" Maximum="500" LowerValue="20" UpperValue="80" />
 <custom:RangeSliderCustom Minimum="0" Maximum="120" LowerValue="18" UpperValue="65" />
+<custom:RangeSliderCustom LowerValue="20" UpperValue="80" SmallChange="5" LargeChange="25" />
 <custom:RangeSliderCustom LowerValue="20" UpperValue="80" FillBrush="Orange" TrackBrush="DarkBlue" ThumbBrush="Red" LowerValueChanged="MonSlider_LowerValueChanged" UpperValueChanged="MonSlider_UpperValueChanged" />
 ```
 
@@ -1585,7 +1591,7 @@ like a plain text box until you turn it on.
 | `Text` | `string` | `""` | The plain text, without formatting. Setting `Text` replaces the whole document (formatting lost). |
 | `Document` | `FlowDocument` | `null` (= a fresh empty document) | The full document (text + formatting). Set it to start from formatted text; `Text` replaces it afterwards. |
 | `ShowToolbar` | `bool` | `False` | Shows the formatting toolbar above the field: font, size, bold / italic / underline / strikethrough, text color, highlighter, alignment, bullets, numbering, undo / redo, clear formatting, the search button (magnifier) and the visible “Source ⇄ Preview” switch at the end. |
-| `MarkdownPreview` | `bool` | `False` | Reads the text as Markdown (like Obsidian): titles, bold, italic, code, lists, quotes, links and rules. Use the visible “Source ⇄ Preview” button at the end of the toolbar to switch between the source and the preview: in preview, the formatting buttons are disabled (greyed out), only the switch stays clickable. The source text is never changed. Editing directly inside the rendered preview (true Obsidian live preview) is not supported. |
+| `MarkdownPreview` | `bool` | `False` | Reads the text as Markdown (like Obsidian): titles, bold, italic, code, lists, quotes, links and rules. Use the visible “Source ⇄ Preview” button at the end of the toolbar to switch between the source and the preview: in preview, the formatting buttons are disabled (greyed out), only the switch stays clickable. The source text is never changed. In preview, **click a block to edit its Markdown source in place** (like Obsidian's live preview, simplified): the block is replaced by an editable field with its source — **Esc cancels, Ctrl+Enter (or clicking elsewhere) confirms** and the preview re-renders. Enter or F2 on a focused block does the same; clicking below the last block starts a new one. One block at a time, and never when `IsReadOnly` is true. The word/character counts update live while you type in the block (Esc restores the previous counts). The mouse wheel scrolls the preview even while a block is being edited, and at the top/bottom ends the wheel is handed over to the surrounding page instead of getting stuck. Editing is per block (a whole list at once), not character-by-character WYSIWYG. |
 | `Zoom` | `double` | `1` | Zooms the whole field (editor + preview), from 0.5 to 3.0. Outside the range = brought back inside; NaN = 1.0. |
 | `SearchText` | `string` | `""` | The text to search for. `FindNext()` / `FindPrevious()` select the next / previous match (wrap-around), case-insensitive, `false` when empty or not found. The match is highlighted exactly on the searched word. The toolbar also has its own search button (magnifier, at the end): it opens a small search box with Next / Previous. |
 | `WordCount` | `int` | read-only | The number of words (blocks separated by spaces, like Word). |
@@ -1603,7 +1609,7 @@ like a plain text box until you turn it on.
 | `ToolbarButtonActiveBackground` | `Brush` | `null` (= `#FFC7E8F3`) | The background of a toolbar button when its state is active (bold on bold text). |
 | `ToolbarButtonForeground` | `Brush` | `null` (= `Foreground`) | The color of the toolbar buttons' icons and labels. |
 | `ToolbarButtonCornerRadius` | `CornerRadius` | `4` | The rounded corners of every toolbar button. |
-| `ShowStatusBar` | `bool` | `True` | Shows the status bar at the bottom of the field, with the word and character counts, like in Word. The counts stay readable from `WordCount` and `CharacterCount` when the bar is hidden. |
+| `ShowStatusBar` | `bool` | `True` | Shows the status bar at the bottom of the field, with the word and character counts, like in Word. The bar is visible at the same time as the toolbar, in source mode and in Markdown preview, and the counts update live on every change (typing, paste, undo/redo, `Text`/`Document` set in code or by binding, and while editing a Markdown block). The counts stay readable from `WordCount` and `CharacterCount` when the bar is hidden. |
 | `ToolbarDropDownBackground` | `Brush` | `null` (= the system's list background) | The background of the font and size drop-down lists in the toolbar. One setting for both lists. |
 | `ToolbarDropDownForeground` | `Brush` | `null` (= the system's list color) | The text color of the font and size drop-down lists in the toolbar. One setting for both lists. |
 | `ToolbarDropDownBorderBrush` | `Brush` | `null` (= the system's border) | The border color of the font and size drop-down lists in the toolbar. One setting for both lists. It also sets the border of the closed list field. |
@@ -1675,6 +1681,20 @@ int mots = monTexte.WordCount; // read-only
 | `PageChanged` | `PaginationCustom` | You **click on a number or a navigation button** (or arrows / code): the page changes, with the old and new page. | `PageChanged="MyMethod"` |
 | `TextChanged` | `RichTextBoxCustom` | The text **changes** (typing, paste, code or clear). | `TextChanged="MyMethod"` |
 | `SelectionChanged` | `RichTextBoxCustom` | The **selection or caret moves**. | `SelectionChanged="MyMethod"` |
+| `ValueChanged` | `NumericUpDownCustom` | The value **changes** (typing, buttons, wheel, arrows, code or binding), with the old and new value (coerced between `Minimum` and `Maximum`). Negative values work when `Minimum` allows them. | `ValueChanged="MyMethod"` |
+| `SelectionChanged` | `ComboBoxCustom` | The chosen item **changes** (click, code or binding), with `e.RemovedItems` / `e.AddedItems` — the standard `Selector` event. | `SelectionChanged="MyMethod"` |
+| `DropDownOpened` / `DropDownClosed` | `ComboBoxCustom` | The dropdown list **opens / closes**. | `DropDownOpened="MyMethod"` |
+| `SelectedDateChanged` | `DatePickerCustom` | The chosen date **changes** (calendar click, typing, code or binding), with the old and new date (`null` = no date). | `SelectedDateChanged="MyMethod"` |
+| `DisplayDateChanged` | `DatePickerCustom` | The month shown by the calendar **changes** (navigation arrows, code). | `DisplayDateChanged="MyMethod"` |
+| `CalendarOpened` / `CalendarClosed` | `DatePickerCustom` | The calendar **opens / closes**. | `CalendarOpened="MyMethod"` |
+| `Expanded` / `Collapsed` | `ExpanderCustom` | The content **opens / closes** (header click or code) — the standard `Expander` events. | `Expanded="MyMethod"` |
+| `PasswordChanged` | `PasswordBoxCustom` / `PasswordRevealCustom` | The password **changes** (typing, paste or code). The event carries no password: read `Password` in your handler. | `PasswordChanged="MyMethod"` |
+| `IsPasswordRevealedChanged` | `PasswordRevealCustom` | The password becomes **visible / hidden** (eye click or code). | `IsPasswordRevealedChanged="MyMethod"` |
+| `ValueChanged` | `ProgressBarCustom` / `CircularProgressBarCustom` | The value **changes** (code or binding), with the old and new value. | `ValueChanged="MyMethod"` |
+| `SelectedFilePathChanged` | `FilePickerCustom` | The path **changes** (dialog pick, typing or code), with the old and new path. Unlike `FilePicked`, it also fires for a path typed by hand. | `SelectedFilePathChanged="MyMethod"` |
+| `Opened` | `ToastCustom` | The toast **appears** (`IsOpen` set to true). | `Opened="MyMethod"` |
+
+**Observing values (new in v54):** every control that holds a value now raises a real event when it changes (keyboard, mouse, code or binding), so a project using only the library can react without polling. Bounded values (`NumericUpDownCustom.Value`, `RatingCustom.Value`, the `RangeSliderCustom` bounds, `PaginationCustom.CurrentPage`, `SliderCustom.Value`…) are *coerced* the RangeBase way: the effective value is clamped, but your TwoWay binding is never destroyed by the clamping, and internal gestures (clicks, drags, typing) always write back to your source. The library respects its properties (`Minimum`, `Maximum`, masks…) and imposes no showcase validation: negative numbers, for example, stay possible whenever `Minimum` allows them.
 
 ```csharp
 // Enter: start the search.
@@ -1791,6 +1811,7 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Fixes from Samuel's visual test. `ButtonCustom`: new `LoadingColor` property (`Brush`, `null` = `Foreground`) — the loading arc color (before, it was always the text color). `DatePickerCustom`: the `Calendar` now follows `CalendarBackground` — before, its white inner background stayed visible as a white border around the calendar when changing the Popup background (when `CalendarBackground` isn't set, the calendar stays transparent). `TabControlCustom`: `TabSpacing` no longer adds top or bottom margin — the uniform margin cut the tabs (the `TabPanel` doesn't count vertical margin in its height); the converter is renamed `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 left and right, 0 top and bottom).
 - **v29** — `TabControlCustom`: the tabs were no longer cut, but their 4 rounded corners left a dark notch on the content side. The content-side corners are now square (`TabCornerRadiusConverter`): the tab sits flat on the content area.
 - **v30** — `TabControlCustom`: tabs cut on the right and bottom, and badly embedded. The `TabSpacing` margin moves from the `TabItem` to the `tabBorder` (in the template, so in the desired size); the selected tab no longer has a border on the content side and overlaps the page border by 1 px (one single surface).
+- **v54** — The rest of the v52 test report + Samuel's 2026-12-01 requests: **17 new events** on 10 controls (`NumericUpDownCustom.ValueChanged`, `ComboBoxCustom.SelectionChanged` + `DropDownOpened`/`Closed`, `DatePickerCustom.SelectedDateChanged` + `DisplayDateChanged` + `CalendarOpened`/`Closed`, `ExpanderCustom.Expanded`/`Collapsed`, `PasswordChanged` on both password fields, `PasswordRevealCustom.IsPasswordRevealedChanged`, `ValueChanged` on both progress bars, `FilePickerCustom.SelectedFilePathChanged`, `ToastCustom.Opened`) — the showcase's `Surveiller*` workarounds are gone, it now uses the real events; **library-only audit**: bounded values are coerced the RangeBase way everywhere (a TwoWay binding survives clamping, internal gestures write back to the source, negatives stay possible when `Minimum` allows them, no more showcase validation inside the library); **Markdown preview is editable per block** (click a rendered block = edit its Markdown source in place, Esc cancels, Ctrl+Enter confirms); the whole **RichTextBox page now translates** FR/EN (25 descriptions were hard-coded English); remaining v53 fixes — loading time (V15: 15 pages initialize on first visit, code blocks fill per page, `ApplyLanguage`/`ApplyTheme` skip useless rewrites), `RatingCustom` neon effect per icon (RA8.1) + `AllowHalfStars` renamed `AllowHalfIcons`, the squashed Neon-page button (`ButtonCustom` now has `MinHeight` 32 and a working `Padding` 12,4,12,4), `RadioButtonCustom` dark text (theme/ancestor foreground fallback, same as `CheckBoxCustom`), `RangeSliderCustom.SmallChange`/`LargeChange` (RangeBase names and defaults); `loupe-noir.png` replaced by a real PNG (the repo file was a renamed WebP); the showcase sidebar groups are now collapsible `ExpanderCustom` sections (expanded by default; search unfolds the matching groups); test template updated (RA11.7/RA17.10) + new rules 17.11/17.12 verified. Showcase: 526 examples + 39 code blocks, 42 pages, 724 properties, 35 events, 1106 language keys. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.
 - **v53** — Fixes from Samuel's v52 test report (721 OK, 18 Problems, 36 actionable lines): crashes fixed — `RichTextBoxCustom` Clear Formatting + mouse wheel (the crash was in the showcase's wheel handler: a `FlowDocument` is not a `Visual`), generator validation (no more crash on invalid values); properties fixed / added / removed — `DividerCustom`: `TextPadding` + the 6 `Badge*` removed, `LinePattern` added (custom dash pattern as text); `RatingCustom`: `StarSize` / `StarSpacing` / `StarShape` renamed `IconSize` / `IconSpacing` / `IconShape`, Flame redrawn with a hole; new: `TextBoxCustom.ErrorBorderThickness`, `ToggleSwitchCustom.InvertOnOff`, `RangeSliderCustom.ShowValuesLabel`, `RadioButtonCustom.HoverBackground`, `RichTextBoxCustom.ShowStatusBar` (true by default, Word-style counts bar) + `ToolbarDropDownBackground` / `Foreground` / `BorderBrush`, the 12 shared scrollbar properties (`ScrollBar*`, incl. `ScrollBarTrackCornerRadius` + `ScrollBarArrow*`) on `ComboBoxCustom`, `ListBoxCustom`, `AutoCompleteBoxCustom`, `ScrollViewerCustom`, `SearchBoxCustom` and `TagBoxCustom`, `TimePickerCustom` hover properties + `ClockButtonHoverBackground` / `ButtonCornerRadius`, `ColorPickerCustom` dropdown + preset swatch properties, `ToastCustom.Host`; visuals — dark-theme text (`CheckBoxCustom`, progress percentages), `NumericUpDown` drawn symbols, uniform `SearchBox` / `TextBox` sizes, single-background `TabControl`, `TagBox` input lowered, `AutoCompleteBox` widths, Neon page ring, sidebar scrollbar; generator — validation everywhere, responsive color pickers, CornerRadius (single / per-corner), Copy button, visible labeled witness; Themes page rebuilt + greener Green theme + 4th theme Sunset (custom-theme playground); shared-property example cards removed from the control pages (link cards kept); toolbox icons removed at Samuel's request (`.bmp` files, `[ToolboxBitmap]` attributes, `EmbeddedResource` in the `.csproj`); test template updated (RA11.7 / RA17.10). Not fixed: loading time (V15 — investigated, no sure cause found) and the `RatingCustom` RA8.1 letter (to be decided by Samuel); `AllowHalfStars` keeps its name (to be decided by Samuel). Showcase: 524 examples + 39 code blocks, 42 pages (2 new shared pages: Hover, Scrollbar). **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.
 - **v52** — French / English switch in the showcase (v50 had replaced French with English; v52 brings both back, switchable at will, English by default): `LanguageManager` (string-table registry, `ApplyLanguage`, `Get`, `Format`, `LanguageChanged` event), `LanguageStrings` (dictionaries generated from a bilingual table of 1113 keys), XAML texts as `{DynamicResource}`, C# texts via `Get`/`Format`, navigation / themes / segments rebuilt in the current language, `languageCombo` in the sidebar; fix: `RichTextBoxCustom` was missing from `_navControles` since v51 (the sidebar didn't show it). Showcase: 641 examples + 39 code blocks, 40 pages. Labels v46 and older removed (RA2.2.2.1). **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (toggle FR→EN→FR, navigation, search, generator, themes).
 - **v51** — New control: `RichTextBoxCustom` (Word-style field: formatting toolbar with code-drawn icons, one shared setting for all buttons, responsive hamburger menu, Markdown reading like Obsidian, search with `FindNext()` / `FindPrevious()`, zoom 0.5–3.0, word / character count, `Text` + `Document`, `IsReadOnly`, spell check, `ShowToolbar`; + its 16x16 toolbox icon). Showcase: 641 examples + 39 code blocks, 40 pages. Labels v45 and older removed (RA2.2.2.1). **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (toolbar, formatting buttons, hamburger on a narrow field, Markdown preview, color popups).

@@ -725,8 +725,11 @@ public class SegmentedControlCustom : Control
                 _isSyncing = true;
                 try
                 {
-                    SelectedIndex = -1;
-                    SelectedItem = null;
+                    // SetCurrentValue : l'effacement met à jour les
+                    // sources des Bindings TwoWay au lieu de les
+                    // détruire (RA2.5).
+                    SetCurrentValue(SelectedIndexProperty, -1);
+                    SetCurrentValue(SelectedItemProperty, null);
                 }
                 finally
                 {
@@ -782,8 +785,8 @@ public class SegmentedControlCustom : Control
         _isSyncing = true;
         try
         {
-            SelectedIndex = clamped;
-            SelectedItem = newItem;
+            SetCurrentValue(SelectedIndexProperty, clamped);
+            SetCurrentValue(SelectedItemProperty, newItem);
         }
         finally
         {

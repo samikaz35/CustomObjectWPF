@@ -1006,11 +1006,11 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
         if (IsKeyboardFocusWithin || IsFocused)
         {
-            IsDropDownOpen = _suggestions.Count > 0;
+            SetCurrentValue(IsDropDownOpenProperty, _suggestions.Count > 0);
         }
         else if (_suggestions.Count == 0)
         {
-            IsDropDownOpen = false;
+            SetCurrentValue(IsDropDownOpenProperty, false);
         }
     }
 
@@ -1039,9 +1039,11 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     {
         if (suggestion == null) return;
         _isChoosing = true;
-        Text = GetDisplayText(suggestion);
+        // SetCurrentValue : le choix met à jour la source du
+        // Binding TwoWay sur Text au lieu de le détruire (RA2.5).
+        SetCurrentValue(TextProperty, GetDisplayText(suggestion));
         CaretIndex = Text.Length;
-        IsDropDownOpen = false;
+        SetCurrentValue(IsDropDownOpenProperty, false);
         // Le drapeau reste levé pendant Focus() : OnGotFocus appelle
         // RefreshSuggestions, qui doit IGNORER cet appel (voir le
         // garde en tête de RefreshSuggestions) — sinon la liste se
@@ -1180,7 +1182,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             }
             else if (e.Key == Key.Escape)
             {
-                IsDropDownOpen = false;
+                SetCurrentValue(IsDropDownOpenProperty, false);
                 e.Handled = true;
             }
         }
@@ -1190,7 +1192,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             RefreshSuggestions();
             if (_suggestions.Count > 0)
             {
-                IsDropDownOpen = true;
+                SetCurrentValue(IsDropDownOpenProperty, true);
                 e.Handled = true;
             }
         }
@@ -1232,7 +1234,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         }
         else if (e.Key == Key.Escape)
         {
-            IsDropDownOpen = false;
+            SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
             e.Handled = true;
         }

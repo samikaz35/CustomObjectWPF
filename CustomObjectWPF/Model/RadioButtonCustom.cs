@@ -259,21 +259,40 @@ public class RadioButtonCustom : Controls.RadioButton
 
     #region Constructeur
 
+    // Foreground suit le thème, avec retombée lisible sans thème
+    // (v54, lot H : ThemeForegroundFallback, Common.cs — créé par
+    // le lot G pour CheckBoxCustom / ToggleSwitchCustom).
+    private readonly ThemeForegroundFallback _themeForeground;
+
     public RadioButtonCustom()
     {
         Template = BuildTemplate();
-        // Texte noir par défaut : le libellé héritait la couleur de la
-        // fenêtre (claire dans une fenêtre sombre) et devenait illisible
-        // sur fond blanc. Posé avec SetValue (valeur locale) :
-        // SetCurrentValue perd contre l'héritage. Un attribut en XAML
-        // reprend le dessus (posé après) ; un Setter de Style, non.
-        // Pas de Foreground posé en dur : le contrôle hérite celui
-        // de son parent (clair en thème sombre, noir par défaut
-        // dans une fenêtre normale) — sinon le texte reste noir
-        // sur fond sombre, illisible (v44).
-        // Fond blanc par défaut, en valeur locale comme Foreground
-        // (même compromis : un Setter de Style ne reprend pas le
-        // dessus, un attribut en XAML oui).
+        // V1 (v54, rapport v52 B6) : le libellé suit le thème (blanc
+        // en sombre, noir en clair) — même correctif que
+        // CheckBoxCustom (v53). Cause : le style implicite WPF du
+        // RadioButton pose Foreground = ControlTextBrush (noir) par
+        // un Setter, et un Setter de Style bat l'héritage — le
+        // libellé restait donc noir sur fond sombre, même avec le
+        // Foreground du thème sur la fenêtre. SetResourceReference
+        // pose une référence DynamicResource (niveau « valeur
+        // locale ») : elle bat le Setter du style implicite et suit
+        // ThemeManager.ApplyTheme. Compromis (RA5.4, dit franchement) :
+        // un attribut Foreground en XAML reprend toujours le dessus
+        // (posé après le constructeur), mais un Setter de Style ne
+        // le peut pas. Sans ThemeManager (projet externe sans
+        // ApplyTheme), la clé manque : la référence tomberait en
+        // UnsetValue et le Setter noir reprendrait — noir sur fond
+        // sombre, illisible. Depuis la v54 (lot H, mécanisme du
+        // lot G), ThemeForegroundFallback pose alors un Binding sur
+        // le Foreground de l'ancêtre Control le plus proche (la
+        // valeur héritée effective) : le libellé suit la fenêtre,
+        // claire ou sombre, et la référence au thème revient toute
+        // seule dès qu'ApplyTheme est appelé. (La v44 comptait sur
+        // l'héritage : il ne suffit pas, voir ci-dessus.)
+        _themeForeground = new ThemeForegroundFallback(this);
+        // Fond blanc par défaut, en valeur locale (même compromis :
+        // un Setter de Style ne reprend pas le dessus, un attribut
+        // en XAML oui).
         SetValue(BackgroundProperty, Media.Brushes.White);
         // Bordure grise par défaut + épaisseur 1 : sans ça, le cercle
         // serait invisible (BorderBrush = null et BorderThickness = 0
@@ -337,6 +356,10 @@ public class RadioButtonCustom : Controls.RadioButton
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        // Le XAML a posé ses attributs : si un Foreground
+        // d'utilisateur est là, le helper se retire ; sinon il pose
+        // la référence au thème ou la retombée ancêtre (lot G/H).
+        _themeForeground.Refresh();
         _glowCircle = Template.FindName("radioBorder", this) as Border;
         _dot = Template.FindName("optionDot", this) as WPF.Shapes.Ellipse;
         Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;

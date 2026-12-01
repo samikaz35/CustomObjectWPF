@@ -850,6 +850,50 @@ public class PasswordRevealCustom : Control
 
     #endregion
 
+    #region Événements PasswordChanged / IsPasswordRevealedChanged
+
+    /// <summary>
+    /// Se déclenche quand Password change (frappe, code ou
+    /// Binding), comme le PasswordBox de WPF. Le mot de passe
+    /// lui-même se lit dans la propriété Password (nouveau v54).
+    /// En XAML : PasswordChanged="MonMotDePasse_PasswordChanged".
+    /// En code : monMotDePasse.PasswordChanged += (s, e) => { string n = monMotDePasse.Password; };
+    /// </summary>
+    public static readonly RoutedEvent PasswordChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(PasswordChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(PasswordRevealCustom));
+
+    public event RoutedEventHandler PasswordChanged
+    {
+        add => AddHandler(PasswordChangedEvent, value);
+        remove => RemoveHandler(PasswordChangedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand IsPasswordRevealed change (clic sur
+    /// l'œil, survol avec RevealOnHover, code ou Binding), avec
+    /// l'ancien et le nouvel état (vrai = mot de passe visible)
+    /// (nouveau v54).
+    /// En XAML : IsPasswordRevealedChanged="MonMotDePasse_IsPasswordRevealedChanged".
+    /// </summary>
+    public static readonly RoutedEvent IsPasswordRevealedChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(IsPasswordRevealedChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedPropertyChangedEventHandler<bool>),
+            typeof(PasswordRevealCustom));
+
+    public event RoutedPropertyChangedEventHandler<bool> IsPasswordRevealedChanged
+    {
+        add => AddHandler(IsPasswordRevealedChangedEvent, value);
+        remove => RemoveHandler(IsPasswordRevealedChangedEvent, value);
+    }
+
+    #endregion
+
     #region Propriétés
 
     public string Password
@@ -1072,6 +1116,7 @@ public class PasswordRevealCustom : Control
             c.SyncPasswordToBoxes();
             c.RefreshStrength();
             c.ValidateCustomRegex();
+            c.RaiseEvent(new RoutedEventArgs(PasswordChangedEvent, c));
         }
     }
 
@@ -1420,6 +1465,8 @@ public class PasswordRevealCustom : Control
         {
             c.SyncPasswordToBoxes();
             c.RefreshEyeImage();
+            c.RaiseEvent(new RoutedPropertyChangedEventArgs<bool>(
+                (bool)e.OldValue, (bool)e.NewValue, IsPasswordRevealedChangedEvent));
         }
     }
 
@@ -1494,7 +1541,7 @@ public class PasswordRevealCustom : Control
         _isSyncing = true;
         try
         {
-            Password = _pwdBox.Password;
+            SetCurrentValue(PasswordProperty, _pwdBox.Password);
             if (_txtBox != null && _txtBox.Text != _pwdBox.Password)
             {
                 _txtBox.Text = _pwdBox.Password;
@@ -1513,7 +1560,7 @@ public class PasswordRevealCustom : Control
         _isSyncing = true;
         try
         {
-            Password = _txtBox.Text;
+            SetCurrentValue(PasswordProperty, _txtBox.Text);
             if (_pwdBox != null && _pwdBox.Password != _txtBox.Text)
             {
                 _pwdBox.Password = _txtBox.Text;

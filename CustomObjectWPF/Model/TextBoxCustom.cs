@@ -1178,7 +1178,9 @@ public class TextBoxCustom : Controls.TextBox
     // Clic sur le X : on efface le texte et on remet le focus.
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
-        Text = string.Empty;
+        // SetCurrentValue : le X met à jour la source du Binding
+        // TwoWay sur Text au lieu de le détruire (RA2.5).
+        SetCurrentValue(TextProperty, string.Empty);
         Focus();
     }
 

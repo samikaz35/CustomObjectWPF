@@ -255,17 +255,42 @@ public static class ThemeManager
         Application? app = Application.Current;
         if (app != null)
         {
-            app.Resources[BackgroundKey] = theme.Background;
-            app.Resources[SurfaceKey] = theme.Surface;
-            app.Resources[ForegroundKey] = theme.Foreground;
-            app.Resources[ForegroundSecondaryKey] = theme.ForegroundSecondary;
-            app.Resources[AccentKey] = theme.Accent;
-            app.Resources[AccentForegroundKey] = theme.AccentForeground;
-            app.Resources[BorderKey] = theme.Border;
-            app.Resources[ErrorKey] = theme.Error;
-            app.Resources[SuccessKey] = theme.Success;
-            app.Resources[WarningKey] = theme.Warning;
+            PoserPinceau(app.Resources, BackgroundKey, theme.Background);
+            PoserPinceau(app.Resources, SurfaceKey, theme.Surface);
+            PoserPinceau(app.Resources, ForegroundKey, theme.Foreground);
+            PoserPinceau(app.Resources, ForegroundSecondaryKey, theme.ForegroundSecondary);
+            PoserPinceau(app.Resources, AccentKey, theme.Accent);
+            PoserPinceau(app.Resources, AccentForegroundKey, theme.AccentForeground);
+            PoserPinceau(app.Resources, BorderKey, theme.Border);
+            PoserPinceau(app.Resources, ErrorKey, theme.Error);
+            PoserPinceau(app.Resources, SuccessKey, theme.Success);
+            PoserPinceau(app.Resources, WarningKey, theme.Warning);
         }
         ThemeChanged?.Invoke(null, new ThemeChangedEventArgs(ancien, theme, name));
     }
+
+    // v54 (V15) : pose un pinceau seulement s'il change vraiment.
+    // Réécrire la même ressource invalide tous les {DynamicResource}
+    // abonnés à la clé. Un SolidColorBrush de même couleur et même
+    // opacité, sans transformation, rend exactement pareil : on garde
+    // alors celui déjà en place. L'événement ThemeChanged part quand
+    // même, comme avant.
+    private static void PoserPinceau(ResourceDictionary ressources, string cle, Brush pinceau)
+    {
+        if (ressources.Contains(cle))
+        {
+            object? actuel = ressources[cle];
+            if (ReferenceEquals(actuel, pinceau)) return;
+            if (actuel is SolidColorBrush actuelUni && pinceau is SolidColorBrush nouveauUni
+                && actuelUni.Color == nouveauUni.Color
+                && actuelUni.Opacity == nouveauUni.Opacity
+                && SansTransformation(actuelUni.Transform) && SansTransformation(nouveauUni.Transform)
+                && SansTransformation(actuelUni.RelativeTransform) && SansTransformation(nouveauUni.RelativeTransform))
+                return;
+        }
+        ressources[cle] = pinceau;
+    }
+
+    private static bool SansTransformation(Transform? transformation) =>
+        transformation == null || transformation.Value.IsIdentity;
 }

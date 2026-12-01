@@ -254,6 +254,8 @@ public class ExpanderCustom : ContentControl
         if (d is ExpanderCustom expander)
         {
             expander.RefreshExpanded();
+            expander.RaiseEvent(new RoutedEventArgs(
+                (bool)e.NewValue ? ExpandedEvent : CollapsedEvent, expander));
         }
     }
 
@@ -263,6 +265,48 @@ public class ExpanderCustom : ContentControl
         {
             expander.RefreshDirection();
         }
+    }
+
+    #endregion
+
+    #region Événements Expanded / Collapsed
+
+    /// <summary>
+    /// Se déclenche quand le contenu se déplie (IsExpanded passe
+    /// à vrai : clic sur l'en-tête, code ou Binding), comme
+    /// l'Expander de WPF (nouveau v54).
+    /// En XAML : Expanded="MonExpander_Expanded".
+    /// </summary>
+    public static readonly RoutedEvent ExpandedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(Expanded),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(ExpanderCustom));
+
+    public event RoutedEventHandler Expanded
+    {
+        add => AddHandler(ExpandedEvent, value);
+        remove => RemoveHandler(ExpandedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand le contenu se replie (IsExpanded passe
+    /// à faux : clic sur l'en-tête, code ou Binding), comme
+    /// l'Expander de WPF (nouveau v54).
+    /// En XAML : Collapsed="MonExpander_Collapsed".
+    /// </summary>
+    public static readonly RoutedEvent CollapsedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(Collapsed),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(ExpanderCustom));
+
+    public event RoutedEventHandler Collapsed
+    {
+        add => AddHandler(CollapsedEvent, value);
+        remove => RemoveHandler(CollapsedEvent, value);
     }
 
     #endregion
@@ -689,7 +733,9 @@ public class ExpanderCustom : ContentControl
     // callback du DP) met à jour le contenu et la flèche.
     private void OnHeaderClick(object sender, RoutedEventArgs e)
     {
-        IsExpanded = !IsExpanded;
+        // SetCurrentValue : le clic met à jour la source du
+        // Binding TwoWay au lieu de le détruire (RA2.5).
+        SetCurrentValue(IsExpandedProperty, !IsExpanded);
     }
 
     private void RefreshExpanded()

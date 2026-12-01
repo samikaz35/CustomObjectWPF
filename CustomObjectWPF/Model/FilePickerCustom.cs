@@ -57,8 +57,17 @@ public class FilePickerCustom : Control
             new FrameworkPropertyMetadata(
                 string.Empty,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                null,
+                OnSelectedFilePathChanged,
                 CoerceSelectedFilePath));
+
+    private static void OnSelectedFilePathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is FilePickerCustom c)
+        {
+            c.RaiseEvent(new RoutedPropertyChangedEventArgs<string>(
+                (string)e.OldValue, (string)e.NewValue, SelectedFilePathChangedEvent));
+        }
+    }
 
     private static object CoerceSelectedFilePath(DependencyObject d, object baseValue)
     {
@@ -351,6 +360,32 @@ public class FilePickerCustom : Control
             typeof(BadgePosition),
             typeof(FilePickerCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
+
+    #endregion
+
+    #region Événement SelectedFilePathChanged
+
+    /// <summary>
+    /// Se déclenche quand SelectedFilePath change (choix dans la
+    /// boîte de dialogue, texte tapé, code ou Binding), avec
+    /// l'ancien et le nouveau chemin ("" = aucun fichier).
+    /// FilePicked, lui, se déclenche seulement quand un fichier
+    /// est choisi dans la boîte de dialogue (nouveau v54).
+    /// En XAML : SelectedFilePathChanged="MonFichier_SelectedFilePathChanged".
+    /// En code : monFichier.SelectedFilePathChanged += (s, e) => { string n = e.NewValue; };
+    /// </summary>
+    public static readonly RoutedEvent SelectedFilePathChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(SelectedFilePathChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedPropertyChangedEventHandler<string>),
+            typeof(FilePickerCustom));
+
+    public event RoutedPropertyChangedEventHandler<string> SelectedFilePathChanged
+    {
+        add => AddHandler(SelectedFilePathChangedEvent, value);
+        remove => RemoveHandler(SelectedFilePathChangedEvent, value);
+    }
 
     #endregion
 
@@ -927,7 +962,9 @@ public class FilePickerCustom : Control
         bool? resultat = dialog.ShowDialog();
         if (resultat == true && !string.IsNullOrEmpty(dialog.FileName))
         {
-            SelectedFilePath = dialog.FileName;
+            // SetCurrentValue : le choix met à jour la source du
+            // Binding TwoWay au lieu de le détruire (RA2.5).
+            SetCurrentValue(SelectedFilePathProperty, dialog.FileName);
             RaiseEvent(new RoutedEventArgs(FilePickedEvent, this));
         }
         // Annulé (resultat != true) : rien ne change, pas d'événement.

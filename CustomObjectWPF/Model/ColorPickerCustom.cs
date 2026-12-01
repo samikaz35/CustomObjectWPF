@@ -802,8 +802,8 @@ public class ColorPickerCustom : Control
     {
         if (sender is Controls.Button pastille && pastille.Tag is Media.Color couleur)
         {
-            SelectedColor = couleur;
-            IsDropDownOpen = false;
+            SetCurrentValue(SelectedColorProperty, couleur);
+            SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
         }
     }
@@ -826,7 +826,7 @@ public class ColorPickerCustom : Control
             (byte)_sliderV.Value,
             (byte)_sliderB.Value);
         if (couleur != SelectedColor)
-            SelectedColor = couleur;
+            SetCurrentValue(SelectedColorProperty, couleur);
     }
 
     // Frappe dans le champ Hex : le watermark apparaît / disparaît.
@@ -843,14 +843,14 @@ public class ColorPickerCustom : Control
         if (e.Key == Key.Enter)
         {
             CommitHex();
-            IsDropDownOpen = false;
+            SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
         {
             _hexBox.Text = ToHex(SelectedColor);
-            IsDropDownOpen = false;
+            SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
             e.Handled = true;
         }
@@ -875,7 +875,7 @@ public class ColorPickerCustom : Control
         if (TryParseHex(_hexBox.Text, out Media.Color couleur))
         {
             if (couleur != SelectedColor)
-                SelectedColor = couleur;
+                SetCurrentValue(SelectedColorProperty, couleur);
             else
                 _hexBox.Text = ToHex(couleur);
         }
@@ -1052,7 +1052,7 @@ public class ColorPickerCustom : Control
 
     private void FieldButton_Click(object sender, RoutedEventArgs e)
     {
-        IsDropDownOpen = !IsDropDownOpen;
+        SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
     }
 
     // Bouton « Copier » (nouveau v46) : copie le code Hex de la
@@ -1126,12 +1126,12 @@ public class ColorPickerCustom : Control
 
         if (!IsDropDownOpen && (e.Key == Key.Down || e.Key == Key.Enter || e.Key == Key.Space))
         {
-            IsDropDownOpen = true;
+            SetCurrentValue(IsDropDownOpenProperty, true);
             e.Handled = true;
         }
         else if (IsDropDownOpen && e.Key == Key.Escape)
         {
-            IsDropDownOpen = false;
+            SetCurrentValue(IsDropDownOpenProperty, false);
             e.Handled = true;
         }
     }

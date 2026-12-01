@@ -778,11 +778,12 @@ public class TimePickerCustom : Control
         return false;
     }
 
-    /// <summary>
-    /// Le pas des minutes, borné à 1..60 (une valeur hors bornes est
-    /// ramenée dans l'intervalle, sans planter).
-    /// </summary>
-    private int ClampedMinuteStep => Math.Clamp(MinuteStep, 1, 60);
+    // Le pas des minutes est respecté tel quel (v54, lot G) :
+    // aucun plafond codé en dur. StepMinute travaille modulo la
+    // journée, donc un pas de 90 (rendez-vous d'1 h 30) fonctionne ;
+    // un pas de 0 laisse les flèches immobiles (choix de l'app) et
+    // un pas négatif inverse le sens. Avant la v54, le pas était
+    // borné à 1..60 : la propriété n'était pas respectée au-delà.
 
     /// <summary>
     /// Le format contient-il les secondes ("ss") ? Ex. : "HH:mm:ss".
@@ -804,7 +805,9 @@ public class TimePickerCustom : Control
     {
         TimeSpan current = SelectedTime ?? TimeSpan.Zero;
         int hours = ((current.Hours + delta) % 24 + 24) % 24;
-        SelectedTime = new TimeSpan(0, hours, current.Minutes, current.Seconds, current.Milliseconds);
+        // SetCurrentValue : le pas met à jour la source du Binding
+        // TwoWay au lieu de le détruire (RA2.5).
+        SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, hours, current.Minutes, current.Seconds, current.Milliseconds));
     }
 
     /// <summary>
@@ -815,15 +818,14 @@ public class TimePickerCustom : Control
     private void StepMinute(int delta)
     {
         TimeSpan current = SelectedTime ?? TimeSpan.Zero;
-        int total = current.Hours * 60 + current.Minutes + delta * ClampedMinuteStep;
+        // long : un pas extrême (int.MaxValue) ne déborde pas.
+        long total = current.Hours * 60L + current.Minutes + (long)delta * MinuteStep;
         total = ((total % 1440) + 1440) % 1440;
-        SelectedTime = new TimeSpan(0, total / 60, total % 60, current.Seconds, current.Milliseconds);
+        SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, (int)(total / 60), (int)(total % 60), current.Seconds, current.Milliseconds));
     }
 
-    /// <summary>
-    /// Le pas des millisecondes, borné à 1..1000.
-    /// </summary>
-    private int ClampedMillisecondStep => Math.Clamp(MillisecondStep, 1, 1000);
+    // Le pas des millisecondes est respecté tel quel, comme celui
+    // des minutes (v54, lot G ; avant : borné à 1..1000).
 
     /// <summary>
     /// Décale les secondes de delta (boucle sur la journée).
@@ -835,7 +837,7 @@ public class TimePickerCustom : Control
         TimeSpan current = SelectedTime ?? TimeSpan.Zero;
         int totalSeconds = (int)current.TotalSeconds + delta;
         totalSeconds = ((totalSeconds % 86400) + 86400) % 86400;
-        SelectedTime = new TimeSpan(0, totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, current.Milliseconds);
+        SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, current.Milliseconds));
     }
 
     /// <summary>
@@ -845,9 +847,9 @@ public class TimePickerCustom : Control
     private void StepMillisecond(int delta)
     {
         TimeSpan current = SelectedTime ?? TimeSpan.Zero;
-        long totalMs = current.Ticks / TimeSpan.TicksPerMillisecond + (long)delta * ClampedMillisecondStep;
+        long totalMs = current.Ticks / TimeSpan.TicksPerMillisecond + (long)delta * MillisecondStep;
         totalMs = ((totalMs % 86400000) + 86400000) % 86400000;
-        SelectedTime = TimeSpan.FromTicks(totalMs * TimeSpan.TicksPerMillisecond);
+        SetCurrentValue(SelectedTimeProperty, TimeSpan.FromTicks(totalMs * TimeSpan.TicksPerMillisecond));
     }
 
     #endregion
@@ -977,7 +979,7 @@ public class TimePickerCustom : Control
 
     private void OnButtonClick(object sender, RoutedEventArgs e)
     {
-        IsDropDownOpen = !IsDropDownOpen;
+        SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
 
         if (IsDropDownOpen)
         {
@@ -1074,11 +1076,11 @@ public class TimePickerCustom : Control
         if (_timeTextBox == null) return;
         if (string.IsNullOrWhiteSpace(_timeTextBox.Text))
         {
-            SelectedTime = null;
+            SetCurrentValue(SelectedTimeProperty, null);
         }
         else if (TryParseTime(_timeTextBox.Text, out TimeSpan time))
         {
-            SelectedTime = time;
+            SetCurrentValue(SelectedTimeProperty, time);
         }
         SyncText();
     }

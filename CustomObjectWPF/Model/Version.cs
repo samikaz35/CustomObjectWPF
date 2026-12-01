@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 53
+// VERSION : 54
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -422,6 +422,7 @@
 //        RichTextBoxCustom oublié dans _navControles à
 //        la v51 (la sidebar ne l'affichait pas) ; Vitrine :
 //        641 exemples + 39 blocs, 31 contrôles, 40 pages.
+//   v54 (2026-12-01) : événements manquants ajoutés (17 événements sur 10 contrôles — NumericUpDown.ValueChanged, ComboBox.SelectionChanged, DatePicker.SelectedDateChanged, etc. — les rustines Surveiller* de la vitrine sont supprimées) ; audit librairie seule : coercition RangeBase partout (les Binding TwoWay survivent au bornage, les négatifs restent possibles quand Minimum le permet) ; aperçu Markdown éditable par bloc (clic sur un bloc = éditer sa source, Échap annule, Ctrl+Entrée confirme) ; page RichTextBox traduite au complet (25 descriptions) ; correctifs restants de la v53 : V15 temps de chargement (initialisation différée des pages, ApplyLanguage/ApplyTheme sans réécritures inutiles), Rating effet néon par icône (RA8.1) + AllowHalfStars renommée AllowHalfIcons, bouton Néon écrasé (ButtonCustom MinHeight 32 + Padding fonctionnel), RadioButton texte sombre (repli thème/ancêtre), RangeSlider SmallChange/LargeChange ; loupe-noir.png remplacée par un vrai PNG ; ajouts 05:49 : navigation repliable (ExpanderCustom), compteurs RichTextBox visibles avec la barre et en direct, molette C3 re-vérifiée avec relais à la page aux bouts. Détails : Log-v54.txt.
 //   v53 (2026-11-30) : corrections du rapport de test v52 de Samuel
 //        (721 OK, 18 Problème, 36 lignes actionnables) — crashs :
 //        RichTextBox Clear Formatting + scroll molette, générateur
@@ -455,6 +456,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 53;
+    public const int Version = 54;
 }
 

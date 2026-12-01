@@ -56,7 +56,12 @@ public class ProgressBarCustom : Control
 
     private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ProgressBarCustom control) control.RefreshFill();
+        if (d is ProgressBarCustom control)
+        {
+            control.RefreshFill();
+            control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
+                (double)e.OldValue, (double)e.NewValue, ValueChangedEvent));
+        }
     }
 
     /// <summary>
@@ -158,7 +163,7 @@ public class ProgressBarCustom : Control
             nameof(BarHeight),
             typeof(double),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(18.0));
+            new PropertyMetadata(18.0, null, CoerceBarHeight));
 
     /// <summary>
     /// Texte du badge (pastille en surimpression sur un coin de la
@@ -251,6 +256,30 @@ public class ProgressBarCustom : Control
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ProgressBarCustom control) control.RefreshNeon();
+    }
+
+    #endregion
+
+    #region Événement ValueChanged
+
+    /// <summary>
+    /// Se déclenche quand Value change (code ou Binding), avec
+    /// l'ancienne et la nouvelle valeur — comme le ProgressBar
+    /// de WPF (RangeBase.ValueChanged) (nouveau v54).
+    /// En XAML : ValueChanged="MaBarre_ValueChanged".
+    /// En code : maBarre.ValueChanged += (s, e) => { double n = e.NewValue; };
+    /// </summary>
+    public static readonly RoutedEvent ValueChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(ValueChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedPropertyChangedEventHandler<double>),
+            typeof(ProgressBarCustom));
+
+    public event RoutedPropertyChangedEventHandler<double> ValueChanged
+    {
+        add => AddHandler(ValueChangedEvent, value);
+        remove => RemoveHandler(ValueChangedEvent, value);
     }
 
     #endregion
@@ -575,6 +604,15 @@ public class ProgressBarCustom : Control
         return template;
     }
 
+    // Garde géométrique : hauteur NaN -> défaut 18, négative -> 0
+    // (une Height négative est refusée par WPF ; le Binding de
+    // template échouait en silence).
+    private static object CoerceBarHeight(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 18.0;
+    }
+
     // La largeur a changé : le remplissage (en px) doit suivre.
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -589,9 +627,21 @@ public class ProgressBarCustom : Control
         if (_fillBorder == null) return;
 
         // Ratio de progression entre 0 et 1. Maximum == Minimum (ou
-        // Maximum < Minimum) : division par 0 impossible -> barre vide.
-        double range = Maximum - Minimum;
-        double ratio = range <= 0 ? 0 : (Value - Minimum) / range;
+        // Maximum < Minimum) : division par 0 impossible -> barre
+        // vide. NaN / Infini : barre vide aussi (v54, lot G — avant,
+        // un Value NaN donnait un ratio NaN : largeur Auto et texte
+        // « -2147483648 % » ; CircularProgressBarCustom avait déjà
+        // cette garde, ProgressBarCustom non).
+        double ratio;
+        if (!double.IsFinite(Value) || !double.IsFinite(Minimum) || !double.IsFinite(Maximum))
+        {
+            ratio = 0;
+        }
+        else
+        {
+            double range = Maximum - Minimum;
+            ratio = range <= 0 ? 0 : (Value - Minimum) / range;
+        }
         // Une valeur hors bornes (ex. : Value > Maximum) ne doit pas
         // faire déborder le remplissage de la piste.
         ratio = Math.Max(0, Math.Min(1, ratio));

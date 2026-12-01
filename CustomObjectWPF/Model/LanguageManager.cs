@@ -59,7 +59,8 @@ public static class LanguageManager
 
     /// <summary>
     /// Applique une langue : écrit chaque entrée de sa table dans
-    /// Application.Resources, puis déclenche LanguageChanged (pour le
+    /// Application.Resources (sauf les clés dont la valeur effective
+    /// est déjà la bonne chaîne, v54), puis déclenche LanguageChanged (pour le
     /// code qui pose des textes lui-même : blocs de code, navigation,
     /// noms de thèmes...). Retourne faux si la langue est inconnue
     /// (rien n'est changé dans ce cas).
@@ -72,8 +73,22 @@ public static class LanguageManager
         _current = name;
         if (Application.Current != null)
         {
+            ResourceDictionary ressources = Application.Current.Resources;
             foreach (var paire in table)
-                Application.Current.Resources[paire.Key] = paire.Value;
+            {
+                // v54 (V15) : ne pas réécrire une ressource déjà égale.
+                // Chaque écriture invalide les {DynamicResource} abonnés
+                // à la clé ; si la valeur effective (dictionnaire
+                // fusionné inclus) est déjà la bonne chaîne, l'écriture
+                // ne change rien visuellement et ne fait que déclencher
+                // des réévaluations. L'événement LanguageChanged part
+                // quand même, comme avant.
+                if (ressources.Contains(paire.Key)
+                    && ressources[paire.Key] is string actuel
+                    && string.Equals(actuel, paire.Value, StringComparison.Ordinal))
+                    continue;
+                ressources[paire.Key] = paire.Value;
+            }
         }
         LanguageChanged?.Invoke(null, new LanguageChangedEventArgs(ancien, name));
         return true;

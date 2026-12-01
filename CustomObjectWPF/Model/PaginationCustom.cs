@@ -62,9 +62,12 @@ namespace CustomObjectWPF.Model;
 /// TotalPages = 0 : aucune page n'existe, donc aucun bouton n'est
 /// affiché (même pas Précédent / Suivant). TotalPages = 1 : juste
 /// le numéro « 1 » sélectionné, toute la navigation désactivée.
-/// MaxVisiblePages sous 3 est ramené à 3 (avec 1 ou 2 numéros, on
-/// ne peut pas montrer à la fois la première, la dernière et une
-/// fenêtre autour de la page courante).
+/// MaxVisiblePages est respecté tel quel (v54, lot G) : 0 = aucun
+/// numéro (seuls les boutons de navigation), 1 = la page courante
+/// seule, 2 = la page courante + une ancre (première ou dernière),
+/// 3 et plus = première + fenêtre + dernière. Avant la v54, une
+/// valeur sous 3 était ramenée à 3 : un minimum codé en dur qui
+/// empêchait un usage légitime (une barre compacte à 1 numéro).
 ///
 /// Utilisation de base (XAML) :
 ///   <custom:PaginationCustom CurrentPage="1" TotalPages="10" />
@@ -90,7 +93,8 @@ public class PaginationCustom : Control
             new FrameworkPropertyMetadata(
                 1,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnCurrentPageChanged));
+                OnCurrentPageChanged,
+                CoerceCurrentPage));
 
     private static void OnCurrentPageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -110,7 +114,7 @@ public class PaginationCustom : Control
             nameof(TotalPages),
             typeof(int),
             typeof(PaginationCustom),
-            new PropertyMetadata(10, OnTotalPagesChanged));
+            new PropertyMetadata(10, OnTotalPagesChanged, CoerceTotalPages));
 
     private static void OnTotalPagesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -143,16 +147,18 @@ public class PaginationCustom : Control
 
     /// <summary>
     /// Le nombre de numéros de page affichés au maximum (les « … »
-    /// ne comptent pas). Défaut : 5. Une valeur sous 3 est ramenée
-    /// à 3 (voir le commentaire de classe). Ex. : 5 pages au total
-    /// ou moins = tous les numéros, pas de « … ».
+    /// ne comptent pas). Défaut : 5. Respecté tel quel (v54) :
+    /// 0 = aucun numéro, 1 = page courante seule, 2 = page courante
+    /// + une ancre, 3+ = première + fenêtre + dernière (voir le
+    /// commentaire de classe). Ex. : 5 pages au total ou moins =
+    /// tous les numéros, pas de « … ».
     /// </summary>
     public static readonly DependencyProperty MaxVisiblePagesProperty =
         DependencyProperty.Register(
             nameof(MaxVisiblePages),
             typeof(int),
             typeof(PaginationCustom),
-            new PropertyMetadata(5, OnMaxVisiblePagesChanged));
+            new PropertyMetadata(5, OnMaxVisiblePagesChanged, CoerceMaxVisiblePages));
 
     private static void OnMaxVisiblePagesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -579,27 +585,42 @@ public class PaginationCustom : Control
 
     #region Page : bornage + événement
 
-    // Borne la page à [1, TotalPages] quand il y a au moins une page.
-    // TotalPages = 0 : aucune page n'existe, on ne borne pas (la page
-    // reste à 1, sans bouton affiché — voir RebuildButtons).
-    private int ClampPage(int page)
+    // Bornage par coercition (v54, lot G) : la valeur EFFECTIVE est
+    // bornée, le Binding TwoWay de l'app survit. Avant, les
+    // callbacks reposaient la valeur corrigée via SetValue, ce qui
+    // détruisait le Binding dès le premier dépassement.
+    //
+    // Borne la page à [1, TotalPages] quand il y a au moins une
+    // page. TotalPages = 0 : aucune page n'existe, on ne borne pas
+    // (la page reste telle quelle, sans bouton affiché — voir
+    // RebuildButtons).
+    private static object CoerceCurrentPage(DependencyObject d, object baseValue)
     {
-        if (TotalPages < 1) return page;
-        return Math.Max(1, Math.Min(TotalPages, page));
+        if (d is not PaginationCustom c) return baseValue;
+        int page = (int)baseValue;
+        return c.TotalPages < 1 ? page : Math.Max(1, Math.Min(c.TotalPages, page));
+    }
+
+    // Un nombre de pages négatif n'a pas de sens (garde de domaine,
+    // pas une validation de vitrine) : ramené à 0 en valeur
+    // effective, la source du Binding n'est pas réécrite.
+    private static object CoerceTotalPages(DependencyObject d, object baseValue)
+    {
+        return Math.Max(0, (int)baseValue);
+    }
+
+    // MaxVisiblePages négatif : même garde de domaine -> 0 (aucun
+    // numéro). 0, 1 et 2 sont des usages légitimes respectés
+    // (voir ComputeVisiblePages) ; avant la v54, tout ce qui était
+    // sous 3 était ramené à 3.
+    private static object CoerceMaxVisiblePages(DependencyObject d, object baseValue)
+    {
+        return Math.Max(0, (int)baseValue);
     }
 
     private void OnCurrentPageChangedInternal(int oldValue, int newValue)
     {
-        // Page hors bornes : on repose la valeur corrigée (ça
-        // redéclenche ce callback une fois, avec la valeur déjà
-        // corrigée, donc sans boucle — même pattern que RatingCustom).
-        int corrected = ClampPage(newValue);
-        if (corrected != newValue)
-        {
-            CurrentPage = corrected;
-            return;
-        }
-
+        // La valeur reçue est déjà bornée par CoerceCurrentPage.
         RebuildButtons();
         if (oldValue != newValue)
         {
@@ -610,36 +631,15 @@ public class PaginationCustom : Control
 
     private void OnTotalPagesChangedInternal()
     {
-        // TotalPages négatif : ramené à 0 (ça redéclenche ce callback
-        // une fois, avec 0, donc sans boucle).
-        if (TotalPages < 0)
-        {
-            TotalPages = 0;
-            return;
-        }
-
-        // Si TotalPages descend sous CurrentPage, CurrentPage est
-        // bornée (son propre callback reconstruit déjà les boutons).
-        if (TotalPages >= 1 && CurrentPage > TotalPages)
-        {
-            CurrentPage = TotalPages;
-            return;
-        }
-
+        // TotalPages a bougé : CurrentPage se re-borne contre la
+        // nouvelle valeur (si elle change, son callback reconstruit
+        // déjà ; le RebuildButtons ici couvre le cas sans changement).
+        CoerceValue(CurrentPageProperty);
         RebuildButtons();
     }
 
     private void OnMaxVisiblePagesChangedInternal()
     {
-        // Sous 3, on ne peut pas montrer à la fois la première, la
-        // dernière et une fenêtre autour de la page courante : ramené
-        // à 3 (ça redéclenche ce callback une fois, donc sans boucle).
-        if (MaxVisiblePages < 3)
-        {
-            MaxVisiblePages = 3;
-            return;
-        }
-
         RebuildButtons();
     }
 
@@ -951,10 +951,46 @@ public class PaginationCustom : Control
         int total = TotalPages;
         if (total < 1) return pages;
 
-        int max = Math.Max(3, MaxVisiblePages);
+        int max = MaxVisiblePages;
+        // 0 : aucun numéro (les boutons de navigation restent).
+        if (max <= 0) return pages;
         if (total <= max)
         {
             for (int p = 1; p <= total; p++) pages.Add(p);
+            return pages;
+        }
+
+        // 1 : la page courante seule.
+        if (max == 1)
+        {
+            pages.Add(CurrentPage);
+            return pages;
+        }
+
+        // 2 : la page courante + l'ancre la plus utile (la dernière
+        // si on est dans la première moitié, la première sinon),
+        // avec « … » seulement s'il y a un vrai trou.
+        if (max == 2)
+        {
+            int cur = CurrentPage;
+            if (cur <= 1 || cur >= total)
+            {
+                pages.Add(1);
+                if (total > 2) pages.Add(null);
+                pages.Add(total);
+            }
+            else if (cur * 2 <= total)
+            {
+                pages.Add(cur);
+                if (total - cur > 1) pages.Add(null);
+                pages.Add(total);
+            }
+            else
+            {
+                pages.Add(1);
+                if (cur > 2) pages.Add(null);
+                pages.Add(cur);
+            }
             return pages;
         }
 
@@ -1008,7 +1044,9 @@ public class PaginationCustom : Control
         // commentaire de classe).
         if (TotalPages < 1) return;
 
-        double spacing = Math.Max(0.0, ButtonSpacing);
+        // NaN -> 0 : Math.Max(0, NaN) vaut NaN, et une marge NaN
+        // fait planter Thickness.
+        double spacing = double.IsFinite(ButtonSpacing) ? Math.Max(0.0, ButtonSpacing) : 0.0;
         int lastIndex = -1; // index du dernier bouton ajouté (pour la marge)
 
         void AddButton(Controls.Button button)
@@ -1145,7 +1183,10 @@ public class PaginationCustom : Control
         // utilisateur, après le chargement (RA6.1).
         if (sender is Controls.Button button && button.Tag is int targetPage)
         {
-            CurrentPage = targetPage; // borné par le callback
+            // SetCurrentValue : le clic met à jour la source du
+            // Binding TwoWay au lieu de le détruire ; le bornage est
+            // fait par CoerceCurrentPage.
+            SetCurrentValue(CurrentPageProperty, targetPage);
         }
     }
 
@@ -1182,17 +1223,17 @@ public class PaginationCustom : Control
         {
             case Key.Left:
             case Key.Up:
-                if (CurrentPage > 1) CurrentPage--;
+                if (CurrentPage > 1) SetCurrentValue(CurrentPageProperty, CurrentPage - 1);
                 return true;
             case Key.Right:
             case Key.Down:
-                if (CurrentPage < TotalPages) CurrentPage++;
+                if (CurrentPage < TotalPages) SetCurrentValue(CurrentPageProperty, CurrentPage + 1);
                 return true;
             case Key.Home:
-                CurrentPage = 1;
+                SetCurrentValue(CurrentPageProperty, 1);
                 return true;
             case Key.End:
-                CurrentPage = TotalPages;
+                SetCurrentValue(CurrentPageProperty, TotalPages);
                 return true;
             default:
                 return false;

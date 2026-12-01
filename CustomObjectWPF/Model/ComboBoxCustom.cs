@@ -1,6 +1,7 @@
 // CustomObjectWPF — ComboBoxCustom
 
 using Microsoft.Win32;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
@@ -106,7 +107,7 @@ public class ComboBoxCustom : Control
             nameof(IsDropDownOpen),
             typeof(bool),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(false));
+            new PropertyMetadata(false, OnIsDropDownOpenChanged));
 
     /// <summary>
     /// Le champ est-il éditable : on peut taper dedans pour filtrer
@@ -464,6 +465,63 @@ public class ComboBoxCustom : Control
 
     #endregion
 
+    #region Événements SelectionChanged / DropDownOpened / DropDownClosed
+
+    /// <summary>
+    /// Se déclenche quand SelectedItem change (clic dans la liste,
+    /// clavier, code ou Binding), avec l'élément retiré
+    /// (RemovedItems) et l'élément ajouté (AddedItems) — même
+    /// événement que le ComboBox de WPF (Selector.SelectionChanged)
+    /// (nouveau v54).
+    /// En XAML : SelectionChanged="MonCombo_SelectionChanged".
+    /// En code : monCombo.SelectionChanged += (s, e) => { object? n = monCombo.SelectedItem; };
+    /// </summary>
+    public event SelectionChangedEventHandler SelectionChanged
+    {
+        add => AddHandler(Selector.SelectionChangedEvent, value);
+        remove => RemoveHandler(Selector.SelectionChangedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand la liste déroulante s'ouvre
+    /// (IsDropDownOpen passe à vrai), comme le ComboBox de WPF
+    /// (nouveau v54).
+    /// En XAML : DropDownOpened="MonCombo_DropDownOpened".
+    /// </summary>
+    public static readonly RoutedEvent DropDownOpenedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DropDownOpened),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(ComboBoxCustom));
+
+    public event RoutedEventHandler DropDownOpened
+    {
+        add => AddHandler(DropDownOpenedEvent, value);
+        remove => RemoveHandler(DropDownOpenedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand la liste déroulante se ferme
+    /// (IsDropDownOpen passe à faux), comme le ComboBox de WPF
+    /// (nouveau v54).
+    /// En XAML : DropDownClosed="MonCombo_DropDownClosed".
+    /// </summary>
+    public static readonly RoutedEvent DropDownClosedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DropDownClosed),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(ComboBoxCustom));
+
+    public event RoutedEventHandler DropDownClosed
+    {
+        add => AddHandler(DropDownClosedEvent, value);
+        remove => RemoveHandler(DropDownClosedEvent, value);
+    }
+
+    #endregion
+
     #region Propriétés
 
     public System.Collections.IEnumerable ItemsSource
@@ -747,6 +805,19 @@ public class ComboBoxCustom : Control
         if (d is ComboBoxCustom c)
         {
             c.RefreshDisplayText();
+            c.RaiseEvent(new SelectionChangedEventArgs(
+                Selector.SelectionChangedEvent,
+                e.OldValue == null ? new List<object>() : new List<object> { e.OldValue },
+                e.NewValue == null ? new List<object>() : new List<object> { e.NewValue }));
+        }
+    }
+
+    private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom c)
+        {
+            c.RaiseEvent(new RoutedEventArgs(
+                (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, c));
         }
     }
 
@@ -861,7 +932,7 @@ public class ComboBoxCustom : Control
     // Clic dans le champ de frappe : la liste s'ouvre pour voir les choix.
     private void EditBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        if (IsEditable) IsDropDownOpen = true;
+        if (IsEditable) SetCurrentValue(IsDropDownOpenProperty, true);
     }
 
     // Frappe : on filtre la liste (contient le texte, insensible à la
@@ -869,7 +940,7 @@ public class ComboBoxCustom : Control
     private void EditBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
     {
         if (!IsEditable || _isUpdatingEditBox) return;
-        IsDropDownOpen = true;
+        SetCurrentValue(IsDropDownOpenProperty, true);
         ApplyFilter();
         RefreshEditWatermark();
     }
@@ -883,8 +954,10 @@ public class ComboBoxCustom : Control
         if (e.Key == Key.Enter)
         {
             object? choix = _listBox?.SelectedItem ?? FirstVisibleItem();
-            if (choix != null) SelectedItem = choix;
-            IsDropDownOpen = false;
+            // SetCurrentValue : Entrée met à jour la source du
+            // Binding TwoWay au lieu de le détruire (RA2.5).
+            if (choix != null) SetCurrentValue(SelectedItemProperty, choix);
+            SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
             e.Handled = true;
         }
@@ -893,7 +966,7 @@ public class ComboBoxCustom : Control
             _isUpdatingEditBox = true;
             _editBox.Text = SelectedItem == null ? string.Empty : GetDisplayText(SelectedItem);
             _isUpdatingEditBox = false;
-            IsDropDownOpen = false;
+            SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
             e.Handled = true;
         }
@@ -1088,7 +1161,7 @@ public class ComboBoxCustom : Control
 
     private void FieldButton_Click(object sender, RoutedEventArgs e)
     {
-        IsDropDownOpen = !IsDropDownOpen;
+        SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
     }
 
     // La liste vient de s'ouvrir : on donne le focus à la ListBox
@@ -1265,7 +1338,7 @@ public class ComboBoxCustom : Control
         DependencyObject? clicked = e.OriginalSource as DependencyObject;
         if (clicked != null && ItemsControl.ContainerFromElement(_listBox, clicked) != null)
         {
-            IsDropDownOpen = false;
+            SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
         }
     }
@@ -1275,7 +1348,7 @@ public class ComboBoxCustom : Control
     {
         if (e.Key == Key.Enter || e.Key == Key.Escape)
         {
-            IsDropDownOpen = false;
+            SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
             e.Handled = true;
         }
@@ -1287,12 +1360,12 @@ public class ComboBoxCustom : Control
 
         if (!IsDropDownOpen && (e.Key == Key.Down || e.Key == Key.Enter || e.Key == Key.Space))
         {
-            IsDropDownOpen = true;
+            SetCurrentValue(IsDropDownOpenProperty, true);
             e.Handled = true;
         }
         else if (IsDropDownOpen && e.Key == Key.Escape)
         {
-            IsDropDownOpen = false;
+            SetCurrentValue(IsDropDownOpenProperty, false);
             e.Handled = true;
         }
     }

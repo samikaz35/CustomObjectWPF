@@ -431,6 +431,21 @@ public class ButtonCustom : Controls.Button
 
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
 
+        // FIX (2026-12-01, rapport v52 image 4 / V9) : hauteur minimale
+        // 32 (RA5.7 : taille de base 200 x 32 ; RA5.8 : MinHeight 32
+        // partout, comme les champs). Avant, le bouton n'avait ni
+        // MinHeight ni Padding appliqué (voir le template) : sa hauteur
+        // désirée valait le texte + la bordure (~18 px). Un usage
+        // normal sans Height (ex. : Width=240 dans le playground Néon)
+        // donnait donc un bouton écrasé, large et plat. SetCurrentValue :
+        // un Style ou un attribut MinHeight="0" reprend le dessus.
+        SetCurrentValue(MinHeightProperty, 32.0);
+
+        // Padding par défaut : de l'air autour du contenu, comme un
+        // Button WPF. Le template l'applique maintenant (avant, la
+        // propriété Padding était ignorée : la poser ne changeait rien).
+        SetCurrentValue(PaddingProperty, new Thickness(12, 4, 12, 4));
+
         SetCurrentValue(FontWeightProperty, FontWeights.SemiBold);
 
         // FIX : le scale du clic pivote autour de ce point. (0.5, 0.5) = centre.
@@ -510,25 +525,57 @@ public class ButtonCustom : Controls.Button
     private void RefreshIconPosition()
     {
         if (_contentPanel == null || _iconImage == null) return;
+        // Le Padding du bouton est la marge de base de la rangée :
+        // la rangée se centre dans la zone bouton moins Padding,
+        // comme le ContentPresenter d'un Button WPF (qui est dans
+        // un Border avec Padding={TemplateBinding Padding}). Ici la
+        // rangée est SŒUR du glowBorder (RA8.1 : le texte hors de
+        // l'effet), donc le Padding passe par sa marge. Le spinner
+        // prend la même marge : il reste centré dans la même zone.
+        if (_spinner != null) _spinner.Margin = Padding;
         _contentPanel.Children.Remove(_iconImage);
         if (Icon == null)
         {
-            _contentPanel.Margin = new Thickness(0);
+            _contentPanel.Margin = Padding;
             return;
         }
-        double decalage = (IconWidth + IconSpacing) / 2.0;
+        // Garde NaN (audit v54, lot G) : un Thickness refuse NaN
+        // (ArgumentException) — IconSpacing ou IconWidth à NaN
+        // plantait donc le bouton. On retombe sur les défauts
+        // (16 / 20), comme les autres gardes NaN de la librairie
+        // (NumericUpDown, RangeSlider). L'infini est gardé pareil :
+        // une marge infinie casserait la mise en page.
+        double spacing = double.IsNaN(IconSpacing) || double.IsInfinity(IconSpacing)
+            ? 16.0 : IconSpacing;
+        double iconWidth = double.IsNaN(IconWidth) || double.IsInfinity(IconWidth)
+            ? 20.0 : IconWidth;
+        double decalage = (iconWidth + spacing) / 2.0;
         if (IconPosition == IconPosition.Right)
         {
             _contentPanel.Children.Add(_iconImage);
-            _iconImage.Margin = new Thickness(IconSpacing, 0, 0, 0);
-            _contentPanel.Margin = new Thickness(decalage, 0, -decalage, 0);
+            _iconImage.Margin = new Thickness(spacing, 0, 0, 0);
+            _contentPanel.Margin = new Thickness(
+                Padding.Left + decalage, Padding.Top,
+                Padding.Right - decalage, Padding.Bottom);
         }
         else
         {
             _contentPanel.Children.Insert(0, _iconImage);
-            _iconImage.Margin = new Thickness(0, 0, IconSpacing, 0);
-            _contentPanel.Margin = new Thickness(-decalage, 0, decalage, 0);
+            _iconImage.Margin = new Thickness(0, 0, spacing, 0);
+            _contentPanel.Margin = new Thickness(
+                Padding.Left - decalage, Padding.Top,
+                Padding.Right + decalage, Padding.Bottom);
         }
+    }
+
+    // Padding est héritée de Control (pas de callback possible à la
+    // déclaration) : on passe par OnPropertyChanged pour reposer la
+    // marge de la rangée quand elle change (même patron que
+    // PaginationCustom pour BorderBrush/BorderThickness).
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == PaddingProperty) RefreshIconPosition();
     }
 
     private void RefreshNeon()

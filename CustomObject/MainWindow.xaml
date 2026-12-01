@@ -7,7 +7,7 @@
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v52" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v54" Width="1020" Height="860"
         Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -81,13 +81,10 @@
             <Setter Property="Margin" Value="0,4,0,0" />
         </Style>
         <custom:ColorToBrushConverter x:Key="CouleurVersPinceau" />
-            <!-- Titres de section (v49) : barre latérale et Accueil. -->
-            <Style x:Key="TitreSectionNav" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="Bold" />
-                <Setter Property="Foreground" Value="{DynamicResource ThemeForegroundSecondary}" />
-                <Setter Property="Margin" Value="0,14,0,4" />
-            </Style>
+            <!-- Titres de section de l'Accueil (v49). Les titres des
+                 groupes de la barre latérale sont les en-têtes des
+                 ExpanderCustom (v54, lot I) : police posée sur chaque
+                 expandeur (HeaderFontSize / HeaderFontWeight). -->
             <Style x:Key="TitreSectionAccueil" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="16" />
                 <Setter Property="FontWeight" Value="Bold" />
@@ -122,26 +119,51 @@
                         <Border x:Name="navAccueil" CornerRadius="6" Padding="8,6" Margin="0,4,0,0" MouseLeftButtonUp="NavAccueil_Click">
                             <TextBlock x:Name="navAccueilTexte" Text="{DynamicResource nav_home}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" />
                         </Border>
-                        <TextBlock x:Name="titreControles" Text="{DynamicResource t0003}" Style="{StaticResource TitreSectionNav}" Margin="0,10,0,4" />
-                        <custom:ListBoxCustom x:Name="navControles" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                              SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
-                                              CornerRadius="8" ItemCornerRadius="6"
-                                              ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
-                        <TextBlock x:Name="titreSystemes" Text="{DynamicResource t0004}" Style="{StaticResource TitreSectionNav}" />
-                        <custom:ListBoxCustom x:Name="navSystemes" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                              SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
-                                              CornerRadius="8" ItemCornerRadius="6"
-                                              ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
-                        <TextBlock x:Name="titrePartages" Text="{DynamicResource t0005}" Style="{StaticResource TitreSectionNav}" />
-                        <custom:ListBoxCustom x:Name="navPartages" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                              SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
-                                              CornerRadius="8" ItemCornerRadius="6"
-                                              ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
-                        <TextBlock x:Name="titreGenerateur" Text="{DynamicResource nav_generator}" Style="{StaticResource TitreSectionNav}" />
-                        <custom:ListBoxCustom x:Name="navGenerateur" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                              SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
-                                              CornerRadius="8" ItemCornerRadius="6"
-                                              ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
+                        <!-- Groupes de navigation repliables (v54, lot I) : un
+                             ExpanderCustom par section, déplié par défaut
+                             (IsExpanded="True"). L'en-tête reprend le titre de
+                             section traduit (mêmes clés DynamicResource
+                             qu'avant) ; fond transparent et couleurs Theme*
+                             pour suivre les 4 thèmes, comme le reste de la
+                             barre latérale. Le filtrage par la recherche
+                             masque un groupe vide et déplie les groupes avec
+                             résultats (voir NavSearch_TextChanged). -->
+                        <custom:ExpanderCustom x:Name="expControles" Header="{DynamicResource t0003}" IsExpanded="True"
+                                                Background="Transparent" Foreground="{DynamicResource ThemeForeground}" BorderThickness="0"
+                                                HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
+                                                HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,8,0,0">
+                            <custom:ListBoxCustom x:Name="navControles" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
+                                                   CornerRadius="8" ItemCornerRadius="6"
+                                                   ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
+                        </custom:ExpanderCustom>
+                        <custom:ExpanderCustom x:Name="expSystemes" Header="{DynamicResource t0004}" IsExpanded="True"
+                                                Background="Transparent" Foreground="{DynamicResource ThemeForeground}" BorderThickness="0"
+                                                HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
+                                                HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,4,0,0">
+                            <custom:ListBoxCustom x:Name="navSystemes" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
+                                                   CornerRadius="8" ItemCornerRadius="6"
+                                                   ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
+                        </custom:ExpanderCustom>
+                        <custom:ExpanderCustom x:Name="expPartages" Header="{DynamicResource t0005}" IsExpanded="True"
+                                                Background="Transparent" Foreground="{DynamicResource ThemeForeground}" BorderThickness="0"
+                                                HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
+                                                HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,4,0,0">
+                            <custom:ListBoxCustom x:Name="navPartages" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
+                                                   CornerRadius="8" ItemCornerRadius="6"
+                                                   ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
+                        </custom:ExpanderCustom>
+                        <custom:ExpanderCustom x:Name="expGenerateur" Header="{DynamicResource nav_generator}" IsExpanded="True"
+                                                Background="Transparent" Foreground="{DynamicResource ThemeForeground}" BorderThickness="0"
+                                                HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
+                                                HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,4,0,0">
+                            <custom:ListBoxCustom x:Name="navGenerateur" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
+                                                   CornerRadius="8" ItemCornerRadius="6"
+                                                   ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
+                        </custom:ExpanderCustom>
                     </StackPanel>
                 </custom:ScrollViewerCustom>
                 <!-- Sélecteur de thème (v49) : les thèmes viennent de ThemeManager
@@ -2786,16 +2808,16 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="AllowHalfStars (nouveau v54)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="AllowHalfIcons (nouveau v54)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0485}" Style="{StaticResource Description}" />
-                            <custom:RatingCustom Value="3.5" AllowHalfStars="True" />
+                            <custom:RatingCustom Value="3.5" AllowHalfIcons="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsReadOnly" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0486}" Style="{StaticResource Description}" />
-                            <custom:RatingCustom Value="3.5" AllowHalfStars="True" IsReadOnly="True" />
+                            <custom:RatingCustom Value="3.5" AllowHalfIcons="True" IsReadOnly="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2816,7 +2838,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0491}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0492}" Style="{StaticResource Description}" />
-                            <custom:RatingCustom x:Name="ratingDemo" Value="2.5" AllowHalfStars="True" ValueChanged="RatingDemo_ValueChanged" />
+                            <custom:RatingCustom x:Name="ratingDemo" Value="2.5" AllowHalfIcons="True" ValueChanged="RatingDemo_ValueChanged" />
                             <TextBlock x:Name="txtValeurRating" Text="{DynamicResource t0493}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,8" />
                             <Button x:Name="btnMettre4Rating" Content="{DynamicResource t0494}" Width="160" Height="36" HorizontalAlignment="Left" Click="BtnMettre4Rating_Click" />
                         </StackPanel>
@@ -4225,6 +4247,20 @@
                             <TextBlock Text="ShowValuesLabel (nouveau v53)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1357}" Style="{StaticResource Description}" />
                             <custom:RangeSliderCustom LowerValue="20" UpperValue="80" Width="320" Height="42" ShowValuesLabel="True" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SmallChange (nouveau v54)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1440}" Style="{StaticResource Description}" />
+                            <custom:RangeSliderCustom LowerValue="20" UpperValue="80" Width="320" Height="42" SmallChange="5" ShowValuesLabel="True" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="LargeChange (nouveau v54)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1441}" Style="{StaticResource Description}" />
+                            <custom:RangeSliderCustom Minimum="0" Maximum="500" LowerValue="20" UpperValue="80" Width="320" Height="42" LargeChange="50" ShowValuesLabel="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">

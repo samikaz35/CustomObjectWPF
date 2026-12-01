@@ -41,8 +41,8 @@ public enum RatingShape
 /// <summary>
 /// Note par étoiles : des étoiles dessinées en code (Path + géométrie
 /// d'étoile, pas d'image externe), cliquables pour choisir la note.
-/// Survol = prévisualisation (HoverBrush), clic = Value, demi-étoile
-/// si AllowHalfStars (clic sur la moitié gauche).
+/// Survol = prévisualisation (HoverBrush), clic = Value, demi-icône
+/// si AllowHalfIcons (clic sur la moitié gauche).
 ///
 /// Classe de base (RA4.1) : Control. WPF n'a pas de contrôle de note
 /// (pas de Rating, pas de Slider qui fasse ça) : rien d'hérité ne
@@ -54,13 +54,13 @@ public enum RatingShape
 /// rectangle à arrondir (que des étoiles), c'est volontaire, pas un
 /// oubli. Pas de Watermark non plus (RA4.5) : il n'y a pas de texte
 /// à saisir, un texte d'aide n'aurait aucun sens ici.
-/// Le Néon, lui, est présent : la lueur autour des étoiles a du sens
-/// visuellement (elle est appliquée sur le panneau des étoiles, pas
-/// sur le contrôle entier, RA8.1 / RA8.2).
+/// Le Néon, lui, est présent : la lueur autour des icônes a du sens
+/// visuellement (elle est appliquée sur chaque icône, pas sur le
+/// contrôle entier, RA8.1 / RA8.2).
 ///
 /// Utilisation de base (XAML) :
 ///   <custom:RatingCustom Value="3" Maximum="5" />
-///   <custom:RatingCustom Value="3.5" Maximum="5" AllowHalfStars="True" />
+///   <custom:RatingCustom Value="3.5" Maximum="5" AllowHalfIcons="True" />
 ///   <custom:RatingCustom Value="4" IsReadOnly="True" />
 /// En code : maNote.Value = 4; double note = maNote.Value;
 /// </summary>
@@ -73,9 +73,14 @@ public class RatingCustom : Control
     /// dans les deux sens : on récupère la valeur ET on met la nôtre).
     /// Une valeur hors bornes est bornée (0..Maximum) ; un NaN devient
     /// 0 (comme NumericUpDown en v31, Math.Clamp ne borne pas NaN).
-    /// Sans AllowHalfStars, la valeur est arrondie à l'entier le plus
+    /// Sans AllowHalfIcons, la valeur est arrondie à l'entier le plus
     /// proche ; avec, au 0,5 le plus proche. Le changement lève
     /// l'événement ValueChanged (ancien / nouveau).
+    /// Bornage par coercition (v54, lot H — même correctif que le
+    /// lot G partout) : la valeur EFFECTIVE est bornée et arrondie,
+    /// un Binding TwoWay posé par l'app survit (avant, le callback
+    /// reposait la valeur corrigée via SetValue, ce qui détruisait
+    /// le Binding dès le premier clic ou dépassement).
     /// </summary>
     public static readonly DependencyProperty ValueProperty =
         DependencyProperty.Register(
@@ -85,7 +90,8 @@ public class RatingCustom : Control
             new FrameworkPropertyMetadata(
                 0.0,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnValueChanged));
+                OnValueChanged,
+                CoerceValueCallback));
 
     private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -97,15 +103,16 @@ public class RatingCustom : Control
 
     /// <summary>
     /// Le nombre d'étoiles. Défaut : 5. Minimum 1 (une valeur plus
-    /// petite est ramenée à 1). Si Maximum descend sous Value, Value
-    /// est bornée à Maximum.
+    /// petite est ramenée à 1, en valeur effective — coercition,
+    /// v54 lot H : un Binding sur Maximum n'est plus réécrit).
+    /// Si Maximum descend sous Value, Value est bornée à Maximum.
     /// </summary>
     public static readonly DependencyProperty MaximumProperty =
         DependencyProperty.Register(
             nameof(Maximum),
             typeof(int),
             typeof(RatingCustom),
-            new PropertyMetadata(5, OnMaximumChanged));
+            new PropertyMetadata(5, OnMaximumChanged, CoerceMaximum));
 
     private static void OnMaximumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -113,14 +120,14 @@ public class RatingCustom : Control
     }
 
     /// <summary>
-    /// Autorise les demi-étoiles (faux par défaut). Vrai : un clic
-    /// sur la moitié gauche d'une étoile vaut +0,5, et Value est
-    /// arrondie au 0,5 le plus proche. Faux : que des étoiles
-    /// entières (clic n'importe où sur l'étoile = +1).
+    /// Autorise les demi-icônes (faux par défaut). Vrai : un clic
+    /// sur la moitié gauche d'une icône vaut +0,5, et Value est
+    /// arrondie au 0,5 le plus proche. Faux : que des icônes
+    /// entières (clic n'importe où sur l'icône = +1).
     /// </summary>
-    public static readonly DependencyProperty AllowHalfStarsProperty =
+    public static readonly DependencyProperty AllowHalfIconsProperty =
         DependencyProperty.Register(
-            nameof(AllowHalfStars),
+            nameof(AllowHalfIcons),
             typeof(bool),
             typeof(RatingCustom),
             new PropertyMetadata(false, OnDisplayChanged));
@@ -181,7 +188,15 @@ public class RatingCustom : Control
 
     private static void OnDisplayChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RatingCustom control) control.RefreshIcons();
+        if (d is RatingCustom control)
+        {
+            // AllowHalfIcons a changé : le pas d'arrondi change, la
+            // valeur effective se re-borne (ex. : 3,5 sans demi-icônes
+            // devient 4 — l'affichage montrait déjà 4, la propriété
+            // suit maintenant, et ValueChanged suit si ça change).
+            control.CoerceValue(ValueProperty);
+            control.RefreshIcons();
+        }
     }
 
     /// <summary>
@@ -358,10 +373,10 @@ public class RatingCustom : Control
         set => SetValue(MaximumProperty, value);
     }
 
-    public bool AllowHalfStars
+    public bool AllowHalfIcons
     {
-        get => (bool)GetValue(AllowHalfStarsProperty);
-        set => SetValue(AllowHalfStarsProperty, value);
+        get => (bool)GetValue(AllowHalfIconsProperty);
+        set => SetValue(AllowHalfIconsProperty, value);
     }
 
     public bool IsReadOnly
@@ -497,7 +512,7 @@ public class RatingCustom : Control
     #region Valeur : bornage + arrondi + événement
 
     // Borne à [0, Maximum], refuse NaN (il devient 0), puis arrondit
-    // au pas (1 sans demi-étoiles, 0,5 avec). L'arrondi utilise
+    // au pas (1 sans demi-icônes, 0,5 avec). L'arrondi utilise
     // AwayFromZero : 2,5 -> 3 (pas 2, comme le ferait l'arrondi
     // bancaire par défaut) — une note de 2,5 tapée en code donne 3
     // étoiles, pas 2.
@@ -505,24 +520,41 @@ public class RatingCustom : Control
     {
         double max = Math.Max(0, Maximum);
         double clamped = double.IsNaN(value) ? 0 : Math.Max(0, Math.Min(max, value));
-        double step = AllowHalfStars ? 0.5 : 1.0;
+        double step = AllowHalfIcons ? 0.5 : 1.0;
         double snapped = Math.Round(clamped / step, MidpointRounding.AwayFromZero) * step;
         return Math.Max(0, Math.Min(max, snapped));
     }
 
+    // Bornage par coercition (v54, lot H — mécanisme du lot G,
+    // comme NumericUpDownCustom / RangeSliderCustom) : la valeur
+    // reçue par OnValueChangedInternal est déjà bornée et arrondie.
+    // Avant, le callback reposait Value = corrigée via SetValue,
+    // ce qui DÉTRUISAIT un Binding TwoWay posé par l'app (SetValue
+    // remplace l'expression de Binding par une valeur locale) :
+    // après le premier clic, la source ne recevait rien et ne
+    // pilotait plus le contrôle. La coercition borne la valeur
+    // effective sans toucher au Binding — c'est le mécanisme de
+    // RangeBase (Slider). Effet de bord positif : XAML
+    // Value="7" avant Maximum="10" donne 7 (la valeur de base
+    // survit à la coercition temporaire à 5).
+    private static object CoerceValueCallback(DependencyObject d, object baseValue)
+    {
+        return d is RatingCustom c ? c.ClampAndSnap((double)baseValue) : baseValue;
+    }
+
+    // Maximum < 1 : ramené à 1 en valeur effective (avant : réécrit
+    // via SetValue, même destruction de Binding que Value).
+    private static object CoerceMaximum(DependencyObject d, object baseValue)
+    {
+        int v = (int)baseValue;
+        return v < 1 ? 1 : v;
+    }
+
     private void OnValueChangedInternal(double oldValue, double newValue)
     {
-        // Valeur hors bornes ou non arrondie : on repose la valeur
-        // corrigée (ça redéclenche ce callback une fois, avec la
-        // valeur déjà corrigée, donc sans boucle — même pattern que
-        // NumericUpDownCustom en v31).
-        double corrected = ClampAndSnap(newValue);
-        if (corrected != newValue)
-        {
-            Value = corrected;
-            return;
-        }
-
+        // La valeur reçue est déjà bornée et arrondie (coercition) :
+        // oldValue / newValue sont les valeurs EFFECTIVES, donc
+        // ValueChanged se lève une fois par changement effectif.
         RefreshIcons();
         if (oldValue != newValue)
         {
@@ -533,29 +565,27 @@ public class RatingCustom : Control
 
     private void OnMaximumChangedInternal()
     {
-        // Maximum < 1 : ramené à 1 (ça redéclenche ce callback une
-        // fois, avec 1, donc sans boucle).
-        if (Maximum < 1)
-        {
-            Maximum = 1;
-            return;
-        }
-
-        // Si Maximum descend sous Value, Value est bornée (son propre
-        // callback rafraîchit déjà les étoiles, mais le nombre
-        // d'étoiles, lui, doit être reconstruit).
-        if (Value > Maximum) Value = Maximum;
+        // Maximum a bougé : re-borner la valeur effective (si
+        // Maximum descend sous Value, Value suit — CoerceValue ne
+        // touche pas aux Bindings), puis reconstruire les étoiles
+        // (leur nombre dépend de Maximum).
+        CoerceValue(ValueProperty);
         RebuildIcons();
     }
 
     #endregion
 
-    #region Néon (lueur sur les étoiles, pas de texte à flouter)
+    #region Néon (lueur par icône, pas de texte à flouter)
 
-    // La lueur est appliquée sur le panneau des étoiles ("starsPanel"),
-    // PAS sur le contrôle entier (RA8.1 / RA8.2 : un effet sur le
-    // contrôle entier désactive ClearType — ici il n'y a pas de texte,
-    // mais la règle reste la même et ça évite une double lueur).
+    // La lueur est appliquée sur la cellule de CHAQUE icône (la
+    // couche interne de l'icône, qui contient ses deux Path : vide +
+    // rempli), PAS sur le panneau entier ni sur le contrôle (RA8.1 /
+    // RA8.2, v54 : avant, l'effet était sur le panneau "starsPanel"
+    // au complet — la lueur suit maintenant chaque icône). Les Path
+    // sont des formes, pas du texte : rien à flouter, pas de
+    // ClearType à protéger. La lueur d'une cellule suit l'union de
+    // ses deux Path : le Path vide est toujours entier, donc une
+    // demi-icône luit comme une icône entière (comme avant).
     private Grid? _rootGrid;
     private StackPanel? _starsPanel;
 
@@ -609,8 +639,14 @@ public class RatingCustom : Control
     {
         if (_starsPanel != null)
         {
-            NeonHelper.ApplyEffect(_starsPanel, Neon, NeonColor, NeonRadius);
-            Effect = null; // pas de double lueur : elle est sur la couche interne
+            // RA8.1 (v54) : un effet par icône, sur sa cellule — le
+            // panneau et la racine restent sans effet (pas de double
+            // lueur, RA8.2). Neon = faux : ApplyEffect met Effect à
+            // null sur chaque cellule, aucun effet, comme avant.
+            _starsPanel.Effect = null;
+            Effect = null;
+            foreach (Grid cell in _cells)
+                NeonHelper.ApplyEffect(cell, Neon, NeonColor, NeonRadius);
         }
         else
         {
@@ -707,12 +743,15 @@ public class RatingCustom : Control
 
     #region Étoiles : construction + remplissage
 
-    // Une étoile = une cellule (Grid) avec deux Path superposés qui
-    // partagent la même géométrie : l'étoile vide en dessous (toujours
-    // entière) et l'étoile remplie par-dessus, découpée par un Clip
+    // Une icône = une cellule (Grid) avec deux Path superposés qui
+    // partagent la même géométrie : l'icône vide en dessous (toujours
+    // entière) et l'icône remplie par-dessus, découpée par un Clip
     // rectangulaire (largeur = fraction remplie × IconSize). Ça donne
-    // les étoiles pleines, les demi-étoiles (Clip à 50 %) et même
-    // n'importe quelle fraction — sans image externe.
+    // les icônes pleines, les demi-icônes (Clip à 50 %) et même
+    // n'importe quelle fraction — sans image externe. La cellule
+    // porte aussi l'effet néon de son icône (RA8.1, voir
+    // RefreshNeon) : _cells les garde pour le réappliquer.
+    private readonly List<Grid> _cells = new();
     private readonly List<Path> _emptyPaths = new();
     private readonly List<Path> _filledPaths = new();
     private readonly List<RectangleGeometry> _filledClips = new();
@@ -915,6 +954,7 @@ public class RatingCustom : Control
         if (_starsPanel == null) return;
 
         _starsPanel.Children.Clear();
+        _cells.Clear();
         _emptyPaths.Clear();
         _filledPaths.Clear();
         _filledClips.Clear();
@@ -955,12 +995,17 @@ public class RatingCustom : Control
             cell.Children.Add(filled);
             _starsPanel.Children.Add(cell);
 
+            _cells.Add(cell);
             _emptyPaths.Add(empty);
             _filledPaths.Add(filled);
             _filledClips.Add(clip);
         }
 
         RefreshIcons();
+        // Les cellules viennent d'être recréées : réappliquer
+        // l'effet néon par icône (RA8.1), sinon les nouvelles
+        // cellules n'auraient aucun effet.
+        RefreshNeon();
     }
 
     // Recalcule les couleurs et les découpes selon la valeur affichée
@@ -992,9 +1037,9 @@ public class RatingCustom : Control
 
         for (int i = 0; i < _filledPaths.Count; i++)
         {
-            // Fraction remplie de cette étoile : 1 = pleine, 0,5 =
-            // moitié, 0 = vide. (Value = 3,5 : étoiles 0-2 pleines,
-            // étoile 3 à moitié, étoile 4 vide.)
+            // Fraction remplie de cette icône : 1 = pleine, 0,5 =
+            // moitié, 0 = vide. (Value = 3,5 : icônes 0-2 pleines,
+            // icône 3 à moitié, icône 4 vide.)
             double fraction = Math.Max(0, Math.Min(1, display - i));
             _emptyPaths[i].Fill = emptyBrush;
             _filledPaths[i].Fill = preview ? hoverBrush : filledBrush;
@@ -1030,7 +1075,7 @@ public class RatingCustom : Control
 
         double localX = position.X - index * cell;
         if (localX >= size) return index + 1;
-        if (AllowHalfStars) return index + (localX < size / 2.0 ? 0.5 : 1.0);
+        if (AllowHalfIcons) return index + (localX < size / 2.0 ? 0.5 : 1.0);
         return index + 1.0;
     }
 
@@ -1046,7 +1091,9 @@ public class RatingCustom : Control
         // La position est prise ici (pas besoin d'avoir bougé la
         // souris avant : MouseMove n'a pas forcément eu lieu).
         double value = ValueFromPosition(e.GetPosition(_starsPanel));
-        if (value != Value) Value = value;
+        // SetCurrentValue : le clic met à jour la source d'un
+        // Binding TwoWay sans le détruire (v54, lot H).
+        if (value != Value) SetCurrentValue(ValueProperty, value);
         else RefreshIcons();
         e.Handled = true;
     }
@@ -1096,25 +1143,28 @@ public class RatingCustom : Control
             return;
         }
 
-        double step = AllowHalfStars ? 0.5 : 1.0;
+        double step = AllowHalfIcons ? 0.5 : 1.0;
         switch (e.Key)
         {
+            // SetCurrentValue partout (v54, lot H) : le clavier met
+            // à jour la source d'un Binding TwoWay sans le détruire.
+            // Le bornage / arrondi est fait par la coercition.
             case Key.Right:
             case Key.Up:
-                Value = ClampAndSnap(Value + step);
+                SetCurrentValue(ValueProperty, Value + step);
                 e.Handled = true;
                 break;
             case Key.Left:
             case Key.Down:
-                Value = ClampAndSnap(Value - step);
+                SetCurrentValue(ValueProperty, Value - step);
                 e.Handled = true;
                 break;
             case Key.Home:
-                Value = 0;
+                SetCurrentValue(ValueProperty, 0.0);
                 e.Handled = true;
                 break;
             case Key.End:
-                Value = Maximum;
+                SetCurrentValue(ValueProperty, (double)Maximum);
                 e.Handled = true;
                 break;
             default:

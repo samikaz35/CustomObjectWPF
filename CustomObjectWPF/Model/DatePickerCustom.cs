@@ -189,7 +189,7 @@ public class DatePickerCustom : Control
             nameof(IsDropDownOpen),
             typeof(bool),
             typeof(DatePickerCustom),
-            new PropertyMetadata(false));
+            new PropertyMetadata(false, OnIsDropDownOpenChanged));
 
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
@@ -268,6 +268,85 @@ public class DatePickerCustom : Control
             typeof(BadgePosition),
             typeof(DatePickerCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
+    #endregion
+
+    #region Événements SelectedDateChanged / DisplayDateChanged / CalendarOpened / CalendarClosed
+
+    /// <summary>
+    /// Se déclenche quand SelectedDate change (calendrier, date
+    /// tapée, code ou Binding), avec l'ancienne et la nouvelle
+    /// date (null = aucune) (nouveau v54).
+    /// En XAML : SelectedDateChanged="MaDate_SelectedDateChanged".
+    /// En code : maDate.SelectedDateChanged += (s, e) => { DateTime? n = e.NewValue; };
+    /// </summary>
+    public static readonly RoutedEvent SelectedDateChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(SelectedDateChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedPropertyChangedEventHandler<DateTime?>),
+            typeof(DatePickerCustom));
+
+    public event RoutedPropertyChangedEventHandler<DateTime?> SelectedDateChanged
+    {
+        add => AddHandler(SelectedDateChangedEvent, value);
+        remove => RemoveHandler(SelectedDateChangedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand DisplayDate change (navigation dans le
+    /// calendrier, code ou Binding), avec l'ancien et le nouveau
+    /// mois affiché (nouveau v54).
+    /// En XAML : DisplayDateChanged="MaDate_DisplayDateChanged".
+    /// </summary>
+    public static readonly RoutedEvent DisplayDateChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DisplayDateChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedPropertyChangedEventHandler<DateTime>),
+            typeof(DatePickerCustom));
+
+    public event RoutedPropertyChangedEventHandler<DateTime> DisplayDateChanged
+    {
+        add => AddHandler(DisplayDateChangedEvent, value);
+        remove => RemoveHandler(DisplayDateChangedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand le calendrier s'ouvre (IsDropDownOpen
+    /// passe à vrai), comme le DatePicker de WPF (nouveau v54).
+    /// En XAML : CalendarOpened="MaDate_CalendarOpened".
+    /// </summary>
+    public static readonly RoutedEvent CalendarOpenedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(CalendarOpened),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(DatePickerCustom));
+
+    public event RoutedEventHandler CalendarOpened
+    {
+        add => AddHandler(CalendarOpenedEvent, value);
+        remove => RemoveHandler(CalendarOpenedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand le calendrier se ferme (IsDropDownOpen
+    /// passe à faux), comme le DatePicker de WPF (nouveau v54).
+    /// En XAML : CalendarClosed="MaDate_CalendarClosed".
+    /// </summary>
+    public static readonly RoutedEvent CalendarClosedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(CalendarClosed),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(DatePickerCustom));
+
+    public event RoutedEventHandler CalendarClosed
+    {
+        add => AddHandler(CalendarClosedEvent, value);
+        remove => RemoveHandler(CalendarClosedEvent, value);
+    }
+
     #endregion
 
     #region Propriétés
@@ -451,6 +530,8 @@ public class DatePickerCustom : Control
         {
             c.SyncText();
             c.RefreshCalendar();
+            c.RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime?>(
+                (DateTime?)e.OldValue, (DateTime?)e.NewValue, SelectedDateChangedEvent));
         }
     }
 
@@ -459,6 +540,17 @@ public class DatePickerCustom : Control
         if (d is DatePickerCustom c)
         {
             c.RefreshCalendar();
+            c.RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime>(
+                (DateTime)e.OldValue, (DateTime)e.NewValue, DisplayDateChangedEvent));
+        }
+    }
+
+    private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is DatePickerCustom c)
+        {
+            c.RaiseEvent(new RoutedEventArgs(
+                (bool)e.NewValue ? CalendarOpenedEvent : CalendarClosedEvent, c));
         }
     }
 
@@ -655,7 +747,7 @@ public class DatePickerCustom : Control
 
     private void OnButtonClick(object sender, RoutedEventArgs e)
     {
-        IsDropDownOpen = !IsDropDownOpen;
+        SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
 
         if (IsDropDownOpen && _calendar != null)
         {
@@ -690,7 +782,9 @@ public class DatePickerCustom : Control
         if (_calendar.SelectedDate == null) return;
 
         DateTime choisie = _calendar.SelectedDate.Value;
-        SelectedDate = choisie;
+        // SetCurrentValue : le choix met à jour la source du
+        // Binding TwoWay au lieu de le détruire (RA2.5).
+        SetCurrentValue(SelectedDateProperty, choisie);
         // La date choisie devient aussi le mois affiché (P3) : à la
         // prochaine ouverture, le calendrier s'ouvre sur le mois de
         // la date qu'on vient de choisir, pas sur l'ancien DisplayDate.
@@ -698,8 +792,8 @@ public class DatePickerCustom : Control
         // recopie dans le calendrier. Sans danger ici : la date choisie
         // est dans le mois affiché (on ne peut cliquer que sur un jour
         // visible), donc le mois ne change pas, juste le jour.
-        DisplayDate = choisie;
-        IsDropDownOpen = false;
+        SetCurrentValue(DisplayDateProperty, choisie);
+        SetCurrentValue(IsDropDownOpenProperty, false);
         _dateTextBox?.Focus();
     }
 
@@ -725,15 +819,15 @@ public class DatePickerCustom : Control
         DateTime? avant = SelectedDate;
         if (string.IsNullOrWhiteSpace(_dateTextBox.Text))
         {
-            SelectedDate = null;
+            SetCurrentValue(SelectedDateProperty, null);
         }
         else if (TryParseDate(_dateTextBox.Text, out DateTime date))
         {
-            SelectedDate = date;
+            SetCurrentValue(SelectedDateProperty, date);
         }
         if (SelectedDate != avant && SelectedDate.HasValue)
         {
-            DisplayDate = SelectedDate.Value;
+            SetCurrentValue(DisplayDateProperty, SelectedDate.Value);
         }
         SyncText();
     }

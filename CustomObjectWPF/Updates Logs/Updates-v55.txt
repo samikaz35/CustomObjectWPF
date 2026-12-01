@@ -1,26 +1,42 @@
-Updates prévues — version 53
+Updates prévues — version 54
 ================================================
-v53 LIVRÉE le 2026-11-30 : corrections du rapport de test v52 de
-Samuel (721 OK, 18 Problème, 36 lignes actionnables) — crashs
-(RichTextBox Clear Formatting + molette, générateur : validation
-des valeurs), propriétés corrigées / ajoutées / supprimées
-(Divider : TextPadding + Badge* retirés, LinePattern ajouté ;
-Rating Star* renommés Icon* ; TextBox ErrorBorderThickness,
-ToggleSwitch InvertOnOff, RangeSlider ShowValuesLabel, RadioButton
-HoverBackground, RichTextBox ShowStatusBar + ToolbarDropDown*,
-ScrollBar* partagées sur 6 contrôles, TimePicker Hover* +
-ButtonCornerRadius, ColorPicker Dropdown* + PresetSwatch*, Toast
-Host), visuels (thème sombre, NumericUpDown, SearchBox, TextBox,
-TabControl, TagBox, AutoCompleteBox, page Néon, sidebar),
-générateur (validation, color pickers, CornerRadius, bouton
-Copier, témoin visible + étiqueté), page Thèmes reconstruite +
-thème Vert plus vert + 4e thème Sunset, exemples de propriétés
-partagées supprimés des pages de contrôles (cartes de liens
-gardées), icônes de la boîte à outils supprimées. Non corrigés :
-temps de chargement (V15, investigué, rien de sûr trouvé),
-RatingCustom RA8.1 (lettre, à trancher par Samuel), AllowHalfStars
-garde son nom (à trancher par Samuel). Vitrine : 524 exemples +
-39 blocs de code, 31 contrôles, 42 pages (Hover + Scrollbar).
+v54 LIVRÉE le 2026-12-01 : le reste du rapport de test v52 +
+les demandes de Samuel du 2026-12-01. Événements manquants
+ajoutés (17 événements sur 10 contrôles : NumericUpDown
+ValueChanged, ComboBox SelectionChanged + DropDownOpened/
+Closed, DatePicker SelectedDateChanged + DisplayDateChanged +
+CalendarOpened/Closed, Expander Expanded/Collapsed,
+PasswordChanged sur les 2 mots de passe, PasswordReveal
+IsPasswordRevealedChanged, ValueChanged sur les 2 barres de
+progrès, FilePicker SelectedFilePathChanged, Toast Opened) —
+les rustines Surveiller* de la vitrine sont supprimées, elle
+utilise les vrais événements. Audit librairie seule : les
+valeurs bornées sont coercées façon RangeBase partout (un
+Binding TwoWay survit au bornage, les gestes internes
+remontent à la source, les négatifs restent possibles quand
+Minimum le permet, aucune validation de vitrine dans la
+librairie) ; CheckBox/ToggleSwitch/RadioButton lisibles sans
+ApplyTheme (ThemeForegroundFallback). Aperçu Markdown
+éditable par bloc (clic sur un bloc = éditer sa source,
+Échap annule, Ctrl+Entrée confirme). Page RichTextBox
+traduite au complet FR/EN (25 descriptions). Correctifs
+restants de la v53 : V15 temps de chargement (15 pages
+initialisées à la première visite, blocs de code remplis par
+page, ApplyLanguage/ApplyTheme sans réécritures inutiles),
+Rating effet néon par icône (RA8.1) + AllowHalfStars
+renommée AllowHalfIcons, bouton Néon écrasé (ButtonCustom
+MinHeight 32 + Padding fonctionnel 12,4,12,4), RadioButton
+texte sombre, RangeSlider SmallChange/LargeChange.
+loupe-noir.png remplacée par un vrai PNG (le fichier du repo
+était un WebP renommé). Ajouts du 2026-12-01 05:49 : groupes
+de navigation repliables (ExpanderCustom, dépliés par défaut,
+la recherche déplie les groupes avec résultats), compteurs
+RichTextBox visibles en même temps que la barre d'outils
+dans tous les modes et à jour en direct (y compris pendant
+l'édition d'un bloc Markdown), molette RichTextBox
+re-vérifiée (C3) avec relais à la page aux bouts. Vitrine : 526 exemples + 39 blocs de
+code, 31 contrôles, 42 pages, 724 propriétés, 35 événements,
+1106 clés de langue. Détails : Log-v54.txt.
 
 v52 LIVRÉE le 2026-11-30 : interrupteur français / anglais
 dans la Vitrine (la v50 avait remplacé le français par
@@ -195,6 +211,29 @@ et moins).
 ------------------------------------------------
 À DÉCIDER PLUS TARD (pas approuvé, à demander à Samuel)
 ------------------------------------------------
+
+- ExpanderCustom : HeaderHoverBackground (voile de survol
+  d'en-tête configurable, aujourd'hui noir fixe 12 %) ?
+  En-tête focusable au clavier (aujourd'hui souris seulement) ?
+- ProgressBar / CircularProgressBar : Value non bornée en
+  propriété (le rendu clampe le ratio) — passer à la
+  coercition RangeBase comme les autres valeurs bornées,
+  ou garder le choix actuel ?
+- RichTextBoxCustom : propriété MarkdownBlockEditingEnabled
+  (bool, défaut true) pour pouvoir désactiver l'édition par
+  bloc de l'aperçu Markdown ?
+- DropDownOpened/Closed sur tous les dropdowns (ColorPicker,
+  AutoCompleteBox, SearchBox, TimePicker) comme ComboBox ?
+- TagBox : événement TagsChanged en plus de
+  TagAdded/TagRemoved ?
+- RangeSlider SmallChange/LargeChange négatif ou 0 :
+  respectés tels quels (pas inversé / gelé) — confirmer.
+- ButtonCustom MinHeight 32 (nouveau défaut v54) : valider.
+- Titre « Aperçu »/« Preview » du générateur (t0950, déduit
+  en v53) : confirmer.
+- Défauts v53 toujours à valider : TabControl
+  ContentBackground blanc → null ; TextBox MinWidth 200 /
+  MinHeight 32.
 
 - Badge : bordure blanche 2 px par défaut (vs anciens défauts
   null/0 de BadgeCustom) — à confirmer par Samuel.

@@ -179,6 +179,30 @@ public class PasswordBoxCustom : Control
 
     #endregion
 
+    #region Événement PasswordChanged
+
+    /// <summary>
+    /// Se déclenche quand Password change (frappe, code ou
+    /// Binding), comme le PasswordBox de WPF. Le mot de passe
+    /// lui-même se lit dans la propriété Password (nouveau v54).
+    /// En XAML : PasswordChanged="MonMotDePasse_PasswordChanged".
+    /// En code : monMotDePasse.PasswordChanged += (s, e) => { string n = monMotDePasse.Password; };
+    /// </summary>
+    public static readonly RoutedEvent PasswordChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(PasswordChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(PasswordBoxCustom));
+
+    public event RoutedEventHandler PasswordChanged
+    {
+        add => AddHandler(PasswordChangedEvent, value);
+        remove => RemoveHandler(PasswordChangedEvent, value);
+    }
+
+    #endregion
+
     #region Propriétés
 
     public string Password
@@ -362,6 +386,7 @@ public class PasswordBoxCustom : Control
         {
             c.SyncPasswordToInner();
             c.ValidateCustomRegex();
+            c.RaiseEvent(new RoutedEventArgs(PasswordChangedEvent, c));
         }
     }
 
@@ -570,7 +595,9 @@ public class PasswordBoxCustom : Control
         _isSyncing = true;
         try
         {
-            Password = _innerPwd.Password;
+            // SetCurrentValue : la frappe met à jour la source du
+            // Binding TwoWay sur Password au lieu de le détruire.
+            SetCurrentValue(PasswordProperty, _innerPwd.Password);
         }
         finally
         {

@@ -7,9 +7,14 @@
 // replie dans un menu hamburger (≡) quand le contrôle est trop étroit
 // (comme le collapse d'une navbar Bootstrap). Mode lecture Markdown
 // (MarkdownPreview, comme Obsidian) : le texte source s'affiche mis en
-// forme, en lecture seule, avec un bouton de bascule visible
-// « Source ⇄ Aperçu » dans la barre (v53). Une barre de statut en bas
-// affiche les compteurs (ShowStatusBar, vrai par défaut, v53).
+// forme, avec un bouton de bascule visible « Source ⇄ Aperçu » dans
+// la barre (v53). En aperçu, un clic sur un bloc rendu révèle sa
+// source Markdown pour l'éditer sur place (v54) : en sortant du bloc,
+// il se re-rend et Text est mis à jour. Une barre de statut en bas
+// affiche les compteurs (ShowStatusBar, vrai par défaut, v53) :
+// elle reste visible avec la barre d'outils, dans tous les modes
+// (source, aperçu, édition de bloc), et les compteurs suivent la
+// frappe en direct, y compris pendant l'édition d'un bloc (v54).
 // Wrapper Control (comme PasswordBoxCustom) autour d'un vrai RichTextBox :
 // la barre d'outils et l'aperçu imposent un conteneur, et on garde le
 // Document / la sélection du RichTextBox d'origine.
@@ -87,10 +92,21 @@ public class RichTextBoxCustom : Control
 
     /// <summary>
     /// Mode lecture Markdown (comme Obsidian) : le texte s'affiche mis
-    /// en forme, en lecture seule, au lieu de la zone d'édition. Les
-    /// boutons de mise en forme sont désactivés dans ce mode, sauf le
-    /// bouton de bascule « Source ⇄ Aperçu » (v53, P8) qui permet de
-    /// revenir à l'édition. Faux par défaut.
+    /// en forme au lieu de la zone d'édition. Les boutons de mise en
+    /// forme sont désactivés dans ce mode, sauf le bouton de bascule
+    /// « Source ⇄ Aperçu » (v53, P8) qui permet de revenir à l'édition.
+    /// En aperçu, chaque bloc rendu (paragraphe, titre, liste,
+    /// citation, bloc de code, règle) est éditable par révélation de
+    /// sa source (v54) : un clic sur le bloc affiche sa source
+    /// Markdown dans un champ d'édition, et en sortant du bloc (clic
+    /// ailleurs, Tab, Ctrl+Entrée) le bloc se re-rend et Text est mis
+    /// à jour (TextChanged est levé). Échap annule l'édition du bloc.
+    /// Un clic sous le dernier bloc ajoute un nouveau bloc à la fin.
+    /// Honnêteté : ce n'est PAS du WYSIWYG caractère par caractère
+    /// dans le rendu — on édite la source du bloc, pas le texte mis
+    /// en forme. IsReadOnly = true désactive aussi l'édition de bloc
+    /// (l'aperçu redevient une lecture seule, sélection et copie
+    /// restent possibles). Faux par défaut.
     /// </summary>
     public static readonly DependencyProperty MarkdownPreviewProperty =
         DependencyProperty.Register(
@@ -359,6 +375,9 @@ public class RichTextBoxCustom : Control
     /// et de caracteres, comme dans Word). Les compteurs restent
     /// lisibles par les proprietes WordCount / CharacterCount, meme
     /// quand la barre est cachee. Vrai par defaut (v53, P12).
+    /// Visible dans tous les modes (barre d'outils affichee ou
+    /// non, apercu Markdown, edition de bloc) : seul
+    /// ShowStatusBar = faux la cache (v54, lot J).
     /// </summary>
     public static readonly DependencyProperty ShowStatusBarProperty =
         DependencyProperty.Register(
@@ -441,14 +460,14 @@ public class RichTextBoxCustom : Control
         set => SetValue(SearchTextProperty, value ?? string.Empty);
     }
 
-    /// <summary>Nombre de mots du texte (lecture seule, recalculé à chaque frappe).</summary>
+    /// <summary>Nombre de mots du texte (lecture seule, recalculé à chaque frappe, en direct aussi pendant l'édition d'un bloc de l'aperçu).</summary>
     public int WordCount
     {
         get => (int)GetValue(WordCountProperty);
         private set => SetValue(WordCountPropertyKey, value);
     }
 
-    /// <summary>Nombre de caractères du texte (lecture seule, recalculé à chaque frappe).</summary>
+    /// <summary>Nombre de caractères du texte (lecture seule, recalculé à chaque frappe, en direct aussi pendant l'édition d'un bloc de l'aperçu).</summary>
     public int CharacterCount
     {
         get => (int)GetValue(CharacterCountProperty);
@@ -656,7 +675,6 @@ public class RichTextBoxCustom : Control
     private Controls.Primitives.Popup? _overflowPopup;
     private Controls.StackPanel? _overflowPanel;
     private Controls.TextBlock? _watermark;
-    private Controls.Border? _statusBorder;
     private Controls.TextBlock? _statusText;
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
@@ -730,6 +748,32 @@ public class RichTextBoxCustom : Control
     // branches sur la molette (v53, P10) : une seule fois chacun.
     private readonly HashSet<ScrollViewer> _moletteListesAttachee = new();
 
+    // --- Aperçu Markdown éditable (v54) ---
+    // Correspondance bloc rendu ↔ source du dernier rendu de
+    // l'aperçu (remplie par MarkdownHelper.ParseAvecCorrespondance).
+    private List<MarkdownHelper.BlocSource> _blocsApercu = new();
+
+    // État de l'édition d'un bloc de l'aperçu : un seul bloc à la
+    // fois. _editionDebut / _editionLongueur = bornes du bloc dans
+    // Text au moment du rendu ; _editionSourceOriginale sert à
+    // annuler (Échap) et à détecter un changement externe de Text
+    // pendant l'édition ; _editionPrefixe = retours à la ligne à
+    // insérer avant un nouveau bloc ajouté en fin de document.
+    private bool _editionEnCours;
+    private Controls.TextBox? _editeurBloc;
+    private int _editionDebut;
+    private int _editionLongueur;
+    private int _editionIndexBloc = -1;
+    private string _editionSourceOriginale = string.Empty;
+    private string _editionPrefixe = string.Empty;
+
+    // Point du bouton gauche enfoncé dans l'aperçu : l'édition d'un
+    // bloc part au relâchement seulement si le pointeur n'a pas
+    // glissé (sinon l'utilisateur sélectionne du texte pour le
+    // copier, on ne le dérange pas).
+    private Point _pointSourisApercu;
+    private bool _sourisApercuEnfoncee;
+
     // Retombées neutres des boutons de la barre (quand les DPs
     // ToolbarButton* sont null) : survol et appuyé semi-transparents
     // (visibles sur fond clair comme sur fond sombre), actif bleu pâle.
@@ -788,6 +832,7 @@ public class RichTextBoxCustom : Control
             LanguageManager.LanguageChanged -= SurLangueChangee;
             LanguageManager.LanguageChanged += SurLangueChangee;
             RefreshTextesBarreOutils();
+            RefreshStatusBar();
             RefreshLangueCorrecteur();
         };
         Unloaded += (_, _) => LanguageManager.LanguageChanged -= SurLangueChangee;
@@ -802,6 +847,12 @@ public class RichTextBoxCustom : Control
         if (d is RichTextBoxCustom c)
         {
             c.SyncTextToInner();
+            // Les compteurs viennent de Text : on les recalcule
+            // meme si le template n'est pas encore applique (Text
+            // pose en XAML/code avant le chargement) — sinon
+            // WordCount / CharacterCount resteraient a 0 jusqu'a
+            // OnApplyTemplate (v54, lot J).
+            c.RefreshCounts();
         }
     }
 
@@ -825,12 +876,66 @@ public class RichTextBoxCustom : Control
 
     private static void OnDocumentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RichTextBoxCustom c && c._innerBox != null
-            && e.NewValue is FlowDocument doc
-            && !ReferenceEquals(c._innerBox.Document, doc))
+        if (d is not RichTextBoxCustom c) return;
+        if (e.NewValue is not FlowDocument doc)
         {
-            c._innerBox.Document = doc;
+            // Document mis a null : on repart d'un document vide
+            // (le SetValue redeclenche ce callback avec le nouveau
+            // document). Avant le template, Text suit le vide.
+            if (c._innerBox != null)
+            {
+                c.SetValue(DocumentProperty, new FlowDocument(new Paragraph()));
+            }
+            else
+            {
+                c.AppliquerTexteDepuisDocument(null);
+            }
+            return;
         }
+        // Meme instance que celle deja dans le champ interne (ex.
+        // OnApplyTemplate pose Document = _innerBox.Document) :
+        // rien a synchroniser, Text garde sa valeur.
+        if (c._innerBox != null && ReferenceEquals(c._innerBox.Document, doc)) return;
+        c.AppliquerTexteDepuisDocument(doc);
+    }
+
+    /// <summary>
+    /// Document pose de l'exterieur (code, Binding, XAML) : le champ
+    /// interne prend le document et Text est relu depuis lui.
+    /// Remplacer RichTextBox.Document ne leve pas TextChanged du
+    /// champ interne : sans cette relecture, Text, WordCount /
+    /// CharacterCount et l'apercu Markdown resteraient sur
+    /// l'ancien texte (v54, lot J). Une edition de bloc en cours
+    /// est abandonnee (ses bornes ne correspondent plus).
+    /// </summary>
+    private void AppliquerTexteDepuisDocument(FlowDocument? doc)
+    {
+        if (_editionEnCours)
+        {
+            _editionEnCours = false;
+            _editeurBloc = null;
+        }
+        _positionRecherche = -1;
+        string nouveauTexte = LireTexteDocument(doc);
+        bool texteChange = Text != nouveauTexte;
+        _isSyncing = true;
+        try
+        {
+            if (_innerBox != null && doc != null
+                && !ReferenceEquals(_innerBox.Document, doc))
+            {
+                _innerBox.Document = doc;
+            }
+            if (texteChange) SetValue(TextProperty, nouveauTexte);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+        RefreshCounts();
+        RefreshWatermark();
+        if (MarkdownPreview) RendreApercu();
+        if (texteChange) TextChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private static void OnMarkdownPreviewChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -866,9 +971,14 @@ public class RichTextBoxCustom : Control
 
     private static void OnIsReadOnlyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RichTextBoxCustom c && c._innerBox != null)
+        if (d is RichTextBoxCustom c)
         {
-            c._innerBox.IsReadOnly = c.IsReadOnly;
+            if (c._innerBox != null) c._innerBox.IsReadOnly = c.IsReadOnly;
+            // Lecture seule activée pendant l'édition d'un bloc de
+            // l'aperçu (v54) : on confirme l'édition en cours (le
+            // travail tapé n'est pas perdu), puis l'aperçu redevient
+            // une lecture seule.
+            if (c.IsReadOnly) c.TerminerEditionBloc(annuler: false);
         }
     }
 
@@ -913,12 +1023,14 @@ public class RichTextBoxCustom : Control
     /// toujours un retour à la ligne final (\r\n) : on l'enlève,
     /// sinon Text se terminerait par une ligne vide.
     /// </summary>
-    private string LireTexteInner()
+    private string LireTexteInner() => LireTexteDocument(_innerBox?.Document);
+
+    // Texte brut d'un document (meme lecture que LireTexteInner,
+    // pour un document pas encore pose dans le champ interne).
+    private static string LireTexteDocument(FlowDocument? doc)
     {
-        if (_innerBox == null) return string.Empty;
-        string t = new TextRange(
-            _innerBox.Document.ContentStart,
-            _innerBox.Document.ContentEnd).Text;
+        if (doc == null) return string.Empty;
+        string t = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
         if (t.EndsWith("\r\n", StringComparison.Ordinal)) return t[..^2];
         if (t.EndsWith("\n", StringComparison.Ordinal)) return t[..^1];
         return t;
@@ -935,6 +1047,16 @@ public class RichTextBoxCustom : Control
         if (_isSyncing || _innerBox == null) return;
         string texte = Text ?? string.Empty;
         if (LireTexteInner() == texte) return;
+        // Text vient de changer de l'extérieur pendant l'édition
+        // d'un bloc de l'aperçu (v54) : les bornes du bloc ne
+        // correspondent plus au nouveau texte, l'édition en cours
+        // est abandonnée (le changement externe gagne) et l'aperçu
+        // est re-rendu plus bas.
+        if (_editionEnCours)
+        {
+            _editionEnCours = false;
+            _editeurBloc = null;
+        }
         _isSyncing = true;
         try
         {
@@ -944,8 +1066,15 @@ public class RichTextBoxCustom : Control
         {
             _isSyncing = false;
         }
+        // Le document interne vient d'etre remplace : Document suit
+        // (sinon la propriete pointerait sur l'ancien document).
+        // OnDocumentChanged voit la meme instance et ne fait rien.
+        SetValue(DocumentProperty, _innerBox.Document);
         RefreshCounts();
         RefreshWatermark();
+        // En aperçu, le rendu suit Text (v54 : sans ça, la
+        // correspondance bloc ↔ source serait périmée).
+        if (MarkdownPreview) RendreApercu();
     }
 
     private void InnerBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -969,6 +1098,7 @@ public class RichTextBoxCustom : Control
             _isSyncing = false;
         }
         RefreshBarreOutils();
+        if (MarkdownPreview) RendreApercu();
         TextChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -983,14 +1113,59 @@ public class RichTextBoxCustom : Control
     /// séparés par des espaces (tirets et apostrophes gardés dans le
     /// mot, comme dans Word) ; caractères = longueur du texte.
     /// </summary>
-    private void RefreshCounts()
+    private void RefreshCounts() => AppliquerCompteurs(Text ?? string.Empty);
+
+    // Pose WordCount / CharacterCount depuis un texte donne et
+    // rafraichit la barre de statut. RefreshCounts l'appelle avec
+    // Text ; pendant l'edition d'un bloc de l'apercu, on l'appelle
+    // avec le texte provisoire (bloc en cours de frappe splicé
+    // dans Text) pour que les compteurs suivent en direct, sans
+    // toucher Text avant la confirmation (v54, lot J).
+    private void AppliquerCompteurs(string texte)
     {
-        string t = Text ?? string.Empty;
-        CharacterCount = t.Length;
-        WordCount = t.Split(
-            new[] { ' ', '\t', '\r', '\n' },
-            StringSplitOptions.RemoveEmptyEntries).Length;
+        CharacterCount = texte.Length;
+        WordCount = CompterMots(texte);
         RefreshStatusBar();
+    }
+
+    // Mots = blocs separes par espace, tabulation ou retour a la
+    // ligne (meme decoupage que l'ancien Split, sans allouer le
+    // tableau de mots a chaque frappe).
+    private static int CompterMots(string texte)
+    {
+        int mots = 0;
+        bool dansMot = false;
+        foreach (char ch in texte)
+        {
+            bool separateur = ch is ' ' or '\t' or '\r' or '\n';
+            if (!separateur && !dansMot)
+            {
+                mots++;
+                dansMot = true;
+            }
+            else if (separateur)
+            {
+                dansMot = false;
+            }
+        }
+        return mots;
+    }
+
+    // Texte provisoire pendant l'edition d'un bloc : la source en
+    // cours de frappe remplace l'ancienne aux bornes du bloc
+    // (meme splice que TerminerEditionBloc a la confirmation, donc
+    // les compteurs provisoires sont exactement ceux d'apres
+    // confirmation). Bornes invalides (Text change de l'exterieur)
+    // ou nouveau bloc laisse blanc : le texte actuel, tel quel.
+    private static string TexteAvecEditionBloc(
+        string texteActuel, int debut, int longueur, string prefixe, string texteEdite)
+    {
+        if (debut < 0 || longueur < 0 || debut + longueur > texteActuel.Length)
+            return texteActuel;
+        if (longueur == 0 && string.IsNullOrWhiteSpace(texteEdite))
+            return texteActuel;
+        return texteActuel[..debut] + prefixe + texteEdite
+            + texteActuel[(debut + longueur)..];
     }
 
     /// <summary>
@@ -1013,10 +1188,14 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private void RefreshModeAffichage()
     {
-        if (_previewBox != null && MarkdownPreview)
-        {
-            _previewBox.Document = MarkdownHelper.Parse(Text ?? string.Empty);
-        }
+        // Bascule pendant l'édition d'un bloc (v54) : on confirme
+        // l'édition d'abord, le travail tapé n'est pas perdu.
+        if (_editionEnCours) TerminerEditionBloc(annuler: false);
+        RendreApercu();
+        // Bascule Source <-> Apercu : compteurs et barre de statut
+        // reposes (v54, lot J — visibles et justes dans les deux
+        // modes, barre d'outils affichee ou non).
+        RefreshCounts();
         RefreshWatermark();
         // Bascule Source ⇄ Aperçu (v53, P8) : on referme les popups
         // de la barre et on (dés)active les boutons de mise en forme
@@ -1034,6 +1213,440 @@ public class RichTextBoxCustom : Control
         _editorGrid.LayoutTransform = Math.Abs(Zoom - 1.0) < 0.001
             ? null
             : new ScaleTransform(Zoom, Zoom);
+    }
+
+    #endregion
+
+    #region Aperçu Markdown éditable (v54)
+
+    /// <summary>
+    /// Re-rend l'aperçu Markdown depuis Text et reconstruit la
+    /// correspondance bloc rendu ↔ source (bornes de chaque bloc
+    /// dans Text). La position de défilement de l'aperçu est
+    /// conservée : après l'édition d'un bloc au milieu d'un long
+    /// document, on ne repart pas en haut.
+    /// </summary>
+    private void RendreApercu()
+    {
+        if (_previewBox == null || !MarkdownPreview) return;
+        ScrollViewer? scroll = ObtenirScrollViewerInterne(_previewBox, ref _scrollApercu);
+        double offset = scroll?.VerticalOffset ?? 0;
+        _previewBox.Document = MarkdownHelper.ParseAvecCorrespondance(
+            Text ?? string.Empty, out _blocsApercu);
+        if (scroll != null && offset > 0)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
+                () => scroll.ScrollToVerticalOffset(offset));
+        }
+    }
+
+    // Bouton gauche enfoncé dans l'aperçu : on note le point. L'édition
+    // d'un bloc part au relâchement (voir PreviewBox_PreviewMouseLeftButtonUp),
+    // pour laisser la sélection de texte (glisser-copier) fonctionner.
+    private void PreviewBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_previewBox == null || sender != _previewBox) return;
+        _pointSourisApercu = e.GetPosition(_previewBox);
+        _sourisApercuEnfoncee = true;
+    }
+
+    /// <summary>
+    /// Relâchement du bouton gauche dans l'aperçu : un clic simple
+    /// (sans glissement, sans sélection) sur un bloc rendu révèle sa
+    /// source Markdown pour l'éditer. Un clic sous le dernier bloc
+    /// (ou dans un aperçu vide) commence un nouveau bloc à la fin du
+    /// document. Les liens restent des liens : un clic sur un lien
+    /// navigue, il n'édite pas. IsReadOnly désactive tout ça.
+    /// </summary>
+    private void PreviewBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_previewBox == null || sender != _previewBox) return;
+        if (!_sourisApercuEnfoncee) return;
+        _sourisApercuEnfoncee = false;
+        if (!MarkdownPreview || IsReadOnly) return;
+
+        // Clic dans le champ d'édition du bloc : le TextBox gère
+        // lui-même (curseur, sélection), on ne touche à rien.
+        if (_editeurBloc != null
+            && e.OriginalSource is DependencyObject source
+            && EstDescendantDe(source, _editeurBloc)) return;
+
+        // Clic sur la barre de défilement de l'aperçu : défilement
+        // seulement, jamais d'édition de bloc.
+        if (e.OriginalSource is DependencyObject sourceScroll
+            && EstDansBarreDefilement(sourceScroll)) return;
+
+        Point point = e.GetPosition(_previewBox);
+
+        // Glissement : l'utilisateur sélectionne du texte rendu pour
+        // le copier, pas d'édition. Même chose si une sélection
+        // existe déjà (double-clic = mot sélectionné).
+        if (Math.Abs(point.X - _pointSourisApercu.X) > 5
+            || Math.Abs(point.Y - _pointSourisApercu.Y) > 5) return;
+        if (_previewBox.Selection != null && !_previewBox.Selection.IsEmpty) return;
+
+        // Le clic hors du champ d'édition a normalement déjà confirmé
+        // l'édition en cours (perte de focus clavier) et re-rendu
+        // l'aperçu ; par sécurité, on confirme ici aussi, puis on
+        // refait le test de position sur le nouveau rendu.
+        if (_editionEnCours) TerminerEditionBloc(annuler: false);
+        _previewBox.UpdateLayout();
+
+        TextPointer? position = _previewBox.GetPositionFromPoint(point, true);
+        if (position != null && EstDansLien(position)) return;
+
+        MarkdownHelper.BlocSource? bloc = BlocAuPoint(point, out int offsetRendu);
+        if (bloc != null)
+        {
+            CommencerEditionBloc(bloc, offsetRendu);
+            e.Handled = true;
+            return;
+        }
+
+        if (EstZoneAjout(point))
+        {
+            CommencerEditionNouveauBloc();
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Clavier dans l'aperçu : Entrée ou F2 sur le bloc du curseur
+    /// révèle sa source (chemin clavier de l'édition de bloc, sans
+    /// souris). Le reste du clavier garde le comportement normal du
+    /// RichTextBox en lecture seule (flèches, sélection, copie).
+    /// </summary>
+    private void PreviewBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_previewBox == null || sender != _previewBox) return;
+        if (!MarkdownPreview || IsReadOnly || _editionEnCours) return;
+        if (e.Key != Key.Enter && e.Key != Key.F2) return;
+        TextPointer? curseur = _previewBox.CaretPosition;
+        if (curseur == null) return;
+        foreach (MarkdownHelper.BlocSource bloc in _blocsApercu)
+        {
+            if (curseur.CompareTo(bloc.Bloc.ContentStart) >= 0
+                && curseur.CompareTo(bloc.Bloc.ContentEnd) <= 0)
+            {
+                int offset = new TextRange(bloc.Bloc.ContentStart, curseur).Text.Length;
+                CommencerEditionBloc(bloc, offset);
+                e.Handled = true;
+                return;
+            }
+        }
+    }
+
+    // Retrouve le bloc rendu sous un point de l'aperçu. Le point doit
+    // être dans la hauteur du bloc : un clic dans le vide sous le
+    // document ne doit pas éditer le dernier bloc (c'est la zone
+    // d'ajout, voir EstZoneAjout). offsetRendu = position du clic en
+    // caractères de texte rendu dans le bloc (sert à placer le
+    // curseur dans la source, approximativement : les marqueurs
+    // Markdown **, #, - décalent le compte).
+    private MarkdownHelper.BlocSource? BlocAuPoint(Point point, out int offsetRendu)
+    {
+        offsetRendu = 0;
+        if (_previewBox == null) return null;
+        TextPointer? position = _previewBox.GetPositionFromPoint(point, true);
+        if (position == null) return null;
+        foreach (MarkdownHelper.BlocSource bloc in _blocsApercu)
+        {
+            if (position.CompareTo(bloc.Bloc.ContentStart) < 0
+                || position.CompareTo(bloc.Bloc.ContentEnd) > 0) continue;
+            Rect haut = bloc.Bloc.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            Rect bas = bloc.Bloc.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+            if (!haut.IsEmpty && !bas.IsEmpty
+                && (point.Y < haut.Top - 2 || point.Y > bas.Bottom + 2)) return null;
+            offsetRendu = new TextRange(bloc.Bloc.ContentStart, position).Text.Length;
+            return bloc;
+        }
+        return null;
+    }
+
+    // Zone d'ajout : le vide sous le dernier bloc rendu (ou tout
+    // l'aperçu quand le document est vide). Un clic là commence un
+    // nouveau bloc à la fin du document, comme dans Obsidian.
+    private bool EstZoneAjout(Point point)
+    {
+        if (_blocsApercu.Count == 0) return true;
+        Rect bas = _blocsApercu[^1].Bloc.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+        if (bas.IsEmpty) return false;
+        return point.Y > bas.Bottom + 2;
+    }
+
+    // Vrai si la position est dans un lien Markdown rendu : le clic
+    // doit naviguer (comportement d'origine), pas éditer le bloc.
+    private static bool EstDansLien(TextPointer position)
+    {
+        DependencyObject? courant = position.Parent;
+        while (courant is Inline inline)
+        {
+            if (inline is Hyperlink) return true;
+            courant = inline.Parent;
+        }
+        return false;
+    }
+
+    // Vrai si l'élément est dans une barre de défilement (piste,
+    // flèches, curseur) : un clic là fait défiler, il n'édite pas.
+    private static bool EstDansBarreDefilement(DependencyObject? element)
+    {
+        DependencyObject? courant = element;
+        while (courant != null)
+        {
+            if (courant is Controls.Primitives.ScrollBar) return true;
+            courant = courant is Visual || courant is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return false;
+    }
+
+    // Vrai si element est ancetre ou un de ses descendants visuels
+    // (sert à reconnaître un clic dans le champ d'édition du bloc).
+    private static bool EstDescendantDe(DependencyObject? element, DependencyObject ancetre)
+    {
+        DependencyObject? courant = element;
+        while (courant != null)
+        {
+            if (courant == ancetre) return true;
+            courant = courant is Visual || courant is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Révèle la source d'un bloc rendu : le bloc est remplacé, dans
+    /// l'aperçu, par un champ d'édition (TextBox) pré-rempli avec la
+    /// source Markdown du bloc. Un seul bloc en édition à la fois.
+    /// Le curseur est placé près du point cliqué (exact pour un
+    /// paragraphe simple, approximatif quand des marqueurs Markdown
+    /// précèdent le clic dans le bloc).
+    /// </summary>
+    private void CommencerEditionBloc(MarkdownHelper.BlocSource bloc, int offsetRendu)
+    {
+        if (_previewBox == null || !MarkdownPreview || IsReadOnly) return;
+        if (_editionEnCours) TerminerEditionBloc(annuler: false);
+        FlowDocument doc = _previewBox.Document;
+        if (!doc.Blocks.Contains(bloc.Bloc)) return; // rendu périmé
+
+        _editionIndexBloc = _blocsApercu.IndexOf(bloc);
+        _editionDebut = bloc.Debut;
+        _editionLongueur = bloc.Longueur;
+        _editionSourceOriginale = bloc.Source;
+        _editionPrefixe = string.Empty;
+
+        Controls.TextBox editeur = CreerEditeurBloc(bloc.Source);
+        var conteneur = new BlockUIContainer(editeur) { Margin = bloc.Bloc.Margin };
+        doc.Blocks.InsertBefore(bloc.Bloc, conteneur);
+        doc.Blocks.Remove(bloc.Bloc);
+        _editeurBloc = editeur;
+        _editionEnCours = true;
+
+        int caret = Math.Clamp(offsetRendu, 0, editeur.Text.Length);
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            editeur.Focus();
+            editeur.CaretIndex = caret;
+            conteneur.BringIntoView();
+        });
+    }
+
+    /// <summary>
+    /// Commence un nouveau bloc à la fin du document (clic dans le
+    /// vide sous le dernier bloc, ou aperçu vide) : un champ
+    /// d'édition vide est ajouté à la fin de l'aperçu. À la
+    /// confirmation, le texte tapé est ajouté à Text, précédé des
+    /// retours à la ligne qu'il faut pour en faire un nouveau bloc
+    /// Markdown. Un champ laissé vide (ou que des espaces) ne change
+    /// rien.
+    /// </summary>
+    private void CommencerEditionNouveauBloc()
+    {
+        if (_previewBox == null || !MarkdownPreview || IsReadOnly) return;
+        if (_editionEnCours) TerminerEditionBloc(annuler: false);
+        string texte = Text ?? string.Empty;
+        _editionIndexBloc = _blocsApercu.Count;
+        _editionDebut = texte.Length;
+        _editionLongueur = 0;
+        _editionSourceOriginale = string.Empty;
+        _editionPrefixe =
+            texte.Length == 0 || texte.EndsWith("\n\n", StringComparison.Ordinal)
+                ? string.Empty
+                : texte.EndsWith("\n", StringComparison.Ordinal) ? "\n" : "\n\n";
+
+        Controls.TextBox editeur = CreerEditeurBloc(string.Empty);
+        var conteneur = new BlockUIContainer(editeur) { Margin = new Thickness(0, 0, 0, 8) };
+        _previewBox.Document.Blocks.Add(conteneur);
+        _editeurBloc = editeur;
+        _editionEnCours = true;
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            editeur.Focus();
+            conteneur.BringIntoView();
+        });
+    }
+
+    // Champ d'édition de la source d'un bloc : texte brut en police
+    // à chasse fixe (on voit qu'on édite de la source, pas du rendu),
+    // couleurs du contrôle (fond et texte suivent le thème de la
+    // fenêtre hôte, pas un blanc forcé). Entrée = nouvelle ligne
+    // dans la source ; Ctrl+Entrée confirme ; Échap annule.
+    private Controls.TextBox CreerEditeurBloc(string source)
+    {
+        var editeur = new Controls.TextBox
+        {
+            Text = source.Replace("\r\n", "\n").Replace("\n", "\r\n"),
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = FontSize,
+            Foreground = Foreground,
+            Background = Background,
+            BorderBrush = FocusedBorderBrush ?? BorderBrush,
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(4),
+            ToolTip = TexteLangue("RichTextBox_BlockEdit_Tooltip",
+                "Markdown source — Esc cancels, Ctrl+Enter confirms")
+        };
+        editeur.PreviewKeyDown += EditeurBloc_PreviewKeyDown;
+        editeur.LostKeyboardFocus += EditeurBloc_LostKeyboardFocus;
+        // Compteurs en direct pendant la frappe dans le bloc
+        // (v54, lot J) : branche apres la pose du Text initial,
+        // donc pas de recalcul parasite a la creation.
+        editeur.TextChanged += EditeurBloc_TextChanged;
+        return editeur;
+    }
+
+    // Frappe dans le champ d'edition d'un bloc (tape, colle,
+    // efface, Ctrl+Z du TextBox...) : les compteurs suivent le
+    // texte provisoire. Text ne change qu'a la confirmation ;
+    // Echap / annulation repasse par RefreshCounts (voir
+    // TerminerEditionBloc).
+    private void EditeurBloc_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_editionEnCours || sender != _editeurBloc) return;
+        string provisoire = TexteAvecEditionBloc(
+            Text ?? string.Empty, _editionDebut, _editionLongueur,
+            _editionPrefixe, _editeurBloc.Text ?? string.Empty);
+        AppliquerCompteurs(provisoire);
+    }
+
+    private void EditeurBloc_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!_editionEnCours || sender != _editeurBloc) return;
+        if (e.Key == Key.Escape)
+        {
+            TerminerEditionBloc(annuler: true);
+            RefocusApercu();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter
+            && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            TerminerEditionBloc(annuler: false);
+            RefocusApercu();
+            e.Handled = true;
+        }
+    }
+
+    // Sortie du champ d'édition (clic ailleurs, Tab, bouton de la
+    // barre...) : l'édition est confirmée et le bloc se re-rend.
+    private void EditeurBloc_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_editionEnCours && sender == _editeurBloc)
+        {
+            TerminerEditionBloc(annuler: false);
+        }
+    }
+
+    // Après Échap / Ctrl+Entrée, le focus clavier revient à l'aperçu,
+    // curseur au début du bloc qui vient d'être édité.
+    private void RefocusApercu()
+    {
+        if (_previewBox == null) return;
+        _previewBox.Focus();
+        if (_editionIndexBloc >= 0 && _editionIndexBloc < _blocsApercu.Count)
+        {
+            _previewBox.CaretPosition = _blocsApercu[_editionIndexBloc].Bloc.ContentStart;
+        }
+    }
+
+    /// <summary>
+    /// Termine l'édition du bloc en cours. Confirmation (annuler =
+    /// faux) : la source modifiée remplace l'ancienne aux bornes du
+    /// bloc dans Text, le champ interne est resynchronisé, les
+    /// compteurs sont recalculés, l'aperçu se re-rend et TextChanged
+    /// est levé. Annulation (Échap) : Text ne change pas, l'aperçu
+    /// se re-rend tel quel. Si Text a changé de l'extérieur pendant
+    /// l'édition, les bornes ne correspondent plus : l'édition est
+    /// abandonnée plutôt que d'écraser le nouveau texte.
+    /// </summary>
+    private void TerminerEditionBloc(bool annuler)
+    {
+        if (!_editionEnCours) return;
+        _editionEnCours = false;
+        Controls.TextBox? editeur = _editeurBloc;
+        _editeurBloc = null;
+        if (editeur != null)
+        {
+            // Le champ est jete avec le re-rendu : on se desabonne
+            // quand meme (RA6.3), aucun handler orphelin ne peut
+            // recalculer les compteurs apres coup.
+            editeur.TextChanged -= EditeurBloc_TextChanged;
+            editeur.PreviewKeyDown -= EditeurBloc_PreviewKeyDown;
+            editeur.LostKeyboardFocus -= EditeurBloc_LostKeyboardFocus;
+        }
+
+        string texteEdite = editeur?.Text ?? _editionSourceOriginale;
+        bool sansChangement = annuler
+            || (_editionLongueur == 0 && string.IsNullOrWhiteSpace(texteEdite));
+        string nouvelleSource = _editionPrefixe + texteEdite;
+        if (!sansChangement && nouvelleSource == _editionSourceOriginale)
+        {
+            sansChangement = true;
+        }
+        if (sansChangement)
+        {
+            // Annulation ou aucun changement : les compteurs
+            // provisoires de la frappe sont remplaces par ceux de
+            // Text, inchange (v54, lot J).
+            RefreshCounts();
+            RendreApercu();
+            return;
+        }
+
+        string texteActuel = Text ?? string.Empty;
+        if (_editionDebut < 0
+            || _editionDebut + _editionLongueur > texteActuel.Length
+            || texteActuel.Substring(_editionDebut, _editionLongueur) != _editionSourceOriginale)
+        {
+            RefreshCounts();
+            RendreApercu();
+            return;
+        }
+
+        string nouveauTexte = texteActuel[.._editionDebut]
+            + nouvelleSource
+            + texteActuel[(_editionDebut + _editionLongueur)..];
+        _positionRecherche = -1;
+        _isSyncing = true;
+        try
+        {
+            SetValue(TextProperty, nouveauTexte);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+        SyncTextToInner();
+        RefreshCounts();
+        RefreshWatermark();
+        RendreApercu();
+        TextChanged?.Invoke(this, EventArgs.Empty);
     }
 
     #endregion
@@ -1329,6 +1942,9 @@ public class RichTextBoxCustom : Control
         {
             _previewBox.PreviewMouseWheel -= Editeur_PreviewMouseWheel;
             _previewBox.PreviewMouseLeftButtonDown -= Editeur_PreviewMouseLeftButtonDown;
+            _previewBox.PreviewMouseLeftButtonDown -= PreviewBox_PreviewMouseLeftButtonDown;
+            _previewBox.PreviewMouseLeftButtonUp -= PreviewBox_PreviewMouseLeftButtonUp;
+            _previewBox.PreviewKeyDown -= PreviewBox_PreviewKeyDown;
         }
         if (_hamburgerBtn != null) _hamburgerBtn.Click -= HamburgerBtn_Click;
 
@@ -1342,7 +1958,6 @@ public class RichTextBoxCustom : Control
         _overflowPanel = Template.FindName("overflowPanel", this) as Controls.StackPanel;
         _watermark = Template.FindName("watermark", this) as Controls.TextBlock;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _statusBorder = Template.FindName("statusBorder", this) as Border;
         _statusText = Template.FindName("statusText", this) as Controls.TextBlock;
 
         if (_innerBox != null)
@@ -1363,8 +1978,19 @@ public class RichTextBoxCustom : Control
         {
             _previewBox.PreviewMouseWheel += Editeur_PreviewMouseWheel;
             _previewBox.PreviewMouseLeftButtonDown += Editeur_PreviewMouseLeftButtonDown;
+            // Édition de bloc (v54) : clic simple = révéler la source
+            // du bloc ; Entrée / F2 = même chose au clavier.
+            _previewBox.PreviewMouseLeftButtonDown += PreviewBox_PreviewMouseLeftButtonDown;
+            _previewBox.PreviewMouseLeftButtonUp += PreviewBox_PreviewMouseLeftButtonUp;
+            _previewBox.PreviewKeyDown += PreviewBox_PreviewKeyDown;
             _previewBox.Language = LangueCorrecteur();
         }
+        // Template (ré)appliqué : aucun bloc en édition, la
+        // correspondance bloc ↔ source sera reconstruite au rendu.
+        _editionEnCours = false;
+        _editeurBloc = null;
+        _sourisApercuEnfoncee = false;
+        _blocsApercu = new List<MarkdownHelper.BlocSource>();
         _scrollEditeur = null;
         _scrollApercu = null;
         if (_hamburgerBtn != null) _hamburgerBtn.Click += HamburgerBtn_Click;
@@ -1677,6 +2303,24 @@ public class RichTextBoxCustom : Control
             Value = Visibility.Collapsed
         });
         template.Triggers.Add(noToolbarTrigger);
+
+        // Barre de statut masquee seulement quand ShowStatusBar est
+        // faux (v54, lot J) : aucun autre mode ne la cache — ni la
+        // barre d'outils affichee, ni l'apercu Markdown, ni
+        // l'edition d'un bloc. La visibilite vient du trigger, pas
+        // d'une valeur locale posee en code (RA6.5).
+        Trigger noStatusTrigger = new()
+        {
+            Property = ShowStatusBarProperty,
+            Value = false
+        };
+        noStatusTrigger.Setters.Add(new Setter
+        {
+            Property = UIElement.VisibilityProperty,
+            TargetName = "statusBorder",
+            Value = Visibility.Collapsed
+        });
+        template.Triggers.Add(noStatusTrigger);
 
         // Aperçu Markdown : l'éditeur disparaît, l'aperçu apparaît
         // (texte en lecture seule, boutons désactivés sauf la bascule).
@@ -2764,20 +3408,33 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private void RefreshStatusBar()
     {
-        if (_statusBorder != null)
-        {
-            _statusBorder.Visibility = ShowStatusBar ? Visibility.Visible : Visibility.Collapsed;
-        }
+        // Visibilite : le trigger du template sur ShowStatusBar
+        // (voir BuildTemplate) — elle ne depend que de
+        // ShowStatusBar, jamais de ShowToolbar ni de
+        // MarkdownPreview : barre d'outils et compteurs restent
+        // visibles ensemble, dans tous les modes (v54, lot J).
+        // Ici on ne pose que le texte.
         if (_statusText == null) return;
+        string repli = LanguageManager.Current == "Français"
+            ? "{0} mots · {1} caractères"
+            : "{0} words · {1} characters";
         string format = LanguageManager.Get("RichTextBox_StatusBar");
         if (format == "RichTextBox_StatusBar")
         {
             // Clé pas encore dans la table (v53) : repli selon la langue active.
-            format = LanguageManager.Current == "Français"
-                ? "{0} mots · {1} caractères"
-                : "{0} words · {1} characters";
+            format = repli;
         }
-        _statusText.Text = string.Format(CultureInfo.CurrentCulture, format, WordCount, CharacterCount);
+        try
+        {
+            _statusText.Text = string.Format(CultureInfo.CurrentCulture, format, WordCount, CharacterCount);
+        }
+        catch (FormatException)
+        {
+            // Format casse dans la table de langue (accolade
+            // orpheline...) : repli, jamais de plantage pour un
+            // compteur.
+            _statusText.Text = string.Format(CultureInfo.CurrentCulture, repli, WordCount, CharacterCount);
+        }
     }
 
     /// <summary>
@@ -2822,8 +3479,9 @@ public class RichTextBoxCustom : Control
     /// Molette sur l'éditeur ou l'aperçu (v53, C3) : elle fait
     /// défiler le texte, pas la page derrière — le contrôle se
     /// suffit à lui-même, sans code dans la fenêtre hôte (A1). Quand
-    /// l'éditeur est déjà en haut / en bas, on laisse filer (la
-    /// page défile). Même motif que ComboBoxCustom (v38).
+    /// l'éditeur est déjà en haut / en bas, la molette est relayée
+    /// à la page (un seul défilement, jamais les deux — v54, lot J).
+    /// Même motif que ComboBoxCustom (v38).
     /// </summary>
     private void Editeur_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
@@ -2831,15 +3489,57 @@ public class RichTextBoxCustom : Control
         ScrollViewer? scroll;
         if (boite == _innerBox)
         {
-            scroll = _scrollEditeur ??= TrouverScrollViewerInterne(boite);
+            scroll = ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
         }
         else if (boite == _previewBox)
         {
-            scroll = _scrollApercu ??= TrouverScrollViewerInterne(boite);
+            scroll = ObtenirScrollViewerInterne(boite, ref _scrollApercu);
         }
         else return;
+        // Template interne pas encore applique (aucun ScrollViewer
+        // dans l'arbre) : on laisse la molette suivre son chemin
+        // normal, aucun plantage.
         if (scroll == null) return;
-        DefilerMolette(scroll, e);
+        // Molette sur le champ d'edition d'un bloc (v54) : le
+        // tunnel passe par previewBox avant d'atteindre le TextBox
+        // du bloc, donc c'est l'apercu qui defile (et e.Handled
+        // empeche le ScrollViewer interne du TextBox de defiler
+        // aussi). Aux bouts, on relaie a la page (voir ci-dessous).
+        if (!DefilerMolette(scroll, e)) RelayerMoletteAuParent(e);
+    }
+
+    // ScrollViewer interne trouve paresseusement, revalide a
+    // chaque usage : si le template du RichTextBox interne a ete
+    // reapplique (theme/style), l'ancien ScrollViewer n'est plus
+    // dans l'arbre de boite — defiler dedans ne ferait rien en
+    // avalant la molette. On le re-cherche (v54, lot J).
+    private static ScrollViewer? ObtenirScrollViewerInterne(
+        Controls.RichTextBox boite, ref ScrollViewer? cache)
+    {
+        if (cache != null && !EstDescendantDe(cache, boite)) cache = null;
+        return cache ??= TrouverScrollViewerInterne(boite);
+    }
+
+    // Editeur deja en haut / en bas (ou texte trop court pour
+    // defiler) : le ScrollViewer interne de WPF avalerait quand
+    // meme la molette (il marque l'evenement traite meme sans
+    // bouger), la page derriere ne defilerait jamais quand le
+    // curseur est sur le controle. On relaie un nouvel evenement
+    // MouseWheel depuis le controle : il remonte aux ancetres (le
+    // ScrollViewer de la page) sans repasser par l'editeur — un
+    // seul defilement, pas de double. Pas de boucle : le nouvel
+    // evenement est un MouseWheel (bulle), pas un
+    // PreviewMouseWheel, notre handler ne se redeclenche pas.
+    private void RelayerMoletteAuParent(MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) return;
+        var relaye = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = Mouse.MouseWheelEvent,
+            Source = this
+        };
+        RaiseEvent(relaye);
+        e.Handled = true;
     }
 
     private void Editeur_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -2851,22 +3551,34 @@ public class RichTextBoxCustom : Control
 
     // Fait défiler le ScrollViewer interne de 3 lignes par cran de
     // molette (le pas standard de WPF, WheelScrollLines), sans
-    // dépasser les bouts. Met e.Handled = true quand on a défilé.
-    private static void DefilerMolette(ScrollViewer scroll, MouseWheelEventArgs e)
+    // dépasser les bouts. Vrai (et e.Handled = true) quand on a
+    // défilé ; faux quand on est déjà au bout dans le sens de la
+    // molette — l'appelant décide alors du relais au parent.
+    private static bool DefilerMolette(ScrollViewer scroll, MouseWheelEventArgs e)
     {
-        if (e.Delta == 0) return;
-        if (e.Delta > 0 && scroll.VerticalOffset <= 0) return;
-        if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return;
-        int crans = Math.Abs(e.Delta) / 120;
-        if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
-        int lignes = crans * SystemParameters.WheelScrollLines;
-        if (lignes <= 0) lignes = 3;
+        if (e.Delta == 0) return false;
+        if (e.Delta > 0 && scroll.VerticalOffset <= 0) return false;
+        if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return false;
+        int lignes = LignesPourMolette(e.Delta, SystemParameters.WheelScrollLines);
         for (int i = 0; i < lignes; i++)
         {
             if (e.Delta > 0) scroll.LineUp();
             else scroll.LineDown();
         }
         e.Handled = true;
+        return true;
+    }
+
+    // Lignes a defiler pour un Delta de molette : un cran = 120,
+    // molette haute resolution = un cran minimum, WheelScrollLines
+    // <= 0 (reglage Windows « une page a la fois », -1) = 3 lignes.
+    private static int LignesPourMolette(int delta, int lignesParCran)
+    {
+        int abs = delta == int.MinValue ? int.MaxValue : Math.Abs(delta);
+        int crans = abs / 120;
+        if (crans == 0) crans = 1;
+        int lignes = crans * lignesParCran;
+        return lignes <= 0 ? 3 : lignes;
     }
 
     // Cherche le ScrollViewer interne dans l'arbre visuel (il n'a pas
@@ -2917,6 +3629,10 @@ public class RichTextBoxCustom : Control
 
     private void ListeDeroulante_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // Liste deroulante ouverte : pas de relais a la page (la
+        // Popup est ouverte, la page derriere ne doit pas defiler).
+        // Aux bouts, le ScrollViewer de la liste avale la molette,
+        // c'est le comportement voulu ici.
         if (sender is ScrollViewer scroll) DefilerMolette(scroll, e);
     }
 
@@ -3203,21 +3919,154 @@ internal static class MarkdownHelper
 {
     public static FlowDocument Parse(string markdown)
     {
+        return ParseAvecCorrespondance(markdown, out _);
+    }
+
+    /// <summary>
+    /// Comme Parse, mais renvoie aussi, pour chaque bloc rendu, ses
+    /// bornes dans la source (début, longueur, texte source) : c'est
+    /// la correspondance qui permet d'éditer un bloc de l'aperçu en
+    /// révélant sa source (v54). Le rendu est identique à Parse.
+    /// </summary>
+    public static FlowDocument ParseAvecCorrespondance(string markdown, out List<BlocSource> blocs)
+    {
         var doc = new FlowDocument();
+        blocs = new List<BlocSource>();
         if (string.IsNullOrEmpty(markdown)) return doc;
-        string[] lignes = markdown.Replace("\r\n", "\n").Split('\n');
+        foreach (SegmentMarkdown segment in Segmenter(markdown))
+        {
+            Block bloc = segment.Genre switch
+            {
+                GenreBlocMarkdown.Titre => CreerTitre(segment.NiveauTitre, segment.Texte),
+                GenreBlocMarkdown.Citation => CreerCitation(segment.Texte),
+                GenreBlocMarkdown.Regle => CreerRegle(),
+                GenreBlocMarkdown.BlocCode => CreerBlocCode(segment.Lignes),
+                GenreBlocMarkdown.Liste => CreerListe(segment),
+                _ => CreerParagraphe(segment.Texte)
+            };
+            doc.Blocks.Add(bloc);
+            blocs.Add(new BlocSource(
+                bloc,
+                segment.Debut,
+                segment.Longueur,
+                markdown.Substring(segment.Debut, segment.Longueur)));
+        }
+        return doc;
+    }
+
+    /// <summary>Un bloc rendu et sa source : bornes dans le texte source d'origine.</summary>
+    internal sealed class BlocSource
+    {
+        public BlocSource(Block bloc, int debut, int longueur, string source)
+        {
+            Bloc = bloc;
+            Debut = debut;
+            Longueur = longueur;
+            Source = source;
+        }
+
+        public Block Bloc { get; }
+        public int Debut { get; }
+        public int Longueur { get; }
+        public string Source { get; }
+    }
+
+    private static List CreerListe(SegmentMarkdown segment)
+    {
+        var liste = new List
+        {
+            MarkerStyle = segment.ListeNumerotee
+                ? TextMarkerStyle.Decimal
+                : TextMarkerStyle.Disc
+        };
+        foreach (string element in segment.Lignes)
+        {
+            var item = new ListItem(new Paragraph());
+            AjouterInline(((Paragraph)item.Blocks.FirstBlock).Inlines, element);
+            liste.ListItems.Add(item);
+        }
+        return liste;
+    }
+
+    // === DEBUT SEGMENTATION PURE (testable sans WPF) ===
+    // Découpe la source Markdown en segments (un par bloc rendu) avec
+    // leurs bornes dans la source. Aucun type WPF ici : cette partie
+    // se teste en console hors Windows. La classification des lignes
+    // suit exactement l'ancien Parse (même ordre de vérification,
+    // mêmes Trim) pour que le rendu ne change pas.
+
+    internal enum GenreBlocMarkdown
+    {
+        Paragraphe,
+        Titre,
+        Citation,
+        Regle,
+        BlocCode,
+        Liste
+    }
+
+    internal sealed class SegmentMarkdown
+    {
+        public GenreBlocMarkdown Genre;
+        public int Debut;     // offset du bloc dans la source
+        public int Longueur;  // longueur de la source du bloc (sans le retour de ligne final)
+        public int NiveauTitre;      // Titre seulement (1 à 3)
+        public bool ListeNumerotee;  // Liste seulement
+        public string Texte = string.Empty; // Paragraphe / Titre / Citation : texte à rendre
+        public List<string> Lignes = new(); // BlocCode : lignes de code ; Liste : éléments
+    }
+
+    internal static List<SegmentMarkdown> Segmenter(string markdown)
+    {
+        var segments = new List<SegmentMarkdown>();
+        if (string.IsNullOrEmpty(markdown)) return segments;
+
+        // Lignes de la source avec leurs offsets. Le contenu d'une
+        // ligne exclut son retour de ligne (\n, et le \r d'un \r\n) :
+        // c'est la ligne que l'ancien Parse voyait après son
+        // Replace("\r\n", "\n").Split('\n').
+        var debuts = new List<int>();
+        var fins = new List<int>();
+        var contenus = new List<string>();
+        int debutLigne = 0;
+        for (int i = 0; i <= markdown.Length; i++)
+        {
+            if (i == markdown.Length || markdown[i] == '\n')
+            {
+                bool terminee = i < markdown.Length;
+                string contenu = markdown[debutLigne..i];
+                if (terminee && contenu.EndsWith("\r", StringComparison.Ordinal))
+                {
+                    contenu = contenu[..^1];
+                }
+                debuts.Add(debutLigne);
+                fins.Add(debutLigne + contenu.Length);
+                contenus.Add(contenu);
+                debutLigne = i + 1;
+            }
+        }
 
         var lignesParagraphe = new List<string>();
-        List? listeCourante = null;
-        TextMarkerStyle styleListe = TextMarkerStyle.Disc;
+        int paragraphePremiereLigne = -1;
+        int paragrapheDerniereLigne = -1;
+        SegmentMarkdown? listeCourante = null;
         bool dansBlocCode = false;
         var lignesCode = new List<string>();
+        int codePremiereLigne = -1;
 
         void ViderParagraphe()
         {
             if (lignesParagraphe.Count == 0) return;
-            doc.Blocks.Add(CreerParagraphe(string.Join(" ", lignesParagraphe)));
+            segments.Add(new SegmentMarkdown
+            {
+                Genre = GenreBlocMarkdown.Paragraphe,
+                Debut = debuts[paragraphePremiereLigne],
+                Longueur = fins[paragrapheDerniereLigne] - debuts[paragraphePremiereLigne],
+                Texte = string.Join(" ", lignesParagraphe)
+            });
             lignesParagraphe.Clear();
+            paragraphePremiereLigne = -1;
+            paragrapheDerniereLigne = -1;
         }
 
         void FermerListe()
@@ -3225,22 +4074,38 @@ internal static class MarkdownHelper
             listeCourante = null;
         }
 
-        void AjouterElementListe(string texte, TextMarkerStyle style)
+        void AjouterElementListe(string texte, bool numerotee, int ligne)
         {
-            if (listeCourante == null || styleListe != style)
+            if (listeCourante == null || listeCourante.ListeNumerotee != numerotee)
             {
-                listeCourante = new List { MarkerStyle = style };
-                styleListe = style;
-                doc.Blocks.Add(listeCourante);
+                listeCourante = new SegmentMarkdown
+                {
+                    Genre = GenreBlocMarkdown.Liste,
+                    ListeNumerotee = numerotee,
+                    Debut = debuts[ligne]
+                };
+                segments.Add(listeCourante);
             }
-            var item = new ListItem(new Paragraph());
-            AjouterInline(((Paragraph)item.Blocks.FirstBlock).Inlines, texte);
-            listeCourante.ListItems.Add(item);
+            SegmentMarkdown liste = listeCourante!;
+            liste.Lignes.Add(texte);
+            liste.Longueur = fins[ligne] - liste.Debut;
         }
 
-        foreach (string ligneBrute in lignes)
+        void FermerBlocCode(int derniereLigne)
         {
-            string ligne = ligneBrute;
+            segments.Add(new SegmentMarkdown
+            {
+                Genre = GenreBlocMarkdown.BlocCode,
+                Debut = debuts[codePremiereLigne],
+                Longueur = fins[derniereLigne] - debuts[codePremiereLigne],
+                Lignes = new List<string>(lignesCode)
+            });
+            lignesCode.Clear();
+        }
+
+        for (int index = 0; index < contenus.Count; index++)
+        {
+            string ligne = contenus[index];
 
             // Bloc de code clôturé par ``` (littéral, pas de formatage dedans).
             if (dansBlocCode)
@@ -3248,8 +4113,7 @@ internal static class MarkdownHelper
                 if (ligne.TrimStart().StartsWith("```", StringComparison.Ordinal))
                 {
                     dansBlocCode = false;
-                    doc.Blocks.Add(CreerBlocCode(lignesCode));
-                    lignesCode.Clear();
+                    FermerBlocCode(index);
                 }
                 else
                 {
@@ -3262,6 +4126,7 @@ internal static class MarkdownHelper
                 ViderParagraphe();
                 FermerListe();
                 dansBlocCode = true;
+                codePremiereLigne = index;
                 continue;
             }
 
@@ -3281,7 +4146,12 @@ internal static class MarkdownHelper
             {
                 ViderParagraphe();
                 FermerListe();
-                doc.Blocks.Add(CreerRegle());
+                segments.Add(new SegmentMarkdown
+                {
+                    Genre = GenreBlocMarkdown.Regle,
+                    Debut = debuts[index],
+                    Longueur = fins[index] - debuts[index]
+                });
                 continue;
             }
 
@@ -3293,7 +4163,14 @@ internal static class MarkdownHelper
             {
                 ViderParagraphe();
                 FermerListe();
-                doc.Blocks.Add(CreerTitre(niveau, coupe[(i + 1)..].Trim()));
+                segments.Add(new SegmentMarkdown
+                {
+                    Genre = GenreBlocMarkdown.Titre,
+                    NiveauTitre = niveau,
+                    Debut = debuts[index],
+                    Longueur = fins[index] - debuts[index],
+                    Texte = coupe[(i + 1)..].Trim()
+                });
                 continue;
             }
 
@@ -3302,7 +4179,13 @@ internal static class MarkdownHelper
             {
                 ViderParagraphe();
                 FermerListe();
-                doc.Blocks.Add(CreerCitation(coupe.Length > 2 ? coupe[2..] : string.Empty));
+                segments.Add(new SegmentMarkdown
+                {
+                    Genre = GenreBlocMarkdown.Citation,
+                    Debut = debuts[index],
+                    Longueur = fins[index] - debuts[index],
+                    Texte = coupe.Length > 2 ? coupe[2..] : string.Empty
+                });
                 continue;
             }
 
@@ -3311,7 +4194,7 @@ internal static class MarkdownHelper
                 || coupe.StartsWith("* ", StringComparison.Ordinal))
             {
                 ViderParagraphe();
-                AjouterElementListe(coupe[2..], TextMarkerStyle.Disc);
+                AjouterElementListe(coupe[2..], false, index);
                 continue;
             }
 
@@ -3320,13 +4203,15 @@ internal static class MarkdownHelper
             if (point > 0 && int.TryParse(coupe[..point], out _))
             {
                 ViderParagraphe();
-                AjouterElementListe(coupe[(point + 2)..], TextMarkerStyle.Decimal);
+                AjouterElementListe(coupe[(point + 2)..], true, index);
                 continue;
             }
 
             // Ligne de texte : suite du paragraphe courant (les lignes
             // consécutives se collent avec un espace, comme en Markdown).
             FermerListe();
+            if (lignesParagraphe.Count == 0) paragraphePremiereLigne = index;
+            paragrapheDerniereLigne = index;
             lignesParagraphe.Add(coupe.Trim());
         }
 
@@ -3334,10 +4219,12 @@ internal static class MarkdownHelper
         if (dansBlocCode)
         {
             // Bloc ``` jamais refermé : on l'affiche quand même.
-            doc.Blocks.Add(CreerBlocCode(lignesCode));
+            FermerBlocCode(contenus.Count - 1);
         }
-        return doc;
+        return segments;
     }
+
+    // === FIN SEGMENTATION PURE ===
 
     private static Paragraph CreerParagraphe(string texte)
     {

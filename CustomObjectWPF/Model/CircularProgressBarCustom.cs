@@ -76,7 +76,12 @@ public class CircularProgressBarCustom : Control
 
     private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is CircularProgressBarCustom control) control.RefreshRing();
+        if (d is CircularProgressBarCustom control)
+        {
+            control.RefreshRing();
+            control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
+                (double)e.OldValue, (double)e.NewValue, ValueChangedEvent));
+        }
     }
 
     /// <summary>
@@ -306,6 +311,30 @@ public class CircularProgressBarCustom : Control
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is CircularProgressBarCustom control) control.RefreshBadge();
+    }
+
+    #endregion
+
+    #region Événement ValueChanged
+
+    /// <summary>
+    /// Se déclenche quand Value change (code ou Binding), avec
+    /// l'ancienne et la nouvelle valeur — comme le ProgressBar
+    /// de WPF (RangeBase.ValueChanged) (nouveau v54).
+    /// En XAML : ValueChanged="MonAnneau_ValueChanged".
+    /// En code : monAnneau.ValueChanged += (s, e) => { double n = e.NewValue; };
+    /// </summary>
+    public static readonly RoutedEvent ValueChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(ValueChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedPropertyChangedEventHandler<double>),
+            typeof(CircularProgressBarCustom));
+
+    public event RoutedPropertyChangedEventHandler<double> ValueChanged
+    {
+        add => AddHandler(ValueChangedEvent, value);
+        remove => RemoveHandler(ValueChangedEvent, value);
     }
 
     #endregion

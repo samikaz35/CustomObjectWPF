@@ -34,7 +34,9 @@ namespace CustomObjectWPF.Model;
 /// à Slider, qui l'hérite de sa base).
 /// Le clavier (flèches, Début, Fin, PgHaut, PgBas) est géré ici :
 /// la base Control ne touche pas aux flèches, donc pas de double
-/// déplacement (RA4.3).
+/// déplacement (RA4.3). Les pas du clavier sont réglables
+/// (SmallChange / LargeChange, nouveau v54 — mêmes noms et mêmes
+/// défauts 1 / 10 que RangeBase / SliderCustom).
 ///
 /// Règle d'ordre (documentée, pas devinée) : LowerValue est TOUJOURS
 /// &lt;= UpperValue. Quand on glisse une pastille sur l'autre, elle
@@ -102,7 +104,7 @@ public class RangeSliderCustom : Control
             nameof(Minimum),
             typeof(double),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(0.0, OnMinimumChanged));
+            new PropertyMetadata(0.0, OnMinimumChanged, CoerceMinimum));
 
     private static void OnMinimumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -118,7 +120,7 @@ public class RangeSliderCustom : Control
             nameof(Maximum),
             typeof(double),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(100.0, OnMaximumChanged));
+            new PropertyMetadata(100.0, OnMaximumChanged, CoerceMaximum));
 
     private static void OnMaximumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -140,7 +142,8 @@ public class RangeSliderCustom : Control
             new FrameworkPropertyMetadata(
                 0.0,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnLowerValueChanged));
+                OnLowerValueChanged,
+                CoerceLowerValue));
 
     private static void OnLowerValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -164,7 +167,8 @@ public class RangeSliderCustom : Control
             new FrameworkPropertyMetadata(
                 100.0,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnUpperValueChanged));
+                OnUpperValueChanged,
+                CoerceUpperValue));
 
     private static void OnUpperValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -173,6 +177,37 @@ public class RangeSliderCustom : Control
             control.OnUpperValueChangedInternal((double)e.OldValue, (double)e.NewValue);
         }
     }
+
+    /// <summary>
+    /// Pas des flèches du clavier (nouveau v54). Défaut : 1 — la
+    /// valeur codée en dur avant, donc aucun changement de
+    /// comportement par défaut. Mêmes nom et défaut que
+    /// RangeBase.SmallChange (SliderCustom l'hérite ; ce contrôle
+    /// part de Control, RA4.1, il le déclare donc ici — RA4.4 /
+    /// RA4.5.a). Un pas négatif inverse le sens des flèches, 0 les
+    /// rend immobiles (respectés tels quels, comme les pas du
+    /// TimePicker) ; NaN / infini retombe sur le défaut 1
+    /// (coercition, style lot G).
+    /// </summary>
+    public static readonly DependencyProperty SmallChangeProperty =
+        DependencyProperty.Register(
+            nameof(SmallChange),
+            typeof(double),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(1.0, null, CoerceSmallChange));
+
+    /// <summary>
+    /// Pas de PgHaut / PgBas au clavier (nouveau v54). Défaut : 10
+    /// — la valeur codée en dur avant. Mêmes nom et défaut que
+    /// RangeBase.LargeChange. Négatif / 0 respectés, NaN / infini
+    /// retombe sur le défaut 10 (coercition, style lot G).
+    /// </summary>
+    public static readonly DependencyProperty LargeChangeProperty =
+        DependencyProperty.Register(
+            nameof(LargeChange),
+            typeof(double),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(10.0, null, CoerceLargeChange));
 
     /// <summary>
     /// Couleur de la plage entre les deux pastilles. Défaut : cyan
@@ -226,7 +261,7 @@ public class RangeSliderCustom : Control
             nameof(ThumbSize),
             typeof(double),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(18.0));
+            new PropertyMetadata(18.0, null, CoerceThumbSize));
 
     /// <summary>
     /// Sens du slider : Horizontal (défaut) ou Vertical.
@@ -470,6 +505,24 @@ public class RangeSliderCustom : Control
         set => SetValue(UpperValueProperty, value);
     }
 
+    /// <summary>
+    /// Pas des flèches du clavier (nouveau v54). Défaut : 1.
+    /// </summary>
+    public double SmallChange
+    {
+        get => (double)GetValue(SmallChangeProperty);
+        set => SetValue(SmallChangeProperty, value);
+    }
+
+    /// <summary>
+    /// Pas de PgHaut / PgBas au clavier (nouveau v54). Défaut : 10.
+    /// </summary>
+    public double LargeChange
+    {
+        get => (double)GetValue(LargeChangeProperty);
+        set => SetValue(LargeChangeProperty, value);
+    }
+
     public Brush? FillBrush
     {
         get => (Brush?)GetValue(FillBrushProperty);
@@ -661,10 +714,10 @@ public class RangeSliderCustom : Control
     // SliderCustom : TrackHeight = 6 par défaut, ici fixe).
     private const double TrackThickness = 6.0;
 
-    // Pas du clavier : flèches = 1, PgHaut / PgBas = 10
-    // (comme le SmallChange / LargeChange = 1 / 10 du Slider).
-    private const double KeyboardStep = 1.0;
-    private const double KeyboardLargeStep = 10.0;
+    // Pas du clavier : propriétés SmallChange (flèches, défaut 1)
+    // et LargeChange (PgHaut / PgBas, défaut 10) depuis la v54
+    // (lot H) — avant, des constantes codées en dur 1 / 10, les
+    // défauts sont donc inchangés.
 
     // La pastille que le clavier déplace : la dernière glissée ou
     // cliquée (par défaut la basse). Le focus est sur le contrôle,
@@ -700,33 +753,96 @@ public class RangeSliderCustom : Control
 
     #region Valeurs : bornage + événements
 
-    // Borne à [Minimum, UpperValue], refuse NaN (il devient Minimum).
-    // Math.Clamp ne borne pas NaN (comme NumericUpDown en v31).
+    // Bornage par coercition (v54, lot G) : les valeurs EFFECTIVES
+    // sont bornées, les Bindings TwoWay de l'app survivent. Avant,
+    // les callbacks reposaient la valeur corrigée via SetValue, ce
+    // qui détruisait le Binding dès le premier dépassement (même
+    // défaut que NumericUpDown, corrigé de la même façon : c'est le
+    // mécanisme de RangeBase). Les négatifs restent possibles dès
+    // que Minimum < 0 : rien ici ne connaît le 0.
+    //
+    // Borne à [Minimum, min(UpperValue, Maximum)], refuse NaN (il
+    // devient Minimum). Le min(..., Maximum) compte quand Maximum
+    // vient de descendre sous les deux valeurs : la basse se borne
+    // alors à Maximum, pas à l'ancienne UpperValue.
     private double ClampLower(double value)
     {
         if (double.IsNaN(value)) return Minimum;
-        return Math.Max(Minimum, Math.Min(UpperValue, value));
+        double haut = Math.Min(UpperValue, Maximum);
+        if (haut < Minimum) haut = Minimum;
+        return Math.Clamp(value, Minimum, haut);
     }
 
-    // Borne à [LowerValue, Maximum], refuse NaN (il devient Maximum).
+    // Borne à [max(LowerValue, Minimum), Maximum], refuse NaN (il
+    // devient Maximum).
     private double ClampUpper(double value)
     {
         if (double.IsNaN(value)) return Maximum;
-        return Math.Max(LowerValue, Math.Min(Maximum, value));
+        double bas = Math.Max(LowerValue, Minimum);
+        if (bas > Maximum) bas = Maximum;
+        return Math.Clamp(value, bas, Maximum);
+    }
+
+    private static object CoerceLowerValue(DependencyObject d, object baseValue)
+    {
+        return d is RangeSliderCustom c ? c.ClampLower((double)baseValue) : baseValue;
+    }
+
+    private static object CoerceUpperValue(DependencyObject d, object baseValue)
+    {
+        return d is RangeSliderCustom c ? c.ClampUpper((double)baseValue) : baseValue;
+    }
+
+    // Minimum NaN (Binding erroné) : ramené au défaut 0, sinon
+    // toutes les comparaisons tombent à faux et plus rien n'est borné.
+    private static object CoerceMinimum(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsNaN(v) ? 0.0 : v;
+    }
+
+    // Maximum NaN : ramené au défaut 100. Maximum sous Minimum :
+    // remonté à Minimum (le comportement documenté depuis toujours,
+    // mais en valeur effective : la source du Binding garde sa
+    // valeur, elle n'est plus réécrite).
+    private static object CoerceMaximum(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        if (double.IsNaN(v)) v = 100.0;
+        return d is RangeSliderCustom c && double.IsFinite(c.Minimum) && v < c.Minimum
+            ? c.Minimum
+            : v;
+    }
+
+    // Garde géométrique : taille NaN = course NaN = marge NaN
+    // (Thickness refuse NaN). NaN -> défaut 18, négatif -> 0.
+    private static object CoerceThumbSize(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 18.0;
+    }
+
+    // Pas du clavier (nouveau v54, lot H) : NaN / infini -> défaut
+    // (un pas NaN donnerait une cible NaN, que la coercition des
+    // valeurs transformerait en saut à la borne). Négatif et 0
+    // sont respectés tels quels (sens inversé / immobile, comme
+    // les pas du TimePicker corrigés au lot G) : le pas est la
+    // propriété de l'app, la librairie ne le « corrige » pas.
+    private static object CoerceSmallChange(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? v : 1.0;
+    }
+
+    private static object CoerceLargeChange(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? v : 10.0;
     }
 
     private void OnLowerValueChangedInternal(double oldValue, double newValue)
     {
-        // Valeur hors bornes : on repose la valeur corrigée (ça
-        // redéclenche ce callback une fois, avec la valeur déjà
-        // corrigée, donc sans boucle — même pattern que RatingCustom).
-        double corrected = ClampLower(newValue);
-        if (corrected != newValue)
-        {
-            LowerValue = corrected;
-            return;
-        }
-
+        // La valeur reçue est déjà bornée par CoerceLowerValue.
         PositionThumbs();
         RefreshValuesLabel();
         if (oldValue != newValue)
@@ -738,13 +854,6 @@ public class RangeSliderCustom : Control
 
     private void OnUpperValueChangedInternal(double oldValue, double newValue)
     {
-        double corrected = ClampUpper(newValue);
-        if (corrected != newValue)
-        {
-            UpperValue = corrected;
-            return;
-        }
-
         PositionThumbs();
         RefreshValuesLabel();
         if (oldValue != newValue)
@@ -756,39 +865,23 @@ public class RangeSliderCustom : Control
 
     private void OnMinimumChangedInternal()
     {
-        // Maximum < Minimum : on remonte Maximum (ça redéclenche
-        // ce callback une fois, avec Maximum = Minimum, donc sans
-        // boucle — même pattern que RatingCustom pour Maximum < 1).
-        if (Maximum < Minimum)
-        {
-            Maximum = Minimum;
-            return;
-        }
-
-        // On borne la basse d'abord, puis la haute : si LowerValue
-        // est remontée à Minimum, UpperValue se borne ensuite
-        // contre la nouvelle LowerValue (l'ordre inverse laisserait
-        // UpperValue au-dessus de Maximum quand LowerValue était
-        // au-dessus aussi).
-        if (LowerValue < Minimum) LowerValue = Minimum;
-        if (UpperValue < Minimum) UpperValue = Minimum;
+        // Minimum a bougé : Maximum se re-borne d'abord (il remonte
+        // à Minimum s'il était dessous), puis la basse, puis la
+        // haute (l'ordre compte : voir ClampLower / ClampUpper).
+        // CoerceValue ne touche pas aux Bindings.
+        CoerceValue(MaximumProperty);
+        CoerceValue(LowerValueProperty);
+        CoerceValue(UpperValueProperty);
         PositionThumbs();
+        RefreshValuesLabel();
     }
 
     private void OnMaximumChangedInternal()
     {
-        if (Maximum < Minimum)
-        {
-            Maximum = Minimum;
-            return;
-        }
-
-        // Même ordre que pour Minimum : la basse d'abord, puis la
-        // haute (sinon UpperValue bornée contre l'ancienne
-        // LowerValue resterait au-dessus de Maximum).
-        if (LowerValue > Maximum) LowerValue = Maximum;
-        if (UpperValue > Maximum) UpperValue = Maximum;
+        CoerceValue(LowerValueProperty);
+        CoerceValue(UpperValueProperty);
         PositionThumbs();
+        RefreshValuesLabel();
     }
 
     #endregion
@@ -1073,18 +1166,19 @@ public class RangeSliderCustom : Control
         if (Orientation == Orientation.Horizontal)
         {
             double delta = e.HorizontalChange / travel * range;
-            if (isUpper) UpperValue = ClampUpper(UpperValue + delta);
-            else LowerValue = ClampLower(LowerValue + delta);
+            // SetCurrentValue : le drag met à jour la source du
+            // Binding TwoWay au lieu de le détruire (RA2.5) ; le
+            // bornage à l'autre pastille est fait par la coercition.
+            if (isUpper) SetCurrentValue(UpperValueProperty, UpperValue + delta);
+            else SetCurrentValue(LowerValueProperty, LowerValue + delta);
         }
         else
         {
             // Vers le haut (VerticalChange négatif) = augmenter
             double delta = -e.VerticalChange / travel * range;
-            if (isUpper) UpperValue = ClampUpper(UpperValue + delta);
-            else LowerValue = ClampLower(LowerValue + delta);
+            if (isUpper) SetCurrentValue(UpperValueProperty, UpperValue + delta);
+            else SetCurrentValue(LowerValueProperty, LowerValue + delta);
         }
-        // ClampLower / ClampUpper bloquent la pastille à l'autre
-        // pastille : elle ne la dépasse jamais (voir le doc en tête).
         PositionValuePopup();
     }
 
@@ -1126,8 +1220,8 @@ public class RangeSliderCustom : Control
         // superposées, puisque la haute est au-dessus à la souris).
         bool moveUpper = Math.Abs(clickedValue - UpperValue) < Math.Abs(clickedValue - LowerValue);
         _activeIsUpper = moveUpper;
-        if (moveUpper) UpperValue = ClampUpper(clickedValue);
-        else LowerValue = ClampLower(clickedValue);
+        if (moveUpper) SetCurrentValue(UpperValueProperty, clickedValue);
+        else SetCurrentValue(LowerValueProperty, clickedValue);
     }
 
     #endregion
@@ -1142,7 +1236,9 @@ public class RangeSliderCustom : Control
             return;
         }
 
-        double step = KeyboardStep;
+        // Pas réglables (nouveau v54) : flèches = SmallChange,
+        // PgHaut / PgBas = LargeChange (défauts 1 / 10 = avant).
+        double step = SmallChange;
         double? target = null;
 
         switch (e.Key)
@@ -1156,10 +1252,10 @@ public class RangeSliderCustom : Control
                 target = _activeIsUpper ? UpperValue - step : LowerValue - step;
                 break;
             case Key.PageUp:
-                target = _activeIsUpper ? UpperValue + KeyboardLargeStep : LowerValue + KeyboardLargeStep;
+                target = _activeIsUpper ? UpperValue + LargeChange : LowerValue + LargeChange;
                 break;
             case Key.PageDown:
-                target = _activeIsUpper ? UpperValue - KeyboardLargeStep : LowerValue - KeyboardLargeStep;
+                target = _activeIsUpper ? UpperValue - LargeChange : LowerValue - LargeChange;
                 break;
             case Key.Home:
                 // Début : la borne basse va au Minimum, la borne haute
@@ -1178,10 +1274,10 @@ public class RangeSliderCustom : Control
 
         if (target.HasValue)
         {
-            // Le bornage (ClampLower / ClampUpper) bloque à l'autre
-            // pastille, comme au drag.
-            if (_activeIsUpper) UpperValue = ClampUpper(target.Value);
-            else LowerValue = ClampLower(target.Value);
+            // Le bornage (coercition) bloque à l'autre pastille,
+            // comme au drag.
+            if (_activeIsUpper) SetCurrentValue(UpperValueProperty, target.Value);
+            else SetCurrentValue(LowerValueProperty, target.Value);
             e.Handled = true;
         }
     }

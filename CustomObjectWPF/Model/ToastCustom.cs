@@ -148,7 +148,7 @@ public class ToastCustom : Control
             nameof(Duration),
             typeof(double),
             typeof(ToastCustom),
-            new PropertyMetadata(0.0, OnDurationChanged));
+            new PropertyMetadata(0.0, OnDurationChanged, CoerceDuration));
 
     private static void OnDurationChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -418,7 +418,7 @@ public class ToastCustom : Control
 
     #endregion
 
-    #region Événements Click / Closed
+    #region Événements Click / Closed / Opened
 
     /// <summary>
     /// Se déclenche quand on clique sur le toast (n'importe où sauf
@@ -456,6 +456,24 @@ public class ToastCustom : Control
     {
         add => AddHandler(ClosedEvent, value);
         remove => RemoveHandler(ClosedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand le toast apparaît (IsOpen passe à vrai :
+    /// code ou Binding), le pendant de Closed (nouveau v54).
+    /// En XAML : Opened="MonToast_Opened".
+    /// </summary>
+    public static readonly RoutedEvent OpenedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(Opened),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(ToastCustom));
+
+    public event RoutedEventHandler Opened
+    {
+        add => AddHandler(OpenedEvent, value);
+        remove => RemoveHandler(OpenedEvent, value);
     }
 
     #endregion
@@ -685,19 +703,27 @@ public class ToastCustom : Control
         {
             RaiseEvent(new RoutedEventArgs(ClosedEvent, this));
         }
+
+        // Opened seulement sur la transition faux -> vrai.
+        if (!oldValue && newValue)
+        {
+            RaiseEvent(new RoutedEventArgs(OpenedEvent, this));
+        }
+    }
+
+    // Durée négative, NaN ou infinie : ramenée à 0 en valeur
+    // effective (coercition, v54 lot G — avant, le callback
+    // réécrivait Duration via SetValue, ce qui détruisait un
+    // Binding). Une durée négative n'a pas de sens ; 0 = reste
+    // affiché jusqu'au X, et l'infini veut dire la même chose.
+    private static object CoerceDuration(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) && v > 0 ? v : 0.0;
     }
 
     private void OnDurationChangedInternal()
     {
-        // Durée négative : ramenée à 0 (ça redéclenche ce callback
-        // une fois, avec 0, donc sans boucle — même pattern que
-        // RatingCustom en v32). 0 = reste affiché jusqu'au X.
-        if (Duration < 0)
-        {
-            Duration = 0;
-            return;
-        }
-
         // Changer la durée pendant que le toast est ouvert relance
         // le compte à rebours depuis le début.
         if (IsOpen) StartTimer();
@@ -730,7 +756,9 @@ public class ToastCustom : Control
         {
             // Temps écoulé : le toast se ferme tout seul (IsOpen =
             // false lève Closed via son propre callback).
-            IsOpen = false;
+            // SetCurrentValue : la fermeture met à jour la source
+            // d'un Binding TwoWay sur IsOpen au lieu de le détruire.
+            SetCurrentValue(IsOpenProperty, false);
             return;
         }
 
@@ -1372,7 +1400,7 @@ public class ToastCustom : Control
         // IsOpen = vrai), puis la fermeture (IsOpen = false lève
         // Closed via son propre callback).
         RaiseEvent(new RoutedEventArgs(ClickEvent, this));
-        IsOpen = false;
+        SetCurrentValue(IsOpenProperty, false);
         e.Handled = true;
     }
 
@@ -1380,7 +1408,7 @@ public class ToastCustom : Control
     {
         // Le X ferme seulement, sans lever Click (le MouseLeftButtonDown
         // qui a précédé a déjà été ignoré ci-dessus).
-        IsOpen = false;
+        SetCurrentValue(IsOpenProperty, false);
         e.Handled = true;
     }
 

@@ -59,7 +59,7 @@ public class NumericUpDownCustom : Control
             nameof(Value),
             typeof(double),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(0.0, OnValueChanged));
+            new PropertyMetadata(0.0, OnValueChanged, CoerceValue));
 
     /// <summary>
     /// Valeur minimale. Défaut : 0.
@@ -330,6 +330,30 @@ public class NumericUpDownCustom : Control
 
     #endregion
 
+    #region Événement ValueChanged
+
+    /// <summary>
+    /// Se déclenche quand Value change (boutons, molette, clavier,
+    /// code ou Binding), avec l'ancienne et la nouvelle valeur
+    /// (déjà bornée entre Minimum et Maximum) (nouveau v54).
+    /// En XAML : ValueChanged="MonNombre_ValueChanged".
+    /// En code : monNombre.ValueChanged += (s, e) => { double n = e.NewValue; };
+    /// </summary>
+    public static readonly RoutedEvent ValueChangedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(ValueChanged),
+            RoutingStrategy.Bubble,
+            typeof(RoutedPropertyChangedEventHandler<double>),
+            typeof(NumericUpDownCustom));
+
+    public event RoutedPropertyChangedEventHandler<double> ValueChanged
+    {
+        add => AddHandler(ValueChangedEvent, value);
+        remove => RemoveHandler(ValueChangedEvent, value);
+    }
+
+    #endregion
+
     #region Propriétés
 
     public double Value
@@ -504,16 +528,42 @@ public class NumericUpDownCustom : Control
     {
         if (d is NumericUpDownCustom c)
         {
-            c.ClampValue();
+            double oldValue = (double)e.OldValue;
+            double newValue = (double)e.NewValue;
+
+            // La valeur reçue est déjà bornée : le bornage vit dans
+            // CoerceValue (v54, lot G), pas dans une réécriture ici.
+            // Avant, ce callback reposait Value = clamped via
+            // SetValue, ce qui DÉTRUISAIT un Binding TwoWay posé par
+            // l'app (SetValue remplace l'expression de Binding par
+            // une valeur locale) : après le premier dépassement, la
+            // source ne pilotait plus le contrôle. La coercition,
+            // elle, borne la valeur effective sans toucher au
+            // Binding — c'est le mécanisme de RangeBase (Slider).
             c.SyncTextFromValue();
+            if (oldValue != newValue)
+            {
+                c.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
+                    oldValue, newValue, ValueChangedEvent));
+            }
         }
+    }
+
+    // Borne la valeur effective entre Minimum et Maximum, sans
+    // détruire un éventuel Binding (voir OnValueChanged).
+    private static object CoerceValue(DependencyObject d, object baseValue)
+    {
+        return d is NumericUpDownCustom c ? c.Clamp((double)baseValue) : baseValue;
     }
 
     private static void OnRangeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is NumericUpDownCustom c)
         {
-            c.ClampValue();
+            // Minimum / Maximum ont bougé : re-borner la valeur
+            // effective (CoerceValue relit les nouvelles bornes ;
+            // si la valeur effective change, OnValueChanged suit).
+            c.CoerceValue(ValueProperty);
         }
     }
 
@@ -538,19 +588,19 @@ public class NumericUpDownCustom : Control
     #region Synchronisation
 
     // Borne une valeur entre Minimum et Maximum (si les bornes sont
-    // inversées, on ne borne pas).
+    // inversées ou NaN, on ne borne pas : Minimum <= Maximum est
+    // faux, la valeur passe telle quelle — les bornes sont les
+    // propriétés de l'app, la librairie ne les « corrige » pas).
+    // Les négatifs restent possibles dès que Minimum < 0 : rien
+    // ici ne connaît le 0 (audit v54, lot G).
     private double Clamp(double value)
     {
+        // NaN (Binding erroné, Increment NaN...) : Math.Clamp(NaN)
+        // vaut NaN, la valeur resterait NaN et le champ afficherait
+        // « NaN ». On ramène à 0 borné (0, ou la borne la plus
+        // proche si 0 est hors de [Minimum, Maximum]).
+        if (double.IsNaN(value)) value = 0.0;
         return (Minimum <= Maximum) ? Math.Clamp(value, Minimum, Maximum) : value;
-    }
-
-    private void ClampValue()
-    {
-        double clamped = Clamp(Value);
-        if (clamped != Value)
-        {
-            Value = clamped; // redéclenche OnValueChanged avec la valeur bornée
-        }
     }
 
     private void SyncTextFromValue()
@@ -571,7 +621,11 @@ public class NumericUpDownCustom : Control
         if (double.TryParse(_valueBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double parsed)
             && double.IsFinite(parsed))
         {
-            Value = Clamp(parsed);
+            // SetCurrentValue : la saisie met à jour la source d'un
+            // Binding TwoWay au lieu de le détruire (SetValue le
+            // remplacerait par une valeur locale). Le bornage est
+            // fait par CoerceValue.
+            SetCurrentValue(ValueProperty, parsed);
         }
         SyncTextFromValue();
     }
@@ -736,13 +790,15 @@ public class NumericUpDownCustom : Control
 
     private void UpButton_Click(object sender, RoutedEventArgs e)
     {
-        Value = Clamp(Value + Increment);
+        // SetCurrentValue : le bouton met à jour la source d'un
+        // Binding TwoWay au lieu de le détruire ; CoerceValue borne.
+        SetCurrentValue(ValueProperty, Value + Increment);
         FocusValueBox();
     }
 
     private void DownButton_Click(object sender, RoutedEventArgs e)
     {
-        Value = Clamp(Value - Increment);
+        SetCurrentValue(ValueProperty, Value - Increment);
         FocusValueBox();
     }
 
@@ -760,12 +816,12 @@ public class NumericUpDownCustom : Control
         }
         else if (e.Key == Key.Up)
         {
-            Value = Clamp(Value + Increment);
+            SetCurrentValue(ValueProperty, Value + Increment);
             e.Handled = true;
         }
         else if (e.Key == Key.Down)
         {
-            Value = Clamp(Value - Increment);
+            SetCurrentValue(ValueProperty, Value - Increment);
             e.Handled = true;
         }
     }
@@ -777,7 +833,7 @@ public class NumericUpDownCustom : Control
         // marque pas l'événement comme traité, pour que la molette
         // défile la page (le ScrollViewer parent) au lieu du nombre.
         if (!IsMouseWheelEnabled) return;
-        Value = Clamp(Value + (e.Delta > 0 ? Increment : -Increment));
+        SetCurrentValue(ValueProperty, Value + (e.Delta > 0 ? Increment : -Increment));
         e.Handled = true;
     }
 

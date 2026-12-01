@@ -378,15 +378,25 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     #region Constructeur
 
+    // Foreground suit le thème, avec retombée lisible sans thème
+    // (v54, lot G : ThemeForegroundFallback, Common.cs).
+    private readonly ThemeForegroundFallback _themeForeground;
+
     public ToggleSwitchCustom()
     {
         Template = BuildTemplate();
-        // Texte noir par défaut (même raison que CheckBoxCustom :
-        // SetValue, pas SetCurrentValue — l'héritage l'écrase).
-        // Pas de Foreground posé en dur : le contrôle hérite celui
-        // de son parent (clair en thème sombre, noir par défaut
-        // dans une fenêtre normale) — sinon le texte reste noir
-        // sur fond sombre, illisible (v44).
+        // Le libellé à côté de la piste suit le thème, comme
+        // CheckBoxCustom (v54, lot G). L'ancien commentaire disait
+        // « le contrôle hérite celui de son parent » : c'est faux
+        // pour un dérivé de CheckBox — le style implicite WPF du
+        // CheckBox pose Foreground = ControlTextBrush (noir) par un
+        // Setter, et un Setter de Style bat l'héritage (constat V1
+        // de la v53 sur CheckBoxCustom). Le libellé restait donc
+        // noir sur fond sombre, avec ou sans ThemeManager.
+        // ThemeForegroundFallback pose la référence DynamicResource
+        // au thème (elle bat le Setter) ou, sans thème, un Binding
+        // sur le Foreground de l'ancêtre Control le plus proche.
+        _themeForeground = new ThemeForegroundFallback(this);
         RefreshNeon();
     }
 
@@ -423,6 +433,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        _themeForeground.Refresh(); // thème ou retombée ancêtre (lot G)
         _glowTrack = Template.FindName("switchTrack", this) as Border;
         _thumb = Template.FindName("switchThumb", this) as Border;
         _contentPresenter = Template.FindName("contentPresenter", this) as ContentPresenter;

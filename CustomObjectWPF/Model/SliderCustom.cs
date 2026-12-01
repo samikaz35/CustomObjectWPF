@@ -58,7 +58,7 @@ public class SliderCustom : Slider
             nameof(ThumbSize),
             typeof(double),
             typeof(SliderCustom),
-            new PropertyMetadata(18.0));
+            new PropertyMetadata(18.0, null, CoerceThumbSize));
 
     /// <summary>
     /// Épaisseur (en px) de la piste.
@@ -68,7 +68,7 @@ public class SliderCustom : Slider
             nameof(TrackHeight),
             typeof(double),
             typeof(SliderCustom),
-            new PropertyMetadata(6.0));
+            new PropertyMetadata(6.0, null, CoerceTrackHeight));
 
     /// <summary>
     /// Forme de la piste : 0 = rectangle aux coins vifs,
@@ -524,6 +524,23 @@ public class SliderCustom : Slider
         return Orientation == Orientation.Horizontal ? _track.ActualWidth : _track.ActualHeight;
     }
 
+    // Gardes géométriques (audit v54, lot G) : une taille NaN
+    // donnait une course NaN, donc une marge NaN (Thickness refuse
+    // NaN : plantage au premier ValueChanged). NaN retombe sur le
+    // défaut, négatif sur 0. La coercition borne la valeur
+    // effective sans détruire un Binding.
+    private static object CoerceThumbSize(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 18.0;
+    }
+
+    private static object CoerceTrackHeight(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 6.0;
+    }
+
     /// <summary>
     /// Place la pastille selon Value. Appelé à chaque changement de
     /// valeur, de taille ou de template.
@@ -569,7 +586,10 @@ public class SliderCustom : Slider
             newValue = Value - e.VerticalChange / travel * range;
         }
 
-        Value = ApplySnap(newValue);
+        // SetCurrentValue : le drag met à jour la source d'un
+        // Binding TwoWay au lieu de le détruire (SetValue le
+        // remplacerait par une valeur locale, RA2.5).
+        SetCurrentValue(ValueProperty, ApplySnap(newValue));
 
         // Bulle ouverte : elle suit la souris (repositionnée à
         // chaque mouvement, pas seulement à l'ouverture).
@@ -605,7 +625,7 @@ public class SliderCustom : Slider
         }
 
         ratio = Math.Max(0, Math.Min(1, ratio));
-        Value = ApplySnap(Minimum + ratio * (Maximum - Minimum));
+        SetCurrentValue(ValueProperty, ApplySnap(Minimum + ratio * (Maximum - Minimum)));
     }
 
     /// <summary>
@@ -620,7 +640,9 @@ public class SliderCustom : Slider
         if (!IsSnapToTickEnabled) return value;
 
         double freq = TickFrequency;
-        if (freq <= 0) return value;
+        // !(freq > 0) couvre aussi NaN (freq <= 0 serait faux pour
+        // NaN, et le snap produirait NaN).
+        if (!(freq > 0)) return value;
 
         double snapped = Math.Round((value - Minimum) / freq, MidpointRounding.AwayFromZero) * freq + Minimum;
         return Math.Max(Minimum, Math.Min(Maximum, snapped));

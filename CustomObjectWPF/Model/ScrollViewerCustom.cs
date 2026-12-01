@@ -210,7 +210,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarWidth),
             typeof(double),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarWidth, OnScrollBarNumericChanged));
+            new PropertyMetadata(DefaultScrollBarWidth, null, CoerceScrollBarWidth));
 
     /// <summary>
     /// Coins arrondis de la pastille. Défaut : 6 (bouts bien ronds
@@ -251,7 +251,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarOpacity),
             typeof(double),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarOpacity, OnScrollBarNumericChanged));
+            new PropertyMetadata(DefaultScrollBarOpacity, null, CoerceScrollBarOpacity));
 
     /// <summary>
     /// Affiche des flèches aux deux bouts de la barre (haut / bas,
@@ -306,35 +306,30 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             new PropertyMetadata(null));
 
     /// <summary>
-    /// Validation des deux propriétés numériques (même principe que
-    /// Value bornée dans RatingCustom) : une largeur NaN / négative /
-    /// trop fine est ramenée au défaut, une opacité NaN ou hors de
-    /// 0..1 est bornée. Le SetValue relance ce callback une fois,
-    /// avec la valeur corrigée. Les autres propriétés de scrollbar
-    /// n'ont pas de callback : leurs bindings les propagent tout
-    /// seuls (voir BuildScrollBarTemplate), rien à reconstruire.
+    /// Gardes des deux propriétés numériques, par coercition (v54,
+    /// lot G) : la valeur effective est bornée, un Binding survit
+    /// (avant, un callback réécrivait la propriété via SetValue,
+    /// ce qui détruisait le Binding). Les autres propriétés de
+    /// scrollbar n'ont pas de callback : leurs bindings les
+    /// propagent tout seuls (voir BuildScrollBarTemplate).
     /// </summary>
-    private static void OnScrollBarNumericChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
     {
-        if (d is not ScrollViewerCustom scroll) return;
+        // Largeur : NaN -> défaut, négative -> 0 (garde géométrique).
+        // Avant la v54, toute largeur sous 4 px était RESETÉE au
+        // défaut (12) : un minimum codé en dur qui empêchait une
+        // scrollbar fine de 2 px, un usage légitime. La propriété
+        // est maintenant respectée dès 0.
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : DefaultScrollBarWidth;
+    }
 
-        if (e.Property == ScrollBarWidthProperty)
-        {
-            double largeur = scroll.ScrollBarWidth;
-            if (double.IsNaN(largeur) || largeur < 4.0)
-            {
-                scroll.SetValue(ScrollBarWidthProperty, DefaultScrollBarWidth);
-            }
-        }
-        else if (e.Property == ScrollBarOpacityProperty)
-        {
-            double opacite = scroll.ScrollBarOpacity;
-            if (double.IsNaN(opacite) || opacite < 0.0 || opacite > 1.0)
-            {
-                scroll.SetValue(ScrollBarOpacityProperty,
-                    Math.Clamp(double.IsNaN(opacite) ? DefaultScrollBarOpacity : opacite, 0.0, 1.0));
-            }
-        }
+    private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
+    {
+        // Opacité : domaine 0..1 (hors de là, WPF la borne de toute
+        // façon au rendu) ; NaN -> défaut.
+        double v = (double)baseValue;
+        return double.IsNaN(v) ? DefaultScrollBarOpacity : Math.Clamp(v, 0.0, 1.0);
     }
 
     #endregion

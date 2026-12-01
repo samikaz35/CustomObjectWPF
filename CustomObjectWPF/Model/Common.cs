@@ -38,9 +38,15 @@ public static class NeonHelper
             return;
         }
 
+        // Garde géométrique (audit v54, lot G) : un rayon NaN ou
+        // négatif n'a pas de sens pour un flou — NaN retombe sur le
+        // défaut 20 (RA5.8.1), négatif sur 0 (pas de flou). Un seul
+        // endroit à protéger : les 31 contrôles passent par ici.
+        double rayon = double.IsFinite(radius) ? Math.Max(0, radius) : 20.0;
+
         target.Effect = new DropShadowEffect
         {
-            BlurRadius = radius,
+            BlurRadius = rayon,
             ShadowDepth = 0,
             Opacity = 1,
             Color = color
@@ -217,7 +223,13 @@ public static class BadgeHelper
         badge.Visibility = Visibility.Visible;
         badge.Background = background ?? new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
         badge.BorderBrush = borderBrush ?? Media.Brushes.White;
-        badge.BorderThickness = borderThickness;
+        // Garde géométrique (audit v54, lot G) : Border.BorderThickness
+        // refuse les composantes négatives (ArgumentException) — une
+        // épaisseur négative posée sur BadgeBorderThickness planterait
+        // ici, dans le callback du DP. Chaque côté négatif devient 0.
+        badge.BorderThickness = new Thickness(
+            Math.Max(0, borderThickness.Left), Math.Max(0, borderThickness.Top),
+            Math.Max(0, borderThickness.Right), Math.Max(0, borderThickness.Bottom));
 
         // Le TextBlock est l'enfant posé par CreateBadge. S'il a
         // disparu (pastille reconstruite à la main), on le recrée
@@ -312,6 +324,120 @@ public static class BadgeHelper
                 badge.VerticalAlignment = VerticalAlignment.Top;
                 badge.Margin = new Thickness(0, -10 - extraOffset, -10 - extraOffset, 0);
                 break;
+        }
+    }
+}
+
+/// <summary>
+/// Foreground qui suit le thème, avec retombée lisible sans thème
+/// (audit v54, lot G — « librairie seule »).
+///
+/// Le problème : CheckBoxCustom / ToggleSwitchCustom (et
+/// RadioButtonCustom) héritent du style implicite WPF du CheckBox,
+/// dont un Setter pose Foreground = ControlTextBrush (noir). Un
+/// Setter de Style bat l'héritage : sans rien, le libellé reste
+/// noir même dans une fenêtre sombre au Foreground blanc.
+///
+/// Le mécanisme, en deux temps :
+///   1. Thème appliqué (la clé ThemeForeground existe, via
+///      ThemeManager.ApplyTheme ou un App.xaml qui la définit) :
+///      SetResourceReference — une référence DynamicResource au
+///      niveau « valeur locale », qui bat le Setter du style
+///      implicite et suit les changements de thème.
+///   2. Aucun thème (projet externe qui n'appelle jamais
+///      ApplyTheme) : la référence tomberait en UnsetValue et le
+///      Setter noir reprendrait — noir sur fond sombre illisible.
+///      On pose alors un Binding sur le Foreground de l'ancêtre
+///      Control le plus proche : sa valeur effective EST la valeur
+///      héritée que le contrôle aurait reçue sans le Setter du
+///      style (les panneaux entre les deux ne posent pas de
+///      Foreground), donc le libellé suit la fenêtre, claire ou
+///      sombre. Repli noir s'il n'y a aucun ancêtre Control.
+///
+/// Si l'utilisateur pose son propre Foreground (attribut XAML ou
+/// Binding), le helper se retire pour de bon : sa valeur gagne,
+/// comme avec le SetResourceReference d'origine (compromis RA5.4 :
+/// un Setter de Style, lui, ne peut toujours pas écraser).
+/// L'abonnement à ThemeChanged vit entre Loaded et Unloaded :
+/// aucun contrôle ne fuit dans l'événement statique.
+/// </summary>
+internal sealed class ThemeForegroundFallback
+{
+    private readonly Controls.Control _control;
+    private bool _managed = true;       // faux dès que l'utilisateur pose son Foreground
+    private bool _fallbackActive;       // vrai quand le Binding ancêtre est posé
+    private bool _subscribed;
+
+    public ThemeForegroundFallback(Controls.Control control)
+    {
+        _control = control;
+        _control.SetResourceReference(Controls.Control.ForegroundProperty, ThemeManager.ForegroundKey);
+        _control.Loaded += OnLoaded;
+        _control.Unloaded += OnUnloaded;
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (!_subscribed)
+        {
+            ThemeManager.ThemeChanged += OnThemeChanged;
+            _subscribed = true;
+        }
+        Refresh();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (_subscribed)
+        {
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+            _subscribed = false;
+        }
+    }
+
+    private void OnThemeChanged(object? sender, ThemeChangedEventArgs e) => Refresh();
+
+    /// <summary>
+    /// Repose la bonne source de Foreground : la référence au thème
+    /// si la clé existe, sinon le Binding sur l'ancêtre. À appeler
+    /// dans OnApplyTemplate (le XAML a déjà posé ses attributs :
+    /// un Foreground d'utilisateur y est détecté et respecté).
+    /// </summary>
+    public void Refresh()
+    {
+        if (!_managed) return;
+
+        // L'utilisateur a posé son propre Foreground après le
+        // constructeur : valeur locale sans expression (attribut
+        // XAML, code) ou Binding qui n'est pas notre retombée.
+        // On se retire : sa valeur gagne pour toujours.
+        ValueSource source = DependencyPropertyHelper.GetValueSource(
+            _control, Controls.Control.ForegroundProperty);
+        bool userBinding = BindingOperations.GetBindingExpressionBase(
+            _control, Controls.Control.ForegroundProperty) != null && !_fallbackActive;
+        if ((source.BaseValueSource == BaseValueSource.Local && !source.IsExpression) || userBinding)
+        {
+            _managed = false;
+            return;
+        }
+
+        if (_control.TryFindResource(ThemeManager.ForegroundKey) is Brush)
+        {
+            if (_fallbackActive)
+            {
+                _control.SetResourceReference(Controls.Control.ForegroundProperty, ThemeManager.ForegroundKey);
+                _fallbackActive = false;
+            }
+        }
+        else if (!_fallbackActive)
+        {
+            _control.SetBinding(Controls.Control.ForegroundProperty, new Binding(nameof(Controls.Control.Foreground))
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Controls.Control), 1),
+                FallbackValue = Media.Brushes.Black,
+                TargetNullValue = Media.Brushes.Black
+            });
+            _fallbackActive = true;
         }
     }
 }

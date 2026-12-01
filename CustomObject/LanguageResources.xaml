@@ -1,6 +1,6 @@
 <!-- CustomObjectWPF — LanguageResources (Vitrine) -->
 
-<!-- Textes anglais par défaut, générés par script depuis table-v53.json -->
+<!-- Textes anglais par défaut, générés par script depuis table-v54.json -->
 <!-- (v52). Rôle : que le designer Visual Studio résolve les -->
 <!-- {DynamicResource clé} de MainWindow.xaml (il ne lance pas -->
 <!-- LanguageManager.ApplyLanguage, qui ne tourne qu'à l'exécution). -->
@@ -389,9 +389,9 @@
     <sys:String x:Key="t0478">The header text weight. Here, Normal. Default: SemiBold (Bold = bold).</sys:String>
     <sys:String x:Key="t0479">The margin around the expanded content. Here, 20. Default: 0,8,0,0.</sys:String>
     <sys:String x:Key="t0481">A star rating: click a star to pick the rating, hover to preview. For reviews, polls, favorites. In code: maNote.Value = 4; — the stars follow on their own. One card = one property.</sys:String>
-    <sys:String x:Key="t0482">The rating as-is: Value = 3 out of 5, golden 24 px stars. Defaults: Value = 0 (no star filled), Maximum = 5, no half-stars, editable.</sys:String>
+    <sys:String x:Key="t0482">The rating as-is: Value = 3 out of 5, golden 24 px stars. Defaults: Value = 0 (no star filled), Maximum = 5, no half-icons, editable.</sys:String>
     <sys:String x:Key="t0484">The filled stars color, the empty stars color, and the hover preview color. Defaults: gold, light gray, and FilledBrush on hover (null = neutral fallback, a Style can still set them).</sys:String>
-    <sys:String x:Key="t0485">Allows half-stars: a click on the left half of a star is worth +0.5. Default: false (whole stars only).</sys:String>
+    <sys:String x:Key="t0485">Allows half-icons: a click on the left half of an icon is worth +0.5. Default: false (whole icons only).</sys:String>
     <sys:String x:Key="t0486">Display only: no click, no hover preview, no keyboard — just the rating. Default: false. For a review already given, for example.</sys:String>
     <sys:String x:Key="t0487">The number of stars. Default: 5. Here, 7 out of 10.</sys:String>
     <sys:String x:Key="t0489">A star's size (in px) and the gap between two stars (in px). Defaults: 24 and 4. Here, 32 px stars spaced 8 px apart.</sys:String>
@@ -947,17 +947,20 @@ cb.Unchecked += (s, e) =&gt; DesactiverOption();</sys:String>
     <sys:String x:Key="t1346">var details = new ExpanderCustom();
 details.Header = "Details";
 details.IsExpanded = true;
-details.Content = new TextBlock { Text = "The hidden content." };</sys:String>
+details.Content = new TextBlock { Text = "The hidden content." };
+details.Expanded += (s, e) =&gt; AfficherDetails();</sys:String>
     <sys:String x:Key="b0004">var picker = new FilePickerCustom();
 picker.Filter = "Images|*.png;*.jpg;*.jpeg|All files|*.*";
 picker.Mode = FilePickerMode.Open;
-picker.FilePicked += (s, e) =&gt; OuvrirFichier(picker.SelectedFilePath);</sys:String>
+picker.FilePicked += (s, e) =&gt; OuvrirFichier(picker.SelectedFilePath);
+picker.SelectedFilePathChanged += (s, e) =&gt; CheminChange(picker.SelectedFilePath);</sys:String>
     <sys:String x:Key="t1345">var number = new NumericUpDownCustom();
 number.Minimum = 0;
 number.Maximum = 100;
 number.Value = 5;
 number.Increment = 1;
 number.Format = "C2"; // price: 5.00 $
+number.ValueChanged += (s, e) =&gt; AfficherValeur(e.NewValue);
 double value = number.Value; // to read when validating</sys:String>
     <sys:String x:Key="t1343">var pwd = new PasswordBoxCustom();
 pwd.Password = "secret";
@@ -967,6 +970,7 @@ pwd.CustomRegex = "(?=.*[A-Z])(?=.*\\d).{10,}";
 bool valid = pwd.IsValid; // does the password match your regex?
 bool regexOk = pwd.IsRegexValid; // is your regex legit?
 string? error = pwd.RegexError; // why it isn't
+pwd.PasswordChanged += (s, e) =&gt; VerifierMotDePasse(pwd.Password);
 SeConnecter(pwd.Password); // the password is read in code</sys:String>
     <sys:String x:Key="t1344">var pwd = new PasswordRevealCustom();
 pwd.Password = "secret";
@@ -980,7 +984,8 @@ bool strongEnough = pwd.IsStrongEnough; // does the strength reach the required 
 pwd.CustomRegex = "(?=.*[A-Z])(?=.*\\d).{10,}";
 bool valid = pwd.IsValid; // does the password match your regex?
 bool regexOk = pwd.IsRegexValid; // is your regex legit?
-string? error = pwd.RegexError; // why it isn't</sys:String>
+string? error = pwd.RegexError; // why it isn't
+pwd.PasswordChanged += (s, e) =&gt; VerifierMotDePasse(pwd.Password);</sys:String>
     <sys:String x:Key="b0005">var radio = new RadioButtonCustom();
 radio.Content = "Small";
 radio.GroupName = "Size";
@@ -1027,6 +1032,7 @@ toast.Title = "File saved";
 toast.Message = "Your document is saved.";
 toast.Duration = 4;
 toast.IsOpen = true; // open it
+toast.Opened += (s, e) =&gt; ToastAffiche();
 toast.Click += (s, e) =&gt; RouvrirPage();
 toast.Closed += (s, e) =&gt; EnchainerToast();</sys:String>
     <sys:String x:Key="t1341">var toggle = new ToggleSwitchCustom();
@@ -1063,7 +1069,7 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
     <sys:String x:Key="b0015">&lt;custom:ComboBoxCustom ItemsSource="{Binding Categories}" SelectedItem="{Binding CategorieChoisie}"
                        DisplayMemberPath="Nom" Placeholder="Choose..." PlaceholderColor="#FF808080"
                        MaxDropDownHeight="200" IsDropDownOpen="False" IsEditable="True"
-                       SelectedItemBackground="#FF00D1FF" SelectedItemForeground="Black"
+                       SelectedItemBackground="#FF00D1FF" SelectionChanged="MonChoix_SelectionChanged" SelectedItemForeground="Black"
                        SelectedItemBorderBrush="#FF00D1FF" CornerRadius="10"
                        FocusedBorderBrush="DarkBlue" Neon="True" NeonColor="Cyan" NeonRadius="20"
                        ScrollBarThumbBrush="#FFC8C8C8" ScrollBarTrackBrush="#FFF0F0F0"
@@ -1074,11 +1080,11 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
                        BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White" /&gt;</sys:String>
     <sys:String x:Key="b0016">&lt;custom:DatePickerCustom SelectedDate="2026-12-25" DisplayDate="2026-12-01" DateFormat="dd/MM/yyyy"
                          Watermark="Choose a date..." WatermarkColor="#FF808080" FirstDayOfWeek="Monday"
-                         CalendarIconColor="Black" CalendarBackground="White" IsDropDownOpen="False"
+                         CalendarIconColor="Black" CalendarBackground="White" IsDropDownOpen="False" SelectedDateChanged="MaDate_SelectedDateChanged"
                          CornerRadius="10" FocusedBorderBrush="DarkBlue"
                          BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White"
                          Neon="True" NeonColor="Cyan" NeonRadius="20" /&gt;</sys:String>
-    <sys:String x:Key="t0928">&lt;custom:ExpanderCustom Header="Details" IsExpanded="True" ExpandDirection="Down" /
+    <sys:String x:Key="t0928">&lt;custom:ExpanderCustom Header="Details" IsExpanded="True" Expanded="Details_Expanded" Collapsed="Details_Collapsed" ExpandDirection="Down" /
                        HeaderBackground="#FF00D1FF" HeaderForeground="Black" HeaderFontSize="14" HeaderFontWeight="SemiBold" /
                        ArrowColor="Black" ContentPadding="0,8,0,0" CornerRadius="10" /
                        BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White" /
@@ -1086,7 +1092,7 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
     &lt;TextBlock Text="The hidden content." /&gt;
 &lt;/custom:ExpanderCustom&gt;</sys:String>
     <sys:String x:Key="b0017">&lt;custom:FilePickerCustom x:Name="myPicker" SelectedFilePath="" Filter="Images|*.png;*.jpg;*.jpeg|All files|*.*"
-                          DialogTitle="Choose a file" Mode="Open" ButtonContent="Browse…"
+                          DialogTitle="Choose a file" Mode="Open" SelectedFilePathChanged="Fichier_SelectedFilePathChanged" ButtonContent="Browse…"
                           InitialDirectory="C:\Users\Public\Documents" IsEditable="False"
                           Watermark="No file selected" WatermarkColor="#FF808080"
                           CornerRadius="10" FocusedBorderBrush="DarkBlue"
@@ -1115,13 +1121,13 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
 myButton.Neon = true;
 myButton.NeonColor = Colors.Cyan;
 myButton.NeonRadius = 20;</sys:String>
-    <sys:String x:Key="b0018">&lt;custom:PasswordBoxCustom Password="secret" PasswordChar="•" MaxLength="0"
+    <sys:String x:Key="b0018">&lt;custom:PasswordBoxCustom Password="secret" PasswordChar="•" PasswordChanged="MotDePasse_PasswordChanged" MaxLength="0"
                           Watermark="Password" WatermarkColor="#FF808080"
                           CornerRadius="10" FocusedBorderBrush="DarkBlue"
                           CustomRegex="(?=.*[A-Z])(?=.*\d).{10,}"
                           BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White"
                           Neon="True" NeonColor="Cyan" NeonRadius="20" /&gt;</sys:String>
-    <sys:String x:Key="b0019">&lt;custom:PasswordRevealCustom Password="secret" IsPasswordRevealed="False" PasswordChar="•"
+    <sys:String x:Key="b0019">&lt;custom:PasswordRevealCustom Password="secret" IsPasswordRevealed="False" PasswordChanged="MotDePasse_PasswordChanged" IsPasswordRevealedChanged="Oeil_IsPasswordRevealedChanged" PasswordChar="•"
                              MaxLength="0" RevealImage="Images/oeil-ouvert.png"
                              HideImage="Images/oeil-ferme.png" EyeColor="Black"
                              EyeHoverColor="Orange" EyeWidth="45" Watermark="Password"
@@ -1203,7 +1209,7 @@ ThemeManager.ThemeChanged += (s, e) =&gt; Console.WriteLine("Theme: " + e.Name);
                          HoverBackground="LightBlue" HoverBorderBrush="Green" ClockButtonHoverBackground="Orange" ButtonCornerRadius="6"
                          TimeChanged="MyTime_TimeChanged" /&gt;</sys:String>
     <sys:String x:Key="t0929">&lt;custom:ToastCustom Title="File saved" Message="Your document is saved." /
-                      Duration="4" ShowProgressBar="True" Position="BottomLeft" /
+                      Duration="4" ShowProgressBar="True" Position="BottomLeft" Opened="Toast_Opened" /
                       Host="{Binding ElementName=grillePrincipale}"
                       ShowCloseButton="True" TitleForeground="Black" MessageForeground="Black" /
                       Background="White" CornerRadius="8" BorderBrush="#FFABADB3" BorderThickness="1" /
@@ -1362,4 +1368,54 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="RichTextBox_Search_NotFound">Not found</sys:String>
     <sys:String x:Key="RichTextBox_StatusBar">{0} words · {1} characters</sys:String>
     <sys:String x:Key="t0950">Preview</sys:String>
+    <sys:String x:Key="t1395">A rich text field like Word's editing area: formatting toolbar, Markdown reading, search, zoom and word count. One card = one property.</sys:String>
+    <sys:String x:Key="t1396">Rich text field: Word-style toolbar, Markdown reading, search, zoom and word count.</sys:String>
+    <sys:String x:Key="t1397">A card with no colors at all: the title is black by default, so it's readable on a white background. That's the library's base look: white background, black title.</sys:String>
+    <sys:String x:Key="t1398">The field as-is. Type some text: no toolbar (ShowToolbar is false by default), plain text, no formatting.</sys:String>
+    <sys:String x:Key="t1399">The plain text of the field, without formatting. Setting Text replaces the whole document: any bold or colors are lost (that's the TextBox contract). Reading Text gives the typed text, one line per line.</sys:String>
+    <sys:String x:Key="t1400">The full document (FlowDocument): text + formatting, paragraphs, lists. Set it in code or in XAML to start from a formatted document; the field adopts it. Setting Text afterwards replaces it with a plain paragraph.</sys:String>
+    <sys:String x:Key="t1401">Shows the formatting toolbar above the field (false by default). The toolbar has the font, the size, bold / italic / underline / strikethrough, the text color, the highlighter, the alignment, the bullets, the numbering, undo / redo, clear formatting, the search button (magnifier) and the visible “Source ⇄ Preview” switch at the end. Try the buttons: select some text first, then click Bold.</sys:String>
+    <sys:String x:Key="t1402">Reads the text as Markdown, like Obsidian (false by default). The text is rendered: titles, bold, italic, lists, code, quotes, links and rules. Use the visible "Source ⇄ Preview" button at the end of the toolbar to switch between the source and the preview: in preview the formatting buttons are disabled (greyed out), only the switch stays clickable. In the preview, click a block (paragraph, title, list, code…) to edit its Markdown source right there: click elsewhere or press Ctrl+Enter and the block is rendered again, Esc cancels. Click below the last block to add a new one at the end. This is block-by-block source editing, not true WYSIWYG typing inside the rendered text. With IsReadOnly = True, the preview is read-only again (selection and copy still work).</sys:String>
+    <sys:String x:Key="t1403">The zoom of the editing area (editor + preview): 1.0 is the normal size, 1.5 makes the text 1.5 times bigger, 0.5 makes it half as big. From 0.5 to 3.0 (1.0 by default). A value outside the range is brought back inside; NaN becomes 1.0. Here, 1.5x: the text is bigger, the field stays the same size.</sys:String>
+    <sys:String x:Key="t1404">Same zoom, the other way: 0.75 makes the text smaller, so more text fits in the same field. Useful for an overview of a long note.</sys:String>
+    <sys:String x:Key="t1405">The text to search for (empty by default). FindNext() selects the next match after the caret (wraps around to the start), FindPrevious() the previous one (wraps around to the end). Case-insensitive. Both return false when the text is empty or not found. The match is now highlighted exactly on the searched word. The toolbar also has its own search button (magnifier, at the end): it opens a small search box with Next / Previous. Type “fox” below, then click Find next twice: the two foxes light up one after the other.</sys:String>
+    <sys:String x:Key="t1406">The number of words in the text, read-only (updated on every change). Words are blocks separated by spaces: hyphens and apostrophes stay inside the word, like in Word. The count is also shown in the status bar at the bottom of the field (ShowStatusBar, true by default). Type below and watch the count follow.</sys:String>
+    <sys:String x:Key="t1407">The number of characters in the text, read-only (updated on every change). Counts every character, spaces and line breaks included. The count is also shown in the status bar at the bottom of the field (ShowStatusBar, true by default).</sys:String>
+    <sys:String x:Key="t1408">Blocks editing (false by default). The text stays selectable and copyable, you just can't type or format. The toolbar buttons do nothing on a read-only field.</sys:String>
+    <sys:String x:Key="t1409">Turns the spell checker on (false by default): misspelled words get a red wavy underline, like in Word. The dictionary follows the language of the field: English, French, German or Spanish (WPF). In this app it follows the FR / EN switch. Try it: “tset” is underlined in English, “otre” in French.</sys:String>
+    <sys:String x:Key="t1410">The toolbar's background (null by default = transparent, the field's background shows through). Here, light blue.</sys:String>
+    <sys:String x:Key="t1411">The background of every toolbar button (null by default = transparent). One setting for all buttons: no per-button property, on purpose.</sys:String>
+    <sys:String x:Key="t1412">The background of a toolbar button when the mouse hovers it (null by default = a light black veil, #14000000). Hover a button to see it. Here, light green.</sys:String>
+    <sys:String x:Key="t1413">The background of a toolbar button while you press it (null by default = a darker black veil, #29000000). Press and hold a button to see it. Here, orange.</sys:String>
+    <sys:String x:Key="t1414">The background of a toolbar button when its state is active (null by default = light blue #FFC7E8F3). Click Bold, then click in the text: the button stays highlighted while the caret is on bold text. Here, pink.</sys:String>
+    <sys:String x:Key="t1415">The color of the toolbar buttons' icons and labels (null by default = the field's Foreground, black). The icons are drawn in code: they follow this color, they can't be changed one by one. Here, dark blue.</sys:String>
+    <sys:String x:Key="t1416">The rounded corners of every toolbar button (4 by default). One setting for all buttons. Here, 12: very round buttons.</sys:String>
+    <sys:String x:Key="t1417">Shows the status bar at the bottom of the field, with the word and character counts, like in Word (true by default). The counts are still readable from the WordCount and CharacterCount properties when the bar is hidden. Here, the bar is hidden.</sys:String>
+    <sys:String x:Key="t1418">The background of the font and size drop-down lists in the toolbar (null by default = the system's list background). One setting for both lists. Here, light yellow.</sys:String>
+    <sys:String x:Key="t1419">The text color of the font and size drop-down lists in the toolbar (null by default = the system's list color). One setting for both lists. Here, dark blue.</sys:String>
+    <sys:String x:Key="t1420">The border color of the font and size drop-down lists in the toolbar (null by default = the system's border). One setting for both lists. It also sets the border of the closed list field. Here, red.</sys:String>
+    <sys:String x:Key="t1421">Use case: a full note in Markdown, read like in Obsidian. Titles, bold, a list and a link — the source stays plain text, the preview renders it. Click the link: it opens in your browser.</sys:String>
+    <sys:String x:Key="t1422">Use case: a narrow field. The toolbar is too wide: the buttons that don't fit fall into the ≡ menu (top right), like a Bootstrap navbar. Shrink the window to see more buttons move into the menu.</sys:String>
+    <sys:String x:Key="t1423">Validate the strength</sys:String>
+    <sys:String x:Key="t1424">Markdown note</sys:String>
+    <sys:String x:Key="t1425">Narrow control: the hamburger</sys:String>
+    <sys:String x:Key="t1426">Top left</sys:String>
+    <sys:String x:Key="t1427">Top right</sys:String>
+    <sys:String x:Key="t1428">Bottom right</sys:String>
+    <sys:String x:Key="t1429">Bottom left</sys:String>
+    <sys:String x:Key="t1430">The card below is the toast's host.</sys:String>
+    <sys:String x:Key="t1431">Size</sys:String>
+    <sys:String x:Key="t1432">Color</sys:String>
+    <sys:String x:Key="t1433">Red</sys:String>
+    <sys:String x:Key="t1434">Green</sys:String>
+    <sys:String x:Key="t1435">Blue</sys:String>
+    <sys:String x:Key="t1436">Search in the text...</sys:String>
+    <sys:String x:Key="t1437">Find next</sys:String>
+    <sys:String x:Key="t1438">Find previous</sys:String>
+    <sys:String x:Key="t1439">Hover me</sys:String>
+    <sys:String x:Key="c0062">Control properties</sys:String>
+    <sys:String x:Key="c0063">Properties inherited from WPF</sys:String>
+    <sys:String x:Key="RichTextBox_BlockEdit_Tooltip">Markdown source — Esc cancels, Ctrl+Enter confirms</sys:String>
+    <sys:String x:Key="t1440">Arrow-key step on the active thumb. 1 by default. Click the slider, then left / right arrows: the thumb moves by this step.</sys:String>
+    <sys:String x:Key="t1441">PageUp / PageDown step on the active thumb. 10 by default. Blocked at the other thumb, just like dragging.</sys:String>
 </ResourceDictionary>

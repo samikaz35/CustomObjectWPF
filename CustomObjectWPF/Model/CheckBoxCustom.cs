@@ -242,6 +242,10 @@ public class CheckBoxCustom : Controls.CheckBox
 
     #region Constructeur
 
+    // Foreground suit le thème, avec retombée lisible sans thème
+    // (v54, lot G : ThemeForegroundFallback, Common.cs).
+    private readonly ThemeForegroundFallback _themeForeground;
+
     public CheckBoxCustom()
     {
         Template = BuildTemplate();
@@ -257,11 +261,16 @@ public class CheckBoxCustom : Controls.CheckBox
         // en XAML reprend toujours le dessus (posé après le
         // constructeur), mais un Setter de Style ne le peut pas.
         // Sans ThemeManager (projet externe sans ApplyTheme), la clé
-        // manque : la référence tombe en UnsetValue et c'est le Setter
-        // du style implicite (noir) qui reprend — comme avant, pas de
-        // régression. (La v44 avait retiré le SetValue noir en pensant
-        // que l'héritage suffirait : il ne suffit pas, voir ci-dessus.)
-        SetResourceReference(ForegroundProperty, ThemeManager.ForegroundKey);
+        // manque : la référence tomberait en UnsetValue et le Setter
+        // noir reprendrait — noir sur fond sombre, illisible. Depuis
+        // la v54 (lot G), ThemeForegroundFallback pose alors un
+        // Binding sur le Foreground de l'ancêtre Control le plus
+        // proche (la valeur héritée effective) : le libellé suit la
+        // fenêtre, claire ou sombre, et la référence au thème
+        // revient toute seule dès qu'ApplyTheme est appelé. (La v44
+        // avait retiré le SetValue noir en pensant que l'héritage
+        // suffirait : il ne suffit pas, voir ci-dessus.)
+        _themeForeground = new ThemeForegroundFallback(this);
         RefreshNeon();
     }
 
@@ -300,6 +309,10 @@ public class CheckBoxCustom : Controls.CheckBox
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        // Le XAML a posé ses attributs : si un Foreground
+        // d'utilisateur est là, le helper se retire ; sinon il pose
+        // la référence au thème ou la retombée ancêtre (lot G).
+        _themeForeground.Refresh();
         _glowBox = Template.FindName("checkBoxBorder", this) as Border;
         RefreshNeon();
         AttachBadge(Template.FindName("contentPanel", this) as Controls.StackPanel);

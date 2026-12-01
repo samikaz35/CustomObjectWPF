@@ -1,0 +1,447 @@
+Log v54 — CustomObjectWPF
+====================================
+Version 54 (2026-12-01). Mission (Samuel, 2026-12-01 05:31) :
+régler du mieux possible tout ce qui a été demandé dans le
+rapport de test v52 (y compris ce que la v53 n'a pas pu finir)
+EN PLUS de tout ce que Samuel a demandé depuis : événements
+observables côté librairie, traduction de la page RichTextBox,
+aperçu Markdown éditable façon Obsidian, principes
+« librairie seule », règles 17.11 / 17.12. Travail par lots
+(A événements, B rebranchement, C traduction, D Markdown,
+E1 Rating/Radio, E2 bouton Néon + loupe, F chargement,
+G audit librairie seule, H signaux de l'audit).
+
+Base de sync : 07a13e0 (après a1202fe cahier 17.11/17.12,
+a6b0e2c fix crash ChampCode, 07a13e0 fix références
+AllowHalfIcons poussées par erreur avec le fix ChampCode —
+le renommage v54 part proprement avec cette version).
+
+1. PÉRIMÈTRE DÉCIDÉ
+------------------------------------
+- Événements : le mécanisme (l'événement) côté librairie, le
+  handler côté app (Samuel : « si tu observe quelques chose
+  dans l'objet, le code devrais ce trouvé côté librairie,
+  genre la méthode pas le code a l'intérieur »).
+- Librairie seule : chaque contrôle fonctionne tout seul dans
+  un projet externe et permet d'observer ses changements de
+  valeur ; la librairie respecte ses propriétés mais n'impose
+  pas de validation de vitrine (les négatifs restent possibles
+  quand Minimum le permet ; la validation du générateur reste
+  dans la vitrine). Règles 17.11 / 17.12 appliquées à la v54
+  elle-même.
+- Aperçu Markdown éditable : révélation de la source par bloc
+  (clic sur un bloc rendu = éditer sa source Markdown dans le
+  bloc, Échap annule, Ctrl+Entrée confirme) — pas de WYSIWYG
+  caractère par caractère (dit franchement, RA2.6).
+- Traduction : toute la page RichTextBox + balayage 17.12
+  complet de la vitrine.
+- Correctifs restants de la v53 : V15, Rating RA8.1 + V9
+  bouton écrasé, RadioButton sombre, loupe-noir.png,
+  AllowHalfStars → AllowHalfIcons.
+
+2. CORRECTIONS POINT PAR POINT
+------------------------------------
+A. ÉVÉNEMENTS (17 ajoutés, 10 fichiers Model)
+- NumericUpDownCustom.ValueChanged (RoutedPropertyChangedEventArgs<double>) ;
+  ComboBoxCustom.SelectionChanged (événement Selector standard,
+  RemovedItems/AddedItems) + DropDownOpened/DropDownClosed ;
+  DatePickerCustom.SelectedDateChanged + DisplayDateChanged +
+  CalendarOpened/CalendarClosed ; ExpanderCustom.Expanded/Collapsed
+  (standard) ; PasswordBoxCustom.PasswordChanged ;
+  PasswordRevealCustom.PasswordChanged + IsPasswordRevealedChanged ;
+  ProgressBarCustom.ValueChanged ; CircularProgressBarCustom.ValueChanged ;
+  FilePickerCustom.SelectedFilePathChanged ; ToastCustom.Opened.
+- Tous levés depuis le callback de la propriété : clavier,
+  souris, code et Binding passent par le même chemin, après la
+  synchronisation visuelle. Aucun comportement de propriété
+  changé. Audit des 31 contrôles fait : Card et Divider n'ont
+  aucun état à observer ; les autres ont déjà leurs événements
+  (natifs hérités ou custom). RichTextBoxCustom : TextChanged /
+  SelectionChanged sont des événements CLR non routés (noté,
+  inchangé).
+- Vitrine (lot B) : les rustines SurveillerNombre /
+  SurveillerSelection / SurveillerGen (DependencyPropertyDescriptor)
+  sont supprimées au complet — playgrounds, filtres, générateur,
+  thème et langue utilisent les vrais événements, branchés en
+  code (règle v47), gardes RA6.1 ajoutées. Le suivi du
+  générateur désabonne proprement (aucune fuite).
+- Documentation : 17 lignes ajoutées au tableau Events du
+  README + note « Observing values » ; blocs de code des 10
+  contrôles montrent les nouveaux handlers (XAML et C#) ;
+  gabarit de test mis à jour (35 événements).
+
+B. AUDIT LIBRAIRIE SEULE (lot G + H) — découverte principale
+- Le bornage « par réécriture » (Value = clamped via SetValue
+  dans les callbacks) détruisait les Binding TwoWay d'un projet
+  externe dès le premier dépassement, et les poses internes
+  (clics, glisser, saisie) ne remontaient jamais à la source.
+  La vitrine ne le voyait pas (elle observe par événements) ;
+  un projet MVVM, oui. Corrigé partout : CoerceValueCallback
+  (valeur effective bornée, Binding intact) + SetCurrentValue
+  pour les gestes internes. 22 fichiers Model touchés.
+- NumericUpDown : coercition ; NaN → 0 borné (avant : champ
+  « NaN ») ; négatifs OK si Minimum < 0 (saisie, boutons,
+  molette, flèches, Binding).
+- RangeSlider : coercitions Minimum/Maximum/Lower/Upper
+  (sémantique « Maximum remonté » conservée en valeur
+  effective), NaN gardés, ThumbSize gardé ; NOUVEAU :
+  SmallChange (1) / LargeChange (10), noms et défauts RangeBase
+  (RA4.4) — les constantes codées en dur 1/10 sont retirées,
+  aucun changement de comportement par défaut.
+- Pagination : coercitions ; MaxVisiblePages 0/1/2 maintenant
+  respectés (avant : ramené à 3) ; garde ButtonSpacing NaN.
+- TimePicker : plafonds de pas retirés (MinuteStep 90/0/négatif
+  respectés, arithmétique long).
+- ScrollViewer : ScrollBarWidth < 4 n'est plus resetée à 12
+  (2 px respectée) ; coercitions.
+- ProgressBar : garde NaN (avant : texte « -2147483648 % ») ;
+  coercition BarHeight. Value reste non bornée en propriété
+  (choix documenté conservé, le rendu clampe le ratio — voir
+  questions ouvertes).
+- Toast : coercition Duration (négatif/NaN/Infini → 0).
+- Slider : snap NaN gardé, coercitions des tailles,
+  SetCurrentValue. Rating : même défaut de réécriture corrigé
+  (coercition Value + Maximum, gestes SetCurrentValue).
+- Common : garde NeonRadius (1 endroit, 31 contrôles),
+  BadgeBorderThickness négative assainie (plantait).
+- Autonomie sans ApplyTheme : ProgressBar/Circular/RangeSlider
+  retombaient déjà sur l'héritage (lisibles) ; CheckBox,
+  ToggleSwitch et RadioButton restaient noirs sur fenêtre
+  sombre → nouveau ThemeForegroundFallback (Common.cs) :
+  référence thème si la clé existe, sinon Binding sur le
+  Foreground de l'ancêtre Control, retour automatique au thème
+  via ThemeChanged, retrait définitif si l'utilisateur pose
+  son propre Foreground.
+- 17.11 vérifié : événements dans Model, édition Markdown dans
+  RichTextBoxCustom, validation du générateur dans MainWindow
+  seulement (absente de Model), aucun contrôle ne dépend de
+  la vitrine. Tests console : lot G 37/37, lot H 35/35.
+
+C. APERÇU MARKDOWN ÉDITABLE (lot D, RichTextBoxCustom)
+- Parseur étendu, API préservée : segmentation pure
+  (Segmenter, sans WPF) qui donne le genre et les bornes de
+  chaque bloc dans la source d'origine (CRLF préservés) ;
+  le rendu existant est inchangé (Parse appelle la nouvelle).
+  Granularité : paragraphe, titre, liste entière, citation
+  (1 ligne > = 1 bloc), bloc de code (fences incluses), règle.
+- Interaction : clic simple sur un bloc rendu → remplacé par
+  un champ éditable pré-rempli avec la source du bloc (curseur
+  près du clic). Sortie = confirmation (perte de focus, Tab,
+  bascule, IsReadOnly activé, Ctrl+Entrée) → la source est
+  réinsérée dans Text aux bornes, re-rendu, TextChanged levé.
+  Échap annule. Un seul bloc à la fois ; clic sur un autre
+  bloc confirme puis ouvre ; clic sous le dernier bloc crée un
+  nouveau bloc ; Entrée ou F2 révèle la source du bloc du
+  curseur. Protections : glisser-sélection pour copier préservé,
+  clic lien = navigation, clic scrollbar = défilement,
+  IsReadOnly interdit l'édition, changement externe de Text
+  pendant l'édition = abandon propre, défilement de l'aperçu
+  conservé. Test console : 34 assertions vertes.
+- Ce que ça fait / ne fait pas (RA2.6, aussi dans le
+  commentaire XML de MarkdownPreview) : édition par bloc via
+  la source, façon Obsidian Live Preview simplifiée ; pas de
+  WYSIWYG caractère par caractère ; pas d'édition d'un seul
+  élément de liste ; curseur approximatif si des marqueurs
+  précèdent le clic ; boutons de mise en forme désactivés en
+  aperçu ; Undo du mode Source ne défait pas une édition de
+  bloc confirmée (contrat existant) ; Ctrl+Z marche dans le
+  champ du bloc. Aucune nouvelle propriété : l'édition fait
+  partie du mode Aperçu, gatée par IsReadOnly. Proposition
+  future notée : MarkdownBlockEditingEnabled (à trancher).
+
+D. TRADUCTION PAGE RICHTEXTBOX (lot C) — 17.12
+- 25 descriptions littérales anglaises de la page RichTextBox
+  traduites (clés t1398–t1422 ; la description MarkdownPreview
+  t1402 décrit l'édition par bloc, FR/EN), + intro, carte
+  d'accueil, CardCustom, et 18 occurrences supplémentaires
+  trouvées par le balayage (titres de cas d'utilisation,
+  étiquettes de coins du générateur, hôte Toast, RadioButton,
+  recherche RichTextBox, « Hover me » FilePicker) + 2 titres
+  de section du générateur en code-behind. 48 clés ajoutées
+  au lot C (1056 → 1104), + 2 à la finalisation (t1440/t1441
+  RangeSlider) = 1106 clés.
+- t0485 et t0482 alignées « demi-étoiles » → « demi-icônes ».
+- Preuve 17.12 : descriptions littérales restantes = 1
+  (genApercuNom, nom du contrôle rempli au runtime) ; textes
+  d'affichage en dur hors catégories justifiées = 0 (titres =
+  noms de propriétés, valeurs de démo, séparateurs, « C# »).
+- Tooltips RichTextBox revérifiés : 27 clés RichTextBox_*
+  (26 de la v53 + BlockEdit), 0 FR vide.
+
+E. CORRECTIFS RESTANTS DE LA v53
+- V15 temps de chargement (lot F) : compteurs avant/après
+  (pas de ms inventées, RA2.6). ItemsSource au démarrage
+  53 → 12 ; décodages d'images 9 → 0 (cache d'images gelées) ;
+  assignations de blocs de code au démarrage 140 → 0 (remplis
+  page par page, seulement si la langue a changé ; 70/70
+  vérifiées identiques) ; écritures ApplyLanguage au démarrage
+  1104 → 0, bascule EN→FR 1104 → 1088, réapplication même
+  langue 1104 → 0 ; écritures ApplyTheme au démarrage 10 → 0 ;
+  initialisation différée à la première visite pour 15 pages ;
+  gardes anti-reconstruction (fin de la double reconstruction
+  du démarrage). Éléments BAML instanciés : 5204 (inchangé —
+  le lazy complet en UserControls casserait le contrat du
+  vérifieur et les références code-behind ; chantier séparé
+  si Samuel le veut). Aucun changement visible, aucune API
+  modifiée.
+- Rating RA8.1 (lot E1) : l'effet néon est maintenant posé
+  sur chaque cellule d'icône (lueur autour de chaque icône,
+  comme les autres contrôles), panneau et racine sans effet.
+- AllowHalfStars → AllowHalfIcons (lots E1/B) : propriété,
+  usages vitrine, README, gabarit ; les historiques (logs,
+  historique README v32/v53) gardent l'ancien nom (journal).
+- V9 bouton écrasé, page Néon image 4 (lot E2) : cause exacte
+  trouvée — le template de ButtonCustom ne liait jamais
+  Padding et le constructeur ne posait ni MinHeight ni Padding
+  (hauteur désirée ≈ 18 px) ; le playground Néon pose Width=240
+  sans Height → pilule large et plate, glow en lambeaux
+  (conséquence). Correctif librairie : MinHeight 32 (RA5.7/5.8,
+  comme les autres champs) + Padding fonctionnel (12,4,12,4),
+  texte centré dans la zone moins Padding, décalage d'icône
+  ajouté composante par composante. CHANGEMENT DE DÉFAUT
+  SIGNALÉ (RA3.6.a) : MinHeight 0 → 32, Padding devient
+  fonctionnel (avant : silencieusement ignoré) ; Height
+  explicite < 32 relevé à 32 (règle WPF) ; MinHeight="0"
+  redonne la liberté. Garde NaN sur IconSpacing/IconWidth.
+  Image 5 (Pagination) : correctif v53 revérifié intact.
+- RadioButton texte sombre (lots E1/H) : ThemeForegroundFallback
+  branché comme CheckBox/ToggleSwitch.
+- loupe-noir.png : le fichier du repo était un WebP de 254 o
+  renommé .png (illisible par WPF) ; remplacé par le vrai PNG
+  du miroir (415 o, 64×64 RGBA) dans ce push. Non régénérée
+  (RA15.1).
+
+G. AJOUTS DE SAMUEL (2026-12-01 05:49)
+- Navigation repliable (lot I, vitrine) : les 4 groupes de la
+  sidebar sont des ExpanderCustom (expControles, expSystemes,
+  expPartages, expGenerateur), dépliés par défaut, en-têtes
+  traduits par les clés existantes (t0003/t0004/t0005/
+  nav_generator, aucune clé ajoutée), style sobre en
+  DynamicResource Theme* (suit les 4 thèmes). Navigation et
+  index de recherche inchangés ; filtrage : groupe sans
+  résultat masqué au complet ; pendant une recherche, les
+  groupes avec résultats sont forcés dépliés, l'état
+  déplié/replié d'avant est restauré quand le champ est vidé
+  (et le groupe de la page choisie reste déplié) ; ShowPage
+  déplie le groupe de la page courante pour montrer la
+  sélection. Aucune propriété librairie ajoutée (ExpanderCustom
+  avait déjà Header/IsExpanded/événements). Limites connues
+  du contrôle, non bloquantes, à trancher : voile de survol
+  d'en-tête noir fixe 12 % (pas de HeaderHoverBackground),
+  en-tête non focusable au clavier (souris seulement).
+- RichTextBox compteurs (lot J) : la barre de statut était
+  déjà indépendante structurellement, mais 4 trous laissaient
+  les compteurs périmés : Document posé de l'extérieur non
+  relu (compteurs + aperçu figés, Text XAML écrasé), Text posé
+  avant le template (compteurs à 0), édition de bloc (figés
+  jusqu'à confirmation), Document pointant sur l'ancien
+  document après SyncTextToInner. Corrigés : visibilité par
+  trigger de template sur ShowStatusBar seulement (jamais
+  ShowToolbar/MarkdownPreview), compteurs recalculés sur tous
+  les chemins (frappe, coller, Undo/Redo, Text/Document code
+  ou Binding, bascule, édition de bloc EN DIRECT sans toucher
+  Text, Échap restaure), CompterMots sans allocation.
+  Résultat : barre d'outils + compteurs visibles ensemble,
+  dans les deux modes, chiffres toujours justes.
+- RichTextBox molette C3 re-vérifiée (lot J) : chemins sains
+  (tunnel avant le ScrollViewer interne, Handled quand on
+  défile, champ de bloc court-circuité par le tunnel de
+  l'aperçu, gardes null, aucune ré-entrée). 2 problèmes réels
+  corrigés : (1) aux bouts, la page ne défilait jamais (le
+  ScrollViewer interne de WPF avale la molette même sans
+  bouger) → relais MouseWheel bulle vers les ancêtres, un
+  seul défilement, pas de boucle ; (2) cache ScrollViewer
+  périmé si le template interne est réappliqué → revalidation
+  à chaque usage. Common.cs inchangé (WheelScrollHelper n'a
+  ni la garde Visual du C3 ni le relais — proposition future
+  de porter les deux dans le helper). Test console de la
+  logique pure : équivalence CompterMots/Split, splice,
+  lignes de molette — tout passe.
+
+F. FINALISATION
+- Cartes RangeSlider SmallChange / LargeChange (nouveau v54)
+  + liste de recherche + bloc de code ; titre de fenêtre
+  « Vitrine CustomObjectWPF — v54 » (RA11.2) ; VERSION 54 ;
+  README v54 (compteurs par script, tableaux, historique) ;
+  gabarit de test régénéré (724 propriétés, 35 événements,
+  AllowHalfIcons, édition Markdown à tester).
+
+3. FICHIERS LIVRÉS (par lot)
+------------------------------------
+- Lot A : 10 fichiers Model (NumericUpDown, ComboBox,
+  DatePicker, Expander, PasswordBox, PasswordReveal,
+  ProgressBar, CircularProgressBar, FilePicker, Toast).
+- Lot B : MainWindow.xaml, MainWindow.xaml.cs, README.md
+  (renommage AllowHalfIcons + rebranchement).
+- Lot C : MainWindow.xaml, MainWindow.xaml.cs (1 ligne),
+  LanguageStrings.cs, LanguageResources.xaml, table.
+- Lot D : RichTextBoxCustom.cs.
+- Lot E1 : RatingCustom.cs, RadioButtonCustom.cs.
+- Lot E2 : ButtonCustom.cs (+ loupe-noir.png au push).
+- Lot F : LanguageManager.cs, ThemeManager.cs,
+  MainWindow.xaml.cs.
+- Lot G : 22 fichiers Model + Common.cs.
+- Lot H : RatingCustom.cs, RadioButtonCustom.cs,
+  RangeSliderCustom.cs.
+- Lot I : MainWindow.xaml, MainWindow.xaml.cs.
+- Lot J : RichTextBoxCustom.cs.
+- Finalisation : MainWindow.xaml(.cs), LanguageStrings.cs,
+  LanguageResources.xaml, Version.cs, README.md, Log-v54.txt,
+  Updates-v55.txt (Updates-v54.txt supprimé), gabarit de test.
+- Le cahier n'est pas inclus (déjà poussé, inchangé par nous).
+  Liste exacte : manifest-v54.json (comparaison par SHA de
+  blob contre l'arbre du repo à 07a13e0).
+
+4. VÉRIFICATIONS (toutes ici, .NET 10 SDK, EnableWindowsTargeting)
+------------------------------------
+- Compilation complète --no-incremental : 0 erreur,
+  16 avertissements préexistants (nullable CS8618/CS8601
+  Button/CheckBox/RadioButton/Slider/ToggleSwitch, inchangés),
+  0 dans le code v54. Compilation après chaque lot : 0 erreur.
+- Parse XML des 3 XAML : OK.
+- Vérifieur v54 : TOUT OK (42 pages, nav, clés EN == FR,
+  toutes clés utilisées, 565 TitrePropriete = 526 exemples +
+  39 blocs, 42 pages enfants directs du même parent).
+- BALAYAGE DE RÉSOLUTION DES RESSOURCES (leçon crash v53
+  ChampCode — la résolution StaticResource est runtime
+  seulement) : 11 StaticResource + 951 DynamicResource
+  référencées, 1127 clés définies → 0 ressource manquante.
+- Compteurs par script : 565 cartes (526 exemples + 39 blocs
+  de code), 42 pages, 31 contrôles, 36 fichiers librairie,
+  724 propriétés, 35 événements, 1106 clés de langue.
+- Tests console : segmentation Markdown 34/34, audit lot G
+  37/37, lot H 35/35 (négatifs, bornes, NaN, inversions
+  Min/Max, Pagination 0/1/2/5, pas TimePicker, Rating
+  Binding, RangeSlider pas clavier).
+- Gabarit de test : extraction du code final = gabarit
+  (724 propriétés, 35 événements, 0 écart).
+- Rendu visuel : NON vérifié ici (Linux, WPF ne roule pas) —
+  le test Windows est celui de Samuel (voir §6).
+
+5. BUGS / INCIDENTS DE LA RELECTURE ET DU PROCESSUS
+------------------------------------
+- Piège obj/ partagé : un vieux obj/ local faisait échouer
+  les builds redirigés (CS0579, attributs dupliqués globbés) —
+  nettoyé, builds partagés OK depuis.
+- Rating.Maximum coercé aussi (lot H) : < 1 → 1 en valeur
+  effective, comme la réécriture d'avant mais sans détruire
+  le Binding — écart assumé, signalé ici.
+- Incident de push (parent, 2026-12-01 10:42–10:44 UTC) :
+  le fix ChampCode (a6b0e2c) a inclus par erreur le renommage
+  AllowHalfIcons en cours dans le XAML du miroir sans le
+  changement librairie → repo incohérent (MC3072 chez Samuel),
+  corrigé par 07a13e0. Leçon : un fix urgent part de la
+  version du repo du fichier, jamais de la copie de travail.
+  La v54 pousse le XAML complet (renommage + librairie
+  cohérents).
+
+6. LIMITES CONNUES / À VÉRIFIER SOUS WINDOWS
+------------------------------------
+- Temps ressenti au démarrage et à la bascule FR/EN (V15) ;
+  première ouverture des 15 pages différées (sélections,
+  listes des playgrounds, Générateur, filtre Data, palette
+  ColorPicker) ; bascule de langue avec recherche nav active ;
+  blocs de code d'une page jamais visitée après bascule.
+- Événements : playgrounds Néon/Coins/Badge/Bordure (sliders),
+  filtre catégories, thème/langue (combos), date choisie,
+  générateur (nombres, listes, date, heure).
+- Aperçu Markdown : clic bloc → champ éditable (TextBox dans
+  BlockUIContainer via IsDocumentEnabled — à confirmer
+  visuellement ; repli non implémenté noté dans le code),
+  Échap/Ctrl+Entrée, clic autre bloc, nouveau bloc en fin,
+  lien cliquable, copie par glisser, IsReadOnly.
+- Librairie seule : NumericUpDown Minimum=-50 taper -20 ;
+  Binding TwoWay après dépassement (Rating, NumericUpDown) ;
+  CheckBox/RadioButton fenêtre sombre sans ApplyTheme ;
+  RangeSlider flèches/PgHaut (défaut inchangé, SmallChange=5,
+  LargeChange=50 bloqué à l'autre pastille) ; bouton Néon
+  240 px hauteur normale + glow plein ; ButtonCustom sans
+  Width/Height ≈ 32 px ; icône + Padding asymétrique.
+- Navigation repliable : démarrage (4 groupes dépliés),
+  clics d'en-tête, noms longs lisibles, recherche « corner »
+  (groupes forcés dépliés, replis restaurés), bascule FR/EN
+  pendant une recherche, molette sidebar.
+- RichTextBox : compteurs en direct (frappe/coller/Undo,
+  édition de bloc, Échap/Ctrl+Entrée), barre visible dans les
+  deux modes, ShowStatusBar=false caché partout ; molette
+  source/aperçu/édition de bloc (au bout, la page prend le
+  relais), texte court (la page défile), listes police/taille.
+- Page RichTextBox en français (descriptions + infobulle
+  d'édition de bloc) ; titre « Aperçu/Preview » (t0950, déduit
+  en v53, toujours à confirmer).
+- Changements de défauts à valider (v53, toujours ouverts) :
+  TabControl ContentBackground blanc → null ; TextBox
+  MinWidth 200 / MinHeight 32. Nouveaux défauts v54 à valider :
+  ButtonCustom MinHeight 32 / Padding (12,4,12,4) ;
+  SmallChange/LargeChange négatif ou 0 respectés.
+- Limites héritées de la v53 toujours vraies : textes
+  d'historique d'événements dans la langue du moment ;
+  « ⇄ » (U+21C4) repli police possible ; Toast Host garde sa
+  place dans la mise en page ; ScrollViewerCustom molette
+  imbriquée (test de direction) ; README section Badge ne
+  documente pas BadgeBorderBrush/Thickness (lacune v52).
+
+7. QUESTIONS OUVERTES (pour Samuel)
+------------------------------------
+- ProgressBar / CircularProgressBar : Value non bornée en
+  propriété (le rendu clampe) — passer à la coercition
+  RangeBase comme les autres, ou garder ?
+- MarkdownBlockEditingEnabled (bool, défaut true) : ajouter
+  une propriété pour pouvoir désactiver l'édition par bloc ?
+- ExpanderCustom : propriété HeaderHoverBackground (voile de
+  survol d'en-tête configurable) et en-tête focusable au
+  clavier ? (limites relevées au lot I, non bloquantes).
+- DropDownOpened/Closed sur tous les dropdowns (ColorPicker,
+  AutoCompleteBox, SearchBox, TimePicker) comme ComboBox ?
+- TagBox : un événement TagsChanged en plus de
+  TagAdded/TagRemoved ?
+- SmallChange/LargeChange négatif ou 0 : respectés tels quels
+  (décision lot G TimePicker) — confirmer.
+- t0950 titre « Aperçu »/« Preview » du générateur (déduit en
+  v53) : confirmer.
+- V6/V5 (v53) : TabControl ContentBackground null et TextBox
+  MinWidth 200/MinHeight 32 : valider.
+- ButtonCustom MinHeight 32 : valider (MinHeight="0" pour
+  l'ancien comportement).
+- Questions reprises d'Updates-v54.txt : voir Updates-v55.txt
+  (Badge bordure, Toast, SegmentedControl, TimePicker,
+  TagBox, RangeSlider CornerRadius 1000, ComboBox coins bas,
+  Entrée sur suggestion, IsRequired, Pagination libellés,
+  Divider LineStyle, persistance du thème, Accent #FF007A99,
+  ScrollViewer CornerRadius, §14 Freeze()).
+
+8. CHECKLIST §17 (17.1 à 17.12)
+------------------------------------
+- 17.1 Fichiers livrés/inchangés : §3 + manifest (comparaison
+  SHA contre 07a13e0 ; seulement les fichiers modifiés).
+- 17.2 VERSION : 54 (Version.cs, un seul endroit) + ligne
+  d'historique v54 avec le pourquoi.
+- 17.3 Vitrine : titre v54, sidebar dynamique (fmt_version),
+  cartes SmallChange/LargeChange (nouveau v54), blocs de code
+  événements à jour, labels expirés ≤ v48 : 0 (déjà propre).
+- 17.4 README : version v54, compteurs calculés (526 + 39,
+  42 pages, 724 propriétés, 35 événements, 1106 clés),
+  tableaux Events/RangeSlider/Button/MarkdownPreview à jour,
+  historique v54. (README en LF sur disque, conservé tel quel
+  comme en v53/v54 — le cahier dit CRLF ; à trancher si voulu.)
+- 17.5 Propriétés héritées : vérifiées (audit lot A/G :
+  classes de base relues, événements natifs hérités comptés ;
+  SmallChange/LargeChange = noms RangeBase, RA4.4).
+- 17.6 Log : ce fichier + Updates-v55.txt.
+- 17.7 Compilé : oui, 0 erreur (voir §4). Visuel : non
+  vérifié ici (Linux) — test Windows à Samuel (§6).
+- 17.8 Bugs signalés : §5 (avec ligne/fix/preuve : tests
+  console 34/34, 37/37, 35/35 ; balayage ressources 0
+  manquante ; ChampCode 0 occurrence).
+- 17.9 Questions ouvertes §14 : §7 + Updates-v55.txt.
+- 17.10 Gabarit de test : régénéré depuis le code final
+  (724 propriétés, 35 événements, AllowHalfIcons, SmallChange/
+  LargeChange, édition Markdown, date v54) — 0 écart.
+- 17.11 Emplacements vérifiés : preuve lot G (événements et
+  coercitions dans Model, validation générateur dans
+  MainWindow seulement, aucun Surveiller* restant, aucun
+  contrôle ne dépend de la vitrine) + lot E2 (correctif
+  bouton 100 % librairie).
+- 17.12 Traduction vérifiée : preuve lot C (0 texte
+  d'affichage en dur hors catégories justifiées ; 1106 clés
+  FR == EN ; tooltips RichTextBox 27 clés, 0 FR vide).
