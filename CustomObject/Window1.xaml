@@ -11,5 +11,7 @@
     <Grid>
         <custom:TimePickerCustom HorizontalAlignment="Left" Margin="231,159,0,0" VerticalAlignment="Top" Width="265"/>
         <custom:PaginationCustom HorizontalAlignment="Left" Margin="189,241,0,0" VerticalAlignment="Top" Width="369"/>
+        <custom:CircularProgressBarCustom HorizontalAlignment="Left" Margin="111,71,0,0" VerticalAlignment="Top"/>
+        <custom:ColorPickerCustom HorizontalAlignment="Left" Margin="516,55,0,0" VerticalAlignment="Top"/>
     </Grid>
 </Window>
