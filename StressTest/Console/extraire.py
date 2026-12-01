@@ -299,24 +299,58 @@ travail("Rating.g.cs", ["System"], [
 travail("RangeSlider.g.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class RangeSliderExtrait\n{\n"),
+    ("methode", "RangeSliderCustom.cs", "private double EffectiveMaximum()",
+     [("private double EffectiveMaximum()",
+       "public static double EffectiveMaximum(double maximum)")],
+     [(r"\bMaximum\b", "maximum")],
+     "borne effective haute (v57, C6) : DP Maximum -> paramètre ; corps "
+     "inchangé (NaN -> défaut 100).", 4),
+    ("methode", "RangeSliderCustom.cs", "private double EffectiveMinimum()",
+     [("private double EffectiveMinimum()",
+       "public static double EffectiveMinimum(double minimum, double maximum)"),
+      ("double max = EffectiveMaximum();", "double max = EffectiveMaximum(maximum);")],
+     [(r"\bMinimum\b", "minimum")],
+     "borne effective basse (v57, C6) : DP Minimum -> paramètre, l'appel "
+     "EffectiveMaximum() reçoit le paramètre maximum ; corps inchangé "
+     "(NaN -> 0, inversion -> borne haute).", 4),
     ("methode", "RangeSliderCustom.cs", "private double ClampLower(double value)",
      [("private double ClampLower(double value)",
-       "public static double ClampLower(double value, double minimum, double upperValue, double maximum)")],
-     [(r"\bMinimum\b", "minimum"), (r"\bUpperValue\b", "upperValue"),
-      (r"\bMaximum\b", "maximum")],
-     "DP Minimum/UpperValue/Maximum -> paramètres ; corps inchangé.", 4),
+       "public static double ClampLower(double value, double minimum, double upperValue, double maximum)"),
+      ("double min = EffectiveMinimum();", "double min = EffectiveMinimum(minimum, maximum);"),
+      ("double haut = Math.Min(UpperValue, EffectiveMaximum());",
+       "double haut = Math.Min(upperValue, EffectiveMaximum(maximum));")],
+     None,
+     "DP Minimum/UpperValue/Maximum -> paramètres, passés aux bornes "
+     "effectives v57 ; corps inchangé.", 4),
     ("methode", "RangeSliderCustom.cs", "private double ClampUpper(double value)",
      [("private double ClampUpper(double value)",
-       "public static double ClampUpper(double value, double minimum, double lowerValue, double maximum)")],
-     [(r"\bMinimum\b", "minimum"), (r"\bLowerValue\b", "lowerValue"),
-      (r"\bMaximum\b", "maximum")],
-     "DP Minimum/LowerValue/Maximum -> paramètres ; corps inchangé.", 4),
+       "public static double ClampUpper(double value, double minimum, double lowerValue, double maximum)"),
+      ("double max = EffectiveMaximum();", "double max = EffectiveMaximum(maximum);"),
+      ("double bas = Math.Max(LowerValue, EffectiveMinimum());",
+       "double bas = Math.Max(lowerValue, EffectiveMinimum(minimum, maximum));")],
+     None,
+     "DP Minimum/LowerValue/Maximum -> paramètres, passés aux bornes "
+     "effectives v57 ; corps inchangé.", 4),
     ("methode", "RangeSliderCustom.cs",
      "private static object CoerceMinimum(DependencyObject d, object baseValue)",
      [("private static object CoerceMinimum(DependencyObject d, object baseValue)",
-       "public static double CoerceMinimum(double baseValue)"),
-      ("double v = (double)baseValue;", "double v = baseValue;")],
-     None, "callback DP -> fonction pure double->double ; corps inchangé.", 4),
+       "public static double CoerceMinimum(double baseValue, double maximum)"),
+      ("double v = (double)baseValue;", "double v = baseValue;"),
+      ("if (d is RangeSliderCustom c && double.IsPositiveInfinity(v) && v > c.Maximum)\n"
+       "            return c.Maximum;",
+       "if (double.IsPositiveInfinity(v) && v > maximum)\n"
+       "            return maximum;")],
+     None,
+     "callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' "
+     "(toujours vrai quand le callback roule) est retiré, c.Maximum devient "
+     "le paramètre maximum (v57, C6 : Minimum +infini borné à Maximum).", 4),
+    ("methode", "RangeSliderCustom.cs", "private double RatioOf(double value, double range)",
+     [("private double RatioOf(double value, double range)",
+       "public static double RatioOf(double value, double range, double minimum, double maximum)")],
+     [(r"\bMinimum\b", "minimum"), (r"\bMaximum\b", "maximum")],
+     "ratio géométrique borné (v57, C6) : DP Minimum/Maximum -> paramètres ; "
+     "corps inchangé (range non positif ou NaN -> 0, ratio NaN -> 1 à "
+     "Maximum sinon 0).", 4),
     ("methode", "RangeSliderCustom.cs",
      "private static object CoerceMaximum(DependencyObject d, object baseValue)",
      [("private static object CoerceMaximum(DependencyObject d, object baseValue)",
@@ -362,9 +396,10 @@ travail("Slider.g.cs", ["System"], [
       (r"\bTickFrequency\b", "tickFrequency"),
       (r"\bMinimum\b", "minimum"), (r"\bMaximum\b", "maximum")],
      "propriétés héritées de Slider/RangeBase (IsSnapToTickEnabled, TickFrequency, "
-     "Minimum, Maximum) -> paramètres. Le bornage [Minimum, Maximum] de RangeBase "
-     "n'est PAS extrait (il vit dans WPF) : ApplySnap seul peut retourner une valeur "
-     "hors bornes quand le snap est désactivé ou la fréquence invalide.", 4),
+     "Minimum, Maximum) -> paramètres ; les gardes v57 (valeur NaN -> Minimum, "
+     "fréquence non finie/nulle/négative -> valeur, snap NaN -> valeur, borne "
+     "NaN -> valeur) sont dans le corps verbatim. Le bornage [Minimum, Maximum] "
+     "de RangeBase n'est PAS extrait (il vit dans WPF).", 4),
     ("methode", "SliderCustom.cs",
      "private static object CoerceThumbSize(DependencyObject d, object baseValue)",
      [("private static object CoerceThumbSize(DependencyObject d, object baseValue)",
@@ -394,12 +429,12 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
     ("corps", "NumericUpDownCustom.cs", "private void CommitText()",
      "    public static bool EssayerCommit(string? texte, CultureInfo culture, out double valeur)",
      [("if (_valueBox == null) return;", "valeur = 0;"),
-      ("double.TryParse(_valueBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double parsed)",
-       "double.TryParse(texte, NumberStyles.Float, culture, out double parsed)"),
+      ("double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed)",
+       "double.TryParse(texte, NumberStyles.Float | NumberStyles.AllowThousands, culture, out double parsed)"),
       ("SetCurrentValue(ValueProperty, parsed);", "valeur = parsed;\n            return true;"),
       ("SyncTextFromValue();", "return false;")],
      None,
-     "corps de CommitText : _valueBox.Text -> paramètre texte ; CurrentCulture -> "
+     "corps de CommitText (v57, C17 : AllowThousands ajouté) : _valueBox.Text -> paramètre texte ; CurrentCulture -> "
      "paramètre culture (valeur au moment de l'appel) ; SetCurrentValue(ValueProperty, "
      "parsed) -> retour de parsed (l'appelant applique Clamp, comme CoerceValue le "
      "faisait) ; SyncTextFromValue() final (reformatage d'affichage) -> return false "
@@ -408,15 +443,17 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
      "    public static string Formater(double valeur, string? format, CultureInfo culture)",
      [("if (_valueBox == null) return;\n", ""),
       ("_valueBox.Text = Format != null\n"
-       "            ? Value.ToString(Format, CultureInfo.CurrentCulture)\n"
-       "            : Value.ToString(CultureInfo.CurrentCulture);",
+       "                ? Value.ToString(Format, CultureInfo.CurrentCulture)\n"
+       "                : Value.ToString(CultureInfo.CurrentCulture);",
        "return format != null\n"
-       "            ? valeur.ToString(format, culture)\n"
-       "            : valeur.ToString(culture);")],
+       "                ? valeur.ToString(format, culture)\n"
+       "                : valeur.ToString(culture);"),
+      ("            _valueBox.Text = Value.ToString(CultureInfo.CurrentCulture);",
+       "            return valeur.ToString(culture);")],
      None,
-     "corps de SyncTextFromValue : affectation _valueBox.Text -> retour ; DP "
-     "Value/Format et CurrentCulture -> paramètres. Aucun try/catch ajouté "
-     "(l'original n'en a pas)."),
+     "corps de SyncTextFromValue : affectations _valueBox.Text -> retours ; DP "
+     "Value/Format et CurrentCulture -> paramètres ; le try/catch "
+     "FormatException v57 (C5, repli nombre brut) est conservé tel quel."),
     ("texte", "    public static double Incrementer(double valeur, double increment, "
               "double minimum, double maximum)\n    {\n"),
     ("extrait", "NumericUpDownCustom.cs",
@@ -474,19 +511,46 @@ travail("Pagination.g.cs", ["System", "System.Collections.Generic"], [
 # ==================================================================
 # 5. DataHelper — ParseData / SerializeData / Get / Set / Remove
 # ==================================================================
-travail("DataHelper.g.cs", ["System", "System.Collections.Generic"], [
+travail("DataHelper.g.cs", ["System", "System.Collections.Generic", "System.Globalization", "System.Text"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class DataHelperExtrait\n{\n"),
     ("methode", "DataHelper.cs",
      "private static Dictionary<string, string> ParseData(string? data)",
      [("private static Dictionary<string, string> ParseData(string? data)",
        "public static Dictionary<string, string> ParseData(string? data)")],
-     None, "verbatim (visibilité public).", 4),
+     None,
+     "verbatim (visibilité public) ; SplitUnescaped/IndexOfUnescaped/"
+     "UnescapeData sont extraits ci-dessous (v57).", 4),
+    ("methode", "DataHelper.cs",
+     "private static List<string> SplitUnescaped(string texte, char separateur)",
+     [("private static List<string> SplitUnescaped", "public static List<string> SplitUnescaped")],
+     None, "verbatim sauf visibilité (échappement v57, C7/C16).", 4),
+    ("methode", "DataHelper.cs",
+     "private static int IndexOfUnescaped(string texte, char cherche)",
+     [("private static int IndexOfUnescaped", "public static int IndexOfUnescaped")],
+     None, "verbatim sauf visibilité (échappement v57).", 4),
+    ("methode", "DataHelper.cs",
+     "private static bool TryEscapeLength(string texte, int i, out int longueur)",
+     [("private static bool TryEscapeLength", "public static bool TryEscapeLength")],
+     None, "verbatim sauf visibilité (séquences reconnues \\ \\; \\= \\n \\r \\t \\s \\uXXXX).", 4),
+    ("methode", "DataHelper.cs", "private static bool IsHex(char c)",
+     [("private static bool IsHex", "public static bool IsHex")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "DataHelper.cs", "private static string UnescapeData(string texte)",
+     [("private static string UnescapeData", "public static string UnescapeData")],
+     None,
+     "verbatim sauf visibilité (décodage v57 : un antislash non reconnu "
+     "reste littéral, rétrocompatibilité).", 4),
+    ("methode", "DataHelper.cs", "private static string EscapeData(string texte)",
+     [("private static string EscapeData", "public static string EscapeData")],
+     None,
+     "verbatim sauf visibilité (encodage v57 : séparateurs et retours "
+     "échappés partout, espaces de bord en \\s / \\uXXXX).", 4),
     ("methode", "DataHelper.cs",
      "private static string? SerializeData(Dictionary<string, string> paires)",
      [("private static string? SerializeData(Dictionary<string, string> paires)",
        "public static string? SerializeData(Dictionary<string, string> paires)")],
-     None, "verbatim (visibilité public).", 4),
+     None, "verbatim (visibilité public) ; EscapeData est extrait ci-dessus.", 4),
     ("corps", "DataHelper.cs",
      "public static string? GetDataValue(DependencyObject element, string name)",
      "    public static string? GetDataValue(string? data, string name)",
@@ -589,7 +653,7 @@ travail("ColorPicker.g.cs", ["System", "System.Globalization"], [
 # 7. AutoCompleteBoxCustom — GetDisplayText / MatchesFilter / filtre
 # ==================================================================
 travail("AutoComplete.g.cs",
-        ["System", "System.Collections.Generic"], [
+        ["System", "System.Collections.Generic", "System.Reflection"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("methode", "AutoCompleteBoxCustom.cs", "public enum AutoCompleteFilterMode",
      None, None, "verbatim (énumération du mode de filtrage).", 0),
@@ -598,9 +662,22 @@ travail("AutoComplete.g.cs",
      [("private string GetDisplayText(object? item)",
        "public static string GetDisplayText(object? item, string? displayMemberPath)")],
      [(r"\bDisplayMemberPath\b", "displayMemberPath")],
-     "DP DisplayMemberPath -> paramètre ; la réflexion "
-     "(GetType().GetProperty(...).GetValue) est inchangée, sans try/catch "
-     "ajouté.", 4),
+     "DP DisplayMemberPath -> paramètre ; la résolution passe par "
+     "GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), "
+     "extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.", 4),
+    ("methode", "AutoCompleteBoxCustom.cs",
+     "private static object? GetPathValue(object? item, string? path)",
+     [("private static object? GetPathValue", "public static object? GetPathValue")],
+     None, "verbatim sauf visibilité (même résolution que ComboBoxCustom).", 4),
+    ("methode", "AutoCompleteBoxCustom.cs",
+     "private static object? ResolvePathSegment(object current, string segment)",
+     None, None, "verbatim.", 4),
+    ("methode", "AutoCompleteBoxCustom.cs",
+     "private static object? ResolvePropertyValue(object current, string name)",
+     None, None, "verbatim (getter gardé par try/catch dans l'original).", 4),
+    ("methode", "AutoCompleteBoxCustom.cs",
+     "private static object? ResolveIndexerValue(object current, string key)",
+     None, None, "verbatim.", 4),
     ("methode", "AutoCompleteBoxCustom.cs",
      "private bool MatchesFilter(object item, string filtre)",
      [("private bool MatchesFilter(object item, string filtre)",
@@ -634,6 +711,44 @@ travail("AutoComplete.g.cs",
     ("texte", "        return resultats;\n    }\n}\n"),
 ])
 
+travail("SearchBox.g.cs",
+        ["System", "System.Reflection"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class SearchBoxExtrait\n{\n"),
+    ("methode", "SearchBoxCustom.cs", "private string GetSuggestionText(object? item)",
+     [("private string GetSuggestionText(object? item)",
+       "public static string GetSuggestionText(object? item, string? displayMemberPath)")],
+     [(r"\bDisplayMemberPath\b", "displayMemberPath")],
+     "DP DisplayMemberPath -> paramètre ; résolution par GetPathValue "
+     "(v57, C18 : chemins pointés, indexeurs, getters gardés), extrait "
+     "ci-dessous.", 4),
+    ("methode", "SearchBoxCustom.cs",
+     "private static object? GetPathValue(object? item, string? path)",
+     [("private static object? GetPathValue", "public static object? GetPathValue")],
+     None, "verbatim sauf visibilité (même résolution que ComboBoxCustom).", 4),
+    ("methode", "SearchBoxCustom.cs",
+     "private static object? ResolvePathSegment(object current, string segment)",
+     None, None, "verbatim.", 4),
+    ("methode", "SearchBoxCustom.cs",
+     "private static object? ResolvePropertyValue(object current, string name)",
+     None, None, "verbatim (getter gardé par try/catch dans l'original).", 4),
+    ("methode", "SearchBoxCustom.cs",
+     "private static object? ResolveIndexerValue(object current, string key)",
+     None, None, "verbatim.", 4),
+    ("methode", "SearchBoxCustom.cs",
+     "private bool MatchesSuggestionFilter(object item, string filtre)",
+     [("private bool MatchesSuggestionFilter(object item, string filtre)",
+       "public static bool MatchesSuggestionFilter(object item, string filtre, "
+       "AutoCompleteFilterMode filterMode, string? displayMemberPath)"),
+      ("string texte = GetSuggestionText(item);",
+       "string texte = GetSuggestionText(item, displayMemberPath);")],
+     [(r"\bFilterMode\b", "filterMode")],
+     "DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons "
+     "OrdinalIgnoreCase inchangées. AutoCompleteFilterMode vient de "
+     "AutoComplete.g.cs (même assembly d'extractions).", 4),
+    ("texte", "}\n"),
+])
+
 # ==================================================================
 # 8. Regex : TextBoxCustom.InputMask, PasswordBox/Reveal.CustomRegex
 #    + force du mot de passe (PasswordRevealCustom.ComputeStrength)
@@ -656,8 +771,9 @@ travail("RegexValidation.g.cs",
     ("methode", "TextBoxCustom.cs", "private void CompileMask()",
      [("private void CompileMask()", "public void CompileMask()")],
      None,
-     "verbatim sauf visibilité. Le Regex est construit sans timeout "
-     "(RegexOptions.None, comme l'original).", 4),
+     "verbatim sauf visibilité. Le Regex v57 est construit ancré strict "
+     "(\\A(?:...)\\z) avec timeout de 100 ms ; le catch "
+     "RegexMatchTimeoutException de ValidateText est dans le corps verbatim.", 4),
     ("methode", "TextBoxCustom.cs", "private void ValidateText()",
      [("private void ValidateText()", "public void ValidateText()"),
       ("SetValue(IsValidPropertyKey, valid);", "IsValid = valid;"),
@@ -666,7 +782,7 @@ travail("RegexValidation.g.cs",
      None,
      "SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture "
      "dans le TextBlock d'erreur -> MessageErreur. Logique de décision "
-     "inchangée.", 4),
+     "inchangée (timeout v57 -> invalide, dans le corps verbatim).", 4),
     ("texte", "}\n\n"
               "// Simulateur du couple CompileCustomRegex/ValidateCustomRegex\n"
               "// de PasswordBoxCustom (DP -> propriétés, mêmes noms).\n"
@@ -681,7 +797,9 @@ travail("RegexValidation.g.cs",
               "    private string? _customRegexError;\n\n"),
     ("methode", "PasswordBoxCustom.cs", "private void CompileCustomRegex()",
      [("private void CompileCustomRegex()", "public void CompileCustomRegex()")],
-     None, "verbatim sauf visibilité (Regex sans timeout, comme l'original).", 4),
+     None,
+     "verbatim sauf visibilité (Regex v57 ancré strict \\A...\\z, timeout "
+     "100 ms).", 4),
     ("methode", "PasswordBoxCustom.cs", "private void ValidateCustomRegex()",
      [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()")],
      None,
@@ -701,7 +819,9 @@ travail("RegexValidation.g.cs",
               "    private string? _customRegexError;\n\n"),
     ("methode", "PasswordRevealCustom.cs", "private void CompileCustomRegex()",
      [("private void CompileCustomRegex()", "public void CompileCustomRegex()")],
-     None, "verbatim sauf visibilité.", 4),
+     None,
+     "verbatim sauf visibilité (Regex v57 ancré strict \\A...\\z, timeout "
+     "100 ms).", 4),
     ("methode", "PasswordRevealCustom.cs", "private void ValidateCustomRegex()",
      [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()"),
       ("_customRegex.IsMatch(Password)", "_customRegex.IsMatch(Password ?? string.Empty)")],
@@ -712,7 +832,7 @@ travail("RegexValidation.g.cs",
 ])
 
 travail("PasswordStrength.g.cs",
-        ["System", "System.Text.RegularExpressions"], [
+        ["System", "System.Text", "System.Text.RegularExpressions"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("methode", "PasswordRevealCustom.cs", "public enum PasswordStrength",
      None, None, "verbatim.", 0),
@@ -721,12 +841,15 @@ travail("PasswordStrength.g.cs",
      "private static readonly Regex LowerRegex",
      "private static readonly Regex SpecialRegex",
      None, None,
-     "les 4 regex de types de caractères, verbatim.", 4),
+     "les 4 regex Unicode de types de caractères (v57, C21 : \\p{Ll} "
+     "\\p{Lu} \\p{Nd}), verbatim.", 4),
     ("methode", "PasswordRevealCustom.cs",
      "private static PasswordStrength ComputeStrength(string password)",
      [("private static PasswordStrength ComputeStrength(string password)",
        "public static PasswordStrength ComputeStrength(string password)")],
-     None, "verbatim sauf visibilité.", 4),
+     None,
+     "verbatim sauf visibilité (longueur en scalaires Unicode par "
+     "EnumerateRunes, v57 C22 — d'où le using System.Text).", 4),
     ("texte", "}\n"),
 ])
 
@@ -770,7 +893,30 @@ travail("Markdown.g.cs", ["System", "System.Collections.Generic", "System.Linq"]
      None,
      "verbatim sauf visibilité (la segmentation est déjà pure dans "
      "l'original : aucun type WPF entre les marqueurs DEBUT/FIN "
-     "SEGMENTATION PURE).", 4),
+     "SEGMENTATION PURE) ; EstNombreAscii (v57, C24) est extrait "
+     "ci-dessous.", 4),
+    ("methode", "RichTextBoxCustom.cs", "private static bool EstNombreAscii(string texte)",
+     [("private static bool EstNombreAscii", "public static bool EstNombreAscii")],
+     None,
+     "verbatim sauf visibilité (marqueur de liste numérotée : 1 à 9 "
+     "chiffres ASCII seulement, v57 C24).", 4),
+    ("expression", "RichTextBoxCustom.cs",
+     "private static bool EstSchemaAutorise(Uri uri)",
+     [("private static bool EstSchemaAutorise", "public static bool EstSchemaAutorise")],
+     None,
+     "verbatim sauf visibilité (liste blanche http/https/mailto, v57 C3 ; "
+     "Uri est un type System, aucun type WPF).", 4),
+    ("methode", "RichTextBoxCustom.cs", "private static int CompterMots(string texte)",
+     [("private static int CompterMots", "public static int CompterMots")],
+     None,
+     "verbatim sauf visibilité (séparateurs v57 W11 : espace, tabulation, "
+     "retours, U+00A0, U+202F).", 4),
+    ("expression", "RichTextBoxCustom.cs",
+     "private static string NormaliserRetoursLigne(string texte)",
+     [("private static string NormaliserRetoursLigne", "public static string NormaliserRetoursLigne")],
+     None,
+     "verbatim sauf visibilité (comparaison à retours près de la pose "
+     "externe identique, v57 W10).", 4),
     ("corps", "RichTextBoxCustom.cs",
      "public static FlowDocument ParseAvecCorrespondance(string markdown, out List<BlocSource> blocs)",
      "    public static List<(int Debut, int Longueur, string Source, GenreBlocMarkdown Genre)> "
@@ -851,9 +997,10 @@ travail("Markdown.g.cs", ["System", "System.Collections.Generic", "System.Linq"]
      "avec les drapeaux gras/italique des Span englobants (la récursion "
      "transmet gras:true / italique:true au lieu de créer un Span), "
      "Hyperlink -> MorceauInline avec Url = uri.AbsoluteUri (le clic "
-     "OuvrirLien n'est pas extrait). Le balayage (IndexOf, ordre des "
-     "marqueurs, récursion) est inchangé : mêmes recherches, même "
-     "profondeur, même complexité.", 4),
+     "OuvrirLien n'est pas extrait) ; un schéma refusé par EstSchemaAutorise "
+     "(extrait ci-dessus) tombe dans le texte brut, comme l'original. Le "
+     "balayage v57 (positions prochainFermant/prochainParen mémorisées, "
+     "linéaire — C13) est dans le corps verbatim.", 4),
     ("methode", "RichTextBoxCustom.cs",
      "private static int ProchainMarqueur(string texte, int depart)",
      None, None, "verbatim.", 4),
@@ -888,32 +1035,40 @@ travail("Langue.g.cs", ["System"], [
     ("methode", "Common.cs",
      "internal static string SpellCheckTag(string? uiLanguage, string? inheritedTag)",
      [("internal static string SpellCheckTag", "public static string SpellCheckTag")],
-     None, "verbatim sauf visibilité.", 4),
+     None,
+     "verbatim sauf visibilité (hors des 4 : EffectiveTag — UiLanguage "
+     "posée gagne, v57 C12).", 4),
     ("methode", "Common.cs",
      "internal static XmlLanguage SpellCheckLanguage(string? uiLanguage, XmlLanguage? inherited)",
      [("internal static XmlLanguage SpellCheckLanguage(string? uiLanguage, XmlLanguage? inherited)",
        "public static string SpellCheckLanguageTag(string? uiLanguage, string? inheritedTag)"),
       ("PrimarySubtag(EffectiveTag(uiLanguage, inherited?.IetfLanguageTag))",
        "PrimarySubtag(EffectiveTag(uiLanguage, inheritedTag))"),
-      ('"fr" => XmlLanguage.GetLanguage("fr-FR"),', '"fr" => "fr-FR",'),
-      ('"de" => XmlLanguage.GetLanguage("de-DE"),', '"de" => "de-DE",'),
-      ('"es" => XmlLanguage.GetLanguage("es-ES"),', '"es" => "es-ES",'),
-      ('"en" => XmlLanguage.GetLanguage("en-US"),', '"en" => "en-US",'),
-      ("_ => inherited ?? XmlLanguage.GetLanguage(FallbackTag),",
-       "_ => inheritedTag ?? FallbackTag,")],
+      ('case "fr": return XmlLanguage.GetLanguage("fr-FR");', 'case "fr": return "fr-FR";'),
+      ('case "de": return XmlLanguage.GetLanguage("de-DE");', 'case "de": return "de-DE";'),
+      ('case "es": return XmlLanguage.GetLanguage("es-ES");', 'case "es": return "es-ES";'),
+      ('case "en": return XmlLanguage.GetLanguage("en-US");', 'case "en": return "en-US";'),
+      ("return inherited ?? XmlLanguage.GetLanguage(FallbackTag);",
+       "return inheritedTag ?? FallbackTag;"),
+      ("return XmlLanguage.GetLanguage(EffectiveTag(uiLanguage, inherited?.IetfLanguageTag));",
+       "return EffectiveTag(uiLanguage, inheritedTag);")],
      None,
      "XmlLanguage -> son IetfLanguageTag (chaîne) : GetLanguage(x) -> x, "
-     "l'instance héritée retournée telle quelle hors des 4 langues -> "
-     "inheritedTag tel quel. La logique de choix est inchangée.", 4),
+     "l'instance héritée retournée telle quelle -> inheritedTag tel quel. "
+     "La logique v57 (switch statement ; hors des 4, l'étiquette effective "
+     "gagne — UiLanguage posée d'abord, C12 — avec repli héritée si "
+     "l'étiquette est illisible) est dans le corps verbatim.", 4),
     ("texte", "}\n"),
 ])
 
-travail("SilentUpdate.g.cs", ["System"], [
+travail("SilentUpdate.g.cs", ["System", "System.Diagnostics", "System.Threading"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("methode", "Common.cs", "public static class SilentUpdate",
      None, None,
-     "verbatim, classe entière (compteur [ThreadStatic], Portee IDisposable "
-     "idempotente) : aucun type WPF, testable tel quel.", 0),
+     "verbatim, classe entière (v57 C20 : compteur objet capturé au Begin, "
+     "Dispose idempotent par Interlocked qui ferme le compteur du thread "
+     "créateur avant le Debug.Assert de thread) : aucun type WPF, testable "
+     "tel quel.", 0),
     ("texte", "\n"),
 ])
 
@@ -932,23 +1087,25 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
        "string format = string.IsNullOrEmpty(dateFormat) ? \"dd/MM/yyyy\" : dateFormat;"),
       ("CultureInfo.CurrentCulture", "cultureActuelle")],
      None,
-     "DP DateFormat et CurrentCulture -> paramètres. Aucun try/catch ajouté "
-     "(l'original n'en a pas autour de TryParseExact).", 4),
+     "DP DateFormat et CurrentCulture -> paramètres ; le try/catch "
+     "FormatException v57 (C4, format invalide -> analyse libre) est dans "
+     "le corps verbatim.", 4),
     ("corps", "DatePickerCustom.cs", "private void SyncText()",
      "    public static string FormaterDate(DateTime? selectedDate, string? dateFormat)",
      [("if (_dateTextBox == null) return;\n", ""),
       ("string format = string.IsNullOrEmpty(DateFormat) ? \"dd/MM/yyyy\" : DateFormat;",
        "string format = string.IsNullOrEmpty(dateFormat) ? \"dd/MM/yyyy\" : dateFormat;"),
-      ("_dateTextBox.Text = SelectedDate.HasValue\n"
-       "            ? SelectedDate.Value.ToString(format, CultureInfo.InvariantCulture)\n"
-       "            : string.Empty;",
-       "return selectedDate.HasValue\n"
-       "            ? selectedDate.Value.ToString(format, CultureInfo.InvariantCulture)\n"
-       "            : string.Empty;"),
+      ("if (!SelectedDate.HasValue)", "if (!selectedDate.HasValue)"),
+      ("_dateTextBox.Text = string.Empty;", "return string.Empty;"),
+      ("_dateTextBox.Text = SelectedDate.Value.ToString(format, CultureInfo.InvariantCulture);",
+       "return selectedDate.Value.ToString(format, CultureInfo.InvariantCulture);"),
+      ("_dateTextBox.Text = SelectedDate.Value.ToString(\"dd/MM/yyyy\", CultureInfo.InvariantCulture);",
+       "return selectedDate.Value.ToString(\"dd/MM/yyyy\", CultureInfo.InvariantCulture);"),
       ("RefreshWatermark();\n", "")],
      None,
-     "corps de SyncText : affectation du champ -> retour ; RefreshWatermark "
-     "(affichage) retiré. Aucun try/catch ajouté (l'original n'en a pas)."),
+     "corps de SyncText : affectations du champ -> retours ; "
+     "RefreshWatermark (affichage) retiré ; le try/catch FormatException "
+     "v57 (C4, repli dd/MM/yyyy) est conservé tel quel."),
     ("corps", "DatePickerCustom.cs", "private void CommitText()",
      "    public static DateTime? CommitDate(string? texte, DateTime? actuelle, "
      "string? dateFormat, CultureInfo cultureActuelle)",
@@ -958,13 +1115,29 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
       ("SetCurrentValue(SelectedDateProperty, null);", "return null;"),
       ("TryParseDate(_dateTextBox.Text, out DateTime date)",
        "TryParseDate(texte ?? string.Empty, dateFormat, cultureActuelle, out DateTime date)"),
-      ("SetCurrentValue(SelectedDateProperty, date);", "return date;"),
+      ("SetCurrentValue(SelectedDateProperty, date.Date);", "return date.Date;"),
       ("SyncText();", "return actuelle;")],
      None,
-     "corps de CommitText : SetCurrentValue(SelectedDate) -> retour de la "
-     "nouvelle valeur ; SyncText() final (reformatage) -> retour de la date "
-     "actuelle (frappe invalide jetée)."),
+     "corps de CommitText : SetCurrentValue(SelectedDate, date.Date) -> "
+     "retour de date.Date (v57 C15 : l'heure tapée est abandonnée, "
+     "SelectedDate reste à minuit) ; SyncText() final (reformatage) -> "
+     "retour de la date actuelle (frappe invalide jetée)."),
     ("texte", "}\n\npublic static class HeureExtrait\n{\n"),
+    ("methode", "TimePickerCustom.cs", "private static TimeSpan DansJournee(TimeSpan valeur)",
+     [("private static TimeSpan DansJournee", "public static TimeSpan DansJournee")],
+     None,
+     "verbatim sauf visibilité (modulo 24 h de l'affichage et des pas, "
+     "v57 C14).", 4),
+    ("expression", "TimePickerCustom.cs", "private static bool EstDansJournee(TimeSpan valeur)",
+     [("private static bool EstDansJournee", "public static bool EstDansJournee")],
+     None,
+     "verbatim sauf visibilité (heure du jour [00:00, 24:00), v57 C10).", 4),
+    ("methode", "TimePickerCustom.cs",
+     "private static bool TryParseHeureFrancaise(string text, out TimeSpan time)",
+     [("private static bool TryParseHeureFrancaise", "public static bool TryParseHeureFrancaise")],
+     None,
+     "verbatim sauf visibilité (saisies « 14h30 », « 9h05 », « 14h », "
+     "« 14h30s05 », v57 C11b).", 4),
     ("methode", "TimePickerCustom.cs",
      "private bool TryParseTime(string text, out TimeSpan time)",
      [("private bool TryParseTime(string text, out TimeSpan time)",
@@ -974,28 +1147,28 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
        "string format = string.IsNullOrEmpty(timeFormat) ? \"HH:mm\" : timeFormat;"),
       ("CultureInfo.CurrentCulture", "cultureActuelle")],
      None,
-     "DP TimeFormat et CurrentCulture -> paramètres ; le try/catch "
-     "FormatException de l'original est conservé.", 4),
+     "DP TimeFormat et CurrentCulture -> paramètres ; la chaîne v57 "
+     "(formats exacts protégés, heure française, TimeSpan.TryParse rejeté "
+     "hors journée sans secours libre, analyse libre) est dans le corps "
+     "verbatim, helpers extraits ci-dessus.", 4),
     ("corps", "TimePickerCustom.cs", "private void SyncText()",
      "    public static string FormaterHeure(TimeSpan? selectedTime, string? timeFormat)",
      [("if (_timeTextBox == null) return;\n", ""),
       ("string format = string.IsNullOrEmpty(TimeFormat) ? \"HH:mm\" : TimeFormat;",
        "string format = string.IsNullOrEmpty(timeFormat) ? \"HH:mm\" : timeFormat;"),
       ("if (SelectedTime.HasValue)", "if (selectedTime.HasValue)"),
-      ("_timeTextBox.Text = DateTime.Today.Add(SelectedTime.Value)\n"
-       "                    .ToString(format, CultureInfo.InvariantCulture);",
-       "return DateTime.Today.Add(selectedTime.Value)\n"
-       "                    .ToString(format, CultureInfo.InvariantCulture);"),
-      ("_timeTextBox.Text = DateTime.Today.Add(SelectedTime.Value)\n"
-       "                    .ToString(\"HH:mm\", CultureInfo.InvariantCulture);",
-       "return DateTime.Today.Add(selectedTime.Value)\n"
-       "                    .ToString(\"HH:mm\", CultureInfo.InvariantCulture);"),
+      ("DateTime affichage = DateTime.Today.Add(DansJournee(SelectedTime.Value));",
+       "DateTime affichage = DateTime.Today.Add(DansJournee(selectedTime.Value));"),
+      ("_timeTextBox.Text = affichage.ToString(format, CultureInfo.InvariantCulture);",
+       "return affichage.ToString(format, CultureInfo.InvariantCulture);"),
+      ("_timeTextBox.Text = affichage.ToString(\"HH:mm\", CultureInfo.InvariantCulture);",
+       "return affichage.ToString(\"HH:mm\", CultureInfo.InvariantCulture);"),
       ("_timeTextBox.Text = string.Empty;", "return string.Empty;"),
       ("RefreshWatermark();\n", "")],
      None,
-     "corps de SyncText : affectations -> retours ; le catch (FormatException) "
-     "de l'original est conservé tel quel (il ne couvre que ToString, pas "
-     "DateTime.Today.Add)."),
+     "corps de SyncText : affectations -> retours ; l'affichage modulo "
+     "DansJournee et le catch élargi v57 (FormatException ou "
+     "ArgumentOutOfRangeException, C14) sont conservés tels quels."),
     ("corps", "TimePickerCustom.cs", "private void CommitText()",
      "    public static TimeSpan? CommitHeure(string? texte, TimeSpan? actuelle, "
      "string? timeFormat, CultureInfo cultureActuelle)",
@@ -1012,34 +1185,42 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
      "SyncText() final -> retour de l'heure actuelle."),
     ("corps", "TimePickerCustom.cs", "private void StepHour(int delta)",
      "    public static TimeSpan StepHour(TimeSpan? selectedTime, int delta)",
-     [("TimeSpan current = SelectedTime ?? TimeSpan.Zero;",
-       "TimeSpan current = selectedTime ?? TimeSpan.Zero;"),
+     [("TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);",
+       "TimeSpan current = DansJournee(selectedTime ?? TimeSpan.Zero);"),
       ("SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, hours, current.Minutes, current.Seconds, current.Milliseconds));",
        "return new TimeSpan(0, hours, current.Minutes, current.Seconds, current.Milliseconds);")],
-     None, "corps de StepHour : SetCurrentValue -> retour ; arithmétique inchangée."),
+     None,
+     "corps de StepHour : SetCurrentValue -> retour ; le départ DansJournee "
+     "v57 (C14) est conservé."),
     ("corps", "TimePickerCustom.cs", "private void StepMinute(int delta)",
      "    public static TimeSpan StepMinute(TimeSpan? selectedTime, int delta, int minuteStep)",
-     [("TimeSpan current = SelectedTime ?? TimeSpan.Zero;",
-       "TimeSpan current = selectedTime ?? TimeSpan.Zero;"),
+     [("TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);",
+       "TimeSpan current = DansJournee(selectedTime ?? TimeSpan.Zero);"),
       ("(long)delta * MinuteStep", "(long)delta * minuteStep"),
       ("SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, (int)(total / 60), (int)(total % 60), current.Seconds, current.Milliseconds));",
        "return new TimeSpan(0, (int)(total / 60), (int)(total % 60), current.Seconds, current.Milliseconds);")],
-     None, "corps de StepMinute : DP MinuteStep -> paramètre ; SetCurrentValue -> retour."),
+     None,
+     "corps de StepMinute : DP MinuteStep -> paramètre ; SetCurrentValue -> "
+     "retour ; départ DansJournee v57 conservé."),
     ("corps", "TimePickerCustom.cs", "private void StepSecond(int delta)",
      "    public static TimeSpan StepSecond(TimeSpan? selectedTime, int delta)",
-     [("TimeSpan current = SelectedTime ?? TimeSpan.Zero;",
-       "TimeSpan current = selectedTime ?? TimeSpan.Zero;"),
+     [("TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);",
+       "TimeSpan current = DansJournee(selectedTime ?? TimeSpan.Zero);"),
       ("SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, current.Milliseconds));",
        "return new TimeSpan(0, totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, current.Milliseconds);")],
-     None, "corps de StepSecond : SetCurrentValue -> retour ; arithmétique inchangée."),
+     None,
+     "corps de StepSecond : SetCurrentValue -> retour ; départ DansJournee "
+     "v57 conservé."),
     ("corps", "TimePickerCustom.cs", "private void StepMillisecond(int delta)",
      "    public static TimeSpan StepMillisecond(TimeSpan? selectedTime, int delta, int millisecondStep)",
-     [("TimeSpan current = SelectedTime ?? TimeSpan.Zero;",
-       "TimeSpan current = selectedTime ?? TimeSpan.Zero;"),
+     [("TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);",
+       "TimeSpan current = DansJournee(selectedTime ?? TimeSpan.Zero);"),
       ("(long)delta * MillisecondStep", "(long)delta * millisecondStep"),
       ("SetCurrentValue(SelectedTimeProperty, TimeSpan.FromTicks(totalMs * TimeSpan.TicksPerMillisecond));",
        "return TimeSpan.FromTicks(totalMs * TimeSpan.TicksPerMillisecond);")],
-     None, "corps de StepMillisecond : DP MillisecondStep -> paramètre ; SetCurrentValue -> retour."),
+     None,
+     "corps de StepMillisecond : DP MillisecondStep -> paramètre ; "
+     "SetCurrentValue -> retour ; départ DansJournee v57 conservé."),
     ("texte", "}\n"),
 ])
 
@@ -1057,6 +1238,7 @@ travail("ComboBox.g.cs",
               "// leurs noms et leurs corps.\n"
               "public sealed class ComboSyncSim\n{\n"
               "    private bool _isSyncingSelection;\n"
+              "    private int _dernierIndexSynchronise = -1;\n"
               "    private List<object?> _itemsCache = new();\n"
               "    private SelectionRequestKind _pendingKind = SelectionRequestKind.None;\n"
               "    private object? _pendingItemOrValue;\n"
@@ -1104,25 +1286,28 @@ travail("ComboBox.g.cs",
     ("methode", "ComboBoxCustom.cs", "private void RequestValue(object? value)",
      None, None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs",
-     "private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue)",
+     "private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue, bool comparerIndex = false)",
      [("SetCurrentValue(SelectedItemProperty, newItem);", "SelectedItem = newItem;"),
       ("SetCurrentValue(SelectedIndexProperty, newIndex);", "SelectedIndex = newIndex;"),
       ("SetCurrentValue(SelectedValueProperty, newValue);", "SelectedValue = newValue;"),
       ("RefreshDisplayText();\n", ""),
-      ("if (!SilentUpdate.IsSilent && !Equals(oldItem, newItem))\n"
+      ("if (!SilentUpdate.IsSilent && (elementChange || indexChange))\n"
        "        {\n"
        "            RaiseEvent(new SelectionChangedEventArgs(\n"
        "                Selector.SelectionChangedEvent,\n"
        "                oldItem == null ? new List<object>() : new List<object> { oldItem },\n"
        "                newItem == null ? new List<object>() : new List<object> { newItem }));\n"
        "        }",
-       "if (!SilentUpdate.IsSilent && !Equals(oldItem, newItem)) NombreEvenementsSelection++;")],
+       "if (!SilentUpdate.IsSilent && (elementChange || indexChange)) NombreEvenementsSelection++;")],
      None,
      "SetCurrentValue des trois DP -> affectations des propriétés du "
      "simulateur ; RefreshDisplayText (affichage) retiré ; RaiseEvent "
      "SelectionChanged -> compteur NombreEvenementsSelection (même condition "
-     "!SilentUpdate.IsSilent && !Equals(oldItem, newItem), SilentUpdate "
-     "extrait tel quel).", 4),
+     "v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où "
+     "indexChange compare l'index synchronisé précédent — doublons Equals, "
+     "C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et "
+     "IndexCacheDepuisListe (chemin clic ListBox interne) ne sont pas "
+     "extraits : couverts par le scénario harnais VAL-26.", 4),
     ("corps", "ComboBoxCustom.cs",
      "private void OnItemsSourceChangedInternal(",
      "    public void RemplacerItems(System.Collections.IEnumerable? newSource)",
@@ -1193,6 +1378,78 @@ travail("ComboBox.g.cs",
      "version ComboBox de GetDisplayText (résolution par GetPathValue, "
      "chemins pointés et indexeurs) : DP -> paramètre. Extraite pour "
      "comparer avec la version AutoCompleteBox.", 4),
+    ("texte", "}\n"),
+])
+
+# ==================================================================
+# 14. ProgressBarCustom / CircularProgressBarCustom — coercition Value
+#     (v57, W3) + ToastCustom — calcul d'empilement Show (v57)
+# ==================================================================
+travail("ProgressBar.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class ProgressBarExtrait\n{\n"),
+    ("methode", "ProgressBarCustom.cs",
+     "private static object CoerceProgressValue(DependencyObject d, object baseValue)",
+     [("private static object CoerceProgressValue(DependencyObject d, object baseValue)",
+       "public static double CoerceBarre(double baseValue, double minimum, double maximum)"),
+      ("var control = (ProgressBarCustom)d;\n", ""),
+      ("double lo = double.IsNaN(control.Minimum) ? 0.0 : control.Minimum;",
+       "double lo = double.IsNaN(minimum) ? 0.0 : minimum;"),
+      ("double hi = double.IsNaN(control.Maximum) ? lo : control.Maximum;",
+       "double hi = double.IsNaN(maximum) ? lo : maximum;"),
+      ("double v = (double)baseValue;", "double v = baseValue;")],
+     None,
+     "callback de coercition DP -> fonction pure (v57, W3) : le cast du "
+     "contrôle est retiré, Minimum/Maximum deviennent des paramètres ; "
+     "corps inchangé (lo = NaN ? 0 : Minimum, hi = NaN ? lo : Maximum, "
+     "hi < lo -> hi = lo, NaN ou sous lo -> lo, au-dessus de hi -> hi).", 4),
+    ("methode", "CircularProgressBarCustom.cs",
+     "private static object CoerceProgressValue(DependencyObject d, object baseValue)",
+     [("private static object CoerceProgressValue(DependencyObject d, object baseValue)",
+       "public static double CoerceAnneau(double baseValue, double minimum, double maximum)"),
+      ("var control = (CircularProgressBarCustom)d;\n", ""),
+      ("double lo = double.IsNaN(control.Minimum) ? 0.0 : control.Minimum;",
+       "double lo = double.IsNaN(minimum) ? 0.0 : minimum;"),
+      ("double hi = double.IsNaN(control.Maximum) ? lo : control.Maximum;",
+       "double hi = double.IsNaN(maximum) ? lo : maximum;"),
+      ("double v = (double)baseValue;", "double v = baseValue;")],
+     None,
+     "même coercition côté anneau (RA5.8 : un même défaut partout) ; les "
+     "tests vérifient que barre et anneau donnent le même résultat.", 4),
+    ("texte", "}\n"),
+])
+
+travail("Toast.g.cs", ["System", "System.Collections.Generic"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class ToastExtrait\n{\n"),
+    ("extrait", "ToastCustom.cs",
+     "private const double EcartEmpilement = 8.0;",
+     "private const double EcartEmpilement = 8.0;",
+     [("private const double EcartEmpilement", "public const double EcartEmpilement")],
+     None, "verbatim sauf visibilité (écart entre toasts empilés, v57).", 4),
+    ("corps", "ToastCustom.cs", "private static void Reempiler(Panel panneau, ToastPosition coin)",
+     "    public static double[] CalculerDecalages(IReadOnlyList<(double Hauteur, bool Ouvert)> toasts)",
+     [("List<ToastCustom> file;\n"
+       "        lock (VerrouPiles)\n"
+       "        {\n"
+       "            if (!PilesShow.TryGetValue((panneau, coin), out List<ToastCustom>? trouvee)) return;\n"
+       "            file = new List<ToastCustom>(trouvee);\n"
+       "        }\n",
+       "double[] decalages = new double[toasts.Count];\n"
+       "        int index = 0;\n"),
+      ("foreach (ToastCustom toast in file)", "foreach ((double Hauteur, bool Ouvert) toast in toasts)"),
+      ("toast._decalageEmpilement = cumul;", "decalages[index++] = cumul;"),
+      ("toast.ApplyPosition();\n            toast.MettreAJourPositionHote();\n", ""),
+      ("if (toast.IsOpen) cumul += HauteurToast(toast) + EcartEmpilement;\n        }",
+       "if (toast.Ouvert) cumul += toast.Hauteur + EcartEmpilement;\n        }\n        return decalages;")],
+     None,
+     "corps de Reempiler : la file (Panel, coin) verrouillée devient la "
+     "liste de (hauteur, ouvert) en paramètre, _decalageEmpilement devient "
+     "le tableau retourné, ApplyPosition/MettreAJourPositionHote "
+     "(application visuelle) sont retirés, HauteurToast(toast) devient la "
+     "hauteur fournie. Le cumul est inchangé : chaque toast reçoit la "
+     "somme des hauteurs des toasts ouverts précédents + EcartEmpilement "
+     "chacun (v57)."),
     ("texte", "}\n"),
 ])
 

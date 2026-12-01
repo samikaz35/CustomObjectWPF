@@ -34,6 +34,18 @@ ressources (0 manquante), parité des clés FR/EN, couverture des 31 contrôles.
 Le rendu visuel et le démarrage restent à valider sous Windows (machine de
 build Linux : WPF ne s'exécute pas ici).
 
+**Mise à jour v57 (2026-12-01)** : la v57 corrige les constats du
+StressTest (regex à timeout, liens Markdown en liste blanche,
+échappement DataHelper, bornes non finies, saisie d'heures et de
+dates, séparateurs de milliers…) et ajoute trois comportements
+visibles dans MesFilms : l'interrupteur « Édition par bloc » sur la
+critique, les textes du ColorPicker qui suivent la langue de
+l'app, et les toasts `Show` qui s'empilent au lieu de se
+recouvrir. Un genre hybride « Drame; comédie » (Intouchables)
+exerce l'échappement DataHelper de bout en bout. La section 8
+liste quoi tester ; les rapports de test (MesFilms et StressTest)
+sont régénérés en v57.
+
 **Mise à jour v56 (2026-12-01)** : la v56 a corrigé les frictions ci-dessous
 (feu vert de Samuel 07:44). MesFilms a été remis à jour pour utiliser les
 corrections et retirer les contournements devenus inutiles — c'est la preuve
@@ -561,8 +573,9 @@ validation (titre requis), JSON.
 - `SelectedIndex` / `SelectedValue` sur ComboBoxCustom. → **fait en v56**
   (+ SelectedValuePath).
 - Toast : Type/Severity, helper Show, file d'attente. → **fait en v56**
-  (Type + Show) ; **reste** : pas de file d'attente (superposition dans le
-  même coin, documentée) et pas de paramètre Position sur Show.
+  (Type + Show) ; empilement dans le même coin **fait en v57** (les
+  toasts Show se décalent et redescendent à la fermeture, voir §8) ;
+  **reste** : pas de paramètre Position sur Show.
 - Badge par item de liste. → **fait en v56** (ItemBadgeTextPath).
 - Bouton bascule (chip avec état sélectionné). → **fait en v56**
   (IsSelected sur ButtonCustom, contrôlé par l'app).
@@ -708,3 +721,123 @@ sur items XAML littéraux (rendu au coin de la ligne), conversion
 double↔int du binding durée, aperçu ColorPicker + annulation Échap,
 DragCompleted au relâchement, coin et empilement des toasts Show, badge
 « * » absent au chargement de la fiche, calendrier du Parrain sur 1972.
+
+## 8. Nouveautés v57 à tester (2026-12-01)
+
+La v57 corrige surtout des comportements limites trouvés par le
+StressTest. Voici ce qui se teste dans MesFilms, page par page.
+Les correctifs que MesFilms n'exerce pas (masques regex
+catastrophiques, force de mot de passe, RangeSlider à borne
+infinie, Filter de FilePicker invalide) sont couverts par les
+scénarios du StressTest et ses tests console, pas ici.
+
+### Fiche film — critique
+
+- **Interrupteur « Édition par bloc »** (nouveau, à côté du titre
+  Critique) : il est allumé par défaut. Allumé, un clic sur un
+  bloc de l'aperçu rouvre son édition comme avant. Éteint,
+  l'aperçu reste lisible et défilable, mais un clic (ou F2) sur
+  un bloc n'ouvre plus l'éditeur ; le texte n'est pas touché.
+  Éteindre l'interrupteur pendant une édition de bloc abandonne
+  l'édition en cours sans appliquer le brouillon. L'état de
+  l'interrupteur persiste d'une fiche à l'autre pendant la
+  session (la page est réutilisée) : c'est une préférence de vue,
+  pas une donnée du film.
+- **Liens Markdown** : un lien `[site](https://exemple.com)` ou
+  `[courriel](mailto:a@b.ca)` reste cliquable dans l'aperçu. Un
+  lien `[piège](javascript:alert(1))`, `[fichier](file:///C:/x)`
+  ou un lien relatif `[notes](notes.md)` s'affiche en texte
+  ordinaire, sans soulignement et sans action au clic (liste
+  blanche http/https/mailto de la v57).
+- **Compteur de mots** : taper `Bonjour ! Ça va ?` avec des
+  espaces insécables (Alt+0160) avant le `!` et le `?` : le
+  compteur compte 5 mots (avant la v57, les insécables collaient
+  les mots).
+- **Annulation (Ctrl+Z) préservée** : taper dans la critique,
+  puis importer un fichier .txt au contenu identique à la
+  critique affichée (à retours de ligne près) : Ctrl+Z annule
+  toujours la frappe d'avant l'import (avant la v57, toute pose
+  externe de Text effaçait l'historique). Un import au contenu
+  différent remplace le document, comme avant.
+- **Liste numérotée** : une ligne `-1. texte` ou `١. texte`
+  (chiffre arabe) reste un paragraphe ordinaire ; seules les
+  listes `1.` à `999999999.` en chiffres ASCII sont reconnues.
+- **Correcteur orthographique** : en mode English, le correcteur
+  de la critique suit l'anglais (il suit `UiLanguage`, pas la
+  langue héritée de la fenêtre).
+- **Document TwoWay** : la critique reste liée par `Text` (le
+  modèle stocke une chaîne, c'est le contrat juste). Depuis la
+  v57, la propriété `Document` du RichTextBox est aussi TwoWay
+  par défaut : une application dont le modèle garderait un
+  `FlowDocument` peut lier `Document` directement, sans
+  convertisseur. Rien à tester ici, c'est noté pour mémoire.
+
+### Films — genre avec point-virgule
+
+- Le chip **« Drame; comédie »** (nouveau) filtre Intouchables
+  (1 film) et se surligne comme les autres chips. Le chip écrit
+  `Data="genre=Drame\; comédie"` : le `\;` est l'échappement
+  DataHelper de la v57, qui fait relire « Drame; comédie » entier
+  au lieu de couper la valeur au `;`. Le même genre se retrouve
+  dans le ComboBox Genre des filtres avancés, dans la fiche
+  d'Intouchables et dans l'onglet Par genre des Statistiques
+  (9 genres fixes). Avant la v57, ce chip n'aurait rien trouvé.
+- Le genre Comédie ne compte plus qu'Amélie Poulain (Intouchables
+  est passé en « Drame; comédie »).
+
+### Statistiques — heures, nombres, jauges
+
+- **Heure de rappel** : taper `14h30` (ou `9h05`, `14h`) puis
+  Entrée ou quitter le champ : l'heure est acceptée et affichée
+  `14:30`. Taper `25:00`, `24:00` ou `-01:00` : la saisie est
+  refusée, l'heure précédente est gardée et réaffichée (avant la
+  v57, `25:00` était accepté puis cassait l'affichage). Si
+  `HeureRappel` vaut plus de 24 h dans `donnees.json` (fichier
+  modifié à la main), le champ affiche l'heure modulo 24 h
+  (25:30 → 01:30) sans planter ; la valeur stockée n'est pas
+  réécrite tant qu'on ne valide pas le champ.
+- **Films par page** : taper `1 000` (avec espace de milliers,
+  selon la culture) : accepté comme 1000, puis borné à 24 par
+  le Maximum du champ. Dans la fiche, une durée tapée `1 000`
+  est bornée à 600 de la même façon.
+- **Jauges** : l'anneau « % vus » et les barres par genre
+  affichent les mêmes valeurs qu'en v56 ; en v57 leur `Value`
+  est coercée dans [Minimum, Maximum], donc une valeur hors
+  bornes ne peut plus donner un affichage faux (invisible en
+  usage normal, c'est une protection).
+
+### Fiche film — date de sortie
+
+- Taper `18/11/2026 14:30` dans la date de sortie : la date
+  retenue est le 18/11/2026 à minuit (l'heure tapée est
+  abandonnée au commit, comme avec le calendrier). Le calendrier
+  ouvert ensuite montre novembre 2026 (le `DisplayDate` suit la
+  date choisie, et il est TwoWay par défaut depuis la v57).
+- Une date invalide (`32/13/2026`) reste refusée proprement,
+  champ restauré.
+
+### Paramètres — couleur d'accent
+
+- Basculer la langue FR/EN : les textes du sélecteur de couleur
+  suivent (« Aucune couleur » / « No color », bouton « Copier »
+  / « Copy », lettres R/V/B en français, R/G/B en anglais) —
+  le `ColorPicker` reçoit maintenant `UiLanguage` comme le
+  RichTextBox de la critique.
+
+### Toasts empilés
+
+- Sauvegarder un film, puis déclencher aussitôt une deuxième
+  action à toast (par exemple sauvegarder un autre film ou
+  changer le mot de passe) : les deux toasts s'empilent dans le
+  coin bas-gauche sans se recouvrir ; quand le premier
+  disparaît (4 s), le second redescend à sa place. Avant la
+  v57, le second recouvrait le premier.
+
+### Régressions à revérifier vite
+
+- Le badge « * » de Sauvegarder n'apparaît qu'après une vraie
+  modification (chargement d'une fiche : pas de badge).
+- La molette défile dans la liste des films, le ComboBox Genre
+  et la critique sans faire défiler la page en même temps.
+- La bascule FR/EN retraduit tout, y compris le nouvel
+  interrupteur « Édition par bloc » / « Block editing ».

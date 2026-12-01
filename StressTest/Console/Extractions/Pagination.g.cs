@@ -24,7 +24,10 @@ public static class PaginationExtrait
         if (max <= 0) return pages;
         if (total <= max)
         {
-            for (int p = 1; p <= total; p++) pages.Add(p);
+            // long : avec total = int.MaxValue, p++ déborderait
+            // en int et la boucle ne terminerait jamais
+            // (correctif v57, C26).
+            for (long p = 1; p <= total; p++) pages.Add((int)p);
             return pages;
         }
 
@@ -47,7 +50,9 @@ public static class PaginationExtrait
                 if (total > 2) pages.Add(null);
                 pages.Add(total);
             }
-            else if (cur * 2 <= total)
+            // (long) : cur * 2 déborde en int vers 1,5 milliard
+            // de pages (correctif v57, C26).
+            else if ((long)cur * 2 <= total)
             {
                 pages.Add(cur);
                 if (total - cur > 1) pages.Add(null);
@@ -62,24 +67,28 @@ public static class PaginationExtrait
             return pages;
         }
 
-        int middle = max - 2; // numéros entre le premier et le dernier
-        int start = currentPage - middle / 2;
-        int end = start + middle - 1;
+        // long : start + middle déborde en int quand totalPages
+        // et maxVisiblePages approchent int.MaxValue (correctif
+        // v57, C26). Après les deux bornages, start et end sont
+        // dans [2, total - 1] : la conversion en int est sûre.
+        long middle = (long)max - 2; // numéros entre le premier et le dernier
+        long start = currentPage - middle / 2;
+        long end = start + middle - 1;
         if (start < 2)
         {
             start = 2;
             end = start + middle - 1;
         }
-        if (end > total - 1)
+        if (end > (long)total - 1)
         {
-            end = total - 1;
+            end = (long)total - 1;
             start = end - middle + 1;
         }
 
         pages.Add(1);
         if (start > 2) pages.Add(null); // « … » après le 1
-        for (int p = start; p <= end; p++) pages.Add(p);
-        if (end < total - 1) pages.Add(null); // « … » avant le dernier
+        for (long p = start; p <= end; p++) pages.Add((int)p);
+        if (end < (long)total - 1) pages.Add(null); // « … » avant le dernier
         pages.Add(total);
         return pages;
     }

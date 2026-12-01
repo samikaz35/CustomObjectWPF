@@ -1,0 +1,554 @@
+Log v57 — CustomObjectWPF
+====================================
+Version 57 (2026-12-01). Mission (Samuel, 2026-12-01
+13:04, « si c'est des corrections ça me vas ») : corriger
+les constats confirmés du StressTest (livré le 2026-12-01,
+commit ac8c69a : 113 tests console, 31 échecs reproduits
+3 fois, ~24 causes). Le plan PLAN-v57.md transformait ces
+constats en lots ; Samuel a donné le feu vert sur les lots
+1 à 3 tels quels, avec les recommandations (DataHelper :
+échappement rétrocompatible ; liens Markdown relatifs :
+restent du texte ; section 5 : go recommandations sauf le
+point 16, qui glisse en v58 ; partage aux amis après la
+v57). Le lot 4 (W4-W9, W13-W17) reste conditionnel à son
+journal Windows StressTest et à son rapport v55, sauf W3
+(coercition ProgressBar/Circular) et W10 (Undo RichTextBox)
+rattachés par la section 5. W1/W2 (molette), W11 (espaces
+insécables) et W12 (Filter FilePicker) étaient déjà dans
+les lots 1-3 du plan.
+
+Base de sync : e147155 (v56 51b452a + StressTest ac8c69a
++ solution consolidée 81aafe7 + rapports de test c2bbbb4
++ règles 17.13/11.8 au cahier). Aucun commit de Samuel
+pendant le travail : HEAD vérifié inchangé avant le push.
+
+1. PÉRIMÈTRE DÉCIDÉ
+------------------------------------
+- Lot 1 Sécurité et gels : timeout regex 100 ms (C1, C2),
+  liens Markdown en liste blanche (C3), ancrage strict
+  \A…\z (C9), Filter FilePicker gardé (W12).
+- Lot 2 Crashs : formats invalides protégés (C4, C5),
+  AutoComplete getter gardé + chemins pointés (C8, C18),
+  TimePicker hors bornes (C10, C11b), molette bornée
+  (W1, W2).
+- Lot 3 Résultats faux et performance : RangeSlider
+  bornes non finies (C6), DataHelper échappement (C7,
+  C16, C27), parsing « 14h30 »/minuit/milliers (C14,
+  C15, C17), correcteur langue (C12), SelectionChanged
+  par index + SilentUpdate cross-thread (C19, C20),
+  force mot de passe Unicode (C21, C22), Slider
+  ApplySnap (C23), Segmenter (C24, C25), Pagination
+  débordement (C26), compteur de mots U+00A0/U+202F
+  (W11), scanner Markdown linéaire (C13).
+- Section 5 (code) : coercition ProgressBar/Circular
+  (W3), Undo préservé (W10), Document TwoWay par défaut
+  (SearchText non), empilement des Toast Show,
+  ColorPicker UiLanguage, DisplayDate TwoWay par défaut,
+  MarkdownBlockEditingEnabled (nouveau, défaut true),
+  documentations (ComboBox vs Segmented, Theme.Clone,
+  SilentUpdate/ColorConfirmed). Les « garder » sans code
+  sont confirmés au §7.
+- Hors périmètre : lot 4 (W4-W9, W13-W17) en attente du
+  journal Windows + rapport v55 ; point 16 de la
+  section 5 (anciennes questions Updates-v57) → v58 ;
+  NuGet et partage aux amis après la v57.
+
+2. CORRECTIONS POINT PAR POINT
+------------------------------------
+LOT A — Sécurité regex, FilePicker, force Unicode
+- TextBoxCustom / PasswordBoxCustom /
+  PasswordRevealCustom : les 3 sites de création regex
+  passent à « \A(?:…)\z » avec matchTimeout 100 ms. Au
+  timeout, le texte est invalide (RegexMatchTimeout-
+  Exception attrapée dans les validations) ; IsRegexValid
+  reste vrai (le regex est bien formé, il n'a juste pas
+  fini). Preuves : (a+)+$ sur 27 « a » + « ! » termine en
+  113 ms invalide au lieu de geler ; « 123\n » refusé par
+  [0-9]+, « 123 » accepté. Aucun 4e site (grep).
+- PasswordRevealCustom : force en classes Unicode
+  (\p{Ll}, \p{Lu}, \p{Nd}, spécial = complément) et
+  longueur en scalaires (EnumerateRunes). « ÉÉÉÉÉÉÉÉÉé1! »
+  Fair → Strong ; emoji comptés 1 ; 12 mots de passe
+  ASCII purs identiques avant/après. Seuils inchangés.
+- FilePickerCustom : dialog.Filter sous try/catch
+  ArgumentException, repli sur le filtre localisé
+  « tous les fichiers » (même repli que Filter null).
+  Filter="" explicite retombe aussi sur ce repli au lieu
+  de planter. Doc XML de Filter mise à jour.
+
+LOT B — Crashs, parsing, événements
+- DatePickerCustom : SyncText gardé (repli dd/MM/yyyy,
+  garde du TimePicker, RA5.8) ; TryParseDate gardé aussi
+  (TryParseExact lève sur format mal formé — chemin de
+  crash de la même racine C4, harmonisé) ; commit pose
+  date.Date (minuit) ; DisplayDate TwoWay par défaut
+  (suivi v56 inchangé, la source suit maintenant).
+- NumericUpDownCustom : SyncTextFromValue gardé (repli
+  nombre brut) ; parse de commit + AllowThousands
+  (« 1,000 » en-US, « 1 000 » fr-FR, U+202F vérifiés).
+- AutoCompleteBoxCustom : GetDisplayText gardé (même
+  résolution que ComboBox : chemins pointés, indexeurs,
+  dictionnaires, échec → "", ToString() gardé).
+  ComboBoxCustom.GetDisplayText reçoit la même garde
+  ToString (RA5.8).
+- TimePickerCustom : helper DansJournee (modulo 24 h en
+  ticks long) pour l'affichage (MaxValue, 25 h, −5 h ne
+  plantent plus, catch élargi) ; commit : hors
+  [00:00, 24:00) refusé (pas de commit, précédent
+  DatePicker) ; « 14h30 », « 9h05 », « 14H30 », « 14 h 30 »,
+  « 14h » acceptés, « 25h00 »/« 14h60 » refusés.
+  SelectedTime posé en code n'est pas coercé (affichage
+  normalisé seulement — voir §7).
+- Common.cs WheelScrollHelper : garde int.MinValue
+  copiée du RichTextBox, calcul en long, boucle arrêtée
+  dès que VerticalOffset ne bouge plus, Handled
+  seulement si l'offset a bougé (relais au parent au
+  bout).
+- ComboBoxCustom (C19) : SelectionChanged compare les
+  index sur les demandes explicites (0 → 1 sur
+  ["a","a","b"] lève l'événement, précédent Selector) ;
+  resynchronisations internes sans événement en double.
+  Découverte corrigée : le clic dans la ListBox interne
+  et Entrée en mode éditable choisissent maintenant la
+  bonne occurrence des doublons (RequestExplicitItem).
+  Surlignage des doublons : limitation v56 restante
+  (voir §6).
+- Common.cs SilentUpdate (C20) : compteur-objet
+  [ThreadStatic] capturé au Begin ; Dispose décrémente
+  le compteur du thread créateur (Interlocked,
+  idempotent) avant le Debug.Assert. Imbrication et
+  isolation préservées (harnais).
+- Documentation XML : différence ComboBox (efface hors
+  liste) vs Segmented (clamp) ; SilentUpdate/
+  ColorConfirmed non gardé + contrat cross-thread.
+
+LOT C — RangeSlider, DataHelper, Slider, Pagination
+- RangeSliderCustom (C6) : CoerceMinimum borne un
+  Minimum +infini à Maximum (les Minimum finis au-dessus
+  gardent le comportement documenté : Maximum remonte) ;
+  EffectiveMinimum/EffectiveMaximum garantissent
+  Lower ≤ Upper dans tous les cas ; RatioOf ramène les
+  ratios NaN (∞/∞) dans [0,1]. Fuzz 3 000 séquences ×
+  12 poses : invariant toujours vrai, aucun NaN.
+  Nuance : Maximum descendu sous un Minimum effectif
+  issu d'un +∞ borné remonte à Minimum (règle finie
+  appliquée à la valeur effective).
+- DataHelper (C7, C16, C27) : échappement à l'écriture
+  (\\ \; \= partout, \n \r \t partout, espaces de bord
+  en \s / \uXXXX, espaces internes littéraux), lecture
+  rétrocompatible (découpage sur ; non échappés, premier
+  = non échappé, rognage du texte brut puis décodage,
+  \ non reconnu littéral). Preuves : 15/15 allers-retours
+  exacts (a;b, clé a=b, «  x  », C:\temp\file, NBSP de
+  bord…) ; 17/17 anciennes chaînes relues à l'identique.
+  Caveat du plan, documenté dans le code : une ancienne
+  valeur contenant littéralement une séquence reconnue
+  (ex. C:\temp, \t → tabulation) se relit autrement ;
+  une réécriture via SetDataValue la remet en forme.
+- SliderCustom (C23) : ApplySnap — NaN → Minimum,
+  TickFrequency non fini → valeur inchangée, filet
+  final anti-NaN. Aucun NaN ne sort d'ApplySnap.
+- PaginationCustom (C26) : fenêtre calculée en long
+  ((long)cur * 2) ; total=2G/max=2/cur=1,5G →
+  « 1 … 1500000000 » correct. 15/15 cas OK.
+
+LOT D — RichTextBox, coercition, Toast, ColorPicker
+- RichTextBoxCustom liens (C3) : liste blanche
+  EstSchemaAutorise (http, https, mailto) à la création
+  du Hyperlink ET dans OuvrirLien avant Process.Start
+  (un lien d'un Document externe est bloqué au clic) ;
+  relatifs et schémas refusés = texte brut. Un seul site
+  de création, un seul Process.Start (grep).
+- Correcteur (C12) : LangueCorrecteur retourne
+  UiLanguage hors des 4 quand elle est posée (repli
+  héritée si étiquette illisible) ; racine corrigée au
+  lot D2 dans LanguageResolver.
+- Segmenter (C24) : EstNombreAscii (1 à 9 chiffres
+  ASCII) — -1., +1., « 1. », chiffres arabes deviennent
+  des paragraphes, indépendamment de la culture. Nuance
+  CommonMark : un marqueur de 10 chiffres devient un
+  paragraphe (voir §7).
+- Segmenter (C25) : \r final retiré du contenu de
+  ligne ; FermerBlocCode retire un terminateur final —
+  correspondance bloc↔source « sans le retour final ».
+- Compteur de mots (W11) : U+00A0 et U+202F ajoutés
+  aux séparateurs.
+- Scanner Markdown (C13) : positions du prochain ] et
+  du prochain ) mémorisées — linéaire, y compris
+  « [a]( » répété sans ).
+- Undo (W10) : comparaison normalisée des retours de
+  ligne avant remplacement du Document — même texte à
+  retours près = Document conservé, Undo intact,
+  TextChanged toujours levé (5.2). Le destructeur réel
+  était le re-push TwoWay en \n vs \r\n.
+- Document TwoWay par défaut (BindsTwoWayByDefault) ;
+  SearchText inchangé.
+- MarkdownBlockEditingEnabled (nouveau, bool, défaut
+  true) : gardes aux 4 points d'entrée de l'édition de
+  bloc ; passer à false pendant une édition la confirme
+  (comme IsReadOnly). RA4.1 : base Control, rien
+  d'hérité ne fait ce travail.
+- ProgressBarCustom / CircularProgressBarCustom (W3) :
+  CoerceValueCallback — Value bornée [Minimum, Maximum],
+  NaN → Minimum, ±∞ → borne ; re-coercion quand les
+  bornes bougent ; aucun SetValue dans un callback
+  (TwoWay survit). L'indéterminé anime les transforms,
+  jamais Value : intact.
+- ToastCustom (5.5) : empilement par (Panel hôte, coin),
+  ordre d'arrivée, écart 8 px, re-empilement à la
+  fermeture (y compris sous SilentUpdate), filet
+  Unloaded, file vide retirée (aucune fuite). Seuls les
+  toasts de Show participent ; un toast XAML garde un
+  décalage de 0.
+- ColorPickerCustom (5.6) : UiLanguage (nouveau,
+  string, défaut "") — tables FR/EN/DE/ES embarquées,
+  même mécanisme que FilePicker (LanguageResolver),
+  inconnue → anglais. Textes localisés : « Aucune
+  couleur » (champ + bouton Popup), « Copier »/« Copié ! »
+  (retour minuteur inclus), lettres R/V/B → R/G/B (EN/DE),
+  R/V/A (ES). HexWatermark inchangé (DP d'application).
+  Doc ColorConfirmed complétée (5.13).
+- ThemeManager (5.12) : documentation XML seulement —
+  Clone garde le Name, RegisterTheme nomme la copie.
+
+LOT D2 — Racines (découvertes des lots B et D)
+- Common.cs LanguageResolver (C12 racine) :
+  SpellCheckTag retourne EffectiveTag(uiLanguage,
+  inheritedTag) ; SpellCheckLanguage retourne
+  GetLanguage(EffectiveTag) si UiLanguage posée, sinon
+  l'instance héritée telle quelle ; étiquette illisible
+  → repli hérité. Harnais 18/18.
+- RichTextBoxCustom.DefilerMolette (W2) : même arrêt que
+  ScrollInnerList (break dès que l'offset ne bouge plus,
+  Handled seulement si ça a bougé).
+- SearchBoxCustom (C8/C18) : GetSuggestionText gardé,
+  même résolution que ComboBox/AutoComplete (copie
+  vérifiée par diff) ; harnais 13/13. RA4.1 : base
+  Controls.TextBox, aucune résolution héritée.
+
+LOT E1 — Vitrine, README, compteurs, gabarit
+- 5 cartes (nouveau v57) : MarkdownBlockEditingEnabled
+  (bascule + aperçu éditable), UiLanguage ColorPicker
+  (sélecteur FR/EN/DE/ES), empilement Toast (4 Show),
+  coercition Value (vérification 150/NaN/42),
+  échappement DataHelper (vérification aller-retour).
+  20 clés t1501-t1520 (FR/EN), blocs de code complétés,
+  handlers gardés null (leçon v52).
+- Version.cs : VERSION 57 + historique.
+- README (anglais) : compteurs du script, 2 lignes de
+  propriétés, tableau TwoWay +DisplayDate +Document,
+  section DataHelper (échappement + rétrocompatibilité),
+  décisions et comportements v57 documentés, historique.
+- Gabarit de test régénéré (v57, 2026-12-01, sous-
+  section 1.11 : 17 lignes v57) : 0 écart par script.
+
+LOT E2 — MesFilms, StressTest, console, rapports
+- MesFilms : interrupteur « Édition par bloc » lié à
+  MarkdownBlockEditingEnabled ; ColorPicker.UiLanguage
+  suit la langue de l'app ; toasts déjà via Show
+  (empilement gratuit) ; genre « Drame; comédie » semé
+  (chip Data="genre=Drame\; comédie") : l'échappement
+  est exercé de bout en bout ; liaison Text gardée pour
+  la critique (Document TwoWay noté dans NOTES-TEST §8,
+  basculer risquerait le modèle pour zéro gain) ;
+  NOTES-TEST §8 « Nouveautés v57 à tester ».
+- Harnais : 104 scénarios (+13 nouveaux : SEC-17,
+  VAL-24 à VAL-33, TXT-13, TXT-14) ; attentes mises à
+  jour (SEC-01/02 sans gel, SEC-14/TXT-11 liens,
+  VAL-01/02/03/05/06/10/11/12/21, TXT-07/09/12).
+- Console : extraire.py réparé (19 fichiers générés,
+  nouvelles entrées EstNombreAscii/EstSchemaAutorise,
+  ancres RangeSlider/DataHelper/SilentUpdate adaptées,
+  nouveaux ProgressBar.g.cs et Toast.g.cs) ; assertion
+  SpellCheckTag("it-IT", null) corrigée en "it-IT"
+  (règle de Samuel, documentée) ; suite rejouée :
+  133 OK, 0 échec (113 d'origine basculés + 20 nouveaux).
+  Non extractibles documentés : RequestExplicitItem
+  (prouvé par VAL-26), UiLanguage ColorPicker (VAL-30).
+- Rapports régénérés : StressTest 104 lignes (= registre),
+  MesFilms 110 lignes (nouvelle section 7 v57) ; note
+  d'état v57 en tête de RAPPORT-STRESS.md.
+
+3. FICHIERS LIVRÉS (par lot)
+------------------------------------
+Librairie (Model/) : TextBoxCustom, PasswordBoxCustom,
+PasswordRevealCustom, FilePickerCustom (A) ;
+DatePickerCustom, NumericUpDownCustom,
+AutoCompleteBoxCustom, TimePickerCustom, Common,
+ComboBoxCustom (B) ; RangeSliderCustom, DataHelper,
+SliderCustom, PaginationCustom (C) ; RichTextBoxCustom,
+ProgressBarCustom, CircularProgressBarCustom,
+ToastCustom, ColorPickerCustom, ThemeManager (D) ;
+Common, RichTextBoxCustom, SearchBoxCustom (D2) ;
+Version (E1).
+Vitrine : MainWindow.xaml, MainWindow.xaml.cs,
+LanguageStrings.cs, LanguageResources.xaml, gabarit
+Rapport (E1). README.md (E1).
+MesFilms : PageFicheFilm.xaml, Langues.cs,
+PageParametres.xaml.cs, MainWindow.xaml.cs,
+PageFilms.xaml, DonneesService (genre semé),
+NOTES-TEST.md, Rapport-de-test-MesFilms.docx,
+generer-rapport.py (E2).
+StressTest : Scenarios/*.cs, Console/extraire.py,
+Console/Tests/*.cs, Console/Extractions/*.g.cs,
+RAPPORT-STRESS.md, Rapport-de-test-StressTest.docx,
+generer-rapport.py (E2).
+Logs : Log-v57.txt (nouveau), Updates-v58.txt
+(nouveau), Updates-v57.txt (retiré, historique préservé
+au §9). Inchangés : cahier de règles, tous les autres
+fichiers (31 contrôles, aucun ajout ni retrait).
+
+4. VÉRIFICATIONS (toutes ici, .NET 10 SDK)
+------------------------------------
+- Compilation complète CustomObject.slnx
+  (EnableWindowsTargeting, --no-incremental) :
+  0 erreur ; 16 warnings nullable préexistants
+  (Button/CheckBox/RadioButton/Slider/ToggleSwitch),
+  aucun dans les fichiers v57, aucun nouveau.
+- Tests console StressTest rejoués après régénération
+  des extractions : 133 OK, 0 échec (objectif 113 OK
+  dépassé : +20 tests nouveaux). Les fuzz qui tenaient
+  (Rating, Pagination composée, Hex, Segmenter,
+  ComboBox) restent verts.
+- Compteurs par script : 744 propriétés (+2), 43
+  événements, 594 cartes (555 exemples + 39 blocs),
+  1162 clés (+20), 42 pages, 35 fichiers, 31 contrôles.
+  TwoWay par défaut : 28 entrées = 28 occurrences.
+- Parse XAML vitrine : XML bien formé, 42 pages enfants
+  directs d'un même Grid, 421 x:Name sans doublon.
+- Balayage de ressources : 1039 référencées ⊆ définies,
+  0 manquante (leçon ChampCode). 17.12 : aucun texte en
+  dur dans les 5 nouvelles cartes, parité FR/EN 1162.
+- Gabarit de test : 0 écart (744 propriétés + 43
+  événements ligne par ligne). Rapports MesFilms/
+  StressTest régénérés et rouverts (python-docx).
+- Harnais de lot : regex 113 ms, DataHelper 15/15 +
+  17/17, Pagination 15/15, RangeSlider fuzz 3 000,
+  SilentUpdate imbrication/cross-thread, langue 18/18,
+  SearchBox 13/13, force Unicode (ASCII identique).
+- Rendu visuel / démarrage Windows : NON vérifiés ici
+  (Linux) — preuve Windows = Samuel (§6).
+
+5. BUGS / INCIDENTS DE LA RELECTURE ET DU PROCESSUS
+------------------------------------
+- Infrastructure : compiler avec BaseIntermediate-
+  OutputPath hors projet fait globber l'ancien obj/ du
+  miroir (9× CS0579 attributs dupliqués). Les lots ont
+  vérifié sur copies isolées ; le build d'intégration
+  (chemins par défaut) est propre. Aucun impact code.
+- extraire.py : les réécritures v57 (RangeSlider,
+  DataHelper, SilentUpdate) ont cassé des ancres
+  d'extraction — réparées au lot E2 (le script échoue
+  bruyamment, comme conçu).
+- Assertion console contredisant la règle tranchée
+  (SpellCheckTag it-IT) : corrigée en "it-IT" avec
+  justification (règle v55 de Samuel), pas un
+  affaiblissement de test.
+- Découvertes corrigées dans le périmètre : TryParseDate
+  levait sur format mal formé (même racine C4) ;
+  ComboBox ToString() non gardé ; clic doublons du
+  ComboBox perdait l'index ; SearchBox partageait le
+  patron C8/C18 ; DefilerMolette du RichTextBox gardait
+  la boucle W2 ; LanguageResolver était la racine C12
+  (le site d'appel du lot D devient redondant mais
+  correct — simplification possible plus tard).
+- README en LF conservé (le fichier du dépôt est en LF
+  depuis la v56 ; RA9.4 = conserver tel que fourni,
+  ne pas retourner 2104 lignes).
+
+6. LIMITES CONNUES / À VÉRIFIER SOUS WINDOWS
+------------------------------------
+Re-run StressTest attendu (harnais v57, 104 scénarios) :
+- SEC-01/SEC-02 : plus de gel — invalide en ~100 ms.
+- SEC-14 / TXT-11 : javascript: et relatifs non
+  cliquables, mailto créé.
+- VAL-03 / VAL-06 : gardent leurs attentes W4/W5 —
+  Anomalie possible attendue (lot 4 ouvert).
+- Nouveaux : VAL-24 à VAL-33, TXT-13, TXT-14, SEC-17.
+À valider visuellement : sens d'empilement des Toasts
+(haut/bas selon le coin), ColorPicker UiLanguage
+(textes des 4 langues), édition de bloc désactivée,
+coercition (Value relue), surlignage des doublons
+ComboBox à l'ouverture (limitation v56 : les événements
+et l'index sont corrects, le surlignage peut montrer le
+1er doublon), correcteur réel it-IT, démarrage de la
+vitrine et de MesFilms, gabarit et rapports rouverts.
+W4-W9 et W13-W17 restent ouverts (lot 4) : le journal
+Windows décidera, chaque item a sa recommandation dans
+PLAN-v57.md §4.
+
+7. QUESTIONS OUVERTES (pour Samuel)
+------------------------------------
+Changements de comportement à valider (v57) :
+- ProgressBar/Circular : Value coercée [Minimum,
+  Maximum] (150 relue 100, NaN relue Minimum) : garder ?
+- RichTextBox.Document TwoWay par défaut et
+  DatePicker.DisplayDate TwoWay par défaut : garder ?
+- Toast Show empilé par coin (écart 8 px) : garder ?
+  Sens d'empilement à confirmer visuellement.
+- MarkdownBlockEditingEnabled défaut true (comportement
+  v56 inchangé) : garder ?
+- DataHelper : format d'écriture échappé (lecture des
+  anciennes données identique, sauf séquence reconnue
+  littérale ex. C:\temp) : garder ?
+- TimePicker : rejet hors [0,24h) au commit (texte
+  réaffiché) ; SelectedTime posé en code hors journée
+  conservé tel quel, affichage modulo — coercer la DP
+  aussi un jour ?
+- ComboBox : SelectionChanged sur changement d'index
+  (doublons) : garder ? Surlignage du 1er doublon à
+  l'ouverture : corriger en v58 ?
+- RichTextBox : Undo préservé sur pose externe
+  identique (retours normalisés) : garder ?
+- Segmenter : marqueur plafonné à 9 chiffres
+  (CommonMark) — « 1234567890. x » devient paragraphe :
+  garder ?
+- RangeSlider : Maximum descendu sous un Minimum
+  effectif issu d'un +∞ borné remonte à Minimum :
+  garder ?
+Décisions v56 confirmées sans code (section 5) :
+SegmentedControl SelectedIndex défaut 0 + événement au
+chargement ; Toast Info sombre ; Échap ColorPicker ;
+getters FilePicker null ; ComboBox efface vs Segmented
+clamp (chacun son précédent, documenté) ; ProgressBar
+Value TwoWay ; Password TwoWay par frappe ;
+RevealOnHover écrit dans la source ; Theme.Clone garde
+le Name ; SilentUpdate ne garde pas ColorConfirmed ;
+README en anglais.
+Suite :
+- Lot 4 (W4-W9, W13-W17) : ton journal Windows +
+  rapport v55 → v58 (ou v57.1 si tu préfères).
+- Point 16 (anciennes questions) → v58 : dis lesquelles
+  entrent.
+- Partage aux amis après ton test Windows v57, puis
+  NuGet 57.0.0 (dossier prêt, rien de publié).
+
+8. CHECKLIST §17 (17.1 à 17.13)
+------------------------------------
+- 17.1 Fichiers livrés : voir §3 ; inchangés : cahier,
+  31 contrôles sans ajout/retrait, LICENSE.
+- 17.2 VERSION 57 + historique (Version.cs).
+- 17.3 Vitrine : titre v57, 5 cartes (1 propriété = 1
+  exemple), blocs de code complétés.
+- 17.4 README : version, compteurs par script (744 /
+  43 / 594 / 1162), tableaux, historique.
+- 17.5 Propriétés héritées vérifiées (RA4.1 pour les 2
+  nouvelles) ; ajouts + pourquoi : §2 et §7.
+- 17.6 Log-v57.txt (ce fichier) + Updates-v58.txt.
+- 17.7 Compilé ? oui (0 erreur, 16 warnings
+  préexistants) · Rendu visuel vérifié ? non (Windows =
+  Samuel, §6).
+- 17.8 Bugs de fichiers déjà livrés : signalés au §5
+  (découvertes des lots, toutes corrigées dans le
+  périmètre sauf surlignage doublons, §6).
+- 17.9 Questions ouvertes : §7 ci-dessus et
+  Updates-v58.txt (cahier §14 inchangé, règle 18.5).
+- 17.10 Gabarit de test régénéré (0 écart, date
+  2026-12-01).
+- 17.11 Emplacements vérifiés : tous les correctifs en
+  librairie ; vitrine = cartes d'exemple seulement ;
+  MesFilms prouve la librairie seule (build 0 erreur).
+- 17.12 Traduction vérifiée : 20 clés nouvelles FR/EN,
+  parité 1162, aucun texte en dur dans les cartes.
+- 17.13 + 11.8 : chaque comportement nouveau/changé a
+  son exemple MesFilms et son scénario StressTest (104
+  scénarios) ; rapports régénérés par script (110 et
+  104 lignes), version v57 inscrite.
+
+9. HISTORIQUE PRÉSERVÉ (en-tête d'Updates-v57.txt)
+------------------------------------
+Updates prévues — version 56
+================================================
+v56 LIVRÉE le 2026-12-01 : corriger les frictions de
+MesFilms (le projet de test externe de la v55 a montré ce
+qui coinçait quand on utilise la librairie seule, sans le
+code de colle de la vitrine). TwoWay par défaut cohérents
+(NumericUpDown.Value, DatePicker.SelectedDate,
+ComboBox.SelectedItem, RichTextBox.Text, Password des 2
+mots de passe, IsPasswordRevealed, Toast.IsOpen,
+ProgressBar.Value — avant, le Binding restait OneWay en
+silence) ; ComboBox SelectedIndex / SelectedValue /
+SelectedValuePath ; DatePicker DisplayDate suit
+SelectedDate ; SegmentedItem en DependencyObject (Text /
+Image traduisibles par ressource) et SelectedIndex défaut
+0 ; SilentUpdate (poser des valeurs sans les événements
+échos des callbacks DP — les gestes et les événements
+hérités WPF ne sont pas supprimés, documenté) ;
+événements de geste terminé : DragCompleted (2 sliders),
+ColorConfirmed (Échap restaure la couleur d'ouverture),
+DropDownOpened/Closed (ColorPicker, TimePicker),
+TagsChanged ; FilePicker UiLanguage + défauts localisés
+(getters null quand non posés) + e.FilePath ;
+ProgressBar IsIndeterminate ; Toast Type + Show ; ListBox
+ItemBadgeTextPath ; Button IsSelected (chips) ;
+ColorPicker AllowEmpty/IsEmpty ; Expander
+HeaderHoverBackground + FocusedBorderBrush + clavier ;
+Theme.Clone() / CloneTheme. Changements de comportement
+à valider par Samuel : SelectedIndex défaut 0, RichTextBox
+TextChanged sur pose externe, Toast Info sombre, Échap
+ColorPicker, getters FilePicker null. Vitrine : 550
+exemples + 39 blocs de code, 31 contrôles, 42 pages, 35
+fichiers librairie, 742 propriétés, 43 événements, 1142
+clés de langue. Détails : Log-v56.txt.
+
+v55 LIVRÉE le 2026-12-01 : LanguageManager déménage dans la
+vitrine (c'était une fonctionnalité unique de la vitrine,
+créée en v52 pour la bascule FR/EN ; son placement dans la
+librairie était un malentendu) et RichTextBoxCustom devient
+autonome en langue : nouvelle propriété UiLanguage (défaut
+vide = suit la Language héritée de la fenêtre), textes
+FR/EN/DE/ES embarqués dans le contrôle (infobulles de la
+barre d'outils, recherche, barre de statut, infobulle
+d'édition de bloc), langue hors des 4 → anglais d'office
+pour les textes, correcteur = langue effective (hors des 4
+→ Language héritée telle quelle). La vitrine pose
+Language="fr-FR"/"en-US" à la bascule : les exemples
+RichTextBox suivent par héritage. Carte UiLanguage (force
+fr-FR : infobulles et compteurs en français même en
+interface anglaise). Les 27 clés RichTextBox_* des tables
+de la vitrine sont retirées (le contrôle ne les lit plus).
+Compteur d'événements inchangé à 35 (LanguageChanged
+n'avait jamais été compté — preuve dans Log-v55).
+Vitrine : 527 exemples + 39 blocs de code, 31 contrôles,
+42 pages, 35 fichiers librairie, 725 propriétés,
+35 événements, 1080 clés de langue. Détails : Log-v55.txt.
+
+v54 LIVRÉE le 2026-12-01 : le reste du rapport de test v52 +
+les demandes de Samuel du 2026-12-01. Événements manquants
+ajoutés (17 événements sur 10 contrôles : NumericUpDown
+ValueChanged, ComboBox SelectionChanged + DropDownOpened/
+Closed, DatePicker SelectedDateChanged + DisplayDateChanged +
+CalendarOpened/Closed, Expander Expanded/Collapsed,
+PasswordChanged sur les 2 mots de passe, PasswordReveal
+IsPasswordRevealedChanged, ValueChanged sur les 2 barres de
+progrès, FilePicker SelectedFilePathChanged, Toast Opened) —
+les rustines Surveiller* de la vitrine sont supprimées, elle
+utilise les vrais événements. Audit librairie seule : les
+valeurs bornées sont coercées façon RangeBase partout (un
+Binding TwoWay survit au bornage, les gestes internes
+remontent à la source, les négatifs restent possibles quand
+Minimum le permet, aucune validation de vitrine dans la
+librairie) ; CheckBox/ToggleSwitch/RadioButton lisibles sans
+ApplyTheme (ThemeForegroundFallback). Aperçu Markdown
+éditable par bloc (clic sur un bloc = éditer sa source,
+Échap annule, Ctrl+Entrée confirme). Page RichTextBox
+traduite au complet FR/EN (25 descriptions). Correctifs
+restants de la v53 : V15 temps de chargement (15 pages
+initialisées à la première visite, blocs de code remplis par
+page, ApplyLanguage/ApplyTheme sans réécritures inutiles),
+Rating effet néon par icône (RA8.1) + AllowHalfStars
+renommée AllowHalfIcons, bouton Néon écrasé (ButtonCustom
+MinHeight 32 + Padding fonctionnel 12,4,12,4), RadioButton
+texte sombre, RangeSlider SmallChange/LargeChange.
+loupe-noir.png remplacée par un vrai PNG (le fichier du repo
+était un WebP renommé). Ajouts du 2026-12-01 05:49 : groupes
+de navigation repliables (ExpanderCustom, dépliés par défaut,
+la recherche déplie les groupes avec résultats), compteurs
+RichTextBox visibles en même temps que la barre d'outils
+dans tous les modes et à jour en direct (y compris pendant
+l'édition d'un bloc Markdown), molette RichTextBox
+re-vérifiée (C3) avec relais à la page aux bouts. Vitrine : 526 exemples + 39 blocs de
+code, 31 contrôles, 42 pages, 724 propriétés, 35 événements,
+1106 clés de langue. Détails : Log-v54.txt.
+
+Correctif post-v54 (2026-12-01, rapports de Samuel)

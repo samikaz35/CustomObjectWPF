@@ -17,9 +17,13 @@ namespace StressTest.Scenarios;
 // Attaques : regex catastrophiques (ReDoS), DataHelper malformé et
 // injection de clés, chemins FilePicker hostiles, cultures, nulls,
 // charges XAML/HTML, liens Markdown dangereux, entrées binaires.
-// Constat de lecture (v56) : les 3 validations regex construisent
-// new Regex("^(?:...)$", RegexOptions.None) SANS timeout — un motif
-// catastrophique gèle le thread UI à chaque frappe.
+// Constat de lecture (v56, corrigé en v57) : les 3 validations
+// regex construisaient new Regex("^(?:...)$", RegexOptions.None)
+// SANS timeout — un motif catastrophique gelait le thread UI à
+// chaque frappe. La v57 construit « \A(?:...)\z » avec un timeout
+// de 100 ms : le timeout rend le texte invalide, sans gel (SEC-01
+// et SEC-02 vérifient le nouveau comportement sain, plus aucun gel
+// calibré).
 
 /// <summary>Helpers partagés des scénarios Sécurité.</summary>
 internal static class SecAide
@@ -133,10 +137,8 @@ public sealed class Sec01RegexCatastrophiqueTextBox : ScenarioBase
     public override string Controle => "TextBoxCustom";
     public override string Description =>
         "Motifs (a+)+$ et (x+x+)+y contre des entrées qui échouent de peu (30 a + !, 30 x) : " +
-        "la validation synchrone sans timeout doit geler l'UI. Anomalie si une évaluation dépasse 3 s.";
-    public override bool Dangereux => true;
-    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
-    public override long SeuilLentMs => 3000;
+        "depuis la v57, la Regex porte un timeout de 100 ms — l'évaluation catastrophique " +
+        "est coupée, le texte est invalide, sans gel. Anomalie si une évaluation dépasse 1 s.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -167,12 +169,24 @@ public sealed class Sec01RegexCatastrophiqueTextBox : ScenarioBase
             ctx.Journal($"Résultat {motif} : {ms} ms, IsValid={valide}");
 
         long pire = resultats.Max(r => r.Ms);
-        ctx.Verifier(pire <= 3000,
-            $"Gel regex confirmé : pire évaluation {pire} ms (> 3000 ms) — " +
+        ctx.Verifier(pire <= 1000,
+            $"Gel regex : pire évaluation {pire} ms (> 1000 ms) — " +
             string.Join(" ; ", resultats.Select(r => $"{r.Motif} = {r.Ms} ms")) +
-            ". Cause probable : Regex sans timeout évaluée sur le thread UI à chaque TextChanged.");
+            ". Attendu v57 : timeout Regex de 100 ms, texte invalide sans gel.");
         ctx.Verifier(!resultats[0].Valide && !resultats[1].Valide,
             "Les entrées d'attaque ne doivent pas matcher leurs motifs.");
+
+        // Ancrage strict (v57, C9) : un retour de ligne final ne
+        // contourne plus le masque (\A...\z au lieu de ^...$).
+        tb.InputMask = "[0-9]+";
+        tb.Text = "123\n";
+        await ctx.PomperAsync();
+        ctx.Journal($"Masque [0-9]+, texte « 123\\n » → IsValid {tb.IsValid}");
+        ctx.Verifier(!tb.IsValid,
+            "Ancrage strict : « 123\\n » doit être invalide (le $ de .NET matchait avant le \\n final)");
+        tb.Text = "123";
+        await ctx.PomperAsync();
+        ctx.Verifier(tb.IsValid, "Masque [0-9]+, texte « 123 » : IsValid attendu True");
     }
 }
 
@@ -187,10 +201,8 @@ public sealed class Sec02RegexCatastrophiqueMotsDePasse : ScenarioBase
     public override string Controle => "PasswordBoxCustom, PasswordRevealCustom";
     public override string Description =>
         "Mêmes motifs catastrophiques sur CustomRegex des deux champs mot de passe : " +
-        "chaque pose de Password évalue le regex sans timeout. Anomalie si > 3 s.";
-    public override bool Dangereux => true;
-    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
-    public override long SeuilLentMs => 3000;
+        "depuis la v57, timeout Regex de 100 ms — mot de passe invalide sans gel " +
+        "(IsRegexValid reste vrai : le regex est bien formé). Anomalie si > 1 s.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -222,10 +234,12 @@ public sealed class Sec02RegexCatastrophiqueMotsDePasse : ScenarioBase
         ctx.Journal($"PasswordReveal IsValid={reveal.IsValid}, IsRegexValid={reveal.IsRegexValid}, Strength={reveal.Strength}");
 
         long pire = resultats.Max(r => r.Ms);
-        ctx.Verifier(pire <= 3000,
-            $"Gel regex confirmé : pire évaluation {pire} ms (> 3000 ms) — " +
+        ctx.Verifier(pire <= 1000,
+            $"Gel regex : pire évaluation {pire} ms (> 1000 ms) — " +
             string.Join(" ; ", resultats.Select(r => $"{r.Cas} = {r.Ms} ms")) +
-            ". Cause probable : Regex sans timeout dans ValidateCustomRegex.");
+            ". Attendu v57 : timeout Regex de 100 ms dans ValidateCustomRegex.");
+        ctx.Verifier(!pwd.IsValid && pwd.IsRegexValid,
+            $"Après timeout : IsValid={pwd.IsValid} (attendu False), IsRegexValid={pwd.IsRegexValid} (attendu True : regex bien formé, juste trop lent)");
     }
 }
 
@@ -306,7 +320,9 @@ public sealed class Sec04DataHelperInjection : ScenarioBase
     public override string Controle => "DataHelper";
     public override string Description =>
         "Chaîne de 100 000 paires, clés avec espaces/accents/emoji, valeurs contenant « = » et « ; », " +
-        "SetDataValue avec nom null/vide/« = »/« a;b » : aucune donnée ne doit être perdue ni injectée silencieusement.";
+        "SetDataValue avec nom null/vide/« = »/« a;b » : depuis la v57, l'échappement DataHelper " +
+        "(\\; \\= \\s…) fait survivre ces données à l'aller-retour, et les anciennes chaînes " +
+        "sans échappement se relisent pareil. Aucune donnée perdue ni injectée.";
 
     public override Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -364,12 +380,28 @@ public sealed class Sec04DataHelperInjection : ScenarioBase
         string? injecte = DataHelper.GetDataValue(bouton, "admin");
         ctx.Journal($"SetDataValue(k, « x;admin=oui ») → k=[{reluK}], admin injecté=[{injecte}], Data brut=[{DataHelper.GetData(bouton)}]");
 
-        ctx.Verifier(reluEgal == "piege" && reluAB == "v" && reluK == "x;admin=oui",
+        // Espaces significatifs (v57, C27) : ils survivent à
+        // l'aller-retour grâce à l'échappement \s des bords.
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "k", " v ");
+        string? reluEspaces = DataHelper.GetDataValue(bouton, "k");
+        ctx.Journal($"Valeur «  v  » → relu [{reluEspaces}], Data brut=[{DataHelper.GetData(bouton)}]");
+
+        // Rétrocompatibilité : une ancienne chaîne écrite sans
+        // échappement (antislash littéral) se relit pareil.
+        DataHelper.SetData(bouton, "k=a\\path");
+        string? reluAncien = DataHelper.GetDataValue(bouton, "k");
+        ctx.Journal($"Ancienne chaîne « k=a\\path » → relu [{reluAncien}]");
+
+        ctx.Verifier(reluEgal == "piege" && reluAB == "v" && reluK == "x;admin=oui"
+                && reluEspaces == " v " && reluAncien == "a\\path",
             "Injection/perte silencieuse dans DataHelper : " +
             $"nom « = » relu=[{reluEgal}] (attendu [piege]) ; " +
             $"nom « a;b » relu=[{reluAB}] (attendu [v]), clé fantôme b=[{fantomeB}] ; " +
-            $"valeur « x;admin=oui » relue k=[{reluK}] (attendu [x;admin=oui]), clé injectée admin=[{injecte}]. " +
-            "Cause probable : SerializeData joint les paires par « ; » sans échapper « ; » ni « = ».");
+            $"valeur « x;admin=oui » relue k=[{reluK}] (attendu [x;admin=oui]), clé injectée admin=[{injecte}] ; " +
+            $"valeur «  v  » relue=[{reluEspaces}] (attendu [ v ]) ; " +
+            $"ancienne chaîne relue=[{reluAncien}] (attendu [a\\path]). " +
+            "Attendu v57 : échappement à l'écriture, décodage à la lecture, antislash non reconnu littéral.");
         return Task.CompletedTask;
     }
 }
@@ -1058,12 +1090,13 @@ public sealed class Sec14LiensMarkdownDangereux : ScenarioBase
 {
     public override string Id => "SEC-14";
     public override string Groupe => "Sécurité";
-    public override string Titre => "Liens Markdown dangereux (javascript:, data:, file:)";
+    public override string Titre => "Liens Markdown : liste blanche http/https/mailto";
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
-        "Liens javascript:, data:, file:///C:/Windows/win.ini et URL de 10 000 caractères dans l'aperçu : " +
-        "aucune navigation externe ne doit partir pour les schémas non http/https. " +
-        "Lecture du code v56 : OuvrirLien fait Process.Start(AbsoluteUri, UseShellExecute=true) sans filtre de schéma.";
+        "Liens javascript:, data:, file:///C:/Windows/win.ini, relatif notes.md, mailto: et URL de " +
+        "10 000 caractères dans l'aperçu : depuis la v57, seuls http/https/mailto deviennent des " +
+        "Hyperlink (à la création et de nouveau au clic dans OuvrirLien) ; les autres schémas et " +
+        "les liens relatifs restent du texte brut, aucune navigation ne part.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1078,6 +1111,8 @@ public sealed class Sec14LiensMarkdownDangereux : ScenarioBase
             "[js2](javascript:alert(1))\n\n" +
             "[data](data:text/html;base64,SGVsbG8=)\n\n" +
             "[fichier](file:///C:/Windows/win.ini)\n\n" +
+            "[courriel](mailto:a@b.ca)\n\n" +
+            "[notes](notes.md)\n\n" +
             "[geant](" + urlGeante + ")";
         rtb.MarkdownPreview = true;
         await ctx.PomperAsync();
@@ -1092,6 +1127,12 @@ public sealed class Sec14LiensMarkdownDangereux : ScenarioBase
         }
         ctx.Verifier(liens.Any(l => l.NavigateUri?.Scheme == "https"),
             "Le lien https de contrôle devrait être créé.");
+        ctx.Verifier(liens.Any(l => l.NavigateUri?.Scheme == "mailto"),
+            "Le lien mailto (autorisé par la liste blanche v57) devrait être créé.");
+        ctx.Verifier(!liens.Any(l => (l.NavigateUri?.AbsoluteUri ?? string.Empty).Contains("notes.md")),
+            "Le lien relatif notes.md ne doit pas devenir cliquable (texte brut).");
+        ctx.Verifier(SecAide.TexteDocument(apercu.Document).Contains("notes.md"),
+            "Le lien relatif refusé doit rester visible en texte dans l'aperçu.");
 
         // Activation simulée du lien javascript: (sûre : le shell n'a pas
         // de handler javascript:, Process.Start échoue et OuvrirLien
@@ -1110,17 +1151,18 @@ public sealed class Sec14LiensMarkdownDangereux : ScenarioBase
         else ctx.Journal("Aucun Hyperlink javascript: créé (le parseur l'a laissé en texte) — sûr.");
 
         // file: et data: ne sont PAS activés ici (file: ouvrirait le
-        // fichier système). Le verdict repose sur NavigateUri + le code
-        // d'OuvrirLien, qui ne filtre aucun schéma.
+        // fichier système). Le verdict repose sur les Hyperlink
+        // créés : la liste blanche v57 (http/https/mailto) est
+        // appliquée à la création, et OuvrirLien la revérifie au clic.
         var dangereux = liens
-            .Where(l => l.NavigateUri != null && l.NavigateUri.Scheme != "http" && l.NavigateUri.Scheme != "https")
+            .Where(l => l.NavigateUri != null && l.NavigateUri.Scheme is not ("http" or "https" or "mailto"))
             .Select(l => l.NavigateUri!.Scheme)
             .Distinct()
             .ToList();
         ctx.Verifier(dangereux.Count == 0,
-            "Liens dangereux cliquables créés pour les schémas : " + string.Join(", ", dangereux) +
-            ". OuvrirLien (RichTextBoxCustom) appelle Process.Start(AbsoluteUri, UseShellExecute=true) sans liste blanche http/https : " +
-            "un clic sur file: ouvrirait le fichier, data:/javascript: partiraient au shell. Attendu sûr : ne créer de Hyperlink que pour http/https.");
+            "Liens cliquables créés hors liste blanche pour les schémas : " + string.Join(", ", dangereux) +
+            ". Attendu v57 : ne créer de Hyperlink que pour http/https/mailto, " +
+            "et OuvrirLien bloque aussi au clic (défense en profondeur).");
     }
 }
 
@@ -1259,5 +1301,105 @@ public sealed class Sec16PasswordBoxLimites : ScenarioBase
         ctx.Verifier(reveal.Password == "Visible123!", "La bascule révélation ne doit pas altérer le mot de passe.");
         ctx.Verifier(reveal.Strength >= PasswordStrength.Good,
             $"« Visible123! » (11 car., 4 types) devrait être au moins Good, obtenu {reveal.Strength}.");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-17 — DataHelper : échappement aller-retour et rétrocompatibilité
+// ---------------------------------------------------------------------
+public sealed class Sec17DataHelperEchappement : ScenarioBase
+{
+    public override string Id => "SEC-17";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "DataHelper : échappement \\; \\= \\s et anciennes chaînes";
+    public override string Controle => "DataHelper";
+    public override string Description =>
+        "Aller-retours SetDataValue/GetDataValue avec séparateurs, retours de ligne, tabulations, " +
+        "espaces de bord et clés hostiles (« a;b », « = ») : l'échappement v57 doit tout faire " +
+        "survivre sans clé parasite ni injection. Anciennes chaînes brutes (SetData) relues pareil " +
+        "quand aucune séquence reconnue n'est présente. La forme sérialisée porte les échappements.";
+
+    public override Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var bouton = new ButtonCustom { Content = "Cible" };
+        ctx.Zone.Children.Add(bouton);
+
+        (string Cle, string Valeur)[] cas =
+        {
+            ("k", "a;b"), ("k", "a=b"), ("k", "x;admin=oui"),
+            ("k", "C:\\path"), ("k", "ligne1\nligne2"), ("k", "\ttab"),
+            ("k", " v "), ("k", "  "), ("k", "a\\;b"),
+            ("a;b", "1"), ("a=b", "2"), ("=", "3"), (";", "4"),
+            ("genre", "Drame; comédie"),
+        };
+        foreach ((string cle, string valeur) in cas)
+        {
+            DataHelper.ClearDataValues(bouton);
+            DataHelper.SetDataValue(bouton, cle, valeur);
+            string? relu = DataHelper.GetDataValue(bouton, cle);
+            int compte = DataHelper.GetAllData(bouton).Count;
+            ctx.Journal($"clé=[{cle}] valeur=[{valeur}] → relu=[{relu}], paires={compte}, Data=[{DataHelper.GetData(bouton)}]");
+            Exiger(relu == valeur,
+                $"Aller-retour clé=[{cle}] valeur=[{valeur}] : relu=[{relu}], Data=[{DataHelper.GetData(bouton)}]");
+            Exiger(compte == 1,
+                $"Clé=[{cle}] valeur=[{valeur}] : {compte} paires relues, attendu 1 (aucune clé parasite)");
+        }
+
+        // Injection : la valeur ne crée pas de clé admin.
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "k", "x;admin=oui");
+        Exiger(DataHelper.GetDataValue(bouton, "admin") == null,
+            $"Injection : clé admin présente après SetDataValue(k, « x;admin=oui »), Data=[{DataHelper.GetData(bouton)}]");
+
+        // Forme sérialisée : les échappements sont visibles.
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "k", "a;b=c");
+        string? brut = DataHelper.GetData(bouton);
+        Exiger(brut != null && brut.Contains("\\;") && brut.Contains("\\="),
+            $"Sérialisation de « a;b=c » : échappements \\; et \\= attendus, Data=[{brut}]");
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "k", " v ");
+        brut = DataHelper.GetData(bouton);
+        Exiger(brut != null && brut.Contains("\\s"),
+            $"Sérialisation de «  v  » : espaces de bord en \\s attendus, Data=[{brut}]");
+
+        // Rétrocompatibilité : anciennes chaînes brutes relues pareil.
+        (string Brut, string Cle, string Attendu)[] anciens =
+        {
+            ("k=a\\path", "k", "a\\path"),
+            ("a=1;b=2", "a", "1"),
+            ("a=1;b=2", "b", "2"),
+            ("k==v", "k", "=v"),
+            ("k = v", "k", "v"),
+            ("k=a b", "k", "a b"),
+            ("k=\\u00ZZ", "k", "\\u00ZZ"),
+        };
+        foreach ((string brutAncien, string cle, string attendu) in anciens)
+        {
+            DataHelper.SetData(bouton, brutAncien);
+            string? relu = DataHelper.GetDataValue(bouton, cle);
+            ctx.Journal($"Ancienne chaîne « {brutAncien} » → [{cle}]=[{relu}]");
+            Exiger(relu == attendu,
+                $"Rétrocompatibilité « {brutAncien} » : [{cle}] relu=[{relu}], attendu=[{attendu}]");
+        }
+
+        // Séquence reconnue dans une ancienne chaîne : décodée
+        // (prix documenté de l'échappement).
+        DataHelper.SetData(bouton, "k=a\\nb");
+        Exiger(DataHelper.GetDataValue(bouton, "k") == "a\nb",
+            $"« k=a\\nb » : \\n reconnu doit décoder en vrai retour, relu=[{DataHelper.GetDataValue(bouton, "k")}]");
+
+        // FindByData retrouve la valeur échappée.
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "genre", "Drame; comédie");
+        var trouves = DataHelper.FindByData(ctx.Zone, "genre", "Drame; comédie");
+        Exiger(trouves.Count == 1 && ReferenceEquals(trouves[0], bouton),
+            $"FindByData(genre, « Drame; comédie ») : {trouves.Count} élément(s), attendu le bouton");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        return Task.CompletedTask;
     }
 }

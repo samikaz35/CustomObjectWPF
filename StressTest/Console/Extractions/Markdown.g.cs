@@ -1,10 +1,14 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RichTextBoxCustom.cs:4266 le 2026-12-01 — adaptations : verbatim sauf visibilité.
-// Extrait de RichTextBoxCustom.cs:4276 le 2026-12-01 — adaptations : verbatim sauf visibilité.
-// Extrait de RichTextBoxCustom.cs:4287 le 2026-12-01 — adaptations : verbatim sauf visibilité (la segmentation est déjà pure dans l'original : aucun type WPF entre les marqueurs DEBUT/FIN SEGMENTATION PURE).
-// Extrait de RichTextBoxCustom.cs:4199 le 2026-12-01 — adaptations : corps de ParseAvecCorrespondance sans la construction FlowDocument : le switch de création de blocs WPF et doc.Blocks.Add sont retirés, BlocSource(bloc, ...) devient un tuple (Debut, Longueur, Source, Genre) avec le même Substring(segment.Debut, segment.Longueur).
-// Extrait de RichTextBoxCustom.cs:4558 le 2026-12-01 — adaptations : InlineCollection -> List<MorceauInline> aplatie : Run -> MorceauInline avec les drapeaux gras/italique des Span englobants (la récursion transmet gras:true / italique:true au lieu de créer un Span), Hyperlink -> MorceauInline avec Url = uri.AbsoluteUri (le clic OuvrirLien n'est pas extrait). Le balayage (IndexOf, ordre des marqueurs, récursion) est inchangé : mêmes recherches, même profondeur, même complexité.
-// Extrait de RichTextBoxCustom.cs:4653 le 2026-12-01 — adaptations : verbatim.
+// Extrait de RichTextBoxCustom.cs:4388 le 2026-12-01 — adaptations : verbatim sauf visibilité.
+// Extrait de RichTextBoxCustom.cs:4398 le 2026-12-01 — adaptations : verbatim sauf visibilité.
+// Extrait de RichTextBoxCustom.cs:4409 le 2026-12-01 — adaptations : verbatim sauf visibilité (la segmentation est déjà pure dans l'original : aucun type WPF entre les marqueurs DEBUT/FIN SEGMENTATION PURE) ; EstNombreAscii (v57, C24) est extrait ci-dessous.
+// Extrait de RichTextBoxCustom.cs:4642 le 2026-12-01 — adaptations : verbatim sauf visibilité (marqueur de liste numérotée : 1 à 9 chiffres ASCII seulement, v57 C24).
+// Extrait de RichTextBoxCustom.cs:4854 le 2026-12-01 — adaptations : verbatim sauf visibilité (liste blanche http/https/mailto, v57 C3 ; Uri est un type System, aucun type WPF).
+// Extrait de RichTextBoxCustom.cs:1342 le 2026-12-01 — adaptations : verbatim sauf visibilité (séparateurs v57 W11 : espace, tabulation, retours, U+00A0, U+202F).
+// Extrait de RichTextBoxCustom.cs:1175 le 2026-12-01 — adaptations : verbatim sauf visibilité (comparaison à retours près de la pose externe identique, v57 W10).
+// Extrait de RichTextBoxCustom.cs:4321 le 2026-12-01 — adaptations : corps de ParseAvecCorrespondance sans la construction FlowDocument : le switch de création de blocs WPF et doc.Blocks.Add sont retirés, BlocSource(bloc, ...) devient un tuple (Debut, Longueur, Source, Genre) avec le même Substring(segment.Debut, segment.Longueur).
+// Extrait de RichTextBoxCustom.cs:4715 le 2026-12-01 — adaptations : InlineCollection -> List<MorceauInline> aplatie : Run -> MorceauInline avec les drapeaux gras/italique des Span englobants (la récursion transmet gras:true / italique:true au lieu de créer un Span), Hyperlink -> MorceauInline avec Url = uri.AbsoluteUri (le clic OuvrirLien n'est pas extrait) ; un schéma refusé par EstSchemaAutorise (extrait ci-dessus) tombe dans le texte brut, comme l'original. Le balayage v57 (positions prochainFermant/prochainParen mémorisées, linéaire — C13) est dans le corps verbatim.
+// Extrait de RichTextBoxCustom.cs:4838 le 2026-12-01 — adaptations : verbatim.
 
 #nullable enable
 
@@ -52,9 +56,11 @@ public static class MarkdownExtrait
         {
             if (i == markdown.Length || markdown[i] == '\n')
             {
-                bool terminee = i < markdown.Length;
                 string contenu = markdown[debutLigne..i];
-                if (terminee && contenu.EndsWith("\r", StringComparison.Ordinal))
+                // Le \r d'un \r\n n'est pas du contenu — ni celui
+                // d'un \r final sans \n (v57, C25 : "a\r" donnait
+                // une Longueur de 2, retour final inclus).
+                if (contenu.EndsWith("\r", StringComparison.Ordinal))
                 {
                     contenu = contenu[..^1];
                 }
@@ -112,11 +118,28 @@ public static class MarkdownExtrait
 
         void FermerBlocCode(int derniereLigne)
         {
+            // Longueur sans le retour de ligne final (v57, C25) :
+            // un bloc ``` jamais refermé se fermait sur la ligne
+            // fantôme après le dernier \n, et fins incluait ce
+            // retour ("```\ncode\n" : 9 au lieu de 8). On retire
+            // un terminateur final (\n, \r\n ou \r) s'il y en a
+            // un ; pour un bloc refermé, fins finit sur les ```,
+            // rien n'est retiré.
+            int fin = fins[derniereLigne];
+            if (fin > debuts[codePremiereLigne] && markdown[fin - 1] == '\n')
+            {
+                fin--;
+                if (fin > debuts[codePremiereLigne] && markdown[fin - 1] == '\r') fin--;
+            }
+            else if (fin > debuts[codePremiereLigne] && markdown[fin - 1] == '\r')
+            {
+                fin--;
+            }
             segments.Add(new SegmentMarkdown
             {
                 Genre = GenreBlocMarkdown.BlocCode,
                 Debut = debuts[codePremiereLigne],
-                Longueur = fins[derniereLigne] - debuts[codePremiereLigne],
+                Longueur = fin - debuts[codePremiereLigne],
                 Lignes = new List<string>(lignesCode)
             });
             lignesCode.Clear();
@@ -218,8 +241,12 @@ public static class MarkdownExtrait
             }
 
             // Numéros : 1. , 2. ... (n'importe quel nombre, comme en Markdown).
+            // Chiffres ASCII seulement (v57, C24) : int.TryParse
+            // acceptait signe et espaces ("-1. x", "+1. x", " 1. x"
+            // lus comme des listes) et dépendait de la culture du
+            // thread pour les chiffres non ASCII.
             int point = coupe.IndexOf(". ", StringComparison.Ordinal);
-            if (point > 0 && int.TryParse(coupe[..point], out _))
+            if (point > 0 && EstNombreAscii(coupe[..point]))
             {
                 ViderParagraphe();
                 AjouterElementListe(coupe[(point + 2)..], true, index);
@@ -242,6 +269,38 @@ public static class MarkdownExtrait
         }
         return segments;
     }
+    public static bool EstNombreAscii(string texte)
+    {
+        if (texte.Length == 0 || texte.Length > 9) return false;
+        foreach (char c in texte)
+        {
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
+    }
+    public static bool EstSchemaAutorise(Uri uri)
+        => uri.Scheme is "http" or "https" or "mailto";
+    public static int CompterMots(string texte)
+    {
+        int mots = 0;
+        bool dansMot = false;
+        foreach (char ch in texte)
+        {
+            bool separateur = ch is ' ' or '\t' or '\r' or '\n' or '\u00A0' or '\u202F';
+            if (!separateur && !dansMot)
+            {
+                mots++;
+                dansMot = true;
+            }
+            else if (separateur)
+            {
+                dansMot = false;
+            }
+        }
+        return mots;
+    }
+    public static string NormaliserRetoursLigne(string texte)
+        => texte.Replace("\r\n", "\n").Replace("\r", "\n");
     public static List<(int Debut, int Longueur, string Source, GenreBlocMarkdown Genre)> Correspondance(string markdown)
     {
         var blocs = new List<(int Debut, int Longueur, string Source, GenreBlocMarkdown Genre)>();
@@ -260,6 +319,16 @@ public static class MarkdownExtrait
     public static void AjouterInline(List<MorceauInline> inlines, string texte, bool gras = false, bool italique = false)
     {
         int i = 0;
+        // Positions mémorisées du prochain ']' et du prochain ')'
+        // (v57, C13) : sans elles, chaque '[' relançait un
+        // IndexOf jusqu'à la fin du texte — 200 000 '[' prenaient
+        // ~1 s (quadratique). -2 = pas encore cherché, -1 = absent
+        // (toute recherche ultérieure donne aussi -1). Un ']' déjà
+        // trouvé après la position courante est forcément le
+        // premier ']' après elle : on le réutilise. Même logique
+        // pour ')' (les débuts de recherche ne reculent jamais).
+        int prochainFermant = -2;
+        int prochainParen = -2;
         while (i < texte.Length)
         {
             // Code `...` (littéral, pas de formatage dedans).
@@ -307,18 +376,36 @@ public static class MarkdownExtrait
                 continue;
             }
 
-            // Lien [texte](url).
+            // Lien [texte](url). Schémas autorisés seulement
+            // (http, https, mailto — v57, C3) : javascript:, file:
+            // et les liens relatifs (/page, notes.md) restent du
+            // texte brut, jamais un lien cliquable.
             if (texte[i] == '[')
             {
-                int finTexte = texte.IndexOf(']', i + 1);
+                int finTexte;
+                if (prochainFermant == -1) finTexte = -1;
+                else if (prochainFermant > i) finTexte = prochainFermant;
+                else
+                {
+                    finTexte = texte.IndexOf(']', i + 1);
+                    prochainFermant = finTexte;
+                }
                 if (finTexte > i + 1 && finTexte + 1 < texte.Length && texte[finTexte + 1] == '(')
                 {
-                    int finUrl = texte.IndexOf(')', finTexte + 2);
+                    int finUrl;
+                    if (prochainParen == -1) finUrl = -1;
+                    else if (prochainParen >= finTexte + 2) finUrl = prochainParen;
+                    else
+                    {
+                        finUrl = texte.IndexOf(')', finTexte + 2);
+                        prochainParen = finUrl;
+                    }
                     if (finUrl > finTexte + 2)
                     {
                         string libelle = texte[(i + 1)..finTexte];
                         string url = texte[(finTexte + 2)..finUrl];
-                        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
+                        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
+                            && EstSchemaAutorise(uri))
                         {
                             inlines.Add(new MorceauInline(libelle, gras, italique, false, uri.AbsoluteUri));
                             i = finUrl + 1;

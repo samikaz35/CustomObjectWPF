@@ -13,21 +13,33 @@ public static class TestsRangeSlider
 {
     private static string N(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 
+    // Simulateur fidèle à la coercition WPF : chaque pose garde sa
+    // valeur de BASE, et la valeur effective est recalculée depuis
+    // la base à chaque changement de borne (CoerceValue relit la
+    // base, pas l'ancienne effective). Poser Minimum re-coerce
+    // Maximum depuis sa base (OnMinimumChangedInternal), poser
+    // Maximum re-coerce Minimum depuis sa base
+    // (OnMaximumChangedInternal, v57 C6), puis Lower/Upper sont
+    // re-bornées dans cet ordre.
     private sealed class Etat
     {
+        public double MinBase = 0, MaxBase = 100;
         public double Min = 0, Max = 100, Lo = 0, Up = 100;
 
         public void PoserMinimum(double v)
         {
-            Min = RangeSliderExtrait.CoerceMinimum(v);
-            Max = RangeSliderExtrait.CoerceMaximum(Max, Min);
+            MinBase = v;
+            Min = RangeSliderExtrait.CoerceMinimum(v, Max);
+            Max = RangeSliderExtrait.CoerceMaximum(MaxBase, Min);
             Lo = RangeSliderExtrait.ClampLower(Lo, Min, Up, Max);
             Up = RangeSliderExtrait.ClampUpper(Up, Min, Lo, Max);
         }
 
         public void PoserMaximum(double v)
         {
+            MaxBase = v;
             Max = RangeSliderExtrait.CoerceMaximum(v, Min);
+            Min = RangeSliderExtrait.CoerceMinimum(MinBase, Max);
             Lo = RangeSliderExtrait.ClampLower(Lo, Min, Up, Max);
             Up = RangeSliderExtrait.ClampUpper(Up, Min, Lo, Max);
         }
@@ -108,13 +120,46 @@ public static class TestsRangeSlider
 
     public static void Test_RangeSlider_NaN()
     {
-        Cadre.VerifierEgal(0.0, RangeSliderExtrait.CoerceMinimum(double.NaN), "CoerceMinimum(NaN) -> défaut 0");
+        Cadre.VerifierEgal(0.0, RangeSliderExtrait.CoerceMinimum(double.NaN, 100), "CoerceMinimum(NaN) -> défaut 0");
         Cadre.VerifierEgal(100.0, RangeSliderExtrait.CoerceMaximum(double.NaN, 50), "CoerceMaximum(NaN, Min=50) -> défaut 100");
         Cadre.VerifierEgal(150.0, RangeSliderExtrait.CoerceMaximum(double.NaN, 150), "CoerceMaximum(NaN, Min=150) -> 150");
         Cadre.VerifierEgal(10.0, RangeSliderExtrait.ClampLower(double.NaN, 10, 80, 100), "ClampLower(NaN) -> Minimum");
         Cadre.VerifierEgal(100.0, RangeSliderExtrait.ClampUpper(double.NaN, 10, 20, 100), "ClampUpper(NaN) -> Maximum");
-        Cadre.VerifierEgal(double.PositiveInfinity, RangeSliderExtrait.CoerceMinimum(double.PositiveInfinity),
-            "CoerceMinimum(+Infini) : seul NaN est refusé");
+        // v57 (C6) : Minimum +infini est borné à Maximum — avant, il
+        // passait tel quel et cassait LowerValue <= UpperValue.
+        Cadre.VerifierEgal(100.0, RangeSliderExtrait.CoerceMinimum(double.PositiveInfinity, 100),
+            "CoerceMinimum(+Infini, Maximum=100) -> 100 (v57, C6)");
+        Cadre.VerifierEgal(double.PositiveInfinity,
+            RangeSliderExtrait.CoerceMinimum(double.PositiveInfinity, double.PositiveInfinity),
+            "CoerceMinimum(+Infini, Maximum=+Infini) -> +Infini (pas au-dessus)");
+        Cadre.VerifierEgal(double.NegativeInfinity, RangeSliderExtrait.CoerceMinimum(double.NegativeInfinity, 100),
+            "CoerceMinimum(-Infini) : gardé tel quel (ne dépasse jamais Maximum)");
+        Cadre.VerifierEgal(0.0, RangeSliderExtrait.EffectiveMinimum(double.NaN, double.NaN),
+            "EffectiveMinimum(NaN, NaN) -> 0 (défauts 0/100)");
+        Cadre.VerifierEgal(50.0, RangeSliderExtrait.EffectiveMinimum(80, 50),
+            "EffectiveMinimum(80, 50) -> 50 (inversion -> borne haute)");
+        Cadre.VerifierEgal(100.0, RangeSliderExtrait.EffectiveMaximum(double.NaN),
+            "EffectiveMaximum(NaN) -> défaut 100");
+    }
+
+    public static void Test_RangeSlider_RatioOf()
+    {
+        Cadre.VerifierEgal(0.5, RangeSliderExtrait.RatioOf(50, 100, 0, 100), "RatioOf(50, [0,100]) -> 0.5");
+        Cadre.VerifierEgal(0.0, RangeSliderExtrait.RatioOf(50, 0, 0, 100), "RatioOf range 0 -> 0");
+        Cadre.VerifierEgal(0.0, RangeSliderExtrait.RatioOf(50, double.NaN, 0, 100), "RatioOf range NaN -> 0");
+        Cadre.VerifierEgal(0.0, RangeSliderExtrait.RatioOf(50, -100, 0, 100), "RatioOf range négatif -> 0");
+        Cadre.VerifierEgal(1.0, RangeSliderExtrait.RatioOf(double.PositiveInfinity, double.PositiveInfinity, 0, double.PositiveInfinity),
+            "RatioOf(+Infini/+Infini) -> 1 (valeur à Maximum)");
+        Cadre.VerifierEgal(0.0, RangeSliderExtrait.RatioOf(double.NaN, 100, 0, 100),
+            "RatioOf(NaN) -> 0 (ratio NaN, pas à Maximum)");
+        Cadre.VerifierEgal(1.0, RangeSliderExtrait.RatioOf(150, 100, 0, 100), "RatioOf au-dessus -> borné 1");
+        Cadre.VerifierEgal(0.0, RangeSliderExtrait.RatioOf(-10, 100, 0, 100), "RatioOf en dessous -> borné 0");
+        foreach (double v in Cadre.FuzzDoubles(57, 5000))
+        {
+            double r = RangeSliderExtrait.RatioOf(v, 100, 0, 100);
+            Cadre.Verifier(r >= 0 && r <= 1 && !double.IsNaN(r),
+                $"RatioOf({N(v)}) : attendu dans [0,1], obtenu {N(r)}");
+        }
     }
 
     public static void Test_RangeSlider_PasEtGeometrie()

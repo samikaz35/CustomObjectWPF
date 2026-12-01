@@ -131,9 +131,10 @@ public class FilePickerCustom : Control
     /// "Tous les fichiers|*.*", EN "All files|*.*", DE "Alle
     /// Dateien|*.*", ES "Todos los archivos|*.*") ; une valeur
     /// explicite gagne toujours. Ex. : "Images|*.png;*.jpg;*.jpeg|
-    /// Tous les fichiers|*.*". Un filtre mal formé fait planter
-    /// la boîte de dialogue (ArgumentException, comme avec un
-    /// OpenFileDialog classique).
+    /// Tous les fichiers|*.*". Un filtre mal formé ne plante plus
+    /// (v57, W12) : à l'ouverture, le dialogue retombe sur le filtre
+    /// localisé « tous les fichiers » au lieu de lever
+    /// ArgumentException comme un OpenFileDialog classique.
     /// </summary>
     public static readonly DependencyProperty FilterProperty =
         DependencyProperty.Register(
@@ -1170,7 +1171,18 @@ public class FilePickerCustom : Control
         // Résolution à l'usage (v56) : valeur explicite si
         // l'app en a posé une, sinon le texte localisé de la
         // table (les DPs ne sont jamais réécrits).
-        dialog.Filter = FiltreEffectif();
+        // Filtre mal formé (v57, W12) : le setter de Filter lève
+        // ArgumentException — on retombe alors sur le filtre localisé
+        // « tous les fichiers » au lieu de planter l'ouverture du
+        // dialogue.
+        try
+        {
+            dialog.Filter = FiltreEffectif();
+        }
+        catch (ArgumentException)
+        {
+            dialog.Filter = TexteLangue("FilePicker_Dialog_FilterAllFiles", "All files") + "|*.*";
+        }
         dialog.Title = TitreEffectif();
         // Extension par défaut (Save surtout) : si l'utilisateur tape
         // un nom sans extension, Windows ajoute celle-ci (si

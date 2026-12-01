@@ -141,6 +141,10 @@ public partial class MainWindow : Window
         // l'erreur — plus d'instance déclarée à gérer. L'hôte est
         // le Grid racine : Show cherche un Panel ancêtre, et une
         // fenêtre n'en a pas (Show(this, ...) serait un no-op).
+        // Empilement (v57) : plusieurs Show rapprochés dans le
+        // même coin se décalent au lieu de se recouvrir, et
+        // redescendent quand un toast se ferme — rien à brancher
+        // ici, Show s'en occupe (voir NOTES-TEST.md, section v57).
         ToastCustom.Show(racine, titre, message, succes ? ToastType.Success : ToastType.Error);
     }
 

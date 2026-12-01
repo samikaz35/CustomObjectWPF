@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 56
+// VERSION : 57
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -516,6 +516,47 @@
 //        TitrePropriete), 31 contrôles, 42 pages, 742
 //        propriétés, 43 événements, 1142 clés de langue.
 //        Détails : Log-v56.txt.
+//   v57 (2026-12-01) : durcir la librairie contre les constats
+//        du StressTest (gel regex, liens Markdown, crashs,
+//        résultats faux) et trancher les questions v56.
+//        Sécurité : regex InputMask / CustomRegex avec timeout
+//        100 ms et ancrage strict \A…\z (un motif piégé marque
+//        le texte invalide au lieu de geler la frappe) ; liens
+//        Markdown en liste blanche http / https / mailto (les
+//        relatifs restent du texte, revérifiée avant l'ouverture) ;
+//        Filter FilePicker mal formé -> repli « tous les fichiers ».
+//        Crashs et parsing : formats invalides protégés
+//        (DatePicker / NumericUpDown), AutoComplete chemins
+//        pointés + getter gardé, TimePicker rejet hors [0, 24 h)
+//        au commit (« 14h30 » accepté, affichage normalisé
+//        modulo 24 h, pose en code non coercée), DatePicker
+//        commit à minuit, séparateurs de milliers acceptés.
+//        Résultats : ComboBox SelectionChanged sur changement
+//        d'index (doublons inclus), SilentUpdate cross-thread
+//        corrigé (le scope se ferme là où il s'est ouvert),
+//        RangeSlider bornes non finies bornées, DataHelper
+//        échappement (\\ \; \= \n \r \t \s \uXXXX, lecture
+//        rétrocompatible, espaces de valeur préservés), Slider
+//        ApplySnap sans NaN, Pagination sans débordement, force
+//        de mot de passe Unicode (accents = lettres, emoji = 1),
+//        Segmenter chiffres ASCII, compteur de mots U+00A0 /
+//        U+202F, scanner Markdown linéaire, correcteur suit
+//        UiLanguage hors des 4 langues, Undo préservé sur pose
+//        externe identique. Décisions confirmées : DisplayDate
+//        et Document TwoWay par défaut, ProgressBar / Circular
+//        Value coercée [Minimum, Maximum] (NaN -> Minimum),
+//        Toast Show empilé par coin (écart 8 px), Segmented
+//        SelectedIndex défaut 0 + SelectionChanged au chargement
+//        gardés, ComboBox efface hors liste vs Segmented clamp
+//        (chacun son précédent WPF), Theme.Clone garde le Name,
+//        ColorConfirmed non gardé par SilentUpdate (geste).
+//        Nouveautés : RichTextBox.MarkdownBlockEditingEnabled
+//        (vrai par défaut : faux = aperçu en lecture, source
+//        éditable), ColorPicker.UiLanguage (textes FR/EN/DE/ES,
+//        inconnue -> anglais). Vitrine : 555 exemples + 39 blocs
+//        de code (594 cartes TitrePropriete), 31 contrôles,
+//        42 pages, 744 propriétés, 43 événements, 1162 clés de
+//        langue. Détails : Log-v57.txt.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -527,6 +568,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 56;
+    public const int Version = 57;
 }
 

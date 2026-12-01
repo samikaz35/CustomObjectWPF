@@ -55,12 +55,28 @@
                              Background="{DynamicResource ThemeBackground}"
                              BorderBrush="{DynamicResource ThemeBorder}" />
 
-        <!-- Critique en Markdown -->
-        <TextBlock Text="{DynamicResource fiche_critique}" FontSize="13" FontWeight="SemiBold"
-                   Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+        <!-- Critique en Markdown, avec l'interrupteur d'édition
+             par bloc (v57) : lié directement à la propriété
+             MarkdownBlockEditingEnabled du RichTextBox ci-dessous
+             (ElementName, TwoWay par le IsChecked de
+             l'interrupteur). À faux, l'aperçu reste lisible mais
+             un clic sur un bloc ne rouvre plus son édition. -->
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+            <TextBlock Text="{DynamicResource fiche_critique}" FontSize="13" FontWeight="SemiBold"
+                       Foreground="{DynamicResource ThemeForeground}" VerticalAlignment="Center" />
+            <custom:ToggleSwitchCustom x:Name="tglEditionBloc" Margin="16,0,0,0"
+                                       Content="{DynamicResource fiche_edition_bloc}"
+                                       IsChecked="{Binding MarkdownBlockEditingEnabled, ElementName=critique}"
+                                       Foreground="{DynamicResource ThemeForeground}"
+                                       OnBrush="{DynamicResource ThemeAccent}" />
+        </StackPanel>
         <!-- UiLanguage (v55) : posée en code dans Rafraichir() depuis
              la langue de l'app ; les infobulles viennent des tables
-             embarquées de la librairie. -->
+             embarquées de la librairie. La critique reste liée par
+             Text (le modèle stocke une chaîne) : Document est
+             aussi TwoWay par défaut depuis la v57, mais il sert
+             aux applications dont le modèle garde un FlowDocument
+             (voir NOTES-TEST.md, section v57). -->
         <custom:RichTextBoxCustom x:Name="critique" ShowToolbar="True" MinHeight="220" Text="{Binding Critique}"
                                   Margin="0,0,0,12"
                                   Foreground="{DynamicResource ThemeForeground}"

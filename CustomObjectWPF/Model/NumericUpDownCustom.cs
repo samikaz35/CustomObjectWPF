@@ -107,7 +107,8 @@ public class NumericUpDownCustom : Control
     /// Format d'affichage de la valeur (ex. : "0.00" pour 2 décimales,
     /// "C2" pour un prix, "0' %'" pour un pourcentage). Null = nombre brut.
     /// C'est de l'affichage seulement : quand on tape, on tape le nombre
-    /// brut (ex. : 9,99, pas 9,99 €).
+    /// brut (ex. : 9,99, pas 9,99 €). Un format invalide ne plante
+    /// pas : le champ retombe sur le nombre brut (v57, C5).
     /// </summary>
     public static readonly DependencyProperty FormatProperty =
         DependencyProperty.Register(
@@ -618,19 +619,32 @@ public class NumericUpDownCustom : Control
     private void SyncTextFromValue()
     {
         if (_valueBox == null) return;
-        _valueBox.Text = Format != null
-            ? Value.ToString(Format, CultureInfo.CurrentCulture)
-            : Value.ToString(CultureInfo.CurrentCulture);
+        // Format invalide (ex. : Format="x" en XAML) : repli sur le
+        // nombre brut au lieu de planter au premier affichage
+        // (v57, C5 — même garde que TimePickerCustom, RA5.8).
+        try
+        {
+            _valueBox.Text = Format != null
+                ? Value.ToString(Format, CultureInfo.CurrentCulture)
+                : Value.ToString(CultureInfo.CurrentCulture);
+        }
+        catch (FormatException)
+        {
+            _valueBox.Text = Value.ToString(CultureInfo.CurrentCulture);
+        }
     }
 
     /// <summary>
     /// Valide le texte tapé : nombre accepté (borné), texte invalide
-    /// = retour à la dernière valeur.
+    /// = retour à la dernière valeur. Les séparateurs de milliers
+    /// de la culture sont acceptés (« 1,000 » en-US, « 1 000 »
+    /// fr-FR, v57 C17) : on tape le nombre brut, mais groupé si on
+    /// veut.
     /// </summary>
     private void CommitText()
     {
         if (_valueBox == null) return;
-        if (double.TryParse(_valueBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double parsed)
+        if (double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed)
             && double.IsFinite(parsed))
         {
             // SetCurrentValue : la saisie met à jour la source d'un
