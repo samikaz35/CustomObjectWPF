@@ -2786,16 +2786,16 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="AllowHalfIcons (nouveau v54)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="AllowHalfStars (nouveau v54)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0485}" Style="{StaticResource Description}" />
-                            <custom:RatingCustom Value="3.5" AllowHalfIcons="True" />
+                            <custom:RatingCustom Value="3.5" AllowHalfStars="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsReadOnly" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0486}" Style="{StaticResource Description}" />
-                            <custom:RatingCustom Value="3.5" AllowHalfIcons="True" IsReadOnly="True" />
+                            <custom:RatingCustom Value="3.5" AllowHalfStars="True" IsReadOnly="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2816,7 +2816,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0491}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0492}" Style="{StaticResource Description}" />
-                            <custom:RatingCustom x:Name="ratingDemo" Value="2.5" AllowHalfIcons="True" ValueChanged="RatingDemo_ValueChanged" />
+                            <custom:RatingCustom x:Name="ratingDemo" Value="2.5" AllowHalfStars="True" ValueChanged="RatingDemo_ValueChanged" />
                             <TextBlock x:Name="txtValeurRating" Text="{DynamicResource t0493}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,8" />
                             <Button x:Name="btnMettre4Rating" Content="{DynamicResource t0494}" Width="160" Height="36" HorizontalAlignment="Left" Click="BtnMettre4Rating_Click" />
                         </StackPanel>
