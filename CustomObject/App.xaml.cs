@@ -1,7 +1,5 @@
 using System.Windows;
 
-using CustomObjectWPF.Model;
-
 namespace Vitrine;
 
 /// <summary>

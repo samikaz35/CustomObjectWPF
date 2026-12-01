@@ -15,6 +15,10 @@
 // elle reste visible avec la barre d'outils, dans tous les modes
 // (source, aperçu, édition de bloc), et les compteurs suivent la
 // frappe en direct, y compris pendant l'édition d'un bloc (v54).
+// Les textes du contrôle (infobulles, barre de statut,
+// correcteur) sont embarqués en FR/EN/DE/ES (v55) : la langue
+// suit UiLanguage (ou la Language héritée), repli anglais hors
+// des 4 langues.
 // Wrapper Control (comme PasswordBoxCustom) autour d'un vrai RichTextBox :
 // la barre d'outils et l'aperçu imposent un conteneur, et on garde le
 // Document / la sélection du RichTextBox d'origine.
@@ -51,6 +55,8 @@ namespace CustomObjectWPF.Model;
 /// Zone de texte riche avec barre d'outils « Word » (ShowToolbar) et
 /// lecture Markdown (MarkdownPreview). Le texte brut (ou la source
 /// Markdown) passe par Text ; le document mis en forme par Document.
+/// Ses propres textes (infobulles, statut, correcteur) suivent
+/// UiLanguage (ou la Language héritée), textes FR/EN/DE/ES embarqués.
 /// </summary>
 public class RichTextBoxCustom : Control
 {
@@ -179,6 +185,22 @@ public class RichTextBoxCustom : Control
             typeof(bool),
             typeof(RichTextBoxCustom),
             new PropertyMetadata(false, OnSpellCheckChanged));
+
+    /// <summary>
+    /// Langue des textes du contrôle (infobulles de la barre
+    /// d'outils, barre de statut, correcteur orthographique) :
+    /// une étiquette BCP 47 ("fr-FR", "en-US", "de-DE",
+    /// "es-ES"...). Vide (défaut) = suit la Language héritée
+    /// (celle de la fenêtre). Textes embarqués FR/EN/DE/ES ;
+    /// une autre langue retombe en anglais pour les textes, et
+    /// le correcteur garde la Language héritée telle quelle.
+    /// </summary>
+    public static readonly DependencyProperty UiLanguageProperty =
+        DependencyProperty.Register(
+            nameof(UiLanguage),
+            typeof(string),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata("", OnUiLanguageChanged));
 
     /// <summary>
     /// Coins arrondis du champ. 0 = rectangle vif. Défaut : 10.
@@ -484,6 +506,12 @@ public class RichTextBoxCustom : Control
     {
         get => (bool)GetValue(SpellCheckEnabledProperty);
         set => SetValue(SpellCheckEnabledProperty, value);
+    }
+
+    public string UiLanguage
+    {
+        get => (string)GetValue(UiLanguageProperty);
+        set => SetValue(UiLanguageProperty, value);
     }
 
     public CornerRadius CornerRadius
@@ -822,20 +850,15 @@ public class RichTextBoxCustom : Control
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
 
-        // Langue (v53, P1/E3) : les infobulles de la barre, le texte
-        // de la barre de statut et la langue du correcteur suivent
-        // la bascule FR/EN de LanguageManager. (Dés)abonnement sur
-        // Loaded/Unloaded : LanguageChanged est un événement statique,
-        // on ne garde pas de référence sur un contrôle jeté.
-        Loaded += (_, _) =>
-        {
-            LanguageManager.LanguageChanged -= SurLangueChangee;
-            LanguageManager.LanguageChanged += SurLangueChangee;
-            RefreshTextesBarreOutils();
-            RefreshStatusBar();
-            RefreshLangueCorrecteur();
-        };
-        Unloaded += (_, _) => LanguageManager.LanguageChanged -= SurLangueChangee;
+        // Langue (v55) : les infobulles, la barre de statut et le
+        // correcteur suivent UiLanguage (ou la Language héritée).
+        // Au Loaded, l'héritage de Language est résolu : on
+        // rafraîchit une fois ; ensuite OnPropertyChanged
+        // (LanguageProperty) et le callback de UiLanguage gardent
+        // tout à jour. Aucun abonnement statique : le contrôle se
+        // suffit à lui-même : le gestionnaire de langue reste à
+        // la vitrine.
+        Loaded += (_, _) => RefreshLangueUi();
     }
 
     #endregion
@@ -988,6 +1011,11 @@ public class RichTextBoxCustom : Control
         {
             SpellCheck.SetIsEnabled(c._innerBox, c.SpellCheckEnabled);
         }
+    }
+
+    private static void OnUiLanguageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RichTextBoxCustom c) c.RefreshLangueUi();
     }
 
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1926,6 +1954,17 @@ public class RichTextBoxCustom : Control
 
     #region Template
 
+    // La Language héritée change (xml:lang de la fenêtre, bascule
+    // de langue de l'app hôte) : les textes du contrôle suivent,
+    // comme au changement de UiLanguage (v55). Les méthodes de
+    // rafraîchissement gardent leurs champs null (template pas
+    // encore appliqué pendant le chargement : aucun plantage).
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == LanguageProperty) RefreshLangueUi();
+    }
+
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -2609,7 +2648,7 @@ public class RichTextBoxCustom : Control
         };
         _texteBasculeApercu = new TextBlock
         {
-            Text = TexteLangue("RichTextBox_Toolbar_Markdown", "Source ⇄ Aperçu"),
+            Text = TexteLangue("RichTextBox_Toolbar_Markdown", "Source ⇄ Preview"),
             FontSize = 12,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -3333,21 +3372,194 @@ public class RichTextBoxCustom : Control
 
     #endregion
 
-    #region Barre d'outils v53 (langue, bascule, recherche, statut, molette)
+    #region Barre d'outils (langue embarquée v55, bascule, recherche, statut, molette)
 
-    // Texte d'interface dans la langue active (P1) : vient de la
-    // table de langue ; tant que la clé n'y est pas (v53), on garde
-    // le texte anglais d'origine (aucune régression en attendant).
-    private static string TexteLangue(string cle, string repliAnglais)
+    // --- Langue de l'interface du contrôle (v55) ---
+    // Textes embarqués (FR/EN/DE/ES) : le contrôle se suffit à
+    // lui-même, sans le gestionnaire de langue (fonctionnalité
+    // de la vitrine, déménagée en v55). La langue effective vient de
+    // UiLanguage, sinon de la Language héritée ; hors des 4
+    // langues, les textes retombent en anglais et le correcteur
+    // garde la Language héritée telle quelle (Samuel, 2026-12-01).
+
+    private static readonly Dictionary<string, string> TextesFr = new()
     {
-        string valeur = LanguageManager.Get(cle);
-        return valeur == cle ? repliAnglais : valeur;
+        { "RichTextBox_Toolbar_Font", "Police" },
+        { "RichTextBox_Toolbar_Size", "Taille" },
+        { "RichTextBox_Toolbar_Bold", "Gras" },
+        { "RichTextBox_Toolbar_Italic", "Italique" },
+        { "RichTextBox_Toolbar_Underline", "Souligné" },
+        { "RichTextBox_Toolbar_Strikethrough", "Barré" },
+        { "RichTextBox_Toolbar_TextColor", "Couleur du texte" },
+        { "RichTextBox_Toolbar_Highlight", "Surligneur" },
+        { "RichTextBox_Toolbar_AlignLeft", "Aligner à gauche" },
+        { "RichTextBox_Toolbar_AlignCenter", "Centrer" },
+        { "RichTextBox_Toolbar_AlignRight", "Aligner à droite" },
+        { "RichTextBox_Toolbar_Justify", "Justifier" },
+        { "RichTextBox_Toolbar_Bullets", "Puces" },
+        { "RichTextBox_Toolbar_Numbering", "Numérotation" },
+        { "RichTextBox_Toolbar_Undo", "Annuler" },
+        { "RichTextBox_Toolbar_Redo", "Rétablir" },
+        { "RichTextBox_Toolbar_ClearFormatting", "Effacer la mise en forme" },
+        { "RichTextBox_Toolbar_MoreTools", "Plus d'outils" },
+        { "RichTextBox_Toolbar_Search", "Rechercher" },
+        { "RichTextBox_Toolbar_Markdown", "Source ⇄ Aperçu" },
+        { "RichTextBox_Toolbar_MarkdownTooltip", "Basculer entre la source et l'aperçu" },
+        { "RichTextBox_Search_Title", "Rechercher dans le texte" },
+        { "RichTextBox_Search_Next", "Suivant" },
+        { "RichTextBox_Search_Previous", "Précédent" },
+        { "RichTextBox_Search_NotFound", "Introuvable" },
+        { "RichTextBox_StatusBar", "{0} mots · {1} caractères" },
+        { "RichTextBox_BlockEdit_Tooltip", "Source Markdown — Échap annule, Ctrl+Entrée confirme" },
+    };
+
+    private static readonly Dictionary<string, string> TextesEn = new()
+    {
+        { "RichTextBox_Toolbar_Font", "Font" },
+        { "RichTextBox_Toolbar_Size", "Size" },
+        { "RichTextBox_Toolbar_Bold", "Bold" },
+        { "RichTextBox_Toolbar_Italic", "Italic" },
+        { "RichTextBox_Toolbar_Underline", "Underline" },
+        { "RichTextBox_Toolbar_Strikethrough", "Strikethrough" },
+        { "RichTextBox_Toolbar_TextColor", "Text color" },
+        { "RichTextBox_Toolbar_Highlight", "Highlight" },
+        { "RichTextBox_Toolbar_AlignLeft", "Align left" },
+        { "RichTextBox_Toolbar_AlignCenter", "Align center" },
+        { "RichTextBox_Toolbar_AlignRight", "Align right" },
+        { "RichTextBox_Toolbar_Justify", "Justify" },
+        { "RichTextBox_Toolbar_Bullets", "Bullets" },
+        { "RichTextBox_Toolbar_Numbering", "Numbering" },
+        { "RichTextBox_Toolbar_Undo", "Undo" },
+        { "RichTextBox_Toolbar_Redo", "Redo" },
+        { "RichTextBox_Toolbar_ClearFormatting", "Clear formatting" },
+        { "RichTextBox_Toolbar_MoreTools", "More tools" },
+        { "RichTextBox_Toolbar_Search", "Search" },
+        { "RichTextBox_Toolbar_Markdown", "Source ⇄ Preview" },
+        { "RichTextBox_Toolbar_MarkdownTooltip", "Switch between source and preview" },
+        { "RichTextBox_Search_Title", "Search in the text" },
+        { "RichTextBox_Search_Next", "Next" },
+        { "RichTextBox_Search_Previous", "Previous" },
+        { "RichTextBox_Search_NotFound", "Not found" },
+        { "RichTextBox_StatusBar", "{0} words · {1} characters" },
+        { "RichTextBox_BlockEdit_Tooltip", "Markdown source — Esc cancels, Ctrl+Enter confirms" },
+    };
+
+    private static readonly Dictionary<string, string> TextesDe = new()
+    {
+        { "RichTextBox_Toolbar_Font", "Schriftart" },
+        { "RichTextBox_Toolbar_Size", "Größe" },
+        { "RichTextBox_Toolbar_Bold", "Fett" },
+        { "RichTextBox_Toolbar_Italic", "Kursiv" },
+        { "RichTextBox_Toolbar_Underline", "Unterstrichen" },
+        { "RichTextBox_Toolbar_Strikethrough", "Durchgestrichen" },
+        { "RichTextBox_Toolbar_TextColor", "Textfarbe" },
+        { "RichTextBox_Toolbar_Highlight", "Hervorheben" },
+        { "RichTextBox_Toolbar_AlignLeft", "Linksbündig" },
+        { "RichTextBox_Toolbar_AlignCenter", "Zentriert" },
+        { "RichTextBox_Toolbar_AlignRight", "Rechtsbündig" },
+        { "RichTextBox_Toolbar_Justify", "Blocksatz" },
+        { "RichTextBox_Toolbar_Bullets", "Aufzählungszeichen" },
+        { "RichTextBox_Toolbar_Numbering", "Nummerierung" },
+        { "RichTextBox_Toolbar_Undo", "Rückgängig" },
+        { "RichTextBox_Toolbar_Redo", "Wiederholen" },
+        { "RichTextBox_Toolbar_ClearFormatting", "Formatierung löschen" },
+        { "RichTextBox_Toolbar_MoreTools", "Weitere Werkzeuge" },
+        { "RichTextBox_Toolbar_Search", "Suchen" },
+        { "RichTextBox_Toolbar_Markdown", "Quelle ⇄ Vorschau" },
+        { "RichTextBox_Toolbar_MarkdownTooltip", "Zwischen Quelle und Vorschau wechseln" },
+        { "RichTextBox_Search_Title", "Im Text suchen" },
+        { "RichTextBox_Search_Next", "Weiter" },
+        { "RichTextBox_Search_Previous", "Zurück" },
+        { "RichTextBox_Search_NotFound", "Nicht gefunden" },
+        { "RichTextBox_StatusBar", "{0} Wörter · {1} Zeichen" },
+        { "RichTextBox_BlockEdit_Tooltip", "Markdown-Quelle — Esc bricht ab, Strg+Eingabe bestätigt" },
+    };
+
+    private static readonly Dictionary<string, string> TextesEs = new()
+    {
+        { "RichTextBox_Toolbar_Font", "Fuente" },
+        { "RichTextBox_Toolbar_Size", "Tamaño" },
+        { "RichTextBox_Toolbar_Bold", "Negrita" },
+        { "RichTextBox_Toolbar_Italic", "Cursiva" },
+        { "RichTextBox_Toolbar_Underline", "Subrayado" },
+        { "RichTextBox_Toolbar_Strikethrough", "Tachado" },
+        { "RichTextBox_Toolbar_TextColor", "Color del texto" },
+        { "RichTextBox_Toolbar_Highlight", "Resaltar" },
+        { "RichTextBox_Toolbar_AlignLeft", "Alinear a la izquierda" },
+        { "RichTextBox_Toolbar_AlignCenter", "Centrar" },
+        { "RichTextBox_Toolbar_AlignRight", "Alinear a la derecha" },
+        { "RichTextBox_Toolbar_Justify", "Justificar" },
+        { "RichTextBox_Toolbar_Bullets", "Viñetas" },
+        { "RichTextBox_Toolbar_Numbering", "Numeración" },
+        { "RichTextBox_Toolbar_Undo", "Deshacer" },
+        { "RichTextBox_Toolbar_Redo", "Rehacer" },
+        { "RichTextBox_Toolbar_ClearFormatting", "Borrar formato" },
+        { "RichTextBox_Toolbar_MoreTools", "Más herramientas" },
+        { "RichTextBox_Toolbar_Search", "Buscar" },
+        { "RichTextBox_Toolbar_Markdown", "Fuente ⇄ Vista previa" },
+        { "RichTextBox_Toolbar_MarkdownTooltip", "Cambiar entre fuente y vista previa" },
+        { "RichTextBox_Search_Title", "Buscar en el texto" },
+        { "RichTextBox_Search_Next", "Siguiente" },
+        { "RichTextBox_Search_Previous", "Anterior" },
+        { "RichTextBox_Search_NotFound", "No encontrado" },
+        { "RichTextBox_StatusBar", "{0} palabras · {1} caracteres" },
+        { "RichTextBox_BlockEdit_Tooltip", "Fuente Markdown — Esc cancela, Ctrl+Enter confirma" },
+    };
+
+    // Étiquette de langue effective (BCP 47) : UiLanguage si
+    // renseignée, sinon la Language héritée.
+    private string EtiquetteLangueEffective()
+    {
+        string etiquette = (UiLanguage ?? "").Trim();
+        if (etiquette.Length == 0) etiquette = Language.IetfLanguageTag;
+        return etiquette;
+    }
+
+    // Sous-étiquette principale normalisée ("fr-FR" -> "fr").
+    private static string SousEtiquettePrincipale(string etiquette)
+    {
+        string t = (etiquette ?? "").Trim().Replace('_', '-').ToLowerInvariant();
+        int tiret = t.IndexOf('-');
+        return tiret >= 0 ? t.Substring(0, tiret) : t;
+    }
+
+    // Code de table des textes : fr/de/es explicites, tout le
+    // reste -> en (repli anglais d'office).
+    private static string CodeLangueTextes(string etiquette)
+    {
+        string code = SousEtiquettePrincipale(etiquette);
+        return code is "fr" or "de" or "es" ? code : "en";
+    }
+
+    // Texte d'interface dans la langue effective : table
+    // embarquée, sinon le repli anglais du site d'appel.
+    private string TexteLangue(string cle, string repliAnglais)
+    {
+        Dictionary<string, string> table = CodeLangueTextes(EtiquetteLangueEffective()) switch
+        {
+            "fr" => TextesFr,
+            "de" => TextesDe,
+            "es" => TextesEs,
+            _ => TextesEn,
+        };
+        return table.TryGetValue(cle, out string? valeur) ? valeur : repliAnglais;
+    }
+
+    // Rafraîchit tout ce qui dépend de la langue : infobulles,
+    // barre de statut, correcteur. Appelé au changement de
+    // UiLanguage, au changement de la Language héritée et au
+    // Loaded. Chaque méthode appelée garde ses champs null.
+    private void RefreshLangueUi()
+    {
+        RefreshTextesBarreOutils();
+        RefreshStatusBar();
+        RefreshLangueCorrecteur();
     }
 
     // (Ré)applique les textes de la barre dans la langue active :
     // infobulles des boutons et des combos, libellé de la bascule,
     // titres de la popup de recherche. Appelé à la création de la
-    // barre et à chaque changement de langue (SurLangueChangee).
+    // barre et à chaque changement de langue (RefreshLangueUi).
     private void RefreshTextesBarreOutils()
     {
         if (_comboPolice != null) _comboPolice.ToolTip = TexteLangue("RichTextBox_Toolbar_Font", "Font");
@@ -3369,21 +3581,11 @@ public class RichTextBoxCustom : Control
         if (_btnEffacer != null) _btnEffacer.ToolTip = TexteLangue("RichTextBox_Toolbar_ClearFormatting", "Clear formatting");
         if (_btnRecherche != null) _btnRecherche.ToolTip = TexteLangue("RichTextBox_Toolbar_Search", "Search");
         if (_btnBasculeApercu != null) _btnBasculeApercu.ToolTip = TexteLangue("RichTextBox_Toolbar_MarkdownTooltip", "Switch between source and preview");
-        if (_texteBasculeApercu != null) _texteBasculeApercu.Text = TexteLangue("RichTextBox_Toolbar_Markdown", "Source ⇄ Aperçu");
+        if (_texteBasculeApercu != null) _texteBasculeApercu.Text = TexteLangue("RichTextBox_Toolbar_Markdown", "Source ⇄ Preview");
         if (_hamburgerBtn != null) _hamburgerBtn.ToolTip = TexteLangue("RichTextBox_Toolbar_MoreTools", "More tools");
         if (_texteTitreRecherche != null) _texteTitreRecherche.Text = TexteLangue("RichTextBox_Search_Title", "Search in the text");
         if (_btnRechercheSuivant != null) _btnRechercheSuivant.Content = TexteLangue("RichTextBox_Search_Next", "Next");
         if (_btnRecherchePrecedent != null) _btnRecherchePrecedent.Content = TexteLangue("RichTextBox_Search_Previous", "Previous");
-    }
-
-    // Changement de langue (bascule FR/EN de LanguageManager) : les
-    // textes de la barre, la barre de statut et la langue du
-    // correcteur suivent (P1, P12, E3).
-    private void SurLangueChangee(object? sender, LanguageChangedEventArgs e)
-    {
-        RefreshTextesBarreOutils();
-        RefreshStatusBar();
-        RefreshLangueCorrecteur();
     }
 
     /// <summary>
@@ -3404,7 +3606,7 @@ public class RichTextBoxCustom : Control
 
     /// <summary>
     /// Barre de statut (v53, P12) : visibilité (ShowStatusBar) et
-    /// texte « X mots · Y caractères » dans la langue active.
+    /// texte des compteurs dans la langue effective (UiLanguage ou Language héritée).
     /// </summary>
     private void RefreshStatusBar()
     {
@@ -3415,31 +3617,23 @@ public class RichTextBoxCustom : Control
         // visibles ensemble, dans tous les modes (v54, lot J).
         // Ici on ne pose que le texte.
         if (_statusText == null) return;
-        string repli = LanguageManager.Current == "Français"
-            ? "{0} mots · {1} caractères"
-            : "{0} words · {1} characters";
-        string format = LanguageManager.Get("RichTextBox_StatusBar");
-        if (format == "RichTextBox_StatusBar")
-        {
-            // Clé pas encore dans la table (v53) : repli selon la langue active.
-            format = repli;
-        }
+        string format = TexteLangue("RichTextBox_StatusBar", "{0} words · {1} characters");
         try
         {
             _statusText.Text = string.Format(CultureInfo.CurrentCulture, format, WordCount, CharacterCount);
         }
         catch (FormatException)
         {
-            // Format casse dans la table de langue (accolade
-            // orpheline...) : repli, jamais de plantage pour un
-            // compteur.
-            _statusText.Text = string.Format(CultureInfo.CurrentCulture, repli, WordCount, CharacterCount);
+            // Format cassé (accolade orpheline...) : repli anglais,
+            // jamais de plantage pour un compteur.
+            _statusText.Text = string.Format(CultureInfo.CurrentCulture,
+                "{0} words · {1} characters", WordCount, CharacterCount);
         }
     }
 
     /// <summary>
-    /// Repose la langue du correcteur sur la langue de l'appli
-    /// (v53, E3) et force le rechargement du dictionnaire.
+    /// Repose la langue du correcteur sur la langue effective
+    /// (v55) et force le rechargement du dictionnaire.
     /// </summary>
     private void RefreshLangueCorrecteur()
     {
@@ -3456,21 +3650,19 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>
-    /// Langue du correcteur : celle de la bascule FR/EN de
-    /// LanguageManager (fr-FR / en-US ; de-DE et es-ES aussi, les 4
-    /// langues du correcteur WPF). Sans table enregistrée, l'appli
-    /// n'utilise pas LanguageManager : on garde la langue héritée
-    /// du contrôle (xml:lang de la fenêtre hôte).
+    /// Langue du correcteur : culture canonique de la langue
+    /// effective pour les 4 langues du correcteur WPF (fr-FR /
+    /// en-US / de-DE / es-ES). Hors des 4, on garde la Language
+    /// héritée telle quelle (pas de forçage en anglais).
     /// </summary>
     private XmlLanguage LangueCorrecteur()
     {
-        if (!LanguageManager.Available.Contains(LanguageManager.Current)) return Language;
-        return LanguageManager.Current switch
+        return SousEtiquettePrincipale(EtiquetteLangueEffective()) switch
         {
-            "Français" => XmlLanguage.GetLanguage("fr-FR"),
-            "English" => XmlLanguage.GetLanguage("en-US"),
-            "Deutsch" => XmlLanguage.GetLanguage("de-DE"),
-            "Español" => XmlLanguage.GetLanguage("es-ES"),
+            "fr" => XmlLanguage.GetLanguage("fr-FR"),
+            "de" => XmlLanguage.GetLanguage("de-DE"),
+            "es" => XmlLanguage.GetLanguage("es-ES"),
+            "en" => XmlLanguage.GetLanguage("en-US"),
             _ => Language,
         };
     }
@@ -3682,7 +3874,7 @@ public class RichTextBoxCustom : Control
     {
         _texteTitreRecherche = new TextBlock
         {
-            Text = "Search in the text",
+            Text = TexteLangue("RichTextBox_Search_Title", "Search in the text"),
             FontWeight = FontWeights.Bold,
             Margin = new Thickness(0, 0, 0, 6)
         };
@@ -3696,7 +3888,7 @@ public class RichTextBoxCustom : Control
 
         _btnRechercheSuivant = new Controls.Button
         {
-            Content = "Next",
+            Content = TexteLangue("RichTextBox_Search_Next", "Next"),
             Width = 105,
             Height = 28,
             Margin = new Thickness(0, 0, 6, 0)
@@ -3706,7 +3898,7 @@ public class RichTextBoxCustom : Control
 
         _btnRecherchePrecedent = new Controls.Button
         {
-            Content = "Previous",
+            Content = TexteLangue("RichTextBox_Search_Previous", "Previous"),
             Width = 105,
             Height = 28
         };

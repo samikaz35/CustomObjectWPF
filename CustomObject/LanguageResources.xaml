@@ -1,7 +1,7 @@
 <!-- CustomObjectWPF — LanguageResources (Vitrine) -->
 
-<!-- Textes anglais par défaut, générés par script depuis table-v54.json -->
-<!-- (v52). Rôle : que le designer Visual Studio résolve les -->
+<!-- Textes anglais par défaut, générés par script depuis table-v55.json -->
+<!-- (v55). Rôle : que le designer Visual Studio résolve les -->
 <!-- {DynamicResource clé} de MainWindow.xaml (il ne lance pas -->
 <!-- LanguageManager.ApplyLanguage, qui ne tourne qu'à l'exécution). -->
 <!-- Au démarrage, ApplyLanguage("English") réécrit chaque clé dans -->
@@ -1341,32 +1341,6 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="nav_scrollbar">Scrollbar</sys:String>
     <sys:String x:Key="theme_Sunset">Sunset</sys:String>
     <sys:String x:Key="theme_Custom">Custom</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Font">Font</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Size">Size</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Bold">Bold</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Italic">Italic</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Underline">Underline</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Strikethrough">Strikethrough</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_TextColor">Text color</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Highlight">Highlight</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_AlignLeft">Align left</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_AlignCenter">Align center</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_AlignRight">Align right</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Justify">Justify</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Bullets">Bullets</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Numbering">Numbering</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Undo">Undo</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Redo">Redo</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_ClearFormatting">Clear formatting</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_MoreTools">More tools</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Search">Search</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_Markdown">Source ⇄ Preview</sys:String>
-    <sys:String x:Key="RichTextBox_Toolbar_MarkdownTooltip">Switch between source and preview</sys:String>
-    <sys:String x:Key="RichTextBox_Search_Title">Search in the text</sys:String>
-    <sys:String x:Key="RichTextBox_Search_Next">Next</sys:String>
-    <sys:String x:Key="RichTextBox_Search_Previous">Previous</sys:String>
-    <sys:String x:Key="RichTextBox_Search_NotFound">Not found</sys:String>
-    <sys:String x:Key="RichTextBox_StatusBar">{0} words · {1} characters</sys:String>
     <sys:String x:Key="t0950">Preview</sys:String>
     <sys:String x:Key="t1395">A rich text field like Word's editing area: formatting toolbar, Markdown reading, search, zoom and word count. One card = one property.</sys:String>
     <sys:String x:Key="t1396">Rich text field: Word-style toolbar, Markdown reading, search, zoom and word count.</sys:String>
@@ -1415,7 +1389,7 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="t1439">Hover me</sys:String>
     <sys:String x:Key="c0062">Control properties</sys:String>
     <sys:String x:Key="c0063">Properties inherited from WPF</sys:String>
-    <sys:String x:Key="RichTextBox_BlockEdit_Tooltip">Markdown source — Esc cancels, Ctrl+Enter confirms</sys:String>
     <sys:String x:Key="t1440">Arrow-key step on the active thumb. 1 by default. Click the slider, then left / right arrows: the thumb moves by this step.</sys:String>
     <sys:String x:Key="t1441">PageUp / PageDown step on the active thumb. 10 by default. Blocked at the other thumb, just like dragging.</sys:String>
+    <sys:String x:Key="t1442">Language of the control's own texts (toolbar tooltips, status bar, spell checker): fr-FR, en-US, de-DE, es-ES… Empty (default) follows the window's inherited Language. The texts are embedded in the control (FR/EN/DE/ES); any other language falls back to English for the texts, and the spell checker keeps the inherited Language. Here fr-FR is forced: tooltips and counts in French even when the interface is English, and “tst” is underlined by the French spell checker.</sys:String>
 </ResourceDictionary>

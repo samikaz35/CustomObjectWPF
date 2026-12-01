@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Windows.Media.Imaging;
@@ -158,7 +159,7 @@ namespace Vitrine
             Ajouter("RangeSliderCustom", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined", "ShowValuesLabel", "SmallChange", "LargeChange");
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush");
             Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextCornerRadius", "TextBackground");
-            Ajouter("RichTextBoxCustom", "Text", "Document", "ShowToolbar", "MarkdownPreview", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush");
+            Ajouter("RichTextBoxCustom", "Text", "Document", "ShowToolbar", "MarkdownPreview", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush");
             Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "ThemeChanged");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged");
             Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
@@ -622,7 +623,7 @@ separateur.Thickness = 1;";
                     code_RichTextBoxCustom.Text = @"<custom:RichTextBoxCustom Text=""Hello world"" Watermark=""Write your note here...""
                       CornerRadius=""10"" FocusedBorderBrush=""DarkBlue"" ShowToolbar=""True""
                       MarkdownPreview=""False"" Zoom=""1"" SearchText="""" IsReadOnly=""False""
-                      SpellCheckEnabled=""False"" Neon=""False"" NeonColor=""Cyan"" NeonRadius=""20""
+                      SpellCheckEnabled=""False"" UiLanguage=""fr-FR"" Neon=""False"" NeonColor=""Cyan"" NeonRadius=""20""
                       ToolbarBackground=""White"" ToolbarButtonBackground=""#00000000""
                       ToolbarButtonHoverBackground=""#14000000"" ToolbarButtonPressedBackground=""#29000000""
                       ToolbarButtonActiveBackground=""#FFC7E8F3"" ToolbarButtonForeground=""Black""
@@ -638,6 +639,7 @@ monTexte.SearchText = ""fox"";
 bool trouve = monTexte.FindNext(); // selects the next ""fox""
 bool avant = monTexte.FindPrevious(); // selects the previous ""fox""
 monTexte.ShowStatusBar = true; // status bar with the counts, like Word
+monTexte.UiLanguage = ""fr-FR""; // tooltips, status bar and spell checker in French
 monTexte.ToolbarDropDownBackground = Brushes.White; // font/size lists
 int mots = monTexte.WordCount; // read-only
 monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
@@ -2351,6 +2353,12 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         // du XAML se mettent à jour tout seuls).
         private void AppliquerLangue()
         {
+            // v55 : la Language de la fenêtre suit la bascule — les
+            // RichTextBoxCustom héritent et localisent leurs
+            // infobulles / statut / correcteur tout seuls
+            // (UiLanguage vide = Language héritée).
+            Language = XmlLanguage.GetLanguage(
+                LanguageManager.Current == "Français" ? "fr-FR" : "en-US");
             // v54 (V15) : seuls les blocs de code de la page affichée
             // sont remplis tout de suite ; les autres pages se
             // rempliront à leur prochaine visite (ShowPage).

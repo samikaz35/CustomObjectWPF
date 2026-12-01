@@ -1,7 +1,7 @@
 // CustomObjectWPF — LanguageStrings (Vitrine)
 
 // Tables français / anglais de la Vitrine, générées par script
-// depuis table-v54.json (v53). Ne pas modifier à la main :
+// depuis table-v55.json (v55). Ne pas modifier à la main :
 // on régénère depuis la table. Mêmes clés dans les deux langues ;
 // une clé = un texte d'interface (XAML : {DynamicResource clé},
 // code : LanguageManager.Get(clé)).
@@ -10,10 +10,10 @@ using System.Collections.Generic;
 
 namespace Vitrine;
 
-/// <summary>Tables de chaînes FR/EN de la Vitrine (v53, générées).</summary>
+/// <summary>Tables de chaînes FR/EN de la Vitrine (v55, générées).</summary>
 public static class LanguageStrings
 {
-    /// <summary>Table English : 1106 entrées.</summary>
+    /// <summary>Table English : 1080 entrées.</summary>
     public static Dictionary<string, string> English { get; } = new()
     {
         { "t0002", "Search..." },
@@ -1045,32 +1045,6 @@ public static class LanguageStrings
         { "nav_scrollbar", "Scrollbar" },
         { "theme_Sunset", "Sunset" },
         { "theme_Custom", "Custom" },
-        { "RichTextBox_Toolbar_Font", "Font" },
-        { "RichTextBox_Toolbar_Size", "Size" },
-        { "RichTextBox_Toolbar_Bold", "Bold" },
-        { "RichTextBox_Toolbar_Italic", "Italic" },
-        { "RichTextBox_Toolbar_Underline", "Underline" },
-        { "RichTextBox_Toolbar_Strikethrough", "Strikethrough" },
-        { "RichTextBox_Toolbar_TextColor", "Text color" },
-        { "RichTextBox_Toolbar_Highlight", "Highlight" },
-        { "RichTextBox_Toolbar_AlignLeft", "Align left" },
-        { "RichTextBox_Toolbar_AlignCenter", "Align center" },
-        { "RichTextBox_Toolbar_AlignRight", "Align right" },
-        { "RichTextBox_Toolbar_Justify", "Justify" },
-        { "RichTextBox_Toolbar_Bullets", "Bullets" },
-        { "RichTextBox_Toolbar_Numbering", "Numbering" },
-        { "RichTextBox_Toolbar_Undo", "Undo" },
-        { "RichTextBox_Toolbar_Redo", "Redo" },
-        { "RichTextBox_Toolbar_ClearFormatting", "Clear formatting" },
-        { "RichTextBox_Toolbar_MoreTools", "More tools" },
-        { "RichTextBox_Toolbar_Search", "Search" },
-        { "RichTextBox_Toolbar_Markdown", "Source ⇄ Preview" },
-        { "RichTextBox_Toolbar_MarkdownTooltip", "Switch between source and preview" },
-        { "RichTextBox_Search_Title", "Search in the text" },
-        { "RichTextBox_Search_Next", "Next" },
-        { "RichTextBox_Search_Previous", "Previous" },
-        { "RichTextBox_Search_NotFound", "Not found" },
-        { "RichTextBox_StatusBar", "{0} words · {1} characters" },
         { "t0950", "Preview" },
         { "t1395", "A rich text field like Word's editing area: formatting toolbar, Markdown reading, search, zoom and word count. One card = one property." },
         { "t1396", "Rich text field: Word-style toolbar, Markdown reading, search, zoom and word count." },
@@ -1119,12 +1093,12 @@ public static class LanguageStrings
         { "t1439", "Hover me" },
         { "c0062", "Control properties" },
         { "c0063", "Properties inherited from WPF" },
-        { "RichTextBox_BlockEdit_Tooltip", "Markdown source — Esc cancels, Ctrl+Enter confirms" },
         { "t1440", "Arrow-key step on the active thumb. 1 by default. Click the slider, then left / right arrows: the thumb moves by this step." },
         { "t1441", "PageUp / PageDown step on the active thumb. 10 by default. Blocked at the other thumb, just like dragging." },
+        { "t1442", "Language of the control's own texts (toolbar tooltips, status bar, spell checker): fr-FR, en-US, de-DE, es-ES… Empty (default) follows the window's inherited Language. The texts are embedded in the control (FR/EN/DE/ES); any other language falls back to English for the texts, and the spell checker keeps the inherited Language. Here fr-FR is forced: tooltips and counts in French even when the interface is English, and “tst” is underlined by the French spell checker." },
     };
 
-    /// <summary>Table Francais : 1106 entrées.</summary>
+    /// <summary>Table Francais : 1080 entrées.</summary>
     public static Dictionary<string, string> Francais { get; } = new()
     {
         { "t0002", "Rechercher..." },
@@ -2156,32 +2130,6 @@ public static class LanguageStrings
         { "nav_scrollbar", "Scrollbar" },
         { "theme_Sunset", "Coucher de soleil" },
         { "theme_Custom", "Personnalisé" },
-        { "RichTextBox_Toolbar_Font", "Police" },
-        { "RichTextBox_Toolbar_Size", "Taille" },
-        { "RichTextBox_Toolbar_Bold", "Gras" },
-        { "RichTextBox_Toolbar_Italic", "Italique" },
-        { "RichTextBox_Toolbar_Underline", "Souligné" },
-        { "RichTextBox_Toolbar_Strikethrough", "Barré" },
-        { "RichTextBox_Toolbar_TextColor", "Couleur du texte" },
-        { "RichTextBox_Toolbar_Highlight", "Surligneur" },
-        { "RichTextBox_Toolbar_AlignLeft", "Aligner à gauche" },
-        { "RichTextBox_Toolbar_AlignCenter", "Centrer" },
-        { "RichTextBox_Toolbar_AlignRight", "Aligner à droite" },
-        { "RichTextBox_Toolbar_Justify", "Justifier" },
-        { "RichTextBox_Toolbar_Bullets", "Puces" },
-        { "RichTextBox_Toolbar_Numbering", "Numérotation" },
-        { "RichTextBox_Toolbar_Undo", "Annuler" },
-        { "RichTextBox_Toolbar_Redo", "Rétablir" },
-        { "RichTextBox_Toolbar_ClearFormatting", "Effacer la mise en forme" },
-        { "RichTextBox_Toolbar_MoreTools", "Plus d'outils" },
-        { "RichTextBox_Toolbar_Search", "Rechercher" },
-        { "RichTextBox_Toolbar_Markdown", "Source ⇄ Aperçu" },
-        { "RichTextBox_Toolbar_MarkdownTooltip", "Basculer entre la source et l'aperçu" },
-        { "RichTextBox_Search_Title", "Rechercher dans le texte" },
-        { "RichTextBox_Search_Next", "Suivant" },
-        { "RichTextBox_Search_Previous", "Précédent" },
-        { "RichTextBox_Search_NotFound", "Introuvable" },
-        { "RichTextBox_StatusBar", "{0} mots · {1} caractères" },
         { "t0950", "Aperçu" },
         { "t1395", "Un champ de texte riche comme la zone d'édition de Word : barre d'outils de mise en forme, lecture Markdown, recherche, zoom et compte de mots. Une carte = une propriété." },
         { "t1396", "Champ de texte riche : barre d'outils façon Word, lecture Markdown, recherche, zoom et compte de mots." },
@@ -2230,9 +2178,9 @@ public static class LanguageStrings
         { "t1439", "Survole-moi" },
         { "c0062", "Propriétés du contrôle" },
         { "c0063", "Propriétés héritées de WPF" },
-        { "RichTextBox_BlockEdit_Tooltip", "Source Markdown — Échap annule, Ctrl+Entrée confirme" },
         { "t1440", "Pas des flèches du clavier sur la pastille active. 1 par défaut. Cliquez le slider, puis flèches gauche / droite : la pastille avance de ce pas." },
         { "t1441", "Pas de PgHaut / PgBas au clavier sur la pastille active. 10 par défaut. Bloqué à l'autre pastille, comme au glisser." },
+        { "t1442", "Langue des textes du contrôle (infobulles de la barre d'outils, barre de statut, correcteur) : fr-FR, en-US, de-DE, es-ES… Vide (défaut) = suit la Language héritée de la fenêtre. Les textes sont embarqués dans le contrôle (FR/EN/DE/ES) ; une autre langue retombe en anglais pour les textes, et le correcteur garde la Language héritée. Ici, fr-FR est forcé : infobulles et compteurs en français même si l'interface est en anglais, et « tst » est souligné par le correcteur français." },
     };
 
 }

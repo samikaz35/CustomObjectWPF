@@ -22,9 +22,9 @@
             <SolidColorBrush x:Key="ThemeSuccess" Color="#FF43A047" />
             <SolidColorBrush x:Key="ThemeWarning" Color="#FFFB8C00" />
             <!-- Textes anglais par défaut (v52) : le dictionnaire généré
-                 LanguageResources.xaml (1113 clés). Même raison : sans lui, le
+                 LanguageResources.xaml (1080 clés). Même raison : sans lui, le
                  designer ne résout pas les {DynamicResource clé} de la langue.
-                 Au démarrage, LanguageManager.ApplyLanguage("English") réécrit
+                 Au démarrage, le LanguageManager de la vitrine (ApplyLanguage("English")) réécrit
                  chaque clé avec la même valeur anglaise. -->
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="LanguageResources.xaml" />
