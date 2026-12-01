@@ -1,0 +1,548 @@
+# RAPPORT DE STRESS — CustomObjectWPF v56
+
+Projet de stress demandé par Samuel (2026-12-01) : briser les objets,
+les pousser à bout, trouver leurs vraies limites et leurs vrais
+problèmes (sécurité, optimisation, fonctionnalités, personnalisation).
+C'est l'inverse de MesFilms (usage junior normal) : ici, usage expert
+et adversarial. **Aucun correctif n'est implémenté dans ce projet** —
+les correctifs viendront en v57, avec le rapport de test v55 de Samuel.
+
+## Méthode
+
+Deux volets complémentaires :
+
+1. **Tests console (exécutés ici, Linux)** — la logique pure de la
+   librairie est extraite mécaniquement (script `Console/extraire.py`,
+   93 extractions, adaptations documentées dans chaque en-tête) puis
+   martelée : fuzzing seedé, valeurs limites, invariants assertés.
+   113 tests, **82 OK, 31 échecs confirmés** (~24 causes), bilan
+   identique sur 3 exécutions. Chaque échec ci-dessous porte son
+   entrée exacte.
+2. **Harnais WPF (à exécuter sous Windows)** — 91 scénarios groupés
+   (Valeurs extrêmes, Texte et RichTextBox, Performance, Cycle de vie,
+   Sécurité, Personnalisation extrême), exécution un par un ou en
+   rafale, journal horodaté, statut par scénario (OK / Crash / Gel /
+   Lent / Anomalie), mesures de durée et de mémoire. Les constats de
+   la partie 2 sont confirmés par lecture du code v56 et prouvés par
+   les scénarios associés dès l'exécution sous Windows.
+
+## Résumé
+
+### Constats confirmés ici (console), par sévérité
+
+| Sévérité | Tests | Causes |
+|---|---|---|
+| Gel | 2 | 2 |
+| Crash | 4 | 4 |
+| Résultat faux | 24 | ~17 |
+| Lent | 1 | 1 |
+| **Total** | **31** | **~24** |
+
+### Top 5 des problèmes réels
+
+1. **Gel regex (ReDoS)** — InputMask et CustomRegex compilent la regex
+   sans timeout et la valident à chaque frappe sur le thread UI.
+   27 caractères suffisent à geler l'application (constats C1, C2).
+2. **Liens Markdown non restreints** — tout URI absolu devient un lien
+   cliquable ouvert via `Process.Start(UseShellExecute)` :
+   `javascript:`, `data:`, `file:` passent (constat C3).
+3. **Formats invalides qui plantent** — `DateFormat="x"` et
+   `Format="x"` lèvent `FormatException` au premier affichage
+   (constats C4, C5). TimePicker protège les mêmes chemins.
+4. **Validation contournée par `\n` final** — `"123\n"` passe un
+   masque `[0-9]+` : le match n'est pas strictement complet
+   (constat C9).
+5. **DataHelper corrompt en silence** — une valeur contenant `;` ou
+   une clé contenant `=` sont détruites à la relecture, sans erreur
+   (constats C7, C16).
+
+Juste derrière : la molette `Math.Abs(int.MinValue)` (OverflowException,
+constat W1), RangeSlider `Minimum=+∞` qui casse Lower≤Upper (C6),
+AutoComplete qui crashe sur un getter qui lève (C8).
+
+---
+
+## Partie 1 — Constats confirmés ici (tests console)
+
+Chaque constat : contrôle, test, reproduction exacte, attendu vs
+obtenu, direction de correctif suggérée (non implémentée). Détail
+brut : `Console/bin/Debug/net10.0/resultats-console.txt` après
+exécution (régénéré à chaque run).
+
+### Gel
+
+**C1 — Gel regex catastrophique, InputMask** · TextBoxCustom ·
+`TestsRegex.Test_Regex_GelCatastrophiqueMasque`
+Reproduction : `InputMask="(a+)+$"`, texte = 26×`a` + `b` (27 car.).
+Attendu : validation terminée (invalide). Obtenu : non terminée après
+3000 ms (à 22×`a` déjà 1192 ms : croissance exponentielle). La regex
+est créée sans timeout et `ValidateText` roule à chaque frappe.
+Correctif suggéré : `Regex` avec `matchTimeout` (ex. 100 ms → invalide
+au timeout) ou `RegexOptions.NonBacktracking`.
+
+**C2 — Gel regex catastrophique, CustomRegex** · PasswordBoxCustom,
+PasswordRevealCustom · `Test_Regex_GelCatastrophiqueMotDePasse`
+Reproduction : `CustomRegex="(x+x+)+y"`, mot de passe 38×`x`.
+Obtenu : non terminé après 3000 ms (32×`x` ≈ 900 ms, 35×`x` ≈ 3 s).
+Même cause et même correctif que C1. Scénarios Windows : SEC-01,
+SEC-02, VAL-21, VAL-22 (dangereux, calibrés).
+
+### Crash
+
+**C4 — DateFormat invalide plante** · DatePickerCustom ·
+`TestsDatesHeures.Test_Date_FormatInvalidePlante`
+Reproduction : `DateFormat="x"`. Obtenu : `FormatException` dans
+`TryParseDate` **et** dans le formatage (`SyncText`). Poser ce format
+en XAML plante au premier affichage/commit. TimePicker protège les
+deux chemins. Correctif : try/catch avec repli (format par défaut ou
+texte brut), comme TimePicker.
+
+**C5 — Format Numeric invalide plante** · NumericUpDownCustom ·
+`TestsNumeric.Test_Numeric_FormatInvalidePlante`
+Reproduction : `Format="x"`, valeur 1.5. Obtenu : `FormatException`
+dans `SyncTextFromValue`, aucun repli. Correctif : même garde que
+TimePicker.SyncText.
+
+**C8 — AutoComplete : getter qui lève = crash à chaque frappe** ·
+AutoCompleteBoxCustom · `TestsAutoComplete.Test_AutoComplete_GetterQuiLeve`
+Reproduction : `DisplayMemberPath="Explose"` (propriété dont le getter
+lève `InvalidOperationException`). Obtenu : `TargetInvocationException`
+dans le filtrage, à chaque frappe. ComboBox retourne `""` (try/catch).
+Correctif : même garde que ComboBox dans `GetDisplayText`.
+
+**C11b — TimePicker : formatage hors bornes plante** · TimePickerCustom ·
+`TestsDatesHeures.Test_Heure_FormaterHorsBornes`
+Reproduction : `FormaterHeure(TimeSpan.MaxValue)`. Obtenu :
+`ArgumentOutOfRangeException` (`DateTime.Today.Add` déborde ; le catch
+ne couvre que FormatException). 25h s'affiche « 01:00 », −5h « 19:00 »
+(perte silencieuse). Correctif : borner/normaliser avant formatage,
+élargir le catch.
+
+### Résultat faux
+
+**C3 — Liens Markdown, schémas non restreints** · RichTextBoxCustom ·
+`TestsMarkdown.Test_Markdown_LienSchemaNonRestreint`
+Reproduction : `[clic](javascript:alert(1))` → lien créé
+(`Url=[javascript:alert(1]` ; `[rel](/page)` → `Url=[file:///page]`.
+`Uri.TryCreate(Absolute)` sans liste blanche ; au clic, `OuvrirLien`
+lance l'URI via ShellExecute. Un lien `file:///…/calc.exe` lancerait
+le programme. Correctif : liste blanche de schémas (http, https,
+mailto) à la création du lien et/ou avant `Process.Start`.
+Scénarios Windows : TXT-11, SEC-14 (inspection sans clic dangereux).
+
+**C6 — RangeSlider : Minimum=+∞ casse Lower≤Upper** ·
+RangeSliderCustom · `TestsRangeSlider.Test_RangeSlider_MinimumInfini_CasseOrdre`
+Reproduction : Lower=20, Upper=80, puis Minimum=+Infinity. Attendu :
+Maximum remonté à Minimum (Lower≤Upper préservé). Obtenu :
+`Minimum=Infinity Maximum=100 Lower=Infinity Upper=100`. Cause :
+`CoerceMaximum` ne remonte Maximum que si `double.IsFinite(Minimum)`.
+Le fuzz avec infinis casse l'invariant dès la séquence #17.
+Correctif : traiter Minimum non fini comme Maximum (remonter, ou
+refuser/borner Minimum lui-même).
+
+**C7 — DataHelper : valeur contenant `;` corrompue** · DataHelper ·
+`TestsDataHelper.Test_Data_ValeurPointVirguleCorrompue`
+Reproduction : `SetDataValue(el, "k", "a;b")` → data `[k=a;b]`,
+relu `k="a"` + clé parasite `b=""`. Aucun échappement dans le format
+`k=v;k=v`. Correctif : échapper `;` et `=` (ou refuser/documenter
+fortement ; l'échappement change le format — à décider).
+
+**C9 — Validation regex contournée par `\n` final** · TextBoxCustom,
+PasswordBoxCustom, PasswordRevealCustom · 3 tests
+(`Test_Regex_NewlineFinalContourneMasque/MotDePasse/Reveal`)
+Reproduction : masque `[0-9]+`, texte `"123\n"` → valide (attendu
+invalide, match complet). Le `$` de `^(?:...)$` matche aussi avant
+le `\n` final en .NET. Correctif : `\z` au lieu de `$` (ou
+`RegexOptions` + ancrage strict `\A(?:...)\z`).
+
+**C10 — TimePicker : heures hors journée acceptées** · TimePickerCustom ·
+`TestsDatesHeures.Test_Heure_HorsJourneeAcceptee`
+Reproduction : `"-01:00"` → −01:00 ; `"1.14:30"` → 1 jour 14:30.
+SelectedTime sort de [0,24h) via le secours `TimeSpan.TryParse`.
+Correctif : rejeter ou normaliser hors [0,24h) au commit.
+
+**C12 — Correcteur dans la mauvaise langue** · RichTextBoxCustom,
+FilePickerCustom (résolveur partagé) ·
+`TestsLangue.Test_Langue_CorrecteurUiItalienHeriteFrancais`
+Reproduction : `UiLanguage="it-IT"`, Language héritée `"fr-FR"`.
+Attendu : correcteur it-IT (UiLanguage explicite gagne). Obtenu :
+fr-FR — la branche « hors des 4 » retourne l'héritée en ignorant
+UiLanguage. Correctif : hors des 4, retourner UiLanguage si posée,
+sinon l'héritée.
+
+**C14 — « 14h30 » documenté mais refusé** · TimePickerCustom ·
+`Test_Heure_14h30DocumenteRefuse`
+Reproduction : `"14h30"` (fr-FR) → refusé ; `"14 h 30"` → refusé.
+L'exemple du commentaire de `TryParseTime` ne marche pas. Correctif :
+accepter le format `HhMM` ou corriger le commentaire.
+
+**C15 — Date avec heure acceptée** · DatePickerCustom ·
+`Test_Date_HeureDansDateAcceptee`
+Reproduction : `"18/11/2026 14:30"` → SelectedDate porterait 14:30
+(attendu : minuit, SelectedDate est une date). Correctif : `.Date`
+au commit.
+
+**C16 — DataHelper : clé contenant `=` corrompue** · DataHelper ·
+`Test_Data_CleEgalCorrompue`
+Reproduction : `SetDataValue(el, "a=b", "1")` → relu `null`
+(data `[a=b=1]` relue `a="b=1"`). Même famille que C7.
+
+**C17 — Numeric : séparateurs de milliers refusés** ·
+NumericUpDownCustom · `Test_Numeric_CommitMilliersRefuses`
+Reproduction : en-US `"1,000"` → refusé ; fr-FR `"1 000"` (U+202F)
+→ refusé (`NumberStyles.Float` sans `AllowThousands`). Un
+utilisateur qui tape un nombre formaté le voit rejeté. Correctif :
+ajouter `AllowThousands` au parse de commit.
+
+**C18 — AutoComplete : DisplayMemberPath pointé vide** ·
+AutoCompleteBoxCustom · `Test_AutoComplete_DisplayMemberPathPointe`
+Reproduction : `DisplayMemberPath="Genre.Nom"` → `""` (ComboBox
+donne `"Rock"`), malgré le commentaire « Comme GetDisplayText du
+ComboBoxCustom ». Correctif : résoudre les chemins pointés comme
+ComboBox.
+
+**C19 — ComboBox : doublons Equals sans SelectionChanged** ·
+ComboBoxCustom · `TestsComboBox.Test_Combo_DoublonSansEvenement`
+Reproduction : index 0→1 sur `["a","a","b"]` → 0 événement
+(`SyncSelection` compare avec `Equals`). SelectedIndex change mais
+l'événement ne part pas. À valider contre le précédent WPF
+(Selector lève sur changement d'index). Correctif : comparer les
+index, pas les items.
+
+**C20 — SilentUpdate : Dispose sur un autre thread** · SilentUpdate ·
+`TestsSilentUpdate.Test_Silent_DisposeAutreThread`
+Reproduction : scope de A disposé sur le thread B → B n'est plus
+silencieux (son propre scope est terminé), A reste silencieux pour
+toujours. Le contrat documenté exige Dispose sur le même thread,
+mais un `await` entre Begin et Dispose suffit à le déclencher.
+Correctif : capturer le compteur du thread créateur (ou documenter
++ garde Debug).
+
+**C21 — Force mot de passe : accents comptés « spéciaux »** ·
+PasswordRevealCustom · `TestsPassword.Test_Force_AccentsComptesSpeciaux`
+Reproduction : `"ÉÉÉÉÉÉÉÉÉé1!"` (12 car., 4 types linguistiques) →
+attendu Strong, obtenu Fair. Les regex `[a-z]`/`[A-Z]` sont ASCII :
+É/é ne comptent jamais comme lettres. Correctif : classes Unicode
+(`\p{Lu}`, `\p{Ll}`).
+
+**C22 — Force mot de passe : emoji comptent double** ·
+PasswordRevealCustom · `Test_Force_EmojiComptentDouble`
+Reproduction : `"aA1!🔒🔒🔒🔒"` (8 caractères visibles) → attendu
+Fair, obtenu Strong (longueur en unités UTF-16, Length=12).
+Correctif : compter les scalaires Unicode (`StringInfo` /
+`EnumerateRunes`).
+
+**C23 — Slider ApplySnap(NaN) → NaN ; TickFrequency=+∞ → NaN** ·
+SliderCustom · `TestsSlider.Test_Slider_SnapNaN/SnapFreqInfinie`
+Reproduction : `ApplySnap(NaN, 1, [0,100])` → NaN ;
+`ApplySnap(42, +∞, [0,100])` → NaN (0 × ∞). **Caveat** : RangeBase
+(bornage WPF) n'est pas extrait — à confirmer côté WPF si RangeBase
+borne déjà ces cas avant le snap (scénario VAL-01).
+
+**C24 — Segmenter : listes numérotées non-Markdown** ·
+RichTextBoxCustom · `TestsMarkdown.Test_Markdown_ListeNumeroteeNegative`
+Reproduction : `-1. x`, `+1. x`, `" 1. x"`, `"1 . x"` → tous
+`Liste` (`int.TryParse` accepte signe et espaces). Correctif :
+valider chiffres ASCII seulement.
+
+**C25 — Segmenter : Longueur inclut le retour final** ·
+RichTextBoxCustom · `Test_Markdown_LongueursFinales`
+Reproduction : bloc code non fermé `"```\ncode\n"` → Longueur 9
+(attendu 8) ; `"a\r"` en fin de source → 2 (attendu 1). Le champ
+documente « sans le retour de ligne final ». Impact : correspondance
+bloc↔source décalée d'un caractère dans ces cas limites.
+
+**C26 — Pagination : overflow `cur*2`** · PaginationCustom ·
+`TestsPagination.Test_Pagination_OverflowMax2`
+Reproduction : MaxVisiblePages=2, page 1 500 000 000 / 2 000 000 000
+→ `[1500000000,…,2000000000]` au lieu de `[1,…,1500000000]`
+(`cur*2` déborde en int). Correctif : comparer en long ou
+`cur > TotalPages - cur`.
+
+**C27 — DataHelper : espaces de valeur rognés** · DataHelper ·
+`Test_Data_ValeurEspacesRognes`
+Reproduction : `SetDataValue("k", " v ")` → relu `"v"` (rognage à la
+lecture, documenté). Aller-retour non fidèle pour les valeurs avec
+espaces significatifs. À décider : documenter ou préserver.
+
+### Lent
+
+**C13 — Scanner inline Markdown quadratique** · RichTextBoxCustom ·
+`TestsMarkdown.Test_Markdown_InlineQuadratiqueCrochets`
+Reproduction : `'['` répétés : 100 000 en ~200 ms, 200 000 en
+~850-1080 ms (ratio 4,2-5,2 ; linéaire ≈ 2). Chaque `[` relance
+`IndexOf(']')` jusqu'à la fin. À 1 M de crochets : ~25 s estimées.
+Correctif : mémoriser la position du `]` cherché / balayage unique.
+Scénario Windows : TXT-02 (dangereux, calibré).
+
+---
+
+## Partie 2 — Constats par lecture de code, à confirmer sous Windows
+
+Chaque constat est lu dans les sources v56 et couvert par un scénario
+du harnais qui le prouvera (ou l'infirmera) à l'exécution.
+
+**W1 — Molette : OverflowException sur Delta=int.MinValue** ·
+WheelScrollHelper (Common.cs) · scénario VIE-06
+`ScrollInnerList` fait `Math.Abs(e.Delta)` sans garde →
+`OverflowException` si Delta = int.MinValue. RichTextBoxCustom garde
+explicitement ce cas (`LignesPourMolette`) : deux chemins
+incohérents. Déclencheur matériel rare, chemin de crash réel.
+Correctif suggéré : même garde que RichTextBox.
+
+**W2 — Molette : coût linéaire sans sortie au bout** ·
+WheelScrollHelper · VIE-06
+`ScrollInnerList` boucle un `LineDown()` par ligne sans s'arrêter au
+bout : Delta=−12 000 000 = 300 000 itérations. `ScrollViewerCustom`
+utilise `ScrollToVerticalOffset` (sûr). Correctif : borner les
+itérations à la distance restante.
+
+**W3 — ProgressBar/Circular : aucune coercition de Value** ·
+ProgressBarCustom, CircularProgressBarCustom · VAL-05
+Seuls contrôles numériques sans coercition : Value relue reste
+NaN/Infini/150, bornes inversées relues telles quelles (l'affichage
+borne le ratio, pas la valeur). Cohérent avec la question ouverte
+v54 (coercition RangeBase ?) — le stress la repose avec preuves.
+
+**W4 — NumericUpDown : Clamp renonce, Increment NaN téléporte** ·
+NumericUpDownCustom · VAL-03
+`Clamp` ne borne pas si Minimum > Maximum ou borne NaN ;
+`Increment=NaN` + flèche haut → Value téléportée à 0. `Format="Q"`
+lève (C5 confirmé en console).
+
+**W5 — Pagination : CurrentPage non bornée à TotalPages=0** ·
+PaginationCustom · VAL-06
+`CoerceCurrentPage` retourne la page telle quelle si TotalPages < 1 :
+CurrentPage=−5/99999 relus tels quels, contrairement à la doc
+« reste à 1 ».
+
+**W6 — ComboBox : énumérateur qui lève → cache périmé** ·
+ComboBoxCustom · VAL-08
+`_itemsCache = MaterializeItems(...)` n'est jamais assigné si
+l'énumération lève : l'ancien cache est conservé, un item absent de
+ItemsSource reste sélectionnable.
+
+**W7 — AutoComplete/SearchBox : réflexion par item à chaque frappe** ·
+AutoCompleteBoxCustom, SearchBoxCustom · VAL-10, VAL-21
+`GetDisplayText` fait `GetProperty` par réflexion à chaque item à
+chaque frappe (aucun cache) ; chemin imbriqué « Nom.Length » non
+résolu. Mesuré en console : scan complet 50 000 items ≈ 10-76 ms
+selon warmup (pas de constat perf à ce volume, mais le coût croît
+avec les frappes).
+
+**W8 — TagBox : séparateur virgule seulement, rebuild O(n²), NaN** ·
+TagBoxCustom · VAL-13, VAL-14
+`AddTagsFromText` sépare sur virgule seulement : un collage
+multiligne/Excel donne des tags avec `\n`/`\t` embarqués.
+`RebuildTags` complet à chaque changement (rafales O(n²)).
+`TagSpacing=NaN` → `Math.Max(0,NaN)=NaN` → Thickness NaN probable.
+Même piège Math.Max : RatingCustom `IconSpacing=NaN` → Margin NaN
+(VAL-04), DividerCustom `LinePattern="1e999"` → DashArray infini,
+`TextSpacing=NaN` (VAL-20).
+
+**W9 — ColorPicker : alpha perdu, #AARRGGBB refusé** ·
+ColorPickerCustom · VAL-15, VAL-16
+`TryParseHex` refuse 8 chiffres (acceptés par ColorConverter WPF) ;
+alpha perdu au round-trip hex (`FromRgb`, `ToHex` sans alpha) et
+probablement aux curseurs RGB. Échap restaure couleur+IsEmpty
+d'ouverture sans ColorConfirmed (comportement v56, à valider).
+
+**W10 — RichTextBox : poses externes de Text effacent l'Undo** ·
+RichTextBoxCustom · TXT-07
+`SyncTextToInner` remplace le Document : toute pose externe de Text
+détruit l'historique Undo/Redo. Attendu ou non, c'est une perte
+silencieuse pour une app qui synchronise Text en TwoWay.
+
+**W11 — RichTextBox : CompterMots ignore les espaces insécables** ·
+RichTextBoxCustom · TXT-12
+Séparateurs espace/tab/CR/LF seulement : NBSP U+00A0 et U+202F
+(français !) ne comptent pas comme séparateurs de mots.
+
+**W12 — FilePicker : Filter non validé** · FilePickerCustom · SEC-08
+Le code le documente lui-même (« un filtre mal formé fait planter la
+boîte de dialogue ») et `BrowseButton_Click` n'a aucun try/catch
+autour de `dialog.Filter = …`.
+
+**W13 — Cultures incohérentes entre contrôles** · SEC-09, SEC-10
+NumericUpDown suit CurrentCulture (affichage + parse) ; la bulle du
+Slider et les formats Date/Time utilisent InvariantCulture : sous
+fr-FR, « 1234,5 » d'un côté, « 1234.5 » de l'autre. DatePicker/
+TimePicker : parse exact Invariant puis repli CurrentCulture.
+
+**W14 — PasswordBox : MaxLength désynchronisé** · PasswordBoxCustom,
+PasswordRevealCustom · SEC-16
+MaxLength ne contraint que la frappe : un Password posé en code plus
+long risque la désync propriété/interne. Password en clair bindable
+TwoWay (par conception v56, journalisé).
+
+**W15 — ThemeManager : retirer le thème actif** · ThemeManager ·
+PERSO-11
+`UnregisterTheme` du thème actif réussit mais `Current` et les
+ressources restent sur le thème retiré jusqu'au prochain
+`ApplyTheme`. Les 4 thèmes fournis sont protégés ; CloneTheme copie
+profondément (vérifié par le scénario).
+
+**W16 — Asymétries d'API** · AutoCompleteBoxCustom, ComboBoxCustom
+AutoComplete n'a pas d'événement `DropDownClosed` public
+(ComboBox/ColorPicker/TimePicker l'ont, DatePicker a
+`CalendarClosed`). Le ComboBox éditable n'expose pas de `Text`
+public : impossible de piloter son filtre par API (PERF-02 retrouve
+le TextBox interne par l'arbre visuel).
+
+**W17 — Limites de simulation documentées** · VIE-03, VIE-06, SEC-14
+L'édition de bloc par clic et Shift+molette ne sont pas simulables
+sans souris/clavier réels ; le popup orphelin est vérifié par
+`IsDropDownOpen` + événements + `IsLoaded` (WPF n'expose pas de
+registre de popups). SEC-14 n'active que le lien `javascript:`
+(sûr) et documente `file:`/`data:` sans les activer.
+
+---
+
+## Partie 3 — Limites qui ont tenu
+
+Ce qui a résisté est une information aussi importante que ce qui a
+cassé.
+
+**Invariants console prouvés (fuzz inclus)** : Rating (bornes, pas,
+monotonie, idempotence, NaN→0, AwayFromZero) ; RangeSlider en
+valeurs finies (séquences 3000×12) ; Slider snap (bornes, ticks,
+idempotence, monotonie) ; Numeric Clamp + refus NaN/infinis ;
+Pagination composée (20 000 cas : fenêtre contient CurrentPage,
+≤ MaxVisiblePages, ancres, ellipses seulement sur vrai trou) ;
+DataHelper (idempotence Parse→Serialize→Parse, clés changées) ; Hex
+(aller-retour 10 000 RGB + fuzz) ; AutoComplete (limite, nulls,
+ordre) ; TagBox (Trim, doublons, MaxTags) ; Segmenter Markdown
+(positions croissantes, gaps blancs seulement, correspondance
+Substring exacte, 3000 fuzz, 10 000 blocs ≈ 100 ms) ; résolution de
+langue (table complète) ; dates (aller-retour 5 cultures) ; heures
+(pas bouclés, MinuteStep=int.MaxValue sans débordement) ;
+SilentUpdate (imbrication, exception, isolation entre threads) ;
+ComboBox (fuzz 300×20 : index/valeur/attentes cohérents) ; force de
+mot de passe (frontières exactes, monotonie).
+
+**Design sain vérifié par lecture** (les scénarios le prouveront sous
+Windows) : `ThemeForegroundFallback` s'abonne à ThemeChanged entre
+Loaded et Unloaded ; ProgressBar/Circular arrêtent leur animation à
+Unloaded ; FindNext du RichTextBox est un IndexOf littéral (sûr,
+pas de regex) ; bloc code Markdown non fermé géré à EOF ; profondeur
+d'emphase bornée (~2) ; Zoom borné [0,5 ; 3,0], NaN→1,0 ; édition
+de bloc accessible au clavier (F2/Entrée) ; Échap ColorPicker
+restaure l'état d'ouverture ; CloneTheme copie profondément.
+
+**Observations (pas des échecs, à décider)** : hex AARRGGBB refusé
+(documenté) ; AutoComplete ne plie pas les accents (« eli » ne
+trouve pas « Élise » — pertinent en français) ; TagBox : `;` ne
+sépare pas, `RemoveTag` sans Trim ; Segmenter : `"- - -"` lu comme
+puce, `"#\tTitre"` paragraphe, marqueurs seulement en colonne 0 ;
+ComboBox `GetPathValue("Item[0]")` → null alors que `"[0]"` marche ;
+Numeric Increment NaN → 0 (choix documenté dans Clamp) ; Pagination
+TotalPages=0 : CurrentPage non bornée (documenté, voir W5) ; ExpandDirection
+n'a que Down/Up (pas Left/Right).
+
+---
+
+## Partie 4 — Inventaire et couverture
+
+**91 scénarios** : Valeurs extrêmes 23 (VAL-00→23), Texte et
+RichTextBox 12 (TXT-01→12), Performance 14 (PERF-00→14), Cycle de
+vie 11 (VIE-01→11), Sécurité 16 (SEC-00→16), Personnalisation
+extrême 12 (PERSO-01→12), exemples inclus. 113 tests console.
+
+### Couverture des 31 contrôles (scénarios principaux)
+
+| Contrôle | Scénarios |
+|---|---|
+| ButtonCustom | PERF-00/04/09/10, VIE-05/10, SEC-11/12/13, PERSO-01/02/03/04/05/08/10 |
+| CheckBoxCustom | VAL-23, VIE-05, SEC-11, PERSO-01/06/07 |
+| ToggleSwitchCustom | VAL-23, VIE-05, PERF-04/10 |
+| CardCustom | VAL-20, SEC-11/12/13, PERSO-01/02/03/07 |
+| SliderCustom | VAL-00/01, PERF-09, VIE-07, SEC-09, PERSO-05/10 |
+| ListBoxCustom | VAL-09, PERF-01/13, VIE-06, SEC-12 |
+| TextBoxCustom | VAL-21, PERF-00/09, SEC-01/03/11/12/13/15, PERSO-01/02/03/04/08 |
+| PasswordBoxCustom | VAL-22, SEC-02/03/11/16 |
+| PasswordRevealCustom | VAL-22, SEC-02/11/16 |
+| SearchBoxCustom | VAL-21, SEC-11 |
+| NumericUpDownCustom | VAL-03, PERF-09, SEC-09 |
+| ComboBoxCustom | VAL-07/08, PERF-02, VIE-02/03, SEC-11/12, PERSO-09 |
+| RadioButtonCustom | VAL-23, PERSO-10 |
+| ProgressBarCustom | VAL-05, PERF-12, VIE-04 |
+| DatePickerCustom | VAL-11, VIE-02, SEC-10, PERSO-09 |
+| TabControlCustom | VAL-18, VIE-08 |
+| ExpanderCustom | VAL-17, VIE-09, SEC-11, PERSO-10 |
+| RatingCustom | VAL-04, PERF-09, SEC-09, PERSO-10 |
+| CircularProgressBarCustom | VAL-05, PERF-12 |
+| FilePickerCustom | SEC-07/08/11, PERF-06 |
+| ColorPickerCustom | VAL-15/16, VIE-02/03, PERSO-09 |
+| TimePickerCustom | VAL-12, VIE-02, SEC-10 |
+| TagBoxCustom | VAL-13/14, SEC-11/12/13/15 |
+| ToastCustom | PERF-11, VIE-04 |
+| AutoCompleteBoxCustom | VAL-10, PERF-03, VIE-02 |
+| SegmentedControlCustom | VAL-19, VIE-09, SEC-12, PERSO-10 |
+| ScrollViewerCustom | PERF-13, VIE-06, PERSO-07 |
+| RangeSliderCustom | VAL-02 |
+| PaginationCustom | VAL-06 |
+| DividerCustom | VAL-20 |
+| RichTextBoxCustom | TXT-01→12, PERF-04/06/14, VIE-03, SEC-11/13/14/15 |
+| ThemeManager | PERF-05, VIE-01/03/04/11, PERSO-11 |
+| DataHelper | SEC-00/04/05/06, PERSO-12 |
+| Badge / Néon | PERSO-03, PERF-07, SEC-12 |
+
+---
+
+## Partie 5 — Instructions pour Samuel
+
+1. Pull, puis ouvre `StressTest/StressTest.slnx` dans Visual Studio.
+2. F5 : le harnais démarre (thème Light). La liste de gauche contient
+   les 91 scénarios groupés ; filtre par groupe ou par texte.
+3. « Lancer le sélectionné » pour un scénario, « Tout lancer » pour
+   le filtre courant. La case « Inclure les dangereux » débloque les
+   scénarios qui peuvent geler l'interface quelques secondes
+   (confirmation demandée) : SEC-01, SEC-02, VAL-10, VAL-21, VAL-22,
+   TXT-02, PERF-04/08/10/14, VIE-06.
+4. Lis le journal (horodaté, mesures incluses) ; chaque scénario se
+   termine par son statut : OK / CRASH / GEL / LENT / ANOMALIE.
+   « Enregistrer (.txt) » écrit le journal dans le dossier temp.
+5. Tests console (optionnel, déjà exécutés ici) :
+   `dotnet run --project Console/StressConsole.csproj` régénère
+   `resultats-console.txt` (31 échecs attendus = les constats C1-C27).
+6. Aucun scénario n'ouvre de dialogue fichier bloquant, ne crée de
+   fichier hors du dossier temp du système, ni n'active de lien
+   dangereux (SEC-14 inspecte sans cliquer `file:`/`data:`).
+
+Après ton exécution Windows, envoie-moi le journal : les statuts
+CRASH/GEL/ANOMALIE confirmeront (ou infirmeront) la partie 2, et
+l'ensemble alimentera la v57 avec ton rapport de test v55.
+
+---
+
+## Annexe — Fidélité d'extraction (tests console)
+
+Extraction scriptée (`Console/extraire.py`, correspondance
+d'accolades ignorant commentaires/chaînes/chars, remplacements
+vérifiés — le script échoue si un remplacement est introuvable ;
+régénération idempotente vérifiée par md5). Adaptations documentées
+dans chaque en-tête `.g.cs`. Limites connues :
+
+- **Slider** : RangeBase (bornage WPF de Value, validation
+  TickFrequency) non extrait — C23 est au niveau ApplySnap seul
+  (VAL-01 confirmera côté WPF).
+- **ComboBox** : callbacks DP simulés par les `On*Internal` extraits ;
+  `SetCurrentValue` → affectations, événement → compteur (même
+  condition, SilentUpdate réel) ; INotifyCollectionChanged remplacé
+  par des appels explicites. Machine à états verbatim.
+- **Markdown inline** : Run/Span/Hyperlink aplatis en morceaux
+  (drapeaux gras/italique/code/Url) ; balayage, IndexOf et récursion
+  inchangés. Le `file:///page` est observé sous Linux ; le constat
+  `javascript:` est indépendant de l'OS.
+- **Dates/Heures** : CurrentCulture → paramètre (même valeur à
+  l'appel) ; `DateTime.Today` conservé dans le formatage d'heure.
+- **Regex** : simulateurs fidèles (Regex sans timeout, mêmes
+  décisions) ; dans les contrôles, la validation roule à chaque
+  frappe sur le thread UI.
+- **RangeSlider** : séquences rejouant l'ordre de coercition lu dans
+  les callbacks ; C6 tient sur `CoerceMaximum` seul.
+- **DataHelper** : DependencyObject → chaîne data ; événement réduit
+  aux clés changées. **TagBox** : List au lieu d'ObservableCollection
+  (même sémantique Contains pour string). **ColorPicker** : Color →
+  uint ARGB. **Langue** : XmlLanguage → étiquette. **SilentUpdate**
+  et **Segmenter** : verbatim (déjà purs).

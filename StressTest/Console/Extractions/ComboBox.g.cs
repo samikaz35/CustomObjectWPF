@@ -1,0 +1,551 @@
+// Fichier généré par extraire.py — ne pas modifier à la main.
+// Extrait de ComboBoxCustom.cs:922 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1027 le 2026-12-01 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
+// Extrait de ComboBoxCustom.cs:1033 le 2026-12-01 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1039 le 2026-12-01 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1045 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1062 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1083 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1114 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1149 le 2026-12-01 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) retiré ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition !SilentUpdate.IsSilent && !Equals(oldItem, newItem), SilentUpdate extrait tel quel).
+// Extrait de ComboBoxCustom.cs:1174 le 2026-12-01 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature.
+// Extrait de ComboBoxCustom.cs:1211 le 2026-12-01 — adaptations : corps de OnItemsCollectionChanged : la source rematérialisée devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule).
+// Extrait de ComboBoxCustom.cs:1251 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1312 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1334 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1360 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1383 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1398 le 2026-12-01 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:1407 le 2026-12-01 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:1416 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1432 le 2026-12-01 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1446 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1463 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1499 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1595 le 2026-12-01 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+
+namespace StressConsole.Extractions;
+
+// Simulateur de la machine à états de sélection de ComboBoxCustom :
+// les trois DP SelectedItem/SelectedIndex/SelectedValue deviennent
+// des propriétés posées par SyncSelection, l'événement
+// SelectionChanged devient un compteur, RefreshDisplayText
+// (affichage) est hors extraction. Les méthodes extraites gardent
+// leurs noms et leurs corps.
+public sealed class ComboSyncSim
+{
+    private bool _isSyncingSelection;
+    private List<object?> _itemsCache = new();
+    private SelectionRequestKind _pendingKind = SelectionRequestKind.None;
+    private object? _pendingItemOrValue;
+    private int _pendingIndex;
+
+    public object? SelectedItem { get; private set; }
+    public int SelectedIndex { get; private set; } = -1;
+    public object? SelectedValue { get; private set; }
+    public string? SelectedValuePath { get; private set; }
+    public string? DisplayMemberPath { get; set; }
+    public IReadOnlyList<object?> ItemsCache => _itemsCache;
+    public int NombreEvenementsSelection { get; private set; }
+    public string TypeDemandeEnAttente => _pendingKind.ToString();
+
+    // Simule le callback DP de SelectedValuePath (la valeur est
+    // déjà posée quand le callback roule).
+    public void ChangerSelectedValuePath(string? nouveauChemin)
+    {
+        SelectedValuePath = nouveauChemin;
+        OnSelectedValuePathChangedInternal();
+    }
+    private enum SelectionRequestKind { None, Item, Index, Value }
+    public void OnSelectedItemChangedInternal(object? oldItem, object? newItem)
+    {
+        if (_isSyncingSelection) return;
+        RequestItem(newItem, oldItem);
+    }
+    public void OnSelectedIndexChangedInternal(int newIndex)
+    {
+        if (_isSyncingSelection) return;
+        RequestIndex(newIndex);
+    }
+    public void OnSelectedValueChangedInternal(object? newValue)
+    {
+        if (_isSyncingSelection) return;
+        RequestValue(newValue);
+    }
+    private void OnSelectedValuePathChangedInternal()
+    {
+        if (_isSyncingSelection) return;
+        // Le chemin change : SelectedValue se recalcule à partir de
+        // l'élément choisi, la sélection ne bouge pas. Une valeur en
+        // attente est gardée telle quelle : elle se résoudra avec le
+        // nouveau chemin quand les items arriveront.
+        object? current = SelectedItem;
+        if (current != null)
+            SyncSelection(current, current, SelectedIndex, GetPathValue(current, SelectedValuePath));
+        else if (_pendingKind == SelectionRequestKind.None)
+            SyncSelection(null, null, -1, null);
+        // Sinon (index ou valeur en attente) : les valeurs en attente
+        // sont gardées telles quelles, la résolution utilisera le
+        // nouveau chemin.
+    }
+    private void RequestItem(object? item, object? oldItem)
+    {
+        if (item == null)
+        {
+            _pendingKind = SelectionRequestKind.None;
+            SyncSelection(null, oldItem, -1, null);
+            return;
+        }
+        if (_itemsCache.Count == 0)
+        {
+            // Items pas encore là (pose en XAML avant ItemsSource,
+            // RA6.1) : demande en attente, affichage optimiste.
+            _pendingKind = SelectionRequestKind.Item;
+            _pendingItemOrValue = item;
+            SyncSelection(item, oldItem, -1, GetPathValue(item, SelectedValuePath));
+            return;
+        }
+        _pendingKind = SelectionRequestKind.None;
+        SyncSelection(item, oldItem, IndexOfItem(item), GetPathValue(item, SelectedValuePath));
+    }
+    private void RequestIndex(int index)
+    {
+        object? oldItem = SelectedItem;
+        if (index < 0)
+        {
+            _pendingKind = SelectionRequestKind.None;
+            SyncSelection(null, oldItem, -1, null);
+            return;
+        }
+        if (_itemsCache.Count == 0)
+        {
+            _pendingKind = SelectionRequestKind.Index;
+            _pendingIndex = index;
+            SyncSelection(null, oldItem, index, null);
+            return;
+        }
+        _pendingKind = SelectionRequestKind.None;
+        if (index < _itemsCache.Count)
+        {
+            object? item = _itemsCache[index];
+            // Index explicite : avec des doublons Equals, l'index posé
+            // reste celui demandé (IndexOf donnerait le premier).
+            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
+        }
+        else
+        {
+            // Hors limites : effacer, index effectif -1 (précédent WPF).
+            SyncSelection(null, oldItem, -1, null);
+        }
+    }
+    private void RequestValue(object? value)
+    {
+        object? oldItem = SelectedItem;
+        if (value == null)
+        {
+            // Null efface : il ne matche pas un élément dont la valeur
+            // de chemin serait null (précédent WPF).
+            _pendingKind = SelectionRequestKind.None;
+            SyncSelection(null, oldItem, -1, null);
+            return;
+        }
+        if (_itemsCache.Count == 0)
+        {
+            _pendingKind = SelectionRequestKind.Value;
+            _pendingItemOrValue = value;
+            SyncSelection(null, oldItem, -1, value);
+            return;
+        }
+        _pendingKind = SelectionRequestKind.None;
+        int index = IndexOfValue(value);
+        if (index >= 0)
+        {
+            object? item = _itemsCache[index];
+            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
+        }
+        else
+        {
+            SyncSelection(null, oldItem, -1, null);
+        }
+    }
+    private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue)
+    {
+        _isSyncingSelection = true;
+        try
+        {
+            SelectedItem = newItem;
+            SelectedIndex = newIndex;
+            SelectedValue = newValue;
+        }
+        finally
+        {
+            _isSyncingSelection = false;
+        }
+
+        
+        if (!SilentUpdate.IsSilent && !Equals(oldItem, newItem)) NombreEvenementsSelection++;
+    }
+    public void RemplacerItems(System.Collections.IEnumerable? newSource)
+    {
+        
+        bool wasReady = _itemsCache.Count > 0;
+        _itemsCache = MaterializeItems(newSource);
+
+        if (_itemsCache.Count > 0)
+        {
+            ResolveOnReplacement();
+        }
+        else if (wasReady)
+        {
+            // La liste vient de se vider par remplacement : la
+            // sélection ne peut plus exister.
+            _pendingKind = SelectionRequestKind.None;
+            SyncSelection(null, SelectedItem, -1, null);
+        }
+        else
+        {
+            // Rien de matérialisé encore : une demande en attente
+            // reste en attente (elle ne doit pas être effacée par
+            // l'arrivée d'une source encore vide).
+            // RefreshDisplayText : affichage, hors extraction.
+        }
+        }
+    public void ChangerCollection(System.Collections.IEnumerable? newSource)
+    {
+        List<object?> oldCache = _itemsCache;
+        _itemsCache = MaterializeItems(newSource);
+
+        if (_itemsCache.Count == 0)
+        {
+            object? current = SelectedItem;
+            if (current != null && ContainsItem(oldCache, current))
+            {
+                // L'élément choisi vient d'être retiré : effacer.
+                _pendingKind = SelectionRequestKind.None;
+                SyncSelection(null, current, -1, null);
+            }
+            else if (current != null)
+            {
+                // Élément absent gardé : il redevient une demande en
+                // attente pour le prochain peuplement.
+                _pendingKind = SelectionRequestKind.Item;
+                _pendingItemOrValue = current;
+            }
+            return;
+        }
+
+        if (oldCache.Count == 0)
+        {
+            ResolveOnGrowth();
+            return;
+        }
+
+        if (_pendingKind == SelectionRequestKind.Index || _pendingKind == SelectionRequestKind.Value)
+        {
+            TryResolvePendingLenient();
+            return;
+        }
+
+        RevalidateCurrentSelection(oldCache);
+        }
+    private void ResolveOnReplacement()
+    {
+        object? oldItem = SelectedItem;
+
+        if (_pendingKind == SelectionRequestKind.None)
+        {
+            if (oldItem == null)
+            {
+                SyncSelection(null, oldItem, -1, null);
+                return;
+            }
+            int keptIndex = IndexOfItem(oldItem);
+            if (keptIndex >= 0)
+                SyncSelection(oldItem, oldItem, keptIndex, GetPathValue(oldItem, SelectedValuePath));
+            else
+                SyncSelection(null, oldItem, -1, null);
+            return;
+        }
+
+        SelectionRequestKind kind = _pendingKind;
+        _pendingKind = SelectionRequestKind.None;
+
+        if (kind == SelectionRequestKind.Item)
+        {
+            object? item = _pendingItemOrValue;
+            int index = IndexOfItem(item);
+            if (index >= 0)
+                SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
+            else
+                SyncSelection(null, oldItem, -1, null);
+        }
+        else if (kind == SelectionRequestKind.Index)
+        {
+            if (_pendingIndex < _itemsCache.Count)
+            {
+                object? item = _itemsCache[_pendingIndex];
+                SyncSelection(item, oldItem, _pendingIndex, GetPathValue(item, SelectedValuePath));
+            }
+            else
+            {
+                SyncSelection(null, oldItem, -1, null);
+            }
+        }
+        else // Value
+        {
+            int index = IndexOfValue(_pendingItemOrValue);
+            if (index >= 0)
+            {
+                object? item = _itemsCache[index];
+                SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
+            }
+            else
+            {
+                SyncSelection(null, oldItem, -1, null);
+            }
+        }
+    }
+    private void ResolveOnGrowth()
+    {
+        object? oldItem = SelectedItem;
+
+        if (_pendingKind == SelectionRequestKind.None)
+        {
+            if (oldItem != null)
+                SyncSelection(oldItem, oldItem, IndexOfItem(oldItem), GetPathValue(oldItem, SelectedValuePath));
+            return;
+        }
+
+        if (_pendingKind == SelectionRequestKind.Item)
+        {
+            object? item = _pendingItemOrValue;
+            _pendingKind = SelectionRequestKind.None;
+            SyncSelection(item, oldItem, IndexOfItem(item), GetPathValue(item, SelectedValuePath));
+            return;
+        }
+
+        TryResolvePendingLenient();
+    }
+    private void TryResolvePendingLenient()
+    {
+        object? oldItem = SelectedItem;
+
+        if (_pendingKind == SelectionRequestKind.Index)
+        {
+            if (_pendingIndex < _itemsCache.Count)
+            {
+                _pendingKind = SelectionRequestKind.None;
+                object? item = _itemsCache[_pendingIndex];
+                SyncSelection(item, oldItem, _pendingIndex, GetPathValue(item, SelectedValuePath));
+            }
+            // Sinon l'attente reste : la liste peut encore grandir.
+        }
+        else if (_pendingKind == SelectionRequestKind.Value)
+        {
+            int index = IndexOfValue(_pendingItemOrValue);
+            if (index >= 0)
+            {
+                _pendingKind = SelectionRequestKind.None;
+                object? item = _itemsCache[index];
+                SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
+            }
+        }
+    }
+    private void RevalidateCurrentSelection(List<object?> oldCache)
+    {
+        object? current = SelectedItem;
+        if (current == null) return;
+
+        int index = IndexOfItem(current);
+        if (index >= 0)
+        {
+            // Toujours là (peut-être déplacé) : l'index suit, sans événement.
+            SyncSelection(current, current, index, GetPathValue(current, SelectedValuePath));
+        }
+        else if (ContainsItem(oldCache, current))
+        {
+            // Retiré de la collection : effacer.
+            SyncSelection(null, current, -1, null);
+        }
+        else
+        {
+            // Absent gardé (posé directement) : toujours en attente d'apparition.
+            SyncSelection(current, current, -1, GetPathValue(current, SelectedValuePath));
+        }
+    }
+    private static List<object?> MaterializeItems(System.Collections.IEnumerable? source)
+    {
+        List<object?> items = new();
+        if (source == null) return items;
+        if (source is System.Collections.IList list)
+        {
+            for (int i = 0; i < list.Count; i++) items.Add(list[i]);
+        }
+        else
+        {
+            foreach (object? item in source) items.Add(item);
+        }
+        return items;
+    }
+    public int IndexOfItem(object? item)
+    {
+        for (int i = 0; i < _itemsCache.Count; i++)
+        {
+            if (Equals(_itemsCache[i], item)) return i;
+        }
+        return -1;
+    }
+    public int IndexOfValue(object? value)
+    {
+        for (int i = 0; i < _itemsCache.Count; i++)
+        {
+            if (Equals(GetPathValue(_itemsCache[i], SelectedValuePath), value)) return i;
+        }
+        return -1;
+    }
+    private static bool ContainsItem(List<object?> cache, object? item)
+    {
+        foreach (object? candidate in cache)
+        {
+            if (Equals(candidate, item)) return true;
+        }
+        return false;
+    }
+    public static object? GetPathValue(object? item, string? path)
+    {
+        if (item == null) return null;
+        if (string.IsNullOrEmpty(path)) return item;
+
+        object? current = item;
+        foreach (string segment in path.Split('.'))
+        {
+            if (current == null) return null;
+            current = ResolvePathSegment(current, segment);
+        }
+        return current;
+    }
+    private static object? ResolvePathSegment(object current, string segment)
+    {
+        string name = segment;
+        string? key = null;
+        int open = segment.IndexOf('[');
+        if (open >= 0 && segment.EndsWith(']'))
+        {
+            name = segment.Substring(0, open);
+            key = segment.Substring(open + 1, segment.Length - open - 2).Trim().Trim('\'', '"');
+        }
+
+        object? value = current;
+        if (name.Length > 0) value = ResolvePropertyValue(value, name);
+        if (key != null) value = value == null ? null : ResolveIndexerValue(value, key);
+        return value;
+    }
+    private static object? ResolvePropertyValue(object current, string name)
+    {
+        if (current is System.Collections.IDictionary dictionary)
+            return dictionary.Contains(name) ? dictionary[name] : null;
+
+        PropertyInfo? property;
+        try
+        {
+            property = current.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
+        }
+        catch (AmbiguousMatchException)
+        {
+            property = null;
+            foreach (PropertyInfo candidate in current.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (candidate.Name == name && candidate.GetIndexParameters().Length == 0)
+                {
+                    property = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (property == null || !property.CanRead || property.GetIndexParameters().Length != 0)
+            return null;
+
+        try
+        {
+            return property.GetValue(current);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+    private static object? ResolveIndexerValue(object current, string key)
+    {
+        if (current is System.Collections.IDictionary dictionary)
+            return dictionary.Contains(key) ? dictionary[key] : null;
+
+        Type type = current.GetType();
+
+        PropertyInfo? stringIndexer;
+        try
+        {
+            stringIndexer = type.GetProperty("Item", new[] { typeof(string) });
+        }
+        catch (AmbiguousMatchException)
+        {
+            return null;
+        }
+        if (stringIndexer != null)
+        {
+            try
+            {
+                return stringIndexer.GetValue(current, new object[] { key });
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        if (int.TryParse(key, out int index))
+        {
+            PropertyInfo? intIndexer;
+            try
+            {
+                intIndexer = type.GetProperty("Item", new[] { typeof(int) });
+            }
+            catch (AmbiguousMatchException)
+            {
+                return null;
+            }
+            if (intIndexer != null)
+            {
+                try
+                {
+                    return intIndexer.GetValue(current, new object[] { index });
+                }
+                catch
+                {
+                    return null;
+                }
+            }
+        }
+
+        return null;
+    }
+    public static string GetDisplayText(object? item, string? displayMemberPath)
+    {
+        if (item == null) return string.Empty;
+        if (!string.IsNullOrEmpty(displayMemberPath))
+        {
+            // Même résolution que SelectedValuePath (v56) : les chemins
+            // pointés ("Genre.Nom") et les indexeurs marchent aussi
+            // pour l'affichage.
+            object? value = GetPathValue(item, displayMemberPath);
+            return value?.ToString() ?? string.Empty;
+        }
+        return item.ToString() ?? string.Empty;
+    }
+}

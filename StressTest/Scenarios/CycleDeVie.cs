@@ -1,0 +1,1109 @@
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using CustomObjectWPF.Model;
+
+namespace StressTest.Scenarios;
+
+// =====================================================================
+// LOT 3 — Scénarios « Cycle de vie » (VIE-01 à VIE-11).
+//
+// Objectif : marteler les transitions — navigation, retrait pendant
+// popup ouvert, bascules pendant édition, fermeture brutale, rafales
+// d'événements, molette en tempête, retrait/ré-ajout, fenêtres
+// ouvertes/fermées en boucle. Chaque scénario compte ses événements
+// (compteurs exacts attendus) et vérifie l'absence de fuites par
+// WeakReference + croissance mémoire nette après GC forcé.
+// =====================================================================
+
+// ---------------------------------------------------------------------
+// VIE-01 — Navigation aller/retour ×50
+// ---------------------------------------------------------------------
+public sealed class VieNavigation50 : ScenarioBase
+{
+    public override string Id => "VIE-01";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Navigation aller/retour ×50 (pages de contrôles mixtes)";
+    public override string Controle => "Tous (pages de 30 contrôles)";
+    public override string Description =>
+        "Crée une page de 30 contrôles mixtes, l'affiche, la retire, ×50, avec bascule de thème toutes les 10 " +
+        "navigations (les abonnements ThemeChanged vivent entre Loaded et Unloaded). À la fin : 0 instance vivante " +
+        "par WeakReference et croissance mémoire ≤ 16 Mio (échauffement de 3 navigations avant mesure).";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    public override long SeuilLentMs => 30000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        string? themeInitial = FabriqueStress.ThemeInitial();
+        try
+        {
+            var references = new List<WeakReference<FrameworkElement>>();
+
+            // Échauffement : templates et caches statiques.
+            for (int i = 0; i < 3; i++)
+                await NaviguerAsync(ctx, references, i, null);
+            long base0 = ctx.MemoireApresCollecte();
+            references.Clear();
+            ctx.Journal($"Base après échauffement (3 navigations) : {FabriqueStress.Kio(base0)}");
+
+            string[] noms = { "Dark", "Green", "Sunset", "Light" };
+            await ctx.ChronometrerAsync("50 navigations aller/retour", async () =>
+            {
+                for (int i = 0; i < 50; i++)
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    string? themePendant = i % 10 == 9 ? noms[(i / 10) % noms.Length] : null;
+                    await NaviguerAsync(ctx, references, 100 + i, themePendant);
+                    if (themePendant != null)
+                        ctx.Journal($"Navigation {i + 1}/50 : thème basculé pendant l'affichage ({ThemeManager.CurrentName}), mémoire {FabriqueStress.Kio(ctx.Memoire())}");
+                }
+            });
+
+            await ctx.AttendreAsync(600); // laisse les minuteurs one-shot se terminer
+            long apres = ctx.MemoireApresCollecte();
+            int vivantes = FabriqueStress.CompterVivantes(references);
+            ctx.Journal($"Instances de pages encore vivantes : {vivantes} / {references.Count}");
+            ctx.Verifier(vivantes == 0,
+                $"{vivantes} instance(s) de pages détruites encore vivante(s) après 50 navigations + GC forcé (fuite d'abonnement probable)");
+            FabriqueStress.VerifierCroissance(ctx, base0, apres, FabriqueStress.SeuilFuiteOctets, "50 navigations");
+        }
+        finally
+        {
+            FabriqueStress.RestaurerTheme(themeInitial);
+        }
+    }
+
+    /// <summary>Une navigation : page affichée, pompée, retirée. Ne garde que des WeakReference.</summary>
+    private static async Task NaviguerAsync(ContexteScenario ctx, List<WeakReference<FrameworkElement>> references, int graine, string? themePendantAffichage)
+    {
+        var page = new Grid();
+        var panneau = new StackPanel();
+        var defilement = new ScrollViewerCustom { Height = 430, Content = panneau };
+        page.Children.Add(defilement);
+        references.Add(new WeakReference<FrameworkElement>(page));
+        references.Add(new WeakReference<FrameworkElement>(defilement));
+        references.Add(new WeakReference<FrameworkElement>(panneau));
+
+        var crees = new List<FrameworkElement>();
+        for (int i = 0; i < 30; i++)
+        {
+            var controle = FabriqueStress.CreerControleMixte(graine * 31 + i);
+            crees.Add(controle);
+            references.Add(new WeakReference<FrameworkElement>(controle));
+            panneau.Children.Add(controle);
+        }
+
+        ctx.Zone.Children.Add(page);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        if (themePendantAffichage != null)
+        {
+            ThemeManager.ApplyTheme(themePendantAffichage);
+            await ctx.PomperAsync();
+            page.UpdateLayout();
+        }
+        ctx.Zone.Children.Remove(page);
+        crees.Clear();
+        await ctx.PomperAsync();
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-02 — Retrait pendant popup ouvert
+// ---------------------------------------------------------------------
+public sealed class VieRetraitPopup : ScenarioBase
+{
+    public override string Id => "VIE-02";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Retrait du parent pendant que le popup est ouvert (5 contrôles)";
+    public override string Controle => "ComboBoxCustom, DatePickerCustom, ColorPickerCustom, TimePickerCustom, AutoCompleteBoxCustom";
+    public override string Description =>
+        "Pour chaque contrôle à popup : ouvrir le dropdown, retirer le contrôle de son parent, pomper, vérifier " +
+        "qu'aucun popup orphelin ne survit (IsDropDownOpen retombé, événement de fermeture levé, contrôle déchargé), " +
+        "puis ré-ajouter le même contrôle et rouvrir/fermer proprement.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 15000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        int ouverturesConfirmees = 0;
+
+        var combo = new ComboBoxCustom
+        {
+            Width = 320,
+            ItemsSource = new List<string> { "Un", "Deux", "Trois", "Quatre" }
+        };
+        int fermeturesCombo = 0;
+        combo.DropDownClosed += (_, _) => fermeturesCombo++;
+        ouverturesConfirmees += await TesterRetraitAsync(ctx, "ComboBoxCustom", combo,
+            ouvrir: () => combo.IsDropDownOpen = true,
+            fermer: () => combo.IsDropDownOpen = false,
+            estOuvert: () => combo.IsDropDownOpen,
+            fermetures: () => fermeturesCombo);
+
+        var date = new DatePickerCustom { Width = 320 };
+        int fermeturesDate = 0;
+        date.CalendarClosed += (_, _) => fermeturesDate++;
+        ouverturesConfirmees += await TesterRetraitAsync(ctx, "DatePickerCustom", date,
+            ouvrir: () => date.IsDropDownOpen = true,
+            fermer: () => date.IsDropDownOpen = false,
+            estOuvert: () => date.IsDropDownOpen,
+            fermetures: () => fermeturesDate);
+
+        var couleur = new ColorPickerCustom { Width = 320 };
+        int fermeturesCouleur = 0;
+        couleur.DropDownClosed += (_, _) => fermeturesCouleur++;
+        ouverturesConfirmees += await TesterRetraitAsync(ctx, "ColorPickerCustom", couleur,
+            ouvrir: () => couleur.IsDropDownOpen = true,
+            fermer: () => couleur.IsDropDownOpen = false,
+            estOuvert: () => couleur.IsDropDownOpen,
+            fermetures: () => fermeturesCouleur);
+
+        var heure = new TimePickerCustom { Width = 320 };
+        int fermeturesHeure = 0;
+        heure.DropDownClosed += (_, _) => fermeturesHeure++;
+        ouverturesConfirmees += await TesterRetraitAsync(ctx, "TimePickerCustom", heure,
+            ouvrir: () => heure.IsDropDownOpen = true,
+            fermer: () => heure.IsDropDownOpen = false,
+            estOuvert: () => heure.IsDropDownOpen,
+            fermetures: () => fermeturesHeure);
+
+        var auto = new AutoCompleteBoxCustom
+        {
+            Width = 320,
+            ItemsSource = new List<string> { "Élément 1", "Élément 2", "Élément 3", "Autre" }
+        };
+        ouverturesConfirmees += await TesterRetraitAsync(ctx, "AutoCompleteBoxCustom", auto,
+            ouvrir: () => { auto.Text = "Élément"; auto.IsDropDownOpen = true; },
+            fermer: () => auto.IsDropDownOpen = false,
+            estOuvert: () => auto.IsDropDownOpen,
+            fermetures: () => -1); // pas d'événement de fermeture public : on s'appuie sur IsDropDownOpen
+
+        ctx.Journal($"Ouvertures de popup confirmées : {ouverturesConfirmees} / 5");
+        if (ouverturesConfirmees < 5)
+            ctx.Journal("⚠ Un ou plusieurs popups ne se sont pas ouverts par pose de propriété (constat potentiel : vérifier visuellement si un clic réel les ouvre).");
+    }
+
+    /// <summary>Retourne 1 si l'ouverture a été confirmée, 0 sinon. Lève Anomalie si un popup orphelin survit.</summary>
+    private static async Task<int> TesterRetraitAsync(
+        ContexteScenario ctx, string nom, FrameworkElement controle,
+        Action ouvrir, Action fermer, Func<bool> estOuvert, Func<int> fermetures)
+    {
+        var hote = new Grid();
+        ctx.Zone.Children.Add(hote);
+        hote.Children.Add(controle);
+        await ctx.PomperAsync();
+        controle.Focus();
+        await ctx.PomperAsync();
+
+        int fermeturesAvant = fermetures();
+        ouvrir();
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        bool ouvert = estOuvert();
+        ctx.Journal($"{nom} : popup ouvert avant retrait = {ouvert}");
+        int confirme = ouvert ? 1 : 0;
+
+        hote.Children.Remove(controle);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(120);
+        await ctx.PomperAsync();
+
+        ctx.Journal($"{nom} : après retrait IsDropDownOpen={estOuvert()}, IsLoaded={controle.IsLoaded}, fermetures={fermetures()} (avant {fermeturesAvant})");
+        ctx.Verifier(!estOuvert(), $"{nom} : IsDropDownOpen encore vrai après retrait du parent (popup orphelin probable)");
+        ctx.Verifier(!controle.IsLoaded, $"{nom} : contrôle encore chargé après retrait du parent");
+        if (ouvert && fermeturesAvant >= 0)
+            ctx.Verifier(fermetures() > fermeturesAvant,
+                $"{nom} : popup ouvert puis contrôle retiré, mais aucun événement de fermeture levé");
+
+        // Ré-ajout du même contrôle : il doit rouvrir et refermer proprement.
+        hote.Children.Add(controle);
+        await ctx.PomperAsync();
+        controle.Focus();
+        ouvrir();
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Journal($"{nom} : réouverture après ré-ajout = {estOuvert()}");
+        if (ouvert)
+            ctx.Verifier(estOuvert(), $"{nom} : impossible de rouvrir le popup après retrait/ré-ajout");
+        fermer();
+        await ctx.PomperAsync();
+        ctx.Verifier(!estOuvert(), $"{nom} : fermeture impossible après ré-ajout");
+
+        ctx.Zone.Children.Remove(hote);
+        await ctx.PomperAsync();
+        return confirme;
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-03 — Bascules thème/langue pendant popup et édition Markdown
+// ---------------------------------------------------------------------
+public sealed class VieBasculesPendantEdition : ScenarioBase
+{
+    public override string Id => "VIE-03";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Bascules thème/langue popup ouvert et aperçu Markdown actif";
+    public override string Controle => "ComboBoxCustom, ColorPickerCustom, RichTextBoxCustom";
+    public override string Description =>
+        "Bascule de thème pendant que le dropdown du ComboBox puis celui du ColorPicker sont ouverts ; bascules de " +
+        "langue pendant que l'aperçu Markdown est actif avec un texte modifié. Le texte et l'état d'aperçu doivent " +
+        "survivre, les popups doivent rester cohérents (ouvert ou fermé proprement, jamais orphelin). " +
+        "Note : l'édition de bloc par clic n'est pas simulable sans souris réelle ; on couvre l'aperçu actif + pose de texte.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 15000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        string? themeInitial = FabriqueStress.ThemeInitial();
+        try
+        {
+            var panneau = new StackPanel();
+            var combo = new ComboBoxCustom
+            {
+                Width = 340,
+                ItemsSource = new List<string> { "Rouge", "Vert", "Bleu", "Jaune" },
+                SelectedIndex = 1
+            };
+            var couleur = new ColorPickerCustom { Width = 340, SelectedColor = Colors.Crimson };
+            var riche = new RichTextBoxCustom
+            {
+                Width = 520,
+                Height = 260,
+                ShowToolbar = true,
+                Text = "# Titre de stress\n\nPremier paragraphe avec du **gras**.\n\nDeuxième paragraphe."
+            };
+            panneau.Children.Add(combo);
+            panneau.Children.Add(couleur);
+            panneau.Children.Add(riche);
+            ctx.Zone.Children.Add(panneau);
+            await ctx.PomperAsync();
+
+            int fermeturesCombo = 0;
+            combo.DropDownClosed += (_, _) => fermeturesCombo++;
+
+            // Thème pendant dropdown ComboBox ouvert.
+            combo.Focus();
+            combo.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            ctx.Journal($"ComboBox ouvert : {combo.IsDropDownOpen}");
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            ctx.Journal($"Après bascule Dark : IsDropDownOpen={combo.IsDropDownOpen}, fermetures={fermeturesCombo}, SelectedIndex={combo.SelectedIndex}");
+            ctx.VerifierEgal(1, combo.SelectedIndex, "Sélection du ComboBox après bascule de thème popup ouvert");
+            ctx.Verifier(combo.IsDropDownOpen || fermeturesCombo >= 1,
+                "ComboBox : ni ouvert ni fermé proprement après bascule de thème (état incohérent)");
+            if (combo.IsDropDownOpen)
+            {
+                combo.IsDropDownOpen = false;
+                await ctx.PomperAsync();
+                ctx.Verifier(!combo.IsDropDownOpen, "ComboBox : fermeture impossible après bascule de thème");
+            }
+
+            // Thème pendant dropdown ColorPicker ouvert.
+            int fermeturesCouleur = 0;
+            couleur.DropDownClosed += (_, _) => fermeturesCouleur++;
+            couleur.Focus();
+            couleur.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            ctx.Journal($"ColorPicker ouvert : {couleur.IsDropDownOpen}");
+            ThemeManager.ApplyTheme("Green");
+            await ctx.PomperAsync();
+            ctx.Journal($"Après bascule Green : IsDropDownOpen={couleur.IsDropDownOpen}, fermetures={fermeturesCouleur}, couleur={couleur.SelectedColor}");
+            ctx.VerifierEgal(Colors.Crimson, couleur.SelectedColor, "Couleur après bascule de thème popup ouvert");
+            ctx.Verifier(couleur.IsDropDownOpen || fermeturesCouleur >= 1,
+                "ColorPicker : ni ouvert ni fermé proprement après bascule de thème");
+            if (couleur.IsDropDownOpen)
+            {
+                couleur.IsDropDownOpen = false;
+                await ctx.PomperAsync();
+                ctx.Verifier(!couleur.IsDropDownOpen, "ColorPicker : fermeture impossible après bascule de thème");
+            }
+
+            // Langue pendant aperçu Markdown actif + texte modifié.
+            riche.MarkdownPreview = true;
+            await ctx.PomperAsync();
+            ctx.Verifier(riche.MarkdownPreview, "Aperçu Markdown non actif avant les bascules de langue");
+            riche.Text = "# Titre modifié\n\nParagraphe modifié pendant l'aperçu avec du **gras**.";
+            await ctx.PomperAsync();
+            int motsAvant = riche.WordCount;
+            ctx.Journal($"Aperçu actif, texte modifié : WordCount={motsAvant}");
+
+            foreach (string langue in new[] { "de", "es", "en", "fr" })
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                riche.UiLanguage = langue;
+                await ctx.PomperAsync();
+                ctx.Journal($"UiLanguage={langue} : MarkdownPreview={riche.MarkdownPreview}, WordCount={riche.WordCount}");
+                ctx.Verifier(riche.MarkdownPreview, $"Aperçu Markdown éteint par la bascule de langue {langue}");
+                ctx.Verifier(riche.Text.Contains("Titre modifié"), $"Texte perdu après bascule de langue {langue}");
+                ctx.VerifierEgal(motsAvant, riche.WordCount, $"WordCount après bascule {langue}");
+            }
+
+            riche.MarkdownPreview = false;
+            await ctx.PomperAsync();
+            riche.MarkdownPreview = true;
+            await ctx.PomperAsync();
+            ctx.Verifier(riche.Text.Contains("Titre modifié"), "Texte perdu après bascule Source/Aperçu post-langues");
+        }
+        finally
+        {
+            FabriqueStress.RestaurerTheme(themeInitial);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-04 — Fermeture de fenêtre pendant Toast et animation
+// ---------------------------------------------------------------------
+public sealed class VieFermetureFenetre : ScenarioBase
+{
+    public override string Id => "VIE-04";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Fermeture brutale de fenêtre pendant Toast et animations";
+    public override string Controle => "ToastCustom, ProgressBarCustom, RichTextBoxCustom";
+    public override string Description =>
+        "Fenêtre secondaire avec un Toast persistant affiché et 10 barres indéterminées animées, fermée brutalement " +
+        "en pleine animation. Retour propre exigé : aucune exception, bascules de thème post-fermeture sans crash, " +
+        "0 instance vivante après GC (les minuteurs et horloges doivent mourir avec la fenêtre).";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 15000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        string? themeInitial = FabriqueStress.ThemeInitial();
+        var references = new List<WeakReference<FrameworkElement>>();
+        try
+        {
+            for (int tour = 1; tour <= 3; tour++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                await TourFermetureAsync(ctx, references, tour);
+                // Après fermeture : les abonnés morts ne doivent pas casser les bascules.
+                ThemeManager.ApplyTheme(tour % 2 == 0 ? "Dark" : "Light");
+                await ctx.PomperAsync();
+            }
+
+            await ctx.AttendreAsync(300);
+            long memoire = ctx.MemoireApresCollecte();
+            int vivantes = FabriqueStress.CompterVivantes(references);
+            ctx.Journal($"Instances des fenêtres fermées encore vivantes : {vivantes} / {references.Count}, mémoire {FabriqueStress.Kio(memoire)}");
+            ctx.Verifier(vivantes == 0,
+                $"{vivantes} instance(s) de fenêtres fermées encore vivante(s) : un minuteur de Toast ou une horloge d'animation survit à la fermeture");
+        }
+        finally
+        {
+            FabriqueStress.RestaurerTheme(themeInitial);
+        }
+    }
+
+    private static async Task TourFermetureAsync(ContexteScenario ctx, List<WeakReference<FrameworkElement>> references, int tour)
+    {
+        var hote = new Grid();
+        var panneau = new StackPanel();
+        hote.Children.Add(panneau);
+        var crees = new List<FrameworkElement> { hote, panneau };
+        for (int i = 0; i < 10; i++)
+        {
+            var b = new ProgressBarCustom { Width = 320, IsIndeterminate = true };
+            crees.Add(b);
+            panneau.Children.Add(b);
+        }
+        var riche = new RichTextBoxCustom { Width = 420, Height = 140, Text = $"Fenêtre de stress {tour}" };
+        crees.Add(riche);
+        panneau.Children.Add(riche);
+
+        var fenetre = new Window
+        {
+            Title = $"Stress — fermeture {tour}",
+            Width = 520,
+            Height = 420,
+            Left = 60,
+            Top = 60,
+            ShowActivated = false,
+            Content = hote
+        };
+        foreach (var c in crees) references.Add(new WeakReference<FrameworkElement>(c));
+
+        fenetre.Show();
+        await ctx.PomperAsync();
+        ToastCustom.Show(hote, $"Tour {tour}", "Toast persistant pendant la fermeture", ToastType.Warning, 0);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(250); // animations + minuteur en cours
+        ctx.Journal($"Tour {tour} : fenêtre visible={fenetre.IsVisible}, enfants de l'hôte={hote.Children.Count} (panneau + toast attendu)");
+        ctx.Verifier(hote.Children.Count >= 2, $"Tour {tour} : le Toast persistant n'est pas présent avant la fermeture");
+
+        fenetre.Close();
+        await ctx.PomperAsync();
+        ctx.Verifier(!fenetre.IsVisible, $"Tour {tour} : fenêtre encore visible après Close()");
+        crees.Clear();
+        await ctx.PomperAsync();
+        ctx.Journal($"Tour {tour} : fermeture propre, retour au harnais OK.");
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-05 — Clics et bascules en rafale ×1000
+// ---------------------------------------------------------------------
+public sealed class VieRafaleClics : ScenarioBase
+{
+    public override string Id => "VIE-05";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Rafales ×1000 : clics Button, bascules CheckBox/ToggleSwitch";
+    public override string Controle => "ButtonCustom, CheckBoxCustom, ToggleSwitchCustom";
+    public override string Description =>
+        "1000 invocations du ButtonCustom via son AutomationPeer (chemin OnClick complet : Click + Command), " +
+        "1000 bascules CheckBox et ToggleSwitch via IToggleProvider. Compteurs exacts exigés : 1000 Click, " +
+        "1000 exécutions de commande, 500 Checked + 500 Unchecked par basculeur, état final = état initial.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 15000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var bouton = new ButtonCustom { Content = "Cible", Width = 200 };
+        var caseCoche = new CheckBoxCustom { Content = "Case", IsChecked = false };
+        var interrupteur = new ToggleSwitchCustom { IsChecked = false };
+        panneau.Children.Add(bouton);
+        panneau.Children.Add(caseCoche);
+        panneau.Children.Add(interrupteur);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        int clics = 0, commandes = 0;
+        bouton.Click += (_, _) => clics++;
+        bouton.Command = new CommandeCompteur(() => commandes++);
+
+        var pairBouton = UIElementAutomationPeer.CreatePeerForElement(bouton);
+        var invocation = pairBouton.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
+        ctx.Verifier(invocation != null, "IInvokeProvider introuvable sur ButtonCustom (AutomationPeer incomplet ?)");
+        await ctx.ChronometrerAsync("1000 invocations ButtonCustom", async () =>
+        {
+            for (int i = 0; i < 1000; i++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                invocation!.Invoke();
+                if (i % 200 == 199) await ctx.PomperAsync();
+            }
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"Click ×{clics}, Command ×{commandes}");
+        ctx.VerifierEgal(1000, clics, "Événements Click après 1000 invocations");
+        ctx.VerifierEgal(1000, commandes, "Exécutions de Command après 1000 invocations");
+
+        await TesterBasculeAsync(ctx, "CheckBoxCustom", caseCoche);
+        await TesterBasculeAsync(ctx, "ToggleSwitchCustom", interrupteur);
+    }
+
+    private static async Task TesterBasculeAsync(ContexteScenario ctx, string nom, CheckBox basculeur)
+    {
+        int coches = 0, decoches = 0;
+        basculeur.Checked += (_, _) => coches++;
+        basculeur.Unchecked += (_, _) => decoches++;
+
+        var pair = UIElementAutomationPeer.CreatePeerForElement(basculeur);
+        var bascule = pair.GetPattern(PatternInterface.Toggle) as IToggleProvider;
+        ctx.Verifier(bascule != null, $"{nom} : IToggleProvider introuvable");
+
+        await ctx.ChronometrerAsync($"1000 bascules {nom}", async () =>
+        {
+            for (int i = 0; i < 1000; i++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                bascule!.Toggle();
+                if (i % 200 == 199) await ctx.PomperAsync();
+            }
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"{nom} : Checked ×{coches}, Unchecked ×{decoches}, IsChecked final={basculeur.IsChecked}");
+        ctx.VerifierEgal(500, coches, $"{nom} : événements Checked");
+        ctx.VerifierEgal(500, decoches, $"{nom} : événements Unchecked");
+        ctx.VerifierEgal<bool?>(false, basculeur.IsChecked, $"{nom} : état final après 1000 bascules (pair)");
+    }
+
+    /// <summary>Commande minimale qui compte ses exécutions.</summary>
+    private sealed class CommandeCompteur(Action executer) : ICommand
+    {
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => executer();
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-06 — Molette en tempête sur scrollers imbriqués
+// ---------------------------------------------------------------------
+public sealed class VieMoletteTempete : ScenarioBase
+{
+    public override string Id => "VIE-06";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Molette en tempête ×500 : scrollers imbriqués, bouts, Delta extrêmes";
+    public override string Controle => "ScrollViewerCustom, ListBoxCustom, WheelScrollHelper";
+    public override string Description =>
+        "500 événements molette synthétiques (PreviewMouseWheel + MouseWheel) sur un ScrollViewerCustom dans un " +
+        "ScrollViewerCustom avec un ListBoxCustom dedans : offsets finaux bornés et sans NaN, relais au parent quand " +
+        "la liste est au bout, Delta=0 sans effet, Delta énorme (−12 000 000, 100 000 crans) chronométré, et " +
+        "Delta=int.MinValue (Math.Abs non gardé dans WheelScrollHelper.ScrollInnerList — RichTextBoxCustom garde ce cas). " +
+        "Dangereux : le Delta énorme boucle 300 000 LineDown. int.MaxValue n'est pas exécuté (≈53 M de lignes, extrapolation journalisée).";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    public override long SeuilLentMs => 20000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        // Structure : externe > panneau > interne > panneau > ListBox + remplissages.
+        var liste = new ListBoxCustom
+        {
+            Width = 380,
+            Height = 180,
+            ItemsSource = Enumerable.Range(0, 200).Select(i => $"Ligne {i:000}").ToList()
+        };
+        var panneauInterne = new StackPanel();
+        panneauInterne.Children.Add(liste);
+        for (int i = 0; i < 20; i++)
+            panneauInterne.Children.Add(new TextBlock { Text = $"Interne — remplissage {i}", Height = 24 });
+        var interne = new ScrollViewerCustom { Width = 420, Height = 240, Content = panneauInterne };
+
+        var panneauExterne = new StackPanel();
+        panneauExterne.Children.Add(new TextBlock { Text = "Externe — début", FontWeight = FontWeights.Bold });
+        panneauExterne.Children.Add(interne);
+        for (int i = 0; i < 20; i++)
+            panneauExterne.Children.Add(new TextBlock { Text = $"Externe — remplissage {i}", Height = 24 });
+        var externe = new ScrollViewerCustom { Width = 460, Height = 360, Content = panneauExterne };
+
+        ctx.Zone.Children.Add(externe);
+        await ctx.PomperAsync();
+        externe.UpdateLayout();
+
+        var scrollListe = WheelScrollHelper.FindInnerScrollViewer(liste);
+        ctx.Verifier(scrollListe != null, "ScrollViewer interne du ListBox introuvable");
+        ctx.Journal($"ScrollableHeight : liste={scrollListe!.ScrollableHeight:0.0}, interne={interne.ScrollableHeight:0.0}, externe={externe.ScrollableHeight:0.0}");
+        ctx.Verifier(scrollListe.ScrollableHeight > 0 && interne.ScrollableHeight > 0 && externe.ScrollableHeight > 0,
+            "Un niveau n'est pas défilable : la tempête serait vide");
+
+        var appareil = Mouse.PrimaryDevice;
+        if (appareil == null)
+        {
+            ctx.Journal("⚠ Aucun MouseDevice primaire : molette synthétique impossible sur cette machine, scénario sauté sans anomalie.");
+            return;
+        }
+
+        int exceptions = 0;
+        string? derniereException = null;
+        void Molette(UIElement cible, int delta)
+        {
+            try
+            {
+                var apercu = new MouseWheelEventArgs(appareil, Environment.TickCount, delta)
+                {
+                    RoutedEvent = UIElement.PreviewMouseWheelEvent,
+                    Source = cible
+                };
+                cible.RaiseEvent(apercu);
+                if (!apercu.Handled)
+                {
+                    var bulle = new MouseWheelEventArgs(appareil, Environment.TickCount, delta)
+                    {
+                        RoutedEvent = UIElement.MouseWheelEvent,
+                        Source = cible
+                    };
+                    cible.RaiseEvent(bulle);
+                }
+            }
+            catch (Exception ex)
+            {
+                exceptions++;
+                derniereException = $"{ex.GetType().Name} : {ex.Message}";
+                ctx.Journal($"💥 Exception molette (Delta={delta}) : {derniereException}");
+            }
+        }
+
+        void VerifierOffsets(string phase)
+        {
+            foreach ((string nom, ScrollViewer sv) in new (string, ScrollViewer)[]
+                     { ("liste", scrollListe), ("interne", interne), ("externe", externe) })
+            {
+                ctx.Verifier(!double.IsNaN(sv.VerticalOffset), $"{phase} : VerticalOffset NaN ({nom})");
+                ctx.Verifier(sv.VerticalOffset >= 0 && sv.VerticalOffset <= sv.ScrollableHeight + 1,
+                    $"{phase} : offset {nom}={sv.VerticalOffset:0.0} hors [0, {sv.ScrollableHeight:0.0}]");
+            }
+            ctx.Journal($"{phase} : offsets liste={scrollListe.VerticalOffset:0.0}, interne={interne.VerticalOffset:0.0}, externe={externe.VerticalOffset:0.0}");
+        }
+
+        // Phase A : tempête de 500 événements, deltas variés (hi-res ±1, 0, crans multiples).
+        int[] deltas = { -120, -120, -240, 120, -1, 1, 0, -360, 120, -120 };
+        await ctx.ChronometrerAsync("Tempête molette ×500 sur le ListBox", async () =>
+        {
+            for (int i = 0; i < 500; i++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                Molette(liste, deltas[i % deltas.Length]);
+                if (i % 50 == 49) await ctx.PomperAsync();
+            }
+            await ctx.PomperAsync();
+        });
+        VerifierOffsets("Après tempête ×500");
+
+        // Phase B : bouts — molette au-delà des extrémités ne doit rien casser ni dépasser.
+        scrollListe.ScrollToEnd();
+        interne.ScrollToEnd();
+        externe.ScrollToEnd();
+        await ctx.PomperAsync();
+        for (int i = 0; i < 5; i++) Molette(liste, -120);
+        await ctx.PomperAsync();
+        VerifierOffsets("Au bout bas + molette descendante");
+        ctx.Verifier(Math.Abs(scrollListe.VerticalOffset - scrollListe.ScrollableHeight) <= 1,
+            "La liste a dépassé son bout bas");
+
+        scrollListe.ScrollToHome();
+        interne.ScrollToHome();
+        externe.ScrollToHome();
+        await ctx.PomperAsync();
+        for (int i = 0; i < 5; i++) Molette(liste, 120);
+        await ctx.PomperAsync();
+        VerifierOffsets("Au bout haut + molette montante");
+        ctx.Verifier(Math.Abs(scrollListe.VerticalOffset) <= 1, "La liste a dépassé son bout haut");
+
+        // Phase C : relais — liste au bout bas, la molette doit faire défiler un ancêtre.
+        scrollListe.ScrollToEnd();
+        interne.ScrollToHome();
+        externe.ScrollToHome();
+        await ctx.PomperAsync();
+        for (int i = 0; i < 3; i++) Molette(liste, -120);
+        await ctx.PomperAsync();
+        VerifierOffsets("Relais (liste au bout bas)");
+        ctx.Verifier(interne.VerticalOffset > 0 || externe.VerticalOffset > 0,
+            "Aucun relais : liste au bout bas, molette descendante, mais ni l'interne ni l'externe n'ont défilé");
+
+        // Phase D : Delta = 0 — aucun effet.
+        double avantListe = scrollListe.VerticalOffset, avantInterne = interne.VerticalOffset, avantExterne = externe.VerticalOffset;
+        for (int i = 0; i < 10; i++) Molette(liste, 0);
+        await ctx.PomperAsync();
+        ctx.Verifier(scrollListe.VerticalOffset == avantListe && interne.VerticalOffset == avantInterne && externe.VerticalOffset == avantExterne,
+            "Delta=0 a modifié un offset");
+
+        // Phase E : Delta énorme (100 000 crans = 300 000 lignes dans WheelScrollHelper).
+        ctx.Journal("Phase E : Delta énorme −12 000 000 (peut prendre quelques secondes)…");
+        scrollListe.ScrollToHome();
+        await ctx.PomperAsync();
+        long msEnorme = ctx.Chronometrer("Molette Delta = −12 000 000 (100 000 crans)", () => Molette(liste, -12000000));
+        await ctx.PomperAsync();
+        ctx.Journal($"Extrapolation Delta=int.MaxValue : ≈53 000 000 de LineDown, soit ≈{msEnorme * 179:0} ms au rythme mesuré (non exécuté pour ne pas geler le harnais).");
+        VerifierOffsets("Après Delta énorme");
+        ctx.Verifier(Math.Abs(scrollListe.VerticalOffset - scrollListe.ScrollableHeight) <= 1,
+            "Après Delta énorme, la liste n'est pas au bout bas");
+
+        // Phase F : Delta = int.MinValue — Math.Abs(int.MinValue) lève OverflowException
+        // si le code ne garde pas ce cas (RichTextBoxCustom le garde, WheelScrollHelper non).
+        scrollListe.ScrollToHome();
+        await ctx.PomperAsync();
+        int exceptionsAvant = exceptions;
+        Molette(liste, int.MinValue);
+        await ctx.PomperAsync();
+        if (exceptions > exceptionsAvant)
+            ctx.Journal($"⚠ Constat : Delta=int.MinValue a levé {derniereException} (Math.Abs non gardé dans WheelScrollHelper.ScrollInnerList).");
+        VerifierOffsets("Après Delta=int.MinValue");
+
+        ctx.Verifier(exceptions == 0,
+            $"{exceptions} exception(s) pendant la tempête molette, dernière : {derniereException}");
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-07 — Glissement Slider pendant réécritures de binding
+// ---------------------------------------------------------------------
+public sealed class VieSliderBinding : ScenarioBase
+{
+    public override string Id => "VIE-07";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Glissement Slider pendant réécriture de binding (arrondi)";
+    public override string Controle => "SliderCustom";
+    public override string Description =>
+        "Simule un glissement (2000 poses sinusoïdales fractionnaires) pendant que la source du Binding TwoWay " +
+        "réécrit chaque valeur arrondie à l'entier (validation applicative pendant le drag). Aucune boucle : " +
+        "événements bornés (≤ 3 par pose), valeur finale source = Slider = entier. " +
+        "Note : DragCompleted n'est pas levé par des poses programmatiques (journalisé, pas vérifié).";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 15000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var source = new SourceLieeStress();
+        int reecritures = 0;
+        source.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(SourceLieeStress.Valeur)) return;
+            double arrondie = Math.Round(source.Valeur);
+            if (arrondie != source.Valeur)
+            {
+                reecritures++;
+                source.Valeur = arrondie; // réécriture pendant le « drag »
+            }
+        };
+
+        var slider = new SliderCustom { Minimum = 0, Maximum = 100, Width = 360 };
+        ctx.Zone.Children.Add(slider);
+        await ctx.PomperAsync();
+        BindingOperations.SetBinding(slider, SliderCustom.ValueProperty,
+            new Binding(nameof(SourceLieeStress.Valeur)) { Source = source, Mode = BindingMode.TwoWay });
+        await ctx.PomperAsync();
+
+        int changements = 0, dragsTermines = 0;
+        slider.ValueChanged += (_, _) => changements++;
+        slider.DragCompleted += (_, _) => dragsTermines++;
+
+        await ctx.ChronometrerAsync("2000 poses de glissement (sinusoïde)", async () =>
+        {
+            for (int i = 0; i < 2000; i++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                slider.Value = 50 + 49 * Math.Sin(i * 0.05);
+                if (i % 200 == 199) await ctx.PomperAsync();
+            }
+            await ctx.PomperAsync();
+        });
+
+        ctx.Journal($"ValueChanged ×{changements}, réécritures source ×{reecritures}, notifications source ×{source.NotificationsValeur}, DragCompleted ×{dragsTermines} (0 attendu en programmatique)");
+        ctx.Journal($"Final : Slider={slider.Value}, source={source.Valeur}");
+        ctx.Verifier(changements <= 2000 * 3,
+            $"Boucle de coercition suspectée : {changements} ValueChanged pour 2000 poses (borne 6000)");
+        ctx.Verifier(changements >= 1000, $"Propagation trop faible : {changements} ValueChanged pour 2000 poses");
+        ctx.Verifier(Math.Abs(slider.Value - source.Valeur) <= 0.001,
+            $"Slider ({slider.Value}) et source ({source.Valeur}) désynchronisés après le glissement");
+        ctx.Verifier(Math.Abs(source.Valeur - Math.Round(source.Valeur)) <= 0.001,
+            $"La réécriture d'arrondi n'a pas tenu : source={source.Valeur}");
+        ctx.Verifier(reecritures > 0, "Aucune réécriture d'arrondi : le scénario n'a pas exercé le chemin visé");
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-08 — TabControl : retrait de l'onglet sélectionné avec focus
+// ---------------------------------------------------------------------
+public sealed class VieTabControlRetrait : ScenarioBase
+{
+    public override string Id => "VIE-08";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "TabControl : retrait de l'onglet sélectionné pendant que son contenu a le focus";
+    public override string Controle => "TabControlCustom";
+    public override string Description =>
+        "5 onglets, focus clavier dans le TextBox de l'onglet sélectionné, puis retrait de cet onglet : la sélection " +
+        "doit rester valide, le focus ne doit pas rester sur un élément détaché, aucun crash. Puis retrait de tous " +
+        "les onglets un par un et ré-ajout.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 15000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var onglets = new TabControlCustom { Width = 520, Height = 300 };
+        var champs = new List<TextBoxCustom>();
+        var items = new List<TabItem>();
+        for (int i = 0; i < 5; i++)
+        {
+            var champ = new TextBoxCustom { Text = $"Contenu {i}", Width = 300 };
+            champs.Add(champ);
+            var item = new TabItem { Header = $"Onglet {i}", Content = champ };
+            items.Add(item);
+            onglets.Items.Add(item);
+        }
+        ctx.Zone.Children.Add(onglets);
+        await ctx.PomperAsync();
+
+        onglets.SelectedIndex = 2;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, onglets.SelectedIndex, "Sélection initiale de l'onglet 2");
+
+        champs[2].Focus();
+        Keyboard.Focus(champs[2]);
+        await ctx.PomperAsync();
+        bool focusObtenu = champs[2].IsKeyboardFocused;
+        ctx.Journal($"Focus clavier dans le champ de l'onglet 2 : {focusObtenu} (élément focalisé : {Keyboard.FocusedElement?.GetType().Name ?? "aucun"})");
+
+        onglets.Items.Remove(items[2]);
+        await ctx.PomperAsync();
+        ctx.Journal($"Après retrait : SelectedIndex={onglets.SelectedIndex}, Items={onglets.Items.Count}, focalisé={Keyboard.FocusedElement?.GetType().Name ?? "aucun"}");
+        ctx.VerifierEgal(4, onglets.Items.Count, "Nombre d'onglets après retrait");
+        ctx.Verifier(onglets.SelectedIndex >= -1 && onglets.SelectedIndex < onglets.Items.Count,
+            $"SelectedIndex invalide après retrait : {onglets.SelectedIndex}");
+        if (focusObtenu)
+        {
+            ctx.Verifier(!ReferenceEquals(Keyboard.FocusedElement, champs[2]),
+                "Le focus clavier est resté sur le champ de l'onglet retiré (élément détaché)");
+            ctx.Verifier(!champs[2].IsKeyboardFocused, "Le champ retiré se croit encore focalisé");
+        }
+        else
+        {
+            ctx.Journal("⚠ Focus non obtenu avant retrait (fenêtre inactive ?) : vérification du focus détaché sautée.");
+        }
+
+        // Retrait de tous les onglets, en sélectionnant chacun avant de le retirer.
+        while (onglets.Items.Count > 0)
+        {
+            ctx.Annulation.ThrowIfCancellationRequested();
+            onglets.SelectedIndex = 0;
+            await ctx.PomperAsync();
+            onglets.Items.RemoveAt(0);
+            await ctx.PomperAsync();
+            ctx.Verifier(onglets.SelectedIndex >= -1 && onglets.SelectedIndex < Math.Max(1, onglets.Items.Count),
+                $"SelectedIndex invalide pendant le vidage : {onglets.SelectedIndex} (Items={onglets.Items.Count})");
+        }
+        ctx.Journal($"Après vidage : SelectedIndex={onglets.SelectedIndex}, SelectedItem={onglets.SelectedItem ?? "null"}");
+        ctx.VerifierEgal(-1, onglets.SelectedIndex, "SelectedIndex sans aucun onglet");
+
+        foreach (var item in items) onglets.Items.Add(item);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(5, onglets.Items.Count, "Onglets ré-ajoutés");
+        onglets.SelectedIndex = 4;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(4, onglets.SelectedIndex, "Sélection après ré-ajout complet");
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-09 — Expander ×500 et SegmentedControl ×1000
+// ---------------------------------------------------------------------
+public sealed class VieExpanderSegmented : ScenarioBase
+{
+    public override string Id => "VIE-09";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Expander ×500 bascules et SegmentedControl ×1000 sélections";
+    public override string Controle => "ExpanderCustom, SegmentedControlCustom";
+    public override string Description =>
+        "500 bascules IsExpanded sur un ExpanderCustom chargé de 20 contrôles (250 Expanded + 250 Collapsed exacts), " +
+        "puis 1000 changements de sélection SegmentedControl sur 8 segments (1000 SelectionChanged exacts, chaque pose change la valeur).";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 15000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var contenu = new StackPanel();
+        for (int i = 0; i < 20; i++)
+            contenu.Children.Add(FabriqueStress.CreerControleMixte(i));
+        var expandeur = new ExpanderCustom
+        {
+            Width = 440,
+            Header = "Section de stress",
+            Content = contenu,
+            IsExpanded = false
+        };
+        var segmente = new SegmentedControlCustom
+        {
+            Width = 440,
+            ItemsSource = Enumerable.Range(0, 8).Select(i => $"Segment {i}").ToList()
+        };
+        panneau.Children.Add(expandeur);
+        panneau.Children.Add(segmente);
+        var defilement = new ScrollViewerCustom { Height = 430, Content = panneau };
+        ctx.Zone.Children.Add(defilement);
+        await ctx.PomperAsync();
+        defilement.UpdateLayout();
+
+        int expansions = 0, reductions = 0;
+        expandeur.Expanded += (_, _) => expansions++;
+        expandeur.Collapsed += (_, _) => reductions++;
+        await ctx.ChronometrerAsync("500 bascules Expander", async () =>
+        {
+            for (int i = 0; i < 500; i++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                expandeur.IsExpanded = i % 2 == 0;
+                if (i % 50 == 49) await ctx.PomperAsync();
+            }
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"Expanded ×{expansions}, Collapsed ×{reductions}, IsExpanded final={expandeur.IsExpanded}");
+        ctx.VerifierEgal(250, expansions, "Événements Expanded après 500 bascules");
+        ctx.VerifierEgal(250, reductions, "Événements Collapsed après 500 bascules");
+        ctx.VerifierEgal(false, expandeur.IsExpanded, "État final de l'Expander (500 bascules depuis fermé)");
+
+        await ctx.PomperAsync(); // laisser passer l'éventuelle sélection initiale (v56)
+        int selections = 0;
+        segmente.SelectionChanged += (_, _) => selections++;
+        ctx.Journal($"SegmentedControl : SelectedIndex initial={segmente.SelectedIndex}");
+        await ctx.ChronometrerAsync("1000 sélections SegmentedControl", async () =>
+        {
+            for (int i = 0; i < 1000; i++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                segmente.SelectedIndex = (i + 1) % 8;
+                if (i % 100 == 99) await ctx.PomperAsync();
+            }
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"SelectionChanged ×{selections}, SelectedIndex final={segmente.SelectedIndex}, SelectedItem={segmente.SelectedItem}");
+        ctx.VerifierEgal(1000, selections, "Événements SelectionChanged (chaque pose change le segment)");
+        ctx.VerifierEgal(1000 % 8, segmente.SelectedIndex, "SelectedIndex final du SegmentedControl");
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-10 — Retrait / ré-ajout ×100 (même instance)
+// ---------------------------------------------------------------------
+public sealed class VieRetraitReajout : ScenarioBase
+{
+    public override string Id => "VIE-10";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Retrait/ré-ajout ×100 des mêmes instances : état et événements";
+    public override string Controle => "ButtonCustom, CheckBoxCustom, ComboBoxCustom, TextBoxCustom, RichTextBoxCustom";
+    public override string Description =>
+        "Les mêmes instances sont retirées et ré-ajoutées 100 fois : Loaded ×101 / Unloaded ×100 exacts sur le bouton, " +
+        "état préservé (texte, sélection, texte riche), et après les 100 cycles un clic = exactement un événement " +
+        "Click (aucun abonnement doublé par les ré-ajouts).";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 15000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var bouton = new ButtonCustom { Content = "Témoin", Width = 200 };
+        var caseCoche = new CheckBoxCustom { Content = "Témoin", IsChecked = true };
+        var combo = new ComboBoxCustom
+        {
+            Width = 300,
+            ItemsSource = new List<string> { "A", "B", "C", "D" },
+            SelectedIndex = 2
+        };
+        var champ = new TextBoxCustom { Width = 300, Text = "Texte témoin à préserver" };
+        var riche = new RichTextBoxCustom { Width = 420, Height = 120, Text = "Texte **riche** témoin" };
+        var temoins = new FrameworkElement[] { bouton, caseCoche, combo, champ, riche };
+        foreach (var t in temoins) panneau.Children.Add(t);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        int charges = 0, decharges = 0, clics = 0, coches = 0;
+        bouton.Loaded += (_, _) => charges++;
+        bouton.Unloaded += (_, _) => decharges++;
+        bouton.Click += (_, _) => clics++;
+        caseCoche.Checked += (_, _) => coches++;
+        // Le premier Loaded a déjà eu lieu avant l'abonnement : on compte à partir de maintenant.
+        int chargesBase = charges, dechargesBase = decharges;
+
+        await ctx.ChronometrerAsync("100 cycles retrait/ré-ajout", async () =>
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                foreach (var t in temoins) panneau.Children.Remove(t);
+                await ctx.PomperAsync();
+                foreach (var t in temoins) panneau.Children.Add(t);
+                await ctx.PomperAsync();
+            }
+        });
+        ctx.Journal($"Loaded +{charges - chargesBase}, Unloaded +{decharges - dechargesBase} (100 cycles attendus chacun)");
+        ctx.VerifierEgal(100, charges - chargesBase, "Événements Loaded pendant 100 ré-ajouts");
+        ctx.VerifierEgal(100, decharges - dechargesBase, "Événements Unloaded pendant 100 retraits");
+
+        ctx.VerifierEgal("Texte témoin à préserver", champ.Text, "Texte du TextBox après 100 cycles");
+        ctx.VerifierEgal(2, combo.SelectedIndex, "Sélection du ComboBox après 100 cycles");
+        ctx.VerifierEgal<bool?>(true, caseCoche.IsChecked, "État du CheckBox après 100 cycles");
+        ctx.Verifier(riche.Text.Contains("riche"), "Texte du RichTextBox après 100 cycles");
+
+        var pair = UIElementAutomationPeer.CreatePeerForElement(bouton);
+        var invocation = pair.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
+        ctx.Verifier(invocation != null, "IInvokeProvider introuvable sur le bouton témoin");
+        invocation!.Invoke();
+        await ctx.PomperAsync();
+        ctx.Journal($"Click après 100 cycles : {clics} (1 attendu)");
+        ctx.VerifierEgal(1, clics, "Un clic après 100 ré-ajouts doit lever exactement un Click");
+
+        caseCoche.IsChecked = false;
+        await ctx.PomperAsync();
+        caseCoche.IsChecked = true;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, coches, "Un Checked après 100 ré-ajouts doit lever exactement un événement");
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-11 — Fenêtres secondaires ouvertes/fermées ×20 (fuites)
+// ---------------------------------------------------------------------
+public sealed class VieFenetres20 : ScenarioBase
+{
+    public override string Id => "VIE-11";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Fenêtres secondaires ouvertes/fermées ×20 (fuites d'abonnements)";
+    public override string Controle => "Fenêtre + contrôles mixtes (ThemeChanged)";
+    public override string Description =>
+        "20 fenêtres secondaires de 15 contrôles mixtes ouvertes puis fermées, bascule de thème à chaque fenêtre " +
+        "(les contrôles s'abonnent à ThemeManager.ThemeChanged entre Loaded et Unloaded). À la fin : 0 instance " +
+        "vivante par WeakReference — une fenêtre fermée qui reste référencée par l'événement statique serait une fuite.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    public override long SeuilLentMs => 30000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        string? themeInitial = FabriqueStress.ThemeInitial();
+        var references = new List<WeakReference<FrameworkElement>>();
+        try
+        {
+            // Échauffement d'une fenêtre (templates de fenêtre, caches).
+            await FenetreUnTourAsync(ctx, references, 0);
+            long base0 = ctx.MemoireApresCollecte();
+            references.Clear();
+            ctx.Journal($"Base après échauffement : {FabriqueStress.Kio(base0)}");
+
+            string[] noms = { "Dark", "Green", "Sunset", "Light" };
+            await ctx.ChronometrerAsync("20 fenêtres ouvertes/fermées", async () =>
+            {
+                for (int i = 1; i <= 20; i++)
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    await FenetreUnTourAsync(ctx, references, i);
+                    ThemeManager.ApplyTheme(noms[i % noms.Length]);
+                    await ctx.PomperAsync();
+                    if (i % 5 == 0)
+                        ctx.Journal($"Fenêtre {i}/20 fermée : mémoire {FabriqueStress.Kio(ctx.Memoire())}");
+                }
+            });
+
+            await ctx.AttendreAsync(600); // laisse les minuteurs one-shot se terminer
+            long apres = ctx.MemoireApresCollecte();
+            int vivantes = FabriqueStress.CompterVivantes(references);
+            ctx.Journal($"Instances de fenêtres fermées encore vivantes : {vivantes} / {references.Count}");
+            ctx.Verifier(vivantes == 0,
+                $"{vivantes} instance(s) encore vivante(s) après 20 fermetures + GC forcé (abonnement statique non libéré probable)");
+            FabriqueStress.VerifierCroissance(ctx, base0, apres, FabriqueStress.SeuilFuiteOctets, "20 fenêtres fermées");
+        }
+        finally
+        {
+            FabriqueStress.RestaurerTheme(themeInitial);
+        }
+    }
+
+    private static async Task FenetreUnTourAsync(ContexteScenario ctx, List<WeakReference<FrameworkElement>> references, int tour)
+    {
+        var panneau = new StackPanel();
+        var defilement = new ScrollViewerCustom { Content = panneau };
+        var crees = new List<FrameworkElement> { defilement, panneau };
+        for (int i = 0; i < 15; i++)
+        {
+            var controle = FabriqueStress.CreerControleMixte(tour * 17 + i);
+            crees.Add(controle);
+            panneau.Children.Add(controle);
+        }
+        foreach (var c in crees) references.Add(new WeakReference<FrameworkElement>(c));
+
+        var fenetre = new Window
+        {
+            Title = $"Stress — fenêtre {tour}",
+            Width = 480,
+            Height = 400,
+            Left = 70,
+            Top = 70,
+            ShowActivated = false,
+            Content = defilement
+        };
+        fenetre.Show();
+        await ctx.PomperAsync();
+        fenetre.UpdateLayout();
+        ctx.Verifier(fenetre.IsVisible, $"Fenêtre {tour} non visible après Show()");
+        fenetre.Close();
+        await ctx.PomperAsync();
+        ctx.Verifier(!fenetre.IsVisible, $"Fenêtre {tour} encore visible après Close()");
+        crees.Clear();
+    }
+}
