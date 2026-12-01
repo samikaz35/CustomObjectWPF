@@ -47,11 +47,19 @@ public partial class MainWindow : Window
         foreach (var s in RegistreScenarios.Tous)
             s.EtatChange += () => Dispatcher.BeginInvoke(() => _vue.View.Refresh());
 
-        Dispatcher.UnhandledException += SurExceptionDispatcher;
-        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-            Journaliser($"💥 Exception AppDomain non gérée : {e.ExceptionObject}");
+        // Les filets globaux (Dispatcher, AppDomain, tâches) sont branchés
+        // dans App, avant la création de cette fenêtre ; ici on affiche
+        // seulement où vit le fichier journal durable.
+        txtCheminJournal.Text = JournalFichier.Chemin != null
+            ? $"Fichier journal : {JournalFichier.Chemin}"
+            : "Fichier journal : indisponible (écriture impossible) — journal à l'écran seulement.";
+        txtCheminJournal.ToolTip = JournalFichier.Chemin;
+        btnOuvrirDossierJournal.IsEnabled = JournalFichier.Chemin != null;
 
         Journaliser($"StressTest prêt : {RegistreScenarios.Tous.Count} scénario(s) au registre.");
+        Journaliser(JournalFichier.Chemin != null
+            ? $"Journal fichier : {JournalFichier.Chemin} — écrit ligne par ligne, il survit aux plantages."
+            : "Journal fichier indisponible : seul le journal à l'écran est conservé.");
         Journaliser("Les scénarios « dangereux » peuvent geler l'interface quelques secondes (c'est le constat cherché).");
     }
 
@@ -156,10 +164,20 @@ public partial class MainWindow : Window
         int lents = liste.Count(s => s.Statut == StatutScenario.Lent);
         Journaliser($"Mode automatique terminé : {constats} constat(s) (Crash/Gel/Anomalie), {lents} lent(s).");
 
-        string chemin = App.CheminJournal
-            ?? Path.Combine(AppContext.BaseDirectory, "stress-journal-auto.txt");
-        Journaliser($"Journal automatique : écriture dans {chemin}");
-        File.WriteAllText(chemin, _journalTexte.ToString(), Encoding.UTF8);
+        if (JournalFichier.Chemin != null)
+        {
+            Journaliser($"Journal automatique : {JournalFichier.Chemin} — écrit ligne par ligne, déjà complet sur disque.");
+        }
+        else
+        {
+            // Repli : le fichier incrémental n'a pas pu être créé, on
+            // tente l'ancienne écriture finale pour ne pas tout perdre.
+            Journaliser("Journal automatique : fichier incrémental indisponible, écriture finale tentée.");
+            string chemin = App.CheminJournal
+                ?? Path.Combine(AppContext.BaseDirectory, "stress-journal-auto.txt");
+            try { File.WriteAllText(chemin, _journalTexte.ToString(), Encoding.UTF8); }
+            catch { /* rien de plus à faire : le journal écran part avec le processus */ }
+        }
 
         Application.Current.Shutdown(echecHarnais || constats > 0 ? 1 : 0);
     }
@@ -203,7 +221,23 @@ public partial class MainWindow : Window
                 }
                 listeScenarios.SelectedItem = s;
                 listeScenarios.ScrollIntoView(s);
-                await ExecuterUnAsync(s, _cts.Token);
+                try
+                {
+                    await ExecuterUnAsync(s, _cts.Token);
+                }
+                catch (Exception ex)
+                {
+                    // Filet du runner : un crash hors du corps du scénario
+                    // (préparation, nettoyage…) classe le scénario Crash
+                    // et le run continue — recueillir tous les problèmes.
+                    s.Statut = StatutScenario.Crash;
+                    s.Detail = $"Harnais : {ex.GetType().Name} : {ex.Message}";
+                    s.Notifier();
+                    Journaliser($"💥 {s.Id} CRASH (hors scénario) : {ex.GetType().FullName} — {ex.Message}");
+                    Journaliser(ex.StackTrace ?? "(pas de pile)");
+                    _scenarioEnCours = null;
+                    JournalFichier.ScenarioEnCours = null;
+                }
                 faits++;
                 progression.Value = faits;
                 txtStatut.Text = $"{faits}/{liste.Count} — {s.Id} : {s.StatutTexte}";
@@ -229,11 +263,14 @@ public partial class MainWindow : Window
     private async Task ExecuterUnAsync(ScenarioBase s, CancellationToken annulationGlobale)
     {
         _scenarioEnCours = s;
+        JournalFichier.ScenarioEnCours = $"{s.Id} — {s.Titre}";
         s.Statut = StatutScenario.EnCours;
         s.Detail = "";
         s.Notifier();
         txtScenarioActuel.Text = $"{s.Id} — {s.Titre}  [{s.Controle}]";
-        Journaliser($"=== {s.Id} {s.Titre} [{s.Controle}] ===");
+        // Marqueur flushé avant l'exécution : si le processus meurt,
+        // le fichier montre exactement quel scénario l'a tué.
+        Journaliser($"▶ {s.Id} — {s.Titre} [{s.Controle}] : en cours…");
         if (s.Description.Length > 0) Journaliser($"    {s.Description}");
 
         zoneTest.Children.Clear();
@@ -312,21 +349,32 @@ public partial class MainWindow : Window
         ctx.Nettoyer();
         zoneTest.Children.Clear();
         _scenarioEnCours = null;
+        JournalFichier.ScenarioEnCours = null;
         await PomperAsync();
     }
 
-    private void SurExceptionDispatcher(object sender, DispatcherUnhandledExceptionEventArgs e)
+    /// <summary>
+    /// Appelé par le filet Dispatcher de App : le scénario en cours est
+    /// marqué Crash (le crash est le constat) ; l'exécution continue
+    /// pour recueillir les autres problèmes du run.
+    /// </summary>
+    internal void MarquerScenarioCourantCrash(Exception ex)
     {
-        Journaliser($"💥 Exception Dispatcher non gérée : {e.Exception.GetType().FullName} — {e.Exception.Message}");
-        Journaliser(e.Exception.StackTrace ?? "(pas de pile)");
-        if (_scenarioEnCours != null)
-        {
-            _scenarioEnCours.Statut = StatutScenario.Crash;
-            _scenarioEnCours.Detail = $"Dispatcher : {e.Exception.GetType().Name} : {e.Exception.Message}";
-            _scenarioEnCours.Notifier();
-        }
-        // Le harnais survit pour journaliser la suite ; le crash est le constat.
-        e.Handled = true;
+        if (_scenarioEnCours == null) return;
+        _scenarioEnCours.Statut = StatutScenario.Crash;
+        _scenarioEnCours.Detail = $"Non gérée : {ex.GetType().Name} : {ex.Message}";
+        _scenarioEnCours.Notifier();
+    }
+
+    /// <summary>
+    /// Garde anti-boucle du filet Dispatcher : trop d'exceptions non
+    /// gérées, on arrête le run proprement (la fenêtre reste ouverte
+    /// pour lire le journal).
+    /// </summary>
+    internal void ArreterApresTropDeCrashs()
+    {
+        _cts?.Cancel();
+        Journaliser("⛔ Run arrêté : trop d'exceptions non gérées (voir ci-dessus). Le journal fichier contient tout.");
     }
 
     private async Task PomperAsync()
@@ -337,9 +385,24 @@ public partial class MainWindow : Window
 
     // ----- Journal -----
 
-    private void Journaliser(string message)
+    internal void Journaliser(string message)
     {
         string ligne = $"[{DateTime.Now:HH:mm:ss.fff}] {message}";
+        // Disque d'abord (flush immédiat) : même si l'affichage ou le
+        // processus meurt juste après, la ligne est déjà sauvée.
+        JournalFichier.Ecrire(ligne);
+        if (Dispatcher.CheckAccess())
+        {
+            AjouterAuJournalEcran(ligne);
+        }
+        else if (!Dispatcher.HasShutdownStarted)
+        {
+            Dispatcher.BeginInvoke(() => AjouterAuJournalEcran(ligne));
+        }
+    }
+
+    private void AjouterAuJournalEcran(string ligne)
+    {
         _journalTexte.AppendLine(ligne);
         journal.Text = _journalTexte.ToString();
         DefilerJournal();
@@ -371,14 +434,49 @@ public partial class MainWindow : Window
 
     private void BtnEnregistrerJournal_Click(object sender, RoutedEventArgs e)
     {
-        string chemin = Path.Combine(Path.GetTempPath(), $"stress-journal-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
-        File.WriteAllText(chemin, _journalTexte.ToString());
-        Journaliser($"Journal enregistré : {chemin}");
+        // Le journal vit déjà dans un fichier écrit en continu : ce
+        // bouton en fait une copie horodatée (photo du moment, à
+        // envoyer sans fermer le harnais).
+        string copie = Path.Combine(Path.GetTempPath(), $"stress-journal-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
+        try
+        {
+            if (JournalFichier.Chemin != null && File.Exists(JournalFichier.Chemin))
+            {
+                File.Copy(JournalFichier.Chemin, copie, overwrite: true);
+            }
+            else
+            {
+                File.WriteAllText(copie, _journalTexte.ToString(), Encoding.UTF8);
+            }
+            Journaliser($"Journal enregistré (copie) : {copie}");
+        }
+        catch (Exception ex)
+        {
+            Journaliser($"💥 Enregistrement du journal impossible : {ex.Message}");
+        }
+    }
+
+    private void BtnOuvrirDossierJournal_Click(object sender, RoutedEventArgs e)
+    {
+        string? chemin = JournalFichier.Chemin;
+        if (chemin == null) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{chemin}\"")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Journaliser($"💥 Ouverture du dossier du journal impossible : {ex.Message}");
+        }
     }
 
     private void BtnEffacerJournal_Click(object sender, RoutedEventArgs e)
     {
         _journalTexte.Clear();
         journal.Text = "";
+        Journaliser("Journal à l'écran effacé ; le fichier journal conserve l'historique complet.");
     }
 }

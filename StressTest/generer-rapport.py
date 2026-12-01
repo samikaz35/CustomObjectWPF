@@ -1104,8 +1104,12 @@ def construire(scenarios, chemin_sortie):
               "« Inclure les dangereux » débloque les scénarios à gel calibré (marqués ⚠ "
               "dans ce rapport) — une confirmation est demandée avant leur exécution.",
          "Exécution : ")
-    puce(doc, "copie le journal du harnais ou enregistre-le en .txt, et joins le fichier "
-              "à ce rapport rempli. Inscris son nom dans l'en-tête ci-dessus.",
+    puce(doc, "le harnais écrit son journal en continu dans un fichier (dossier "
+              "journaux/ à côté de l'exécutable ; le chemin est affiché dans la fenêtre, "
+              "bouton « Ouvrir le dossier du journal »). Joins ce fichier .txt à ce "
+              "rapport rempli et inscris son nom dans l'en-tête ci-dessus. Même si le "
+              "harnais plante en plein test, le fichier contient tout jusqu'au scénario "
+              "fautif (ligne « ▶ … : en cours… » sans verdict après).",
          "Journal : ")
     puce(doc, "reprends le statut affiché par le harnais pour chaque scénario : OK, "
               "Crash, Gel, Lent ou Anomalie. Note la mesure affichée (temps, mémoire) "
