@@ -211,6 +211,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **17.10** Gabarit de test mis à jour (ajouts, retraits, date de la version)
 - **17.11** Emplacements vérifiés : chaque ajout est du bon côté — librairie (fonctionnement, événements, propriétés) ou vitrine (exemples, explications, validation de démo). Un contrôle doit fonctionner tout seul dans un projet externe.
 - **17.12** Traduction vérifiée : chaque exemple a une traduction fonctionnelle français / anglais (aucun texte d'affichage en dur, hors noms de propriétés).
+- **17.13** Projets de test couverts : chaque propriété, événement, effet ou comportement ajouté à la librairie est ajouté dans la même version à MesFilms (exemple d'usage normal) et au StressTest (scénario qui le pousse à bout) ; les rapports de test des deux projets sont régénérés en conséquence (lignes ajoutées, retraits retirés, date de la version inscrite).
 
 ## 18. GitHub
 - **18.1** Chaque push doit être validé par Samuel, Chaque version = 1 push, donc si on as l’accord de créé une version, on as par conséquent l’accord pour push
