@@ -1,0 +1,88 @@
+Updates prévues — version 33 (CustomObjectWPF)
+================================================
+Liste approuvée par Samuel le 2026-11-28.
+À faire APRÈS la v32, une fois les erreurs de la v32 corrigées.
+Feu vert : à redonner par Samuel pour la v33 (RA3.3.1 — le feu vert de la v32 ne couvre que la v32).
+
+------------------------------------------------
+NOUVEAUX CONTRÔLES
+------------------------------------------------
+
+1. TimePickerCustom — APPROUVÉ
+   Le pendant du DatePickerCustom : heures et minutes, avec flèches ou saisie.
+   Doit suivre les mêmes conventions que le DatePicker (format, Watermark, Popup).
+
+2. TagBoxCustom — APPROUVÉ, mais Samuel pas convaincu
+   On tape un mot, Entrée, ça devient une pastille avec un X pour l'enlever.
+   Les exemples de la vitrine doivent PROUVER que ça en vaut la peine
+   (ex. : les catégories d'un document, comme dans RépertoireDeCode).
+
+3. ToastCustom — APPROUVÉ (spécifications détaillées de Samuel)
+   - Reste affiché jusqu'à ce qu'on appuie sur X, OU disparaît après un temps.
+   - Si un temps est mis : option d'une barre de chargement qui se vide,
+     et une fois vide le toast disparaît.
+   - On peut mettre un titre et du texte.
+   - Option OnClick dessus pour faire ce qu'on veut, et si on clique dessus,
+     ça le supprime par conséquent.
+   - Full customisable.
+   - Opacité réglable (si ce n'est pas déjà par défaut dans WPF).
+   - Peut être placé dans d'autres coins, pas juste en bas à gauche.
+   - En bas à gauche par défaut.
+
+4. AutoCompleteBoxCustom — APPROUVÉ (si bien construit et complet)
+   Un TextBox qui propose des suggestions pendant qu'on tape.
+   Doit être bien construit et full étoffé.
+   + L'autocomplétion doit aussi marcher dans le SearchBoxCustom.
+
+5. SegmentedControlCustom — APPROUVÉ, mais Samuel pas convaincu
+   Des boutons collés où un seul est actif (ex. Jour / Semaine / Mois).
+   Les exemples de la vitrine doivent MONTRER SON POTENTIEL
+   (ex. : filtres, changement de vue).
+
+6. BadgeCustom — APPROUVÉ (montrer des exemples)
+   Une petite pastille sur un autre élément : chiffre sur une cloche (3 non lues),
+   point vert sur un avatar (en ligne), étiquette « Nouveau » sur une carte.
+   Les exemples de la vitrine doivent montrer des cas concrets.
+
+------------------------------------------------
+NOUVELLES PROPRIÉTÉS (contrôles existants)
+------------------------------------------------
+
+7. TextBoxCustom : InputMask — APPROUVÉ
+   Basé sur du REGEX : on donne un pattern, le texte doit matcher
+   (ex. téléphone, code postal, date). Samuel : « si oui jadore ».
+
+8. TextBoxCustom : validation visuelle — APPROUVÉ
+   IsValid + ErrorMessage : bordure rouge + message sous le champ
+   quand la valeur est invalide.
+
+------------------------------------------------
+VITRINE
+------------------------------------------------
+
+9. Bascule thème sombre / clair — APPROUVÉ
+   Un bouton qui passe toute la vitrine en sombre, pour vérifier que
+   les contrôles restent lisibles (RA5.2 : un défaut se vérifie contre
+   la vraie fenêtre sombre de Samuel).
+
+10. Recherche poussée dans la navigation — APPROUVÉ
+    Un champ pour filtrer les contrôles et les propriétés,
+    avec autocomplétion (246 exemples, ça commence à être long à parcourir).
+
+
+
+
+    Sa serais bien de pouvoir custom les scroll bar de chaque compostant qui en contient quon a créé, et créé un viewscroller custom pour ce cas, et le rendre plus custom (donner des idées avant d'implémenté)
+
+
+
+------------------------------------------------
+DÉJÀ FAIT / PAS DANS LA V33
+------------------------------------------------
+
+- v32 (en cours, feu vert donné) : RatingCustom, CircularProgressBarCustom,
+  FilePickerCustom, ColorPickerCustom, ProgressBarCustom.IsIndeterminate,
+  SliderCustom.ValueTooltip, harmonisation NeonRadius à 20 partout (RA5.8.1).
+- À décider plus tard (pas approuvé pour la v33) :
+  * Freeze() sur les pinceaux créés avec new SolidColorBrush (47 occurrences).
+  * Nuance du README (section Stack) « compile sans erreur ».

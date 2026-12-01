@@ -209,6 +209,8 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **17.8** Bugs trouvés dans des fichiers déjà livrés : signalés (ligne, fix, preuve)
 - **17.9** Questions ouvertes mises à jour (section 14)
 - **17.10** Gabarit de test mis à jour (ajouts, retraits, date de la version)
+- **17.11** Emplacements vérifiés : chaque ajout est du bon côté — librairie (fonctionnement, événements, propriétés) ou vitrine (exemples, explications, validation de démo). Un contrôle doit fonctionner tout seul dans un projet externe.
+- **17.12** Traduction vérifiée : chaque exemple a une traduction fonctionnelle français / anglais (aucun texte d'affichage en dur, hors noms de propriétés).
 
 ## 18. GitHub
 - **18.1** Chaque push doit être validé par Samuel, Chaque version = 1 push, donc si on as l’accord de créé une version, on as par conséquent l’accord pour push
