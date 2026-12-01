@@ -361,7 +361,7 @@
                         <Border Style="{StaticResource CarteAccueil}" Tag="RichTextBoxCustom" MouseLeftButtonUp="HomeCard_Click">
                             <StackPanel>
                                 <TextBlock Text="RichTextBoxCustom" Style="{StaticResource TitreCarteAccueil}" />
-                                <TextBlock Text="Rich text field: Word-style toolbar, Markdown reading, search, zoom and word count." Style="{StaticResource DescriptionCarteAccueil}" />
+                                <TextBlock Text="{DynamicResource t1396}" Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
                     </UniformGrid>
@@ -781,7 +781,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0153}" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="A card with no colors at all: the title is black by default, so it's readable on a white background. That's the library's base look: white background, black title." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1397}" Style="{StaticResource Description}" />
                             <custom:CardCustom Title="{DynamicResource r0004}" CornerRadius="10" Width="320">
                                 <TextBlock Text="{DynamicResource t0155}" TextWrapping="Wrap" />
                             </custom:CardCustom>
@@ -1401,7 +1401,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Validate the strength" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1423}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0268}" Style="{StaticResource Description}" />
                             <custom:PasswordRevealCustom x:Name="passeValider" Width="320" Height="42" FontSize="16" />
                             <Button Content="{DynamicResource t0269}" Width="220" Height="36" HorizontalAlignment="Left" Margin="0,8,0,0" Click="ValiderForce_Click" />
@@ -1965,17 +1965,17 @@
                             <TextBlock Text="GroupName (nouveau v53)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0371}" Style="{StaticResource Description}" />
                             <StackPanel>
-                                <TextBlock Text="Taille" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+                                <TextBlock Text="{DynamicResource t1431}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
                                 <StackPanel>
                                     <custom:RadioButtonCustom Content="{DynamicResource r0054}" GroupName="Size" IsChecked="True" />
                                     <custom:RadioButtonCustom Content="{DynamicResource r0055}" GroupName="Size" Margin="0,6,0,0" />
                                     <custom:RadioButtonCustom Content="{DynamicResource r0056}" GroupName="Size" Margin="0,6,0,0" />
                                 </StackPanel>
-                                <TextBlock Text="Couleur" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" Margin="0,12,0,4" />
+                                <TextBlock Text="{DynamicResource t1432}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" Margin="0,12,0,4" />
                                 <StackPanel>
-                                    <custom:RadioButtonCustom Content="Rouge" GroupName="Couleur" IsChecked="True" />
-                                    <custom:RadioButtonCustom Content="Vert" GroupName="Couleur" Margin="0,6,0,0" />
-                                    <custom:RadioButtonCustom Content="Bleu" GroupName="Couleur" Margin="0,6,0,0" />
+                                    <custom:RadioButtonCustom Content="{DynamicResource t1433}" GroupName="Couleur" IsChecked="True" />
+                                    <custom:RadioButtonCustom Content="{DynamicResource t1434}" GroupName="Couleur" Margin="0,6,0,0" />
+                                    <custom:RadioButtonCustom Content="{DynamicResource t1435}" GroupName="Couleur" Margin="0,6,0,0" />
                                 </StackPanel>
                             </StackPanel>
                         </StackPanel>
@@ -2786,16 +2786,16 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="AllowHalfStars" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="AllowHalfIcons (nouveau v54)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0485}" Style="{StaticResource Description}" />
-                            <custom:RatingCustom Value="3.5" AllowHalfStars="True" />
+                            <custom:RatingCustom Value="3.5" AllowHalfIcons="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsReadOnly" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0486}" Style="{StaticResource Description}" />
-                            <custom:RatingCustom Value="3.5" AllowHalfStars="True" IsReadOnly="True" />
+                            <custom:RatingCustom Value="3.5" AllowHalfIcons="True" IsReadOnly="True" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2816,7 +2816,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0491}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0492}" Style="{StaticResource Description}" />
-                            <custom:RatingCustom x:Name="ratingDemo" Value="2.5" AllowHalfStars="True" ValueChanged="RatingDemo_ValueChanged" />
+                            <custom:RatingCustom x:Name="ratingDemo" Value="2.5" AllowHalfIcons="True" ValueChanged="RatingDemo_ValueChanged" />
                             <TextBlock x:Name="txtValeurRating" Text="{DynamicResource t0493}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,8" />
                             <Button x:Name="btnMettre4Rating" Content="{DynamicResource t0494}" Width="160" Height="36" HorizontalAlignment="Left" Click="BtnMettre4Rating_Click" />
                         </StackPanel>
@@ -3507,7 +3507,7 @@
                             <TextBlock Text="{DynamicResource t1370}" Style="{StaticResource Description}" />
                             <Border x:Name="hoteToast" Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="16" Height="200">
                                 <Grid>
-                                    <TextBlock Text="La carte ci-dessous est l'hôte du toast." FontSize="14" Foreground="{DynamicResource ThemeForeground}" VerticalAlignment="Top" HorizontalAlignment="Left" />
+                                    <TextBlock Text="{DynamicResource t1430}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" VerticalAlignment="Top" HorizontalAlignment="Left" />
                                     <custom:ToastCustom x:Name="toastDemoHost" Title="{DynamicResource r0030}" Message="Toast dans le coin de sa carte hôte." Host="{Binding ElementName=hoteToast}" Position="BottomRight" Width="240" />
                                     <Button Content="{DynamicResource t0615}" Width="160" Height="36" HorizontalAlignment="Left" VerticalAlignment="Bottom" Click="BtnToastSpawn_Click" Tag="toastDemoHost" />
                                 </Grid>
@@ -4570,7 +4570,7 @@
                 <!-- ===== RichTextBoxCustom ===== -->
                 <StackPanel x:Name="page_RichTextBoxCustom" Visibility="Collapsed">
                     <TextBlock Text="RichTextBoxCustom" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="A rich text field like Word's editing area: formatting toolbar, Markdown reading, search, zoom and word count. One card = one property." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="{DynamicResource t1395}" Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
@@ -4581,21 +4581,21 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0051}" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The field as-is. Type some text: no toolbar (ShowToolbar is false by default), plain text, no formatting." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1398}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource r0073}" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The plain text of the field, without formatting. Setting Text replaces the whole document: any bold or colors are lost (that's the TextBox contract). Reading Text gives the typed text, one line per line." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1399}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom Text="Hello world" Width="400" Height="80" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Document" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The full document (FlowDocument): text + formatting, paragraphs, lists. Set it in code or in XAML to start from a formatted document; the field adopts it. Setting Text afterwards replaces it with a plain paragraph." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1400}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom Width="400" Height="100">
                                 <custom:RichTextBoxCustom.Document>
                                     <FlowDocument>
@@ -4608,39 +4608,39 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ShowToolbar (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Shows the formatting toolbar above the field (false by default). The toolbar has the font, the size, bold / italic / underline / strikethrough, the text color, the highlighter, the alignment, the bullets, the numbering, undo / redo, clear formatting, the search button (magnifier) and the visible “Source ⇄ Preview” switch at the end. Try the buttons: select some text first, then click Bold." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1401}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" Text="Select this text, then click Bold in the toolbar." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="MarkdownPreview (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Reads the text as Markdown, like Obsidian (false by default). The text is rendered: titles, bold, italic, lists, code, quotes, links and rules. Use the visible “Source ⇄ Preview” button at the end of the toolbar to switch between the source and the preview: in preview the formatting buttons are disabled (greyed out), only the switch stays clickable. The source text is never changed. Editing directly inside the rendered preview (true Obsidian live preview) is not supported." Style="{StaticResource Description}" />
+                            <TextBlock Text="MarkdownPreview (nouveau v54)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1402}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="# My note&#10;&#10;Some **bold** text and a list:&#10;&#10;- first&#10;- second" Width="400" Height="160" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Zoom (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The zoom of the editing area (editor + preview): 1.0 is the normal size, 1.5 makes the text 1.5 times bigger, 0.5 makes it half as big. From 0.5 to 3.0 (1.0 by default). A value outside the range is brought back inside; NaN becomes 1.0. Here, 1.5x: the text is bigger, the field stays the same size." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1403}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom Zoom="1.5" Text="Zoomed text (1.5x)." Width="400" Height="100" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Zoom (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Same zoom, the other way: 0.75 makes the text smaller, so more text fits in the same field. Useful for an overview of a long note." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1404}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom Zoom="0.75" Text="Smaller text (0.75x): more text fits in the same field." Width="400" Height="100" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="SearchText (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The text to search for (empty by default). FindNext() selects the next match after the caret (wraps around to the start), FindPrevious() the previous one (wraps around to the end). Case-insensitive. Both return false when the text is empty or not found. The match is now highlighted exactly on the searched word. The toolbar also has its own search button (magnifier, at the end): it opens a small search box with Next / Previous. Type “fox” below, then click Find next twice: the two foxes light up one after the other." Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom x:Name="rechercheDemo" Watermark="Search in the text..." Width="320" />
+                            <TextBlock Text="{DynamicResource t1405}" Style="{StaticResource Description}" />
+                            <custom:SearchBoxCustom x:Name="rechercheDemo" Watermark="{DynamicResource t1436}" Width="320" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button Content="Find next" Width="120" Height="32" HorizontalAlignment="Left" Click="RechercherSuivant_Click" Margin="0,0,8,0" />
-                                <Button Content="Find previous" Width="120" Height="32" HorizontalAlignment="Left" Click="RechercherPrecedent_Click" />
+                                <Button Content="{DynamicResource t1437}" Width="120" Height="32" HorizontalAlignment="Left" Click="RechercherSuivant_Click" Margin="0,0,8,0" />
+                                <Button Content="{DynamicResource t1438}" Width="120" Height="32" HorizontalAlignment="Left" Click="RechercherPrecedent_Click" />
                             </StackPanel>
                             <custom:RichTextBoxCustom x:Name="richTextRecherche" Text="The quick brown fox jumps over the lazy dog. The fox is quick." Width="400" Height="100" Margin="0,8,0,0" />
                         </StackPanel>
@@ -4648,7 +4648,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="WordCount (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The number of words in the text, read-only (updated on every change). Words are blocks separated by spaces: hyphens and apostrophes stay inside the word, like in Word. The count is also shown in the status bar at the bottom of the field (ShowStatusBar, true by default). Type below and watch the count follow." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1406}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom x:Name="richTextCompteurMots" Text="Hello world, this is a test." Width="400" Height="80" />
                             <TextBlock Margin="0,8,0,0" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Text="{Binding WordCount, ElementName=richTextCompteurMots, StringFormat='Words: {0}'}" />
                         </StackPanel>
@@ -4656,7 +4656,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="CharacterCount (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The number of characters in the text, read-only (updated on every change). Counts every character, spaces and line breaks included. The count is also shown in the status bar at the bottom of the field (ShowStatusBar, true by default)." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1407}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom x:Name="richTextCompteurCaracteres" Text="Hello!" Width="400" Height="80" />
                             <TextBlock Margin="0,8,0,0" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Text="{Binding CharacterCount, ElementName=richTextCompteurCaracteres, StringFormat='Characters: {0}'}" />
                         </StackPanel>
@@ -4664,105 +4664,105 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsReadOnly" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Blocks editing (false by default). The text stays selectable and copyable, you just can't type or format. The toolbar buttons do nothing on a read-only field." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1408}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom IsReadOnly="True" Text="You can select this text, but you cannot change it." Width="400" Height="80" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="SpellCheckEnabled (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Turns the spell checker on (false by default): misspelled words get a red wavy underline, like in Word. The dictionary follows the language of the field: English, French, German or Spanish (WPF). In this app it follows the FR / EN switch. Try it: “tset” is underlined in English, “otre” in French." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1409}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom SpellCheckEnabled="True" Text="This is a tset with a mispelled word." Width="400" Height="80" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ToolbarBackground" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The toolbar's background (null by default = transparent, the field's background shows through). Here, light blue." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1410}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarBackground="LightBlue" Text="Blue toolbar." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ToolbarButtonBackground" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The background of every toolbar button (null by default = transparent). One setting for all buttons: no per-button property, on purpose." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1411}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonBackground="#FFDDDDDD" Text="Grey buttons." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ToolbarButtonHoverBackground" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The background of a toolbar button when the mouse hovers it (null by default = a light black veil, #14000000). Hover a button to see it. Here, light green." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1412}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonHoverBackground="LightGreen" Text="Hover a button: light green." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ToolbarButtonPressedBackground" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The background of a toolbar button while you press it (null by default = a darker black veil, #29000000). Press and hold a button to see it. Here, orange." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1413}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonPressedBackground="Orange" Text="Press and hold a button: orange." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ToolbarButtonActiveBackground" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The background of a toolbar button when its state is active (null by default = light blue #FFC7E8F3). Click Bold, then click in the text: the button stays highlighted while the caret is on bold text. Here, pink." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1414}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonActiveBackground="LightPink" Text="Select this text and click Bold: the button turns pink." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ToolbarButtonForeground" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The color of the toolbar buttons' icons and labels (null by default = the field's Foreground, black). The icons are drawn in code: they follow this color, they can't be changed one by one. Here, dark blue." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1415}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonForeground="DarkBlue" Text="Blue icons." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ToolbarButtonCornerRadius" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The rounded corners of every toolbar button (4 by default). One setting for all buttons. Here, 12: very round buttons." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1416}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonCornerRadius="12" Text="Round buttons." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ShowStatusBar (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Shows the status bar at the bottom of the field, with the word and character counts, like in Word (true by default). The counts are still readable from the WordCount and CharacterCount properties when the bar is hidden. Here, the bar is hidden." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1417}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowStatusBar="False" Text="Hello world, this is a test." Width="400" Height="80" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ToolbarDropDownBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The background of the font and size drop-down lists in the toolbar (null by default = the system's list background). One setting for both lists. Here, light yellow." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1418}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarDropDownBackground="LightYellow" Text="Open the font list: yellow background." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ToolbarDropDownForeground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The text color of the font and size drop-down lists in the toolbar (null by default = the system's list color). One setting for both lists. Here, dark blue." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1419}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarDropDownForeground="DarkBlue" Text="Open the font list: dark blue text." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ToolbarDropDownBorderBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="The border color of the font and size drop-down lists in the toolbar (null by default = the system's border). One setting for both lists. It also sets the border of the closed list field. Here, red." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1420}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarDropDownBorderBrush="Red" Text="Open the font list: red border." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Markdown note" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Use case: a full note in Markdown, read like in Obsidian. Titles, bold, a list and a link — the source stays plain text, the preview renders it. Click the link: it opens in your browser." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1424}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1421}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="# Shopping list&#10;&#10;Buy **milk** and *bread*:&#10;&#10;- milk&#10;- bread&#10;- eggs&#10;&#10;See [the recipe](https://example.com) for the cake." Width="400" Height="200" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Narrow control: the hamburger" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Use case: a narrow field. The toolbar is too wide: the buttons that don't fit fall into the ≡ menu (top right), like a Bootstrap navbar. Shrink the window to see more buttons move into the menu." Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1425}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1422}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" Text="Narrow field: the toolbar overflows into the hamburger menu." Width="260" Height="120" />
                         </StackPanel>
                     </Border>
@@ -4859,7 +4859,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0816}" Style="{StaticResource Description}" />
-                            <TextBox x:Name="code_Themes" Style="{StaticResource ChampCode}" Margin="0,8,0,0" />
+                            <TextBox x:Name="code_Themes" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" Margin="0,8,0,0" />
                             <Button Content="{DynamicResource t1390}" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_Themes" />
                         </StackPanel>
                     </Border>
@@ -5132,19 +5132,19 @@
                             <TextBlock Text="{DynamicResource t0895}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0896}" Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                <TextBlock Text="Top left" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
+                                <TextBlock Text="{DynamicResource t1426}" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
                                 <custom:NumericUpDownCustom x:Name="coinsHG" Width="120" Height="36" Minimum="0" Maximum="50" Value="8" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                <TextBlock Text="Top right" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
+                                <TextBlock Text="{DynamicResource t1427}" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
                                 <custom:NumericUpDownCustom x:Name="coinsHD" Width="120" Height="36" Minimum="0" Maximum="50" Value="8" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                <TextBlock Text="Bottom right" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
+                                <TextBlock Text="{DynamicResource t1428}" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
                                 <custom:NumericUpDownCustom x:Name="coinsBD" Width="120" Height="36" Minimum="0" Maximum="50" Value="8" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                <TextBlock Text="Bottom left" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
+                                <TextBlock Text="{DynamicResource t1429}" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
                                 <custom:NumericUpDownCustom x:Name="coinsBG" Width="120" Height="36" Minimum="0" Maximum="50" Value="8" />
                             </StackPanel>
                         </StackPanel>
@@ -5375,14 +5375,14 @@
                         <StackPanel>
                             <TextBlock Text="HoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0513}" Style="{StaticResource Description}" />
-                            <custom:FilePickerCustom Watermark="Hover me" HoverBackground="#FFE8F4FF" Width="320" Height="42" FontSize="16" />
+                            <custom:FilePickerCustom Watermark="{DynamicResource t1439}" HoverBackground="#FFE8F4FF" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="HoverBorderBrush" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0514}" Style="{StaticResource Description}" />
-                            <custom:FilePickerCustom Watermark="Hover me" HoverBorderBrush="Green" Width="320" Height="42" FontSize="16" />
+                            <custom:FilePickerCustom Watermark="{DynamicResource t1439}" HoverBorderBrush="Green" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
