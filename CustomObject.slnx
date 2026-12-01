@@ -1,4 +1,9 @@
 <Solution>
   <Project Path="CustomObject/CustomObject.csproj" />
   <Project Path="CustomObjectWPF/CustomObjectWPF.csproj" Id="326ac6a0-ccf3-43d6-8415-4273571c171e" />
+  <Folder Name="/Tests/">
+    <Project Path="TestApp/MesFilms.csproj" />
+    <Project Path="StressTest/StressTest.csproj" />
+    <Project Path="StressTest/Console/StressConsole.csproj" />
+  </Folder>
 </Solution>
