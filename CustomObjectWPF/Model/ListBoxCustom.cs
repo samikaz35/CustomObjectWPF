@@ -27,7 +27,6 @@ namespace CustomObjectWPF.Model;
 /// supplémentaire. Exemple d'usage dans la Vitrine / une Page :
 /// ItemsSource = liste, SelectedItem = l'objet choisi directement.
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(ListBoxCustom))]
 public class ListBoxCustom : Controls.ListBox
 {
     #region Dependency Properties
@@ -97,8 +96,9 @@ public class ListBoxCustom : Controls.ListBox
             typeof(ListBoxCustom),
             new PropertyMetadata(string.Empty, OnEmptyTextChanged));
 
-    // --- Scrollbar (nouveau v37) : les 8 propriétés de
-    // ScrollViewerCustom, exposées ici pour qu'on puisse customiser
+    // --- Scrollbar (nouveau v37, 4 de plus en v53, P22/P30) :
+    // les 12 propriétés de ScrollViewerCustom, exposées ici pour
+    // qu'on puisse customiser
     // la scrollbar de la liste directement depuis la ListBox, sans
     // passer par un ScrollViewerCustom séparé. Elles sont envoyées
     // telles quelles au ScrollViewerCustom interne du template
@@ -199,6 +199,56 @@ public class ListBoxCustom : Controls.ListBox
             typeof(bool),
             typeof(ListBoxCustom),
             new PropertyMetadata(false));
+
+    /// <summary>
+    /// Coins arrondis de la PISTE de la scrollbar de la liste
+    /// déroulée (la barre extérieure, pas la pastille). Défaut : 6,
+    /// comme la pastille (voir
+    /// ScrollViewerCustom.DefaultScrollBarCornerRadius) : la barre
+    /// forme une pilule — c'est le correctif de P17 (la scrollbar
+    /// du dropdown paraissait « mal arrondie »).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarTrackCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarTrackCornerRadius),
+            typeof(CornerRadius),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar de la liste déroulée (quand
+    /// ShowArrowButtons est vrai). null (défaut) = transparent.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowBackground),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar de la liste déroulée quand
+    /// la souris est dessus. null (défaut) = garde
+    /// ScrollBarArrowBackground.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowHoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowHoverBackground),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur des triangles des flèches de la scrollbar de la liste
+    /// déroulée (quand ShowArrowButtons est vrai). null (défaut) =
+    /// la couleur de la pastille (ScrollBarThumbBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowForeground),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null));
 
     // --- Badge (nouveau v38) : comme le Neon, les 4 propriétés
     // sont déclarées sur chaque contrôle, mais le rendu est
@@ -388,6 +438,30 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(ShowArrowButtonsProperty, value);
     }
 
+    public CornerRadius ScrollBarTrackCornerRadius
+    {
+        get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
+        set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
+    }
+
+    public Brush? ScrollBarArrowBackground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
+        set => SetValue(ScrollBarArrowBackgroundProperty, value);
+    }
+
+    public Brush? ScrollBarArrowHoverBackground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
+        set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
+    }
+
+    public Brush? ScrollBarArrowForeground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
+        set => SetValue(ScrollBarArrowForegroundProperty, value);
+    }
+
     // Badge (nouveau v38) : rendu factorisé dans BadgeHelper.
 
     public string? BadgeText
@@ -519,66 +593,26 @@ public class ListBoxCustom : Controls.ListBox
         BadgeHelper.PositionBadge(_badge, BadgePosition);
     }
 
-    // Molette : la molette doit faire défiler CETTE liste, pas la
-    // page derrière. Diagnostic (vitrine) : le ScrollViewer
-    // principal de la page (contentScroll) a un handler
-    // PreviewMouseWheel qui fait défiler la page et met
-    // e.Handled = true — il passe en tunnel AVANT la liste, donc
-    // le ScrollViewerCustom interne ne voit jamais la molette
-    // (seul NumericUpDownCustom est exempté dans la vitrine).
-    // On s'abonne donc avec handledEventsToo = true : ce handler
-    // tourne même si un ancêtre a déjà avalé l'événement. On fait
-    // défiler le ScrollViewer interne (3 lignes par cran, comme
-    // WPF) et on marque l'événement traité pour ne pas le laisser
-    // redescendre vers la page. Quand la liste est déjà en haut /
-    // en bas, on ne touche a rien : la page peut défiler.
-    // NOTE : le handler de la vitrine tourne avant celui-ci (tunnel
-    // : l'ancêtre d'abord) — tant que la vitrine n'exempte pas
-    // ListBoxCustom comme elle le fait pour NumericUpDownCustom,
-    // la page bouge encore d'un cran avant que la liste défile.
-    // Voir le rapport pour le correctif exact côté vitrine.
+    // Molette (nouveau v38, P31 ; rebranchée sur WheelScrollHelper
+    // en v53, A1) : la molette doit faire défiler CETTE liste, pas
+    // la page derrière. La vitrine exempte ListBoxCustom (comme
+    // NumericUpDownCustom et ComboBoxCustom) : son handler de page
+    // laisse passer l'événement quand la souris est sur une liste
+    // (la vitrine exempte aussi ScrollViewerCustom depuis le lot E).
+    // On s'abonne ici avec handledEventsToo = true (sécurité : ce
+    // handler tourne même si un ancêtre a déjà avalé l'événement),
+    // on fait défiler le ScrollViewer interne (3 lignes par cran,
+    // comme WPF) et on marque l'événement traité pour ne pas le
+    // laisser redescendre vers la page. Quand la liste est déjà en
+    // haut / en bas, on ne touche a rien : la page peut défiler.
+    // Le mécanisme est PARTAGÉ avec ComboBoxCustom (sa liste
+    // déroulée) : la molette scrolle toujours la zone de la
+    // scrollbar, pas le reste.
     private void ListBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        ScrollViewer? scroll = FindInnerScrollViewer(this);
+        ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(this);
         if (scroll == null) return;
-        ScrollInnerList(scroll, e);
-    }
-
-    // Cherche le ScrollViewerCustom interne dans l'arbre visuel du
-    // template (il n'a pas de nom : on descend depuis la racine).
-    private static ScrollViewer? FindInnerScrollViewer(DependencyObject? racine)
-    {
-        if (racine == null) return null;
-        int enfants = VisualTreeHelper.GetChildrenCount(racine);
-        for (int i = 0; i < enfants; i++)
-        {
-            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
-            if (enfant is ScrollViewer scroll) return scroll;
-            ScrollViewer? trouve = FindInnerScrollViewer(enfant);
-            if (trouve != null) return trouve;
-        }
-        return null;
-    }
-
-    // Fait défiler le ScrollViewer interne de 3 lignes par cran de
-    // molette (le pas standard de WPF, WheelScrollLines), sans
-    // dépasser les bouts. Met e.Handled = true quand on a défile.
-    private static void ScrollInnerList(ScrollViewer scroll, MouseWheelEventArgs e)
-    {
-        if (e.Delta == 0) return;
-        if (e.Delta > 0 && scroll.VerticalOffset <= 0) return;
-        if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return;
-
-        int crans = Math.Abs(e.Delta) / 120;
-        if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
-        int lignes = crans * SystemParameters.WheelScrollLines;
-        if (lignes <= 0) lignes = 3;
-        for (int i = 0; i < lignes; i++)
-        {
-            if (e.Delta > 0) scroll.LineUp();
-            else scroll.LineDown();
-        }
-        e.Handled = true;
+        WheelScrollHelper.ScrollInnerList(scroll, e);
     }
 
     #endregion
@@ -661,6 +695,18 @@ public class ListBoxCustom : Controls.ListBox
         scroll.SetBinding(
             ScrollViewerCustom.ShowArrowButtonsProperty,
             new WPF.Data.Binding(nameof(ShowArrowButtons)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarTrackCornerRadiusProperty,
+            new WPF.Data.Binding(nameof(ScrollBarTrackCornerRadius)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowBackgroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowBackground)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowHoverBackgroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowHoverBackground)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowForegroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowForeground)) { RelativeSource = templatedParent });
 
         FrameworkElementFactory presenter = new(typeof(Controls.ItemsPresenter));
 

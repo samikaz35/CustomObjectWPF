@@ -27,6 +27,8 @@ namespace CustomObjectWPF.Model;
 /// TopRight = haut-droite. Le contrôle s'aligne tout seul
 /// (HorizontalAlignment / VerticalAlignment + Margin 16) selon
 /// Position : pas besoin de le positionner à la main.
+/// Quand Host est défini (nouveau v53, P24), c'est le coin de
+/// L'HÔTE qui est utilisé, comme si l'hôte était la fenêtre.
 /// </summary>
 public enum ToastPosition
 {
@@ -53,6 +55,20 @@ public enum ToastPosition
 /// En code : monToast.IsOpen = true; // l'ouvrir
 ///            monToast.IsOpen = false; // le fermer
 ///
+/// Par défaut, le toast spawn sur les bords (le coin Position de son
+/// parent, marge 16 — BottomLeft par défaut). Pour le mettre comme
+/// « enfant » d'un conteneur (nouveau v53, P24) : Host pointe vers
+/// ce conteneur, et le toast spawn dans le coin Position DE L'HÔTE,
+/// comme si l'hôte était la fenêtre :
+///   &lt;custom:ToastCustom Title="Bienvenue" Message="Salut !"
+///       Host="{Binding ElementName=maCarte}" Position="BottomRight"
+///       IsOpen="True" /&gt;
+/// Limite (documentée, pas un oubli) : le toast garde sa place dans
+/// la mise en page (son emplacement d'origine reste réservé) — le
+/// déclarer comme enfant direct d'une Grid (racine, ou celle de
+/// l'hôte) pour ne pas laisser de trou visible. Host prend le
+/// dessus sur RenderTransform tant que le toast est ouvert.
+///
 /// NOTE — Opacité (RA4.1) : pas de propriété Opacity ajoutée, c'est
 /// la propriété héritée Opacity de UIElement (0 = invisible, 1 =
 /// opaque) — elle marche déjà, inutile d'en refaire une.
@@ -67,7 +83,6 @@ public enum ToastPosition
 /// coin du toast (même contrat que le Néon, rendu factorisé dans
 /// BadgeHelper). BadgeText null = pas de pastille.
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(ToastCustom))]
 public class ToastCustom : Control
 {
     #region Dependency Properties
@@ -174,7 +189,38 @@ public class ToastCustom : Control
 
     private static void OnPositionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ToastCustom control) control.ApplyPosition();
+        if (d is ToastCustom control)
+        {
+            control.ApplyPosition();
+            // Coin changé pendant que le toast est ancré à un hôte :
+            // on le repositionne tout de suite.
+            control.MettreAJourPositionHote();
+        }
+    }
+
+    /// <summary>
+    /// Le conteneur dont le toast devient « l'enfant » (nouveau v53,
+    /// P24) : quand Host est défini, le toast s'affiche dans le coin
+    /// Position DE L'HÔTE (marge 16, comme dans une fenêtre), comme
+    /// si l'hôte était la fenêtre — peu importe où le toast est
+    /// déclaré dans le XAML. null (défaut) = le comportement
+    /// d'avant : le toast s'aligne dans le coin de son parent direct
+    /// (à placer dans le Grid racine de la fenêtre pour qu'il spawn
+    /// sur les bords de l'écran). L'hôte peut être n'importe quel
+    /// FrameworkElement (une carte, un panneau, la fenêtre elle-même).
+    /// Le suivi est actif tant que le toast est ouvert (LayoutUpdated)
+    /// : si l'hôte bouge ou change de taille, le toast suit.
+    /// </summary>
+    public static readonly DependencyProperty HostProperty =
+        DependencyProperty.Register(
+            nameof(Host),
+            typeof(FrameworkElement),
+            typeof(ToastCustom),
+            new PropertyMetadata(null, OnHostChanged));
+
+    private static void OnHostChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ToastCustom control) control.OnHostChangedInternal();
     }
 
     /// <summary>
@@ -452,6 +498,12 @@ public class ToastCustom : Control
         set => SetValue(PositionProperty, value);
     }
 
+    public FrameworkElement? Host
+    {
+        get => (FrameworkElement?)GetValue(HostProperty);
+        set => SetValue(HostProperty, value);
+    }
+
     public bool ShowCloseButton
     {
         get => (bool)GetValue(ShowCloseButtonProperty);
@@ -614,10 +666,15 @@ public class ToastCustom : Control
         {
             StartTimer();
             UpdateProgressFill(1.0);
+            // Ouvert avec un hôte : on commence à le suivre (P24).
+            DemarrerSuiviHote();
         }
         else
         {
             StopTimer();
+            // Fermé : on arrête de suivre l'hôte et on rend sa
+            // transformation (le toast reprend sa place normale).
+            ArreterSuiviHote();
         }
 
         RefreshProgressBar();
@@ -710,6 +767,117 @@ public class ToastCustom : Control
                 break;
         }
         Margin = new Thickness(16);
+    }
+
+    #endregion
+
+    #region Hôte (le toast comme enfant d'un conteneur, nouveau v53, P24)
+
+    // Translation qui déplace le RENDU du toast vers le coin choisi
+    // de l'hôte (la mise en page, elle, ne bouge pas : le toast
+    // garde sa place d'origine — voir la limite dans le doc de la
+    // classe). Une seule instance, créée une fois, posée sur
+    // RenderTransform tant que le suivi est actif.
+    private readonly TranslateTransform _hoteTransform = new();
+
+    // Le suivi est-il actif (toast ouvert ET hôte défini) ? Évite
+    // de brancher LayoutUpdated deux fois et de rendre une
+    // transformation qu'on n'a pas posée.
+    private bool _suiviHoteActif;
+
+    // L'hôte a changé : si le toast est ouvert, on (re)démarre le
+    // suivi vers le nouvel hôte ; sinon, rien ne se passe pour
+    // l'instant (le suivi démarrera à l'ouverture, voir
+    // OnIsOpenChangedInternal). Si le nouvel hôte est null, on
+    // arrête le suivi et le toast reprend sa place normale.
+    private void OnHostChangedInternal()
+    {
+        if (IsOpen && Host != null) DemarrerSuiviHote();
+        else ArreterSuiviHote();
+    }
+
+    // Démarre le suivi de l'hôte : la translation est posée sur le
+    // contrôle et recalculée à chaque LayoutUpdated (l'hôte peut
+    // bouger, changer de taille, ou la fenêtre peut défiler — même
+    // principe que SuivreCible du ComboBoxCustom pour sa Popup).
+    private void DemarrerSuiviHote()
+    {
+        if (Host == null || ReferenceEquals(Host, this)) return;
+        if (_suiviHoteActif) return;
+        _suiviHoteActif = true;
+        RenderTransform = _hoteTransform;
+        LayoutUpdated += SuivreHote;
+        MettreAJourPositionHote();
+    }
+
+    // Arrête le suivi : on se désabonne et on rend la transformation
+    // (le toast reprend sa place normale — sauf si quelqu'un d'autre
+    // a posé son propre RenderTransform entre-temps, on ne touche
+    // alors à rien).
+    private void ArreterSuiviHote()
+    {
+        if (!_suiviHoteActif) return;
+        _suiviHoteActif = false;
+        LayoutUpdated -= SuivreHote;
+        if (ReferenceEquals(RenderTransform, _hoteTransform)) RenderTransform = null;
+    }
+
+    private void SuivreHote(object? sender, EventArgs e)
+    {
+        MettreAJourPositionHote();
+    }
+
+    /// <summary>
+    /// Recalcule la translation vers le coin choisi (Position) de
+    /// l'hôte, avec la même marge de 16 px que le placement normal.
+    /// Les positions à l'écran (PointToScreen, en pixels d'écran)
+    /// sont comparées puis reconverties en DIPs pour la translation.
+    /// Ne fait rien si le toast n'est pas ouvert, pas chargé, pas
+    /// raccordé à une fenêtre, ou si l'hôte n'a pas de taille —
+    /// le prochain LayoutUpdated réessaiera, sans planter
+    /// (PointToScreen exige une PresentationSource : on attrape
+    /// l'exception au lieu de planter le chargement).
+    /// </summary>
+    private void MettreAJourPositionHote()
+    {
+        if (Host == null || !IsOpen || !_suiviHoteActif) return;
+        if (ReferenceEquals(Host, this)) return;
+        try
+        {
+            PresentationSource? source = PresentationSource.FromVisual(this);
+            if (source?.CompositionTarget == null) return;
+            if (PresentationSource.FromVisual(Host) == null) return;
+            double largeurToast = ActualWidth > 0 ? ActualWidth : DesiredSize.Width;
+            double hauteurToast = ActualHeight > 0 ? ActualHeight : DesiredSize.Height;
+            if (largeurToast <= 0 || hauteurToast <= 0) return;
+            double largeurHote = Host.RenderSize.Width;
+            double hauteurHote = Host.RenderSize.Height;
+            if (largeurHote <= 0 || hauteurHote <= 0) return;
+
+            const double marge = 16.0;
+            double x = Position switch
+            {
+                ToastPosition.BottomRight or ToastPosition.TopRight => largeurHote - largeurToast - marge,
+                _ => marge
+            };
+            double y = Position switch
+            {
+                ToastPosition.BottomLeft or ToastPosition.BottomRight => hauteurHote - hauteurToast - marge,
+                _ => marge
+            };
+
+            Point coinHoteEcran = Host.PointToScreen(new Point(x, y));
+            Point coinToastEcran = PointToScreen(new Point(0, 0));
+            Vector decalageEcran = coinHoteEcran - coinToastEcran;
+            Vector decalage = source.CompositionTarget.TransformFromDevice.Transform(decalageEcran);
+            _hoteTransform.X = decalage.X;
+            _hoteTransform.Y = decalage.Y;
+        }
+        catch (InvalidOperationException)
+        {
+            // Pas encore raccordé à une fenêtre : on réessaiera au
+            // prochain LayoutUpdated, sans planter.
+        }
     }
 
     #endregion

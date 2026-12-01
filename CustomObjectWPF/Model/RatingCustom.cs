@@ -64,7 +64,6 @@ public enum RatingShape
 ///   <custom:RatingCustom Value="4" IsReadOnly="True" />
 /// En code : maNote.Value = 4; double note = maNote.Value;
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(RatingCustom))]
 public class RatingCustom : Control
 {
     #region Dependency Properties
@@ -144,45 +143,45 @@ public class RatingCustom : Control
     }
 
     /// <summary>
-    /// La taille d'une étoile, en px (largeur = hauteur). Défaut : 24.
+    /// La taille d'une icône, en px (largeur = hauteur). Défaut : 24.
     /// </summary>
-    public static readonly DependencyProperty StarSizeProperty =
+    public static readonly DependencyProperty IconSizeProperty =
         DependencyProperty.Register(
-            nameof(StarSize),
+            nameof(IconSize),
             typeof(double),
             typeof(RatingCustom),
             new PropertyMetadata(24.0, OnLayoutChanged));
 
     /// <summary>
-    /// L'espacement horizontal entre deux étoiles, en px. Défaut : 4.
-    /// (Pas d'espacement après la dernière étoile.)
+    /// L'espacement horizontal entre deux icônes, en px. Défaut : 4.
+    /// (Pas d'espacement après la dernière icône.)
     /// </summary>
-    public static readonly DependencyProperty StarSpacingProperty =
+    public static readonly DependencyProperty IconSpacingProperty =
         DependencyProperty.Register(
-            nameof(StarSpacing),
+            nameof(IconSpacing),
             typeof(double),
             typeof(RatingCustom),
             new PropertyMetadata(4.0, OnLayoutChanged));
 
     /// <summary>
     /// Forme des icônes (Star par défaut). Changer la forme reconstruit
-    /// les icônes (RebuildStars).
+    /// les icônes (RebuildIcons).
     /// </summary>
-    public static readonly DependencyProperty StarShapeProperty =
+    public static readonly DependencyProperty IconShapeProperty =
         DependencyProperty.Register(
-            nameof(StarShape),
+            nameof(IconShape),
             typeof(RatingShape),
             typeof(RatingCustom),
             new PropertyMetadata(RatingShape.Star, OnLayoutChanged));
 
     private static void OnLayoutChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RatingCustom control) control.RebuildStars();
+        if (d is RatingCustom control) control.RebuildIcons();
     }
 
     private static void OnDisplayChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RatingCustom control) control.RefreshStars();
+        if (d is RatingCustom control) control.RefreshIcons();
     }
 
     /// <summary>
@@ -223,7 +222,7 @@ public class RatingCustom : Control
 
     private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RatingCustom control) control.RefreshStars();
+        if (d is RatingCustom control) control.RefreshIcons();
     }
 
     public static readonly DependencyProperty NeonProperty =
@@ -371,16 +370,16 @@ public class RatingCustom : Control
         set => SetValue(IsReadOnlyProperty, value);
     }
 
-    public double StarSize
+    public double IconSize
     {
-        get => (double)GetValue(StarSizeProperty);
-        set => SetValue(StarSizeProperty, value);
+        get => (double)GetValue(IconSizeProperty);
+        set => SetValue(IconSizeProperty, value);
     }
 
-    public double StarSpacing
+    public double IconSpacing
     {
-        get => (double)GetValue(StarSpacingProperty);
-        set => SetValue(StarSpacingProperty, value);
+        get => (double)GetValue(IconSpacingProperty);
+        set => SetValue(IconSpacingProperty, value);
     }
 
     /// <summary>
@@ -388,10 +387,10 @@ public class RatingCustom : Control
     /// Circle (rond), Diamond (losange), Chili (piment),
     /// Flame (flamme), Lightning (éclair).
     /// </summary>
-    public RatingShape StarShape
+    public RatingShape IconShape
     {
-        get => (RatingShape)GetValue(StarShapeProperty);
-        set => SetValue(StarShapeProperty, value);
+        get => (RatingShape)GetValue(IconShapeProperty);
+        set => SetValue(IconShapeProperty, value);
     }
 
     public Brush? FilledBrush
@@ -524,7 +523,7 @@ public class RatingCustom : Control
             return;
         }
 
-        RefreshStars();
+        RefreshIcons();
         if (oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
@@ -546,7 +545,7 @@ public class RatingCustom : Control
         // callback rafraîchit déjà les étoiles, mais le nombre
         // d'étoiles, lui, doit être reconstruit).
         if (Value > Maximum) Value = Maximum;
-        RebuildStars();
+        RebuildIcons();
     }
 
     #endregion
@@ -591,7 +590,7 @@ public class RatingCustom : Control
         RefreshNeon();
         // État visuel initial à partir de la valeur actuelle (RA6.2) :
         // Value a pu être posée en XAML avant que le template existe.
-        RebuildStars();
+        RebuildIcons();
         AttachBadge(_rootGrid);
         RefreshBadge();
     }
@@ -603,7 +602,7 @@ public class RatingCustom : Control
     {
         base.OnPropertyChanged(e);
         if (e.Property == BorderBrushProperty || e.Property == BorderThicknessProperty)
-            RefreshStars();
+            RefreshIcons();
     }
 
     private void RefreshNeon()
@@ -674,7 +673,7 @@ public class RatingCustom : Control
         grid.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
         grid.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
 
-        // Panneau des étoiles : rempli en code (RebuildStars), pas en
+        // Panneau des étoiles : rempli en code (RebuildIcons), pas en
         // XAML — le nombre d'étoiles dépend de Maximum, qui change.
         FrameworkElementFactory starsPanel = new(typeof(Controls.StackPanel));
         starsPanel.Name = "starsPanel";
@@ -711,7 +710,7 @@ public class RatingCustom : Control
     // Une étoile = une cellule (Grid) avec deux Path superposés qui
     // partagent la même géométrie : l'étoile vide en dessous (toujours
     // entière) et l'étoile remplie par-dessus, découpée par un Clip
-    // rectangulaire (largeur = fraction remplie × StarSize). Ça donne
+    // rectangulaire (largeur = fraction remplie × IconSize). Ça donne
     // les étoiles pleines, les demi-étoiles (Clip à 50 %) et même
     // n'importe quelle fraction — sans image externe.
     private readonly List<Path> _emptyPaths = new();
@@ -747,7 +746,7 @@ public class RatingCustom : Control
     // 10 sommets, angles tous les 36° en partant du haut (-90°),
     // rayon extérieur = size / 2, rayon intérieur = 0,382 × extérieur
     // (le rapport classique d'une étoile régulière).
-    // Géométrie d'une icône selon StarShape (Star = étoile à 10 sommets,
+    // Géométrie d'une icône selon IconShape (Star = étoile à 10 sommets,
     // Heart = cœur en courbes de Bézier, Circle = rond, Diamond = losange).
     // Toutes les formes tiennent dans un carré de `size` px.
     private static Geometry BuildShapeGeometry(RatingShape shape, double size)
@@ -797,9 +796,15 @@ public class RatingCustom : Control
         if (shape == RatingShape.Flame)
         {
             // Flamme : base large et arrondie, pointe en haut qui
-            // penche légèrement (Bézier).
-            StreamGeometry flame = new();
-            using (StreamGeometryContext context = flame.Open())
+            // penche légèrement (Bézier), avec un TROU en bas : une
+            // petite flamme intérieure, creuse (v53, rapport v52 :
+            // sans trou, on dirait une feuille — le jaune d'une vraie
+            // flamme est vide). Le groupe utilise FillRule EvenOdd :
+            // la figure intérieure découpe un vide dans la figure
+            // extérieure, le fond transparaît au travers (remplie
+            // comme vide, les deux Path partagent cette géométrie).
+            StreamGeometry exterieur = new();
+            using (StreamGeometryContext context = exterieur.Open())
             {
                 context.BeginFigure(new Point(0.50 * size, 0.98 * size), true, true);
                 // Côté gauche : de la base jusqu'à la pointe.
@@ -809,8 +814,27 @@ public class RatingCustom : Control
                 context.BezierTo(new Point(0.62 * size, 0.15 * size), new Point(0.68 * size, 0.28 * size), new Point(0.72 * size, 0.42 * size), true, false);
                 context.BezierTo(new Point(0.85 * size, 0.62 * size), new Point(0.82 * size, 0.85 * size), new Point(0.50 * size, 0.98 * size), true, false);
             }
-            if (flame.CanFreeze) flame.Freeze();
-            return flame;
+            // Flamme intérieure (le vide) : même allure, plus petite,
+            // dans le bas de la flamme (base à 0,90, pointe à 0,42),
+            // entièrement DANS la figure extérieure (sinon EvenOdd ne
+            // découpe pas proprement).
+            StreamGeometry interieur = new();
+            using (StreamGeometryContext context = interieur.Open())
+            {
+                context.BeginFigure(new Point(0.50 * size, 0.90 * size), true, true);
+                // Côté gauche : de la base jusqu'à la pointe.
+                context.BezierTo(new Point(0.36 * size, 0.82 * size), new Point(0.34 * size, 0.64 * size), new Point(0.44 * size, 0.50 * size), true, false);
+                context.BezierTo(new Point(0.48 * size, 0.44 * size), new Point(0.52 * size, 0.42 * size), new Point(0.56 * size, 0.46 * size), true, false);
+                // Côté droit : de la pointe jusqu'à la base.
+                context.BezierTo(new Point(0.66 * size, 0.58 * size), new Point(0.66 * size, 0.78 * size), new Point(0.50 * size, 0.90 * size), true, false);
+            }
+            if (exterieur.CanFreeze) exterieur.Freeze();
+            if (interieur.CanFreeze) interieur.Freeze();
+            GeometryGroup flamme = new() { FillRule = FillRule.EvenOdd };
+            flamme.Children.Add(exterieur);
+            flamme.Children.Add(interieur);
+            if (flamme.CanFreeze) flamme.Freeze();
+            return flamme;
         }
 
         if (shape == RatingShape.Chili)
@@ -885,8 +909,8 @@ public class RatingCustom : Control
     }
 
     // Reconstruit les icônes (nombre, taille, espacement, forme). Appelée au
-    // OnApplyTemplate et quand Maximum / StarSize / StarSpacing / StarShape change.
-    private void RebuildStars()
+    // OnApplyTemplate et quand Maximum / IconSize / IconSpacing / IconShape change.
+    private void RebuildIcons()
     {
         if (_starsPanel == null) return;
 
@@ -896,9 +920,9 @@ public class RatingCustom : Control
         _filledClips.Clear();
 
         int count = Math.Max(0, Maximum);
-        double size = Math.Max(1.0, StarSize);
-        double spacing = Math.Max(0.0, StarSpacing);
-        Geometry starGeometry = BuildShapeGeometry(StarShape, size);
+        double size = Math.Max(1.0, IconSize);
+        double spacing = Math.Max(0.0, IconSpacing);
+        Geometry iconGeometry = BuildShapeGeometry(IconShape, size);
 
         for (int i = 0; i < count; i++)
         {
@@ -912,14 +936,14 @@ public class RatingCustom : Control
 
             Path empty = new()
             {
-                Data = starGeometry,
+                Data = iconGeometry,
                 Width = size,
                 Height = size,
                 Stretch = Stretch.None
             };
             Path filled = new()
             {
-                Data = starGeometry,
+                Data = iconGeometry,
                 Width = size,
                 Height = size,
                 Stretch = Stretch.None
@@ -936,17 +960,17 @@ public class RatingCustom : Control
             _filledClips.Add(clip);
         }
 
-        RefreshStars();
+        RefreshIcons();
     }
 
     // Recalcule les couleurs et les découpes selon la valeur affichée
     // (Value, ou la prévisualisation au survol). Appelée à chaque
     // changement de Value / couleurs / survol / template.
-    private void RefreshStars()
+    private void RefreshIcons()
     {
         // Template pas encore appliqué (Value posée en XAML pendant le
         // parsing, RA6.1 / RA6.4) : rien à dessiner pour l'instant,
-        // RebuildStars au OnApplyTemplate s'en occupera.
+        // RebuildIcons au OnApplyTemplate s'en occupera.
         if (_filledPaths.Count == 0) return;
 
         double display = _isHovering && _hoverValue.HasValue
@@ -957,7 +981,7 @@ public class RatingCustom : Control
         Brush filledBrush = EffectiveFilledBrush();
         Brush emptyBrush = EffectiveEmptyBrush();
         Brush hoverBrush = EffectiveHoverBrush();
-        double size = Math.Max(1.0, StarSize);
+        double size = Math.Max(1.0, IconSize);
         bool preview = _isHovering && _hoverValue.HasValue;
         // Contour des icônes : BorderBrush (null par défaut = pas de
         // contour), épaisseur = BorderThickness.Left (1 si BorderBrush
@@ -987,7 +1011,7 @@ public class RatingCustom : Control
     #region Souris : survol + clic (sur la grille racine, RA7.1)
 
     // Convertit une position (relative au panneau des étoiles) en
-    // valeur : chaque étoile occupe StarSize + StarSpacing de large.
+    // valeur : chaque icône occupe IconSize + IconSpacing de large.
     // Un clic dans l'espacement après une étoile vaut l'étoile entière
     // (on ne laisse pas de « trou » incliquable entre deux étoiles).
     // À gauche de la première étoile : 0 (désélection).
@@ -995,8 +1019,8 @@ public class RatingCustom : Control
     {
         if (Maximum <= 0) return 0;
 
-        double size = Math.Max(1.0, StarSize);
-        double spacing = Math.Max(0.0, StarSpacing);
+        double size = Math.Max(1.0, IconSize);
+        double spacing = Math.Max(0.0, IconSpacing);
         double cell = size + spacing;
 
         if (position.X <= 0) return 0;
@@ -1023,7 +1047,7 @@ public class RatingCustom : Control
         // souris avant : MouseMove n'a pas forcément eu lieu).
         double value = ValueFromPosition(e.GetPosition(_starsPanel));
         if (value != Value) Value = value;
-        else RefreshStars();
+        else RefreshIcons();
         e.Handled = true;
     }
 
@@ -1041,7 +1065,7 @@ public class RatingCustom : Control
         {
             _hoverValue = value;
             _isHovering = true;
-            RefreshStars();
+            RefreshIcons();
         }
     }
 
@@ -1056,7 +1080,7 @@ public class RatingCustom : Control
         {
             _isHovering = false;
             _hoverValue = null;
-            RefreshStars();
+            RefreshIcons();
         }
     }
 

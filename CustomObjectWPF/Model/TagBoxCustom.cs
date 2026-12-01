@@ -73,6 +73,9 @@ public delegate void TagEventHandler(object sender, TagEventArgs e);
 /// ait du sens — le focus (FocusedBorderBrush) suffit.
 /// NOTE — pas de TagFontSize (RA4.5.a, volontaire) : les pastilles
 /// et le champ suivent FontSize du contrôle (hérité, déjà dans WPF).
+/// La scrollbar verticale du champ (nouveau v53, P30) se customise
+/// avec les 12 propriétés ScrollBar* : mêmes noms et mêmes défauts
+/// que ScrollViewerCustom (RA5.8).
 ///
 /// Utilisation de base (XAML) :
 ///   &lt;custom:TagBoxCustom Watermark="Ajoute un tag..." /&gt;
@@ -87,7 +90,6 @@ public delegate void TagEventHandler(object sender, TagEventArgs e);
 /// En code : monTagBox.TryAddTag("C#"); monTagBox.Tags.Remove("WPF");
 ///   foreach (string tag in monTagBox.Tags) { ... }
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(TagBoxCustom))]
 public class TagBoxCustom : Control
 {
     #region Dependency Properties
@@ -348,6 +350,160 @@ public class TagBoxCustom : Control
         if (d is TagBoxCustom control) control.RefreshBadge();
     }
 
+    // ---- Scrollbar du champ (nouveau v53, P30) : les 12
+    // propriétés de ScrollViewerCustom, exposées ici pour qu'on
+    // puisse customiser la scrollbar verticale du champ (les
+    // pastilles s'enroulent sur plusieurs lignes, le champ grandit
+    // et la barre apparaît quand il y a trop de lignes). Elles
+    // sont envoyées telles quelles au ScrollViewerCustom interne
+    // du template (bindings TemplatedParent, pas de callback ici :
+    // les bindings propagent les changements tout seuls, sans
+    // rien reconstruire). Mêmes noms, mêmes types, mêmes défauts
+    // que sur ScrollViewerCustom (un seul design de scrollbar,
+    // RA5.8). ----
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar du champ de tags. Défaut : gris clair
+    /// #FFC8C8C8 (voir ScrollViewerCustom.DefaultScrollBarThumbBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarThumbBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarThumbBrush),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush));
+
+    /// <summary>
+    /// Couleur de la piste de la scrollbar du champ de tags. Défaut : gris très clair
+    /// #FFF0F0F0 (voir ScrollViewerCustom.DefaultScrollBarTrackBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarTrackBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarTrackBrush),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush));
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar du champ de tags au survol. Défaut :
+    /// gris moyen #FFA8A8A8 (voir ScrollViewerCustom.DefaultScrollBarHoverBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarHoverBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarHoverBrush),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush));
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar du champ de tags pendant le drag.
+    /// Défaut : gris foncé #FF808080 (voir
+    /// ScrollViewerCustom.DefaultScrollBarPressedBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarPressedBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarPressedBrush),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush));
+
+    /// <summary>
+    /// Largeur de la scrollbar du champ de tags, en px.
+    /// Défaut : 12 (voir ScrollViewerCustom.DefaultScrollBarWidth).
+    /// NaN, négative ou sous 4 px = ramenée à 12 par le
+    /// ScrollViewerCustom interne.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarWidthProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarWidth),
+            typeof(double),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarWidth));
+
+    /// <summary>
+    /// Coins arrondis de la pastille de la scrollbar du champ de tags. Défaut : 6
+    /// (voir ScrollViewerCustom.DefaultScrollBarCornerRadius).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarCornerRadius),
+            typeof(CornerRadius),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+
+    /// <summary>
+    /// Opacité de la scrollbar du champ de tags (0 =
+    /// invisible, 1 = opaque). Défaut : 1 (voir
+    /// ScrollViewerCustom.DefaultScrollBarOpacity).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarOpacityProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarOpacity),
+            typeof(double),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarOpacity));
+
+    /// <summary>
+    /// Affiche des flèches aux deux bouts de la scrollbar du champ de tags (haut /
+    /// bas) pour défiler ligne par ligne. Faux par défaut.
+    /// </summary>
+    public static readonly DependencyProperty ShowArrowButtonsProperty =
+        DependencyProperty.Register(
+            nameof(ShowArrowButtons),
+            typeof(bool),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>
+    /// Coins arrondis de la PISTE de la scrollbar du champ de tags
+    /// (la barre extérieure, pas la pastille). Défaut : 6,
+    /// comme la pastille (voir
+    /// ScrollViewerCustom.DefaultScrollBarCornerRadius) : la barre
+    /// forme une pilule.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarTrackCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarTrackCornerRadius),
+            typeof(CornerRadius),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar du champ de tags (quand
+    /// ShowArrowButtons est vrai). null (défaut) = transparent.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowBackground),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar du champ de tags quand
+    /// la souris est dessus. null (défaut) = garde
+    /// ScrollBarArrowBackground.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowHoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowHoverBackground),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur des triangles des flèches de la scrollbar du champ de tags
+    /// (quand ShowArrowButtons est vrai). null (défaut) =
+    /// la couleur de la pastille (ScrollBarThumbBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowForeground),
+            typeof(Brush),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(null));
+
+
     #endregion
 
     #region Événements TagAdded / TagRemoved
@@ -519,6 +675,81 @@ public class TagBoxCustom : Control
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
+    }
+
+    // ---- Scrollbar du champ (nouveau v53, P30) : transmises au
+    // ScrollViewerCustom interne du template.
+
+    public Brush ScrollBarThumbBrush
+    {
+        get => (Brush)GetValue(ScrollBarThumbBrushProperty);
+        set => SetValue(ScrollBarThumbBrushProperty, value);
+    }
+
+    public Brush ScrollBarTrackBrush
+    {
+        get => (Brush)GetValue(ScrollBarTrackBrushProperty);
+        set => SetValue(ScrollBarTrackBrushProperty, value);
+    }
+
+    public Brush ScrollBarHoverBrush
+    {
+        get => (Brush)GetValue(ScrollBarHoverBrushProperty);
+        set => SetValue(ScrollBarHoverBrushProperty, value);
+    }
+
+    public Brush ScrollBarPressedBrush
+    {
+        get => (Brush)GetValue(ScrollBarPressedBrushProperty);
+        set => SetValue(ScrollBarPressedBrushProperty, value);
+    }
+
+    public double ScrollBarWidth
+    {
+        get => (double)GetValue(ScrollBarWidthProperty);
+        set => SetValue(ScrollBarWidthProperty, value);
+    }
+
+    public CornerRadius ScrollBarCornerRadius
+    {
+        get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
+        set => SetValue(ScrollBarCornerRadiusProperty, value);
+    }
+
+    public double ScrollBarOpacity
+    {
+        get => (double)GetValue(ScrollBarOpacityProperty);
+        set => SetValue(ScrollBarOpacityProperty, value);
+    }
+
+    public bool ShowArrowButtons
+    {
+        get => (bool)GetValue(ShowArrowButtonsProperty);
+        set => SetValue(ShowArrowButtonsProperty, value);
+    }
+
+    public CornerRadius ScrollBarTrackCornerRadius
+    {
+        get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
+        set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
+    }
+
+    public Brush? ScrollBarArrowBackground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
+        set => SetValue(ScrollBarArrowBackgroundProperty, value);
+    }
+
+    public Brush? ScrollBarArrowHoverBackground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
+        set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
+    }
+
+    public Brush? ScrollBarArrowForeground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
+        set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
     #endregion
@@ -719,9 +950,14 @@ public class TagBoxCustom : Control
             // trop haut quand le champ est vide) et la zone descend
             // de 2 px (marge haute 4 au lieu de 2, marge basse 0 au
             // lieu de 2 : la hauteur totale ne change pas).
+            // v53 (V7) : +3 px de descente (marge haute 7) — la zone
+            // était encore trop haute à côté des pastilles. La hauteur
+            // du champ ne change pas : la ligne est pilotée par les
+            // pastilles (plus hautes que le champ de saisie), et à vide
+            // c'est MinHeight (32) qui tient le champ.
             VerticalContentAlignment = VerticalAlignment.Center,
             Padding = new Thickness(0),
-            Margin = new Thickness(0, 4, 0, 0)
+            Margin = new Thickness(0, 7, 0, 0)
         };
         _inputBox.SetBinding(
             Controls.TextBox.ForegroundProperty,
@@ -836,7 +1072,10 @@ public class TagBoxCustom : Control
         // barre verticale apparaît seulement si besoin. La barre
         // horizontale est désactivée : sans ça, le WrapPanel ne
         // s'enroulerait jamais (largeur infinie).
-        FrameworkElementFactory scroll = new(typeof(Controls.ScrollViewer));
+        // ScrollViewerCustom (nouveau v53, P30) au lieu du ScrollViewer
+        // WPF : même défilement, mais la scrollbar est customisable
+        // (les 12 propriétés ci-dessous, liées au TagBoxCustom).
+        FrameworkElementFactory scroll = new(typeof(ScrollViewerCustom));
         scroll.Name = "tagsScroll";
         scroll.SetValue(Controls.ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
         scroll.SetValue(Controls.ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
@@ -852,6 +1091,42 @@ public class TagBoxCustom : Control
         scroll.SetBinding(
             FrameworkElement.MarginProperty,
             new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarThumbBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarThumbBrush)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarTrackBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarTrackBrush)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarHoverBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarHoverBrush)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarPressedBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarPressedBrush)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarWidthProperty,
+            new WPF.Data.Binding(nameof(ScrollBarWidth)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarCornerRadiusProperty,
+            new WPF.Data.Binding(nameof(ScrollBarCornerRadius)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarTrackCornerRadiusProperty,
+            new WPF.Data.Binding(nameof(ScrollBarTrackCornerRadius)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarOpacityProperty,
+            new WPF.Data.Binding(nameof(ScrollBarOpacity)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ShowArrowButtonsProperty,
+            new WPF.Data.Binding(nameof(ShowArrowButtons)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowBackgroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowBackground)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowHoverBackgroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowHoverBackground)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowForegroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowForeground)) { RelativeSource = templatedParent });
 
         // Le panneau des pastilles : rempli en code (RebuildTags),
         // pas en XAML — le nombre de pastilles change tout le temps.

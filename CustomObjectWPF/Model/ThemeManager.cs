@@ -90,7 +90,7 @@ public class ThemeChangedEventArgs : EventArgs
 ///   ThemeManager.ApplyTheme(new Theme { Name = "Green", Accent = ... });
 ///   ThemeManager.RegisterTheme("Green", monTheme);
 ///   ThemeManager.ApplyTheme("Green");
-/// Deux thèmes sont fournis : Clair et Sombre. Les contrôles de la
+/// Quatre thèmes sont fournis : Clair, Sombre, Vert et Coucher de soleil. Les contrôles de la
 /// librairie gardent leurs propres défauts (le thème fournit les
 /// pinceaux, il ne force rien) : on les utilise en liant Background /
 /// Foreground aux ressources du thème. À appeler sur le thread UI.
@@ -134,13 +134,52 @@ public static class ThemeManager
         Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF555555")),
     };
 
+    /// <summary>
+    /// Thème vert fourni (v53) : pas juste l'accent — tout est teinté
+    /// vert (fond #FFE3F2E3, surface #FFCDE8CD, texte #FF0B3D0B),
+    /// avec l'accent vert FitTracker #FF42A227.
+    /// </summary>
+    public static Theme Green { get; } = new Theme
+    {
+        Name = "Green",
+        Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE3F2E3")),
+        Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFCDE8CD")),
+        Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF0B3D0B")),
+        ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF2E6B2E")),
+        Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF42A227")),
+        AccentForeground = Brushes.White,
+        Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF7FBF7F")),
+        Success = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF2E7D32")),
+    };
+
+    /// <summary>
+    /// Thème « Coucher de soleil » fourni (v53) : un thème sombre et
+    /// chaud pour montrer ce qu'on peut faire avec le système — fond
+    /// brun #FF2E1B12, surface #FF3E2718, texte crème #FFFFF3E0,
+    /// accent orange #FFFF8C42, avertissement #FFFFB74D.
+    /// </summary>
+    public static Theme Sunset { get; } = new Theme
+    {
+        Name = "Sunset",
+        Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF2E1B12")),
+        Surface = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF3E2718")),
+        Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFF3E0")),
+        ForegroundSecondary = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFD7B89A")),
+        Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFF8C42")),
+        AccentForeground = Brushes.Black,
+        Border = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF6B4226")),
+        Warning = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFB74D")),
+    };
+
     private static readonly Dictionary<string, Theme> _themes = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Light"] = Light,
         ["Dark"] = Dark,
+        ["Green"] = Green,
+        ["Sunset"] = Sunset,
     };
 
-    /// <summary>Thèmes enregistrés, par nom (Clair et Sombre fournis).</summary>
+    /// <summary>Thèmes enregistrés, par nom (Clair, Sombre, Vert et Coucher de soleil fournis).</summary>
     public static IReadOnlyDictionary<string, Theme> Themes => _themes;
 
     /// <summary>Thème actif (null tant qu'aucun thème n'a été appliqué).</summary>
@@ -166,13 +205,14 @@ public static class ThemeManager
 
     /// <summary>
     /// Retire un thème du registre. Faux si le nom n'existe pas ou si
-    /// c'est un thème fourni (Clair / Sombre ne se retirent pas).
+    /// c'est un thème fourni (les 4 thèmes fournis ne se retirent pas).
     /// </summary>
     public static bool UnregisterTheme(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
         if (!_themes.TryGetValue(name, out Theme? theme)) return false;
-        if (ReferenceEquals(theme, Light) || ReferenceEquals(theme, Dark)) return false;
+        if (ReferenceEquals(theme, Light) || ReferenceEquals(theme, Dark)
+            || ReferenceEquals(theme, Green) || ReferenceEquals(theme, Sunset)) return false;
         return _themes.Remove(name);
     }
 

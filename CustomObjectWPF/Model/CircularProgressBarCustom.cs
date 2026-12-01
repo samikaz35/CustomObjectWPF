@@ -45,10 +45,14 @@ namespace CustomObjectWPF.Model;
 ///
 /// NOTE — pas de CornerRadius (RA4.5.a) : un anneau n'a pas de coins,
 /// la propriété n'aurait aucun sens ici. C'est volontaire, pas un oubli.
+/// NOTE (v53) : l'anneau reste un cercle même si Width != Height
+/// (la piste est rendue carrée sur le plus petit côté, centrée) —
+/// sinon la piste s'étirait en ellipse et le néon suivait.
+/// NOTE (v53, V2) : le % suit le thème (PercentageForeground null =
+/// Foreground, qui suit ThemeForeground).
 /// NOTE — pas de Watermark (RA4.5) : un texte d'aide n'a pas de sens
 /// sur un indicateur de progression (ce n'est pas un champ de saisie).
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(CircularProgressBarCustom))]
 public class CircularProgressBarCustom : Control
 {
     #region Dependency Properties
@@ -199,15 +203,17 @@ public class CircularProgressBarCustom : Control
     }
 
     /// <summary>
-    /// Couleur du texte du pourcentage. Défaut : noir (comme
-    /// ProgressBarCustom).
+    /// Couleur du texte du pourcentage. Défaut : null = retombée sur
+    /// Foreground (v53, rapport v52 : le % restait noir en thème
+    /// sombre), via FirstNonNullBrushConverter (RA5.1). Foreground
+    /// suit le thème (SetResourceReference dans le constructeur).
     /// </summary>
     public static readonly DependencyProperty PercentageForegroundProperty =
         DependencyProperty.Register(
             nameof(PercentageForeground),
             typeof(Brush),
             typeof(CircularProgressBarCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(null));
 
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
@@ -363,9 +369,9 @@ public class CircularProgressBarCustom : Control
         set => SetValue(IsIndeterminateProperty, value);
     }
 
-    public Brush PercentageForeground
+    public Brush? PercentageForeground
     {
-        get => (Brush)GetValue(PercentageForegroundProperty);
+        get => (Brush?)GetValue(PercentageForegroundProperty);
         set => SetValue(PercentageForegroundProperty, value);
     }
 
@@ -450,7 +456,13 @@ public class CircularProgressBarCustom : Control
         // hérité : SetValue, comme ProgressBarCustom (RA5.4) — un
         // attribut en XAML reprend le dessus, un Setter de Style non.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetValue(ForegroundProperty, Media.Brushes.Black);
+        // V2 (v53) : Foreground suit le thème (blanc en sombre, noir en
+        // clair) via la clé ThemeForeground — c'est lui que le % reprend
+        // quand PercentageForeground est null. Même mécanisme et même
+        // compromis RA5.4 que le CheckBoxCustom (v53) : un attribut
+        // Foreground en XAML reprend le dessus, un Setter de Style non ;
+        // sans ThemeManager, le Setter du style implicite (noir) reprend.
+        SetResourceReference(ForegroundProperty, ThemeManager.ForegroundKey);
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -563,6 +575,11 @@ public class CircularProgressBarCustom : Control
         // retombée null -> gris passe par FirstNonNullBrushConverter.
         FrameworkElementFactory track = new(typeof(Ellipse));
         track.Name = "trackEllipse";
+        // V9 (v53) : l'ellipse est centrée — sa taille carrée est posée
+        // en code (RefreshRing : plus petit côté), pour que l'anneau
+        // reste un cercle même si Width != Height.
+        track.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        track.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
         track.SetBinding(
             Shape.StrokeThicknessProperty,
             new WPF.Data.Binding(nameof(RingThickness))
@@ -592,12 +609,20 @@ public class CircularProgressBarCustom : Control
         // FontSize="24" par exemple.
         FrameworkElementFactory percentage = new(typeof(Controls.TextBlock));
         percentage.Name = "percentageText";
+        // % : PercentageForeground si défini, sinon Foreground (qui suit
+        // le thème) — FirstNonNullBrushConverter, RA5.1.
+        MultiBinding percentageForegroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        percentageForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(PercentageForeground))
+        {
+            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+        });
+        percentageForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground))
+        {
+            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+        });
         percentage.SetBinding(
             Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(PercentageForeground))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
+            percentageForegroundBinding);
         percentage.SetBinding(
             Controls.TextBlock.FontSizeProperty,
             new WPF.Data.Binding(nameof(FontSize))
@@ -704,8 +729,19 @@ public class CircularProgressBarCustom : Control
         // Géométrie : l'anneau s'adapte à la taille du contrôle (le
         // plus petit côté gagne, pour rester un cercle). Le rayon est
         // mesuré au CENTRE du trait : (taille - épaisseur) / 2.
+        // V9 (v53) : la piste ELLE-MÊME est rendue carrée ici (plus
+        // petit côté, centrée) — avant, l'Ellipse s'étirait sur toute
+        // la grille : avec Width=240 et Height=120 (playground Néon,
+        // qui force Width=240), la piste devenait une ellipse large
+        // et le néon (posé sur la piste) dessinait un gros cercle
+        // parasite autour. L'arc, lui, était déjà calculé en cercle.
         double epaisseur = double.IsFinite(RingThickness) ? Math.Max(0, RingThickness) : 0;
         double taille = Math.Min(ActualWidth, ActualHeight);
+        if (double.IsFinite(taille) && taille > 0)
+        {
+            _trackEllipse.Width = taille;
+            _trackEllipse.Height = taille;
+        }
         double rayon = (taille - epaisseur) / 2;
 
         if (ratio <= 0 || rayon <= 0 || !double.IsFinite(rayon))

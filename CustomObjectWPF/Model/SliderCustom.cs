@@ -24,7 +24,6 @@ namespace CustomObjectWPF.Model;
 /// flèches du clavier. Value/Minimum/Maximum/Ticks hérités de Slider.
 /// Le template est reconstruit si Orientation change.
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(SliderCustom))]
 public class SliderCustom : Slider
 {
     #region Dependency Properties
@@ -361,7 +360,7 @@ public class SliderCustom : Slider
         // Texte noir par défaut (cohérence avec les autres contrôles :
         // SetValue, pas SetCurrentValue — l'héritage l'écrase).
         SetValue(ForegroundProperty, Media.Brushes.Black);
-        NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+        RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
     #endregion
@@ -370,11 +369,35 @@ public class SliderCustom : Slider
 
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is SliderCustom slider)
+        if (d is SliderCustom slider) slider.RefreshNeon();
+    }
+
+    #region Néon (lueur sur la piste, pas de texte à flouter)
+
+    // La lueur est appliquée sur la piste ("trackBorder"), PAS sur
+    // le contrôle entier (RA8.1 / RA8.2 : un effet sur le contrôle
+    // entier désactive ClearType — ici il n'y a pas de texte dans
+    // le template (la bulle de valeur est une Popup à part), mais
+    // la règle reste la même et ça évite une double lueur).
+    // Avant la v53 (audit RA8.1), l'effet était posé sur le
+    // contrôle lui-même, dans le constructeur et dans le callback
+    // Neon, sans jamais être ré-appliqué sur une couche interne.
+    // Même patron que RangeSliderCustom.
+    private void RefreshNeon()
+    {
+        if (_track != null)
         {
-            NeonHelper.ApplyEffect(slider, slider.Neon, slider.NeonColor, slider.NeonRadius);
+            NeonHelper.ApplyEffect(_track, Neon, NeonColor, NeonRadius);
+            Effect = null; // pas de double lueur : elle est sur la couche interne
+        }
+        else
+        {
+            // Template pas encore appliqué (constructeur) : fallback temporaire
+            NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
         }
     }
+
+    #endregion
 
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -436,6 +459,7 @@ public class SliderCustom : Slider
         if (_grid != null) _grid.MouseLeftButtonDown += Track_MouseDown;
         AttachBadge(_grid);
 
+        RefreshNeon();
         PositionThumb();
     }
 

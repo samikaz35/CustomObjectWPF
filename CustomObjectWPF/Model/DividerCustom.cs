@@ -36,7 +36,8 @@ public enum DividerLineStyle
 /// texte au milieu si besoin (« ou » entre deux boutons, par
 /// exemple). Le trait gris par défaut de WPF ne se customise pas :
 /// celui-ci a son épaisseur, sa couleur, son style (plein / tirets /
-/// pointillés) et son texte.
+/// pointillés), son motif personnalisé (LinePattern, ex. « 4,2 »)
+/// et son texte.
 ///
 /// Classe de base (RA4.1 / RA3.5.a) : Separator. WPF a DÉJÀ un
 /// contrôle Separator (System.Windows.Controls.Separator : Control) :
@@ -89,13 +90,10 @@ public enum DividerLineStyle
 /// BorderThickness (hérités de Control) sont SANS EFFET ici : le
 /// trait, c'est LineBrush + Thickness, pas une bordure autour du
 /// contrôle — ne pas les utiliser pour colorer le trait.
-/// Le Badge, lui, est présent (contrat v38, comme le Néon) :
-/// BadgeText / BadgePosition / BadgeBackground / BadgeForeground,
-/// rendus par BadgeHelper (Common.cs) sur la grille racine — une
-/// pastille « Nouveau » sur un séparateur, par exemple. Le
-/// Separator de base n'empêche pas d'ajouter un enfant à sa
-/// grille racine : le badge est ajouté en code dans
-/// OnApplyTemplate, par-dessus le trait et le texte.
+/// Pas de Badge ici (v53, P5, rapport v52 : « ne sert à rien »
+/// sur un séparateur) : les 6 DPs Badge* ont été retirés, il n'y a
+/// plus de pastille sur ce contrôle. Les autres contrôles gardent
+/// la leur (BadgeHelper, Common.cs).
 ///
 /// Le texte (Text) hérite de FontSize / FontFamily / FontWeight du
 /// contrôle (propriétés héritées de WPF, pas besoin de les
@@ -108,7 +106,6 @@ public enum DividerLineStyle
 ///   <custom:DividerCustom Orientation="Vertical" Text="ou" />
 /// En code : monSeparateur.Text = "ou";
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(DividerCustom))]
 public class DividerCustom : Separator
 {
     #region Dependency Properties
@@ -183,6 +180,8 @@ public class DividerCustom : Separator
     /// <summary>
     /// Le style du trait : Solid (plein, défaut), Dashed (tirets)
     /// ou Dotted (pointillés). Voir l'enum DividerLineStyle.
+    /// LinePattern (motif en texte, ex. "4,2") prime sur LineStyle
+    /// quand il est renseigné.
     /// </summary>
     public static readonly DependencyProperty LineStyleProperty =
         DependencyProperty.Register(
@@ -195,6 +194,34 @@ public class DividerCustom : Separator
     {
         get => (DividerLineStyle)GetValue(LineStyleProperty);
         set => SetValue(LineStyleProperty, value);
+    }
+
+    /// <summary>
+    /// Motif de ligne personnalisé, en texte (ex. : "4,2" = 4 px de
+    /// trait, 2 px de vide ; "10,4,2,4" = longs tirets et petits
+    /// tirets en alternance). Les nombres sont séparés par une
+    /// virgule, un espace ou un point-virgule, et lus en
+    /// InvariantCulture : la virgule est un séparateur, pas une
+    /// décimale — pour une décimale, écris un point ("4.5,2").
+    /// Défaut : null = pas de motif personnalisé, c'est LineStyle
+    /// qui s'applique (Solid / Dashed / Dotted). Quand LinePattern
+    /// est renseigné et lisible, il PRIME sur LineStyle. Un motif
+    /// illisible (que des lettres, par exemple) est ignoré sans
+    /// planter : LineStyle s'applique. Négatif = 0. Le capuchon
+    /// est plat : "0,2" ne donne pas des points (pour des points,
+    /// garde LineStyle="Dotted").
+    /// </summary>
+    public static readonly DependencyProperty LinePatternProperty =
+        DependencyProperty.Register(
+            nameof(LinePattern),
+            typeof(string),
+            typeof(DividerCustom),
+            new PropertyMetadata(null, OnVisualPropertyChanged));
+
+    public string? LinePattern
+    {
+        get => (string?)GetValue(LinePatternProperty);
+        set => SetValue(LinePatternProperty, value);
     }
 
     /// <summary>
@@ -236,9 +263,9 @@ public class DividerCustom : Separator
     /// <summary>
     /// Espacement entre le texte et les bouts du trait, en px, dans
     /// le sens du trait. Défaut : NaN = automatique, 8 px (la valeur
-    /// actuelle — le Padding le long du trait). Prime sur la
-    /// composante de TextPadding dans le sens du trait quand il est
-    /// posé ; NaN laisse TextPadding décider. Négatif = 0.
+    /// actuelle — le Padding le long du trait). Quand il est posé,
+    /// il remplace la marge intérieure automatique dans le sens du
+    /// trait ; NaN laisse le défaut automatique (8 px). Négatif = 0.
     /// </summary>
     public static readonly DependencyProperty TextSpacingProperty =
         DependencyProperty.Register(
@@ -291,27 +318,11 @@ public class DividerCustom : Separator
         set => SetValue(TextBackgroundProperty, value);
     }
 
-    /// <summary>
-    /// Marge intérieure de la pastille de texte (l'espace entre le
-    /// texte et le bord de la pastille). Défaut : NaN partout =
-    /// automatique selon l'orientation, 8 px dans le sens du trait
-    /// et 2 px dans l'autre — les valeurs fixes d'avant (8,2,8,2)
-    /// en horizontal, (2,8,2,8) en vertical. Chaque côté posé
-    /// explicitement remplace son défaut ; TextSpacing prime sur
-    /// les côtés dans le sens du trait quand il est posé.
-    /// </summary>
-    public static readonly DependencyProperty TextPaddingProperty =
-        DependencyProperty.Register(
-            nameof(TextPadding),
-            typeof(WPF.Thickness),
-            typeof(DividerCustom),
-            new PropertyMetadata(new WPF.Thickness(double.NaN), OnVisualPropertyChanged));
-
-    public WPF.Thickness TextPadding
-    {
-        get => (WPF.Thickness)GetValue(TextPaddingProperty);
-        set => SetValue(TextPaddingProperty, value);
-    }
+    // TextPadding SUPPRIMÉ en v53 (P4, rapport v52 : « inutile ») :
+    // la marge intérieure de la pastille est maintenant toujours
+    // automatique (8 px dans le sens du trait, 2 px dans l'autre),
+    // sauf TextSpacing qui remplace les côtés dans le sens du trait
+    // quand il est posé (voir EffectiveTextPadding).
 
     /// <summary>
     /// Espace vide (en px) entre le fond de la pastille de texte et
@@ -362,111 +373,10 @@ public class DividerCustom : Separator
         set => SetValue(SpacingProperty, value);
     }
 
-    /// <summary>
-    /// Badge (contrat v38, comme le Néon) : texte de la pastille
-    /// (ex. : "Nouveau"). Défaut : null = pas de badge. "" = simple
-    /// point, sans texte (voir BadgeHelper.UpdateBadge).
-    /// </summary>
-    public static readonly DependencyProperty BadgeTextProperty =
-        DependencyProperty.Register(
-            nameof(BadgeText),
-            typeof(string),
-            typeof(DividerCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
-
-    public string? BadgeText
-    {
-        get => (string?)GetValue(BadgeTextProperty);
-        set => SetValue(BadgeTextProperty, value);
-    }
-
-    /// <summary>
-    /// Badge : coin où se pose la pastille. Défaut : TopRight.
-    /// </summary>
-    public static readonly DependencyProperty BadgePositionProperty =
-        DependencyProperty.Register(
-            nameof(BadgePosition),
-            typeof(BadgePosition),
-            typeof(DividerCustom),
-            new PropertyMetadata(BadgePosition.TopRight, OnBadgeChanged));
-
-    public BadgePosition BadgePosition
-    {
-        get => (BadgePosition)GetValue(BadgePositionProperty);
-        set => SetValue(BadgePositionProperty, value);
-    }
-
-    /// <summary>
-    /// Badge : fond de la pastille. Défaut : null = rouge vif
-    /// #FFE53935, via BadgeHelper (RA5.1).
-    /// </summary>
-    public static readonly DependencyProperty BadgeBackgroundProperty =
-        DependencyProperty.Register(
-            nameof(BadgeBackground),
-            typeof(Brush),
-            typeof(DividerCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
-
-    public Brush? BadgeBackground
-    {
-        get => (Brush?)GetValue(BadgeBackgroundProperty);
-        set => SetValue(BadgeBackgroundProperty, value);
-    }
-
-    /// <summary>
-    /// Badge : couleur du texte de la pastille. Défaut : null =
-    /// blanc, via BadgeHelper (RA5.1).
-    /// </summary>
-    public static readonly DependencyProperty BadgeForegroundProperty =
-        DependencyProperty.Register(
-            nameof(BadgeForeground),
-            typeof(Brush),
-            typeof(DividerCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
-
-    public static readonly DependencyProperty BadgeBorderBrushProperty =
-        DependencyProperty.Register(
-            nameof(BadgeBorderBrush),
-            typeof(Brush),
-            typeof(DividerCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
-
-    public static readonly DependencyProperty BadgeBorderThicknessProperty =
-        DependencyProperty.Register(
-            nameof(BadgeBorderThickness),
-            typeof(Thickness),
-            typeof(DividerCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgeChanged));
-
-
-    public Brush? BadgeForeground
-    {
-        get => (Brush?)GetValue(BadgeForegroundProperty);
-        set => SetValue(BadgeForegroundProperty, value);
-    }
-
-    /// <summary>
-    /// Couleur de la bordure de la pastille. null par defaut = blanc.
-    /// </summary>
-    public Brush? BadgeBorderBrush
-    {
-        get => (Brush?)GetValue(BadgeBorderBrushProperty);
-        set => SetValue(BadgeBorderBrushProperty, value);
-    }
-
-    /// <summary>
-    /// Épaisseur de la bordure de la pastille. Defaut : 2.
-    /// </summary>
-    public Thickness BadgeBorderThickness
-    {
-        get => (Thickness)GetValue(BadgeBorderThicknessProperty);
-        set => SetValue(BadgeBorderThicknessProperty, value);
-    }
-
-    private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is DividerCustom control) control.RefreshBadge();
-    }
+    // Badge SUPPRIMÉ en v53 (P5, rapport v52 : « ne sert à rien ») :
+    // les 6 DPs Badge* (BadgeText, BadgePosition, BadgeBackground,
+    // BadgeForeground, BadgeBorderBrush, BadgeBorderThickness) et le
+    // rendu (EnsureBadge / RefreshBadge) ont été retirés.
 
     public DividerCustom()
     {
@@ -560,7 +470,6 @@ public class DividerCustom : Separator
         // Thickness / Text / Orientation ont pu être posés en XAML
         // avant que le template existe.
         RefreshVisual();
-        EnsureBadge();
     }
 
     private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -620,26 +529,38 @@ public class DividerCustom : Separator
         // cette ligne qui passe derrière le texte.
         // Les deux segments portent le même trait (couleur,
         // épaisseur, tirets) : on les pose d'un coup.
+        // Motif personnalisé (LinePattern, v53, P19) : quand il est
+        // renseigné et lisible, il prime sur LineStyle ; sinon,
+        // c'est LineStyle qui s'applique (Solid / Dashed / Dotted).
+        DoubleCollection? motifPerso = TryParseLinePattern(LinePattern);
         foreach (Line seg in new[] { _linePart, _linePart2 })
         {
             seg.Stroke = LineBrush ?? DefaultLineBrush;
             seg.StrokeThickness = epaisseur;
-            switch (LineStyle)
+            if (motifPerso != null)
             {
-                case DividerLineStyle.Dashed:
-                    seg.StrokeDashArray = DashedPattern;
-                    seg.StrokeDashCap = PenLineCap.Flat;
-                    break;
-                case DividerLineStyle.Dotted:
-                    seg.StrokeDashArray = DottedPattern;
-                    // Capuchon rond + tiret de longueur 0 = des points
-                    // (diamètre = l'épaisseur du trait).
-                    seg.StrokeDashCap = PenLineCap.Round;
-                    break;
-                default: // Solid
-                    seg.StrokeDashArray = null;
-                    seg.StrokeDashCap = PenLineCap.Flat;
-                    break;
+                seg.StrokeDashArray = motifPerso;
+                seg.StrokeDashCap = PenLineCap.Flat;
+            }
+            else
+            {
+                switch (LineStyle)
+                {
+                    case DividerLineStyle.Dashed:
+                        seg.StrokeDashArray = DashedPattern;
+                        seg.StrokeDashCap = PenLineCap.Flat;
+                        break;
+                    case DividerLineStyle.Dotted:
+                        seg.StrokeDashArray = DottedPattern;
+                        // Capuchon rond + tiret de longueur 0 = des points
+                        // (diamètre = l'épaisseur du trait).
+                        seg.StrokeDashCap = PenLineCap.Round;
+                        break;
+                    default: // Solid
+                        seg.StrokeDashArray = null;
+                        seg.StrokeDashCap = PenLineCap.Flat;
+                        break;
+                }
             }
         }
 
@@ -728,20 +649,20 @@ public class DividerCustom : Separator
         }
     }
 
-    // Marge intérieure effective de la pastille : TextPadding, côté
-    // par côté (NaN = défaut selon l'orientation : 8 px dans le
-    // sens du trait, 2 px dans l'autre — les valeurs fixes d'avant),
-    // puis TextSpacing, s'il est posé, qui remplace les côtés dans
-    // le sens du trait. Négatif = 0. Par défaut (tout NaN) : on
-    // retrouve exactement (8,2,8,2) en horizontal et (2,8,2,8) en
-    // vertical, donc rien ne change visuellement.
+    // Marge intérieure effective de la pastille (v53, P4 :
+    // TextPadding supprimé, la marge est maintenant toujours
+    // automatique) : 8 px dans le sens du trait, 2 px dans
+    // l'autre — les valeurs fixes d'avant —, puis TextSpacing,
+    // s'il est posé, qui remplace les côtés dans le sens du trait.
+    // Négatif = 0. On retrouve exactement (8,2,8,2) en horizontal
+    // et (2,8,2,8) en vertical, donc rien ne change visuellement
+    // pour qui n'utilisait pas TextPadding.
     private WPF.Thickness EffectiveTextPadding(bool horizontal)
     {
-        WPF.Thickness p = TextPadding;
-        double left = double.IsNaN(p.Left) ? (horizontal ? 8 : 2) : p.Left;
-        double top = double.IsNaN(p.Top) ? (horizontal ? 2 : 8) : p.Top;
-        double right = double.IsNaN(p.Right) ? (horizontal ? 8 : 2) : p.Right;
-        double bottom = double.IsNaN(p.Bottom) ? (horizontal ? 2 : 8) : p.Bottom;
+        double left = horizontal ? 8 : 2;
+        double top = horizontal ? 2 : 8;
+        double right = horizontal ? 8 : 2;
+        double bottom = horizontal ? 2 : 8;
         if (!double.IsNaN(TextSpacing))
         {
             double spacing = Math.Max(0, TextSpacing);
@@ -760,49 +681,31 @@ public class DividerCustom : Separator
             Math.Max(0, left), Math.Max(0, top), Math.Max(0, right), Math.Max(0, bottom));
     }
 
-    #region Badge (contrat v38, rendu factorisé dans BadgeHelper)
-
-    // Pastille du badge (contrat v38) : créée une seule fois par
-    // BadgeHelper.CreateBadge(), ajoutée à la grille racine du
-    // template (au-dessus du trait et du texte, donc au-dessus en
-    // Z), jamais dupliquée — si le template est réappliqué, on la
-    // déplace vers la nouvelle grille au lieu d'en créer une autre.
-    // C'est possible ici malgré la base Separator : le template est
-    // le nôtre (une Grid), on y ajoute un enfant en code dans
-    // OnApplyTemplate — le Separator ne réagit à aucune entrée,
-    // et la pastille ne capte pas les clics (IsHitTestVisible =
-    // false dans BadgeHelper), donc le comportement non interactif
-    // du séparateur est préservé.
-    private Border? _badge;
-
-    private void EnsureBadge()
+    // Lit LinePattern (« 4,2 » = 4 px de trait, 2 px de vide) : les
+    // nombres sont séparés par une virgule, un espace ou un
+    // point-virgule, lus en InvariantCulture (la virgule est un
+    // séparateur ici, pas une décimale : « 4,2 » = deux nombres, pas
+    // 4,2 — pour une décimale, écris un point, ex. « 4.5,2 »).
+    // Retourne null quand rien n'est renseigné ou que rien n'est
+    // lisible : c'est LineStyle qui s'applique alors. Les valeurs
+    // négatives sont ramenées à 0 (un DashArray négatif planterait)
+    // et les NaN ignorés.
+    private static DoubleCollection? TryParseLinePattern(string? pattern)
     {
-        if (_rootGrid == null) return;
-        _badge ??= BadgeHelper.CreateBadge();
-        if (_badge.Parent is Panel oldParent && oldParent != _rootGrid)
+        if (string.IsNullOrWhiteSpace(pattern)) return null;
+        string[] morceaux = pattern.Split(
+            new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        DoubleCollection motif = new();
+        foreach (string morceau in morceaux)
         {
-            oldParent.Children.Remove(_badge);
+            if (double.TryParse(morceau, NumberStyles.Float, CultureInfo.InvariantCulture, out double valeur)
+                && !double.IsNaN(valeur))
+            {
+                motif.Add(Math.Max(0, valeur));
+            }
         }
-        if (_badge.Parent == null)
-        {
-            _rootGrid.Children.Add(_badge);
-        }
-        RefreshBadge();
+        return motif.Count > 0 ? motif : null;
     }
-
-    // Null-guarded (RA6.1) : les DPs Badge* peuvent être posés en
-    // XAML avant que le template existe — le OnApplyTemplate
-    // rappelle RefreshBadge avec les valeurs actuelles (RA6.2).
-    // Le rendu est factorisé dans BadgeHelper (Common.cs) : pas de
-    // code de pastille ici, juste l'appel.
-    private void RefreshBadge()
-    {
-        if (_badge == null) return;
-        BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
-        BadgeHelper.PositionBadge(_badge, BadgePosition);
-    }
-
-    #endregion
 
     #endregion
 
@@ -848,8 +751,9 @@ public class DividerCustom : Separator
         // TextBlock (textPart), centré sur le trait — c'est le
         // Border qui porte le fond (TextBackground, sinon Background
         // du contrôle), les coins (TextCornerRadius) et la marge
-        // intérieure (TextPadding / TextSpacing), posés en code
-        // (RefreshVisual) : un TextBlock n'a pas de CornerRadius.
+        // intérieure (automatique 8/2, TextSpacing dans le sens du
+        // trait), posés en code (RefreshVisual) : un TextBlock n'a
+        // pas de CornerRadius.
         // FontSize / FontFamily / FontWeight sont hérités du
         // contrôle. La pastille est ajoutée après le trait, donc
         // au-dessus de lui.

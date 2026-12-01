@@ -96,7 +96,6 @@ public delegate void ColorChangedEventHandler(object sender, ColorChangedEventAr
 /// - en code-behind : monPicker.SelectedColor (Color) ou
 ///   monPicker.ColorChanged += ... (e.NewColor).
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(ColorPickerCustom))]
 public class ColorPickerCustom : Control
 {
     #region Dependency Properties
@@ -189,6 +188,126 @@ public class ColorPickerCustom : Control
             typeof(ColorPickerCustom),
             new PropertyMetadata(new SolidColorBrush(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
+
+    // ---- Dropdown (nouveau v53, P28) : customisation de
+    // l'intérieur du dropdown (cadre + pastilles de la palette).
+    // Les curseurs R / V / B et le champ Hex suivent déjà Foreground ;
+    // le cadre et les pastilles, eux, avaient leurs couleurs et leurs
+    // tailles fixées dans le code. ----
+
+    /// <summary>
+    /// Fond du cadre du dropdown (la boîte autour de la palette,
+    /// des curseurs et du champ Hex). null (défaut) = blanc (comme
+    /// avant, où il était fixé à blanc dans le template).
+    /// </summary>
+    public static readonly DependencyProperty DropdownBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(DropdownBackground),
+            typeof(Brush),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur de la bordure du cadre du dropdown. null (défaut) =
+    /// gris #FFABADB3 (comme avant, où elle était fixée dans le
+    /// template).
+    /// </summary>
+    public static readonly DependencyProperty DropdownBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(DropdownBorderBrush),
+            typeof(Brush),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Épaisseur de la bordure du cadre du dropdown. Défaut : 1
+    /// (comme avant, où elle était fixée à 1 dans le template).
+    /// </summary>
+    public static readonly DependencyProperty DropdownBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(DropdownBorderThickness),
+            typeof(Thickness),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(new Thickness(1)));
+
+    /// <summary>
+    /// Coins arrondis du cadre du dropdown. null (défaut) = le
+    /// CornerRadius du champ (10 par défaut) : le cadre suit les
+    /// coins du champ, comme avant (même principe que
+    /// DropdownCornerRadius de l'AutoCompleteBoxCustom).
+    /// </summary>
+    public static readonly DependencyProperty DropdownCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(DropdownCornerRadius),
+            typeof(CornerRadius?),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Taille des pastilles de la palette (carrés cliquables), en
+    /// px. Défaut : 24 (comme avant, où elle était fixée à 24 dans
+    /// RefreshPresets). Une valeur sous 8 px est ramenée à 8 (une
+    /// pastille trop petite n'est plus cliquable).
+    /// </summary>
+    public static readonly DependencyProperty PresetSwatchSizeProperty =
+        DependencyProperty.Register(
+            nameof(PresetSwatchSize),
+            typeof(double),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(24.0, OnPresetSwatchChanged));
+
+    /// <summary>
+    /// Espacement autour de chaque pastille de la palette, en px.
+    /// Défaut : 2 (comme avant, où la marge était fixée à 2 dans
+    /// RefreshPresets). Une valeur négative est ramenée à 0.
+    /// </summary>
+    public static readonly DependencyProperty PresetSwatchSpacingProperty =
+        DependencyProperty.Register(
+            nameof(PresetSwatchSpacing),
+            typeof(double),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(2.0, OnPresetSwatchChanged));
+
+    /// <summary>
+    /// Coins arrondis des pastilles de la palette. Défaut : 4
+    /// (comme avant, où ils étaient fixés à 4 dans le template des
+    /// pastilles).
+    /// </summary>
+    public static readonly DependencyProperty PresetSwatchCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(PresetSwatchCornerRadius),
+            typeof(CornerRadius),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(new CornerRadius(4), OnPresetSwatchChanged));
+
+    /// <summary>
+    /// Couleur de la bordure des pastilles de la palette. null
+    /// (défaut) = gris #FFABADB3 (comme avant, où elle était fixée
+    /// dans RefreshPresets).
+    /// </summary>
+    public static readonly DependencyProperty PresetSwatchBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(PresetSwatchBorderBrush),
+            typeof(Brush),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(null, OnPresetSwatchChanged));
+
+    /// <summary>
+    /// Couleur de la bordure d'une pastille de la palette quand la
+    /// souris est dessus. null (défaut) = noir (comme avant, où le
+    /// survol mettait la bordure en noir dans le template).
+    /// </summary>
+    public static readonly DependencyProperty PresetSwatchHoverBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(PresetSwatchHoverBorderBrush),
+            typeof(Brush),
+            typeof(ColorPickerCustom),
+            new PropertyMetadata(null, OnPresetSwatchChanged));
+
+    private static void OnPresetSwatchChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ColorPickerCustom picker) picker.RefreshPresets();
+    }
 
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
@@ -311,6 +430,60 @@ public class ColorPickerCustom : Control
     {
         get => (Brush)GetValue(HexWatermarkColorProperty);
         set => SetValue(HexWatermarkColorProperty, value);
+    }
+
+    public Brush? DropdownBackground
+    {
+        get => (Brush?)GetValue(DropdownBackgroundProperty);
+        set => SetValue(DropdownBackgroundProperty, value);
+    }
+
+    public Brush? DropdownBorderBrush
+    {
+        get => (Brush?)GetValue(DropdownBorderBrushProperty);
+        set => SetValue(DropdownBorderBrushProperty, value);
+    }
+
+    public Thickness DropdownBorderThickness
+    {
+        get => (Thickness)GetValue(DropdownBorderThicknessProperty);
+        set => SetValue(DropdownBorderThicknessProperty, value);
+    }
+
+    public CornerRadius? DropdownCornerRadius
+    {
+        get => (CornerRadius?)GetValue(DropdownCornerRadiusProperty);
+        set => SetValue(DropdownCornerRadiusProperty, value);
+    }
+
+    public double PresetSwatchSize
+    {
+        get => (double)GetValue(PresetSwatchSizeProperty);
+        set => SetValue(PresetSwatchSizeProperty, value);
+    }
+
+    public double PresetSwatchSpacing
+    {
+        get => (double)GetValue(PresetSwatchSpacingProperty);
+        set => SetValue(PresetSwatchSpacingProperty, value);
+    }
+
+    public CornerRadius PresetSwatchCornerRadius
+    {
+        get => (CornerRadius)GetValue(PresetSwatchCornerRadiusProperty);
+        set => SetValue(PresetSwatchCornerRadiusProperty, value);
+    }
+
+    public Brush? PresetSwatchBorderBrush
+    {
+        get => (Brush?)GetValue(PresetSwatchBorderBrushProperty);
+        set => SetValue(PresetSwatchBorderBrushProperty, value);
+    }
+
+    public Brush? PresetSwatchHoverBorderBrush
+    {
+        get => (Brush?)GetValue(PresetSwatchHoverBorderBrushProperty);
+        set => SetValue(PresetSwatchHoverBorderBrushProperty, value);
     }
 
     public bool Neon
@@ -584,26 +757,39 @@ public class ColorPickerCustom : Control
     /// Chaque pastille est un vrai Button (clavier + Tab) avec un
     /// template simple (bordure + fond = la couleur).
     /// </summary>
+    // Bordure des pastilles quand PresetSwatchBorderBrush vaut
+    // null : le gris d'avant (#FFABADB3). Même gris que la bordure
+    // du cadre du dropdown (voir DefaultDropdownBorderBrush).
+    private static readonly Brush DefaultPresetSwatchBorderBrush =
+        new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFABADB3"));
+
     private void RefreshPresets()
     {
         if (_presetGrid == null) return;
         _presetGrid.Children.Clear();
         if (PresetColors == null) return;
+        // Taille / espacement pilotés par les propriétés (nouveau
+        // v53, P28), bornés pour rester cliquables et ne pas planter
+        // (une valeur NaN / négative / trop petite est ramenée dans
+        // l'intervalle, sans toucher à la propriété elle-même).
+        double taille = double.IsNaN(PresetSwatchSize) ? 24.0 : Math.Max(8.0, PresetSwatchSize);
+        double espacement = double.IsNaN(PresetSwatchSpacing) ? 2.0 : Math.Max(0.0, PresetSwatchSpacing);
         foreach (Media.Color couleur in PresetColors)
         {
             Controls.Button pastille = new()
             {
                 Tag = couleur,
-                Width = 24,
-                Height = 24,
-                Margin = new Thickness(2),
+                Width = taille,
+                Height = taille,
+                Margin = new Thickness(espacement),
                 SnapsToDevicePixels = true, // v45 : bords nets
                 FocusVisualStyle = null,
                 Background = new SolidColorBrush(couleur),
-                BorderBrush = new SolidColorBrush(
-                    (Color)ColorConverter.ConvertFromString("#FFABADB3")),
+                BorderBrush = PresetSwatchBorderBrush ?? DefaultPresetSwatchBorderBrush,
                 BorderThickness = new Thickness(1),
-                Template = BuildPresetButtonTemplate()
+                Template = BuildPresetButtonTemplate(
+                    PresetSwatchCornerRadius,
+                    PresetSwatchHoverBorderBrush ?? Media.Brushes.Black)
             };
             pastille.Click += PresetButton_Click;
             _presetGrid.Children.Add(pastille);
@@ -972,6 +1158,11 @@ public class ColorPickerCustom : Control
 
     #region Template
 
+    // Bordure du cadre du dropdown quand DropdownBorderBrush vaut
+    // null : le gris d'avant (#FFABADB3).
+    private static readonly Brush DefaultDropdownBorderBrush =
+        new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFABADB3"));
+
     private Controls.ControlTemplate BuildTemplate()
     {
         WPF.Data.RelativeSource templatedParent =
@@ -1100,9 +1291,19 @@ public class ColorPickerCustom : Control
         popup.SetValue(Popup.VerticalOffsetProperty, 2.0);
         popup.SetValue(Popup.StaysOpenProperty, false);
         popup.SetValue(Popup.AllowsTransparencyProperty, true);
-        popup.SetBinding(
-            Popup.WidthProperty,
-            new WPF.Data.Binding(nameof(ActualWidth)) { RelativeSource = templatedParent });
+        // G2 (v53) : PAS de Width fixe ici. Avant, la Popup avait
+        // exactement la largeur du champ, alors que la palette a une
+        // largeur minimale fixe — 8 colonnes × (PresetSwatchSize +
+        // 2 × PresetSwatchSpacing) + les marges (246 px par défaut) :
+        // dès que le champ était plus étroit (MinWidth 200, 220 dans
+        // le générateur…), les pastilles de droite dépassaient de la
+        // Popup et étaient coupées. La largeur minimale est posée
+        // sur le cadre (dropBorder, voir plus bas) : la Popup fait
+        // au moins la largeur du champ et s'élargit à la largeur de
+        // son contenu quand il le faut — même patron que le
+        // calendrier du DatePickerCustom (P2, v53). Le retournement
+        // vertical (pas assez de place en bas → la Popup s'ouvre
+        // au-dessus) est automatique en WPF pour PlacementMode.Bottom.
         popup.SetBinding(
             Popup.IsOpenProperty,
             new WPF.Data.Binding(nameof(IsDropDownOpen))
@@ -1112,13 +1313,40 @@ public class ColorPickerCustom : Control
             });
 
         FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
-        dropBorder.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.White);
-        dropBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
-            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
-        dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
+        // Cadre du dropdown (nouveau v53, P28) : fond =
+        // DropdownBackground, sinon blanc (comme avant) ; bordure =
+        // DropdownBorderBrush, sinon gris #FFABADB3 (comme avant) ;
+        // coins = DropdownCornerRadius, sinon le CornerRadius du
+        // champ (comme avant). Les retombées passent par les
+        // convertisseurs « premier non nul » (RA5.1).
+        MultiBinding dropBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        dropBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownBackground)) { RelativeSource = templatedParent });
+        dropBackgroundBinding.Bindings.Add(new WPF.Data.Binding { Source = Media.Brushes.White });
         dropBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+            Controls.Border.BackgroundProperty, dropBackgroundBinding);
+        MultiBinding dropBorderBrushBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        dropBorderBrushBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownBorderBrush)) { RelativeSource = templatedParent });
+        dropBorderBrushBinding.Bindings.Add(new WPF.Data.Binding { Source = DefaultDropdownBorderBrush });
+        dropBorder.SetBinding(
+            Controls.Border.BorderBrushProperty, dropBorderBrushBinding);
+        dropBorder.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(DropdownBorderThickness)) { RelativeSource = templatedParent });
+        MultiBinding dropCornerRadiusBinding = new() { Converter = new FirstNonNullCornerRadiusConverter() };
+        dropCornerRadiusBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownCornerRadius)) { RelativeSource = templatedParent });
+        dropCornerRadiusBinding.Bindings.Add(new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+        dropBorder.SetBinding(
+            Controls.Border.CornerRadiusProperty, dropCornerRadiusBinding);
+        // G2 (v53) : largeur minimale = largeur du champ. Avant,
+        // la Popup avait une Width fixe = largeur du champ, alors
+        // que son contenu fait ~246 px par défaut : dès que le champ
+        // était plus étroit que son contenu, les pastilles de droite
+        // étaient coupées. MinWidth (pas Width) : si le champ est
+        // plus large que le contenu, c'est le champ qui donne la
+        // largeur, comme avant.
+        dropBorder.SetBinding(
+            FrameworkElement.MinWidthProperty,
+            new WPF.Data.Binding(nameof(ActualWidth)) { RelativeSource = templatedParent });
 
         FrameworkElementFactory popupPanel = new(typeof(Controls.StackPanel));
         popupPanel.SetValue(FrameworkElement.MarginProperty, new Thickness(10));
@@ -1373,8 +1601,14 @@ public class ColorPickerCustom : Control
     /// Template d'une pastille de la palette : une bordure dont le
     /// fond est la couleur (Background du Button), bordure grise,
     /// coins à 4 px. Au survol, la bordure devient noire.
+    /// Coins et bordure de survol pilotés par les propriétés
+    /// (nouveau v53, P28) : le template est reconstruit à chaque
+    /// RefreshPresets, donc on les passe en paramètres (pas de
+    /// binding — le TemplatedParent est le Button de la pastille,
+    /// qui n'a pas ces propriétés).
     /// </summary>
-    private static Controls.ControlTemplate BuildPresetButtonTemplate()
+    private static Controls.ControlTemplate BuildPresetButtonTemplate(
+        CornerRadius coins, Brush bordureSurvol)
     {
         WPF.Data.RelativeSource templatedParent =
             new(WPF.Data.RelativeSourceMode.TemplatedParent);
@@ -1390,7 +1624,7 @@ public class ColorPickerCustom : Control
         border.SetBinding(
             Controls.Border.BorderThicknessProperty,
             new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(4));
+        border.SetValue(Controls.Border.CornerRadiusProperty, coins);
 
         Controls.ControlTemplate template = new(typeof(Controls.Button));
         template.VisualTree = border;
@@ -1404,7 +1638,7 @@ public class ColorPickerCustom : Control
         {
             Property = Controls.Border.BorderBrushProperty,
             TargetName = "presetBorder",
-            Value = Media.Brushes.Black
+            Value = bordureSurvol
         });
         template.Triggers.Add(hoverTrigger);
 
@@ -1412,4 +1646,26 @@ public class ColorPickerCustom : Control
     }
 
     #endregion
+
+    // Convertisseur multi-valeurs (nouveau v53, P28) : renvoie la
+    // première valeur CornerRadius non nulle (DropdownCornerRadius,
+    // sinon le CornerRadius du champ). Utilisé par le cadre du
+    // dropdown. Même principe que FirstNonNullCornerRadiusConverter
+    // dans AutoCompleteBoxCustom.
+    private sealed class FirstNonNullCornerRadiusConverter : IMultiValueConverter
+    {
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            foreach (object v in values)
+            {
+                if (v is CornerRadius cornerRadius) return cornerRadius;
+            }
+            return DependencyProperty.UnsetValue;
+        }
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
+    }
 }

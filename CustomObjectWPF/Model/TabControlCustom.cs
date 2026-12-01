@@ -103,10 +103,13 @@ public enum TabPosition
 //    c'est TabBackground (transparent par défaut).
 //
 // 5) ZONE DE CONTENU :
-//    C'est un Border ("contentBorder") qui contient un ContentPresenter
-//    nommé PART_SelectedContentHost — c'est le nom que le TabControl de
-//    base cherche pour y afficher le contenu de l'onglet sélectionné
-//    (ne pas renommer). Son fond = ContentBackground (blanc), sa bordure
+//    C'est une Grille avec deux enfants superposés : un Border vide
+//    ("contentBorder") derrière, et un ContentPresenter nommé
+//    PART_SelectedContentHost devant — c'est le nom que le TabControl
+//    de base cherche pour y afficher le contenu de l'onglet sélectionné
+//    (ne pas renommer). Avant la v53, le presenter était ENFANT du
+//    Border, donc le néon floutait le texte du contenu (audit RA8.1).
+//    Le fond du Border = ContentBackground (blanc), sa bordure
 //    = ContentBorderBrush, ses coins reprennent TabCornerRadius (même
 //    rayon que les onglets, pour rester cohérent). Le contenu est décalé
 //    de Padding (12 par défaut) des bords : change Padding en XAML pour
@@ -116,7 +119,9 @@ public enum TabPosition
 //    Comme CardCustom : la lueur est appliquée sur le Border de la zone
 //    de contenu ("contentBorder"), PAS sur le contrôle entier — sinon le
 //    texte des onglets et du contenu deviendrait flou (ClearType
-//    désactivé). Neon="True" + NeonColor + NeonRadius (20 par défaut).
+//    désactivé). Le presenter est frère du Border, hors de l'arbre de
+//    l'effet, donc le contenu reste net. Neon="True" + NeonColor +
+//    NeonRadius (20 par défaut).
 // ========================================================================
 
 /// <summary>
@@ -128,7 +133,6 @@ public enum TabPosition
 /// (flèches) fonctionne sans code. Voir le gros commentaire au-dessus de
 /// la classe pour le mode d'emploi complet.
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(TabControlCustom))]
 public class TabControlCustom : Controls.TabControl
 {
     #region Dependency Properties
@@ -213,14 +217,18 @@ public class TabControlCustom : Controls.TabControl
 
     /// <summary>
     /// Fond de la zone de contenu (la carte sous les onglets).
-    /// Défaut : blanc.
+    /// Null (défaut, v53) = Background du contrôle (blanc par défaut) :
+    /// la barre d'onglets et le contenu partagent un seul fond (V6 —
+    /// avant, ContentBackground valait blanc et le DockPanel peignait
+    /// Background derrière : deux fonds superposés). Pose une couleur
+    /// pour une zone de contenu distincte de la barre.
     /// </summary>
     public static readonly DependencyProperty ContentBackgroundProperty =
         DependencyProperty.Register(
             nameof(ContentBackground),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(Media.Brushes.White));
+            new PropertyMetadata(null));
 
     /// <summary>
     /// Couleur de la bordure de la zone de contenu. Défaut : #FF404040.
@@ -270,8 +278,9 @@ public class TabControlCustom : Controls.TabControl
 
     /// <summary>
     /// Fond de la barre d'onglets (la TabPanel). Null par défaut =
-    /// transparent : la barre laisse voir le fond du contrôle. Pose
-    /// une couleur pour une barre bien visible (ex. : "LightBlue").
+    /// Background du contrôle (blanc par défaut, v53, V6 : un seul fond
+    /// visible — la barre partage le fond du contrôle). Pose une
+    /// couleur pour une barre distincte du contenu (ex. : "LightBlue").
     /// </summary>
     public static readonly DependencyProperty TabBackgroundProperty =
         DependencyProperty.Register(
@@ -560,7 +569,10 @@ public class TabControlCustom : Controls.TabControl
     // La lueur est appliquée sur le Border de la zone de contenu
     // ("contentBorder"), PAS sur le contrôle entier : les titres des
     // onglets et le contenu restent nets (sinon ClearType désactivé
-    // + texte flou). Même pattern que CardCustom.
+    // + texte flou). Même pattern que CardCustom. Depuis la v53
+    // (audit RA8.1), le ContentPresenter est FRÈRE du Border, pas
+    // son enfant : en v52 il était dedans, donc tout le texte de
+    // l'onglet sélectionné passait dans l'arbre de l'effet.
     private void RefreshNeon()
     {
         if (_contentBorder != null)
@@ -592,9 +604,12 @@ public class TabControlCustom : Controls.TabControl
         // support de la pastille badge (v38), posée par-dessus tout.
         FrameworkElementFactory dock = new(typeof(Controls.DockPanel));
         dock.Name = "rootDock";
-        dock.SetBinding(
-            Controls.DockPanel.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        // Pas de fond ici (v53, V6) : le DockPanel peignait Background
+        // sur TOUT le contrôle (barre + contenu), et la zone de contenu
+        // repeignait ContentBackground par-dessus — deux fonds superposés,
+        // ça donnait l'impression d'un double background. Un seul fond
+        // visible maintenant : Background (voir la barre et le contenu
+        // ci-dessous, qui y retombent tous les deux par défaut).
         dock.SetValue(Controls.DockPanel.LastChildFillProperty, true);
 
         // La barre d'onglets. IsItemsHost = true est OBLIGATOIRE : c'est
@@ -609,21 +624,35 @@ public class TabControlCustom : Controls.TabControl
         // bordure du contenu et de la recouvrir (sinon le contenu, ajouté
         // après, passerait devant et cacherait le chevauchement).
         tabPanel.SetValue(Controls.Panel.ZIndexProperty, 1);
-        // Fond de la barre d'onglets (TabBackground). Null par défaut
-        // = transparent : la barre laisse voir le fond du contrôle.
+        // Fond de la barre d'onglets : TabBackground si elle est posée,
+        // sinon Background du contrôle (v53, V6 : un seul fond visible
+        // par défaut — avant, la barre laissait voir le fond du
+        // DockPanel, une deuxième couche sous le contenu).
+        MultiBinding tabBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        tabBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(TabBackground)) { RelativeSource = templatedParent });
+        tabBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
         tabPanel.SetBinding(
             Controls.Panel.BackgroundProperty,
-            new WPF.Data.Binding(nameof(TabBackground)) { RelativeSource = templatedParent });
+            tabBackgroundBinding);
 
-        // La zone de contenu : un Border (la "carte" sous les onglets,
-        // c'est elle qui porte le néon) + le ContentPresenter que le
-        // TabControl de base cherche par son nom pour y afficher le
-        // contenu de l'onglet sélectionné.
+        // La zone de contenu : un Border vide (la "carte" sous les
+        // onglets, c'est elle qui porte le néon) + le ContentPresenter
+        // que le TabControl de base cherche par son nom pour y afficher
+        // le contenu de l'onglet sélectionné. Les deux sont frères
+        // dans une Grille (v53, audit RA8.1) : le presenter ne doit
+        // pas être enfant du Border, sinon le néon floute son texte.
         FrameworkElementFactory contentBorder = new(typeof(Controls.Border));
         contentBorder.Name = "contentBorder";
+        // Fond de la zone de contenu : ContentBackground si elle est
+        // posée, sinon Background du contrôle (v53, V6 : un seul fond
+        // visible par défaut — la barre et le contenu partagent
+        // Background, sauf si on les distingue explicitement).
+        MultiBinding contentBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        contentBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(ContentBackground)) { RelativeSource = templatedParent });
+        contentBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
         contentBorder.SetBinding(
             Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(ContentBackground)) { RelativeSource = templatedParent });
+            contentBackgroundBinding);
         contentBorder.SetBinding(
             Controls.Border.BorderBrushProperty,
             new WPF.Data.Binding(nameof(ContentBorderBrush)) { RelativeSource = templatedParent });
@@ -652,9 +681,18 @@ public class TabControlCustom : Controls.TabControl
             FrameworkElement.MarginProperty,
             new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
 
-        contentBorder.AppendChild(contentHost);
+        // Le Border (avec la lueur) DERRIÈRE, le contenu DEVANT : deux
+        // enfants de la Grille, pas un parent et son enfant — sinon
+        // l'effet du fond floute le contenu (voir la région Néon).
+        // La Grille remplit le reste du DockPanel (LastChildFill) ;
+        // le Border s'étire dedans, le presenter garde sa marge =
+        // Padding : même géométrie qu'avant. Même patron que
+        // ToastCustom / PaginationCustom.
+        FrameworkElementFactory contentGrid = new(typeof(Controls.Grid));
+        contentGrid.AppendChild(contentBorder);
+        contentGrid.AppendChild(contentHost);
         dock.AppendChild(tabPanel);
-        dock.AppendChild(contentBorder);
+        dock.AppendChild(contentGrid);
 
         // Grille racine (v38) : le DockPanel seul ne peut pas porter
         // la pastille badge en surimpression (un enfant ajouté au

@@ -1,10 +1,12 @@
 # CustomObjectWPF
 
+Created by [samikaz35](https://github.com/samikaz35).
+
 My first **VibeCoding** project.
 
 The idea is to experiment with vibe coding — coding by describing what I want to an AI, then iterating — by creating **assets for my future WPF projects**: a custom controls library, in a reusable library project.
 
-> **Current version: v52** — 31 controls, 641 examples + 39 code blocks in the showcase. Library = the `CustomObjectWPF` project (WPF class library, 36 files + 31 16x16 icons for the toolbox, in `Icons/`).
+> **Current version: v53** — 31 controls, 524 examples + 39 code blocks in the showcase. Library = the `CustomObjectWPF` project (WPF class library, 36 files; the 31 toolbox icons were removed in v53 at Samuel's request).
 
 ---
 
@@ -60,7 +62,7 @@ The idea is to experiment with vibe coding — coding by describing what I want 
 
 ## What is it?
 
-A library of **31 custom WPF controls** in **35 C# files** (one per control + `Common.cs` + `Version.cs` + `ThemeManager.cs` + `DataHelper.cs`), with no external dependencies. The images (eye, magnifier, X) are embedded directly in the file as base64: **the file travels alone**, no image folder needed.
+A library of **31 custom WPF controls** in **36 C# files** (one per control + `Common.cs` + `Version.cs` + `ThemeManager.cs` + `DataHelper.cs` + `LanguageManager.cs`), with no external dependencies. The images (eye, magnifier, X) are embedded directly in the file as base64: **the file travels alone**, no image folder needed.
 
 Each control has its own useful properties (rounded corners, neon, help text, icons...) and **keeps normal WPF behavior**: `Style`, `Trigger` and `Binding` work as usual.
 
@@ -148,7 +150,7 @@ That's it. **No NuGet package, no DLL to copy, no image folder to copy — just 
 
 ## The showcase (demo)
 
-The `Vitrine/` project shows **all the controls** with navigation: **one page per control, one example per property** (641 examples + 39 code blocks, 40 pages: the home + one page per control, 2 system pages, 5 shared-property pages and the generator), with concrete use cases (quantity, rating out of 10, price, email, phone...).
+The `Vitrine/` project shows **all the controls** with navigation: **one page per control, one example per property** (524 examples + 39 code blocks, 42 pages: the home + one page per control, 2 system pages, 7 shared-property pages and the generator), with concrete use cases (quantity, rating out of 10, price, email, phone...).
 
 To launch it:
 
@@ -168,7 +170,7 @@ The showcase is dressed in dark (that's its decor), but **the library's default 
 
 ### One file per control, standalone
 
-The library is a WPF class library project (`CustomObjectWPF.csproj`, since v39), split into one file per control (`CustomObjectWPF/Model/` folder, since v35): one file per control + `Common.cs` (shared helpers and converters) + `Version.cs` (VERSION + history) + one 16x16 icon per control for the toolbox (`.bmp` files in the `CustomObjectWPF/Icons/` folder, since v42). The icons (open/closed eye, magnifier, X) are embedded as base64 in the files: if you reference the project in another project, the icons follow, nothing is missing.
+The library is a WPF class library project (`CustomObjectWPF.csproj`, since v39), split into one file per control (`CustomObjectWPF/Model/` folder, since v35): one file per control + `Common.cs` (shared helpers and converters) + `Version.cs` (VERSION + history). The icons (open/closed eye, magnifier, X) are embedded as base64 in the files: if you reference the project in another project, the icons follow, nothing is missing. (The 16x16 toolbox icons, in `CustomObjectWPF/Icons/` since v42, were removed in v53 at Samuel's request: the toolbox shows the default icons.)
 
 To put **your own images** instead of the built-in icons, there's one property per icon (`RevealImage`, `HideImage`, `SearchIcon`, `ClearIcon`, `Icon`). In XAML:
 
@@ -196,7 +198,7 @@ The glow is painted on a layer **behind** the text: the text stays crisp (an eff
 
 ### The Badge
 
-29 controls have the same 4 properties: a small badge overlaid on a control corner — a number on a button (3 unread notifications), a green dot on an avatar (online), a “New” label on a card. The badge is centered on the chosen corner: it sticks out by 10 px (half a standard badge about 20 px high). It doesn't catch clicks: a click on its corner clicks the element below.
+28 controls have the same 4 properties: a small badge overlaid on a control corner — a number on a button (3 unread notifications), a green dot on an avatar (online), a “New” label on a card. The badge is centered on the chosen corner: it sticks out by 10 px (half a standard badge about 20 px high). It doesn't catch clicks: a click on its corner clicks the element below.
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
@@ -210,7 +212,7 @@ The glow is painted on a layer **behind** the text: the text stays crisp (an eff
 <custom:CardCustom Title="New product" BadgeText="New" BadgeBackground="#FF42A227" Width="220" />
 ```
 
-The badge has pill corners (`CornerRadius` 1000), a Padding of 6,2 in text mode, 11 px bold text, and a 2 px white border (to detach it from a red background or a photo) — these 4 values are fixed, there's no property to change them. In text mode, the badge is at least 20 x 20 px; in dot mode, 12 x 12 px, with no Padding or text. Like the Neon, the rendering is factored into `BadgeHelper` (`Common.cs`): the same badge everywhere, on all 29 controls.
+The badge has pill corners (`CornerRadius` 1000), a Padding of 6,2 in text mode, 11 px bold text, and a 2 px white border (to detach it from a red background or a photo) — these 4 values are fixed, there's no property to change them. In text mode, the badge is at least 20 x 20 px; in dot mode, 12 x 12 px, with no Padding or text. Like the Neon, the rendering is factored into `BadgeHelper` (`Common.cs`): the same badge everywhere, on all 28 controls.
 
 ### The Watermark (help text)
 
@@ -302,6 +304,7 @@ An on/off switch. The thumb slides from one side to the other.
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `IsChecked` | `bool?` | `False` | On or off (base WPF property, bindable). |
+| `InvertOnOff` | `bool` | `False` | Inverts the on/off display without changing `IsChecked`: when checked, it looks off, and vice versa. |
 | `OnBrush` | `Brush` | Cyan `#FF00D1FF` | The track color when on. |
 | `OffBrush` | `Brush` | Dark gray `#FF555555` | The track color when off. |
 | `ThumbBrush` | `Brush` | White | The thumb color (the circle). |
@@ -390,6 +393,7 @@ A list. The selection is styled, and rows can hold anything (text, or even cards
 | `SelectedItemForeground` | `Brush` | Black | The chosen row's text. |
 | `SelectedItemBorderBrush` | `Brush` | Cyan `#FF00D1FF` | The chosen row's border. |
 | `EmptyText` | `string` | `""` (nothing) | The text shown in the center when the list is empty (e.g.: “No items”). Empty = nothing shows. |
+| `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the list — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](#scrollviewercustom) for the details. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
 Hovering a row shows a very light blue background and the text turns **black** (readable on the light background, even if the list text is white, like the navigation). **When you hover an already selected row, its selection stays** (its background and text): hover never hides the selection, so white text on a dark blue background stays readable.
@@ -432,6 +436,7 @@ A classic text field (it's a real WPF `TextBox`, with `Text`, `MaxLength`, `IsRe
 | `IsValid` | `bool` | `True` | True when the text matches the mask (or when there's no mask). **Read-only**: computed on each text change and at load. An empty field is always valid. |
 | `ErrorMessage` | `string` | `null` (= “Invalid format”) | The message shown under the field when the text is invalid. If the mask is malformed, the message is “Invalid mask”. |
 | `ErrorBorderBrush` | `Brush` | `null` (= red) | The border color when the text is invalid. |
+| `ErrorBorderThickness` | `Thickness?` | `null` (= `BorderThickness`) | The border thickness when the text is invalid. `null` = the field's `BorderThickness`: the border changes color, not thickness. The field doesn't change size. |
 | `ErrorForeground` | `Brush` | `null` (= red) | The error message color under the field. |
 | `ShowErrorMessage` | `bool` | `True` | Shows the message under the field or not. False = the border still turns red, but no message. |
 
@@ -524,6 +529,7 @@ A search bar: a magnifier on the left, an X to clear (it only appears when there
 | `DropdownCornerRadius` | `CornerRadius?` | `null` (= the field's `CornerRadius`, `10`) | The dropdown frame's rounded corners. |
 | `SuggestionHoverBackground` | `Brush` | Very light blue `#FFE5F1FB` | A suggestion's background when the mouse is over it. |
 | `SuggestionHoverForeground` | `Brush` | Black | A suggestion's text color when the mouse is over it. |
+| `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the suggestions list — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](#scrollviewercustom) for the details. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
@@ -608,6 +614,7 @@ A dropdown list. The list is a `Popup` (a floating window): it follows the field
 | `SelectedItemBorderBrush` | `Brush` | Cyan `#FF00D1FF` | The chosen item's border in the list. |
 | `CornerRadius` | `CornerRadius` | `10` | The field **and** list frame's rounded corners — rows follow this radius too (no more rectangle inside the rectangle). |
 | `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The border color when the field has focus (kept while the list is open). |
+| `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the dropdown list — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](#scrollviewercustom) for the details. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
@@ -641,6 +648,7 @@ A radio button: a circle + a label. One choice possible in a group: radios shari
 | `BoxSize` | `double` | `16` | The circle size, in px. The center dot grows with it (half of `BoxSize`: 8 px for 16, 12 px for 24). |
 | `BoxSpacing` | `double` | `5` | The space between the circle and the text, in px. |
 | `BorderHover` | `Brush` | `#FF2997DE` | The circle border color on hover. |
+| `HoverBackground` | `Brush` | `null` (= `Background`) | The circle background on hover. `null` = the circle keeps its `Background`. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
@@ -815,7 +823,7 @@ A collapsible section: a clickable header (title + ▸ / ▾ arrow) and content 
 
 ### RatingCustom
 
-A star rating: click a star to pick the rating, hover to preview (HoverBrush). For reviews, polls, favorites. The stars are drawn in code (no image): they follow StarSize.
+A star rating: click a star to pick the rating, hover to preview (HoverBrush). For reviews, polls, favorites. The stars are drawn in code (no image): they follow IconSize.
 
 **Basic use**: you set `Maximum` (the number of stars) then you read or set `Value` in code (`myRating.Value = 4;` — the stars follow on their own). To get the rating when the user clicks, listen to `ValueChanged`.
 
@@ -825,9 +833,9 @@ A star rating: click a star to pick the rating, hover to preview (HoverBrush). F
 | `Maximum` | `int` | `5` | The star count (minimum 1). If `Maximum` drops below `Value`, `Value` is clamped. |
 | `AllowHalfStars` | `bool` | `False` | Allows half-stars: click on the left half of a star = +0.5. |
 | `IsReadOnly` | `bool` | `False` | Display only: no click, no hover preview, no keyboard. |
-| `StarSize` | `double` | `24` | One star's size, in px (width = height). |
-| `StarSpacing` | `double` | `4` | The horizontal spacing between two stars, in px (no spacing after the last one). |
-| `StarShape` | `RatingShape` | `Star` | The icon shape: `Star` (star), `Heart` (heart), `Circle` (circle), `Diamond` (diamond), `Chili` (chili), `Flame` (flame), `Lightning` (lightning). For something other than ranking (hearts for favorites, chilis for spice level). |
+| `IconSize` | `double` | `24` | One icon's size, in px (width = height). |
+| `IconSpacing` | `double` | `4` | The horizontal spacing between two icons, in px (no spacing after the last one). |
+| `IconShape` | `RatingShape` | `Star` | The icon shape: `Star` (star), `Heart` (heart), `Circle` (circle), `Diamond` (diamond), `Chili` (chili), `Flame` (flame), `Lightning` (lightning). For something other than ranking (hearts for favorites, chilis for spice level). |
 | `FilledBrush` | `Brush` | `null` = gold | The filled stars' color. |
 | `EmptyBrush` | `Brush` | `null` = light gray | The empty stars' color. |
 | `HoverBrush` | `Brush` | `null` = `FilledBrush`, else gold | The hover preview color. |
@@ -844,8 +852,8 @@ A star rating: click a star to pick the rating, hover to preview (HoverBrush). F
 <custom:RatingCustom Value="3.5" Maximum="5" AllowHalfStars="True" />
 <custom:RatingCustom Value="4" IsReadOnly="True" />
 <custom:RatingCustom Value="4" FilledBrush="Orange" EmptyBrush="#FF777777" HoverBrush="Red" ValueChanged="MaNote_ValueChanged" />
-<custom:RatingCustom Value="4" StarShape="Heart" BorderBrush="Red" BorderThickness="2" />
-<custom:RatingCustom Value="3" StarShape="Chili" /> <!-- chili, flame: StarShape="Flame", lightning: StarShape="Lightning" -->
+<custom:RatingCustom Value="4" IconShape="Heart" BorderBrush="Red" BorderThickness="2" />
+<custom:RatingCustom Value="3" IconShape="Chili" /> <!-- chili, flame: IconShape="Flame", lightning: IconShape="Lightning" -->
 ```
 
 ```csharp
@@ -933,6 +941,15 @@ A color picker. The field shows the selected color — a preview (rectangle) and
 | `FocusedBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The border color when the field has focus (kept while the Popup is open). |
 | `HexWatermark` | `string` | `"#RRGGBB"` | The Hex field's help text, in the Popup. It only appears when the Hex field is empty (when you clear its content to type a new code). |
 | `HexWatermarkColor` | `Brush` | Gray `#FF808080` | The Hex help text color. |
+| `DropdownBackground` | `Brush` | `null` (= white) | The dropdown background. |
+| `DropdownBorderBrush` | `Brush` | `null` (= gray `#FFABADB3`) | The dropdown border color. |
+| `DropdownBorderThickness` | `Thickness` | `1` | The dropdown border thickness. |
+| `DropdownCornerRadius` | `CornerRadius?` | `null` (= the field's `CornerRadius`) | The dropdown's rounded corners. |
+| `PresetSwatchSize` | `double` | `24` | The preset color swatches' size, in px (minimum 8). |
+| `PresetSwatchSpacing` | `double` | `2` | The spacing between the preset color swatches, in px (minimum 0). |
+| `PresetSwatchCornerRadius` | `CornerRadius` | `4` | The preset color swatches' rounded corners. |
+| `PresetSwatchBorderBrush` | `Brush` | `null` (= gray `#FFABADB3`) | The preset color swatches' border color. |
+| `PresetSwatchHoverBorderBrush` | `Brush` | `null` (= black) | The preset color swatches' border color on hover. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
@@ -1021,6 +1038,10 @@ background of the Popup that opens, not the field):
 | `MinuteStep` | `int` | `1` | The minute arrows' step, in minutes (1 = one minute at a time, 15 = quarter-hours). Clamped to 1..60 when used. |
 | `PopupForeground` | `Brush` | `null` (= `Foreground`) | The text color in the time picker (the Popup: numbers and “:” / “.” separators, ▲ / ▼ arrows included). |
 | `MillisecondStep` | `int` | `100` | The millisecond arrows' step, in milliseconds (100 = a tenth of a second at a time). Clamped to 1..1000 when used. Only useful if the format includes milliseconds (`"fff"`). |
+| `HoverBackground` | `Brush` | `null` (= `Background`) | The field background when the mouse hovers it. |
+| `HoverBorderBrush` | `Brush` | `null` (= `BorderBrush`) | The field border color when the mouse hovers it. |
+| `ClockButtonHoverBackground` | `Brush` | `null` (= a light gray veil) | The clock button background when the mouse hovers it. |
+| `ButtonCornerRadius` | `CornerRadius` | `6` | The clock button's rounded corners (also the ▲ / ▼ arrows of the Popup). |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
@@ -1039,9 +1060,7 @@ selected, the picker shows 00:00 as a starting point (just the display,
 **Seconds and milliseconds**: when the `TimeFormat` holds them (`"HH:mm:ss"`, `"HH:mm:ss.fff"`), the Popup adds a seconds column (arrows by 1 s) and a milliseconds column (arrows by `MillisecondStep`, 100 ms by default). Otherwise, they're kept as-is when using the arrows (they're only editable by typing in the field).
 
 **What the control deliberately does NOT have (RA4.5.a):** no `IsReadOnly` (like the
-`DatePickerCustom`: you lock it with `IsEnabled = False`); no `HoverBackground` /
-`PressedBackground` (the clock button has its hover veil built in, like the
-calendar button of the `DatePickerCustom`); no `DisplayTime` (the `DisplayDate`
+`DatePickerCustom`: you lock it with `IsEnabled = False`); no `PressedBackground` (the clock button's hover color is `ClockButtonHoverBackground`, the field's is `HoverBackground`); no `DisplayTime` (the `DisplayDate`
 equivalent of the `DatePickerCustom`: the Popup has no “displayed month”, it always shows
 the chosen time, or 00:00 if nothing is chosen); no `ShowSeconds` (the seconds don't
 show only if `TimeFormat` contains them).
@@ -1064,6 +1083,7 @@ A tag field (chips): you type a word, Enter or comma, and the word becomes a chi
 | `TagSpacing` | `double` | `6` | Spacing between two chips (in px), and between the last chip and the field. |
 | `AllowDuplicates` | `bool` | `False` | True = the same tag twice accepted. False = the duplicate is refused (the text stays in the field). Exact comparison (case-sensitive). |
 | `MaxTags` | `int` | `0` | Maximum number of tags. 0 = unlimited. Beyond that, the tag is refused (the text stays in the field). Only applied by `TryAddTag` (keyboard): a direct `Tags.Add` in code bypasses the limit. |
+| `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the tag field — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](#scrollviewercustom) for the details. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow around the field. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 | `TagAdded` / `TagRemoved` | events | — | Fire when a tag is added / removed (keyboard, chip X, or `Tags.Add` / `Tags.Remove` in code), with `e.Tag`. |
@@ -1096,7 +1116,7 @@ private void MesTags_TagAdded(object sender, TagEventArgs e)
 A small message in a window corner: a title, a text, an X to close it. It stays
 shown until the X, or it disappears on its own after a while (`Duration`) — with an emptying
 bar as an option (`ShowProgressBar`). A click on it closes it (`Click` event). You put it in
-the window's root `Grid`: it aligns on its own in the chosen corner (`Position`).
+the window's root `Grid`: it aligns on its own in the chosen corner (`Position`). With `Host`, it aligns in the `Position` corner of any container you choose instead, as if that container were the window.
 
 **Basic use**: you set `Title` and `Message`, then you open with `IsOpen = true`
 (in XAML or in code). For a confirmation that disappears on its own, set `Duration = 4`;
@@ -1110,6 +1130,7 @@ for an error that must stay, leave `Duration = 0`.
 | `Duration` | `double` | `0` | Display duration in seconds. 0 = stays shown until the X. A negative value is brought back to 0. Changing `Duration` while the toast is open restarts the countdown. |
 | `ShowProgressBar` | `bool` | `True` | Shows the draining bar during `Duration`. It only appears if a duration is set (`Duration > 0`) and the toast is open. Once empty, the toast disappears. |
 | `Position` | `ToastPosition` | `BottomLeft` | The corner: `BottomLeft` (bottom-left), `BottomRight`, `TopLeft`, `TopRight`. The control aligns itself (+ 16 px margin at the edge). |
+| `Host` | `FrameworkElement` | `null` | The container the toast becomes a “child” of: the toast shows in the `Position` corner OF THAT CONTAINER, as if it were the window. Without `Host`, the toast shows in the corner of its direct parent — put it in the window's root `Grid` to have it on the screen edges. The toast keeps its layout slot: declare it as a direct child of a `Grid`. |
 | `ShowCloseButton` | `bool` | `True` | Shows the X button. False: no X, the toast only closes by clicking on it, at the end of `Duration`, or in code. |
 | `TitleForeground` | `Brush` | `null` = `Foreground` | The title color. |
 | `MessageForeground` | `Brush` | `null` = `Foreground` | The text color. |
@@ -1198,6 +1219,7 @@ Picking a suggestion sets the `Text` (caret at the end) and raises
 | `DropdownCornerRadius` | `CornerRadius?` | `null` (= the field's `CornerRadius`, `10`) | The dropdown frame's rounded corners. |
 | `SuggestionHoverBackground` | `Brush` | Very light blue `#FFE5F1FB` | A suggestion's background when the mouse is over it. |
 | `SuggestionHoverForeground` | `Brush` | Black | A suggestion's text color when the mouse is over it. |
+| `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the suggestions list — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](#scrollviewercustom) for the details. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
@@ -1310,9 +1332,9 @@ seg.SelectionChanged += (s, e) =>
 
 A scroll area whose scrollbar is fully customizable: you wrap
 any content (text, list, images) and the bar is driven by properties.
-The scrolling itself (mouse wheel, keyboard, `ScrollTo*`, `CanContentScroll`) comes from the
-WPF `ScrollViewer` — nothing is redefined. `ListBoxCustom` and `ComboBoxCustom`
-expose the same 8 properties for their internal lists.
+The scrolling itself (keyboard, `ScrollTo*`, `CanContentScroll`) comes from the
+WPF `ScrollViewer`; the mouse wheel is handled by the control itself (since v53: it scrolls its own content even when an ancestor swallowed the wheel in tunnel, and lets nested scrollable controls scroll first). `ListBoxCustom`, `ComboBoxCustom`, `AutoCompleteBoxCustom`, `SearchBoxCustom` and `TagBoxCustom`
+expose the same 12 properties for their internal lists.
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
@@ -1324,6 +1346,10 @@ expose the same 8 properties for their internal lists.
 | `ScrollBarCornerRadius` | `CornerRadius` | `6` | The thumb's rounded corners. `0` = rectangular thumb. |
 | `ScrollBarOpacity` | `double` | `1` | The bar opacity (0 = invisible, 1 = opaque). At 0, the bar is invisible but still clickable: to hide it completely, `VerticalScrollBarVisibility` / `HorizontalScrollBarVisibility` = `Hidden`. |
 | `ShowArrowButtons` | `bool` | `False` | Arrows at both ends of the bar (top / bottom, left / right) to scroll line by line, like the classic WPF scrollbar. The arrows take the thumb color. |
+| `ScrollBarTrackCornerRadius` | `CornerRadius` | `6` (= `ScrollBarCornerRadius`) | The track's rounded corners (the background the thumb slides on). `6` by default, like the thumb: the track no longer sticks out of a rounded dropdown frame. `0` = square track. |
+| `ScrollBarArrowBackground` | `Brush` | `null` (= transparent) | The arrow buttons' background (when `ShowArrowButtons` is true). `null` = transparent: the arrows float on the track. |
+| `ScrollBarArrowHoverBackground` | `Brush` | `null` (= `ScrollBarArrowBackground`) | The arrow buttons' background on hover. `null` = keeps `ScrollBarArrowBackground`. |
+| `ScrollBarArrowForeground` | `Brush` | `null` (= `ScrollBarThumbBrush`) | The arrow triangles' color. `null` = follows `ScrollBarThumbBrush`. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
 **Inherited properties (not redefined):** `VerticalScrollBarVisibility` /
@@ -1383,6 +1409,7 @@ it's the low one that moves).
 | `ThumbSize` | `double` | `18` | The thumbs' diameter, in px. |
 | `Orientation` | `Orientation` | `Horizontal` | The slider direction: `Horizontal` (default) or `Vertical` (0 at the bottom, 100 at the top). |
 | `CornerRadius` | `CornerRadius` | `1000` | The track's, range's and thumbs' rounded corners. `0` = sharp corners, `1000` = pill (default, like the `SliderCustom` track). |
+| `ShowValuesLabel` | `bool` | `False` | Always shows both values below the slider (“20 – 80”), updated as you drag the thumbs. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow around the track. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
@@ -1392,8 +1419,7 @@ and the new value (clamped). See also the “Events” table.
 
 **No `Watermark` (on purpose, RA4.5.a)**: there's no text to type.
 **No `TrackHeight`**: the track stays 6 px like the `SliderCustom`
-(on purpose, same silhouette). **No `ValueTooltip`** (value bubble) for
-for now — the `SliderCustom` has it, this one doesn't yet. **No `Background`
+(on purpose, same silhouette). **`ValueTooltip`** (value bubble) — like `SliderCustom`: a bubble above each thumb while dragging, `ValueTooltipFormat` for the format, `ValueTooltipBackground` / `ValueTooltipForeground` for its colors; `ValueTooltipCombined` shows a single “20 – 80” bubble instead of two. **No `Background`
 white set** (like the `SliderCustom`): the background stays transparent, the part
 visible is the track.
 
@@ -1496,7 +1522,7 @@ private void MaPagination_PageChanged(object sender, RoutedPropertyChangedEventA
 A line to separate two areas, with text in the middle if needed
 (“or” between two buttons, for example). WPF's default gray line
 can't be customized: this one has its thickness, its color, its
-style (solid / dashes / dots) and its text.
+style (solid / dashes / dots), its custom pattern (`LinePattern`) and its text.
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
@@ -1504,16 +1530,15 @@ style (solid / dashes / dots) and its text.
 | `Thickness` | `double` | `1` | The line thickness, in px. A NaN becomes 1 again, a negative value is brought back to 0 (invisible line). |
 | `LineBrush` | `Brush` | `null` = gray `#FFABADB3` | The line color. |
 | `LineStyle` | `DividerLineStyle` | `Solid` | The line style: `Solid` (solid), `Dashed` (dashes: 4 px of line, 2 px of gap), `Dotted` (dots: dots with diameter = the line thickness). |
+| `LinePattern` | `string` | `null` (= `LineStyle`) | A custom dash pattern, as text: `"4,2"` = 4 px dash, 2 px gap. Numbers separated by a comma, a space or a semicolon (a dot for decimals: `"4.5,2"`). When set, it wins over `LineStyle`. An unreadable pattern is ignored, nothing crashes. |
 | `Text` | `string` | `null` | The text in the middle of the line (e.g.: “or”). `null` (or empty) = no text, just the line. |
 | `TextForeground` | `Brush` | `null` = `Foreground` | The text color. |
-| `TextSpacing` | `double` | NaN (= automatic, `8`) | The spacing between the text and the line ends, in px, in the line's direction. Wins over the `TextPadding` component in the line's direction when set; NaN lets `TextPadding` decide. Negative = 0. |
+| `TextSpacing` | `double` | NaN (= automatic, `8`) | The spacing between the text and the line ends, in px, in the line's direction. The text chip's inner margin is automatic (8 px in the line's direction, 2 px in the other). Negative = 0. |
 | `TextCornerRadius` | `CornerRadius` | `0` | The text chip's rounded corners. `0` = rectangular (as before), `1000` = pill. No effect when `Text` is empty (no chip shown). |
 | `TextBackground` | `Brush` | `null` (= `Background`, white) | The text chip's background. `null` + `Background` null = transparent: the line passes behind the text. |
-| `TextPadding` | `Thickness` | NaN (= automatic, `8` in the line's direction, `2` in the other) | The text chip's inner margin (the space between the text and the chip edge). Each side set explicitly replaces its default; `TextSpacing` wins over the sides in the line's direction when set. |
 | `Spacing` | `Thickness` | `8` everywhere | The margin around the divider. Uniform on purpose: the same value works in both orientations. |
 | `Background` | `Brush` | `White` | The text chip background fallback when `TextBackground` is null (white by default). Only visible when `Text` is set. On a dark window, set `Background` to the panel color behind, or the chip stays white. |
 | `Foreground` | `Brush` | `Black` (set at creation) | The default text color (`TextForeground` null = `Foreground`). Set with `SetValue` (RA5.4): an attribute in XAML wins, but a `Style` `Setter` can't override it. |
-| `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
 **No `Neon` (on purpose, RA4.5.a)**: a 1 px line has no
 need for glow, and an effect on the line would blur the text.
@@ -1521,6 +1546,7 @@ need for glow, and an effect on the line would blur the text.
 rectangle to round. **No `Watermark` (RA4.5)**: there's no
 text to type. **No hover or focus**: the control doesn't
 take focus and doesn't react to any input (it's the `Separator` base).
+**No `Badge` (since v53, P5)**: a badge makes no sense on a separator — the 6 `Badge*` properties were removed.
 **`BorderBrush` / `BorderThickness` (inherited) have no
 effect here**: the line is `LineBrush` + `Thickness`, not a
 border around the control. **The text inherits `FontSize` /
@@ -1558,10 +1584,10 @@ like a plain text box until you turn it on.
 | --- | --- | --- | --- |
 | `Text` | `string` | `""` | The plain text, without formatting. Setting `Text` replaces the whole document (formatting lost). |
 | `Document` | `FlowDocument` | `null` (= a fresh empty document) | The full document (text + formatting). Set it to start from formatted text; `Text` replaces it afterwards. |
-| `ShowToolbar` | `bool` | `False` | Shows the formatting toolbar above the field: font, size, bold / italic / underline / strikethrough, text color, highlighter, alignment, bullets, numbering, undo / redo, clear formatting. |
-| `MarkdownPreview` | `bool` | `False` | Reads the text as Markdown (like Obsidian): titles, bold, italic, code, lists, quotes, links and rules. The toolbar is disabled while previewing. |
+| `ShowToolbar` | `bool` | `False` | Shows the formatting toolbar above the field: font, size, bold / italic / underline / strikethrough, text color, highlighter, alignment, bullets, numbering, undo / redo, clear formatting, the search button (magnifier) and the visible “Source ⇄ Preview” switch at the end. |
+| `MarkdownPreview` | `bool` | `False` | Reads the text as Markdown (like Obsidian): titles, bold, italic, code, lists, quotes, links and rules. Use the visible “Source ⇄ Preview” button at the end of the toolbar to switch between the source and the preview: in preview, the formatting buttons are disabled (greyed out), only the switch stays clickable. The source text is never changed. Editing directly inside the rendered preview (true Obsidian live preview) is not supported. |
 | `Zoom` | `double` | `1` | Zooms the whole field (editor + preview), from 0.5 to 3.0. Outside the range = brought back inside; NaN = 1.0. |
-| `SearchText` | `string` | `""` | The text to search for. `FindNext()` / `FindPrevious()` select the next / previous match (wrap-around), case-insensitive, `false` when empty or not found. |
+| `SearchText` | `string` | `""` | The text to search for. `FindNext()` / `FindPrevious()` select the next / previous match (wrap-around), case-insensitive, `false` when empty or not found. The match is highlighted exactly on the searched word. The toolbar also has its own search button (magnifier, at the end): it opens a small search box with Next / Previous. |
 | `WordCount` | `int` | read-only | The number of words (blocks separated by spaces, like Word). |
 | `CharacterCount` | `int` | read-only | The number of characters (spaces and line breaks included). |
 | `IsReadOnly` | `bool` | `False` | Blocks editing (the text stays selectable and copyable). |
@@ -1577,6 +1603,10 @@ like a plain text box until you turn it on.
 | `ToolbarButtonActiveBackground` | `Brush` | `null` (= `#FFC7E8F3`) | The background of a toolbar button when its state is active (bold on bold text). |
 | `ToolbarButtonForeground` | `Brush` | `null` (= `Foreground`) | The color of the toolbar buttons' icons and labels. |
 | `ToolbarButtonCornerRadius` | `CornerRadius` | `4` | The rounded corners of every toolbar button. |
+| `ShowStatusBar` | `bool` | `True` | Shows the status bar at the bottom of the field, with the word and character counts, like in Word. The counts stay readable from `WordCount` and `CharacterCount` when the bar is hidden. |
+| `ToolbarDropDownBackground` | `Brush` | `null` (= the system's list background) | The background of the font and size drop-down lists in the toolbar. One setting for both lists. |
+| `ToolbarDropDownForeground` | `Brush` | `null` (= the system's list color) | The text color of the font and size drop-down lists in the toolbar. One setting for both lists. |
+| `ToolbarDropDownBorderBrush` | `Brush` | `null` (= the system's border) | The border color of the font and size drop-down lists in the toolbar. One setting for both lists. It also sets the border of the closed list field. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
 **One setting for all toolbar buttons, on purpose**: the
@@ -1599,11 +1629,11 @@ Links open in the default browser. No nested bold+italic,
 no escapes: it's the useful subset for quick reading, not
 a full Markdown parser.
 
-**Search is approximate on formatted text**: `FindNext()` /
+**Search is exact**: `FindNext()` /
 `FindPrevious()` search the plain `Text`, then convert the
-character index to a document position — with mixed
-formatting the selection can land a few characters off.
-On plain text it's exact.
+character index to a document position Run by Run — the
+selection lands exactly on the searched word, even with mixed
+formatting (fixed in v53, P9).
 
 **`TextChanged` / `SelectionChanged` are re-raised** (plain
 `EventHandler`): the inner `RichTextBox` events, relayed
@@ -1761,6 +1791,7 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Fixes from Samuel's visual test. `ButtonCustom`: new `LoadingColor` property (`Brush`, `null` = `Foreground`) — the loading arc color (before, it was always the text color). `DatePickerCustom`: the `Calendar` now follows `CalendarBackground` — before, its white inner background stayed visible as a white border around the calendar when changing the Popup background (when `CalendarBackground` isn't set, the calendar stays transparent). `TabControlCustom`: `TabSpacing` no longer adds top or bottom margin — the uniform margin cut the tabs (the `TabPanel` doesn't count vertical margin in its height); the converter is renamed `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 left and right, 0 top and bottom).
 - **v29** — `TabControlCustom`: the tabs were no longer cut, but their 4 rounded corners left a dark notch on the content side. The content-side corners are now square (`TabCornerRadiusConverter`): the tab sits flat on the content area.
 - **v30** — `TabControlCustom`: tabs cut on the right and bottom, and badly embedded. The `TabSpacing` margin moves from the `TabItem` to the `tabBorder` (in the template, so in the desired size); the selected tab no longer has a border on the content side and overlaps the page border by 1 px (one single surface).
+- **v53** — Fixes from Samuel's v52 test report (721 OK, 18 Problems, 36 actionable lines): crashes fixed — `RichTextBoxCustom` Clear Formatting + mouse wheel (the crash was in the showcase's wheel handler: a `FlowDocument` is not a `Visual`), generator validation (no more crash on invalid values); properties fixed / added / removed — `DividerCustom`: `TextPadding` + the 6 `Badge*` removed, `LinePattern` added (custom dash pattern as text); `RatingCustom`: `StarSize` / `StarSpacing` / `StarShape` renamed `IconSize` / `IconSpacing` / `IconShape`, Flame redrawn with a hole; new: `TextBoxCustom.ErrorBorderThickness`, `ToggleSwitchCustom.InvertOnOff`, `RangeSliderCustom.ShowValuesLabel`, `RadioButtonCustom.HoverBackground`, `RichTextBoxCustom.ShowStatusBar` (true by default, Word-style counts bar) + `ToolbarDropDownBackground` / `Foreground` / `BorderBrush`, the 12 shared scrollbar properties (`ScrollBar*`, incl. `ScrollBarTrackCornerRadius` + `ScrollBarArrow*`) on `ComboBoxCustom`, `ListBoxCustom`, `AutoCompleteBoxCustom`, `ScrollViewerCustom`, `SearchBoxCustom` and `TagBoxCustom`, `TimePickerCustom` hover properties + `ClockButtonHoverBackground` / `ButtonCornerRadius`, `ColorPickerCustom` dropdown + preset swatch properties, `ToastCustom.Host`; visuals — dark-theme text (`CheckBoxCustom`, progress percentages), `NumericUpDown` drawn symbols, uniform `SearchBox` / `TextBox` sizes, single-background `TabControl`, `TagBox` input lowered, `AutoCompleteBox` widths, Neon page ring, sidebar scrollbar; generator — validation everywhere, responsive color pickers, CornerRadius (single / per-corner), Copy button, visible labeled witness; Themes page rebuilt + greener Green theme + 4th theme Sunset (custom-theme playground); shared-property example cards removed from the control pages (link cards kept); toolbox icons removed at Samuel's request (`.bmp` files, `[ToolboxBitmap]` attributes, `EmbeddedResource` in the `.csproj`); test template updated (RA11.7 / RA17.10). Not fixed: loading time (V15 — investigated, no sure cause found) and the `RatingCustom` RA8.1 letter (to be decided by Samuel); `AllowHalfStars` keeps its name (to be decided by Samuel). Showcase: 524 examples + 39 code blocks, 42 pages (2 new shared pages: Hover, Scrollbar). **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.
 - **v52** — French / English switch in the showcase (v50 had replaced French with English; v52 brings both back, switchable at will, English by default): `LanguageManager` (string-table registry, `ApplyLanguage`, `Get`, `Format`, `LanguageChanged` event), `LanguageStrings` (dictionaries generated from a bilingual table of 1113 keys), XAML texts as `{DynamicResource}`, C# texts via `Get`/`Format`, navigation / themes / segments rebuilt in the current language, `languageCombo` in the sidebar; fix: `RichTextBoxCustom` was missing from `_navControles` since v51 (the sidebar didn't show it). Showcase: 641 examples + 39 code blocks, 40 pages. Labels v46 and older removed (RA2.2.2.1). **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (toggle FR→EN→FR, navigation, search, generator, themes).
 - **v51** — New control: `RichTextBoxCustom` (Word-style field: formatting toolbar with code-drawn icons, one shared setting for all buttons, responsive hamburger menu, Markdown reading like Obsidian, search with `FindNext()` / `FindPrevious()`, zoom 0.5–3.0, word / character count, `Text` + `Document`, `IsReadOnly`, spell check, `ShowToolbar`; + its 16x16 toolbox icon). Showcase: 641 examples + 39 code blocks, 40 pages. Labels v45 and older removed (RA2.2.2.1). **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (toolbar, formatting buttons, hamburger on a narrow field, Markdown preview, color popups).
 - **v50** — English version: the whole showcase goes English (UI text, code samples, README); page names renamed (Home, Neon, Rounded corners, Border, Themes, Data, Generator), themes renamed (Light, Dark, Green); data attribute keys and values, city names and handler names stay in French; search index fixed (Badge no longer suggested on TabControl / ScrollViewer). Showcase: 612 examples + 38 code blocks, 39 pages. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do (renamed navigation + English UI + Toast / Card / FilePicker demos).

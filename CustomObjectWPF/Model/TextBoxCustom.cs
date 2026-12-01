@@ -31,7 +31,6 @@ namespace CustomObjectWPF.Model;
 /// (sauf si ShowErrorMessage est faux). La saisie n'est jamais bloquée :
 /// on valide, on n'empêche pas de taper.
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(TextBoxCustom))]
 public class TextBoxCustom : Controls.TextBox
 {
     #region Dependency Properties
@@ -261,6 +260,22 @@ public class TextBoxCustom : Controls.TextBox
             new PropertyMetadata(null));
 
     /// <summary>
+    /// Épaisseur de la bordure quand le texte est invalide (nouveau
+    /// v53, P23 : comme ErrorBorderBrush, mais pour l'épaisseur).
+    /// null (défaut) = BorderThickness du champ : la bordure change
+    /// de couleur en erreur, pas d'épaisseur. Ex. : 3 = une bordure
+    /// d'erreur bien marquée. La taille du champ ne change pas
+    /// (la bordure, plus épaisse, mange sur le texte, pas sur
+    /// l'extérieur du champ).
+    /// </summary>
+    public static readonly DependencyProperty ErrorBorderThicknessProperty =
+        DependencyProperty.Register(
+            nameof(ErrorBorderThickness),
+            typeof(Thickness?),
+            typeof(TextBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
     /// Couleur du message d'erreur sous le champ.
     /// null (défaut) = rouge.
     /// </summary>
@@ -477,6 +492,12 @@ public class TextBoxCustom : Controls.TextBox
         set => SetValue(ErrorBorderBrushProperty, value);
     }
 
+    public Thickness? ErrorBorderThickness
+    {
+        get => (Thickness?)GetValue(ErrorBorderThicknessProperty);
+        set => SetValue(ErrorBorderThicknessProperty, value);
+    }
+
     public Brush? ErrorForeground
     {
         get => (Brush?)GetValue(ErrorForegroundProperty);
@@ -501,6 +522,14 @@ public class TextBoxCustom : Controls.TextBox
         // Padding 8,2 : le texte ne touche pas les coins arrondis.
         // VerticalContentAlignment Center : le texte est centré
         // verticalement dans un champ haut (ex : 42 px, comme ton login).
+        // Taille de base 200 x 32 (RA5.7, V5) : comme les autres champs
+        // (PasswordBox, SearchBox...), un TextBoxCustom sans Height ne
+        // faisait que ~23 px de haut et les exemples de la vitrine
+        // sautaient de 26 px à 42 px d'une carte à l'autre. Posés avec
+        // SetCurrentValue : un Height / Width en XAML ou un Style
+        // reprend le dessus normalement.
+        SetCurrentValue(MinWidthProperty, 200.0);
+        SetCurrentValue(MinHeightProperty, 32.0);
         SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
         SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
         // Texte noir par défaut : le fond du champ est blanc par défaut,
@@ -689,6 +718,8 @@ public class TextBoxCustom : Controls.TextBox
             _clearButton.MouseLeave -= ClearButton_MouseLeave;
         }
         TextChanged -= TextBox_TextChanged;
+        if (_glowBorder != null) _glowBorder.SizeChanged -= OnFieldSizeChanged;
+        SizeChanged -= OnFieldSizeChanged;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
         _errorTextBlock = Template.FindName("errorText", this) as Controls.TextBlock;
         _clearButton = Template.FindName("clearButton", this) as Controls.Button;
@@ -706,12 +737,25 @@ public class TextBoxCustom : Controls.TextBox
         AttachBadge(Template.FindName("fieldGrid", this) as Controls.Grid);
         // La pastille couvre les DEUX colonnes du champ (texte + X) :
         // sinon, alignee a droite de la colonne texte, elle sauterait
-        // de 28 px quand le bouton X apparait / disparait.
+        // de la largeur du bouton quand le X apparait / disparait.
         if (_badge != null) Controls.Grid.SetColumnSpan(_badge, 2);
         RefreshClearButton();
         RefreshClearIcon();
         RefreshClearButtonBackground();
         RefreshClearButtonCornerRadius();
+        // Taille responsive du X (P14, v53) : elle suit la hauteur
+        // du champ (SizeChanged du contrôle + SizeChanged de la
+        // bordure du champ, qui change aussi quand le message
+        // d'erreur apparaît avec une Height fixée — le champ se
+        // tasse alors, le X doit se tasser avec lui).
+        SizeChanged -= OnFieldSizeChanged;
+        SizeChanged += OnFieldSizeChanged;
+        if (_glowBorder != null)
+        {
+            _glowBorder.SizeChanged -= OnFieldSizeChanged;
+            _glowBorder.SizeChanged += OnFieldSizeChanged;
+        }
+        RefreshClearButtonSize();
     }
 
     private void RefreshNeon()
@@ -794,8 +838,10 @@ public class TextBoxCustom : Controls.TextBox
 
         FrameworkElementFactory grid = new(typeof(Controls.Grid));
         grid.Name = "fieldGrid";
-        // Deux colonnes : le texte (Star) et le bouton X (Auto, 28 px).
-        // Sans ça, le X recouvrirait les derniers caractères tapés.
+        // Deux colonnes : le texte (Star) et le bouton X (Auto : la
+        // colonne suit la taille responsive du bouton, voir
+        // RefreshClearButtonSize). Sans ça, le X recouvrirait les
+        // derniers caractères tapés.
         FrameworkElementFactory colText = new(typeof(ColumnDefinition));
         colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
         FrameworkElementFactory colClear = new(typeof(ColumnDefinition));
@@ -872,14 +918,18 @@ public class TextBoxCustom : Controls.TextBox
                 Converter = new DoubleToLeftMarginConverter()
             });
 
-        // Bouton X (effacer) : à droite du champ, 28x28, dans la
-        // 2e colonne. Caché par défaut (RefreshClearButton l'affiche
-        // quand ShowClearButton est vrai ET que le champ n'est pas vide).
+        // Bouton X (effacer) : à droite du champ, dans la 2e colonne.
+        // Taille responsive (P14, v53 — même correctif que la
+        // SearchBox) : posée en code par RefreshClearButtonSize,
+        // un carré de (hauteur du champ − bordure − Padding vertical
+        // − 2 px d'air). À 32 px de haut (défaut) : 24 px — le cercle
+        // de survol reste DANS le champ (avant, 28 px fixes dépassaient
+        // de 2 px et le cercle sortait du champ). Caché par défaut
+        // (RefreshClearButton l'affiche quand ShowClearButton est
+        // vrai ET que le champ n'est pas vide).
         FrameworkElementFactory clearButton = new(typeof(Controls.Button));
         clearButton.Name = "clearButton";
         clearButton.SetValue(Controls.Grid.ColumnProperty, 1);
-        clearButton.SetValue(FrameworkElement.WidthProperty, 28.0);
-        clearButton.SetValue(FrameworkElement.HeightProperty, 28.0);
         clearButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Right);
         clearButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         clearButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
@@ -949,11 +999,13 @@ public class TextBoxCustom : Controls.TextBox
         });
         template.Triggers.Add(focusTrigger);
 
-        // Champ invalide : bordure rouge (ErrorBorderBrush, sinon rouge).
-        // Placé APRÈS le trigger focus : quand les deux sont actifs, c'est
-        // le rouge qui gagne (le dernier trigger l'emporte sur la même
-        // propriété). Quand le texte redevient valide, le trigger se
-        // désactive et le focus reprend le dessus normalement.
+        // Champ invalide : bordure rouge (ErrorBorderBrush, sinon rouge)
+        // et épaisse si ErrorBorderThickness est posée (sinon
+        // BorderThickness du champ, v53). Placé APRÈS le trigger focus :
+        // quand les deux sont actifs, c'est le rouge qui gagne (le
+        // dernier trigger l'emporte sur la même propriété). Quand le
+        // texte redevient valide, le trigger se désactive et le focus
+        // reprend le dessus normalement.
         Trigger invalidTrigger = new()
         {
             Property = IsValidProperty,
@@ -967,6 +1019,15 @@ public class TextBoxCustom : Controls.TextBox
             Property = Controls.Border.BorderBrushProperty,
             TargetName = "glowBorder",
             Value = errorBorderBinding
+        });
+        MultiBinding errorBorderThicknessBinding = new() { Converter = new FirstNonNullThicknessConverter() };
+        errorBorderThicknessBinding.Bindings.Add(new WPF.Data.Binding(nameof(ErrorBorderThickness)) { RelativeSource = templatedParent });
+        errorBorderThicknessBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        invalidTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderThicknessProperty,
+            TargetName = "glowBorder",
+            Value = errorBorderThicknessBinding
         });
         template.Triggers.Add(invalidTrigger);
 
@@ -1077,6 +1138,36 @@ public class TextBoxCustom : Controls.TextBox
             _clearButtonBorder.CornerRadius = CornerRadius;
     }
 
+    // Taille du bouton X, responsive (P14, v53 — même correctif que
+    // RefreshIconButtonSizes de SearchBoxCustom) : un carré de
+    // (hauteur du champ − bordure − Padding vertical − 2 px d'air).
+    // À 32 px de haut (défaut) : 24 px — le cercle de survol reste
+    // DANS le champ (avant, 28 px fixes dépassaient de 2 px et le
+    // cercle sortait du champ). La hauteur est celle de la bordure
+    // du champ (glowBorder), pas celle du contrôle : le contrôle
+    // grandit aussi quand le message d'erreur apparaît (rangée 1),
+    // et le X ne doit pas grandir avec lui. Sur un champ plus haut,
+    // le bouton grandit avec lui ; l'icône dedans (14 px) reste
+    // fixe et centrée. Appelé au chargement et à chaque
+    // redimensionnement (SizeChanged du contrôle et de glowBorder).
+    private void RefreshClearButtonSize()
+    {
+        if (_clearButton == null) return;
+        double hauteur = _glowBorder is { ActualHeight: > 0 }
+            ? _glowBorder.ActualHeight
+            : (ActualHeight > 0 ? ActualHeight : 32.0);
+        double reserve = BorderThickness.Top + BorderThickness.Bottom
+            + Padding.Top + Padding.Bottom + 2.0;
+        double taille = Math.Max(0, hauteur - reserve);
+        _clearButton.Width = taille;
+        _clearButton.Height = taille;
+    }
+
+    private void OnFieldSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        RefreshClearButtonSize();
+    }
+
     // La bordure du bouton n'existe que quand son template est appliqué
     // (après OnApplyTemplate) : on la cherche paresseusement.
     private void EnsureClearButtonBorder()
@@ -1172,6 +1263,27 @@ public class TextBoxCustom : Controls.TextBox
         }
         SetValue(IsValidPropertyKey, valid);
         if (_errorTextBlock != null) _errorTextBlock.Text = message;
+    }
+
+    // Convertisseur multi-valeurs (nouveau v53, P23) : renvoie la
+    // première valeur Thickness non nulle (ErrorBorderThickness, sinon
+    // BorderThickness du champ). Même pattern que
+    // FirstNonNullCornerRadiusConverter dans SearchBoxCustom.cs.
+    private sealed class FirstNonNullThicknessConverter : IMultiValueConverter
+    {
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            foreach (object v in values)
+            {
+                if (v is Thickness epaisseur) return epaisseur;
+            }
+            return DependencyProperty.UnsetValue;
+        }
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
     }
 
     #endregion

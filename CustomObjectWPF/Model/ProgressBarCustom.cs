@@ -36,7 +36,6 @@ namespace CustomObjectWPF.Model;
 /// Le remplissage est recalculé à chaque changement de Value /
 /// Minimum / Maximum et à chaque redimensionnement (SizeChanged).
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(ProgressBarCustom))]
 public class ProgressBarCustom : Control
 {
     #region Dependency Properties
@@ -139,14 +138,17 @@ public class ProgressBarCustom : Control
     }
 
     /// <summary>
-    /// Couleur du texte du pourcentage. Défaut : noir.
+    /// Couleur du texte du pourcentage. Défaut : null = retombée sur
+    /// Foreground (v53, rapport v52 : le % restait noir en thème
+    /// sombre), via FirstNonNullBrushConverter (RA5.1). Foreground
+    /// suit le thème (SetResourceReference dans le constructeur).
     /// </summary>
     public static readonly DependencyProperty PercentageForegroundProperty =
         DependencyProperty.Register(
             nameof(PercentageForeground),
             typeof(Brush),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(null));
 
     /// <summary>
     /// Hauteur (en px) de la barre. Défaut : 18.
@@ -297,9 +299,9 @@ public class ProgressBarCustom : Control
         set => SetValue(ShowPercentageProperty, value);
     }
 
-    public Brush PercentageForeground
+    public Brush? PercentageForeground
     {
-        get => (Brush)GetValue(PercentageForegroundProperty);
+        get => (Brush?)GetValue(PercentageForegroundProperty);
         set => SetValue(PercentageForegroundProperty, value);
     }
 
@@ -376,11 +378,17 @@ public class ProgressBarCustom : Control
     public ProgressBarCustom()
     {
         Template = BuildTemplate();
-        // Fond blanc + texte noir par défaut (cohérence avec les autres
-        // contrôles). Le fond n'est pas visible (la piste le recouvre),
-        // mais il garde le contrôle cohérent dans un Style sombre.
+        // Fond blanc par défaut (cohérence avec les autres contrôles).
+        // Le fond n'est pas visible (la piste le recouvre), mais il
+        // garde le contrôle cohérent dans un Style sombre.
         SetValue(BackgroundProperty, Media.Brushes.White);
-        SetValue(ForegroundProperty, Media.Brushes.Black);
+        // V2 (v53) : Foreground suit le thème (blanc en sombre, noir en
+        // clair) via la clé ThemeForeground — c'est lui que le % reprend
+        // quand PercentageForeground est null. Même mécanisme et même
+        // compromis RA5.4 que le CheckBoxCustom (v53) : un attribut
+        // Foreground en XAML reprend le dessus, un Setter de Style non ;
+        // sans ThemeManager, le Setter du style implicite (noir) reprend.
+        SetResourceReference(ForegroundProperty, ThemeManager.ForegroundKey);
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -533,12 +541,20 @@ public class ProgressBarCustom : Control
         // ShowPercentage est faux (RefreshFill gère le texte + la visibilité).
         FrameworkElementFactory percentage = new(typeof(Controls.TextBlock));
         percentage.Name = "percentageText";
+        // % : PercentageForeground si défini, sinon Foreground (qui suit
+        // le thème) — FirstNonNullBrushConverter, RA5.1.
+        MultiBinding percentageForegroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        percentageForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(PercentageForeground))
+        {
+            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+        });
+        percentageForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground))
+        {
+            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+        });
         percentage.SetBinding(
             Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(PercentageForeground))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
+            percentageForegroundBinding);
         percentage.SetBinding(
             Controls.TextBlock.FontSizeProperty,
             new WPF.Data.Binding(nameof(FontSize))

@@ -24,7 +24,6 @@ namespace CustomObjectWPF.Model;
 /// Utile pour structurer des sections (ex: panneau d'options).
 /// Néon disponible comme sur les autres contrôles.
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(CardCustom))]
 public class CardCustom : ContentControl
 {
     #region Dependency Properties
@@ -42,7 +41,9 @@ public class CardCustom : ContentControl
     /// <summary>
     /// Couleur du bandeau derrière le titre (ex. : une couleur vive
     /// pour un en-tête). null par défaut (pas de bandeau : le titre est
-    /// sur le fond de la carte, comportement actuel).
+    /// sur le fond de la carte, comportement actuel). Le titre est
+    /// décollé des bords du bandeau (12 px à gauche et à droite,
+    /// v53, P18) : il ne touche plus la limite du fond d'en-tête.
     /// </summary>
     public static readonly DependencyProperty HeaderBackgroundProperty =
         DependencyProperty.Register(
@@ -432,7 +433,13 @@ public class CardCustom : ContentControl
             {
                 RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
             });
-        headerBand.SetValue(Controls.Border.PaddingProperty, new Thickness(0, 6, 0, 6));
+        // P18 (v53) : le titre touchait les bords du bandeau (pas
+        // de marge horizontale) — 12 px à gauche et à droite, comme
+        // le retrait du contenu sous le titre (le panneau a une
+        // marge de 12) : le titre s'aligne avec le contenu et ne
+        // touche plus la limite du fond d'en-tête. La hauteur du
+        // bandeau ne change pas (6 px en haut et en bas, comme avant).
+        headerBand.SetValue(Controls.Border.PaddingProperty, new Thickness(12, 6, 12, 6));
         headerBand.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
 
         FrameworkElementFactory title = new(typeof(Controls.TextBlock));

@@ -57,6 +57,7 @@ namespace CustomObjectWPF.Model;
 /// s'ajouter plus tard si on la demande). ValueTooltip (bulle de
 /// valeur) : comme le SliderCustom, une bulle par pastille (v45) ou
 /// une seule bulle « 20 – 80 » avec ValueTooltipCombined (v46).
+/// ShowValuesLabel (v53) : le même « 20 – 80 », mais en label permanent sous le slider.
 /// Pas de Background blanc posé (comme SliderCustom) : le fond reste
 /// transparent, la partie visible c'est la piste — un fond blanc
 /// peindrait un rectangle derrière le slider sur une fenêtre sombre.
@@ -88,7 +89,6 @@ namespace CustomObjectWPF.Model;
 ///   &lt;custom:RangeSliderCustom Minimum="0" Maximum="200" LowerValue="20" UpperValue="80" /&gt;
 /// En code : double bas = monSlider.LowerValue; monSlider.UpperValue = 90;
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(RangeSliderCustom))]
 public class RangeSliderCustom : Control
 {
     #region Dependency Properties
@@ -535,10 +535,39 @@ public class RangeSliderCustom : Control
             typeof(RangeSliderCustom),
             new PropertyMetadata(false));
 
+    /// <summary>
+    /// Affiche en permanence, sous le slider, un label avec les deux
+    /// valeurs (« 20 – 80 », v53, rapport v52). Faux par défaut (pas
+    /// de label). Le texte suit les valeurs (même format que les
+    /// bulles, ValueTooltipFormat) et le Foreground du contrôle (qui
+    /// suit le thème). En vertical, le label est sous le slider aussi.
+    /// </summary>
+    public static readonly DependencyProperty ShowValuesLabelProperty =
+        DependencyProperty.Register(
+            nameof(ShowValuesLabel),
+            typeof(bool),
+            typeof(RangeSliderCustom),
+            new PropertyMetadata(false, OnShowValuesLabelChanged));
+
+    private static void OnShowValuesLabelChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RangeSliderCustom control) control.RefreshValuesLabel();
+    }
+
     public bool ValueTooltipCombined
     {
         get => (bool)GetValue(ValueTooltipCombinedProperty);
         set => SetValue(ValueTooltipCombinedProperty, value);
+    }
+
+    /// <summary>
+    /// Affiche en permanence un label « basse – haute » sous le slider.
+    /// Faux par défaut.
+    /// </summary>
+    public bool ShowValuesLabel
+    {
+        get => (bool)GetValue(ShowValuesLabelProperty);
+        set => SetValue(ShowValuesLabelProperty, value);
     }
 
     /// <summary>
@@ -625,6 +654,7 @@ public class RangeSliderCustom : Control
     private Thumb? _lowerThumb;
     private Thumb? _upperThumb;
     private Grid? _grid;
+    private TextBlock? _valuesLabel;
     private Border? _badge; // pastille badge (v38), créée une seule fois
 
     // Épaisseur de la piste et de la plage, en px (comme le
@@ -655,9 +685,14 @@ public class RangeSliderCustom : Control
         // focus, voir le handler). Assignation directe : c'est un
         // comportement, aucun Style n'est censé le définir (RA5.5).
         Focusable = true;
-        // Texte noir par défaut (cohérence avec les autres contrôles :
-        // SetValue, pas SetCurrentValue — l'héritage l'écrase).
-        SetValue(ForegroundProperty, Media.Brushes.Black);
+        // V13 (v53) : Foreground suit le thème (blanc en sombre, noir en
+        // clair) via la clé ThemeForeground — le label des valeurs en
+        // hérite, sinon il resterait noir sur fond sombre (même cause
+        // que V1 du CheckBoxCustom). Même mécanisme et même compromis
+        // RA5.4 que le CheckBoxCustom (v53) : un attribut Foreground en
+        // XAML reprend le dessus, un Setter de Style non ; sans
+        // ThemeManager, le Setter du style implicite (noir) reprend.
+        SetResourceReference(ForegroundProperty, ThemeManager.ForegroundKey);
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -693,6 +728,7 @@ public class RangeSliderCustom : Control
         }
 
         PositionThumbs();
+        RefreshValuesLabel();
         if (oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
@@ -710,6 +746,7 @@ public class RangeSliderCustom : Control
         }
 
         PositionThumbs();
+        RefreshValuesLabel();
         if (oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
@@ -793,6 +830,27 @@ public class RangeSliderCustom : Control
 
     #endregion
 
+    #region Label des valeurs (ShowValuesLabel)
+
+    // Label permanent sous le slider (« 20 – 80 », v53). Texte mis à
+    // jour en code à chaque changement de valeur (même format que les
+    // bulles : FormatTooltipValue, « 0.## » par défaut) ; visible
+    // seulement si ShowValuesLabel est vrai (sinon Collapsed : la
+    // rangée du label vaut 0, le layout ne change pas). Null-guarded
+    // (RA6.1) : le callback ShowValuesLabel peut arriver avant
+    // OnApplyTemplate. La couleur vient de Foreground (héritage) :
+    // elle suit le thème via le constructeur.
+    private void RefreshValuesLabel()
+    {
+        if (_valuesLabel == null) return;
+        _valuesLabel.Text = FormatTooltipValue(LowerValue) + " – " + FormatTooltipValue(UpperValue);
+        _valuesLabel.Visibility = ShowValuesLabel
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    #endregion
+
     #region Template + état initial
 
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -841,6 +899,7 @@ public class RangeSliderCustom : Control
         _fill = Template.FindName("fillBorder", this) as Border;
         _lowerThumb = Template.FindName("lowerThumb", this) as Thumb;
         _upperThumb = Template.FindName("upperThumb", this) as Thumb;
+        _valuesLabel = Template.FindName("valuesLabel", this) as TextBlock;
         // (Repli : si FindName ne retrouvait pas la grille racine,
         // on la prend comme premier enfant visuel — c'est elle.)
         _grid = Template.FindName("rangeGrid", this) as Grid
@@ -885,6 +944,7 @@ public class RangeSliderCustom : Control
         // LowerValue / UpperValue ont pu être posées en XAML avant
         // que le template existe.
         PositionThumbs();
+        RefreshValuesLabel();
     }
 
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
@@ -1308,6 +1368,17 @@ public class RangeSliderCustom : Control
         grid.Name = "rangeGrid";
         grid.SetValue(Grid.BackgroundProperty, Brushes.Transparent); // zone cliquable
 
+        // Deux rangées (v53, ShowValuesLabel) : le slider (Star : toute
+        // la hauteur, comme avant — la piste reste centrée / étirée
+        // comme sans label) et le label des valeurs (Auto : 0 quand
+        // il est caché). La pastille badge reste dans la rangée 0.
+        FrameworkElementFactory rowSlider = new(typeof(RowDefinition));
+        rowSlider.SetValue(RowDefinition.HeightProperty, new GridLength(1, GridUnitType.Star));
+        FrameworkElementFactory rowLabel = new(typeof(RowDefinition));
+        rowLabel.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
+        grid.AppendChild(rowSlider);
+        grid.AppendChild(rowLabel);
+
         if (vertical)
         {
             grid.SetBinding(
@@ -1431,12 +1502,28 @@ public class RangeSliderCustom : Control
             upperThumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         }
 
-        // Ordre : piste, plage, pastille basse, pastille haute.
+        // Label des valeurs (v53) : sous le slider, centré, caché tant
+        // que ShowValuesLabel est faux (RefreshValuesLabel gère le texte
+        // + la visibilité). Sa taille suit FontSize (hérité du contrôle,
+        // comme le % des ProgressBar) ; sa couleur est Foreground
+        // (héritage, suit le thème via le constructeur).
+        FrameworkElementFactory valuesLabel = new(typeof(TextBlock));
+        valuesLabel.Name = "valuesLabel";
+        valuesLabel.SetValue(Controls.Grid.RowProperty, 1);
+        valuesLabel.SetBinding(
+            Controls.TextBlock.FontSizeProperty,
+            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+        valuesLabel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        valuesLabel.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 6, 0, 0));
+        valuesLabel.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+
+        // Ordre : piste, plage, pastille basse, pastille haute, label.
         // La haute est AU-DESSUS quand les deux sont superposées.
         grid.AppendChild(track);
         grid.AppendChild(fill);
         grid.AppendChild(lowerThumb);
         grid.AppendChild(upperThumb);
+        grid.AppendChild(valuesLabel);
 
         Controls.ControlTemplate template = new(typeof(RangeSliderCustom));
         template.VisualTree = grid;

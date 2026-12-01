@@ -7,7 +7,9 @@
 // replie dans un menu hamburger (≡) quand le contrôle est trop étroit
 // (comme le collapse d'une navbar Bootstrap). Mode lecture Markdown
 // (MarkdownPreview, comme Obsidian) : le texte source s'affiche mis en
-// forme, en lecture seule.
+// forme, en lecture seule, avec un bouton de bascule visible
+// « Source ⇄ Aperçu » dans la barre (v53). Une barre de statut en bas
+// affiche les compteurs (ShowStatusBar, vrai par défaut, v53).
 // Wrapper Control (comme PasswordBoxCustom) autour d'un vrai RichTextBox :
 // la barre d'outils et l'aperçu imposent un conteneur, et on garde le
 // Document / la sélection du RichTextBox d'origine.
@@ -22,12 +24,14 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
@@ -43,7 +47,6 @@ namespace CustomObjectWPF.Model;
 /// lecture Markdown (MarkdownPreview). Le texte brut (ou la source
 /// Markdown) passe par Text ; le document mis en forme par Document.
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(RichTextBoxCustom))]
 public class RichTextBoxCustom : Control
 {
     #region Dependency Properties
@@ -84,8 +87,10 @@ public class RichTextBoxCustom : Control
 
     /// <summary>
     /// Mode lecture Markdown (comme Obsidian) : le texte s'affiche mis
-    /// en forme, en lecture seule, au lieu de la zone d'édition. La
-    /// barre d'outils est désactivée dans ce mode. Faux par défaut.
+    /// en forme, en lecture seule, au lieu de la zone d'édition. Les
+    /// boutons de mise en forme sont désactivés dans ce mode, sauf le
+    /// bouton de bascule « Source ⇄ Aperçu » (v53, P8) qui permet de
+    /// revenir à l'édition. Faux par défaut.
     /// </summary>
     public static readonly DependencyProperty MarkdownPreviewProperty =
         DependencyProperty.Register(
@@ -115,7 +120,7 @@ public class RichTextBoxCustom : Control
             nameof(SearchText),
             typeof(string),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(string.Empty));
+            new PropertyMetadata(string.Empty, OnSearchTextChanged));
 
     private static readonly DependencyPropertyKey WordCountPropertyKey =
         DependencyProperty.RegisterReadOnly(
@@ -349,6 +354,53 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(new CornerRadius(4)));
 
+    /// <summary>
+    /// Affiche la barre de statut en bas du controle (nombre de mots
+    /// et de caracteres, comme dans Word). Les compteurs restent
+    /// lisibles par les proprietes WordCount / CharacterCount, meme
+    /// quand la barre est cachee. Vrai par defaut (v53, P12).
+    /// </summary>
+    public static readonly DependencyProperty ShowStatusBarProperty =
+        DependencyProperty.Register(
+            nameof(ShowStatusBar),
+            typeof(bool),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(true, OnShowStatusBarChanged));
+
+    /// <summary>
+    /// Fond de la liste deroulante de la police et de la taille
+    /// (barre d'outils). null (defaut) = fond systeme de la liste.
+    /// </summary>
+    public static readonly DependencyProperty ToolbarDropDownBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ToolbarDropDownBackground),
+            typeof(Brush),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(null, OnToolbarPropertyChanged));
+
+    /// <summary>
+    /// Couleur du texte de la liste deroulante de la police et de la
+    /// taille (barre d'outils). null (defaut) = couleur systeme.
+    /// </summary>
+    public static readonly DependencyProperty ToolbarDropDownForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ToolbarDropDownForeground),
+            typeof(Brush),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(null, OnToolbarPropertyChanged));
+
+    /// <summary>
+    /// Couleur de la bordure de la liste deroulante de la police et
+    /// de la taille (barre d'outils). null (defaut) = bordure systeme.
+    /// (Pose aussi la bordure du champ ferme de la liste.)
+    /// </summary>
+    public static readonly DependencyProperty ToolbarDropDownBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(ToolbarDropDownBorderBrush),
+            typeof(Brush),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(null, OnToolbarPropertyChanged));
+
     #endregion
 
     #region Propriétés
@@ -544,6 +596,37 @@ public class RichTextBoxCustom : Control
         set => SetValue(ToolbarButtonCornerRadiusProperty, value);
     }
 
+    /// <summary>
+    /// Affiche la barre de statut en bas du controle (WordCount /
+    /// CharacterCount, comme dans Word). Vrai par defaut.
+    /// </summary>
+    public bool ShowStatusBar
+    {
+        get => (bool)GetValue(ShowStatusBarProperty);
+        set => SetValue(ShowStatusBarProperty, value);
+    }
+
+    /// <summary>Fond de la liste deroulante police/taille. null (defaut) = fond systeme.</summary>
+    public Brush? ToolbarDropDownBackground
+    {
+        get => (Brush?)GetValue(ToolbarDropDownBackgroundProperty);
+        set => SetValue(ToolbarDropDownBackgroundProperty, value);
+    }
+
+    /// <summary>Couleur du texte de la liste deroulante police/taille. null (defaut) = couleur systeme.</summary>
+    public Brush? ToolbarDropDownForeground
+    {
+        get => (Brush?)GetValue(ToolbarDropDownForegroundProperty);
+        set => SetValue(ToolbarDropDownForegroundProperty, value);
+    }
+
+    /// <summary>Couleur de la bordure de la liste deroulante police/taille. null (defaut) = bordure systeme.</summary>
+    public Brush? ToolbarDropDownBorderBrush
+    {
+        get => (Brush?)GetValue(ToolbarDropDownBorderBrushProperty);
+        set => SetValue(ToolbarDropDownBorderBrushProperty, value);
+    }
+
     /// <summary>Sélection courante (lecture seule, relayée du RichTextBox interne).</summary>
     public TextSelection? Selection => _innerBox?.Selection;
 
@@ -573,6 +656,8 @@ public class RichTextBoxCustom : Control
     private Controls.Primitives.Popup? _overflowPopup;
     private Controls.StackPanel? _overflowPanel;
     private Controls.TextBlock? _watermark;
+    private Controls.Border? _statusBorder;
+    private Controls.TextBlock? _statusText;
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
@@ -609,6 +694,15 @@ public class RichTextBoxCustom : Control
     private Controls.Button? _btnAnnuler;
     private Controls.Button? _btnRetablir;
     private Controls.Button? _btnEffacer;
+    private Controls.Button? _btnRecherche;
+    private Controls.Primitives.ToggleButton? _btnBasculeApercu;
+    private TextBlock? _texteBasculeApercu;
+    private Controls.Primitives.Popup? _popupRecherche;
+    private Controls.TextBox? _champRecherche;
+    private TextBlock? _texteTitreRecherche;
+    private Controls.Button? _btnRechercheSuivant;
+    private Controls.Button? _btnRecherchePrecedent;
+    private TextBlock? _texteResultatRecherche;
 
     private Controls.Primitives.Popup? _popupCouleurTexte;
     private Controls.Primitives.Popup? _popupSurligneur;
@@ -621,6 +715,20 @@ public class RichTextBoxCustom : Control
 
     private Style? _styleBoutonBarre;
     private Style? _styleToggleBarre;
+
+    // Position (en caracteres de texte brut) du debut de la
+    // derniere occurrence trouvee par FindNext / FindPrevious (-1 =
+    // aucune). Sert de point de depart a la recherche suivante.
+    private int _positionRecherche = -1;
+
+    // ScrollViewer interne de chaque zone (editeur / apercu), trouve
+    // paresseusement pour la molette (v53, C3).
+    private ScrollViewer? _scrollEditeur;
+    private ScrollViewer? _scrollApercu;
+
+    // ScrollViewers des listes deroulantes police/taille deja
+    // branches sur la molette (v53, P10) : une seule fois chacun.
+    private readonly HashSet<ScrollViewer> _moletteListesAttachee = new();
 
     // Retombées neutres des boutons de la barre (quand les DPs
     // ToolbarButton* sont null) : survol et appuyé semi-transparents
@@ -669,6 +777,20 @@ public class RichTextBoxCustom : Control
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+
+        // Langue (v53, P1/E3) : les infobulles de la barre, le texte
+        // de la barre de statut et la langue du correcteur suivent
+        // la bascule FR/EN de LanguageManager. (Dés)abonnement sur
+        // Loaded/Unloaded : LanguageChanged est un événement statique,
+        // on ne garde pas de référence sur un contrôle jeté.
+        Loaded += (_, _) =>
+        {
+            LanguageManager.LanguageChanged -= SurLangueChangee;
+            LanguageManager.LanguageChanged += SurLangueChangee;
+            RefreshTextesBarreOutils();
+            RefreshLangueCorrecteur();
+        };
+        Unloaded += (_, _) => LanguageManager.LanguageChanged -= SurLangueChangee;
     }
 
     #endregion
@@ -680,6 +802,24 @@ public class RichTextBoxCustom : Control
         if (d is RichTextBoxCustom c)
         {
             c.SyncTextToInner();
+        }
+    }
+
+    private static void OnSearchTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // Le texte recherché a changé : la prochaine recherche repart
+        // du début (l'ancienne position ne veut plus rien dire).
+        if (d is RichTextBoxCustom c)
+        {
+            c._positionRecherche = -1;
+        }
+    }
+
+    private static void OnShowStatusBarChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is RichTextBoxCustom c)
+        {
+            c.RefreshStatusBar();
         }
     }
 
@@ -810,6 +950,9 @@ public class RichTextBoxCustom : Control
 
     private void InnerBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        // Le document a changé : l'ancienne position de recherche ne
+        // veut plus rien dire (v53, P9).
+        _positionRecherche = -1;
         if (_isSyncing) return;
         _isSyncing = true;
         try
@@ -847,6 +990,7 @@ public class RichTextBoxCustom : Control
         WordCount = t.Split(
             new[] { ' ', '\t', '\r', '\n' },
             StringSplitOptions.RemoveEmptyEntries).Length;
+        RefreshStatusBar();
     }
 
     /// <summary>
@@ -874,6 +1018,13 @@ public class RichTextBoxCustom : Control
             _previewBox.Document = MarkdownHelper.Parse(Text ?? string.Empty);
         }
         RefreshWatermark();
+        // Bascule Source ⇄ Aperçu (v53, P8) : on referme les popups
+        // de la barre et on (dés)active les boutons de mise en forme
+        // (seule la bascule reste active, voir RefreshEtatModeAffichage).
+        FermerPopupsCouleur();
+        if (_popupRecherche != null) _popupRecherche.IsOpen = false;
+        RefreshEtatModeAffichage();
+        RefreshBarreOutils();
     }
 
     /// <summary>Applique le zoom (ScaleTransform sur la zone d'édition : éditeur + aperçu).</summary>
@@ -913,15 +1064,17 @@ public class RichTextBoxCustom : Control
     /// </summary>
     public void ClearFormatting()
     {
+        // C1 (v53) : ApplyPropertyValue(..., DependencyProperty.UnsetValue)
+        // plantait (ArgumentException : le type 'NamedObject' n'est pas
+        // valide pour FontWeight, voir image15 du rapport) — UnsetValue
+        // n'est pas une valeur valide pour ApplyPropertyValue. La
+        // méthode prévue pour ça est ClearAllProperties : elle efface
+        // toutes les propriétés de mise en forme de la sélection
+        // (police, taille, gras, italique, soulignés, couleurs,
+        // surligneur), sans toucher aux listes ni au texte.
         if (_innerBox == null) return;
         TextSelection sel = _innerBox.Selection;
-        sel.ApplyPropertyValue(TextElement.FontWeightProperty, DependencyProperty.UnsetValue);
-        sel.ApplyPropertyValue(TextElement.FontStyleProperty, DependencyProperty.UnsetValue);
-        sel.ApplyPropertyValue(TextElement.FontFamilyProperty, DependencyProperty.UnsetValue);
-        sel.ApplyPropertyValue(TextElement.FontSizeProperty, DependencyProperty.UnsetValue);
-        sel.ApplyPropertyValue(TextElement.ForegroundProperty, DependencyProperty.UnsetValue);
-        sel.ApplyPropertyValue(TextElement.BackgroundProperty, DependencyProperty.UnsetValue);
-        sel.ApplyPropertyValue(Inline.TextDecorationsProperty, DependencyProperty.UnsetValue);
+        sel.ClearAllProperties();
         Paragraph? para = sel.Start.Paragraph;
         if (para != null) para.TextAlignment = TextAlignment.Left;
         _innerBox.Focus();
@@ -934,23 +1087,7 @@ public class RichTextBoxCustom : Control
     /// </summary>
     public bool FindNext()
     {
-        if (_innerBox == null || string.IsNullOrEmpty(SearchText)) return false;
-        string text = Text ?? string.Empty;
-        int depart = 0;
-        TextSelection sel = _innerBox.Selection;
-        if (sel != null)
-        {
-            depart = GetOffset(sel.IsEmpty ? sel.Start : sel.End);
-        }
-        int index = depart < text.Length
-            ? text.IndexOf(SearchText, depart, StringComparison.OrdinalIgnoreCase)
-            : -1;
-        if (index < 0)
-        {
-            index = text.IndexOf(SearchText, StringComparison.OrdinalIgnoreCase);
-        }
-        if (index < 0) return false;
-        return SelectionnerOccurrence(index);
+        return FindNextCore(focus: true);
     }
 
     /// <summary>
@@ -960,43 +1097,166 @@ public class RichTextBoxCustom : Control
     /// </summary>
     public bool FindPrevious()
     {
+        return FindPreviousCore(focus: true);
+    }
+
+    private bool FindNextCore(bool focus)
+    {
         if (_innerBox == null || string.IsNullOrEmpty(SearchText)) return false;
-        string text = Text ?? string.Empty;
-        int curseur = _innerBox.Selection != null
-            ? GetOffset(_innerBox.Selection.Start)
+        (string texte, List<SegmentTexte> segments) = CartographierTexte();
+        int depart = _positionRecherche >= 0
+            ? _positionRecherche + SearchText.Length
             : 0;
-        int index = curseur > 0
-            ? text.LastIndexOf(SearchText, curseur - 1, StringComparison.OrdinalIgnoreCase)
+        int index = depart <= texte.Length
+            ? texte.IndexOf(SearchText, depart, StringComparison.OrdinalIgnoreCase)
             : -1;
         if (index < 0)
         {
-            index = text.LastIndexOf(SearchText, StringComparison.OrdinalIgnoreCase);
+            index = texte.IndexOf(SearchText, StringComparison.OrdinalIgnoreCase);
         }
-        if (index < 0) return false;
-        return SelectionnerOccurrence(index);
+        if (index < 0)
+        {
+            _positionRecherche = -1;
+            return false;
+        }
+        return SelectionnerOccurrence(segments, texte, index, focus);
     }
 
-    private bool SelectionnerOccurrence(int index)
+    private bool FindPreviousCore(bool focus)
+    {
+        if (_innerBox == null || string.IsNullOrEmpty(SearchText)) return false;
+        (string texte, List<SegmentTexte> segments) = CartographierTexte();
+        int index;
+        if (_positionRecherche > 0)
+        {
+            index = texte.LastIndexOf(SearchText, _positionRecherche - 1,
+                StringComparison.OrdinalIgnoreCase);
+        }
+        else
+        {
+            index = texte.LastIndexOf(SearchText, StringComparison.OrdinalIgnoreCase);
+        }
+        if (index < 0)
+        {
+            index = texte.LastIndexOf(SearchText, StringComparison.OrdinalIgnoreCase);
+        }
+        if (index < 0)
+        {
+            _positionRecherche = -1;
+            return false;
+        }
+        return SelectionnerOccurrence(segments, texte, index, focus);
+    }
+
+    private bool SelectionnerOccurrence(List<SegmentTexte> segments, string texte, int index, bool focus)
     {
         if (_innerBox == null) return false;
-        TextPointer? debut = PointerAt(index);
-        TextPointer? fin = debut?.GetPositionAtOffset(SearchText.Length);
+        TextPointer? debut = PointerVersIndex(segments, index, texte);
+        TextPointer? fin = PointerVersIndex(segments, index + SearchText.Length, texte);
         if (debut == null || fin == null) return false;
         _innerBox.Selection.Select(debut, fin);
-        _innerBox.Focus();
+        _positionRecherche = index;
+        if (focus) _innerBox.Focus();
         return true;
     }
 
-    private int GetOffset(TextPointer pointeur)
+    // Un segment de texte brut : un Run du document et l'index de
+    // son premier caractère dans le texte brut reconstruit.
+    private sealed record SegmentTexte(TextPointer Debut, int IndexDebut, string Texte);
+
+    /// <summary>
+    /// Reconstruit le texte brut du document, Run par Run, dans
+    /// l'ordre, avec "\r\n" entre les blocs (comme TextRange.Text).
+    /// Chaque Run est repéré par son TextPointer de début : on peut
+    /// ensuite retrouver la position exacte d'un index de caractère.
+    /// </summary>
+    private (string Texte, List<SegmentTexte> Segments) CartographierTexte()
     {
-        if (_innerBox == null) return 0;
-        return _innerBox.Document.ContentStart.GetOffsetToPosition(pointeur);
+        var segments = new List<SegmentTexte>();
+        var texte = new StringBuilder();
+        bool dejaEcrit = false;
+        if (_innerBox == null) return (string.Empty, segments);
+
+        void Blocs(BlockCollection blocs)
+        {
+            foreach (Block bloc in blocs)
+            {
+                switch (bloc)
+                {
+                    case Paragraph para:
+                        if (dejaEcrit) texte.Append("\r\n");
+                        dejaEcrit = true;
+                        Inlines(para.Inlines);
+                        break;
+                    case List liste:
+                        foreach (ListItem item in liste.ListItems) Blocs(item.Blocks);
+                        break;
+                    case Section section:
+                        Blocs(section.Blocks);
+                        break;
+                    default:
+                        break; // Table, BlockUIContainer : pas de texte brut ici
+                }
+            }
+        }
+
+        void Inlines(InlineCollection inlines)
+        {
+            foreach (Inline inline in inlines)
+            {
+                switch (inline)
+                {
+                    case Run run:
+                        if (run.Text.Length > 0)
+                        {
+                            segments.Add(new SegmentTexte(run.ContentStart, texte.Length, run.Text));
+                            texte.Append(run.Text);
+                        }
+                        break;
+                    case Span span:
+                        Inlines(span.Inlines);
+                        break;
+                    default:
+                        break; // InlineUIContainer, etc. : pas de texte
+                }
+            }
+        }
+
+        Blocs(_innerBox.Document.Blocks);
+        return (texte.ToString(), segments);
     }
 
-    private TextPointer? PointerAt(int offset)
+    /// <summary>
+    /// TextPointer du caractère d'index donné dans le texte brut.
+    /// P9 (v53) : l'ancien code faisait
+    /// Document.ContentStart.GetPositionAtOffset(index) — or un
+    /// décalage de TextPointer compte aussi les balises (début de
+    /// paragraphe, début de Run : 2 symboles avant le premier
+    /// caractère), pas seulement les caractères. La sélection
+    /// tombait 2 caractères trop tôt (« y d » au lieu de « dog »,
+    /// image14 du rapport). Ici on ne déplace le pointeur qu'à
+    /// l'intérieur d'un seul Run, où les décalages sont de purs
+    /// caractères : la sélection tombe exactement sur l'occurrence.
+    /// </summary>
+    private TextPointer? PointerVersIndex(List<SegmentTexte> segments, int index, string texte)
     {
         if (_innerBox == null) return null;
-        return _innerBox.Document.ContentStart.GetPositionAtOffset(offset);
+        if (index >= texte.Length) return _innerBox.Document.ContentEnd;
+        if (index <= 0) return _innerBox.Document.ContentStart;
+        foreach (SegmentTexte segment in segments)
+        {
+            int fin = segment.IndexDebut + segment.Texte.Length;
+            if (index >= segment.IndexDebut && index <= fin)
+            {
+                return segment.Debut.GetPositionAtOffset(index - segment.IndexDebut);
+            }
+            if (index < segment.IndexDebut)
+            {
+                // Index dans un séparateur "\r\n" : début du Run suivant.
+                return segment.Debut;
+            }
+        }
+        return _innerBox.Document.ContentEnd;
     }
 
     #endregion
@@ -1062,6 +1322,13 @@ public class RichTextBoxCustom : Control
         {
             _innerBox.TextChanged -= InnerBox_TextChanged;
             _innerBox.SelectionChanged -= InnerBox_SelectionChanged;
+            _innerBox.PreviewMouseWheel -= Editeur_PreviewMouseWheel;
+            _innerBox.PreviewMouseLeftButtonDown -= Editeur_PreviewMouseLeftButtonDown;
+        }
+        if (_previewBox != null)
+        {
+            _previewBox.PreviewMouseWheel -= Editeur_PreviewMouseWheel;
+            _previewBox.PreviewMouseLeftButtonDown -= Editeur_PreviewMouseLeftButtonDown;
         }
         if (_hamburgerBtn != null) _hamburgerBtn.Click -= HamburgerBtn_Click;
 
@@ -1075,14 +1342,31 @@ public class RichTextBoxCustom : Control
         _overflowPanel = Template.FindName("overflowPanel", this) as Controls.StackPanel;
         _watermark = Template.FindName("watermark", this) as Controls.TextBlock;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
+        _statusBorder = Template.FindName("statusBorder", this) as Border;
+        _statusText = Template.FindName("statusText", this) as Controls.TextBlock;
 
         if (_innerBox != null)
         {
             _innerBox.TextChanged += InnerBox_TextChanged;
             _innerBox.SelectionChanged += InnerBox_SelectionChanged;
+            // Molette (v53, C3) : l'éditeur fait défiler son propre
+            // texte au lieu de la page derrière (voir
+            // Editeur_PreviewMouseWheel). Clic : referme les popups
+            // de couleur (v53, P10).
+            _innerBox.PreviewMouseWheel += Editeur_PreviewMouseWheel;
+            _innerBox.PreviewMouseLeftButtonDown += Editeur_PreviewMouseLeftButtonDown;
             _innerBox.IsReadOnly = IsReadOnly;
+            _innerBox.Language = LangueCorrecteur();
             SpellCheck.SetIsEnabled(_innerBox, SpellCheckEnabled);
         }
+        if (_previewBox != null)
+        {
+            _previewBox.PreviewMouseWheel += Editeur_PreviewMouseWheel;
+            _previewBox.PreviewMouseLeftButtonDown += Editeur_PreviewMouseLeftButtonDown;
+            _previewBox.Language = LangueCorrecteur();
+        }
+        _scrollEditeur = null;
+        _scrollApercu = null;
         if (_hamburgerBtn != null) _hamburgerBtn.Click += HamburgerBtn_Click;
         if (_overflowPopup != null && _hamburgerBtn != null)
         {
@@ -1112,6 +1396,7 @@ public class RichTextBoxCustom : Control
         RefreshZoom();
         RefreshModeAffichage();
         CreerBarreOutils();
+        RefreshStatusBar();
     }
 
     private void HamburgerBtn_Click(object sender, RoutedEventArgs e)
@@ -1155,12 +1440,15 @@ public class RichTextBoxCustom : Control
         row0.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
         var row1 = new FrameworkElementFactory(typeof(RowDefinition));
         row1.SetValue(RowDefinition.HeightProperty, new GridLength(1, GridUnitType.Star));
+        var row2 = new FrameworkElementFactory(typeof(RowDefinition));
+        row2.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
         grid.AppendChild(row0);
         grid.AppendChild(row1);
+        grid.AppendChild(row2);
 
         FrameworkElementFactory border = new(typeof(Controls.Border));
         border.Name = "glowBorder";
-        border.SetValue(Controls.Grid.RowSpanProperty, 2);
+        border.SetValue(Controls.Grid.RowSpanProperty, 3);
         border.SetBinding(
             Controls.Border.BackgroundProperty,
             new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
@@ -1312,6 +1600,25 @@ public class RichTextBoxCustom : Control
         editorGrid.AppendChild(previewBox);
         editorGrid.AppendChild(watermark);
 
+        // --- Barre de statut (ligne 2, v53, P12) : compteurs Word,
+        // comme dans Word, sous la zone d'édition. Visible par défaut
+        // (ShowStatusBar), texte posé en code (RefreshStatusBar).
+        FrameworkElementFactory statusBorder = new(typeof(Controls.Border));
+        statusBorder.Name = "statusBorder";
+        statusBorder.SetValue(Controls.Grid.RowProperty, 2);
+        statusBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(0, 1, 0, 0));
+        statusBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
+            (Color)ColorConverter.ConvertFromString("#FFE0E0E0")));
+        FrameworkElementFactory statusText = new(typeof(Controls.TextBlock));
+        statusText.Name = "statusText";
+        statusText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 2, 8, 2));
+        statusText.SetValue(Controls.TextBlock.FontSizeProperty, 11.0);
+        statusText.SetValue(UIElement.OpacityProperty, 0.75);
+        statusText.SetBinding(
+            Controls.TextBlock.ForegroundProperty,
+            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
+        statusBorder.AppendChild(statusText);
+
         // Popup du débordement (menu hamburger) : son contenu est
         // rempli en code par RefreshDebordement (lot 2).
         FrameworkElementFactory overflowPopup = new(typeof(Controls.Primitives.Popup));
@@ -1334,6 +1641,7 @@ public class RichTextBoxCustom : Control
         grid.AppendChild(border);
         grid.AppendChild(toolbarBorder);
         grid.AppendChild(editorGrid);
+        grid.AppendChild(statusBorder);
         grid.AppendChild(overflowPopup);
 
         Controls.ControlTemplate template = new(typeof(RichTextBoxCustom));
@@ -1370,8 +1678,8 @@ public class RichTextBoxCustom : Control
         });
         template.Triggers.Add(noToolbarTrigger);
 
-        // Aperçu Markdown : l'éditeur disparaît, l'aperçu apparaît,
-        // la barre est désactivée (texte en lecture seule).
+        // Aperçu Markdown : l'éditeur disparaît, l'aperçu apparaît
+        // (texte en lecture seule, boutons désactivés sauf la bascule).
         Trigger previewTrigger = new()
         {
             Property = MarkdownPreviewProperty,
@@ -1389,12 +1697,11 @@ public class RichTextBoxCustom : Control
             TargetName = "innerBox",
             Value = Visibility.Collapsed
         });
-        previewTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.IsEnabledProperty,
-            TargetName = "toolbarBorder",
-            Value = false
-        });
+        // (v53, P8) : la barre n'est plus désactivée en bloc — sinon
+        // la bascule Source ⇄ Aperçu, qui est dans la barre, serait
+        // désactivée elle aussi et on ne pourrait plus revenir à
+        // l'édition. Ce sont les boutons de mise en forme qui sont
+        // désactivés un par un (RefreshEtatModeAffichage).
         template.Triggers.Add(previewTrigger);
 
         // Désactivé : champ estompé.
@@ -1560,6 +1867,7 @@ public class RichTextBoxCustom : Control
         }
         _toolbarPanel.SizeChanged += PanneauBarre_SizeChanged;
         RefreshBarreOutils();
+        RefreshTextesBarreOutils();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RefreshDebordement));
     }
 
@@ -1574,61 +1882,100 @@ public class RichTextBoxCustom : Control
         _styleToggleBarre = CreerStyleBoutonBarre(estToggle: true);
 
         // Police : toutes les polices du système, triées par nom.
+        // MaxDropDownHeight (v53, P10) : la liste est bornée, avec
+        // sa propre barre de défilement.
         _comboPolice = new Controls.ComboBox
         {
             Width = 130,
-            ToolTip = "Font",
+            ToolTip = TexteLangue("RichTextBox_Toolbar_Font", "Font"),
             ItemsSource = Fonts.SystemFontFamilies.OrderBy(f => f.Source).ToList(),
+            MaxDropDownHeight = 200,
             Margin = new Thickness(1)
         };
         _comboPolice.SelectionChanged += ComboPolice_SelectionChanged;
+        _comboPolice.DropDownOpened += Combo_DropDownOpened;
 
         // Taille : liste + saisie libre (comme dans Word).
         _comboTaille = new Controls.ComboBox
         {
             Width = 64,
-            ToolTip = "Size",
+            ToolTip = TexteLangue("RichTextBox_Toolbar_Size", "Size"),
             ItemsSource = TaillesPolice.ToList(),
             IsEditable = true,
+            MaxDropDownHeight = 200,
             Margin = new Thickness(1)
         };
         _comboTaille.SelectionChanged += ComboTaille_SelectionChanged;
         _comboTaille.LostFocus += ComboTaille_LostFocus;
+        _comboTaille.DropDownOpened += Combo_DropDownOpened;
 
-        _btnGras = CreerToggle("Bold", IconeLettre("B", FontWeights.Bold, null),
+        _btnGras = CreerToggle(TexteLangue("RichTextBox_Toolbar_Bold", "Bold"), IconeLettre("B", FontWeights.Bold, null),
             (s, e) => BasculerGras());
-        _btnItalique = CreerToggle("Italic", IconeLettre("I", FontWeights.Normal, FontStyles.Italic),
+        _btnItalique = CreerToggle(TexteLangue("RichTextBox_Toolbar_Italic", "Italic"), IconeLettre("I", FontWeights.Normal, FontStyles.Italic),
             (s, e) => BasculerItalique());
-        _btnSouligne = CreerToggle("Underline", IconeLettre("U", FontWeights.Normal, null, TextDecorations.Underline),
+        _btnSouligne = CreerToggle(TexteLangue("RichTextBox_Toolbar_Underline", "Underline"), IconeLettre("U", FontWeights.Normal, null, TextDecorations.Underline),
             (s, e) => BasculerSouligne());
-        _btnBarre = CreerToggle("Strikethrough", IconeLettre("S", FontWeights.Normal, null, TextDecorations.Strikethrough),
+        _btnBarre = CreerToggle(TexteLangue("RichTextBox_Toolbar_Strikethrough", "Strikethrough"), IconeLettre("S", FontWeights.Normal, null, TextDecorations.Strikethrough),
             (s, e) => BasculerBarre());
 
-        _btnCouleurTexte = CreerBoutonAction("Text color", CreerIconeCouleurTexte(),
+        _btnCouleurTexte = CreerBoutonAction(TexteLangue("RichTextBox_Toolbar_TextColor", "Text color"), CreerIconeCouleurTexte(),
             (s, e) => BasculerPopupCouleurTexte());
-        _btnSurligneur = CreerBoutonAction("Highlight", CreerIconeSurligneur(),
+        _btnSurligneur = CreerBoutonAction(TexteLangue("RichTextBox_Toolbar_Highlight", "Highlight"), CreerIconeSurligneur(),
             (s, e) => BasculerPopupSurligneur());
 
-        _btnAlignGauche = CreerToggle("Align left", CreerIconeAlignement(TextAlignment.Left),
+        _btnAlignGauche = CreerToggle(TexteLangue("RichTextBox_Toolbar_AlignLeft", "Align left"), CreerIconeAlignement(TextAlignment.Left),
             (s, e) => AppliquerAlignement(TextAlignment.Left));
-        _btnAlignCentre = CreerToggle("Align center", CreerIconeAlignement(TextAlignment.Center),
+        _btnAlignCentre = CreerToggle(TexteLangue("RichTextBox_Toolbar_AlignCenter", "Align center"), CreerIconeAlignement(TextAlignment.Center),
             (s, e) => AppliquerAlignement(TextAlignment.Center));
-        _btnAlignDroite = CreerToggle("Align right", CreerIconeAlignement(TextAlignment.Right),
+        _btnAlignDroite = CreerToggle(TexteLangue("RichTextBox_Toolbar_AlignRight", "Align right"), CreerIconeAlignement(TextAlignment.Right),
             (s, e) => AppliquerAlignement(TextAlignment.Right));
-        _btnAlignJustifie = CreerToggle("Justify", CreerIconeAlignement(TextAlignment.Justify),
+        _btnAlignJustifie = CreerToggle(TexteLangue("RichTextBox_Toolbar_Justify", "Justify"), CreerIconeAlignement(TextAlignment.Justify),
             (s, e) => AppliquerAlignement(TextAlignment.Justify));
 
-        _btnPuces = CreerToggle("Bullets", CreerIconePuces(),
+        _btnPuces = CreerToggle(TexteLangue("RichTextBox_Toolbar_Bullets", "Bullets"), CreerIconePuces(),
             (s, e) => BasculerPuces());
-        _btnNumeros = CreerToggle("Numbering", CreerIconeNumeros(),
+        _btnNumeros = CreerToggle(TexteLangue("RichTextBox_Toolbar_Numbering", "Numbering"), CreerIconeNumeros(),
             (s, e) => BasculerNumeros());
 
-        _btnAnnuler = CreerBoutonAction("Undo", IconeFleche(retour: true),
+        _btnAnnuler = CreerBoutonAction(TexteLangue("RichTextBox_Toolbar_Undo", "Undo"), IconeFleche(retour: true),
             (s, e) => { _innerBox?.Undo(); RefreshBarreOutils(); });
-        _btnRetablir = CreerBoutonAction("Redo", IconeFleche(retour: false),
+        _btnRetablir = CreerBoutonAction(TexteLangue("RichTextBox_Toolbar_Redo", "Redo"), IconeFleche(retour: false),
             (s, e) => { _innerBox?.Redo(); RefreshBarreOutils(); });
-        _btnEffacer = CreerBoutonAction("Clear formatting", CreerIconeEffacer(),
+        _btnEffacer = CreerBoutonAction(TexteLangue("RichTextBox_Toolbar_ClearFormatting", "Clear formatting"), CreerIconeEffacer(),
             (s, e) => { ClearFormatting(); RefreshBarreOutils(); });
+
+        // Recherche (v53, P9) : ouvre la mini boîte de dialogue de
+        // recherche (champ + Suivant/Précédent).
+        _btnRecherche = CreerBoutonAction(
+            TexteLangue("RichTextBox_Toolbar_Search", "Search"), CreerIconeLoupe(),
+            (s, e) => BasculerPopupRecherche());
+
+        // Bascule Markdown (v53, P8) : bouton VISIBLE avec libellé
+        // explicite (pas juste une icône) — Samuel n'avait pas vu
+        // qu'on pouvait basculer. Le clic inverse MarkdownPreview ;
+        // l'état coché suit la propriété (RefreshBarreOutils).
+        _btnBasculeApercu = new Controls.Primitives.ToggleButton
+        {
+            Height = 28,
+            MinWidth = 110,
+            Margin = new Thickness(1),
+            ToolTip = TexteLangue("RichTextBox_Toolbar_MarkdownTooltip",
+                "Switch between source and preview"),
+            Style = _styleToggleBarre
+        };
+        _texteBasculeApercu = new TextBlock
+        {
+            Text = TexteLangue("RichTextBox_Toolbar_Markdown", "Source ⇄ Aperçu"),
+            FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 6, 0)
+        };
+        _btnBasculeApercu.Content = _texteBasculeApercu;
+        _btnBasculeApercu.Click += (s, e) => { MarkdownPreview = !MarkdownPreview; };
+
+        // Popup de recherche (v53, P9).
+        CreerPopupRecherche();
 
         // Popups de couleur (ColorPickerCustom de la librairie, règle 8 de Samuel).
         _popupCouleurTexte = CreerPopupCouleur(
@@ -1660,6 +2007,10 @@ public class RichTextBoxCustom : Control
         _barreItems.Add(_btnAnnuler);
         _barreItems.Add(_btnRetablir);
         _barreItems.Add(_btnEffacer);
+        _barreItems.Add(CreerSeparateur());
+        _barreItems.Add(_btnRecherche);
+        _barreItems.Add(CreerSeparateur());
+        _barreItems.Add(_btnBasculeApercu);
     }
 
     private Controls.Primitives.ToggleButton CreerToggle(
@@ -1753,7 +2104,14 @@ public class RichTextBoxCustom : Control
         {
             PlacementTarget = cible,
             Placement = PlacementMode.Bottom,
-            StaysOpen = false,
+            // StaysOpen = true (v53, P10) : à false, la Popup capte
+            // la souris et avale les clics sur la Popup du
+            // ColorPicker (ses pastilles sont dans leur propre
+            // Popup) — on ne pouvait jamais choisir de couleur, le
+            // surligneur (et la couleur de texte) semblaient ne pas
+            // marcher. Fermeture : bouton de la barre (bascule),
+            // clic dans l'éditeur, ou ouverture de l'autre popup.
+            StaysOpen = true,
             AllowsTransparency = true,
             Child = cadre
         };
@@ -1762,6 +2120,10 @@ public class RichTextBoxCustom : Control
     private void BasculerPopupCouleurTexte()
     {
         if (_popupCouleurTexte == null) return;
+        // Le menu hamburger (StaysOpen=false) capte la souris : on
+        // le referme avant d'ouvrir la popup de couleur (v53, P10).
+        FermerPopupDebordement();
+        if (_popupSurligneur != null) _popupSurligneur.IsOpen = false;
         if (!_popupCouleurTexte.IsOpen && _pickerCouleurTexte != null)
         {
             // Le picker s'ouvre sur la couleur de la sélection (ou la dernière).
@@ -1783,6 +2145,10 @@ public class RichTextBoxCustom : Control
     private void BasculerPopupSurligneur()
     {
         if (_popupSurligneur == null) return;
+        // Le menu hamburger (StaysOpen=false) capte la souris : on
+        // le referme avant d'ouvrir la popup de couleur (v53, P10).
+        FermerPopupDebordement();
+        if (_popupCouleurTexte != null) _popupCouleurTexte.IsOpen = false;
         if (!_popupSurligneur.IsOpen && _pickerSurligneur != null)
         {
             // Garde : poser SelectedColor ne doit pas appliquer la couleur.
@@ -2072,6 +2438,7 @@ public class RichTextBoxCustom : Control
             _barreCouleurTexte.Fill = new SolidColorBrush(couleur);
         }
         AppliquerProprieteCaractere(TextElement.ForegroundProperty, new SolidColorBrush(couleur));
+        ReduireSelectionPourVoirResultat();
     }
 
     private void AppliquerSurligneur(Media.Color couleur)
@@ -2082,6 +2449,7 @@ public class RichTextBoxCustom : Control
             _barreSurligneur.Fill = new SolidColorBrush(couleur);
         }
         AppliquerProprieteCaractere(TextElement.BackgroundProperty, new SolidColorBrush(couleur));
+        ReduireSelectionPourVoirResultat();
     }
 
     private void AppliquerAlignement(TextAlignment alignement)
@@ -2249,6 +2617,15 @@ public class RichTextBoxCustom : Control
                 _barreSurligneur.Fill = new SolidColorBrush(
                     CouleurSelection(TextElement.BackgroundProperty, _dernierSurligneur));
             }
+
+            // Bascule Markdown (v53, P8) : l'état coché suit la propriété.
+            if (_btnBasculeApercu != null) _btnBasculeApercu.IsChecked = MarkdownPreview;
+
+            // Listes déroulantes police/taille (v53, P32).
+            AppliquerStyleListesDeroulantes();
+
+            // Mode aperçu (v53, P8) : seule la bascule reste active.
+            RefreshEtatModeAffichage();
         }
         finally
         {
@@ -2301,12 +2678,449 @@ public class RichTextBoxCustom : Control
             _btnGras, _btnItalique, _btnSouligne, _btnBarre,
             _btnCouleurTexte, _btnSurligneur,
             _btnAlignGauche, _btnAlignCentre, _btnAlignDroite, _btnAlignJustifie,
-            _btnPuces, _btnNumeros, _btnAnnuler, _btnRetablir, _btnEffacer
+            _btnPuces, _btnNumeros, _btnAnnuler, _btnRetablir, _btnEffacer,
+            _btnRecherche, _btnBasculeApercu
         };
         foreach (Control? bouton in boutons)
         {
             if (bouton != null) yield return bouton;
         }
+    }
+
+    #endregion
+
+    #region Barre d'outils v53 (langue, bascule, recherche, statut, molette)
+
+    // Texte d'interface dans la langue active (P1) : vient de la
+    // table de langue ; tant que la clé n'y est pas (v53), on garde
+    // le texte anglais d'origine (aucune régression en attendant).
+    private static string TexteLangue(string cle, string repliAnglais)
+    {
+        string valeur = LanguageManager.Get(cle);
+        return valeur == cle ? repliAnglais : valeur;
+    }
+
+    // (Ré)applique les textes de la barre dans la langue active :
+    // infobulles des boutons et des combos, libellé de la bascule,
+    // titres de la popup de recherche. Appelé à la création de la
+    // barre et à chaque changement de langue (SurLangueChangee).
+    private void RefreshTextesBarreOutils()
+    {
+        if (_comboPolice != null) _comboPolice.ToolTip = TexteLangue("RichTextBox_Toolbar_Font", "Font");
+        if (_comboTaille != null) _comboTaille.ToolTip = TexteLangue("RichTextBox_Toolbar_Size", "Size");
+        if (_btnGras != null) _btnGras.ToolTip = TexteLangue("RichTextBox_Toolbar_Bold", "Bold");
+        if (_btnItalique != null) _btnItalique.ToolTip = TexteLangue("RichTextBox_Toolbar_Italic", "Italic");
+        if (_btnSouligne != null) _btnSouligne.ToolTip = TexteLangue("RichTextBox_Toolbar_Underline", "Underline");
+        if (_btnBarre != null) _btnBarre.ToolTip = TexteLangue("RichTextBox_Toolbar_Strikethrough", "Strikethrough");
+        if (_btnCouleurTexte != null) _btnCouleurTexte.ToolTip = TexteLangue("RichTextBox_Toolbar_TextColor", "Text color");
+        if (_btnSurligneur != null) _btnSurligneur.ToolTip = TexteLangue("RichTextBox_Toolbar_Highlight", "Highlight");
+        if (_btnAlignGauche != null) _btnAlignGauche.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignLeft", "Align left");
+        if (_btnAlignCentre != null) _btnAlignCentre.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignCenter", "Align center");
+        if (_btnAlignDroite != null) _btnAlignDroite.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignRight", "Align right");
+        if (_btnAlignJustifie != null) _btnAlignJustifie.ToolTip = TexteLangue("RichTextBox_Toolbar_Justify", "Justify");
+        if (_btnPuces != null) _btnPuces.ToolTip = TexteLangue("RichTextBox_Toolbar_Bullets", "Bullets");
+        if (_btnNumeros != null) _btnNumeros.ToolTip = TexteLangue("RichTextBox_Toolbar_Numbering", "Numbering");
+        if (_btnAnnuler != null) _btnAnnuler.ToolTip = TexteLangue("RichTextBox_Toolbar_Undo", "Undo");
+        if (_btnRetablir != null) _btnRetablir.ToolTip = TexteLangue("RichTextBox_Toolbar_Redo", "Redo");
+        if (_btnEffacer != null) _btnEffacer.ToolTip = TexteLangue("RichTextBox_Toolbar_ClearFormatting", "Clear formatting");
+        if (_btnRecherche != null) _btnRecherche.ToolTip = TexteLangue("RichTextBox_Toolbar_Search", "Search");
+        if (_btnBasculeApercu != null) _btnBasculeApercu.ToolTip = TexteLangue("RichTextBox_Toolbar_MarkdownTooltip", "Switch between source and preview");
+        if (_texteBasculeApercu != null) _texteBasculeApercu.Text = TexteLangue("RichTextBox_Toolbar_Markdown", "Source ⇄ Aperçu");
+        if (_hamburgerBtn != null) _hamburgerBtn.ToolTip = TexteLangue("RichTextBox_Toolbar_MoreTools", "More tools");
+        if (_texteTitreRecherche != null) _texteTitreRecherche.Text = TexteLangue("RichTextBox_Search_Title", "Search in the text");
+        if (_btnRechercheSuivant != null) _btnRechercheSuivant.Content = TexteLangue("RichTextBox_Search_Next", "Next");
+        if (_btnRecherchePrecedent != null) _btnRecherchePrecedent.Content = TexteLangue("RichTextBox_Search_Previous", "Previous");
+    }
+
+    // Changement de langue (bascule FR/EN de LanguageManager) : les
+    // textes de la barre, la barre de statut et la langue du
+    // correcteur suivent (P1, P12, E3).
+    private void SurLangueChangee(object? sender, LanguageChangedEventArgs e)
+    {
+        RefreshTextesBarreOutils();
+        RefreshStatusBar();
+        RefreshLangueCorrecteur();
+    }
+
+    /// <summary>
+    /// En aperçu Markdown (v53, P8), les boutons de mise en forme
+    /// sont désactivés — sauf la bascule Source ⇄ Aperçu, qui doit
+    /// rester cliquable pour revenir à l'édition (l'ancien trigger
+    /// désactivait toute la barre, bascule comprise).
+    /// </summary>
+    private void RefreshEtatModeAffichage()
+    {
+        if (!_barreCreee) return;
+        foreach (FrameworkElement item in _barreItems)
+        {
+            item.IsEnabled = item == _btnBasculeApercu || !MarkdownPreview;
+        }
+        if (_hamburgerBtn != null) _hamburgerBtn.IsEnabled = true;
+    }
+
+    /// <summary>
+    /// Barre de statut (v53, P12) : visibilité (ShowStatusBar) et
+    /// texte « X mots · Y caractères » dans la langue active.
+    /// </summary>
+    private void RefreshStatusBar()
+    {
+        if (_statusBorder != null)
+        {
+            _statusBorder.Visibility = ShowStatusBar ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (_statusText == null) return;
+        string format = LanguageManager.Get("RichTextBox_StatusBar");
+        if (format == "RichTextBox_StatusBar")
+        {
+            // Clé pas encore dans la table (v53) : repli selon la langue active.
+            format = LanguageManager.Current == "Français"
+                ? "{0} mots · {1} caractères"
+                : "{0} words · {1} characters";
+        }
+        _statusText.Text = string.Format(CultureInfo.CurrentCulture, format, WordCount, CharacterCount);
+    }
+
+    /// <summary>
+    /// Repose la langue du correcteur sur la langue de l'appli
+    /// (v53, E3) et force le rechargement du dictionnaire.
+    /// </summary>
+    private void RefreshLangueCorrecteur()
+    {
+        XmlLanguage langue = LangueCorrecteur();
+        if (_innerBox != null) _innerBox.Language = langue;
+        if (_previewBox != null) _previewBox.Language = langue;
+        if (_innerBox != null && SpellCheckEnabled)
+        {
+            // Le dictionnaire se choisit à l'activation : on
+            // réactive pour qu'il recharge dans la nouvelle langue.
+            SpellCheck.SetIsEnabled(_innerBox, false);
+            SpellCheck.SetIsEnabled(_innerBox, true);
+        }
+    }
+
+    /// <summary>
+    /// Langue du correcteur : celle de la bascule FR/EN de
+    /// LanguageManager (fr-FR / en-US ; de-DE et es-ES aussi, les 4
+    /// langues du correcteur WPF). Sans table enregistrée, l'appli
+    /// n'utilise pas LanguageManager : on garde la langue héritée
+    /// du contrôle (xml:lang de la fenêtre hôte).
+    /// </summary>
+    private XmlLanguage LangueCorrecteur()
+    {
+        if (!LanguageManager.Available.Contains(LanguageManager.Current)) return Language;
+        return LanguageManager.Current switch
+        {
+            "Français" => XmlLanguage.GetLanguage("fr-FR"),
+            "English" => XmlLanguage.GetLanguage("en-US"),
+            "Deutsch" => XmlLanguage.GetLanguage("de-DE"),
+            "Español" => XmlLanguage.GetLanguage("es-ES"),
+            _ => Language,
+        };
+    }
+
+    /// <summary>
+    /// Molette sur l'éditeur ou l'aperçu (v53, C3) : elle fait
+    /// défiler le texte, pas la page derrière — le contrôle se
+    /// suffit à lui-même, sans code dans la fenêtre hôte (A1). Quand
+    /// l'éditeur est déjà en haut / en bas, on laisse filer (la
+    /// page défile). Même motif que ComboBoxCustom (v38).
+    /// </summary>
+    private void Editeur_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not Controls.RichTextBox boite) return;
+        ScrollViewer? scroll;
+        if (boite == _innerBox)
+        {
+            scroll = _scrollEditeur ??= TrouverScrollViewerInterne(boite);
+        }
+        else if (boite == _previewBox)
+        {
+            scroll = _scrollApercu ??= TrouverScrollViewerInterne(boite);
+        }
+        else return;
+        if (scroll == null) return;
+        DefilerMolette(scroll, e);
+    }
+
+    private void Editeur_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // Clic dans le texte : on referme les popups de couleur
+        // (StaysOpen=true depuis la v53, P10).
+        FermerPopupsCouleur();
+    }
+
+    // Fait défiler le ScrollViewer interne de 3 lignes par cran de
+    // molette (le pas standard de WPF, WheelScrollLines), sans
+    // dépasser les bouts. Met e.Handled = true quand on a défilé.
+    private static void DefilerMolette(ScrollViewer scroll, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) return;
+        if (e.Delta > 0 && scroll.VerticalOffset <= 0) return;
+        if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return;
+        int crans = Math.Abs(e.Delta) / 120;
+        if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
+        int lignes = crans * SystemParameters.WheelScrollLines;
+        if (lignes <= 0) lignes = 3;
+        for (int i = 0; i < lignes; i++)
+        {
+            if (e.Delta > 0) scroll.LineUp();
+            else scroll.LineDown();
+        }
+        e.Handled = true;
+    }
+
+    // Cherche le ScrollViewer interne dans l'arbre visuel (il n'a pas
+    // de nom : on descend depuis la racine). Même helper que dans
+    // ComboBoxCustom / ListBoxCustom. Gardes Visual / Visual3D : un
+    // FlowDocument (ni l'un ni l'autre) ferait planter
+    // VisualTreeHelper.GetChildrenCount (v53, C3).
+    private static ScrollViewer? TrouverScrollViewerInterne(DependencyObject? racine)
+    {
+        if (racine is not Visual && racine is not Media.Media3D.Visual3D) return null;
+        int enfants = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < enfants; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+            if (enfant is ScrollViewer scroll) return scroll;
+            if (enfant is Visual || enfant is Media.Media3D.Visual3D)
+            {
+                ScrollViewer? trouve = TrouverScrollViewerInterne(enfant);
+                if (trouve != null) return trouve;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Une liste déroulante police/taille vient de s'ouvrir (v53,
+    /// P10) : on referme le menu hamburger (sa Popup StaysOpen=false
+    /// capte la souris et avalerait clics et molette dans la liste)
+    /// et on branche la molette sur le ScrollViewer de la liste.
+    /// </summary>
+    private void Combo_DropDownOpened(object? sender, EventArgs e)
+    {
+        FermerPopupDebordement();
+        if (sender is Controls.ComboBox combo) AttacherMoletteListeDeroulante(combo);
+    }
+
+    private void AttacherMoletteListeDeroulante(Controls.ComboBox combo)
+    {
+        // La liste est dans la Popup PART_Popup du template : on
+        // cherche son ScrollViewer (pas de nom, on descend depuis
+        // l'enfant de la Popup) et on branche la molette, une seule
+        // fois par ScrollViewer (même motif que ComboBoxCustom, v38).
+        if (combo.Template?.FindName("PART_Popup", combo) is not Controls.Primitives.Popup popup) return;
+        ScrollViewer? scroll = TrouverScrollViewerInterne(popup.Child);
+        if (scroll == null || !_moletteListesAttachee.Add(scroll)) return;
+        scroll.PreviewMouseWheel += ListeDeroulante_PreviewMouseWheel;
+    }
+
+    private void ListeDeroulante_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is ScrollViewer scroll) DefilerMolette(scroll, e);
+    }
+
+    /// <summary>
+    /// Style des listes déroulantes police/taille (v53, P32) : fond
+    /// et texte via les pinceaux système de la liste (la Popup du
+    /// template les lit en DynamicResource), bordure posée sur la
+    /// combo (elle sert aussi au champ fermé — voir le doc de la DP).
+    /// </summary>
+    private void AppliquerStyleListesDeroulantes()
+    {
+        foreach (Controls.ComboBox? combo in new[] { _comboPolice, _comboTaille })
+        {
+            if (combo == null) continue;
+            if (ToolbarDropDownBackground != null)
+                combo.Resources[SystemColors.WindowBrushKey] = ToolbarDropDownBackground;
+            else
+                combo.Resources.Remove(SystemColors.WindowBrushKey);
+            if (ToolbarDropDownForeground != null)
+                combo.Resources[SystemColors.WindowTextBrushKey] = ToolbarDropDownForeground;
+            else
+                combo.Resources.Remove(SystemColors.WindowTextBrushKey);
+            if (ToolbarDropDownBorderBrush != null)
+                combo.BorderBrush = ToolbarDropDownBorderBrush;
+            else
+                combo.ClearValue(Control.BorderBrushProperty);
+        }
+    }
+
+    private void FermerPopupsCouleur()
+    {
+        if (_popupCouleurTexte != null) _popupCouleurTexte.IsOpen = false;
+        if (_popupSurligneur != null) _popupSurligneur.IsOpen = false;
+    }
+
+    private void FermerPopupDebordement()
+    {
+        if (_overflowPopup != null) _overflowPopup.IsOpen = false;
+    }
+
+    // Mini boîte de dialogue de recherche (v53, P9) : un champ, deux
+    // boutons Suivant / Précédent (FindNext / FindPrevious) et un
+    // message « Introuvable » quand il n'y a pas de match. La
+    // recherche est en direct : chaque frappe sélectionne la première
+    // occurrence (sans prendre le focus, on tape dans la popup).
+    private void CreerPopupRecherche()
+    {
+        _texteTitreRecherche = new TextBlock
+        {
+            Text = "Search in the text",
+            FontWeight = FontWeights.Bold,
+            Margin = new Thickness(0, 0, 0, 6)
+        };
+        _champRecherche = new Controls.TextBox
+        {
+            Width = 230,
+            Margin = new Thickness(0, 0, 0, 6)
+        };
+        _champRecherche.TextChanged += Recherche_TextChanged;
+        _champRecherche.KeyDown += Recherche_KeyDown;
+
+        _btnRechercheSuivant = new Controls.Button
+        {
+            Content = "Next",
+            Width = 105,
+            Height = 28,
+            Margin = new Thickness(0, 0, 6, 0)
+        };
+        _btnRechercheSuivant.Click += (s, e) =>
+            MettreAJourResultatRecherche(FindNextCore(focus: false));
+
+        _btnRecherchePrecedent = new Controls.Button
+        {
+            Content = "Previous",
+            Width = 105,
+            Height = 28
+        };
+        _btnRecherchePrecedent.Click += (s, e) =>
+            MettreAJourResultatRecherche(FindPreviousCore(focus: false));
+
+        _texteResultatRecherche = new TextBlock
+        {
+            Margin = new Thickness(0, 6, 0, 0),
+            Foreground = new SolidColorBrush(Media.Colors.Red)
+        };
+
+        var rangee = new StackPanel { Orientation = Orientation.Horizontal };
+        rangee.Children.Add(_btnRechercheSuivant);
+        rangee.Children.Add(_btnRecherchePrecedent);
+
+        var panneau = new StackPanel();
+        panneau.Children.Add(_texteTitreRecherche);
+        panneau.Children.Add(_champRecherche);
+        panneau.Children.Add(rangee);
+        panneau.Children.Add(_texteResultatRecherche);
+
+        var cadre = new Border
+        {
+            Background = Media.Brushes.White,
+            BorderBrush = new SolidColorBrush(
+                (Color)ColorConverter.ConvertFromString("#FFABADB3")),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(8),
+            Child = panneau
+        };
+
+        _popupRecherche = new Controls.Primitives.Popup
+        {
+            PlacementTarget = _btnRecherche,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            Child = cadre
+        };
+    }
+
+    private void BasculerPopupRecherche()
+    {
+        if (_popupRecherche == null) return;
+        if (!_popupRecherche.IsOpen)
+        {
+            // Le menu hamburger (StaysOpen=false) capte la souris :
+            // on le referme avant d'ouvrir la popup (v53, P10).
+            FermerPopupDebordement();
+            FermerPopupsCouleur();
+            if (_champRecherche != null)
+            {
+                _champRecherche.Text = SearchText ?? string.Empty;
+            }
+            _popupRecherche.IsOpen = true;
+            if (_champRecherche != null)
+            {
+                _champRecherche.Focus();
+                _champRecherche.SelectAll();
+            }
+        }
+        else
+        {
+            _popupRecherche.IsOpen = false;
+        }
+    }
+
+    private void Recherche_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_champRecherche == null) return;
+        SearchText = _champRecherche.Text ?? string.Empty;
+        if (string.IsNullOrEmpty(SearchText))
+        {
+            if (_texteResultatRecherche != null) _texteResultatRecherche.Text = string.Empty;
+            return;
+        }
+        MettreAJourResultatRecherche(FindNextCore(focus: false));
+    }
+
+    private void Recherche_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            bool trouve = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift
+                ? FindPreviousCore(focus: false)
+                : FindNextCore(focus: false);
+            MettreAJourResultatRecherche(trouve);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            if (_popupRecherche != null) _popupRecherche.IsOpen = false;
+            e.Handled = true;
+        }
+    }
+
+    private void MettreAJourResultatRecherche(bool trouve)
+    {
+        if (_texteResultatRecherche == null) return;
+        _texteResultatRecherche.Text = trouve
+            ? string.Empty
+            : TexteLangue("RichTextBox_Search_NotFound", "Not found");
+    }
+
+    // Loupe (recherche) : cercle + manche, comme les autres icônes.
+    private static UIElement CreerIconeLoupe()
+    {
+        var toile = new Canvas { Width = 16, Height = 16 };
+        var cercle = new Ellipse { Width = 10, Height = 10, StrokeThickness = 1.8 };
+        Canvas.SetLeft(cercle, 1);
+        Canvas.SetTop(cercle, 1);
+        cercle.SetBinding(Shape.StrokeProperty, LierForegroundBouton());
+        var manche = new Line { X1 = 8.5, Y1 = 8.5, X2 = 14, Y2 = 14, StrokeThickness = 1.8 };
+        manche.SetBinding(Shape.StrokeProperty, LierForegroundBouton());
+        toile.Children.Add(cercle);
+        toile.Children.Add(manche);
+        return toile;
+    }
+
+    // Après une couleur, on réduit la sélection à son extrémité :
+    // tant que le texte est sélectionné, WPF le rend en bleu (couleur
+    // de sélection) et la couleur appliquée est masquée — l'utilisateur
+    // croit que ça n'a pas marché (v53, P10).
+    private void ReduireSelectionPourVoirResultat()
+    {
+        if (_innerBox == null) return;
+        TextPointer fin = _innerBox.Selection.End;
+        _innerBox.Selection.Select(fin, fin);
     }
 
     #endregion

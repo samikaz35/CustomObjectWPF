@@ -26,8 +26,12 @@ namespace CustomObjectWPF.Model;
 /// l'opacité, les flèches) se pilote par propriétés.
 ///
 /// Classe de base (RA4.1) : ScrollViewer. Tout le défilement est
-/// hérité (contenu, molette, clavier, ScrollTo*, CanContentScroll) :
-/// rien de tout ça n'est redéfini. VerticalScrollBarVisibility et
+/// hérité (contenu, clavier, ScrollTo*, CanContentScroll) : rien de
+/// tout ça n'est redéfini — sauf la molette (nouveau v53, A1/P31) :
+/// un handler PreviewMouseWheel (handledEventsToo) fait défiler CE
+/// viewer même au-dessus d'un champ de texte, en laissant les
+/// contrôles défilables imbriqués gérer leur propre molette (voir
+/// ScrollViewer_PreviewMouseWheel). VerticalScrollBarVisibility et
 /// HorizontalScrollBarVisibility sont HÉRITÉES elles aussi (Auto,
 /// Visible, Hidden, Disabled) : ne pas les redéfinir, elles
 /// pilotent déjà quand la barre apparaît ou non. Seule l'APPARENCE
@@ -59,8 +63,16 @@ namespace CustomObjectWPF.Model;
 /// ce contrôle est une enveloppe de défilement, pas un cadre — le
 /// cadre arrondi appartient au conteneur autour (ex. : une
 /// CardCustom ou une Border), sinon il faudrait découper le contenu
-/// avec une géométrie de détourage. La pastille de la scrollbar,
-/// elle, a son ScrollBarCornerRadius. Pas de Néon non plus (RA4.5.a) :
+/// avec une géométrie de détourage. La pastille de la scrollbar a
+/// son ScrollBarCornerRadius, et la piste (la barre extérieure qui
+/// contient la scrollbar) a son ScrollBarTrackCornerRadius (nouveau
+/// v53 : avant, la piste restait un rectangle aux coins vifs alors
+/// que la pastille était ronde — la scrollbar paraissait « mal
+/// arrondie » dans le dropdown du ComboBox, voir P17).
+/// Les flèches (quand ShowArrowButtons est vrai) ont aussi leurs
+/// propriétés : ScrollBarArrowBackground, ScrollBarArrowHoverBackground
+/// et ScrollBarArrowForeground (nouveau v53, P22).
+/// Pas de Néon non plus (RA4.5.a) :
 /// une lueur posée sur la zone de défilement flouterait le contenu
 /// (RA8.1 : l'effet va sur une couche de fond, jamais sur le
 /// contenu). Pas de Watermark (RA4.5) : il n'y a pas de texte à
@@ -78,7 +90,6 @@ namespace CustomObjectWPF.Model;
 ///       ScrollBarCornerRadius="5" /&gt;
 /// En code : maZone.ScrollBarThumbBrush = Brushes.Orange;
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(ScrollViewerCustom))]
 public class ScrollViewerCustom : Controls.ScrollViewer
 {
     #region Valeurs par défaut partagées (un seul design, RA5.8)
@@ -213,6 +224,22 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             new PropertyMetadata(DefaultScrollBarCornerRadius));
 
     /// <summary>
+    /// Coins arrondis de la PISTE (la barre extérieure qui contient
+    /// la scrollbar, pas la pastille). Défaut : 6, comme la pastille
+    /// (voir DefaultScrollBarCornerRadius) : la barre forme une
+    /// pilule, la pastille ne dépasse plus d'un rectangle aux coins
+    /// vifs — c'est le correctif de P17 (la scrollbar du dropdown
+    /// du ComboBox paraissait « mal arrondie »). 0 = piste
+    /// rectangulaire (l'ancien look).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarTrackCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarTrackCornerRadius),
+            typeof(CornerRadius),
+            typeof(ScrollViewerCustom),
+            new PropertyMetadata(DefaultScrollBarCornerRadius));
+
+    /// <summary>
     /// Opacité de la barre (0 = invisible, 1 = opaque, défaut 1).
     /// À 0, la barre est invisible mais reste cliquable : pour la
     /// masquer complètement, utiliser VerticalScrollBarVisibility
@@ -238,6 +265,45 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             typeof(bool),
             typeof(ScrollViewerCustom),
             new PropertyMetadata(false));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar (quand ShowArrowButtons est
+    /// vrai). null (défaut) = transparent : la flèche se voit sur
+    /// la piste, sans fond propre (RA5.1 : défaut neutre).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowBackground),
+            typeof(Brush),
+            typeof(ScrollViewerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar quand la souris est dessus.
+    /// null (défaut) = garde ScrollBarArrowBackground (transparent
+    /// par défaut) : pas de changement au survol tant qu'on n'a
+    /// rien demandé d'autre (RA5.1).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowHoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowHoverBackground),
+            typeof(Brush),
+            typeof(ScrollViewerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur des triangles des flèches de la scrollbar (quand
+    /// ShowArrowButtons est vrai). null (défaut) = la couleur de la
+    /// pastille (ScrollBarThumbBrush) : les flèches suivent la
+    /// pastille, comme avant (RA5.1 : défaut neutre, pas de
+    /// changement de look par défaut).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowForeground),
+            typeof(Brush),
+            typeof(ScrollViewerCustom),
+            new PropertyMetadata(null));
 
     /// <summary>
     /// Validation des deux propriétés numériques (même principe que
@@ -323,6 +389,30 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         set => SetValue(ShowArrowButtonsProperty, value);
     }
 
+    public CornerRadius ScrollBarTrackCornerRadius
+    {
+        get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
+        set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
+    }
+
+    public Brush? ScrollBarArrowBackground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
+        set => SetValue(ScrollBarArrowBackgroundProperty, value);
+    }
+
+    public Brush? ScrollBarArrowHoverBackground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
+        set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
+    }
+
+    public Brush? ScrollBarArrowForeground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
+        set => SetValue(ScrollBarArrowForegroundProperty, value);
+    }
+
     #endregion
 
     #region Champs
@@ -343,6 +433,13 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // sombre (RA5.2) — le fond vient du conteneur ou de
         // Background, posé par l'utilisateur.
         Template = BuildTemplate();
+
+        // Molette (nouveau v53, A1/P31) : handledEventsToo = true,
+        // même patron que ListBoxCustom (v38) — un ancêtre peut
+        // déjà avoir avalé l'événement en tunnel avant qu'il
+        // arrive ici. Voir ScrollViewer_PreviewMouseWheel.
+        AddHandler(UIElement.PreviewMouseWheelEvent,
+            new MouseWheelEventHandler(ScrollViewer_PreviewMouseWheel), true);
     }
 
     public override void OnApplyTemplate()
@@ -382,6 +479,79 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     #endregion
 
+    #region Molette (nouveau v53, A1/P31)
+
+    // Molette : ce viewer défile LUI-MÊME quand la souris est
+    // dessus, même au-dessus d'un champ de texte (un TextBox /
+    // PasswordBox avale la molette en bulle, la page ne défilait
+    // plus — la vitrine compensait avec un handler PreviewMouseWheel
+    // sur contentScroll / sidebarScroll, voir la fiche lotG).
+    // handledEventsToo = true : ce handler tourne même si un
+    // ancêtre a déjà avalé l'événement en tunnel.
+    //
+    // On NE défile pas quand la source est dans un contrôle
+    // défilable imbriqué qui peut défiler dans le sens voulu :
+    // son propre handler (ou le défilement natif) s'en charge, et
+    // la molette scrolle toujours la zone la plus proche.
+    // - ListBoxCustom / ComboBoxCustom : leurs propres handlers
+    //   molette (3 lignes par cran, via WheelScrollHelper) tournent
+    //   après celui-ci en tunnel ; à leurs bouts, ils ne marquent
+    //   rien et l'événement remonte en bulle jusqu'ici (défilement
+    //   natif).
+    // - NumericUpDownCustom : la molette change sa valeur (son
+    //   OnMouseWheel marque l'événement traité quand elle est
+    //   activée ; sinon, l'événement remonte et c'est ce viewer
+    //   qui défile).
+    // - RichTextBoxCustom : son propre handler molette (3 lignes
+    //   par cran) défile son éditeur.
+    // - ScrollViewer (custom ou WPF, ex. PART_ContentHost d'un
+    //   TextBox / RichTextBox, ou ScrollViewerCustom imbriqué) :
+    //   test de direction — s'il peut défiler dans le sens voulu,
+    //   on le laisse faire ; sinon (déjà au bout), c'est ce viewer
+    //   qui défile.
+    // Un champ de texte simple (une ligne) n'a rien de défilable :
+    // on arrive jusqu'ici et la page défile — c'est le comportement
+    // que la vitrine obtenait avec son handler contentScroll.
+    //
+    // Pas : e.Delta brut (120 px par cran), comme le handler de la
+    // vitrine avant (lot F, choix recommandé) — pas 3 lignes, pas
+    // le pas natif WPF. Shift + molette = on laisse passer (le
+    // défilement horizontal natif de WPF s'en occupe).
+    // Quand ce viewer est déjà en haut / en bas, on ne touche à
+    // rien : l'ancêtre peut défiler.
+    private void ScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) return;
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift) return;
+
+        DependencyObject? source = e.OriginalSource as DependencyObject;
+        while (source != null)
+        {
+            if (source is NumericUpDownCustom) return;
+            if (source is ListBoxCustom) return;
+            if (source is ComboBoxCustom) return;
+            if (source is RichTextBoxCustom) return;
+            if (source is ScrollViewer scroll)
+            {
+                // Ce viewer lui-même : c'est lui qui doit défiler.
+                if (scroll == this) break;
+                // Imbriqué : s'il peut défiler dans le sens voulu,
+                // on le laisse faire (son handler / le natif).
+                if (e.Delta > 0 && scroll.VerticalOffset > 0) return;
+                if (e.Delta < 0 && scroll.VerticalOffset < scroll.ScrollableHeight) return;
+                // Déjà au bout dans ce sens : on remonte vers ce viewer.
+            }
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        if (e.Delta > 0 && VerticalOffset <= 0) return;
+        if (e.Delta < 0 && VerticalOffset >= ScrollableHeight) return;
+        ScrollToVerticalOffset(VerticalOffset - e.Delta);
+        e.Handled = true;
+    }
+
+    #endregion
+
     #region Helpers
 
     // Binding vers une propriété de ce ScrollViewerCustom, depuis
@@ -411,6 +581,20 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     {
         MultiBinding multi = new() { Converter = new FirstNonNullBrushConverter() };
         multi.Bindings.Add(AncestorBinding(path));
+        multi.Bindings.Add(new WPF.Data.Binding { Source = defaut });
+        return multi;
+    }
+
+    /// <summary>
+    /// Même retombée null que BrushBinding, mais avec une CHAÎNE de
+    /// propriétés (ex. : ScrollBarArrowForeground, sinon
+    /// ScrollBarThumbBrush, sinon le gris par défaut) : le premier
+    /// pinceau non nul gagne (FirstNonNullBrushConverter).
+    /// </summary>
+    private static WPF.Data.BindingBase BrushBindingMulti(Brush defaut, params string[] chemins)
+    {
+        MultiBinding multi = new() { Converter = new FirstNonNullBrushConverter() };
+        foreach (string chemin in chemins) multi.Bindings.Add(AncestorBinding(chemin));
         multi.Bindings.Add(new WPF.Data.Binding { Source = defaut });
         return multi;
     }
@@ -659,19 +843,40 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         WPF.Data.RelativeSource templatedParent =
             new(WPF.Data.RelativeSourceMode.TemplatedParent);
 
-        // Style commun des flèches : transparent, sans le chrome
-        // d'un bouton normal.
-        Style styleRepeat = BuildTransparentRepeatButtonStyle();
+        // Style des flèches : fond + survol pilotés par
+        // ScrollBarArrowBackground / ScrollBarArrowHoverBackground
+        // (nouveau v53, P22). Les zones de page du Track gardent,
+        // elles, le style transparent générique (voir
+        // ConfigureScrollBarTrack).
+        Style styleFleche = BuildArrowRepeatButtonStyle();
 
         ControlTemplate template = new(typeof(ScrollBar));
 
         FrameworkElementFactory grille = new(typeof(Controls.Grid));
         grille.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
-        // Le fond de la grille EST la piste (lié, avec retombée
-        // sur le gris par défaut si ScrollBarTrackBrush vaut null).
-        grille.SetBinding(
-            Controls.Panel.BackgroundProperty,
+        // La grille elle-même est transparente : le fond de la piste
+        // est porté par la Border ci-dessous (nouveau v53, P17/P22) —
+        // une Grid n'a pas de CornerRadius, alors que la Border, si :
+        // avant, le fond de la piste était un rectangle aux coins
+        // vifs qui dépassait des coins arrondis de la pastille et du
+        // cadre du dropdown (la scrollbar paraissait « mal arrondie »).
+        grille.SetValue(Controls.Panel.BackgroundProperty, Media.Brushes.Transparent);
+
+        // Fond de la piste : une Border aux coins
+        // ScrollBarTrackCornerRadius (6 par défaut, comme la
+        // pastille), derrière le Track et les flèches (ajoutée en
+        // premier = en dessous en Z). Elle couvre toute la grille
+        // (RowSpan / ColumnSpan 3, selon l'orientation).
+        FrameworkElementFactory piste = new(typeof(Controls.Border));
+        piste.SetBinding(
+            Controls.Border.BackgroundProperty,
             BrushBinding(nameof(ScrollBarTrackBrush), DefaultScrollBarTrackBrush));
+        piste.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            AncestorBinding(nameof(ScrollBarTrackCornerRadius)));
+        if (verticale) piste.SetValue(Controls.Grid.RowSpanProperty, 3);
+        else piste.SetValue(Controls.Grid.ColumnSpanProperty, 3);
+        grille.AppendChild(piste);
 
         if (verticale)
         {
@@ -735,11 +940,11 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // ligne dans la direction voulue. Visibles seulement si
         // ShowArrowButtons est vrai (Collapsed sinon : 0 px).
         FrameworkElementFactory flecheDebut = BuildArrowButton(
-            styleRepeat,
+            styleFleche,
             verticale ? ScrollBar.LineUpCommand : ScrollBar.LineLeftCommand,
             verticale ? "M 0,6 L 4,0 L 8,6 Z" : "M 6,0 L 0,4 L 6,8 Z");
         FrameworkElementFactory flecheFin = BuildArrowButton(
-            styleRepeat,
+            styleFleche,
             verticale ? ScrollBar.LineDownCommand : ScrollBar.LineRightCommand,
             verticale ? "M 0,0 L 4,6 L 8,0 Z" : "M 0,0 L 6,4 L 0,8 Z");
         if (verticale)
@@ -848,6 +1053,63 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     }
 
     /// <summary>
+    /// Style des flèches de la scrollbar (nouveau v53, P22) : comme
+    /// le style transparent générique (bordure + contenu centré,
+    /// aucun chrome de bouton), mais le fond est piloté par
+    /// ScrollBarArrowBackground (transparent par défaut) et le survol
+    /// par ScrollBarArrowHoverBackground (qui retombe sur le fond de
+    /// la flèche, donc pas de changement visible par défaut — RA5.1).
+    /// Les bindings remontent jusqu'au ScrollViewerCustom (FindAncestor),
+    /// comme ceux de la pastille.
+    /// </summary>
+    private static Style BuildArrowRepeatButtonStyle()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        Style style = new(typeof(RepeatButton));
+
+        ControlTemplate template = new(typeof(RepeatButton));
+        FrameworkElementFactory bordure = new(typeof(Controls.Border));
+        bordure.Name = "arrowBorder";
+        bordure.SetBinding(
+            Controls.Border.BackgroundProperty,
+            BrushBindingMulti(Media.Brushes.Transparent, nameof(ScrollBarArrowBackground)));
+        FrameworkElementFactory presentateur = new(typeof(Controls.ContentPresenter));
+        // "Content" en littéral : nameof(Content) ne compile pas ici
+        // (le TemplatedParent de ce template est le RepeatButton,
+        // pas ce contrôle).
+        presentateur.SetBinding(
+            Controls.ContentPresenter.ContentProperty,
+            new WPF.Data.Binding("Content") { RelativeSource = templatedParent });
+        presentateur.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        presentateur.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        bordure.AppendChild(presentateur);
+        template.VisualTree = bordure;
+
+        // Survol : fond ScrollBarArrowHoverBackground, sinon le fond
+        // de la flèche (donc transparent par défaut : pas de
+        // changement visible tant qu'on n'a rien défini).
+        Trigger survolTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        survolTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "arrowBorder",
+            Value = BrushBindingMulti(Media.Brushes.Transparent,
+                nameof(ScrollBarArrowHoverBackground), nameof(ScrollBarArrowBackground))
+        });
+        template.Triggers.Add(survolTrigger);
+
+        style.Setters.Add(new Setter(Controls.Control.TemplateProperty, template));
+
+        return style;
+    }
+
+    /// <summary>
     /// Une flèche de scrollbar : un RepeatButton transparent dont
     /// le contenu est un triangle (Path, 8 px) à la couleur de la
     /// pastille (lié : il suit ScrollBarThumbBrush). Commande = une
@@ -871,8 +1133,12 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
         FrameworkElementFactory fleche = new(typeof(Path));
         fleche.SetValue(Path.DataProperty, Geometry.Parse(triangle));
+        // Couleur du triangle : ScrollBarArrowForeground, sinon la
+        // couleur de la pastille (comme avant), sinon le gris par
+        // défaut (nouveau v53, P22).
         fleche.SetBinding(Path.FillProperty,
-            BrushBinding(nameof(ScrollBarThumbBrush), DefaultScrollBarThumbBrush));
+            BrushBindingMulti(DefaultScrollBarThumbBrush,
+                nameof(ScrollBarArrowForeground), nameof(ScrollBarThumbBrush)));
         fleche.SetValue(FrameworkElement.WidthProperty, 8.0);
         fleche.SetValue(FrameworkElement.HeightProperty, 8.0);
         fleche.SetValue(FrameworkElement.MarginProperty, new Thickness(2));

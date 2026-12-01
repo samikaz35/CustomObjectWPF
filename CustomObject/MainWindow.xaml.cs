@@ -41,7 +41,7 @@ namespace Vitrine
             "SegmentedControlCustom", "ScrollViewerCustom",
             "RangeSliderCustom", "PaginationCustom", "DividerCustom", "RichTextBoxCustom",
             "Themes", "Data",
-            "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Generator"
+            "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Hover", "Scrollbar", "Generator"
         };
         // Sections de la barre latérale (v49) : une liste par section,
         // au lieu d'une seule liste plate (v37-v48).
@@ -61,7 +61,7 @@ namespace Vitrine
             "RichTextBoxCustom"
         };
         private static readonly string[] _navSystemes = { "Themes", "Data" };
-        private static readonly string[] _navPartages = { "Neon", "Rounded corners", "Badge", "Border", "Watermark" };
+        private static readonly string[] _navPartages = { "Neon", "Rounded corners", "Badge", "Border", "Watermark", "Hover", "Scrollbar" };
         private readonly string[] _navGenerateur = { "Generator" };
 
         // Entrée de navigation (v52) : Cle = le nom stable (anglais) de la
@@ -82,6 +82,8 @@ namespace Vitrine
             "Border" => LanguageManager.Get("nav_bordure"),
             "Data" => LanguageManager.Get("nav_data"),
             "Watermark" => LanguageManager.Get("nav_watermark"),
+            "Hover" => LanguageManager.Get("nav_hover"),
+            "Scrollbar" => LanguageManager.Get("nav_scrollbar"),
             "Themes" => LanguageManager.Get("nav_themes"),
             "Generator" => LanguageManager.Get("nav_generator"),
             _ => cle,
@@ -129,35 +131,35 @@ namespace Vitrine
             }
             Ajouter("ButtonCustom", "CornerRadius", "HoverBackground", "PressedBackground", "Neon", "NeonColor", "NeonRadius", "IsEnabled", "Icon", "IconWidth", "IconSpacing", "IconPosition", "IconColor", "IsLoading", "LoadingColor", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("CheckBoxCustom", "IsChecked", "CheckColor", "BoxSize", "BoxSpacing", "BorderHover", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ToggleSwitchCustom", "IsChecked", "OnBrush", "OffBrush", "ThumbBrush", "OnTrackImage", "OffTrackImage", "OnThumbImage", "OffThumbImage", "OnContent", "OffContent", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ToggleSwitchCustom", "IsChecked", "InvertOnOff", "OnBrush", "OffBrush", "ThumbBrush", "OnTrackImage", "OffTrackImage", "OnThumbImage", "OffThumbImage", "OnContent", "OffContent", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("CardCustom", "Title", "TitleFontSize", "TitleForeground", "HeaderBackground", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "TitleFontWeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("SliderCustom", "Minimum", "Maximum", "TrackBrush", "ThumbBrush", "TrackHeight", "ThumbSize", "TrackCornerRadius", "ThumbCornerRadius", "Neon", "NeonColor", "NeonRadius", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ListBoxCustom", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "CornerRadius", "ItemCornerRadius", "SelectedItem", "EmptyText", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("TextBoxCustom", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowClearButton", "ClearIconColor", "ClearIconHoverBackground", "ClearIcon", "ClearIconHoverColor", "InputMask", "IsValid", "ErrorMessage", "ErrorBorderBrush", "ErrorForeground", "ShowErrorMessage", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ListBoxCustom", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "CornerRadius", "ItemCornerRadius", "SelectedItem", "EmptyText", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("TextBoxCustom", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowClearButton", "ClearIconColor", "ClearIconHoverBackground", "ClearIcon", "ClearIconHoverColor", "InputMask", "IsValid", "ErrorMessage", "ErrorBorderBrush", "ErrorBorderThickness", "ErrorForeground", "ShowErrorMessage", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("PasswordBoxCustom", "Watermark", "WatermarkColor", "PasswordChar", "MaxLength", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "CustomRegex", "IsValid", "IsRegexValid", "RegexError");
             Ajouter("PasswordRevealCustom", "IsPasswordRevealed", "RevealOnHover", "Watermark", "WatermarkColor", "PasswordChar", "EyeColor", "EyeHoverColor", "EyeWidth", "RevealImage", "HideImage", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowPasswordStrength", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "MinimumStrength", "IsStrongEnough", "CustomRegex", "IsValid", "IsRegexValid", "RegexError");
-            Ajouter("SearchBoxCustom", "Watermark", "WatermarkColor", "IconColor", "ClearIconColor", "IconHoverColor", "ClearIconHoverColor", "SearchIconHoverBackground", "ClearIconHoverBackground", "SearchIcon", "ClearIcon", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SearchIconClicked", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "MaxDropDownHeight", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "SuggestionChosen", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground");
+            Ajouter("SearchBoxCustom", "Watermark", "WatermarkColor", "IconColor", "ClearIconColor", "IconHoverColor", "ClearIconHoverColor", "SearchIconHoverBackground", "ClearIconHoverBackground", "SearchIcon", "ClearIcon", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SearchIconClicked", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "MaxDropDownHeight", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "SuggestionChosen", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("NumericUpDownCustom", "Value", "Minimum", "Maximum", "Increment", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "Format", "Symbols", "ShowUpDownButtons", "IsMouseWheelEnabled", "ShowButtonsOnHover", "Prefix", "Suffix", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ComboBoxCustom", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("RadioButtonCustom", "GroupName", "CheckColor", "BoxSize", "BoxSpacing", "Neon", "BorderHover", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ComboBoxCustom", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("RadioButtonCustom", "GroupName", "CheckColor", "BoxSize", "BoxSpacing", "Neon", "BorderHover", "HoverBackground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("ProgressBarCustom", "ShowPercentage", "Maximum", "FillBrush", "TrackBrush", "BarHeight", "CornerRadius", "Neon", "Minimum", "PercentageForeground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("CircularProgressBarCustom", "ShowPercentage", "PercentageForeground", "Minimum", "Maximum", "FillBrush", "TrackBrush", "RingThickness", "StartAngle", "Neon", "NeonColor", "NeonRadius", "IsIndeterminate", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("DatePickerCustom", "DateFormat", "SelectedDate", "FirstDayOfWeek", "Watermark", "CalendarIconColor", "CalendarBackground", "Neon", "DisplayDate", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "IsDropDownOpen", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("TabControlCustom", "TabPosition", "SelectedTabBackground", "Neon", "TabHeight", "TabBackground", "TabFontWeight", "SelectedTabBorderBrush", "TabSpacing", "TabCornerRadius", "SelectedTabForeground", "UnselectedTabBackground", "UnselectedTabForeground", "TabBorderBrush", "ContentBackground", "ContentBorderBrush", "TabPadding", "TabFontSize", "NeonColor", "NeonRadius");
             Ajouter("ExpanderCustom", "IsExpanded", "ExpandDirection", "HeaderBackground", "ArrowColor", "Neon", "HeaderForeground", "HeaderFontSize", "HeaderFontWeight", "ContentPadding", "CornerRadius", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("RatingCustom", "FilledBrush", "EmptyBrush", "HoverBrush", "AllowHalfStars", "IsReadOnly", "Maximum", "StarSize", "StarSpacing", "Neon", "StarShape", "BorderBrush", "BorderThickness", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("RatingCustom", "FilledBrush", "EmptyBrush", "HoverBrush", "AllowHalfStars", "IsReadOnly", "Maximum", "IconSize", "IconSpacing", "Neon", "IconShape", "BorderBrush", "BorderThickness", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("FilePickerCustom", "SelectedFilePath", "Filter", "Mode", "DialogTitle", "ButtonContent", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HoverBackground", "HoverBorderBrush", "ButtonBackground", "ButtonHoverBackground", "ButtonForeground", "IsEditable", "InitialDirectory", "DefaultExt", "AddExtension", "ShowTextBox", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ColorPickerCustom", "SelectedColor", "PresetColors", "IsDropDownOpen", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HexWatermark", "HexWatermarkColor", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("TimePickerCustom", "SelectedTime", "TimeFormat", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "ClockIconColor", "PopupBackground", "IsDropDownOpen", "MinuteStep", "Neon", "NeonColor", "NeonRadius", "TimeChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PopupForeground", "MillisecondStep");
-            Ajouter("TagBoxCustom", "Tags", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "TagBackground", "TagForeground", "TagCornerRadius", "TagSpacing", "AllowDuplicates", "MaxTags", "TagAdded", "TagRemoved", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ToastCustom", "Title", "Message", "IsOpen", "Duration", "ShowProgressBar", "Position", "ShowCloseButton", "TitleForeground", "MessageForeground", "CornerRadius", "Neon", "ProgressBarBrush", "ProgressBarHeight", "Click", "Closed", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ProgressTrackBrush", "ProgressBarCornerRadius");
-            Ajouter("AutoCompleteBoxCustom", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "SuggestionSelected", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "MaxDropDownHeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground");
+            Ajouter("ColorPickerCustom", "SelectedColor", "PresetColors", "IsDropDownOpen", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HexWatermark", "HexWatermarkColor", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "PresetSwatchSize", "PresetSwatchSpacing", "PresetSwatchCornerRadius", "PresetSwatchBorderBrush", "PresetSwatchHoverBorderBrush");
+            Ajouter("TimePickerCustom", "SelectedTime", "TimeFormat", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "ClockIconColor", "PopupBackground", "IsDropDownOpen", "MinuteStep", "Neon", "NeonColor", "NeonRadius", "TimeChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PopupForeground", "MillisecondStep", "HoverBackground", "HoverBorderBrush", "ClockButtonHoverBackground", "ButtonCornerRadius");
+            Ajouter("TagBoxCustom", "Tags", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "TagBackground", "TagForeground", "TagCornerRadius", "TagSpacing", "AllowDuplicates", "MaxTags", "TagAdded", "TagRemoved", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
+            Ajouter("ToastCustom", "Title", "Message", "IsOpen", "Duration", "ShowProgressBar", "Position", "ShowCloseButton", "TitleForeground", "MessageForeground", "CornerRadius", "Neon", "ProgressBarBrush", "ProgressBarHeight", "Click", "Closed", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ProgressTrackBrush", "ProgressBarCornerRadius", "Host");
+            Ajouter("AutoCompleteBoxCustom", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "SuggestionSelected", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "MaxDropDownHeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("SegmentedControlCustom", "ItemsSource", "SelectedItem", "SelectedIndex", "DisplayMemberPath", "SelectedBackground", "SelectedForeground", "CornerRadius", "SegmentSpacing", "Orientation", "HoverBackground", "Neon", "SelectionChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ImageSize", "ImageSpacing", "SegmentedItem");
-            Ajouter("ScrollViewerCustom", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons");
-            Ajouter("RangeSliderCustom", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined");
+            Ajouter("ScrollViewerCustom", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
+            Ajouter("RangeSliderCustom", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined", "ShowValuesLabel");
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush");
-            Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "Text", "TextForeground", "Spacing", "Orientation", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "TextSpacing", "TextCornerRadius", "TextBackground", "TextPadding");
-            Ajouter("RichTextBoxCustom", "Text", "Document", "ShowToolbar", "MarkdownPreview", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius");
+            Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextCornerRadius", "TextBackground");
+            Ajouter("RichTextBoxCustom", "Text", "Document", "ShowToolbar", "MarkdownPreview", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush");
             Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "ThemeChanged");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged");
             Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
@@ -165,6 +167,8 @@ namespace Vitrine
             Ajouter("Badge", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("Border", "BorderBrush", "BorderThickness", "FocusedBorderBrush");
             Ajouter("Watermark", "Watermark", "WatermarkColor", "Placeholder");
+            Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground");
+            Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             return index;
         }
@@ -221,28 +225,6 @@ namespace Vitrine
         {
             InitializeComponent();
 
-            // La molette défile la page même quand la souris survole un
-            // champ de texte : un TextBox / PasswordBox avale l'événement
-            // molette, la page ne défilait plus. On le reprend ici
-            // (Preview = tunnel, avant que le champ le voie) et on fait
-            // défiler le ScrollViewer de la page.
-            contentScroll.PreviewMouseWheel += (sender, e) =>
-            {
-                // La molette sur un NumericUpDown change sa valeur, pas la
-                // page : on laisse l'événement descendre jusqu'à son
-                // OnMouseWheel. Sinon ce PreviewMouseWheel (tunnel, il passe
-                // avant) l'avale et le nombre ne bouge jamais.
-                DependencyObject? source = e.OriginalSource as DependencyObject;
-                while (source != null)
-                {
-                    if (source is NumericUpDownCustom) return;
-                    if (source is ListBoxCustom) return;
-                    if (source is ComboBoxCustom) return;
-                    source = VisualTreeHelper.GetParent(source);
-                }
-                contentScroll.ScrollToVerticalOffset(contentScroll.VerticalOffset - e.Delta);
-                e.Handled = true;
-            };
 
             // Une page dont le nom contient un espace n'a pas le même x:Name
             // (un x:Name ne peut pas contenir d'espace) : on mappe ici.
@@ -266,14 +248,6 @@ namespace Vitrine
             navPartages.SelectionChanged += NavSection_SelectionChanged;
             navGenerateur.SelectionChanged += NavSection_SelectionChanged;
             navSearch.TextChanged += NavSearch_TextChanged;
-            // La molette fait défiler la barre latérale d'un bloc : sinon
-            // les listes internes avalent la molette et la barre ne défile
-            // jamais (même motif que le contenu, plus bas).
-            sidebarScroll.PreviewMouseWheel += (s, e) =>
-            {
-                sidebarScroll.ScrollToVerticalOffset(sidebarScroll.VerticalOffset - e.Delta);
-                e.Handled = true;
-            };
             InitialiserPagesPartagees();
 
             // Recherche poussée (v37) : clavier + suggestions.
@@ -293,13 +267,8 @@ namespace Vitrine
             string[] categories = { "Documents", "Images", "Code", "Notes" };
             comboDemo1.ItemsSource = categories;
             comboDemo2.ItemsSource = categories;
-            comboDemo4.ItemsSource = categories;
             comboDemo5.ItemsSource = categories;
             comboDemo7.ItemsSource = categories;
-            comboDemo8.ItemsSource = categories;
-            comboDemo9.ItemsSource = categories;
-            comboDemo10.ItemsSource = categories;
-            comboDemo11.ItemsSource = categories;
             comboDemo12.ItemsSource = categories;
             comboDemo13.ItemsSource = categories;
             comboDemo14.ItemsSource = categories;
@@ -388,15 +357,10 @@ namespace Vitrine
             btnTimeOpenDemo.Click += (s, e) => timeOpenDemo.IsDropDownOpen = !timeOpenDemo.IsDropDownOpen;
 
             RemplirCodesCopierColler();
-            // Thèmes : le thème Vert est défini en code
-            // (accent = le vert FitTracker #FF42A227) et le thème Sombre
-            // est appliqué au démarrage pour que la zone de démo de la
+            // Thèmes : Clair, Sombre, Vert et Coucher de soleil sont
+            // fournis par ThemeManager (v53) ; le thème Sombre est
+            // appliqué au démarrage pour que la zone de démo de la
             // page Thèmes soit habillée tout de suite.
-            ThemeManager.RegisterTheme("Green", new Theme
-            {
-                Name = "Green",
-                Accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF42A227")),
-            });
             ThemeManager.ApplyTheme("Dark");
             ActualiserThemeActuel();
             // Sélecteur de thème (v52) : les noms affichés suivent la
@@ -463,7 +427,7 @@ liste.SelectionChanged += (s, e) => AfficherChoix(liste.SelectedItem);";
                       ShowClearButton=""True"" ClearIcon=""Images/x.png"" ClearIconColor=""Black""
                       ClearIconHoverColor=""Red"" ClearIconHoverBackground=""#FFEEEEEE""
                       InputMask=""\d{3}-\d{3}-\d{4}"" ErrorMessage=""Format : 514-555-1234""
-                      ErrorBorderBrush=""Red"" ErrorForeground=""Red"" ShowErrorMessage=""True""
+                      ErrorBorderBrush=""Red"" ErrorBorderThickness=""3"" ErrorForeground=""Red"" ShowErrorMessage=""True""
                       BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" />";
             codeCS_TextBoxCustom.Text = @"var champ = new TextBoxCustom();
 champ.Text = ""Bonjour"";
@@ -490,7 +454,7 @@ combo.ItemsSource = new[] { ""Documents"", ""Images"", ""Code"" };
 combo.SelectedItem = ""Code"";
 combo.SelectionChanged += (s, e) => AfficherChoix(combo.SelectedItem);";
             code_RadioButtonCustom.Text = @"<custom:RadioButtonCustom Content=""Petit"" GroupName=""Taille"" IsChecked=""True""
-                           CheckColor=""Black"" BoxSize=""16"" BoxSpacing=""5"" BorderHover=""#FF2997DE""
+                           CheckColor=""Black"" BoxSize=""16"" BoxSpacing=""5"" BorderHover=""#FF2997DE"" HoverBackground=""LightSkyBlue""
                            BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                            Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" />";
             codeCS_RadioButtonCustom.Text = LanguageManager.Get("b0005");
@@ -526,7 +490,7 @@ DateTime? choisie = date.SelectedDate; // null = pas de date";
             code_ExpanderCustom.Text = LanguageManager.Get("t0928");
             codeCS_ExpanderCustom.Text = LanguageManager.Get("t1346");
             code_RatingCustom.Text = @"<custom:RatingCustom Value=""3"" Maximum=""5"" AllowHalfStars=""False""
-                     IsReadOnly=""False"" StarSize=""24"" StarSpacing=""4"" StarShape=""Star""
+                     IsReadOnly=""False"" IconSize=""24"" IconSpacing=""4"" IconShape=""Star""
                      FilledBrush=""Gold"" EmptyBrush=""#FFD3D3D3"" HoverBrush=""Orange""
                      BorderBrush=""Red"" BorderThickness=""2""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
@@ -538,6 +502,8 @@ DateTime? choisie = date.SelectedDate; // null = pas de date";
             code_ColorPickerCustom.Text = @"<custom:ColorPickerCustom SelectedColor=""Red"" IsDropDownOpen=""False""
                      CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                      HexWatermark=""#RRGGBB"" HexWatermarkColor=""#FF808080""
+                     DropdownBackground=""White"" DropdownBorderBrush=""#FFABADB3"" DropdownBorderThickness=""1"" DropdownCornerRadius=""8""
+                     PresetSwatchSize=""24"" PresetSwatchCornerRadius=""4"" PresetSwatchBorderBrush=""#FFABADB3"" PresetSwatchBorderThickness=""1"" PresetSwatchSpacing=""4""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
                      ColorChanged=""Picker_ColorChanged"" />";
@@ -553,6 +519,9 @@ heure.TimeChanged += (s, e) => AfficherHeure(e.NewValue);";
             code_TagBoxCustom.Text = @"<custom:TagBoxCustom Watermark=""Ajoute un tag..."" WatermarkColor=""#FF808080""
                      CornerRadius=""10"" FocusedBorderBrush=""DarkBlue""
                      TagBackground=""#FFD6EAF8"" TagForeground=""#FF1A5276""
+                     ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0"" ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
+                     ScrollBarWidth=""12"" ScrollBarCornerRadius=""6"" ScrollBarOpacity=""1"" ShowArrowButtons=""False""
+                     ScrollBarTrackCornerRadius=""6"" ScrollBarArrowBackground=""Transparent"" ScrollBarArrowHoverBackground=""#FFA8A8A8"" ScrollBarArrowForeground=""#FFC8C8C8""
                      TagCornerRadius=""1000"" TagSpacing=""6""
                      AllowDuplicates=""False"" MaxTags=""0""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
@@ -572,6 +541,9 @@ tags.TagRemoved += (s, e) => SauvegarderTags(tags.Tags);";
                       SuggestionBackground=""White"" SuggestionForeground=""Black""
                       SelectedSuggestionBackground=""#FF00D1FF"" SelectedSuggestionForeground=""Black""
                       DropdownBackground=""LightYellow"" DropdownBorderBrush=""Red""
+                      ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0"" ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
+                      ScrollBarWidth=""12"" ScrollBarCornerRadius=""6"" ScrollBarOpacity=""1"" ShowArrowButtons=""False""
+                      ScrollBarTrackCornerRadius=""6"" ScrollBarArrowBackground=""Transparent"" ScrollBarArrowHoverBackground=""#FFA8A8A8"" ScrollBarArrowForeground=""#FFC8C8C8""
                       DropdownBorderThickness=""3"" DropdownCornerRadius=""0""
                       SuggestionHoverBackground=""Orange"" SuggestionHoverForeground=""DarkRed""
                       BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
@@ -596,7 +568,7 @@ auto.SuggestionSelected += (s, e) => AfficherChoix(e.Suggestion);";
             code_RangeSliderCustom.Text = @"<custom:RangeSliderCustom Minimum=""0"" Maximum=""100"" LowerValue=""20"" UpperValue=""80""
                      FillBrush=""#FF00D1FF"" TrackBrush=""#FF555555"" ThumbBrush=""#FF00D1FF""
                      ThumbSize=""18"" Orientation=""Horizontal"" CornerRadius=""1000""
-                     ValueTooltip=""True"" ValueTooltipFormat=""0.##"" ValueTooltipCombined=""True""
+                     ValueTooltip=""True"" ValueTooltipFormat=""0.##"" ValueTooltipCombined=""True"" ShowValuesLabel=""True""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
                      LowerValueChanged=""MonSlider_LowerValueChanged"" UpperValueChanged=""MonSlider_UpperValueChanged"" />";
@@ -615,10 +587,9 @@ pages.TotalPages = 10;
 pages.CurrentPage = 1;
 pages.PageChanged += (s, e) => ChargerPage(e.NewValue);";
             code_DividerCustom.Text = @"<custom:DividerCustom Orientation=""Horizontal"" Thickness=""1"" LineBrush=""#FFABADB3""
-                     LineStyle=""Solid"" Text=""ou"" TextForeground=""White""
-                     TextSpacing=""24"" TextCornerRadius=""1000"" TextBackground=""#FF42A227"" TextPadding=""24,8""
-                     TextLineGap=""0"" Spacing=""8"" Background=""White""
-                     BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White"" />";
+                     LineStyle=""Solid"" LinePattern=""4,2"" Text=""ou"" TextForeground=""White""
+                     TextSpacing=""24"" TextCornerRadius=""1000"" TextBackground=""#FF42A227""
+                     TextLineGap=""0"" Spacing=""8"" Background=""White"" />";
             codeCS_DividerCustom.Text = @"var separateur = new DividerCustom();
 separateur.Text = ""ou"";
 separateur.LineStyle = DividerLineStyle.Solid;
@@ -631,13 +602,18 @@ separateur.Thickness = 1;";
                       ToolbarButtonHoverBackground=""#14000000"" ToolbarButtonPressedBackground=""#29000000""
                       ToolbarButtonActiveBackground=""#FFC7E8F3"" ToolbarButtonForeground=""Black""
                       ToolbarButtonCornerRadius=""4"" BadgeText=""3"" BadgePosition=""TopRight""
-                      BadgeBackground=""#FFE53935"" BadgeForeground=""White"" />";
+                      BadgeBackground=""#FFE53935"" BadgeForeground=""White""
+                      ShowStatusBar=""True"" ToolbarDropDownBackground=""White""
+                      ToolbarDropDownForeground=""Black"" ToolbarDropDownBorderBrush=""#FFABADB3"" />";
             codeCS_RichTextBoxCustom.Text = @"var monTexte = new RichTextBoxCustom();
 monTexte.Text = ""Hello world"";
 monTexte.ShowToolbar = true;
 monTexte.MarkdownPreview = true;
 monTexte.SearchText = ""fox"";
 bool trouve = monTexte.FindNext(); // selects the next ""fox""
+bool avant = monTexte.FindPrevious(); // selects the previous ""fox""
+monTexte.ShowStatusBar = true; // status bar with the counts, like Word
+monTexte.ToolbarDropDownBackground = Brushes.White; // font/size lists
 int mots = monTexte.WordCount; // read-only
 monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             code_Themes.Text = LanguageManager.Get("t0930");
@@ -673,7 +649,7 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         private static readonly string[] _controlesCoins =
             _tousControlesPartages.Except(new[] { "CircularProgressBarCustom", "RatingCustom" }).ToArray();
         private static readonly string[] _controlesBadge =
-            _tousControlesPartages.Except(new[] { "TabControlCustom", "ScrollViewerCustom" }).ToArray();
+            _tousControlesPartages.Except(new[] { "TabControlCustom", "ScrollViewerCustom", "DividerCustom" }).ToArray();
         private static readonly string[] _controlesWatermark =
         {
             "AutoCompleteBoxCustom", "ColorPickerCustom", "DatePickerCustom",
@@ -808,7 +784,7 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             controle.HorizontalAlignment = HorizontalAlignment.Center;
             switch (nom)
             {
-                case "ButtonCustom": ((ButtonCustom)controle).Content = LanguageManager.Get("c0023"); break;
+                case "ButtonCustom": ((ButtonCustom)controle).Content = LanguageManager.Get("c0023"); controle.Height = 42; break;
                 case "CheckBoxCustom": ((CheckBoxCustom)controle).Content = LanguageManager.Get("c0023"); break;
                 case "CardCustom": ((CardCustom)controle).Title = LanguageManager.Get("c0023"); break;
                 case "SliderCustom": ((SliderCustom)controle).Value = 50; break;
@@ -881,11 +857,18 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         private void MajNeon()
         {
             if (neonDemo.Content is not Control controle) return;
-            AppliquerPropriete(controle, "Neon", neonOn.IsChecked == true);
+            // V9 (v53) : la PaginationCustom ne prend pas le néon ici.
+            // Dans son template, les boutons sont DANS la couche qui
+            // porte la lueur (glowBorder), donc l'effet floute les
+            // numéros (RA8.1) — la vraie correction est dans
+            // PaginationCustom.cs (mettre les boutons à côté de la
+            // couche néon, pas dedans), pour une prochaine version.
+            bool neonActif = controle is not PaginationCustom && neonOn.IsChecked == true;
+            AppliquerPropriete(controle, "Neon", neonActif);
             AppliquerPropriete(controle, "NeonColor", neonCouleur.SelectedColor);
             AppliquerPropriete(controle, "NeonRadius", neonRayon.Value);
             neonXaml.Text = XamlGenere(controle,
-                $"Neon=\"{neonOn.IsChecked == true}\" NeonColor=\"{Hex(neonCouleur.SelectedColor)}\" NeonRadius=\"{neonRayon.Value:0.#}\"");
+                $"Neon=\"{neonActif}\" NeonColor=\"{Hex(neonCouleur.SelectedColor)}\" NeonRadius=\"{neonRayon.Value:0.#}\"");
         }
 
         private void NeonReglage_Changed(object sender, RoutedEventArgs e) => MajNeon();
@@ -1115,7 +1098,7 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         private void RetrouverId_Click(object sender, RoutedEventArgs e)
         {
             foreach (DependencyObject el in DataHelper.FindByDataName(this, "id"))
-                if (el is ButtonCustom b) b.BadgeText = string.Empty;
+                if (el is ButtonCustom b) b.BadgeText = null;
             string id = idSaisi.Text?.Trim() ?? string.Empty;
             var trouves = DataHelper.FindByData(this, "id", id);
             if (trouves.Count == 1 && trouves[0] is ButtonCustom trouve)
@@ -1132,7 +1115,7 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             if (sender is not ButtonCustom bouton) return;
             bool estFavori = DataHelper.GetDataValue(bouton, "favori") == "oui";
             DataHelper.SetDataValue(bouton, "favori", estFavori ? "non" : "oui");
-            bouton.BadgeText = estFavori ? string.Empty : "★";
+            bouton.BadgeText = estFavori ? null : "★";
             var favoris = DataHelper.FindByData(this, "favori", "oui");
             txtFavResultat.Text = favoris.Count == 0 ? LanguageManager.Get("c0035")
                 : LanguageManager.Format("fmt_favoris", favoris.Count) + string.Join(", ", favoris.Select(el => DataHelper.GetDataValue(el, "nom") ?? "?")) + ".";
@@ -1205,6 +1188,17 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
         // retire quand on reconstruit les éditeurs, sinon les anciens
         // éditeurs jetés resteraient abonnés.
         private readonly List<(DependencyPropertyDescriptor Descripteur, object Cible, EventHandler Handler)> _genAbonnements = new();
+        // G1 (v53) : ces propriétés sont des tailles — un négatif n'a
+        // pas de sens et plantait l'app (C2) quand on le tapait dans
+        // le générateur. On borne à 0 au lieu de planter.
+        private static readonly HashSet<string> _genSansNegatif = new()
+        {
+            "Width", "Height", "MinWidth", "MinHeight", "MaxWidth", "MaxHeight",
+            "FontSize", "BarHeight", "RingThickness", "TrackHeight", "ThumbSize",
+            "IconSize", "IconWidth", "BoxSize", "TabHeight", "PageButtonWidth",
+            "PageButtonHeight", "ImageSize", "MaxDropDownHeight", "MaxTags",
+            "MaxSuggestions", "MaxVisiblePages",
+        };
 
         private void InitialiserGenerateur()
         {
@@ -1261,6 +1255,9 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             _genDemo = demo;
             _genTemoin = Activator.CreateInstance(type) as Control;
             genApercu.Content = demo;
+            // G5 (v53) : le témoin (le même contrôle, non modifié)
+            // est affiché à côté de la démo, dans la carte Aperçu.
+            if (genTemoinApercu != null) genTemoinApercu.Content = _genTemoin;
             ConstruireEditeursGen();
             RegenererGen();
         }
@@ -1460,6 +1457,8 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
                     // 4 chiffres : coins = haut-gauche, haut-droite,
                     // bas-droite, bas-gauche ; épaisseur = gauche, haut,
                     // droite, bas. NaN (ex. TextPadding par défaut) = 0.
+                    // G3 (v53) : un seul nombre (les 4 égaux) ou 4 nombres
+                    // séparés — la bascule montre l'un ou l'autre.
                     var rangee = new StackPanel { Orientation = Orientation.Horizontal };
                     string[] etiquettes = genre == "CornerRadius"
                         ? new[] { "HG", "HD", "BD", "BG" } : new[] { "G", "H", "D", "B" };
@@ -1480,17 +1479,58 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
                             Format = "0.##", Value = valeurs[i],
                             Margin = new Thickness(0, 0, 10, 0),
                         };
-                        nombre.Tag = (dp, genre, rangee);
                         SurveillerGen(nombre, NumericUpDownCustom.ValueProperty, GenNombre_Changed);
                         rangee.Children.Add(nombre);
                     }
-                    return rangee;
+                    bool differents = valeurs.Distinct().Count() > 1;
+                    var panneauUniforme = new StackPanel { Orientation = Orientation.Horizontal };
+                    panneauUniforme.Children.Add(new TextBlock
+                    {
+                        Text = LanguageManager.Get("t1389"),
+                        FontSize = 12,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
+                        Margin = new Thickness(0, 0, 4, 0),
+                    });
+                    var uniforme = new NumericUpDownCustom
+                    {
+                        Width = 80, Height = 36, Minimum = -10000, Maximum = 10000,
+                        Format = "0.##", Value = valeurs[0],
+                    };
+                    SurveillerGen(uniforme, NumericUpDownCustom.ValueProperty, GenNombre_Changed);
+                    panneauUniforme.Children.Add(uniforme);
+                    var bascule = new ToggleSwitchCustom { IsChecked = differents, VerticalAlignment = VerticalAlignment.Center };
+                    var contexte = new ContexteCoins(dp, genre, rangee, uniforme, panneauUniforme, bascule);
+                    foreach (NumericUpDownCustom n in rangee.Children.OfType<NumericUpDownCustom>())
+                        n.Tag = contexte;
+                    uniforme.Tag = contexte;
+                    bascule.Tag = contexte;
+                    bascule.Checked += GenCoinsBascule_Changed;
+                    bascule.Unchecked += GenCoinsBascule_Changed;
+                    var enveloppe = new StackPanel();
+                    var ligneBascule = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+                    ligneBascule.Children.Add(bascule);
+                    ligneBascule.Children.Add(new TextBlock
+                    {
+                        Text = LanguageManager.Get("t1388"),
+                        FontSize = 12,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Foreground = TryFindResource("ThemeForeground") as Brush ?? Brushes.Black,
+                        Margin = new Thickness(8, 0, 0, 0),
+                    });
+                    enveloppe.Children.Add(ligneBascule);
+                    enveloppe.Children.Add(panneauUniforme);
+                    enveloppe.Children.Add(rangee);
+                    panneauUniforme.Visibility = differents ? Visibility.Collapsed : Visibility.Visible;
+                    rangee.Visibility = differents ? Visibility.Visible : Visibility.Collapsed;
+                    return enveloppe;
                 }
                 case "Brush":
                 {
                     var couleurs = new ColorPickerCustom
                     {
-                        Width = 240, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        Width = 220, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        PresetSwatchSize = 20,
                         SelectedColor = (courant as SolidColorBrush)?.Color ?? Colors.Black,
                     };
                     couleurs.Tag = (dp, genre);
@@ -1501,7 +1541,8 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
                 {
                     var couleurs = new ColorPickerCustom
                     {
-                        Width = 240, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        Width = 220, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
+                        PresetSwatchSize = 20,
                         SelectedColor = courant is Color c ? c : Colors.Black,
                     };
                     couleurs.Tag = (dp, genre);
@@ -1724,22 +1765,72 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             AppliquerGen(dp, valeur);
         }
 
+        // G3 (v53) : le contexte d'un éditeur CornerRadius/Thickness
+        // avec bascule « un seul nombre / quatre nombres ».
+        private sealed record ContexteCoins(DependencyProperty Dp, string Genre,
+            StackPanel Quatre, NumericUpDownCustom Uniforme,
+            StackPanel PanneauUniforme, ToggleSwitchCustom Bascule);
+
+        private bool _genCoinsSilencieux;
+
+        // G3 (v53) : la bascule « valeurs différentes » du générateur.
+        private void GenCoinsBascule_Changed(object sender, RoutedEventArgs e)
+        {
+            if (sender is not ToggleSwitchCustom bascule || bascule.Tag is not ContexteCoins contexte) return;
+            bool differents = bascule.IsChecked == true;
+            contexte.PanneauUniforme.Visibility = differents ? Visibility.Collapsed : Visibility.Visible;
+            contexte.Quatre.Visibility = differents ? Visibility.Visible : Visibility.Collapsed;
+            if (differents)
+            {
+                var premier = contexte.Quatre.Children.OfType<NumericUpDownCustom>().FirstOrDefault();
+                if (premier != null) GenNombre_Changed(premier, EventArgs.Empty);
+            }
+            else
+            {
+                // Un seul nombre : il repart de la 1re valeur.
+                contexte.Uniforme.Value = contexte.Quatre.Children.OfType<NumericUpDownCustom>().FirstOrDefault()?.Value ?? 0;
+            }
+        }
+
         private void GenNombre_Changed(object? sender, EventArgs e)
         {
             if (sender is not NumericUpDownCustom nombre) return;
-            if (nombre.Tag is (DependencyProperty dp, string genre, StackPanel rangee))
+            // G3 (v53) : coins / épaisseur avec bascule un seul / quatre.
+            if (nombre.Tag is ContexteCoins contexte)
             {
-                var nombres = rangee.Children.OfType<NumericUpDownCustom>().ToArray();
+                if (_genCoinsSilencieux) return;
+                if (ReferenceEquals(nombre, contexte.Uniforme))
+                {
+                    // Un seul nombre : il écrase les 4 (sans redéclencher
+                    // leurs handlers un par un).
+                    _genCoinsSilencieux = true;
+                    try
+                    {
+                        foreach (NumericUpDownCustom n in contexte.Quatre.Children.OfType<NumericUpDownCustom>())
+                            n.Value = nombre.Value;
+                    }
+                    finally { _genCoinsSilencieux = false; }
+                }
+                var nombres = contexte.Quatre.Children.OfType<NumericUpDownCustom>().ToArray();
                 if (nombres.Length != 4) return;
-                double[] v = nombres.Select(n => n.Value).ToArray();
-                object? valeur = genre == "CornerRadius"
+                // G1 (v53) : un coin / une épaisseur négatifs n'ont pas de
+                // sens — on borne à 0 (et on le reflète dans l'éditeur).
+                double[] v = nombres.Select(n => Math.Max(0, n.Value)).ToArray();
+                for (int i = 0; i < 4; i++)
+                    if (nombres[i].Value < 0) nombres[i].Value = v[i];
+                object? valeur = contexte.Genre == "CornerRadius"
                     ? new CornerRadius(v[0], v[1], v[2], v[3])
                     : new Thickness(v[0], v[1], v[2], v[3]);
-                AppliquerGen(dp, valeur);
+                AppliquerGen(contexte.Dp, valeur);
             }
             else if (nombre.Tag is (DependencyProperty dpSimple, string genreSimple))
             {
-                object? valeur = genreSimple == "int" ? (int)Math.Round(nombre.Value) : nombre.Value;
+                // G1 (v53) : les tailles ne prennent jamais de négatif
+                // (Width / Height / FontSize... négatifs plantaient l'app).
+                double brut = nombre.Value;
+                if (_genSansNegatif.Contains(dpSimple.Name)) brut = Math.Max(0, brut);
+                if (brut != nombre.Value) { nombre.Value = brut; return; }
+                object? valeur = genreSimple == "int" ? (int)Math.Round(brut) : brut;
                 AppliquerGen(dpSimple, valeur);
             }
         }
@@ -1777,7 +1868,10 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
 
         private void AppliquerGen(DependencyProperty dp, object? valeur)
         {
-            _genDemo?.SetValue(dp, valeur);
+            // G1 (v53) : une valeur invalide ne plante jamais l'app —
+            // on ignore la pose (la démo garde l'ancienne valeur).
+            try { _genDemo?.SetValue(dp, valeur); }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return; }
             RegenererGen();
         }
 
@@ -2734,6 +2828,71 @@ monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);";
             if (sender is not Button bouton || bouton.Tag is not string nom) return;
             if (!ThemeManager.ApplyTheme(nom)) return;
             ActualiserThemeActuel();
+        }
+
+        // E1 (v53) : le playground « Créer ton thème » — l'aperçu suit
+        // les 4 couleurs choisies, en direct.
+        private void ThemePerso_Changed(object sender, RoutedEventArgs e)
+        {
+            if (themePersoApercu == null || themePersoFond == null || themePersoSurface == null
+                || themePersoTexte == null || themePersoAccent == null
+                || themePersoApercuTitre == null || themePersoApercuSecondaire == null
+                || themePersoApercuBouton == null) return;
+            themePersoApercu.Background = new SolidColorBrush(themePersoFond.SelectedColor);
+            themePersoApercuTitre.Foreground = new SolidColorBrush(themePersoTexte.SelectedColor);
+            themePersoApercuSecondaire.Foreground = new SolidColorBrush(themePersoTexte.SelectedColor);
+            themePersoApercuBouton.Background = new SolidColorBrush(themePersoAccent.SelectedColor);
+        }
+
+        // E1 (v53) : « Appliquer mon thème » — enregistre le thème sous
+        // le nom « Custom » et l'applique à toute l'appli.
+        private void AppliquerThemePerso_Click(object sender, RoutedEventArgs e)
+        {
+            if (themePersoFond == null || themePersoSurface == null
+                || themePersoTexte == null || themePersoAccent == null) return;
+            var fond = themePersoFond.SelectedColor;
+            var surface = themePersoSurface.SelectedColor;
+            var texte = themePersoTexte.SelectedColor;
+            var accent = themePersoAccent.SelectedColor;
+            ThemeManager.RegisterTheme("Custom", new Theme
+            {
+                Name = "Custom",
+                Background = new SolidColorBrush(fond),
+                Surface = new SolidColorBrush(surface),
+                Foreground = new SolidColorBrush(texte),
+                ForegroundSecondary = new SolidColorBrush(texte),
+                Accent = new SolidColorBrush(accent),
+                AccentForeground = Brushes.White,
+                Border = new SolidColorBrush(MelangerCouleurs(accent, fond, 0.5)),
+            });
+            if (!ThemeManager.ApplyTheme("Custom")) return;
+            ReconstruireThemesCombo();
+            ActualiserThemeActuel();
+        }
+
+        // Mélange deux couleurs (0 = que a, 1 = que b).
+        private static Color MelangerCouleurs(Color a, Color b, double partB)
+        {
+            byte Melanger(byte x, byte y) => (byte)Math.Round(x + (y - x) * partB);
+            return Color.FromRgb(Melanger(a.R, b.R), Melanger(a.G, b.G), Melanger(a.B, b.B));
+        }
+
+        // G6 (v53) : les boutons « Copier » sous les blocs de code —
+        // le Tag porte le x:Name du TextBox à copier.
+        private void CopierCode_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button bouton || bouton.Tag is not string nom) return;
+            if (FindName(nom) is not TextBox code) return;
+            try { Clipboard.SetText(code.Text ?? string.Empty); }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidOperationException) { return; }
+            bouton.Content = "\u2713 " + LanguageManager.Get("t1391");
+            var minuteur = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+            minuteur.Tick += (_, _) =>
+            {
+                minuteur.Stop();
+                bouton.SetResourceReference(ContentProperty, "t1390");
+            };
+            minuteur.Start();
         }
 
         // Données : retrouve tous les objets du groupe

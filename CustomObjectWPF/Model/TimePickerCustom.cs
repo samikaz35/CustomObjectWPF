@@ -63,9 +63,12 @@ namespace CustomObjectWPF.Model;
 ///   - pas de IsReadOnly : comme le DatePicker, le champ se verrouille
 ///     avec IsEnabled = false (le contrôle est estompé) ; à ajouter
 ///     si on le demande ;
-///   - pas de HoverBackground / PressedBackground : le bouton horloge
-///     a son voile de survol intégré (comme le bouton calendrier du
-///     DatePicker), il n'y a pas de fond de champ à changer au survol ;
+///   - pas de PressedBackground : le champ n'a pas d'état « pressé »
+///     (comme FilePickerCustom) ; le champ a HoverBackground /
+///     HoverBorderBrush et le bouton horloge a
+///     ClockButtonHoverBackground + ButtonCornerRadius (nouveau v53,
+///     P21 — avant, le bouton horloge n'avait que son voile de survol
+///     intégré, sans propriété pour le changer) ;
 ///   - pas de DisplayTime (l'équivalent du DisplayDate du DatePicker) :
 ///     la Popup n'a pas de « mois affiché », elle montre toujours
 ///     l'heure choisie (ou 00:00 si rien n'est choisi) ;
@@ -73,7 +76,6 @@ namespace CustomObjectWPF.Model;
 ///     s'affichent (champ ET Popup) dès que TimeFormat les contient
 ///     ("ss" / "fff") ; "ff" seul (centièmes) n'est pas détecté.
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(TimePickerCustom))]
 public class TimePickerCustom : Control
 {
     #region Dependency Properties
@@ -146,6 +148,60 @@ public class TimePickerCustom : Control
             typeof(Brush),
             typeof(TimePickerCustom),
             new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond du champ quand la souris est dessus (nouveau v53, P21).
+    /// null (défaut) = garde Background (RA5.1 : défaut neutre, le
+    /// champ garde son fond tant qu'on n'a rien demandé d'autre —
+    /// comme HoverBackground du ButtonCustom / FilePickerCustom).
+    /// </summary>
+    public static readonly DependencyProperty HoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(HoverBackground),
+            typeof(Brush),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Bordure du champ quand la souris est dessus (nouveau v53,
+    /// P21). null (défaut) = garde BorderBrush (comme
+    /// HoverBorderBrush du FilePickerCustom).
+    /// </summary>
+    public static readonly DependencyProperty HoverBorderBrushProperty =
+        DependencyProperty.Register(
+            nameof(HoverBorderBrush),
+            typeof(Brush),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond du bouton horloge quand la souris est dessus (nouveau
+    /// v53, P21). null (défaut) = le voile gris d'avant (12 % noir,
+    /// visible sur fond clair) : pas de changement de look par
+    /// défaut. Mets Transparent pour enlever le survol du bouton.
+    /// S'applique aussi aux flèches ▲ / ▼ de la Popup (même
+    /// template de bouton d'icône).
+    /// </summary>
+    public static readonly DependencyProperty ClockButtonHoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ClockButtonHoverBackground),
+            typeof(Brush),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Coins arrondis du bouton horloge (nouveau v53, P21 : « un peu
+    /// de corner radius sur le bouton » — il était carré, 0). Défaut :
+    /// 6 (le champ est à 10, le bouton fait 28 x 28 : 6 lui donne
+    /// juste un peu de rondeur, sans le rendre rond). S'applique
+    /// aussi aux flèches ▲ / ▼ de la Popup (même template).
+    /// </summary>
+    public static readonly DependencyProperty ButtonCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ButtonCornerRadius),
+            typeof(CornerRadius),
+            typeof(TimePickerCustom),
+            new PropertyMetadata(new CornerRadius(6)));
 
     /// <summary>
     /// Couleur de l'icône horloge du bouton (dessinée en code).
@@ -360,6 +416,30 @@ public class TimePickerCustom : Control
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    public Brush? HoverBackground
+    {
+        get => (Brush?)GetValue(HoverBackgroundProperty);
+        set => SetValue(HoverBackgroundProperty, value);
+    }
+
+    public Brush? HoverBorderBrush
+    {
+        get => (Brush?)GetValue(HoverBorderBrushProperty);
+        set => SetValue(HoverBorderBrushProperty, value);
+    }
+
+    public Brush? ClockButtonHoverBackground
+    {
+        get => (Brush?)GetValue(ClockButtonHoverBackgroundProperty);
+        set => SetValue(ClockButtonHoverBackgroundProperty, value);
+    }
+
+    public CornerRadius ButtonCornerRadius
+    {
+        get => (CornerRadius)GetValue(ButtonCornerRadiusProperty);
+        set => SetValue(ButtonCornerRadiusProperty, value);
+    }
+
     public Brush ClockIconColor
     {
         get => (Brush)GetValue(ClockIconColorProperty);
@@ -483,6 +563,11 @@ public class TimePickerCustom : Control
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
+
+    // Dernière position du contrôle à l'écran (pour faire suivre la
+    // Popup quand on défile, nouveau v53, P21 — même principe que
+    // ComboBoxCustom).
+    private Point _dernierePosition;
 
     #endregion
 
@@ -858,7 +943,17 @@ public class TimePickerCustom : Control
             _timeTextBox.KeyDown += OnTextBoxKeyDown;
             _timeTextBox.TextChanged += OnTextBoxTextChanged;
         }
-        if (_timePopup != null) _timePopup.PlacementTarget = this;
+        if (_timePopup != null)
+        {
+            _timePopup.PlacementTarget = this;
+            // On se désabonne d'abord (sécurité si le template est
+            // réappliqué, RA6.3 — le template est reconstruit quand
+            // TimeFormat change, voir RebuildTemplate).
+            _timePopup.Opened -= Popup_Opened;
+            _timePopup.Closed -= Popup_Closed;
+            _timePopup.Opened += Popup_Opened;
+            _timePopup.Closed += Popup_Closed;
+        }
 
         SyncText();
         RefreshPopup();
@@ -892,6 +987,37 @@ public class TimePickerCustom : Control
             // Le focus va à la première flèche : les flèches du clavier
             // et Entrée marchent tout de suite dans la Popup.
             _hourUpButton?.Focus();
+        }
+    }
+
+    // La Popup doit suivre le TimePicker quand on défile (nouveau
+    // v53, P21 : un Popup ne le fait pas tout seul, c'est une fenêtre
+    // à part — même principe que SuivreCible du ComboBoxCustom).
+    // On surveille la position tant que le sélecteur est ouvert.
+    private void Popup_Opened(object? sender, EventArgs e)
+    {
+        _dernierePosition = PointToScreen(new Point(0, 0));
+        LayoutUpdated += SuivreCible;
+    }
+
+    private void Popup_Closed(object? sender, EventArgs e)
+    {
+        LayoutUpdated -= SuivreCible;
+    }
+
+    private void SuivreCible(object? sender, EventArgs e)
+    {
+        if (_timePopup == null || !_timePopup.IsOpen) return;
+
+        Point position = PointToScreen(new Point(0, 0));
+        if (position != _dernierePosition)
+        {
+            _dernierePosition = position;
+            // Force le Popup à se repositionner sous son champ : on
+            // bouge le décalage de 1 px puis on le remet (sans clignotement).
+            double decalage = _timePopup.HorizontalOffset;
+            _timePopup.HorizontalOffset = decalage + 1;
+            _timePopup.HorizontalOffset = decalage;
         }
     }
 
@@ -1032,7 +1158,7 @@ public class TimePickerCustom : Control
     /// (FindName). Même taille que les anciennes colonnes heures /
     /// minutes : flèches 48x22, nombre 20 pt.
     /// </summary>
-    private static FrameworkElementFactory BuildPopupColumn(string upButtonName, string textName, string downButtonName, string initialText)
+    private FrameworkElementFactory BuildPopupColumn(string upButtonName, string textName, string downButtonName, string initialText)
     {
         FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
         panel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
@@ -1131,17 +1257,35 @@ public class TimePickerCustom : Control
         return canvas;
     }
 
+    // Voile de survol du bouton horloge quand
+    // ClockButtonHoverBackground vaut null (nouveau v53, P21) : le
+    // même voile gris qu'avant (12 % noir), pour ne pas changer le
+    // look par défaut (RA5.1 / RA3.6.c).
+    private static readonly Brush DefaultClockButtonHoverBackground =
+        new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
+
     /// <summary>
     /// Template des boutons du contrôle (bouton horloge + flèches
     /// de la Popup) : fond transparent, léger voile gris au survol
     /// (comme le bouton œil). Le contenu (l'icône horloge ou la
     /// flèche ▲ / ▼) est affiché par le ContentPresenter.
+    /// Coins arrondis : ButtonCornerRadius (nouveau v53, P21 — le
+    /// bouton était carré) ; fond de survol : ClockButtonHoverBackground
+    /// (nouveau v53, P21), ou le voile gris d'avant si non défini.
+    /// Méthode d'instance (comme le template du bouton du champ du
+    /// ComboBoxCustom) : les bindings ont besoin de CE contrôle-ci
+    /// (Source = this — le TemplatedParent de ce template est le
+    /// Button, qui n'a ni ButtonCornerRadius ni
+    /// ClockButtonHoverBackground).
     /// </summary>
-    private static Controls.ControlTemplate BuildIconButtonTemplate()
+    private Controls.ControlTemplate BuildIconButtonTemplate()
     {
         FrameworkElementFactory border = new(typeof(Controls.Border));
         border.Name = "iconButtonBorder";
         border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
+        border.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(ButtonCornerRadius)) { Source = this });
 
         // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
         // TimePickerCustom n'a pas de propriété Content (c'est le
@@ -1161,17 +1305,22 @@ public class TimePickerCustom : Control
         Controls.ControlTemplate template = new(typeof(Controls.Button));
         template.VisualTree = border;
 
-        // Survol : léger voile gris (visible sur fond clair : le champ est blanc par défaut).
+        // Survol : fond ClockButtonHoverBackground, ou le voile gris
+        // d'avant si non défini (nouveau v53, P21 — FirstNonNullBrushConverter
+        // = premier Brush non nul, comme FocusedBorderBrush).
         Trigger hoverTrigger = new()
         {
             Property = UIElement.IsMouseOverProperty,
             Value = true
         };
+        MultiBinding hoverBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        hoverBinding.Bindings.Add(new WPF.Data.Binding(nameof(ClockButtonHoverBackground)) { Source = this });
+        hoverBinding.Bindings.Add(new WPF.Data.Binding { Source = DefaultClockButtonHoverBackground });
         hoverTrigger.Setters.Add(new Setter
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "iconButtonBorder",
-            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+            Value = hoverBinding
         });
         template.Triggers.Add(hoverTrigger);
 
@@ -1416,6 +1565,44 @@ public class TimePickerCustom : Control
             Value = focusBinding
         });
         template.Triggers.Add(focusTrigger);
+
+        // Survol du champ (nouveau v53, P21) : fond HoverBackground,
+        // ou Background si non défini ; bordure HoverBorderBrush, ou
+        // BorderBrush si non définie (FirstNonNullBrushConverter =
+        // premier Brush non nul, comme FocusedBorderBrush). Ajoutés
+        // AVANT le focus : quand le champ a le focus ET la souris
+        // dessus, c'est le focus qui gagne (comme sur FilePickerCustom).
+        Trigger hoverBackgroundTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        MultiBinding hoverBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        hoverBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBackground)) { RelativeSource = templatedParent });
+        hoverBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        hoverBackgroundTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "glowBorder",
+            Value = hoverBackgroundBinding
+        });
+        template.Triggers.Add(hoverBackgroundTrigger);
+
+        Trigger hoverBorderTrigger = new()
+        {
+            Property = UIElement.IsMouseOverProperty,
+            Value = true
+        };
+        MultiBinding hoverBorderBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        hoverBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBorderBrush)) { RelativeSource = templatedParent });
+        hoverBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        hoverBorderTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BorderBrushProperty,
+            TargetName = "glowBorder",
+            Value = hoverBorderBinding
+        });
+        template.Triggers.Add(hoverBorderTrigger);
 
         // Sélecteur ouvert : on garde la bordure de focus tant qu'il
         // est ouvert (le focus est dans la Popup, donc

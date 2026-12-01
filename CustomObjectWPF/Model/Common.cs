@@ -49,6 +49,67 @@ public static class NeonHelper
 }
 
 /// <summary>
+/// Molette partagée (nouveau v53) : fait défiler le ScrollViewer
+/// interne d'une liste (ListBoxCustom, ComboBoxCustom) ou un
+/// ScrollViewerCustom lui-même, de 3 lignes par cran (le pas
+/// standard de WPF, WheelScrollLines), sans dépasser les bouts.
+/// Factorisé ici (v53, audit architecture A1) : le même code
+/// existait en deux copies identiques, une dans ListBoxCustom
+/// (v38) et une dans ComboBoxCustom (v38). Les contrôles qui
+/// s'en servent s'abonnent à PreviewMouseWheel avec
+/// handledEventsToo = true : leur handler tourne même si un
+/// ancêtre (le ScrollViewer de la page) a déjà avalé
+/// l'événement en tunnel. Quand le ScrollViewer est déjà en
+/// haut / en bas, on ne touche à rien : l'ancêtre peut défiler.
+/// </summary>
+public static class WheelScrollHelper
+{
+    /// <summary>
+    /// Cherche le premier ScrollViewer dans l'arbre visuel sous
+    /// racine (le ScrollViewer interne d'un template n'a pas de
+    /// nom : on descend depuis la racine). racine null : null.
+    /// </summary>
+    public static ScrollViewer? FindInnerScrollViewer(DependencyObject? racine)
+    {
+        if (racine == null) return null;
+        int enfants = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < enfants; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+            if (enfant is ScrollViewer scroll) return scroll;
+            ScrollViewer? trouve = FindInnerScrollViewer(enfant);
+            if (trouve != null) return trouve;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Fait défiler scroll de 3 lignes par cran de molette (le pas
+    /// standard de WPF, WheelScrollLines), sans dépasser les bouts.
+    /// Met e.Handled = true quand on a défilé. Delta = 0 ou scroll
+    /// déjà en haut / en bas : ne fait rien (la page derrière peut
+    /// défiler). Molette haute résolution : un cran minimum.
+    /// </summary>
+    public static void ScrollInnerList(ScrollViewer scroll, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) return;
+        if (e.Delta > 0 && scroll.VerticalOffset <= 0) return;
+        if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return;
+
+        int crans = Math.Abs(e.Delta) / 120;
+        if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
+        int lignes = crans * SystemParameters.WheelScrollLines;
+        if (lignes <= 0) lignes = 3;
+        for (int i = 0; i < lignes; i++)
+        {
+            if (e.Delta > 0) scroll.LineUp();
+            else scroll.LineDown();
+        }
+        e.Handled = true;
+    }
+}
+
+/// <summary>
 /// Coin de la pastille (comme Visibility en WPF : des options
 /// prédéfinies, pas du texte libre). TopRight = en haut à droite
 /// (défaut, le coin classique d'un badge de notification).

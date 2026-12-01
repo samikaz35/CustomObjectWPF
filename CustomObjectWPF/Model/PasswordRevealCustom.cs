@@ -52,7 +52,6 @@ public enum PasswordStrength
 ///   &lt;custom:PasswordRevealCustom Password="{Binding MotDePasse}"
 ///       IsPasswordRevealed="False" CornerRadius="10" Height="42" /&gt;
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(PasswordRevealCustom))]
 public class PasswordRevealCustom : Control
 {
     #region Images intégrées (base64)
@@ -1079,6 +1078,12 @@ public class PasswordRevealCustom : Control
     /// <summary>
     /// Affiche l'indicateur de force sous le champ (4 segments).
     /// Faux par défaut (il faut l'activer explicitement, comme le Néon).
+    /// Les 4 règles (v45, 4 regex, voir ComputeStrength) : on compte
+    /// les types de caractères présents — minuscule [a-z], majuscule
+    /// [A-Z], chiffre [0-9], spécial [^a-zA-Z0-9] — puis longueur +
+    /// variété ensemble : Fort = 12 caractères ou plus ET les 4 types ;
+    /// Bon = 10 ou plus ET au moins 3 types ; Moyen = 8 ou plus ET au
+    /// moins 2 types ; Faible = tout le reste (dont vide).
     /// </summary>
     public static readonly DependencyProperty ShowPasswordStrengthProperty =
         DependencyProperty.Register(
@@ -1153,6 +1158,35 @@ public class PasswordRevealCustom : Control
         return PasswordStrength.Weak;
     }
 
+    // Plafond de l'œil (P7, v53) : l'image de l'œil ne doit jamais
+    // forcer le champ à grandir. Sa hauteur est plafonnée à la hauteur
+    // du champ moins ce qui l'entoure : bordure (haut + bas) + Padding
+    // vertical + ses propres marges verticales (2 + 2) + la barre de
+    // force (12 px) quand elle est affichée. Ex. : champ de 42 px,
+    // EyeWidth = 60 → œil plafonné à 32 px (au lieu de 34 px, qui
+    // faisait passer le champ à ~52 px) ; champ de 32 px → 22 px.
+    // Sans ce plafond, la ligne du champ (Auto) grandissait avec
+    // l'image : œil intégré 200x143, œil carré 64x64, même cause.
+    // La réserve est calculée sur les valeurs RÉELLES (BorderThickness
+    // et Padding peuvent être changés en XAML), pas sur des constantes.
+    // Appelé au chargement, à chaque redimensionnement (SizeChanged)
+    // et quand la barre de force apparaît / disparaît.
+    private void RefreshEyeMaxHeight()
+    {
+        if (_eyeImage == null) return;
+        double hauteur = ActualHeight > 0 ? ActualHeight : MinHeight;
+        double reserve = BorderThickness.Top + BorderThickness.Bottom
+            + Padding.Top + Padding.Bottom + 4.0;
+        if (_strengthBar != null && _strengthBar.Visibility == Visibility.Visible)
+            reserve += 12.0;
+        _eyeImage.MaxHeight = Math.Max(0, hauteur - reserve);
+    }
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        RefreshEyeMaxHeight();
+    }
+
     // Met à jour la force lue en code + les 4 segments visuels.
     // Vide = 0 segment rempli ; sinon 1 à 4 selon le niveau, tous de
     // la couleur du niveau (rouge / orange / jaune-vert / vert).
@@ -1163,6 +1197,9 @@ public class PasswordRevealCustom : Control
         if (_strengthBar == null) return;
         _strengthBar.Visibility = ShowPasswordStrength
             ? Visibility.Visible : Visibility.Collapsed;
+        // La barre de force change la hauteur du contrôle : l'œil
+        // doit être re-plafonné (voir RefreshEyeMaxHeight, P7).
+        RefreshEyeMaxHeight();
         if (!ShowPasswordStrength) return;
         bool vide = string.IsNullOrEmpty(Password);
         int remplis = vide ? 0 : (int)Strength + 1;
@@ -1621,6 +1658,11 @@ public class PasswordRevealCustom : Control
         AttachBadge(Template.FindName("fieldGrid", this) as Controls.Grid);
         RefreshRevealOnHover();
         RefreshStrength();
+        // L'œil ne doit jamais dépasser de la hauteur du champ (P7) :
+        // SizeChanged re-plafonne à chaque redimensionnement.
+        SizeChanged -= OnSizeChanged;
+        SizeChanged += OnSizeChanged;
+        RefreshEyeMaxHeight();
     }
 
     /// <summary>
@@ -1924,7 +1966,13 @@ public class PasswordRevealCustom : Control
 
         FrameworkElementFactory eyeImage = new(typeof(Controls.Image));
         eyeImage.Name = "eyeImage";
-        eyeImage.SetValue(FrameworkElement.MarginProperty, new Thickness(6));
+        // Marge verticale 2 (pas 6) : avec 6 px en haut et en bas,
+        // l'image (34 px de haut avec EyeWidth = 60, 33 px avec une
+        // image carrée) dépassait de la hauteur du champ et le champ
+        // grandissait (P7, v53 : le champ faisait ~52 px au lieu des
+        // 42 px demandés). La marge horizontale reste à 6 (écart avec
+        // le texte et le bord du champ).
+        eyeImage.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 2, 6, 2));
         eyeImage.SetValue(Controls.Image.StretchProperty, Stretch.Uniform);
         // Rendu net ("full 4K") : tes PNG font ~780 px de large pour un
         // bouton de 45 px — c'est déjà ~17x la taille affichée. Ce qui

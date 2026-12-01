@@ -28,7 +28,6 @@ namespace CustomObjectWPF.Model;
 /// La liste se ferme sur un clic sur un élément, sur Entrée/Échap,
 /// ou sur un clic ailleurs (Popup StaysOpen=false).
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(ComboBoxCustom))]
 public class ComboBoxCustom : Control
 {
     #region Dependency Properties
@@ -206,8 +205,9 @@ public class ComboBoxCustom : Control
             typeof(ComboBoxCustom),
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
 
-    // --- Scrollbar de la liste déroulée (nouveau v37) : les 8
-    // propriétés de ScrollViewerCustom, exposées ici pour qu'on
+    // --- Scrollbar de la liste déroulée (nouveau v37, 4 de plus
+    // en v53, P17/P22/P30) : les 12 propriétés de
+    // ScrollViewerCustom, exposées ici pour qu'on
     // puisse customiser la scrollbar de la liste directement depuis
     // le ComboBox. Elles sont envoyées telles quelles au
     // ScrollViewerCustom interne du template de la liste (voir
@@ -314,6 +314,56 @@ public class ComboBoxCustom : Control
             typeof(bool),
             typeof(ComboBoxCustom),
             new PropertyMetadata(false));
+
+    /// <summary>
+    /// Coins arrondis de la PISTE de la scrollbar de la liste
+    /// déroulée (la barre extérieure, pas la pastille). Défaut : 6,
+    /// comme la pastille (voir
+    /// ScrollViewerCustom.DefaultScrollBarCornerRadius) : la barre
+    /// forme une pilule — c'est le correctif de P17 (la scrollbar
+    /// du dropdown paraissait « mal arrondie »).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarTrackCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarTrackCornerRadius),
+            typeof(CornerRadius),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar de la liste déroulée (quand
+    /// ShowArrowButtons est vrai). null (défaut) = transparent.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowBackground),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar de la liste déroulée quand
+    /// la souris est dessus. null (défaut) = garde
+    /// ScrollBarArrowBackground.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowHoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowHoverBackground),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur des triangles des flèches de la scrollbar de la liste
+    /// déroulée (quand ShowArrowButtons est vrai). null (défaut) =
+    /// la couleur de la pastille (ScrollBarThumbBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowForeground),
+            typeof(Brush),
+            typeof(ComboBoxCustom),
+            new PropertyMetadata(null));
 
     // --- Badge (nouveau v38) : comme le Neon, les 4 propriétés
     // sont déclarées sur chaque contrôle, mais le rendu est
@@ -556,6 +606,30 @@ public class ComboBoxCustom : Control
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
         set => SetValue(ShowArrowButtonsProperty, value);
+    }
+
+    public CornerRadius ScrollBarTrackCornerRadius
+    {
+        get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
+        set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
+    }
+
+    public Brush? ScrollBarArrowBackground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
+        set => SetValue(ScrollBarArrowBackgroundProperty, value);
+    }
+
+    public Brush? ScrollBarArrowHoverBackground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
+        set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
+    }
+
+    public Brush? ScrollBarArrowForeground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
+        set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
     // Badge (nouveau v38) : rendu factorisé dans BadgeHelper.
@@ -919,54 +993,17 @@ public class ComboBoxCustom : Control
     // pourrait l'avaler — on s'abonne donc avec
     // handledEventsToo = true sur la ListBox de la liste, on fait
     // défiler son ScrollViewerCustom interne (3 lignes par cran,
-    // comme WPF) et on marque l'événement traité. Quand la liste
+    // comme WPF, via WheelScrollHelper depuis la v53) et on marque
+    // l'événement traité. Quand la liste
     // est déjà en haut / en bas, on ne touche a rien. La liste
     // fermée n'est pas concerntee : la Popup fermée ne reçoit pas
     // la molette, la page défile normalement.
     private void DropDownList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (_listBox == null) return;
-        ScrollViewer? scroll = FindInnerScrollViewer(_listBox);
+        ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(_listBox);
         if (scroll == null) return;
-        ScrollInnerList(scroll, e);
-    }
-
-    // Cherche le ScrollViewerCustom interne dans l'arbre visuel du
-    // template de la liste (il n'a pas de nom : on descend depuis
-    // la racine). Meme helper que dans ListBoxCustom.
-    private static ScrollViewer? FindInnerScrollViewer(DependencyObject? racine)
-    {
-        if (racine == null) return null;
-        int enfants = VisualTreeHelper.GetChildrenCount(racine);
-        for (int i = 0; i < enfants; i++)
-        {
-            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
-            if (enfant is ScrollViewer scroll) return scroll;
-            ScrollViewer? trouve = FindInnerScrollViewer(enfant);
-            if (trouve != null) return trouve;
-        }
-        return null;
-    }
-
-    // Fait défiler le ScrollViewer interne de 3 lignes par cran de
-    // molette (le pas standard de WPF, WheelScrollLines), sans
-    // dépasser les bouts. Met e.Handled = true quand on a défile.
-    private static void ScrollInnerList(ScrollViewer scroll, MouseWheelEventArgs e)
-    {
-        if (e.Delta == 0) return;
-        if (e.Delta > 0 && scroll.VerticalOffset <= 0) return;
-        if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return;
-
-        int crans = Math.Abs(e.Delta) / 120;
-        if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
-        int lignes = crans * SystemParameters.WheelScrollLines;
-        if (lignes <= 0) lignes = 3;
-        for (int i = 0; i < lignes; i++)
-        {
-            if (e.Delta > 0) scroll.LineUp();
-            else scroll.LineDown();
-        }
-        e.Handled = true;
+        WheelScrollHelper.ScrollInnerList(scroll, e);
     }
 
     #endregion
@@ -1610,6 +1647,18 @@ public class ComboBoxCustom : Control
         scroll.SetBinding(
             ScrollViewerCustom.ShowArrowButtonsProperty,
             new WPF.Data.Binding(nameof(ShowArrowButtons)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarTrackCornerRadiusProperty,
+            new WPF.Data.Binding(nameof(ScrollBarTrackCornerRadius)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowBackgroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowBackground)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowHoverBackgroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowHoverBackground)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowForegroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowForeground)) { Source = this });
 
         FrameworkElementFactory presenter = new(typeof(Controls.ItemsPresenter));
         presenter.SetBinding(

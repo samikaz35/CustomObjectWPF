@@ -42,7 +42,11 @@ namespace CustomObjectWPF.Model;
 /// en plus brouillerait la lecture. Pas de FocusedBorderBrush :
 /// ce n'est pas un champ de saisie. Le Néon, lui, est présent :
 /// la lueur entoure toute la barre de pages (appliquée sur le
-/// Border interne, pas sur le contrôle entier, RA8.1 / RA8.2).
+/// Border interne VIDE, frère des boutons, pas sur le contrôle
+/// entier, RA8.1 / RA8.2 — en v52 les boutons étaient enfants du
+/// Border, donc l'effet floutait les numéros ; depuis la v53,
+/// le Border est une couche vide derrière, les boutons sont
+/// devant, hors de l'arbre de l'effet, comme ToastCustom).
 /// Le Badge, lui, est présent (contrat v38, comme le Néon) :
 /// BadgeText / BadgePosition / BadgeBackground / BadgeForeground,
 /// rendus par BadgeHelper (Common.cs) sur la grille racine — une
@@ -67,7 +71,6 @@ namespace CustomObjectWPF.Model;
 ///   <custom:PaginationCustom CurrentPage="5" TotalPages="10" MaxVisiblePages="5" PageChanged="MaPagination_PageChanged" />
 /// En code : maPagination.CurrentPage = 3; int page = maPagination.CurrentPage;
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(PaginationCustom))]
 public class PaginationCustom : Control
 {
     #region Dependency Properties
@@ -648,6 +651,10 @@ public class PaginationCustom : Control
     // PAS sur le contrôle entier (RA8.1 / RA8.2 : un effet sur le
     // contrôle entier désactive ClearType et floute le texte des
     // numéros — ici le texte, ce sont les numéros de page).
+    // Depuis la v53 (V9), ce Border est une couche VIDE, sœur du
+    // panneau des boutons : en v52 les boutons étaient ses enfants,
+    // donc l'effet floutait les numéros. Sa taille est recopiée
+    // sur celle du panneau par SyncGlowSize (voir plus bas).
     private Grid? _rootGrid;
     private Border? _glowBorder;
     private StackPanel? _buttonsPanel;
@@ -656,9 +663,15 @@ public class PaginationCustom : Control
     {
         base.OnApplyTemplate();
 
+        // On se désabonne de l'ancien panneau avant de le remplacer
+        // (RA6.3 : le template peut être réappliqué).
+        if (_buttonsPanel != null) _buttonsPanel.SizeChanged -= ButtonsPanel_SizeChanged;
+
         _rootGrid = Template.FindName("rootGrid", this) as Grid;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
         _buttonsPanel = Template.FindName("buttonsPanel", this) as StackPanel;
+
+        if (_buttonsPanel != null) _buttonsPanel.SizeChanged += ButtonsPanel_SizeChanged;
 
         RefreshNeon();
         EnsureBadge();
@@ -668,6 +681,32 @@ public class PaginationCustom : Control
         // avant (les boutons n'existent pas tant que le panneau
         // n'existe pas, RA6.4).
         RebuildButtons();
+        SyncGlowSize();
+    }
+
+    // Taille du cadre néon (v53, V9) : le Border qui porte la lueur
+    // est une couche VIDE, sœur des boutons (RA8.1) — il ne se mesure
+    // donc plus sur son contenu. On recopie la taille du panneau des
+    // boutons (+ 2 × sa marge de 4 px) à chaque changement de taille
+    // du panneau (RebuildButtons reconstruit les boutons, la taille
+    // suit via SizeChanged). Sans bouton (TotalPages = 0), le cadre
+    // vaut 0 : pas de petit carré blanc vide.
+    private void ButtonsPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        SyncGlowSize();
+    }
+
+    private void SyncGlowSize()
+    {
+        if (_glowBorder == null || _buttonsPanel == null) return;
+        if (_buttonsPanel.Children.Count == 0)
+        {
+            _glowBorder.Width = 0;
+            _glowBorder.Height = 0;
+            return;
+        }
+        _glowBorder.Width = _buttonsPanel.ActualWidth + 8;
+        _glowBorder.Height = _buttonsPanel.ActualHeight + 8;
     }
 
     // BorderBrush / BorderThickness sont héritées de Control (pas de
@@ -756,7 +795,8 @@ public class PaginationCustom : Control
 
         // Border interne : cadre de la barre (fond = Background du
         // contrôle, coins = CornerRadius). C'est aussi la couche qui
-        // porte le néon (RA8.1).
+        // porte le néon (RA8.1) : une couche VIDE derrière les
+        // boutons, jamais leur parent (voir BuildTemplate, v53).
         FrameworkElementFactory glowBorder = new(typeof(Controls.Border));
         glowBorder.Name = "glowBorder";
         glowBorder.SetValue(Controls.Border.BackgroundProperty,
@@ -776,8 +816,16 @@ public class PaginationCustom : Control
         buttonsPanel.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
         buttonsPanel.SetValue(FrameworkElement.MarginProperty, new Thickness(4));
 
-        glowBorder.AppendChild(buttonsPanel);
+        // Le panneau des boutons est FRÈRE du Border néon, pas son
+        // enfant (v53, V9 — RA8.1) : en v52 il était dedans, donc le
+        // DropShadowEffect du néon floutait les numéros. Le Border
+        // est une couche vide derrière (sa taille est recopiée sur
+        // celle du panneau par SyncGlowSize) ; les boutons passent
+        // devant, hors de l'arbre de l'effet. Même disposition
+        // qu'avant : le panneau garde sa marge de 4 px, le cadre
+        // fait panneau + 8 px. Même patron que ToastCustom.
         grid.AppendChild(glowBorder);
+        grid.AppendChild(buttonsPanel);
 
         Controls.ControlTemplate template = new(typeof(PaginationCustom));
         template.VisualTree = grid;

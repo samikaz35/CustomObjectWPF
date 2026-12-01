@@ -28,8 +28,10 @@ namespace CustomObjectWPF.Model;
 /// (comme les yeux) : le fichier voyage seul, sans dossier d'images.
 /// IconColor / ClearIconColor les teintent, SearchIcon / ClearIcon
 /// les remplacent par tes propres images.
+/// La scrollbar de la liste de suggestions se customise avec les 12
+/// propriétés ScrollBar* (nouveau v53, P30) : mêmes noms et mêmes
+/// défauts que ScrollViewerCustom (RA5.8).
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(SearchBoxCustom))]
 public class SearchBoxCustom : Controls.TextBox
 {
     #region Dependency Properties
@@ -356,7 +358,9 @@ public class SearchBoxCustom : Controls.TextBox
     // survol des items — c'est ce qu'on ajoute ici. ----
 
     /// <summary>
-    /// Fond du cadre du dropdown (la boite autour de la liste).
+    /// Fond du cadre du dropdown (la boite autour de la liste) ET
+    /// des items (v53, P13 : avant, les items gardaient
+    /// SuggestionBackground même quand on posait cette couleur).
     /// null (defaut) = SuggestionBackground (blanc par defaut) :
     /// le cadre et les items partagent le meme fond, comme en v37.
     /// </summary>
@@ -425,6 +429,160 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(Brush),
             typeof(SearchBoxCustom),
             new PropertyMetadata(Media.Brushes.Black));
+
+    // ---- Scrollbar de la liste de suggestions (nouveau v53, P30) :
+    // les 12 propriétés de ScrollViewerCustom, exposées ici pour
+    // qu'on puisse customiser la scrollbar de la liste directement
+    // depuis la SearchBox. Elles sont envoyées telles quelles au
+    // ScrollViewerCustom interne du template de la liste (voir
+    // BuildDropDownListTemplate, bindings Source = this : la liste
+    // est dans un Popup, un FindAncestor ne traverserait pas sa
+    // frontière). Pas de callback ici : les bindings propagent les
+    // changements tout seuls, sans rien reconstruire. Mêmes noms,
+    // mêmes types, mêmes défauts que sur ScrollViewerCustom
+    // (un seul design de scrollbar, RA5.8). ----
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar de la liste de suggestions. Défaut : gris clair
+    /// #FFC8C8C8 (voir ScrollViewerCustom.DefaultScrollBarThumbBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarThumbBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarThumbBrush),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush));
+
+    /// <summary>
+    /// Couleur de la piste de la scrollbar de la liste de suggestions. Défaut : gris très clair
+    /// #FFF0F0F0 (voir ScrollViewerCustom.DefaultScrollBarTrackBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarTrackBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarTrackBrush),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush));
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar de la liste de suggestions au survol. Défaut :
+    /// gris moyen #FFA8A8A8 (voir ScrollViewerCustom.DefaultScrollBarHoverBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarHoverBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarHoverBrush),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush));
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar de la liste de suggestions pendant le drag.
+    /// Défaut : gris foncé #FF808080 (voir
+    /// ScrollViewerCustom.DefaultScrollBarPressedBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarPressedBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarPressedBrush),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush));
+
+    /// <summary>
+    /// Largeur de la scrollbar de la liste de suggestions, en px.
+    /// Défaut : 12 (voir ScrollViewerCustom.DefaultScrollBarWidth).
+    /// NaN, négative ou sous 4 px = ramenée à 12 par le
+    /// ScrollViewerCustom interne.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarWidthProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarWidth),
+            typeof(double),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarWidth));
+
+    /// <summary>
+    /// Coins arrondis de la pastille de la scrollbar de la liste de suggestions. Défaut : 6
+    /// (voir ScrollViewerCustom.DefaultScrollBarCornerRadius).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarCornerRadius),
+            typeof(CornerRadius),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+
+    /// <summary>
+    /// Opacité de la scrollbar de la liste de suggestions (0 =
+    /// invisible, 1 = opaque). Défaut : 1 (voir
+    /// ScrollViewerCustom.DefaultScrollBarOpacity).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarOpacityProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarOpacity),
+            typeof(double),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarOpacity));
+
+    /// <summary>
+    /// Affiche des flèches aux deux bouts de la scrollbar de la liste de suggestions (haut /
+    /// bas) pour défiler ligne par ligne. Faux par défaut.
+    /// </summary>
+    public static readonly DependencyProperty ShowArrowButtonsProperty =
+        DependencyProperty.Register(
+            nameof(ShowArrowButtons),
+            typeof(bool),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>
+    /// Coins arrondis de la PISTE de la scrollbar de la liste de suggestions
+    /// (la barre extérieure, pas la pastille). Défaut : 6,
+    /// comme la pastille (voir
+    /// ScrollViewerCustom.DefaultScrollBarCornerRadius) : la barre
+    /// forme une pilule — c'est le correctif de P17 (la scrollbar
+    /// du dropdown paraissait « mal arrondie »).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarTrackCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarTrackCornerRadius),
+            typeof(CornerRadius),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar de la liste de suggestions (quand
+    /// ShowArrowButtons est vrai). null (défaut) = transparent.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowBackground),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar de la liste de suggestions quand
+    /// la souris est dessus. null (défaut) = garde
+    /// ScrollBarArrowBackground.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowHoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowHoverBackground),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur des triangles des flèches de la scrollbar de la liste de suggestions
+    /// (quand ShowArrowButtons est vrai). null (défaut) =
+    /// la couleur de la pastille (ScrollBarThumbBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowForeground),
+            typeof(Brush),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(null));
 
     // ---- Badge (nouveau v38) : contrat comme le Neon — 4 DPs,
     // rendu factorise dans BadgeHelper (Common.cs). BadgeText null
@@ -669,6 +827,82 @@ public class SearchBoxCustom : Controls.TextBox
     {
         get => (Brush)GetValue(SuggestionHoverForegroundProperty);
         set => SetValue(SuggestionHoverForegroundProperty, value);
+    }
+
+    // ---- Scrollbar de la liste de suggestions (nouveau v53, P30) :
+    // transmises au ScrollViewerCustom interne du template de la
+    // liste (voir BuildDropDownListTemplate).
+
+    public Brush ScrollBarThumbBrush
+    {
+        get => (Brush)GetValue(ScrollBarThumbBrushProperty);
+        set => SetValue(ScrollBarThumbBrushProperty, value);
+    }
+
+    public Brush ScrollBarTrackBrush
+    {
+        get => (Brush)GetValue(ScrollBarTrackBrushProperty);
+        set => SetValue(ScrollBarTrackBrushProperty, value);
+    }
+
+    public Brush ScrollBarHoverBrush
+    {
+        get => (Brush)GetValue(ScrollBarHoverBrushProperty);
+        set => SetValue(ScrollBarHoverBrushProperty, value);
+    }
+
+    public Brush ScrollBarPressedBrush
+    {
+        get => (Brush)GetValue(ScrollBarPressedBrushProperty);
+        set => SetValue(ScrollBarPressedBrushProperty, value);
+    }
+
+    public double ScrollBarWidth
+    {
+        get => (double)GetValue(ScrollBarWidthProperty);
+        set => SetValue(ScrollBarWidthProperty, value);
+    }
+
+    public CornerRadius ScrollBarCornerRadius
+    {
+        get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
+        set => SetValue(ScrollBarCornerRadiusProperty, value);
+    }
+
+    public double ScrollBarOpacity
+    {
+        get => (double)GetValue(ScrollBarOpacityProperty);
+        set => SetValue(ScrollBarOpacityProperty, value);
+    }
+
+    public bool ShowArrowButtons
+    {
+        get => (bool)GetValue(ShowArrowButtonsProperty);
+        set => SetValue(ShowArrowButtonsProperty, value);
+    }
+
+    public CornerRadius ScrollBarTrackCornerRadius
+    {
+        get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
+        set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
+    }
+
+    public Brush? ScrollBarArrowBackground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
+        set => SetValue(ScrollBarArrowBackgroundProperty, value);
+    }
+
+    public Brush? ScrollBarArrowHoverBackground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
+        set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
+    }
+
+    public Brush? ScrollBarArrowForeground
+    {
+        get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
+        set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
     // ---- Badge (nouveau v38) ----
@@ -1176,6 +1410,38 @@ public class SearchBoxCustom : Controls.TextBox
             : Media.Brushes.Transparent;
     }
 
+    // Taille des boutons ronds (loupe + X), responsive (P14, v53) :
+    // un carré de (hauteur du champ − bordure − Padding vertical − 2 px
+    // d'air). À 32 px de haut (défaut) : 24 px — le cercle de survol
+    // reste DANS le champ (avant, 28 px fixes dépassaient de 2 px et
+    // le cercle sortait du champ). Sur un champ plus haut, les boutons
+    // grandissent avec lui ; les icônes dedans (16 px / 14 px) restent
+    // fixes et centrées. La réserve est calculée sur les valeurs
+    // RÉELLES (BorderThickness et Padding peuvent changer en XAML).
+    // Appelé au chargement et à chaque redimensionnement (SizeChanged).
+    private void RefreshIconButtonSizes()
+    {
+        double hauteur = ActualHeight > 0 ? ActualHeight : 32.0;
+        double reserve = BorderThickness.Top + BorderThickness.Bottom
+            + Padding.Top + Padding.Bottom + 2.0;
+        double taille = Math.Max(0, hauteur - reserve);
+        if (_searchButton != null)
+        {
+            _searchButton.Width = taille;
+            _searchButton.Height = taille;
+        }
+        if (_clearButton != null)
+        {
+            _clearButton.Width = taille;
+            _clearButton.Height = taille;
+        }
+    }
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        RefreshIconButtonSizes();
+    }
+
     #endregion
 
     #region Template et événements
@@ -1299,6 +1565,11 @@ public class SearchBoxCustom : Controls.TextBox
         RefreshSuggestions();
         RefreshNeon();
         RefreshBadge();
+        // Boutons ronds responsives (P14) : leur taille suit la
+        // hauteur du champ (SizeChanged à chaque redimensionnement).
+        SizeChanged -= OnSizeChanged;
+        SizeChanged += OnSizeChanged;
+        RefreshIconButtonSizes();
     }
 
     // Le X : géré en code (pas seulement par le trigger du template),
@@ -1627,16 +1898,133 @@ public class SearchBoxCustom : Controls.TextBox
     // ComboBoxCustom (Border + ContentPresenter + trigger de
     // sélection), mais les couleurs viennent de CETTE barre-ci
     // (Source = this).
+    /// <summary>
+    /// Template de la ListBox de la liste de suggestions (nouveau
+    /// v53, P30) : reprend le gabarit par défaut de la ListBox
+    /// WPF (une bordure + un ScrollViewer + un ItemsPresenter), en
+    /// remplaçant le ScrollViewer par un ScrollViewerCustom : c'est
+    /// lui qui donne la scrollbar custom à la liste. Les 12
+    /// propriétés de scrollbar viennent de CE contrôle-ci
+    /// (Source = this) : la liste est dans un Popup, un FindAncestor
+    /// ne traverserait pas sa frontière (même raison que les couleurs
+    /// de suggestions, voir BuildSuggestionItemStyle). La bordure est
+    /// invisible (fond transparent, pas de bordure — posés dans
+    /// BuildTemplate) : le cadre visible de la liste reste dropBorder.
+    ///
+    /// Limites connues (documentées, pas des oublis) : le trigger
+    /// IsGrouping du gabarit WPF d'origine n'est pas repris (une
+    /// liste groupée s'affiche sans ses en-têtes de groupe) et le
+    /// trigger IsEnabled non plus (la SearchBox désactivée est
+    /// déjà estompée par son propre trigger, et la liste ne peut pas
+    /// s'ouvrir quand le champ est désactivé).
+    /// </summary>
+    private Controls.ControlTemplate BuildDropDownListTemplate()
+    {
+        WPF.Data.RelativeSource templatedParent =
+            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+
+        FrameworkElementFactory border = new(typeof(Controls.Border));
+        border.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        border.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        // Coins arrondis : la bordure interne de la liste suit le
+        // CornerRadius du champ, comme le cadre externe (dropBorder)
+        // — sinon le rectangle intérieur a les coins vifs en bas.
+        // Source = this : le TemplatedParent ici est la ListBox, qui
+        // n'a pas de CornerRadius.
+        border.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { Source = this });
+        // Padding 1, comme le gabarit ListBox d'origine.
+        border.SetValue(Controls.Border.PaddingProperty, new Thickness(1));
+        border.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+
+        FrameworkElementFactory scroll = new(typeof(ScrollViewerCustom));
+        scroll.SetValue(Controls.ScrollViewer.VerticalScrollBarVisibilityProperty,
+            Controls.ScrollBarVisibility.Auto);
+        scroll.SetValue(Controls.ScrollViewer.HorizontalScrollBarVisibilityProperty,
+            Controls.ScrollBarVisibility.Auto);
+        scroll.SetValue(Controls.ScrollViewer.CanContentScrollProperty, true);
+        scroll.SetValue(FrameworkElement.FocusableProperty, false);
+        scroll.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+        scroll.SetBinding(
+            Controls.ScrollViewer.PaddingProperty,
+            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarThumbBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarThumbBrush)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarTrackBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarTrackBrush)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarHoverBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarHoverBrush)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarPressedBrushProperty,
+            new WPF.Data.Binding(nameof(ScrollBarPressedBrush)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarWidthProperty,
+            new WPF.Data.Binding(nameof(ScrollBarWidth)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarCornerRadiusProperty,
+            new WPF.Data.Binding(nameof(ScrollBarCornerRadius)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarTrackCornerRadiusProperty,
+            new WPF.Data.Binding(nameof(ScrollBarTrackCornerRadius)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarOpacityProperty,
+            new WPF.Data.Binding(nameof(ScrollBarOpacity)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ShowArrowButtonsProperty,
+            new WPF.Data.Binding(nameof(ShowArrowButtons)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowBackgroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowBackground)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowHoverBackgroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowHoverBackground)) { Source = this });
+        scroll.SetBinding(
+            ScrollViewerCustom.ScrollBarArrowForegroundProperty,
+            new WPF.Data.Binding(nameof(ScrollBarArrowForeground)) { Source = this });
+
+        FrameworkElementFactory presenter = new(typeof(Controls.ItemsPresenter));
+        presenter.SetBinding(
+            UIElement.SnapsToDevicePixelsProperty,
+            new WPF.Data.Binding(nameof(SnapsToDevicePixels)) { RelativeSource = templatedParent });
+
+        scroll.AppendChild(presenter);
+        border.AppendChild(scroll);
+
+        Controls.ControlTemplate template = new(typeof(Controls.ListBox));
+        template.VisualTree = border;
+
+        return template;
+    }
+
     private Style BuildSuggestionItemStyle()
     {
         WPF.Data.RelativeSource templatedParent =
             new(WPF.Data.RelativeSourceMode.TemplatedParent);
 
         Style style = new(typeof(Controls.ListBoxItem));
+        // P13 (v53) : le fond des items suit DropdownBackground (la
+        // couleur du cadre), sinon SuggestionBackground — comme le cadre
+        // lui-même (voir BuildTemplate). Avant, les items restaient sur
+        // SuggestionBackground (blanc) même quand on posait
+        // DropdownBackground : le cadre changeait de couleur, pas la liste.
+        MultiBinding itemBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        itemBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownBackground)) { Source = this });
+        itemBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(SuggestionBackground)) { Source = this });
         style.Setters.Add(new Setter(Controls.ListBoxItem.BackgroundProperty,
-            new WPF.Data.Binding(nameof(SuggestionBackground)) { Source = this }));
+            itemBackgroundBinding));
         style.Setters.Add(new Setter(Controls.ListBoxItem.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(SuggestionBackground)) { Source = this }));
+            itemBackgroundBinding));
         style.Setters.Add(new Setter(Controls.ListBoxItem.BorderThicknessProperty,
             new Thickness(1)));
         style.Setters.Add(new Setter(Controls.ListBoxItem.PaddingProperty,
@@ -1804,8 +2192,10 @@ public class SearchBoxCustom : Controls.TextBox
         searchButton.Name = "searchButton";
         searchButton.SetValue(Controls.Grid.ColumnProperty, 0);
         searchButton.SetValue(FrameworkElement.FocusableProperty, false);
-        searchButton.SetValue(FrameworkElement.WidthProperty, 28.0);
-        searchButton.SetValue(FrameworkElement.HeightProperty, 28.0);
+        // Taille responsive (P14, v53) : posée en code par
+        // RefreshIconButtonSizes (hauteur du champ moins la bordure
+        // et le Padding), pas fixée ici — 28 px fixes dépassaient de
+        // 2 px du champ de 32 px et le cercle de survol sortait du champ.
         searchButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         searchButton.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 0, 6, 0));
         searchButton.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
@@ -1867,8 +2257,8 @@ public class SearchBoxCustom : Controls.TextBox
         clearButton.Name = "clearButton";
         clearButton.SetValue(Controls.Grid.ColumnProperty, 2);
         clearButton.SetValue(FrameworkElement.FocusableProperty, false);
-        clearButton.SetValue(FrameworkElement.WidthProperty, 28.0);
-        clearButton.SetValue(FrameworkElement.HeightProperty, 28.0);
+        // Taille responsive (P14, v53) : comme le bouton loupe,
+        // posée en code par RefreshIconButtonSizes.
         clearButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         clearButton.SetValue(Controls.Control.TemplateProperty, BuildClearButtonTemplate());
         // Contenu du bouton : l'image du X intégrée en base64 (noire,
@@ -1951,6 +2341,14 @@ public class SearchBoxCustom : Controls.TextBox
         suggestionListBox.SetBinding(
             FrameworkElement.MaxHeightProperty,
             new WPF.Data.Binding(nameof(MaxDropDownHeight)) { RelativeSource = templatedParent });
+        // Template de la liste (nouveau v53, P30) : la ListBox
+        // WPF d'origine, mais avec un ScrollViewerCustom dedans
+        // (voir BuildDropDownListTemplate) au lieu de son
+        // ScrollViewer par défaut — c'est lui qui porte la
+        // scrollbar custom. Le reste (sélection, focus, clavier)
+        // ne change pas : le style des lignes est toujours posé
+        // en code dans OnApplyTemplate (BuildSuggestionItemStyle).
+        suggestionListBox.SetValue(Controls.Control.TemplateProperty, BuildDropDownListTemplate());
 
         suggestionDropBorder.AppendChild(suggestionListBox);
         suggestionPopup.AppendChild(suggestionDropBorder);

@@ -7,10 +7,4 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
-  <ItemGroup>
-    <EmbeddedResource Include="Icons\*.bmp">
-      <LogicalName>CustomObjectWPF.Model.%(Filename).bmp</LogicalName>
-    </EmbeddedResource>
-  </ItemGroup>
-
 </Project>

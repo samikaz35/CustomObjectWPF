@@ -154,6 +154,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **11.4** Nouveau contrôle : entrée dans `_navItems`, page `page_<Nom>` (`Visibility="Collapsed"`), `TextBox` `code_<Nom>` rempli dans `RemplirCodesCopierColler()`, carte sur l'accueil, et dans le README : tableau de présentation, section détaillée, recette si utile, compteur de contrôles.
 - **11.5** Conventions de la vitrine : cartes `CarteExemple` avec `TitrePropriete` + `Description` ; la carte « Par défaut » en tête de page ; noms `comboDemoN`, `btn…Demo`, `page_<Nom>`, `code_<Nom>` ; les blocs de code sont des chaînes verbatim `@"…"` avec guillemets **doublés** (`""`).
 - **11.6** README : version en tête, nombre d'exemples et de blocs **comptés par script** (pas de chiffre au jugé), tableau, historique. Il ne dit jamais « compilé » pour une version qui ne l'est pas.
+- **11.7** `Rapport de test` (gabarit de test) : à chaque version, il est mis à jour — chaque propriété ajoutée y est ajoutée, chaque propriété ou contrôle retiré en est retiré, et la date de la version y est inscrite. (Le gabarit liste toutes les propriétés de tous les contrôles + l'interface de la vitrine.)
 
 ## 12. Règles propres aux contrôles
 
@@ -207,6 +208,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **17.7** **Compilé ? oui / non** · **Rendu visuel vérifié ? oui / non**
 - **17.8** Bugs trouvés dans des fichiers déjà livrés : signalés (ligne, fix, preuve)
 - **17.9** Questions ouvertes mises à jour (section 14)
+- **17.10** Gabarit de test mis à jour (ajouts, retraits, date de la version)
 
 ## 18. GitHub
 - **18.1** Chaque push doit être validé par Samuel, Chaque version = 1 push, donc si on as l’accord de créé une version, on as par conséquent l’accord pour push

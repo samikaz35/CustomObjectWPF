@@ -21,10 +21,15 @@ namespace CustomObjectWPF.Model;
 
 /// <summary>
 /// Symboles des boutons +/− du NumericUpDownCustom. Comme Visibility
-/// en WPF : des options prédéfinies, pas du texte libre (les triangles
-/// ne se tapent pas facilement au clavier).
-/// Triangles = "▲" / "▼" (défaut), PlusMinus = "+" / "-",
-/// Chevrons = "˄" / "˅", Arrows = "↑" / "↓".
+/// en WPF : des options prédéfinies, pas du texte libre.
+/// Triangles (défaut), PlusMinus, Chevrons, Arrows. Les symboles sont
+/// DESSINÉS (géométrie Path, 10 x 10 — nouveau v53, V3), pas des
+/// caractères de police : avant, les glyphes de police ne rendaient
+/// pas pareil d'une option à l'autre (le « - » ressemblait à un point,
+/// les chevrons « ˄ » / « ˅ » étaient minuscules), le visuel ne
+/// concordait pas d'un exemple à l'autre. Dessinés, les 4 options ont
+/// exactement la même taille et la même épaisseur, quelle que soit la
+/// police du système.
 /// </summary>
 public enum StepSymbols
 {
@@ -42,7 +47,6 @@ public enum StepSymbols
 /// restaure la dernière valeur. Les flèches Haut/Bas du clavier
 /// incrémentent / décrémentent aussi.
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(NumericUpDownCustom))]
 public class NumericUpDownCustom : Control
 {
     #region Dependency Properties
@@ -159,8 +163,8 @@ public class NumericUpDownCustom : Control
     }
 
     /// <summary>
-    /// Symboles des boutons +/−. Défaut : Triangles ("▲" / "▼").
-    /// PlusMinus = "+" / "-", Chevrons = "˄" / "˅", Arrows = "↑" / "↓".
+    /// Symboles des boutons +/− (dessinés, 10 x 10 — voir
+    /// StepSymbols). Défaut : Triangles.
     /// </summary>
     public static readonly DependencyProperty SymbolsProperty =
         DependencyProperty.Register(
@@ -453,8 +457,10 @@ public class NumericUpDownCustom : Control
     private Controls.TextBlock? _suffixText;
     private RepeatButton? _upButton;
     private RepeatButton? _downButton;
-    private Controls.TextBlock? _upText;
-    private Controls.TextBlock? _downText;
+    // Symboles dessinés (Path 10 x 10, nouveau v53, V3 — la
+    // géométrie est posée en code par SyncSymbols).
+    private Path? _upSymbol;
+    private Path? _downSymbol;
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
@@ -646,8 +652,8 @@ public class NumericUpDownCustom : Control
         _suffixText = Template.FindName("suffixText", this) as Controls.TextBlock;
         _upButton = Template.FindName("upButton", this) as RepeatButton;
         _downButton = Template.FindName("downButton", this) as RepeatButton;
-        _upText = Template.FindName("upText", this) as Controls.TextBlock;
-        _downText = Template.FindName("downText", this) as Controls.TextBlock;
+        _upSymbol = Template.FindName("upSymbol", this) as Path;
+        _downSymbol = Template.FindName("downSymbol", this) as Path;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
 
         if (_valueBox != null)
@@ -672,27 +678,32 @@ public class NumericUpDownCustom : Control
         RefreshAffixes();
     }
 
-    // Met à jour les symboles des boutons selon Symbols.
+    // Met à jour les symboles des boutons selon Symbols. Les
+    // symboles sont des géométries Path (boîte 10 x 10, nouveau v53,
+    // V3), pas des caractères de police : les 4 options ont
+    // exactement la même taille et la même épaisseur, quelle que
+    // soit la police du système. Toutes les géométries tiennent
+    // dans la même boîte 10 x 10 (marge de 1 px tout autour).
     private void SyncSymbols()
     {
-        if (_upText == null || _downText == null) return;
+        if (_upSymbol == null || _downSymbol == null) return;
         switch (Symbols)
         {
             case StepSymbols.PlusMinus:
-                _upText.Text = "+";
-                _downText.Text = "-";
+                _upSymbol.Data = Geometry.Parse("M 4,1 L 6,1 L 6,4 L 9,4 L 9,6 L 6,6 L 6,9 L 4,9 L 4,6 L 1,6 L 1,4 L 4,4 Z");
+                _downSymbol.Data = Geometry.Parse("M 1,4 L 9,4 L 9,6 L 1,6 Z");
                 break;
             case StepSymbols.Chevrons:
-                _upText.Text = "˄";
-                _downText.Text = "˅";
+                _upSymbol.Data = Geometry.Parse("M 1,8 L 5,2 L 9,8 L 7,8 L 5,5 L 3,8 Z");
+                _downSymbol.Data = Geometry.Parse("M 1,2 L 5,8 L 9,2 L 7,2 L 5,5 L 3,2 Z");
                 break;
             case StepSymbols.Arrows:
-                _upText.Text = "↑";
-                _downText.Text = "↓";
+                _upSymbol.Data = Geometry.Parse("M 5,1 L 9,5 L 7,5 L 7,9 L 3,9 L 3,5 L 1,5 Z");
+                _downSymbol.Data = Geometry.Parse("M 5,9 L 1,5 L 3,5 L 3,1 L 7,1 L 7,5 L 9,5 Z");
                 break;
             default: // Triangles
-                _upText.Text = "▲";
-                _downText.Text = "▼";
+                _upSymbol.Data = Geometry.Parse("M 1,8 L 5,1 L 9,8 Z");
+                _downSymbol.Data = Geometry.Parse("M 1,2 L 5,9 L 9,2 Z");
                 break;
         }
     }
@@ -956,32 +967,37 @@ public class NumericUpDownCustom : Control
         upButton.SetValue(Controls.Grid.RowProperty, 0);
         upButton.SetValue(FrameworkElement.FocusableProperty, false);
         upButton.SetValue(Controls.Control.TemplateProperty, BuildStepButtonTemplate());
-        FrameworkElementFactory upText = new(typeof(Controls.TextBlock));
-        upText.Name = "upText";
-        upText.SetValue(Controls.TextBlock.TextProperty, "▲");
-        upText.SetValue(Controls.TextBlock.FontSizeProperty, 9.0);
-        upText.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        upText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        upText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
+        // Symbole dessiné (Path 10 x 10, nouveau v53, V3) : la
+        // géométrie est posée en code par SyncSymbols (triangles par
+        // défaut), la couleur suit Foreground. Centré dans le bouton.
+        FrameworkElementFactory upSymbol = new(typeof(Path));
+        upSymbol.Name = "upSymbol";
+        upSymbol.SetValue(Path.DataProperty, Geometry.Parse("M 1,8 L 5,1 L 9,8 Z"));
+        upSymbol.SetValue(FrameworkElement.WidthProperty, 10.0);
+        upSymbol.SetValue(FrameworkElement.HeightProperty, 10.0);
+        upSymbol.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        upSymbol.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        upSymbol.SetBinding(
+            Path.FillProperty,
             new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        upButton.AppendChild(upText);
+        upButton.AppendChild(upSymbol);
 
         FrameworkElementFactory downButton = new(typeof(RepeatButton));
         downButton.Name = "downButton";
         downButton.SetValue(Controls.Grid.RowProperty, 1);
         downButton.SetValue(FrameworkElement.FocusableProperty, false);
         downButton.SetValue(Controls.Control.TemplateProperty, BuildStepButtonTemplate());
-        FrameworkElementFactory downText = new(typeof(Controls.TextBlock));
-        downText.Name = "downText";
-        downText.SetValue(Controls.TextBlock.TextProperty, "▼");
-        downText.SetValue(Controls.TextBlock.FontSizeProperty, 9.0);
-        downText.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        downText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        downText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
+        FrameworkElementFactory downSymbol = new(typeof(Path));
+        downSymbol.Name = "downSymbol";
+        downSymbol.SetValue(Path.DataProperty, Geometry.Parse("M 1,2 L 5,9 L 9,2 Z"));
+        downSymbol.SetValue(FrameworkElement.WidthProperty, 10.0);
+        downSymbol.SetValue(FrameworkElement.HeightProperty, 10.0);
+        downSymbol.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        downSymbol.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        downSymbol.SetBinding(
+            Path.FillProperty,
             new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        downButton.AppendChild(downText);
+        downButton.AppendChild(downSymbol);
 
         buttonsGrid.AppendChild(upButton);
         buttonsGrid.AppendChild(downButton);

@@ -23,7 +23,6 @@ namespace CustomObjectWPF.Model;
 // possible dans un groupe : les RadioButtonCustom qui partagent le
 // même GroupName (propriété héritée de RadioButton) se décochent
 // entre eux automatiquement, sans code.
-[System.Drawing.ToolboxBitmap(typeof(RadioButtonCustom))]
 public class RadioButtonCustom : Controls.RadioButton
 {
     #region Dependency Properties
@@ -42,6 +41,21 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(Brush),
             typeof(RadioButtonCustom),
             new PropertyMetadata(Media.Brushes.Black));
+
+    /// <summary>
+    /// Fond du cercle au survol (v53, rapport v52). Défaut : null =
+    /// le cercle garde son Background (retombée via
+    /// FirstNonNullBrushConverter, RA5.1 — comme HoverBackground du
+    /// ButtonCustom). Vérifié RA4.1 : ni RadioButton ni Control ne
+    /// fournissent de fond au survol, la propriété n'existe pas en
+    /// héritage (Background est le fond permanent, pas celui du survol).
+    /// </summary>
+    public static readonly DependencyProperty HoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(HoverBackground),
+            typeof(Brush),
+            typeof(RadioButtonCustom),
+            new PropertyMetadata(null));
 
     /// <summary>
     /// Diamètre (en px) du cercle. Le point intérieur garde sa taille
@@ -158,6 +172,15 @@ public class RadioButtonCustom : Controls.RadioButton
     {
         get => (Brush)GetValue(CheckColorProperty);
         set => SetValue(CheckColorProperty, value);
+    }
+
+    /// <summary>
+    /// Fond du cercle au survol. null (défaut) = garde Background.
+    /// </summary>
+    public Brush? HoverBackground
+    {
+        get => (Brush?)GetValue(HoverBackgroundProperty);
+        set => SetValue(HoverBackgroundProperty, value);
     }
 
     public double BoxSize
@@ -495,6 +518,9 @@ public class RadioButtonCustom : Controls.RadioButton
         template.Triggers.Add(checkedTrigger);
 
         // Survol : bordure BorderHover (binding dynamique, pas de snapshot)
+        // + fond HoverBackground, ou Background si non défini
+        // (FirstNonNullBrushConverter : premier Brush non nul — même
+        // pattern que le survol du ButtonCustom).
         Trigger mouseTrigger = new()
         {
             Property = UIElement.IsMouseOverProperty,
@@ -508,6 +534,21 @@ public class RadioButtonCustom : Controls.RadioButton
             {
                 RelativeSource = templatedParent
             }
+        });
+        MultiBinding hoverBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        hoverBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBackground))
+        {
+            RelativeSource = templatedParent
+        });
+        hoverBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background))
+        {
+            RelativeSource = templatedParent
+        });
+        mouseTrigger.Setters.Add(new Setter
+        {
+            Property = Controls.Border.BackgroundProperty,
+            TargetName = "radioBorder",
+            Value = hoverBinding
         });
         template.Triggers.Add(mouseTrigger);
 

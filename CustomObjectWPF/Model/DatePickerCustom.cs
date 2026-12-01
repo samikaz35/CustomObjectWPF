@@ -27,7 +27,8 @@ namespace CustomObjectWPF.Model;
 /// sa couleur se change avec CalendarIconColor (null = Foreground).
 /// SelectedDate = la date choisie (null = rien, bindable dans les
 /// deux sens) ; DisplayDate = le mois affiché quand le calendrier
-/// s'ouvre ; DateFormat = le format d'affichage (défaut
+/// s'ouvre (ça ne remplit pas le champ : le champ montre
+/// SelectedDate) ; DateFormat = le format d'affichage (défaut
 /// "dd/MM/yyyy") ; Watermark = le texte d'aide quand le champ est
 /// vide ; FirstDayOfWeek = le premier jour du calendrier (lundi).
 /// Le calendrier est un vrai Calendar WPF (pas un calendrier
@@ -44,7 +45,6 @@ namespace CustomObjectWPF.Model;
 ///   CalendarBackground = new ImageBrush(new BitmapImage(
 ///       new Uri("pack://application:,,,/Images/fond.png")));
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(DatePickerCustom))]
 public class DatePickerCustom : Control
 {
     #region Dependency Properties
@@ -61,9 +61,20 @@ public class DatePickerCustom : Control
 
     /// <summary>
     /// Le mois affiché dans le calendrier quand il s'ouvre (la date
-    /// elle-même est SelectedDate). Défaut : aujourd'hui (évalué une
+    /// choisie, elle, est SelectedDate). Ça ne remplit PAS le champ :
+    /// le champ montre SelectedDate, DisplayDate choisit juste le
+    /// mois visible à l'ouverture. Défaut : aujourd'hui (évalué une
     /// fois, au premier chargement de la classe — comme le DatePicker
-    /// de WPF).
+    /// de WPF). Pour bien voir l'effet, pose un mois loin
+    /// d'aujourd'hui (ex. : DisplayDate="2027-06-01" ouvre sur
+    /// juin 2027). DisplayDate suit ensuite la navigation (flèches
+    /// du calendrier, via la liaison TwoWay) et la date choisie
+    /// (clic dans le calendrier ou date tapée, voir
+    /// OnCalendarSelected et CommitText) : à la prochaine ouverture,
+    /// on revoit le mois de la dernière date choisie. Depuis la v53,
+    /// ouvrir le calendrier n'écrase plus DisplayDate avec
+    /// SelectedDate (P3, rapport v52 : « on dirait que ça ne
+    /// fonctionne pas » — c'était l'ouverture qui l'écrasait).
     /// </summary>
     public static readonly DependencyProperty DisplayDateProperty =
         DependencyProperty.Register(
@@ -648,11 +659,18 @@ public class DatePickerCustom : Control
 
         if (IsDropDownOpen && _calendar != null)
         {
-            // Le calendrier s'ouvre sur le mois de la date choisie
-            // (sinon sur DisplayDate). Posé sur le Calendar (pas sur
-            // le DP) : la liaison TwoWay remonte la valeur dans
-            // DisplayDate.
-            _calendar.DisplayDate = SelectedDate ?? DisplayDate;
+            // Le calendrier s'ouvre sur DisplayDate (le mois demandé) :
+            // on ne force plus la date choisie ici (v53, P3). Avant,
+            // on posait _calendar.DisplayDate = SelectedDate ??
+            // DisplayDate à chaque ouverture : dès qu'une date était
+            // choisie, DisplayDate était ignoré — et la liaison TwoWay
+            // réécrivait même le DP DisplayDate avec le mois de la
+            // date choisie, donc la valeur posée par l'utilisateur
+            // était perdue. Maintenant, DisplayDate survit à
+            // l'ouverture ; il suit la navigation (liaison TwoWay :
+            // les flèches du calendrier le mettent à jour) et il suit
+            // la date choisie quand on en choisit une (voir
+            // OnCalendarSelected et CommitText).
             // Le focus va au calendrier : les flèches naviguent
             // dedans tout de suite (comme la liste du ComboBox à
             // l'ouverture).
@@ -671,7 +689,16 @@ public class DatePickerCustom : Control
         if (!_calendarPopup.IsOpen) return;
         if (_calendar.SelectedDate == null) return;
 
-        SelectedDate = _calendar.SelectedDate;
+        DateTime choisie = _calendar.SelectedDate.Value;
+        SelectedDate = choisie;
+        // La date choisie devient aussi le mois affiché (P3) : à la
+        // prochaine ouverture, le calendrier s'ouvre sur le mois de
+        // la date qu'on vient de choisir, pas sur l'ancien DisplayDate.
+        // Posé sur le DP (pas sur le Calendar) : la liaison TwoWay le
+        // recopie dans le calendrier. Sans danger ici : la date choisie
+        // est dans le mois affiché (on ne peut cliquer que sur un jour
+        // visible), donc le mois ne change pas, juste le jour.
+        DisplayDate = choisie;
         IsDropDownOpen = false;
         _dateTextBox?.Focus();
     }
@@ -687,6 +714,15 @@ public class DatePickerCustom : Control
     private void CommitText()
     {
         if (_dateTextBox == null) return;
+        // P3 (v53) : quand la date tapée change vraiment la date
+        // choisie, DisplayDate la suit (sinon, rouvrir le calendrier
+        // après avoir tapé une date montrerait toujours l'ancien
+        // mois). On ne touche à DisplayDate que si SelectedDate a
+        // changé : un simple passage dans le champ (Entrée ou perte
+        // de focus sans rien changer) ne doit pas écraser un
+        // DisplayDate posé exprès en XAML. Effacer le champ
+        // (SelectedDate = null) ne touche pas à DisplayDate.
+        DateTime? avant = SelectedDate;
         if (string.IsNullOrWhiteSpace(_dateTextBox.Text))
         {
             SelectedDate = null;
@@ -694,6 +730,10 @@ public class DatePickerCustom : Control
         else if (TryParseDate(_dateTextBox.Text, out DateTime date))
         {
             SelectedDate = date;
+        }
+        if (SelectedDate != avant && SelectedDate.HasValue)
+        {
+            DisplayDate = SelectedDate.Value;
         }
         SyncText();
     }
@@ -995,10 +1035,16 @@ public class DatePickerCustom : Control
 
         // Le calendrier : une Popup (fenêtre flottante) avec un vrai
         // Calendar WPF dedans. StaysOpen=false : un clic ailleurs la
-        // ferme. Sa largeur n'est PAS liée à celle du champ
-        // (contrairement à la liste du ComboBox) : un calendrier a sa
-        // propre largeur naturelle (~190 px), le champ serait trop
-        // étroit pour lui.
+        // ferme. Le calendrier garde sa propre largeur naturelle
+        // (~190 px), mais la Popup est au moins aussi large que le
+        // champ (MinWidth = ActualWidth, voir plus bas) : avant la
+        // v53, la Popup plus étroite que le champ laissait dépasser
+        // à droite le champ de la carte en dessous — un rectangle
+        // blanc quand CalendarBackground n'est pas blanc (P2,
+        // image9 du rapport v52). Le Calendar, lui, s'étire à la
+        // largeur de la Popup (son fond CalendarBackground couvre
+        // tout) et reste centré : seul le tour du calendrier
+        // s'élargit, le calendrier lui-même ne change pas de taille.
         FrameworkElementFactory popup = new(typeof(Popup));
         popup.Name = "calendarPopup";
         popup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
@@ -1030,6 +1076,17 @@ public class DatePickerCustom : Control
         dropBorder.SetBinding(
             Controls.Border.CornerRadiusProperty,
             new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+        // P2 (v53) : largeur minimale = largeur du champ. Sans ça,
+        // la Popup (~190 px, la largeur naturelle du calendrier)
+        // était plus étroite que le champ (220 px par défaut) et le
+        // champ de la carte en dessous dépassait à droite de la
+        // Popup : un rectangle blanc dès que CalendarBackground
+        // n'était pas blanc. MinWidth (pas Width) : si le champ est
+        // plus étroit que le calendrier, c'est le calendrier qui
+        // donne la largeur, comme avant.
+        dropBorder.SetBinding(
+            FrameworkElement.MinWidthProperty,
+            new WPF.Data.Binding(nameof(ActualWidth)) { RelativeSource = templatedParent });
 
         FrameworkElementFactory calendar = new(typeof(Controls.Calendar));
         calendar.Name = "calendar";

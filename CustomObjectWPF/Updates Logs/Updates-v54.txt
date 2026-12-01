@@ -1,5 +1,27 @@
-Updates prévues — version 52 (CustomObjectWPF)
+Updates prévues — version 53
 ================================================
+v53 LIVRÉE le 2026-11-30 : corrections du rapport de test v52 de
+Samuel (721 OK, 18 Problème, 36 lignes actionnables) — crashs
+(RichTextBox Clear Formatting + molette, générateur : validation
+des valeurs), propriétés corrigées / ajoutées / supprimées
+(Divider : TextPadding + Badge* retirés, LinePattern ajouté ;
+Rating Star* renommés Icon* ; TextBox ErrorBorderThickness,
+ToggleSwitch InvertOnOff, RangeSlider ShowValuesLabel, RadioButton
+HoverBackground, RichTextBox ShowStatusBar + ToolbarDropDown*,
+ScrollBar* partagées sur 6 contrôles, TimePicker Hover* +
+ButtonCornerRadius, ColorPicker Dropdown* + PresetSwatch*, Toast
+Host), visuels (thème sombre, NumericUpDown, SearchBox, TextBox,
+TabControl, TagBox, AutoCompleteBox, page Néon, sidebar),
+générateur (validation, color pickers, CornerRadius, bouton
+Copier, témoin visible + étiqueté), page Thèmes reconstruite +
+thème Vert plus vert + 4e thème Sunset, exemples de propriétés
+partagées supprimés des pages de contrôles (cartes de liens
+gardées), icônes de la boîte à outils supprimées. Non corrigés :
+temps de chargement (V15, investigué, rien de sûr trouvé),
+RatingCustom RA8.1 (lettre, à trancher par Samuel), AllowHalfStars
+garde son nom (à trancher par Samuel). Vitrine : 524 exemples +
+39 blocs de code, 31 contrôles, 42 pages (Hover + Scrollbar).
+
 v52 LIVRÉE le 2026-11-30 : interrupteur français / anglais
 dans la Vitrine (la v50 avait remplacé le français par
 l'anglais ; la v52 remet les deux, à volonté, anglais par

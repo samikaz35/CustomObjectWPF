@@ -19,7 +19,6 @@ using WPF = System.Windows;
 
 namespace CustomObjectWPF.Model;
 
-[System.Drawing.ToolboxBitmap(typeof(CheckBoxCustom))]
 public class CheckBoxCustom : Controls.CheckBox
 {
     #region Dependency Properties
@@ -246,15 +245,23 @@ public class CheckBoxCustom : Controls.CheckBox
     public CheckBoxCustom()
     {
         Template = BuildTemplate();
-        // Texte noir par défaut : le libellé héritait la couleur de la
-        // fenêtre (claire dans une fenêtre sombre) et devenait illisible
-        // sur fond blanc. Posé avec SetValue (valeur locale) :
-        // SetCurrentValue perd contre l'héritage. Un attribut en XAML
-        // reprend le dessus (posé après) ; un Setter de Style, non.
-        // Pas de Foreground posé en dur : le contrôle hérite celui
-        // de son parent (clair en thème sombre, noir par défaut
-        // dans une fenêtre normale) — sinon le texte reste noir
-        // sur fond sombre, illisible (v44).
+        // V1 (v53) : le libellé suit le thème (blanc en sombre, noir
+        // en clair). Cause trouvée : le style implicite WPF du CheckBox
+        // pose Foreground = ControlTextBrush (noir) par un Setter, et
+        // un Setter de Style bat l'héritage — le libellé restait donc
+        // noir sur fond sombre, même avec Foreground="ThemeForeground"
+        // sur la fenêtre. SetResourceReference pose une référence
+        // DynamicResource (niveau « valeur locale ») : elle bat le
+        // Setter du style implicite et suit ThemeManager.ApplyTheme.
+        // Compromis (RA5.4, dit franchement) : un attribut Foreground
+        // en XAML reprend toujours le dessus (posé après le
+        // constructeur), mais un Setter de Style ne le peut pas.
+        // Sans ThemeManager (projet externe sans ApplyTheme), la clé
+        // manque : la référence tombe en UnsetValue et c'est le Setter
+        // du style implicite (noir) qui reprend — comme avant, pas de
+        // régression. (La v44 avait retiré le SetValue noir en pensant
+        // que l'héritage suffirait : il ne suffit pas, voir ci-dessus.)
+        SetResourceReference(ForegroundProperty, ThemeManager.ForegroundKey);
         RefreshNeon();
     }
 

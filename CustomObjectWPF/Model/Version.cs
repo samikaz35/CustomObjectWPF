@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 52
+// VERSION : 53
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -422,6 +422,28 @@
 //        RichTextBoxCustom oublié dans _navControles à
 //        la v51 (la sidebar ne l'affichait pas) ; Vitrine :
 //        641 exemples + 39 blocs, 31 contrôles, 40 pages.
+//   v53 (2026-11-30) : corrections du rapport de test v52 de Samuel
+//        (721 OK, 18 Problème, 36 lignes actionnables) — crashs :
+//        RichTextBox Clear Formatting + scroll molette, générateur
+//        (validation des valeurs) ; propriétés corrigées / ajoutées /
+//        supprimées (Divider TextPadding + Badge* retirés, LinePattern
+//        ajouté ; Rating Star* renommés Icon* ; TextBox
+//        ErrorBorderThickness, ToggleSwitch InvertOnOff, RangeSlider
+//        ShowValuesLabel, RadioButton HoverBackground, RichTextBox
+//        ShowStatusBar + ToolbarDropDown*, ScrollBar* partagées,
+//        TimePicker Hover* + ButtonCornerRadius, ColorPicker Dropdown*
+//        + PresetSwatch*, Toast Host) ; visuels (thèmes sombre / noir,
+//        NumericUpDown, SearchBox, TextBox, TabControl, TagBox,
+//        AutoCompleteBox, page Néon, sidebar) ; générateur (validation,
+//        color pickers, CornerRadius, bouton Copier, témoin visible +
+//        étiqueté) ; page Thèmes reconstruite + thème Vert plus vert +
+//        4e thème Sunset ; exemples de propriétés partagées supprimés
+//        des pages de contrôles (cartes de liens gardées) ; icônes de
+//        la boîte à outils supprimées (fichiers .bmp, attributs et
+//        EmbeddedResource du .csproj) ; gabarit de test mis à jour
+//        (RA11.7 / RA17.10). Vitrine : 524 exemples + 39 blocs
+//        de code (563 cartes TitrePropriete), 31 contrôles,
+//        42 pages.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -433,6 +455,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 52;
+    public const int Version = 53;
 }
 

@@ -23,8 +23,9 @@ namespace CustomObjectWPF.Model;
 /// Interrupteur on/off style mobile.
 /// Hérite de CheckBox : IsChecked, Checked/Unchecked, bindings TwoWay
 /// et clavier (Espace) fonctionnent sans aucun code supplémentaire.
+/// InvertOnOff (v53) inverse l'affichage visuel on/off (pastille,
+/// piste, contenus) sans changer IsChecked.
 /// </summary>
-[System.Drawing.ToolboxBitmap(typeof(ToggleSwitchCustom))]
 public class ToggleSwitchCustom : Controls.CheckBox
 {
     #region Dependency Properties
@@ -172,9 +173,43 @@ public class ToggleSwitchCustom : Controls.CheckBox
         set => SetValue(OffContentProperty, value);
     }
 
+    /// <summary>
+    /// Inverse l'affichage visuel on/off sans changer IsChecked.
+    /// Faux par défaut.
+    /// </summary>
+    public bool InvertOnOff
+    {
+        get => (bool)GetValue(InvertOnOffProperty);
+        set => SetValue(InvertOnOffProperty, value);
+    }
+
     private static void OnContentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ToggleSwitchCustom control) control.RefreshContent();
+    }
+
+    /// <summary>
+    /// Inverse l'affichage visuel on/off (v53, rapport v52) : la
+    /// pastille, la couleur de la piste et les contenus On/Off sont
+    /// inversés, SANS changer la valeur IsChecked (un interrupteur
+    /// coché reste coché, il a juste l'air éteint, et inversement).
+    /// Faux par défaut (affichage normal). Utile quand le sens
+    /// visuel doit être inversé (ex. : « couper » = ON).
+    /// </summary>
+    public static readonly DependencyProperty InvertOnOffProperty =
+        DependencyProperty.Register(
+            nameof(InvertOnOff),
+            typeof(bool),
+            typeof(ToggleSwitchCustom),
+            new PropertyMetadata(false, OnInvertOnOffChanged));
+
+    private static void OnInvertOnOffChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ToggleSwitchCustom control)
+        {
+            control.RefreshTrackAndThumb();
+            control.RefreshContent();
+        }
     }
 
     public static readonly DependencyProperty NeonProperty =
@@ -396,19 +431,17 @@ public class ToggleSwitchCustom : Controls.CheckBox
         RefreshContent();
 
         // FIX (2026-11-05) : position initiale de la pastille.
-        // Les EnterActions/ExitActions du trigger ne se déclenchent que sur
-        // une TRANSITION de IsChecked, pas au chargement quand IsChecked
-        // vaut déjà True : les setters du trigger, eux, s'appliquent dès
-        // le départ (piste cyan), mais l'animation de glisse ne part pas.
-        // Résultat sans ce fix : dans la Vitrine, les 3 toggles avec
-        // IsChecked="True" affichent une piste cyan avec la pastille
-        // restée à gauche — incohérent, et ça ne se répare qu'au premier
-        // clic (décoche puis recoche). On place donc la pastille ici,
-        // sans animation (c'est l'état initial, pas un mouvement) ; les
-        // clics suivants passent toujours par les animations du trigger.
+        // Au chargement, quand IsChecked vaut déjà True, aucune transition
+        // n'a lieu : on place donc la pastille ici, sans animation
+        // (c'est l'état initial, pas un mouvement) ; sinon, dans la
+        // Vitrine, les toggles avec IsChecked="True" affichent une piste
+        // cyan avec la pastille restée à gauche — incohérent, et ça ne
+        // se répare qu'au premier clic. Les clics suivants passent par
+        // l'animation en code de RefreshTrackAndThumb (v53 : plus de
+        // trigger de glisse, voir BuildTemplate).
         if (_thumb != null)
         {
-            _thumb.Margin = IsChecked == true
+            _thumb.Margin = EffectiveIsOn()
                 ? new Thickness(23, 0, 0, 0)
                 : new Thickness(3, 0, 0, 0);
         }
@@ -428,17 +461,27 @@ public class ToggleSwitchCustom : Controls.CheckBox
         }
     }
 
+    // État visuel EFFECTIF (v53) : avec InvertOnOff, l'affichage est
+    // inversé (ON visuel = IsChecked faux). IsChecked ne change pas.
+    private bool EffectiveIsOn() => InvertOnOff ? IsChecked != true : IsChecked == true;
+
     // Piste + pastille : l'image (si elle est définie pour cet état)
     // remplace la couleur ; sinon c'est la couleur. L'ImageBrush est
     // en UniformToFill (remplit, rogne ce qui dépasse) et le
     // CornerRadius de la piste / pastille découpe l'image à la forme
     // (pilule / cercle). Appelé au chargement, à chaque changement
-    // d'état et quand une couleur ou une image change.
+    // d'état et quand une couleur, une image ou InvertOnOff change.
+    // La glisse de la pastille est animée ici (150 ms, comme l'ancien
+    // trigger) : le trigger ne pouvait pas inverser son sens, alors
+    // que le code connaît l'état effectif (v53). Pas d'animation
+    // quand la pastille est déjà au bon endroit, ni avant le
+    // chargement (IsLoaded faux : pose directe, comme au départ).
     private void RefreshTrackAndThumb()
     {
+        bool on = EffectiveIsOn();
         if (_glowTrack != null)
         {
-            if (IsChecked == true)
+            if (on)
             {
                 _glowTrack.Background = OnTrackImage != null
                     ? new ImageBrush(OnTrackImage) { Stretch = Stretch.UniformToFill }
@@ -453,7 +496,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
         }
         if (_thumb != null)
         {
-            if (IsChecked == true)
+            if (on)
             {
                 _thumb.Background = OnThumbImage != null
                     ? new ImageBrush(OnThumbImage) { Stretch = Stretch.UniformToFill }
@@ -464,6 +507,27 @@ public class ToggleSwitchCustom : Controls.CheckBox
                 _thumb.Background = OffThumbImage != null
                     ? new ImageBrush(OffThumbImage) { Stretch = Stretch.UniformToFill }
                     : ThumbBrush;
+            }
+            // Glisse vers le côté effectif : marge gauche 3 (OFF) ou
+            // 23 (ON : 46 piste - 20 pastille - 3 marge).
+            Thickness cible = on
+                ? new Thickness(23, 0, 0, 0)
+                : new Thickness(3, 0, 0, 0);
+            if (_thumb.Margin != cible)
+            {
+                if (!IsLoaded)
+                {
+                    _thumb.Margin = cible;
+                }
+                else
+                {
+                    var glisse = new ThicknessAnimation
+                    {
+                        To = cible,
+                        Duration = new Duration(TimeSpan.FromMilliseconds(150))
+                    };
+                    _thumb.BeginAnimation(FrameworkElement.MarginProperty, glisse);
+                }
             }
         }
     }
@@ -489,7 +553,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     private void RefreshContent()
     {
         if (_contentPresenter == null) return;
-        _contentPresenter.Content = IsChecked == true
+        _contentPresenter.Content = EffectiveIsOn()
             ? (OnContent ?? Content)
             : (OffContent ?? Content);
     }
@@ -589,45 +653,10 @@ public class ToggleSwitchCustom : Controls.CheckBox
         Controls.ControlTemplate template = new(typeof(ToggleSwitchCustom));
         template.VisualTree = rootGrid;
 
-        // ON : la pastille GLISSE vers la droite (mini animation de
-        // 150 ms au lieu de se téléporter). La couleur / l'image de la
-        // piste et de la pastille sont posées en code
-        // (RefreshTrackAndThumb, appelé par OnChecked/OnUnchecked) :
-        // le trigger ne gère plus que le mouvement. Les triggers se
-        // désactivent seuls quand IsChecked=false -> retour à l'état OFF.
-        Trigger onTrigger = new()
-        {
-            Property = ToggleButton.IsCheckedProperty,
-            Value = true
-        };
-
-        // Glisse vers la droite : marge gauche 3 -> 23 (46 piste - 20 pastille - 3 marge).
-        // Sans "From" : l'animation part de la valeur actuelle, donc ça marche
-        // dans tous les cas (clic, binding, état initial).
-        Storyboard slideOn = new();
-        ThicknessAnimation animOn = new()
-        {
-            To = new Thickness(23, 0, 0, 0),
-            Duration = new Duration(TimeSpan.FromMilliseconds(150))
-        };
-        Storyboard.SetTargetName(animOn, "switchThumb");
-        Storyboard.SetTargetProperty(animOn, new PropertyPath(FrameworkElement.MarginProperty));
-        slideOn.Children.Add(animOn);
-        onTrigger.EnterActions.Add(new BeginStoryboard { Storyboard = slideOn });
-
-        // Retour vers la gauche quand on décoche
-        Storyboard slideOff = new();
-        ThicknessAnimation animOff = new()
-        {
-            To = new Thickness(3, 0, 0, 0),
-            Duration = new Duration(TimeSpan.FromMilliseconds(150))
-        };
-        Storyboard.SetTargetName(animOff, "switchThumb");
-        Storyboard.SetTargetProperty(animOff, new PropertyPath(FrameworkElement.MarginProperty));
-        slideOff.Children.Add(animOff);
-        onTrigger.ExitActions.Add(new BeginStoryboard { Storyboard = slideOff });
-
-        template.Triggers.Add(onTrigger);
+        // Plus de trigger de glisse (v53) : la pastille glisse en code
+        // (RefreshTrackAndThumb, 150 ms), parce que le trigger suivait
+        // IsChecked et ne pouvait pas s'inverser avec InvertOnOff.
+        // Les couleurs / images restent posées en code, comme avant.
 
         return template;
     }
