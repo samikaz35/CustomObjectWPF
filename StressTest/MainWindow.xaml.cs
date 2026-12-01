@@ -30,6 +30,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        Loaded += async (_, _) => await LancerModeAutoSiDemandeAsync();
+
         _vue.Source = RegistreScenarios.Tous;
         _vue.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ScenarioBase.Groupe)));
         _vue.Filter += FiltrerScenario;
@@ -111,6 +113,55 @@ public partial class MainWindow : Window
             return;
         }
         await ExecuterListeAsync(liste);
+    }
+
+    /// <summary>
+    /// Mode automatique (CI Windows, porte pré-push) : lance tout sans
+    /// confirmation, écrit le journal dans le fichier demandé, puis
+    /// ferme l'application avec un code de sortie : 0 si aucun constat
+    /// (Crash/Gel/Anomalie), 1 sinon. Les « Lent » sont journalisés
+    /// mais ne font pas échouer la porte (avertissement performance).
+    /// </summary>
+    private async Task LancerModeAutoSiDemandeAsync()
+    {
+        if (!App.ModeAuto || _executionEnCours) return;
+
+        var liste = RegistreScenarios.Tous.ToList();
+        if (!App.InclureDangereux)
+        {
+            foreach (var d in liste.Where(s => s.Dangereux))
+            {
+                d.Statut = StatutScenario.Ignore;
+                d.Detail = "Dangereux non inclus (mode auto sans --dangereux)";
+                d.Notifier();
+            }
+            liste = liste.Where(s => !s.Dangereux).ToList();
+        }
+
+        Journaliser($"Mode automatique : {liste.Count} scénario(s), dangereux inclus : {App.InclureDangereux}.");
+        bool echecHarnais = false;
+        try
+        {
+            await ExecuterListeAsync(liste);
+        }
+        catch (Exception ex)
+        {
+            echecHarnais = true;
+            Journaliser($"💥 Échec du harnais en mode automatique : {ex.GetType().FullName} — {ex.Message}");
+            Journaliser(ex.StackTrace ?? "(pas de pile)");
+        }
+
+        int constats = liste.Count(s => s.Statut is StatutScenario.Crash
+            or StatutScenario.Gel or StatutScenario.Anomalie);
+        int lents = liste.Count(s => s.Statut == StatutScenario.Lent);
+        Journaliser($"Mode automatique terminé : {constats} constat(s) (Crash/Gel/Anomalie), {lents} lent(s).");
+
+        string chemin = App.CheminJournal
+            ?? Path.Combine(AppContext.BaseDirectory, "stress-journal-auto.txt");
+        Journaliser($"Journal automatique : écriture dans {chemin}");
+        File.WriteAllText(chemin, _journalTexte.ToString(), Encoding.UTF8);
+
+        Application.Current.Shutdown(echecHarnais || constats > 0 ? 1 : 0);
     }
 
     private void BtnArreter_Click(object sender, RoutedEventArgs e)
