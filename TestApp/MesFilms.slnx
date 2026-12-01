@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="MesFilms.csproj" />
+  <Project Path="../CustomObjectWPF/CustomObjectWPF.csproj" />
+</Solution>
