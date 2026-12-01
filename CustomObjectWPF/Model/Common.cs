@@ -3,7 +3,9 @@
 using Microsoft.Win32;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -93,9 +95,16 @@ public static class WheelScrollHelper
     /// <summary>
     /// Fait défiler scroll de 3 lignes par cran de molette (le pas
     /// standard de WPF, WheelScrollLines), sans dépasser les bouts.
-    /// Met e.Handled = true quand on a défilé. Delta = 0 ou scroll
-    /// déjà en haut / en bas : ne fait rien (la page derrière peut
+    /// Met e.Handled = true seulement quand le défilement a
+    /// vraiment bougé : au bout, l'événement reste libre pour le
+    /// ScrollViewer ancêtre (relais). Delta = 0 ou scroll déjà en
+    /// haut / en bas : ne fait rien (la page derrière peut
     /// défiler). Molette haute résolution : un cran minimum.
+    /// Gardes v57 (W1/W2) : Delta = int.MinValue ne lève plus
+    /// OverflowException (même garde que RichTextBoxCustom,
+    /// RA5.8), et la boucle s'arrête dès que l'offset ne bouge
+    /// plus — un Delta énorme ne lance plus des centaines de
+    /// milliers de LineDown() à vide.
     /// </summary>
     public static void ScrollInnerList(ScrollViewer scroll, MouseWheelEventArgs e)
     {
@@ -103,16 +112,30 @@ public static class WheelScrollHelper
         if (e.Delta > 0 && scroll.VerticalOffset <= 0) return;
         if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return;
 
-        int crans = Math.Abs(e.Delta) / 120;
+        // Math.Abs(int.MinValue) lève OverflowException : même
+        // garde que RichTextBoxCustom.LignesPourMolette (v57, W1).
+        int abs = e.Delta == int.MinValue ? int.MaxValue : Math.Abs(e.Delta);
+        long crans = abs / 120;
         if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
-        int lignes = crans * SystemParameters.WheelScrollLines;
+        // long : crans * WheelScrollLines ne déborde pas, même
+        // avec un Delta extrême et un réglage Windows extrême.
+        long lignes = crans * SystemParameters.WheelScrollLines;
         if (lignes <= 0) lignes = 3;
-        for (int i = 0; i < lignes; i++)
+        double offsetInitial = scroll.VerticalOffset;
+        for (long i = 0; i < lignes; i++)
         {
+            double avant = scroll.VerticalOffset;
             if (e.Delta > 0) scroll.LineUp();
             else scroll.LineDown();
+            // Bout atteint : l'offset ne bouge plus, on arrête au
+            // lieu d'itérer à vide jusqu'à lignes (v57, W2).
+            // VerticalOffset est à jour dès LineUp/LineDown
+            // retourne (défilement physique et logique).
+            if (scroll.VerticalOffset == avant) break;
         }
-        e.Handled = true;
+        // Handled seulement si on a vraiment défilé : sinon le
+        // relais vers la page reste ouvert.
+        if (scroll.VerticalOffset != offsetInitial) e.Handled = true;
     }
 }
 
@@ -540,7 +563,15 @@ public class FirstNonNullBrushConverter : IMultiValueConverter
 ///   Ils partent d'un geste, pas d'une pose de valeur — et un
 ///   geste ne peut pas survenir pendant le scope (synchrone,
 ///   thread UI). ThemeManager.ThemeChanged (action de l'app)
-///   n'est pas supprimé non plus.
+///   n'est pas supprimé non plus. Cas limite documenté
+///   (décision v57, point 5.13) : ColorConfirmed du
+///   ColorPickerCustom n'est volontairement PAS gardé par
+///   IsSilent — confirmer une couleur est un geste terminé,
+///   comme Click, pas une pose de valeur. Poser Color pendant
+///   un scope retient ColorChanged (gardé), mais une
+///   confirmation déclenchée par code pendant le scope lève
+///   quand même ColorConfirmed : c'est voulu, l'app qui
+///   confirme demande explicitement l'action.
 /// - Les événements hérités de WPF ne sont PAS supprimables :
 ///   RangeBase.ValueChanged (Slider, ProgressBar de base),
 ///   TextBox.TextChanged routé, Checked / Unchecked routés,
@@ -553,8 +584,13 @@ public class FirstNonNullBrushConverter : IMultiValueConverter
 ///   pendant le bloc ; hors du scope, tout repart normalement.
 ///   Ne pas garder le scope ouvert pendant un await, un
 ///   Dispatcher.BeginInvoke ou un timer : il doit couvrir
-///   seulement les poses synchrones, et Dispose doit rouler sur
-///   le même thread que Begin (le thread UI).
+///   seulement les poses synchrones, sur le thread de Begin
+///   (le thread UI). Si Dispose roule quand même sur un autre
+///   thread (continuation d'await sans contexte), le scope se
+///   ferme là où il s'est ouvert : le compteur du thread
+///   créateur est décrémenté, donc ce thread ne reste pas
+///   silencieux pour toujours (v57, C20) — et un Debug.Assert
+///   signale l'usage hors contrat en débogage.
 /// </summary>
 /// <example>
 /// Charger une fiche sans déclencher les sauvegardes :
@@ -575,8 +611,18 @@ public static class SilentUpdate
     // et un scope ouvert sur un thread d'arrière-plan ne rend pas
     // le thread UI silencieux. Le thread UI est le cas normal :
     // toutes les poses de valeurs WPF y roulent.
+    // Le compteur est un objet (pas un int [ThreadStatic]) pour
+    // que Dispose puisse fermer le compteur du thread CRÉATEUR
+    // même s'il roule sur un autre thread (v57, C20) : Portee
+    // capture la référence du compteur au Begin, et le décrémente
+    // à la fermeture, là où le scope s'est ouvert.
     [ThreadStatic]
-    private static int _profondeur;
+    private static Compteur? _compteur;
+
+    private sealed class Compteur
+    {
+        public int Profondeur;
+    }
 
     /// <summary>
     /// Vrai pendant un scope ouvert par <see cref="Begin"/> sur ce
@@ -584,32 +630,55 @@ public static class SilentUpdate
     /// propriété avant de lever leur événement CLR :
     /// <c>if (!SilentUpdate.IsSilent) MonEvenement?.Invoke(...);</c>
     /// </summary>
-    public static bool IsSilent => _profondeur > 0;
+    public static bool IsSilent => _compteur != null && Volatile.Read(ref _compteur.Profondeur) > 0;
 
     /// <summary>
     /// Ouvre un scope silencieux. À utiliser avec using : Dispose
     /// roule même si le bloc lance une exception, donc le compteur
     /// ne reste jamais coincé à silencieux. Les scopes s'imbriquent
     /// sans danger (compteur), et un Dispose double est sans effet.
+    /// Dispose ferme le compteur du thread de Begin même s'il
+    /// roule sur un autre thread (v57, C20) ; en débogage, un
+    /// Debug.Assert signale ce Dispose hors contrat — le scope
+    /// doit rester synchrone, sans await entre Begin et Dispose.
     /// </summary>
     public static IDisposable Begin()
     {
-        _profondeur++;
-        return new Portee();
+        Compteur compteur = _compteur ??= new Compteur();
+        Interlocked.Increment(ref compteur.Profondeur);
+        return new Portee(compteur, Environment.CurrentManagedThreadId);
     }
 
     private sealed class Portee : IDisposable
     {
-        private bool _terminee;
+        private readonly Compteur _compteurCreateur;
+        private readonly int _threadCreateur;
+        private int _terminee;
+
+        public Portee(Compteur compteurCreateur, int threadCreateur)
+        {
+            _compteurCreateur = compteurCreateur;
+            _threadCreateur = threadCreateur;
+        }
 
         public void Dispose()
         {
-            // Idempotent : un second Dispose (ex. : Dispose manuel
-            // plus celui du using) ne décrémente pas le scope
-            // d'un autre Begin.
-            if (_terminee) return;
-            _terminee = true;
-            if (_profondeur > 0) _profondeur--;
+            // Idempotent, même entre threads : un second Dispose
+            // (ex. : Dispose manuel plus celui du using) ne
+            // décrémente pas le scope d'un autre Begin.
+            if (Interlocked.Exchange(ref _terminee, 1) != 0) return;
+            // Ferme là où le scope s'est ouvert : le compteur du
+            // thread créateur, pas celui du thread courant. Fermé
+            // AVANT l'assert : la correction ne dépend pas du
+            // diagnostic.
+            Interlocked.Decrement(ref _compteurCreateur.Profondeur);
+            // Garde Debug (v57, C20) : le contrat reste « Dispose
+            // sur le thread de Begin » ; hors contrat, le compteur
+            // est déjà fermé (ci-dessus), mais on signale l'usage
+            // en débogage.
+            Debug.Assert(
+                Environment.CurrentManagedThreadId == _threadCreateur,
+                "SilentUpdate.Dispose roule sur un autre thread que Begin : le scope doit rester synchrone (pas d'await entre Begin et Dispose). Le compteur du thread créateur est fermé quand même.");
         }
     }
 }
@@ -675,7 +744,10 @@ internal static class LanguageResolver
     /// Étiquette du correcteur orthographique : culture
     /// canonique de la langue effective pour les 4 langues du
     /// correcteur WPF (fr-FR / en-US / de-DE / es-ES). Hors des
-    /// 4, on garde l'étiquette héritée telle quelle (pas de
+    /// 4, l'étiquette effective telle quelle (v57, C12) : une
+    /// UiLanguage posée gagne (UiLanguage="it-IT" donne un
+    /// correcteur italien même si la Language héritée est
+    /// fr-FR) ; sans UiLanguage, l'héritée est gardée (pas de
     /// forçage en anglais : un correcteur italien hérité reste
     /// italien même si les textes retombent en anglais).
     /// </summary>
@@ -687,25 +759,43 @@ internal static class LanguageResolver
             "de" => "de-DE",
             "es" => "es-ES",
             "en" => "en-US",
-            _ => string.IsNullOrWhiteSpace(inheritedTag) ? FallbackTag : inheritedTag.Trim(),
+            _ => EffectiveTag(uiLanguage, inheritedTag),
         };
     }
 
     /// <summary>
     /// Langue du correcteur, prête à poser sur
-    /// FrameworkElement.Language : même règle que SpellCheckTag,
-    /// mais hors des 4 langues on renvoie la XmlLanguage héritée
-    /// telle quelle (la même instance, rien de reconstruit).
+    /// FrameworkElement.Language : même règle que SpellCheckTag.
+    /// Hors des 4 langues, une UiLanguage posée gagne (v57,
+    /// C12) ; sans UiLanguage, on renvoie la XmlLanguage
+    /// héritée telle quelle (la même instance, rien de
+    /// reconstruit). Une étiquette UiLanguage illisible
+    /// retombe sur l'héritée, jamais de plantage.
     /// </summary>
     internal static XmlLanguage SpellCheckLanguage(string? uiLanguage, XmlLanguage? inherited)
     {
-        return PrimarySubtag(EffectiveTag(uiLanguage, inherited?.IetfLanguageTag)) switch
+        switch (PrimarySubtag(EffectiveTag(uiLanguage, inherited?.IetfLanguageTag)))
         {
-            "fr" => XmlLanguage.GetLanguage("fr-FR"),
-            "de" => XmlLanguage.GetLanguage("de-DE"),
-            "es" => XmlLanguage.GetLanguage("es-ES"),
-            "en" => XmlLanguage.GetLanguage("en-US"),
-            _ => inherited ?? XmlLanguage.GetLanguage(FallbackTag),
-        };
+            case "fr": return XmlLanguage.GetLanguage("fr-FR");
+            case "de": return XmlLanguage.GetLanguage("de-DE");
+            case "es": return XmlLanguage.GetLanguage("es-ES");
+            case "en": return XmlLanguage.GetLanguage("en-US");
+        }
+        // Hors des 4 : l'étiquette effective gagne (UiLanguage
+        // posée, sinon héritée — EffectiveTag). Sans UiLanguage,
+        // l'héritée telle quelle, sans rien reconstruire.
+        if (string.IsNullOrWhiteSpace(uiLanguage))
+            return inherited ?? XmlLanguage.GetLanguage(FallbackTag);
+        try
+        {
+            return XmlLanguage.GetLanguage(EffectiveTag(uiLanguage, inherited?.IetfLanguageTag));
+        }
+        catch (ArgumentException)
+        {
+            // Étiquette illisible : on retombe sur l'héritée,
+            // jamais de plantage (même garde que le site
+            // d'appel RichTextBoxCustom, v57 lot D).
+            return inherited ?? XmlLanguage.GetLanguage(FallbackTag);
+        }
     }
 }

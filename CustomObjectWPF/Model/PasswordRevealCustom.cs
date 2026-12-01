@@ -1135,8 +1135,9 @@ public class PasswordRevealCustom : Control
     /// Affiche l'indicateur de force sous le champ (4 segments).
     /// Faux par défaut (il faut l'activer explicitement, comme le Néon).
     /// Les 4 règles (v45, 4 regex, voir ComputeStrength) : on compte
-    /// les types de caractères présents — minuscule [a-z], majuscule
-    /// [A-Z], chiffre [0-9], spécial [^a-zA-Z0-9] — puis longueur +
+    /// les types de caractères présents — minuscule Unicode (\p{Ll}),
+    /// majuscule Unicode (\p{Lu}), chiffre Unicode (\p{Nd}), spécial
+    /// (tout le reste) — puis longueur en caractères Unicode (v57) +
     /// variété ensemble : Fort = 12 caractères ou plus ET les 4 types ;
     /// Bon = 10 ou plus ET au moins 3 types ; Moyen = 8 ou plus ET au
     /// moins 2 types ; Faible = tout le reste (dont vide).
@@ -1188,10 +1189,16 @@ public class PasswordRevealCustom : Control
     // Un regex par type de caractère (v45) : la force est jugée
     // sur la longueur ET sur la variété, avec des seuils qui montent
     // avec le niveau — Fort, c'est vraiment un mot de passe de la mort.
-    private static readonly Regex LowerRegex = new("[a-z]", RegexOptions.Compiled);
-    private static readonly Regex UpperRegex = new("[A-Z]", RegexOptions.Compiled);
-    private static readonly Regex DigitRegex = new("[0-9]", RegexOptions.Compiled);
-    private static readonly Regex SpecialRegex = new("[^a-zA-Z0-9]", RegexOptions.Compiled);
+    // Classes Unicode (v57, C21) : les accents comptent comme des
+    // lettres (É = majuscule, é = minuscule) au lieu de tomber en
+    // « spécial » comme avec les anciennes classes ASCII [a-z]/[A-Z].
+    // Spécial = tout ce qui n'est ni lettre minuscule/majuscule ni
+    // chiffre Unicode (ponctuation, symboles, emoji...). Pour un mot
+    // de passe ASCII pur, le résultat est inchangé.
+    private static readonly Regex LowerRegex = new(@"\p{Ll}", RegexOptions.Compiled);
+    private static readonly Regex UpperRegex = new(@"\p{Lu}", RegexOptions.Compiled);
+    private static readonly Regex DigitRegex = new(@"\p{Nd}", RegexOptions.Compiled);
+    private static readonly Regex SpecialRegex = new(@"[^\p{Ll}\p{Lu}\p{Nd}]", RegexOptions.Compiled);
 
     // Calcule la force (v45) : on compte les types de caractères
     // présents (minuscule, majuscule, chiffre, spécial), puis on
@@ -1209,7 +1216,11 @@ public class PasswordRevealCustom : Control
         if (UpperRegex.IsMatch(password)) types++;
         if (DigitRegex.IsMatch(password)) types++;
         if (SpecialRegex.IsMatch(password)) types++;
-        int longueur = password.Length;
+        // Longueur en scalaires Unicode (v57, C22) : un emoji compte
+        // pour 1 caractère, pas 2 (password.Length compte les unités
+        // UTF-16, un emoji hors BMP en vaut 2).
+        int longueur = 0;
+        foreach (var _ in password.EnumerateRunes()) longueur++;
         if (longueur >= 12 && types == 4) return PasswordStrength.Strong;
         if (longueur >= 10 && types >= 3) return PasswordStrength.Good;
         if (longueur >= 8 && types >= 2) return PasswordStrength.Fair;
@@ -1411,11 +1422,16 @@ public class PasswordRevealCustom : Control
     private string? _customRegexError;
 
     // Compile le regex custom une fois (au lieu de le recompiler à
-    // chaque frappe). Le pattern est entouré de ^(?:...)$ : il doit
-    // matcher le mot de passe EN ENTIER. Un pattern mal formé ne
-    // plante pas : _customRegexInvalid est vrai, le message est gardé
-    // dans _customRegexError, et ValidateCustomRegex met IsValid à
-    // faux avec IsRegexValid à faux — le regex n'est jamais exécuté.
+    // chaque frappe). Le pattern est entouré de \A(?:...)\z : il doit
+    // matcher le mot de passe EN ENTIER — ancrage strict (v57, C9) :
+    // le $ de .NET matcherait avant un \n final, \z exige la vraie
+    // fin. Timeout de 100 ms (v57, C2) : un regex catastrophique
+    // ((x+x+)+y...) ne gèle plus le thread UI ; au timeout,
+    // ValidateCustomRegex traite le mot de passe comme invalide. Un
+    // pattern mal formé ne plante pas : _customRegexInvalid est vrai,
+    // le message est gardé dans _customRegexError, et
+    // ValidateCustomRegex met IsValid à faux avec IsRegexValid à
+    // faux — le regex n'est jamais exécuté.
     private void CompileCustomRegex()
     {
         _customRegexInvalid = false;
@@ -1424,7 +1440,7 @@ public class PasswordRevealCustom : Control
         if (string.IsNullOrEmpty(CustomRegex)) return;
         try
         {
-            _customRegex = new Regex("^(?:" + CustomRegex + ")$", RegexOptions.None);
+            _customRegex = new Regex("\\A(?:" + CustomRegex + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
         }
         catch (ArgumentException ex)
         {
@@ -1458,17 +1474,34 @@ public class PasswordRevealCustom : Control
             IsRegexValid = true;
             RegexError = null;
         }
-        else if (_customRegex.IsMatch(Password))
-        {
-            IsValid = true;
-            IsRegexValid = true;
-            RegexError = null;
-        }
         else
         {
-            IsValid = false;
-            IsRegexValid = true;
-            RegexError = null;
+            // Timeout regex (v57, C2) : un regex catastrophique qui
+            // dépasse 100 ms lève RegexMatchTimeoutException — le mot
+            // de passe est alors invalide, sans gel ni crash. Le regex
+            // reste « valide » (IsRegexValid vrai) : il est bien formé,
+            // il n'a juste pas fini à temps.
+            bool matches;
+            try
+            {
+                matches = _customRegex.IsMatch(Password);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                matches = false;
+            }
+            if (matches)
+            {
+                IsValid = true;
+                IsRegexValid = true;
+                RegexError = null;
+            }
+            else
+            {
+                IsValid = false;
+                IsRegexValid = true;
+                RegexError = null;
+            }
         }
     }
 

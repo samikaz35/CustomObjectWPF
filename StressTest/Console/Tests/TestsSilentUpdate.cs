@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using StressConsole.Extractions;
 
 namespace StressConsole.Tests;
@@ -71,6 +72,26 @@ public static class TestsSilentUpdate
         }
     }
 
+    // Écouteur qui enregistre les Debug.Assert au lieu de terminer
+    // le processus (le DefaultTraceListener appelle FailFast en
+    // Debug) : le Dispose hors contrat de la v57 ferme le compteur
+    // du thread créateur PUIS signale l'usage par un Debug.Assert —
+    // le test vérifie les deux, sans mourir sur l'assert.
+    private sealed class EcouteurAssert : TraceListener
+    {
+        public readonly List<string> Messages = new();
+        public override void Write(string? message) { }
+        public override void WriteLine(string? message) { }
+        public override void Fail(string? message)
+        {
+            lock (Messages) Messages.Add(message ?? "");
+        }
+        public override void Fail(string? message, string? detailMessage)
+        {
+            lock (Messages) Messages.Add((message ?? "") + " " + (detailMessage ?? ""));
+        }
+    }
+
     public static void Test_Silent_DisposeAutreThread()
     {
         using var scopePret = new ManualResetEventSlim();
@@ -98,17 +119,35 @@ public static class TestsSilentUpdate
             }
             disposeFait.Set();
         });
-        filA.Start();
-        filB.Start();
-        verificationFaite.Wait();
-        filA.Join();
-        filB.Join();
+
+        var ecouteur = new EcouteurAssert();
+        var anciens = new TraceListener[Trace.Listeners.Count];
+        Trace.Listeners.CopyTo(anciens, 0);
+        Trace.Listeners.Clear();
+        Trace.Listeners.Add(ecouteur);
+        try
+        {
+            filA.Start();
+            filB.Start();
+            verificationFaite.Wait();
+            filA.Join();
+            filB.Join();
+        }
+        finally
+        {
+            Trace.Listeners.Clear();
+            Trace.Listeners.AddRange(anciens);
+        }
 
         Cadre.Verifier(bSilencieuxApres && !aSilencieuxApres,
             $"Dispose du scope de A sur le thread B : attendu B toujours silencieux (son propre scope est ouvert) " +
             $"et A restauré ; obtenu B silencieux={bSilencieuxApres}, A silencieux={aSilencieuxApres} " +
-            "— le Dispose décrémente le compteur du thread qui dispose : il termine le scope de B " +
-            "et laisse A silencieux pour toujours (le contrat documenté exige Dispose sur le même thread, " +
-            "mais un await entre Begin et Dispose suffit à casser les deux threads)");
+            "— v57 (C20) : Dispose ferme le compteur du thread CRÉATEUR (capturé au Begin), " +
+            "pas celui du thread qui dispose");
+#if DEBUG
+        Cadre.Verifier(ecouteur.Messages.Any(m => m.Contains("SilentUpdate.Dispose")),
+            "Dispose hors contrat : le Debug.Assert de diagnostic doit signaler l'usage " +
+            $"(messages captés : {ecouteur.Messages.Count})");
+#endif
     }
 }

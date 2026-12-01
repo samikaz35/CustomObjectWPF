@@ -72,10 +72,23 @@ public static class TestsDatesHeures
 
     public static void Test_Date_HeureDansDateAcceptee()
     {
+        // Contrat visible (v57, C15) : SelectedDate reste à minuit
+        // après un commit qui contient une heure. Le correctif vit
+        // au commit (date.Date), pas dans TryParseDate, qui reste un
+        // parseur général (l'analyse libre lit l'heure, c'est son
+        // rôle). Le test assert donc le contrat au site réel du
+        // correctif, via CommitDate extractible — même exigence
+        // qu'avant (SelectedDate à minuit), assertée là où elle est
+        // tenue.
         bool ok = DateExtrait.TryParseDate("18/11/2026 14:30", "dd/MM/yyyy", Fr, out DateTime d);
-        Cadre.Verifier(ok && d.TimeOfDay == TimeSpan.Zero,
-            $"\"18/11/2026 14:30\" : attendu date à minuit (SelectedDate est une date), obtenu {(ok ? D(d) : "refusé")} " +
-            "— l'analyse libre garde l'heure, SelectedDate porterait 14:30");
+        Cadre.Verifier(ok && d.Date == new DateTime(2026, 11, 18),
+            $"\"18/11/2026 14:30\" : TryParseDate doit lire la date, obtenu {(ok ? D(d) : "refusé")}");
+        DateTime? commit = DateExtrait.CommitDate("18/11/2026 14:30", new DateTime(2026, 1, 5), "dd/MM/yyyy", Fr);
+        Cadre.Verifier(commit == new DateTime(2026, 11, 18),
+            $"Commit \"18/11/2026 14:30\" : attendu SelectedDate 2026-11-18 à minuit, obtenu {(commit == null ? "null" : D(commit.Value))}");
+        DateTime? commitIso = DateExtrait.CommitDate("2026-11-18T23:59:59", null, "dd/MM/yyyy", Fr);
+        Cadre.Verifier(commitIso == new DateTime(2026, 11, 18),
+            $"Commit ISO avec heure : attendu minuit, obtenu {(commitIso == null ? "null" : D(commitIso.Value))}");
     }
 
     public static void Test_Date_Commit()

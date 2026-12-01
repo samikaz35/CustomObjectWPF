@@ -7,7 +7,7 @@ un rapport à remplir pendant un run Windows du harnais de stress
 confirmations W1-W17, constats C déjà prouvés, récapitulatif).
 
 Le registre des scénarios est PARSE depuis les sources du harnais
-(Scenarios/*.cs) à chaque génération : aucun scénario n'est recopié à
+(Models/Scenarios/*.cs) à chaque génération : aucun scénario n'est recopié à
 la main, donc le rapport suit automatiquement les ajouts et retraits.
 La table ATTENDUS donne, par ID de scénario, le résultat sain attendu ;
 un scénario sans attendu curé retombe sur sa Description du code (et le
@@ -32,7 +32,7 @@ import datetime
 import sys
 from pathlib import Path
 
-VERSION_LIBRAIRIE = "v56"
+VERSION_LIBRAIRIE = "v57"
 
 REGLE_PERMANENTE = (
     "Règle permanente : chaque ajout futur à la librairie (propriété, événement, "
@@ -197,7 +197,7 @@ def pied_de_page(doc, texte):
     p._p.append(champ)
 
 # ---------------------------------------------------------------------------
-# Parseur du registre des scénarios (intégré — lit Scenarios/*.cs du harnais)
+# Parseur du registre des scénarios (intégré — lit Models/Scenarios/*.cs du harnais)
 # ---------------------------------------------------------------------------
 
 
@@ -609,9 +609,9 @@ def extraire_scenarios(dossier_stress) -> list[dict]:
     Extrait le registre des scénarios du harnais StressTest.
 
     Paramètre : chemin du dossier StressTest/ (str ou Path), quel que soit
-    le dossier de travail courant. Les sources lues sont Scenarios/*.cs
-    sous ce dossier (repli : les *.cs directement sous le dossier si le
-    sous-dossier Scenarios/ n'existe pas).
+    le dossier de travail courant. Les sources lues sont
+    Models/Scenarios/*.cs sous ce dossier (structure MVVM ; replis :
+    Scenarios/*.cs, puis les *.cs directement sous le dossier).
 
     Retourne la liste des scénarios triée par groupe (ordre canonique
     VAL, TXT, PERF, VIE, SEC, PERSO) puis par numéro. Chaque scénario est
@@ -625,7 +625,9 @@ def extraire_scenarios(dossier_stress) -> list[dict]:
     dossier = Path(dossier_stress)
     if not dossier.is_dir():
         raise ErreurParse(f"dossier StressTest introuvable : {dossier}")
-    dossier_scenarios = dossier / "Scenarios"
+    dossier_scenarios = dossier / "Models" / "Scenarios"
+    if not dossier_scenarios.is_dir():
+        dossier_scenarios = dossier / "Scenarios"
     if not dossier_scenarios.is_dir():
         dossier_scenarios = dossier
     fichiers = sorted(dossier_scenarios.glob("*.cs"))
@@ -654,24 +656,14 @@ ATTENDUS = {'VAL-00': 'Value posée à NaN, +∞ puis −∞ est relue finie et 
            'pas invalides ; les rejets RangeBase sont journalisés sans crash ; clavier exact '
            '(flèches = SmallChange, PageUp = LargeChange, Home/End = bornes) ; aucun snap quand '
            'TickFrequency=0.',
- 'VAL-02': 'LowerValue ≤ UpperValue et valeurs finies dans [Minimum, Maximum] en tout temps, y '
-           'compris Minimum=±∞ et bornes inversées (Maximum remonté) ; SmallChange 0 respecté '
-           '(immobile), négatif inversé, NaN remplacé par le défaut ; pas clavier exacts.',
- 'VAL-03': 'Value bornée dans [Minimum, Maximum] même si Minimum > Maximum ou borne NaN (repli sur '
-           'la borne valide) ; Increment 0 immobile, négatif inversé, NaN ignoré sans '
-           'téléportation, +∞ borné ; saisies « 1e999 », « NaN », « abc » refusées proprement ; '
-           "Format « Q » ou guillemet non fermé ne plante pas l'affichage.",
+ 'VAL-02': 'LowerValue ≤ UpperValue et valeurs finies en tout temps : Minimum=+∞ relu égal à Maximum (pastilles rejointes, v57 C6), Maximum=−∞ remonté à Minimum, bornes inversées corrigées ; SmallChange 0 respecté (immobile), négatif inversé, NaN remplacé par le défaut ; pas clavier exacts.',
+ 'VAL-03': 'Value bornée dans [Minimum, Maximum] (Minimum > Maximum ou borne NaN : W4 encore ouvert, Anomalie attendue possible) ; Increment 0 immobile, négatif inversé, NaN ignoré sans téléportation, +∞ borné ; saisies « 1e999 », « NaN », « abc » refusées proprement ; milliers acceptés (« 1 000 » → 1000, v57 C17) ; Format « Q » ou guillemet non fermé : champ relu = nombre brut (repli v57 C5), aucun crash.',
  'VAL-04': 'Arrondis exacts aux frontières 4.24/4.25/4.5/4.75 (entier et demi-icône), un seul '
            'ValueChanged par vrai changement ; Maximum 0 ou négatif coercé à 1, Value re-bornée '
            'quand Maximum descend ; Maximum=1000 reconstruit en < 5 s ; IconSize/IconSpacing NaN '
            'ou négatifs sans DesiredSize NaN ni crash.',
- 'VAL-05': 'Value relue finie et bornée dans [Minimum, Maximum] (NaN, ±∞, 150, bornes inversées ou '
-           'NaN corrigés), Min==Max respecté ; ValueChanged seulement sur vrai changement ; '
-           'BarHeight/RingThickness/StartAngle extrêmes sans géométrie NaN.',
- 'VAL-06': 'CurrentPage toujours dans [1, TotalPages] — et 1 quand TotalPages=0 — pour TotalPages '
-           '0/1/2/100 000/int.MaxValue et MaxVisiblePages 0/1/2/3/1000/négatif ; PageChanged '
-           'cohérent (aucun événement si la page ne change pas) ; nombre de boutons numérotés '
-           'exact ; clavier Home/End/flèches exact.',
+ 'VAL-05': 'Value coercée dans les bornes effectives (v57 W3) : 150→100, −20→0, NaN→0, +∞→100, −∞→0 ; Minimum>Maximum → Value=Minimum (bornes relues telles quelles) ; Minimum NaN → lo effectif 0, Maximum NaN → hi=lo ; ValueChanged seulement sur vrai changement ; BarHeight/RingThickness/StartAngle extrêmes sans géométrie NaN.',
+ 'VAL-06': 'CurrentPage toujours dans [1, TotalPages] — et 1 quand TotalPages=0 (W5 encore ouvert, Anomalie attendue possible) — pour TotalPages 0/1/2/100 000/int.MaxValue et MaxVisiblePages 0/1/2/3/1000/négatif ; fenêtre sans débordement à TotalPages=2 000 000 000 (boutons {1, 1500000000}, v57 C26) ; PageChanged cohérent ; nombre de boutons numérotés exact ; clavier Home/End/flèches exact.',
  'VAL-07': 'SelectedIndex/SelectedItem/SelectedValue toujours cohérents : index −2 ou 99999 → '
            '−1/null/null, SelectedValue introuvable ou de mauvais type → −1 et valeur effacée ; '
            'chemins inexistants sans crash, chemins imbriqués résolus (Nom.Length) ; doublons '
@@ -685,20 +677,9 @@ ATTENDUS = {'VAL-00': 'Value posée à NaN, +∞ puis −∞ est relue finie et 
            '−2/99999 → −1/null ; 1000 ajouts SelectedItems en mode Multiple en < 5 s ; retrait '
            "d'un item sélectionné cohérent ; remplacement de source efface la sélection ; "
            'ItemBadgeTextPath invalide/imbriqué sans crash.',
- 'VAL-10': '50 changements de texte sur 20 000 objets en < 10 s ; dropdown ouvert seulement quand '
-           'des suggestions existent (fermé sur texte absent ou DisplayMemberPath inexistant, '
-           'ouvert sur filtre vide) ; choix clavier (flèche + Entrée) lève SuggestionSelected une '
-           'fois et pose le texte ; MaxSuggestions respecté ; ItemsSource null ou remplacée '
-           "pendant l'ouverture sans état incohérent.",
- 'VAL-11': 'SelectedDate MinValue/MaxValue affichés sans crash, DisplayDate suit SelectedDate '
-           '(pose explicite prioritaire, null = inchangé) ; saisies invalides (« 32/13/2025 », « '
-           '29/02/2025 », « abc ») refusées avec champ restauré et date inchangée, « 29/02/2024 » '
-           'acceptée, vide → null ; DateFormat « Q » ou guillemet non fermé ne plante pas.',
- 'VAL-12': "SelectedTime toujours normalisé dans [00:00, 24:00) et cohérent avec l'affichage, y "
-           'compris 24:00/25:30/−1 h et TimeSpan.MaxValue/MinValue sans crash ; saisies « 23:60 », '
-           '« 24:00 », « 25:00 » refusées ou normalisées avec champ restauré ; MinuteStep 0 '
-           'immobile, négatif inversé, 90 et int.MaxValue sans débordement ; TimeFormat invalide '
-           'protégé.',
+ 'VAL-10': "50 changements de texte sur 20 000 objets en < 10 s ; DisplayMemberPath pointé « Nom.Length » résolu en longueurs (v57 C8 : « Produit » ne matche rien, « 9 » ouvre) ; dropdown ouvert seulement quand des suggestions existent (fermé sur texte absent ou chemin inexistant, ouvert sur filtre vide) ; choix clavier (flèche + Entrée) lève SuggestionSelected une fois et pose le texte ; MaxSuggestions respecté ; ItemsSource null ou remplacée pendant l'ouverture sans état incohérent.",
+ 'VAL-11': 'SelectedDate MinValue/MaxValue affichés sans crash, DisplayDate suit SelectedDate ; saisies invalides (« 32/13/2025 », « 29/02/2025 », « abc ») refusées avec champ restauré et date inchangée, « 29/02/2024 » acceptée, vide → null ; saisie avec heure (« 18/11/2026 14:30 ») → SelectedDate à minuit (v57 C15) ; DateFormat « Q » : champ relu en repli dd/MM/yyyy et saisie acceptée par analyse libre (v57 C4).',
+ 'VAL-12': 'Poses en code hors journée (24:00/25:30/−1 h/48:15, TimeSpan.MaxValue/MinValue) : propriété relue telle quelle, champ = heure du jour modulo 24 h, aucun crash (v57 C14) ; saisies « 23:60 », « 24:00 », « 25:00 », « −01:00 », « 1.14:30 » rejetées avec champ restauré (C10) ; « 14h30 », « 9h05 », « 14h » acceptées (C11b) ; MinuteStep 0 immobile, négatif inversé, 90 et int.MaxValue sans débordement ; TimeFormat invalide protégé.',
  'VAL-13': 'TryAddTag rogne, refuse vide/null/doublon (selon AllowDuplicates) et respecte MaxTags '
            '; AddTagsFromText compte juste et ne crée pas de tags fantômes ; collages multiligne, '
            'point-virgule ou tabulation sans tags à caractères de contrôle embarqués ; Tags.Add '
@@ -732,11 +713,7 @@ ATTENDUS = {'VAL-00': 'Value posée à NaN, +∞ puis −∞ est relue finie et 
            '5 s), 50 cartes imbriquées (< 5 s), TitleFontSize NaN/négatif ; Divider avec '
            'LinePattern « abc », « 0,0 », « 1e999 », 10 000 nombres (< 5 s), Thickness NaN/−5/+∞, '
            'TextSpacing NaN, Spacing négatif — le tout sans crash.',
- 'VAL-21': 'Text null relu vide, 100 000 caractères relus intacts en < 5 s, CaretIndex à la fin ; '
-           'Watermark géant sans géométrie NaN ; InputMask invalide → IsValid=False, masque \\d{3} '
-           'exact (« 12 » invalide, « 123 » valide, vide valide) ; masque catastrophique « (a+)+$ '
-           '» évalué en < 3 s avec IsValid=False ; MaxLength ne tronque pas une pose en code ; '
-           'SearchBox : 100 frappes < 10 s, Entrée lève Search.',
+ 'VAL-21': 'Text null relu vide, 100 000 caractères relus intacts en < 5 s, CaretIndex à la fin ; Watermark géant sans géométrie NaN ; InputMask invalide → IsValid=False, masque \\d{3} exact ; masque catastrophique « (a+)+$ » coupé par le timeout 100 ms v57 (< 1 s, IsValid=False, plus de gel calibré) ; MaxLength ne tronque pas une pose en code ; SearchBox : 100 frappes < 10 s, Entrée lève Search.',
  'VAL-22': 'Mot de passe de 10 000 caractères relu intact en < 3 s avec un seul PasswordChanged ; '
            'unicode/emoji/combinants exacts ; MaxLength ne tronque que la frappe et la propriété '
            'reste synchronisée avec le champ interne ; CustomRegex invalide → IsValid/IsRegexValid '
@@ -772,16 +749,10 @@ ATTENDUS = {'VAL-00': 'Value posée à NaN, +∞ puis −∞ est relue finie et 
  'TXT-06': 'Zoom relu borné dans [0,5 ; 3,0] pour 0,1/100/NaN/±∞/−5, sans DesiredSize NaN ; pose '
            'avant template conservée après template ; zoom 3× sur 10 000 blocs en aperçu < 20 s '
            'avec 10 000 blocs.',
- 'TXT-07': 'Frappe réelle annulée/rétablie exactement (Undo → texte initial, Redo → texte frappé, '
-           "pile épuisée sans crash) ; après des poses externes de Text, l'Undo revient à la "
-           'dernière valeur externe ; Undo en aperçu met à jour texte et aperçu ; 500 frappes + '
-           '500 Undo + 500 Redo : longueurs 500/0/500 en < 10 s.',
+ 'TXT-07': 'Frappe réelle annulée/rétablie exactement (Undo → texte initial, Redo → texte frappé, pile épuisée sans crash) ; poses externes différentes : le document est remplacé, Undo sans effet sur le nouveau document (ancien Undo perdu, documenté — la pose identique le préserve, TXT-13) ; Undo en aperçu met à jour texte et aperçu ; 500 frappes + 500 Undo + 500 Redo : longueurs 500/0/500 en < 10 s.',
  'TXT-08': '4000 poses externes incrémentales : longueur 16 000 et 4000 mots, 4000 TextChanged '
            '(une par pose), < 15 s ; frappe réelle au curseur : mêmes totaux en < 15 s.',
- 'TXT-09': 'SpellCheck sur 1 Mo activé en < 15 s sans modifier le texte ; 20 bascules '
-           'SpellCheckEnabled sans altération ; infobulles fr/en réellement différentes (« Gras '
-           '»/« Bold ») ; UiLanguage cyclée (fr/de/es/it/en/xx/fr-FR/vide/« !!! »/null) pendant '
-           '500 frappes : WordCount final 501 intact, < 15 s.',
+ 'TXT-09': 'SpellCheck sur 1 Mo activé en < 15 s sans modifier le texte ; 20 bascules SpellCheckEnabled sans altération ; infobulles fr/en réellement différentes (« Gras »/« Bold ») ; UiLanguage cyclée (fr/de/es/it/en/xx/fr-FR/vide/« !!! »/null) pendant 500 frappes : WordCount final 501 intact, < 15 s ; correcteur : Language interne suit UiLanguage (de→de-DE, it-IT→it-IT telle quelle, vide→héritée fr-FR, v57 C12).',
  'TXT-10': "200 rondes de bascules gras/italique/etc. via les pairs d'automatisation en < 15 s : "
            'texte et compteurs inchangés, parité des mises en forme exacte (pair = Normal) ; '
            'ClearFormatting remet Normal sans toucher au texte ; en aperçu, boutons de mise en '
@@ -874,20 +845,13 @@ ATTENDUS = {'VAL-00': 'Value posée à NaN, +∞ puis −∞ est relue finie et 
  'SEC-00': 'Chaînes Data malformées (« =x », « k », « k==v », doublons, vides) : aucun crash, '
            'GetAllData jamais null, lectures cohérentes ; doublon « a=1;a=2 » relu « 2 » (dernière '
            'valeur gagnante).',
- 'SEC-01': 'Motifs (a+)+$ et (x+x+)+y contre entrées qui échouent de peu : chaque évaluation se '
-           "termine en < 3 s (aucun gel), entrées d'attaque rejetées (IsValid=False), interface "
-           'réactive pendant la validation.',
- 'SEC-02': 'CustomRegex catastrophiques sur les deux champs mot de passe : chaque pose de Password '
-           "évaluée en < 3 s (aucun gel), entrées d'attaque rejetées.",
+ 'SEC-01': "Motifs (a+)+$ et (x+x+)+y contre entrées qui échouent de peu : le timeout Regex de 100 ms v57 coupe chaque évaluation (< 1 s, aucun gel), entrées d'attaque rejetées (IsValid=False) ; ancrage strict : « 123\\n » rejeté sous masque [0-9]+ (\\A…\\z).",
+ 'SEC-02': "CustomRegex catastrophiques sur les deux champs mot de passe : chaque pose de Password coupée par le timeout 100 ms v57 (< 1 s, aucun gel), entrées d'attaque rejetées avec IsRegexValid toujours vrai (le motif est valide, c'est l'évaluation qui expire).",
  'SEC-03': 'Motifs mal formés (« ( », « [a- », « {3} ») : IsValid=False (et IsRegexValid=False '
            'avec RegexError explicatif côté mot de passe), sans crash ; motif de 10 000 caractères '
            'fonctionnel, masque « .* » accepte tout ; 100 000 caractères validés rapidement (match '
            'et échec).',
- 'SEC-04': '100 000 paires relues au complet (dernière paire exacte), clés avec '
-           'espaces/accents/emoji et insensibilité à la casse du nom ; valeur contenant « = » '
-           'relue intacte ; noms null/vide/espaces rejetés sans rien poser ; aucune perte ni '
-           'injection silencieuse : valeur « x;admin=oui » relue intacte sans clé admin injectée, '
-           'noms « = » et « a;b » sans clé fantôme.',
+ 'SEC-04': '100 000 paires relues au complet (dernière paire exacte), clés avec espaces/accents/emoji et insensibilité à la casse du nom ; valeur contenant « = » relue intacte ; noms null/vide/espaces rejetés sans rien poser ; échappement v57 : espaces de bord préservés (« v »), anciennes chaînes sans échappement relues telles quelles (rétrocompatibilité) ; aucune injection : valeur « x;admin=oui » relue intacte sans clé admin, noms « = » et « a;b » sans clé fantôme.',
  'SEC-05': "Cible trouvée au fond d'un arbre de 100 niveaux, recherche sur tout l'arbre exacte, "
            'valeur sensible à la casse (PROFOND ne trouve rien) ; nom vide ou espaces → liste vide '
            '; racine null et élément null → ArgumentNullException ; recherche sur 101 niveaux '
@@ -922,9 +886,7 @@ ATTENDUS = {'VAL-00': 'Value posée à NaN, +∞ puis −∞ est relue finie et 
  'SEC-13': 'Charges XAML/HTML (balise Button avec Content, <script>, <img onerror>, entités) '
            'posées comme texte : texte littéral conservé dans TextBox, TagBox et aperçu Markdown, '
            "aucun élément Button créé dans l'arbre, aucune navigation.",
- 'SEC-14': 'Lien https de contrôle créé ; javascript:, data:, file: ne créent aucun Hyperlink '
-           'cliquable et aucune navigation ne part pour les schémas non http/https ; URL de 10 000 '
-           'caractères traitée sans crash.',
+ 'SEC-14': 'Liens https et mailto créés ; javascript:, data:, file: et relatifs (notes.md) ne créent aucun Hyperlink — texte brut visible, source préservée (liste blanche v57) ; URL de 10 000 caractères traitée sans crash.',
  'SEC-15': 'Collage de 1 Mo avec InputMask accepté et valide (« ! » final invalide), validation '
            'rapide ; caractères de contrôle (\\0, \\x1B) et surrogates isolés (\\uD800/\\uDC00) : '
            'TextBox, RichTextBox et TagBox survivent, chaîne exacte préservée dans le TextBox.',
@@ -967,111 +929,23 @@ ATTENDUS = {'VAL-00': 'Value posée à NaN, +∞ puis −∞ est relue finie et 
  'PERSO-12': 'FindByData exact sur 200 éléments (groupe=stress, pair=oui) et chronométré ; handler '
              'DataChanged réentrant : imbrication réelle (profondeur ≥ 2) mais bornée (pas de '
              'débordement de pile), compteur final exact (5), aucun événement quand la valeur ne '
-             'change pas.'}
+             'change pas.',
+ 'VAL-24': 'Modèle TwoWay : 150/NaN/+∞ posés par le modèle relus bornés (100/0/100) ; SetCurrentValue(150) remonte 100 au modèle ; Maximum descendu sous Value re-coerce et propage ; ValueChanged en valeurs effectives (50→100) ; anneau identique (v57 W3).',
+ 'VAL-25': 'DisplayMemberPath « Genre.Nom » : « roc » trouve les 2 Rock (AutoComplete et SearchBox) ; getter qui lève : aucun crash, filtre « roc » fermé, filtre vide ouvert avec 3 suggestions ; retour au chemin sain : « jazz » → 1 (v57 C8/C18).',
+ 'VAL-26': "Items [a, a, b] : SelectedIndex 0→1 lève SelectionChanged exactement une fois et garde l'index 1 (pas de retombée sur le premier égal) ; repose du même index sans événement ; sélection de la 2e ligne dans la ListBox interne vise l'index 1 (v57 C19).",
+ 'VAL-27': "fr-FR : « 1\\u202F000 » → 1000, « 9,99 » → 9.99 ; en-US : « 1,000 » → 1000, « 9,99 » → 999 (virgule = milliers, conséquence C17 documentée), « 1,234.5 » → 1234.5 ; culture d'origine restaurée (v57).",
+ 'VAL-28': 'Minimum=+∞ → relu Maximum, Lower=Upper=Maximum ; Maximum=−∞ → relu Minimum (0) ; Minimum=−∞ gardé avec Lower/Upper finis inchangés ; NaN → défauts 0/100 ; pastilles rejointes et Lower=+∞ borné à Upper ; DesiredSize fini partout (v57 C6).',
+ 'VAL-29': 'DisplayDate lié sans Mode : le modèle déplace le mois, SetCurrentValue remonte le mois au modèle (TwoWay par défaut v57) ; SelectedDate aligne DisplayDate et le modèle suit ; saisie « 18/11/2026 14:30 » → minuit (C15).',
+ 'VAL-30': "UiLanguage fr/de/es/en : texte vide, bouton Copier et lettre du curseur vert suivent (« Aucune couleur »/« Keine Farbe »/« Sin color »/« No color », V en fr, G ailleurs) ; it-IT → anglais d'office ; fr-CA → français ; UiLanguage vide + Language fr-FR → français (v57).",
+ 'VAL-31': 'Trois Show même coin (durée 0) : Margin.Bottom 16, puis 16+hauteur+8 par toast précédent (strictement croissantes) ; fermer le premier fait redescendre le deuxième à 16 et le troisième suit (v57).',
+ 'VAL-32': "« ÉÉÉÉÉÉÉÉÉé1! » (12 scalaires, 4 types) → Strong ; « aA1! » + 4 cadenas emoji (8 scalaires) → Fair ; ASCII 12/4 types → Strong ; 8 lettres accentuées d'un seul type → Weak ; « Motdepasse1 » → Good (v57 C21/C22).",
+ 'VAL-33': 'Delta int.MinValue : aucun crash, offset dans [0, ScrollableHeight] ; Delta −12 000 000 : < 2 s et offset borné (itérations limitées à la distance restante) ; Delta +120 défile toujours vers le haut (v57 W1/W2).',
+ 'TXT-13': "Frappe « ! » puis pose externe identique (CRLF) : CanUndo reste vrai, Undo annule la frappe (W10 corrigé) ; pose différente : CanUndo faux (document remplacé, documenté) ; Document lié sans Mode : texte tapé remonte au modèle, Document du modèle s'affiche, 2e aller-retour OK (TwoWay v57).",
+ 'TXT-14': "Défaut true : F2 ouvre l'éditeur de bloc, Échap annule ; false : F2 sans effet, texte et aperçu intacts ; passage à false pendant une édition : éditeur abandonné sans rien appliquer ; retour à true : l'édition refonctionne (v57).",
+ 'SEC-17': 'Aller-retours échappés exacts : valeurs et clés avec ; = \\ retours, tabulations, espaces de bord, genre « Drame; comédie », clés « = » et « ; » ; forme sérialisée \\; \\= \\s présente ; injection « x;admin=oui » sans clé admin ; anciennes chaînes (k=a\\path, a=1;b=2, k==v…) relues telles quelles ; FindByData retrouve « Drame; comédie » (v57 C7/C16/C27).',
+}
 
-W_ITEMS = [{'id': 'W1',
-  'question': 'Un Delta de molette égal à int.MinValue lève-t-il une OverflowException (crash) '
-              'dans WheelScrollHelper.ScrollInnerList, là où RichTextBoxCustom garde explicitement '
-              'ce cas ?',
-  'scenario': 'VIE-06',
-  'controle': 'WheelScrollHelper (molette ListBoxCustom/ScrollViewerCustom)'},
- {'id': 'W2',
-  'question': 'Un Delta énorme (−12 000 000) boucle-t-il environ 300 000 fois sur LineDown() sans '
-              "s'arrêter au bout de la liste (gel mesurable), au lieu de borner à la distance "
-              'restante ?',
-  'scenario': 'VIE-06',
-  'controle': 'WheelScrollHelper (molette ListBoxCustom/ScrollViewerCustom)'},
- {'id': 'W3',
-  'question': 'Value relue reste-t-elle NaN, infinie ou hors bornes (150, bornes inversées) sans '
-              "aucune coercition, alors que l'affichage borne le ratio ?",
-  'scenario': 'VAL-05',
-  'controle': 'ProgressBarCustom, CircularProgressBarCustom'},
- {'id': 'W4',
-  'question': 'Avec Minimum > Maximum ou une borne NaN, le Clamp renonce-t-il à borner Value, et '
-              'Increment=NaN + flèche haut téléporte-t-il Value à 0 ?',
-  'scenario': 'VAL-03',
-  'controle': 'NumericUpDownCustom'},
- {'id': 'W5',
-  'question': 'À TotalPages=0, CurrentPage reste-t-elle non bornée (relue −5 ou 99999 telle '
-              'quelle) au lieu de rester à 1 comme le promet la documentation ?',
-  'scenario': 'VAL-06',
-  'controle': 'PaginationCustom'},
- {'id': 'W6',
-  'question': "Si l'énumérateur de ItemsSource lève en cours d'énumération, l'ancien cache d'items "
-              'survit-il (un item absent de la source reste sélectionnable) ?',
-  'scenario': 'VAL-08',
-  'controle': 'ComboBoxCustom'},
- {'id': 'W7',
-  'question': 'Le filtrage refait-il un GetProperty par réflexion pour chaque item à chaque frappe '
-              '(sans cache), et le chemin imbriqué « Nom.Length » reste-t-il non résolu ?',
-  'scenario': 'VAL-10',
-  'controle': 'AutoCompleteBoxCustom, SearchBoxCustom',
-  'scenarios_lies': ['VAL-21']},
- {'id': 'W8',
-  'question': 'AddTagsFromText sépare-t-il sur la virgule seulement (tags avec retours '
-              'ligne/tabulations embarqués après un collage multiligne), RebuildTags '
-              'reconstruit-il tout à chaque changement (rafales O(n²)), et TagSpacing=NaN '
-              'produit-il un Thickness NaN ? Même piège Math.Max(0, NaN) : IconSpacing (Rating, '
-              'VAL-04) et TextSpacing/LinePattern (Divider, VAL-20) donnent-ils des marges ou un '
-              'DashArray NaN/infinis ?',
-  'scenario': 'VAL-13',
-  'controle': 'TagBoxCustom (+ RatingCustom, DividerCustom)',
-  'scenarios_lies': ['VAL-14', 'VAL-04', 'VAL-20']},
- {'id': 'W9',
-  'question': "TryParseHex refuse-t-il #AARRGGBB (8 chiffres) et l'alpha est-il perdu au "
-              'round-trip hex et aux curseurs RGB (FromRgb/ToHex sans alpha) ? Échap restaure-t-il '
-              "couleur et IsEmpty d'ouverture sans ColorConfirmed (VAL-16) ?",
-  'scenario': 'VAL-15',
-  'controle': 'ColorPickerCustom',
-  'scenarios_lies': ['VAL-16']},
- {'id': 'W10',
-  'question': 'Une pose externe de Text (SyncTextToInner remplace le Document) efface-t-elle '
-              "l'historique Undo/Redo accumulé par la frappe réelle ?",
-  'scenario': 'TXT-07',
-  'controle': 'RichTextBoxCustom'},
- {'id': 'W11',
-  'question': 'CompterMots ignore-t-il les espaces insécables U+00A0 et U+202F comme séparateurs '
-              'de mots (WordCount faux sur du texte français typographique) ?',
-  'scenario': 'TXT-12',
-  'controle': 'RichTextBoxCustom'},
- {'id': 'W12',
-  'question': 'Un Filter mal formé est-il accepté sans validation à la pose, laissant le clic « '
-              "Parcourir » lever une exception non gérée à l'ouverture du dialogue ?",
-  'scenario': 'SEC-08',
-  'controle': 'FilePickerCustom'},
- {'id': 'W13',
-  'question': 'Les cultures sont-elles incohérentes entre contrôles : NumericUpDown suit '
-              'CurrentCulture pendant que la bulle du Slider et les formats Date/Time utilisent '
-              "InvariantCulture (ex. « 1234,5 » d'un côté, « 1234.5 » de l'autre sous fr-FR) ?",
-  'scenario': 'SEC-09',
-  'controle': 'NumericUpDownCustom, SliderCustom, DatePickerCustom, TimePickerCustom',
-  'scenarios_lies': ['SEC-10']},
- {'id': 'W14',
-  'question': 'MaxLength ne contraint-il que la frappe : un Password posé en code plus long que '
-              'MaxLength désynchronise-t-il la propriété du champ interne (mot de passe lu par '
-              'Binding différent du mot de passe affiché) ?',
-  'scenario': 'SEC-16',
-  'controle': 'PasswordBoxCustom, PasswordRevealCustom'},
- {'id': 'W15',
-  'question': 'UnregisterTheme du thème actif laisse-t-il Current et les ressources sur le thème '
-              "retiré jusqu'au prochain ApplyTheme (les 4 thèmes fournis restant protégés et "
-              'CloneTheme copiant profondément) ?',
-  'scenario': 'PERSO-11',
-  'controle': 'ThemeManager'},
- {'id': 'W16',
-  'question': "Les asymétries d'API se confirment-elles : AutoCompleteBoxCustom sans événement "
-              'DropDownClosed public, et ComboBoxCustom éditable sans propriété Text publique '
-              '(filtre pilotable seulement via le TextBox interne, comme le fait PERF-02) ?',
-  'scenario': 'PERF-02',
-  'controle': 'AutoCompleteBoxCustom, ComboBoxCustom'},
- {'id': 'W17',
-  'question': 'Les limites de simulation tiennent-elles : édition de bloc par clic et '
-              'Shift+molette non simulables sans souris/clavier réels (à valider à la main), popup '
-              'orphelin vérifié seulement par IsDropDownOpen/événements/IsLoaded, SEC-14 '
-              "n'activant que le lien javascript: (file:/data: documentés sans clic) ?",
-  'scenario': 'VIE-03',
-  'controle': 'RichTextBoxCustom, ScrollViewerCustom (limites de simulation)',
-  'scenarios_lies': ['VIE-06', 'SEC-14']}]
+W_ITEMS = [{'id': 'W1', 'question': "Corrigé en v57 (garde int.MinValue + itérations bornées) : le Delta int.MinValue défile sans crash et l'offset reste dans [0, ScrollableHeight] ?", 'scenario': 'VAL-33', 'controle': 'WheelScrollHelper (molette ListBoxCustom/ScrollViewerCustom)', 'scenarios_lies': ['VIE-06']}, {'id': 'W2', 'question': "Corrigé en v57 : un Delta énorme (−12 000 000) s'arrête au bout de la liste en < 2 s (itérations bornées à la distance restante) au lieu de boucler ?", 'scenario': 'VAL-33', 'controle': 'WheelScrollHelper (molette ListBoxCustom/ScrollViewerCustom)', 'scenarios_lies': ['VIE-06']}, {'id': 'W3', 'question': 'Corrigé en v57 (décision section 5) : Value est coercée dans les bornes effectives (150→100, NaN→Minimum, bornes inversées→Minimum) et le Binding TwoWay reçoit la valeur effective ?', 'scenario': 'VAL-24', 'controle': 'ProgressBarCustom, CircularProgressBarCustom', 'scenarios_lies': ['VAL-05']}, {'id': 'W4', 'question': 'Avec Minimum > Maximum ou une borne NaN, le Clamp renonce-t-il à borner Value, et Increment=NaN + flèche haut téléporte-t-il Value à 0 ?', 'scenario': 'VAL-03', 'controle': 'NumericUpDownCustom'}, {'id': 'W5', 'question': 'À TotalPages=0, CurrentPage reste-t-elle non bornée (relue −5 ou 99999 telle quelle) au lieu de rester à 1 comme le promet la documentation ?', 'scenario': 'VAL-06', 'controle': 'PaginationCustom'}, {'id': 'W6', 'question': "Si l'énumérateur de ItemsSource lève en cours d'énumération, l'ancien cache d'items survit-il (un item absent de la source reste sélectionnable) ?", 'scenario': 'VAL-08', 'controle': 'ComboBoxCustom'}, {'id': 'W7', 'question': 'Le filtrage refait-il un GetProperty par réflexion pour chaque item à chaque frappe (sans cache), et le chemin imbriqué « Nom.Length » reste-t-il non résolu ?', 'scenario': 'VAL-10', 'controle': 'AutoCompleteBoxCustom, SearchBoxCustom', 'scenarios_lies': ['VAL-21']}, {'id': 'W8', 'question': 'AddTagsFromText sépare-t-il sur la virgule seulement (tags avec retours ligne/tabulations embarqués après un collage multiligne), RebuildTags reconstruit-il tout à chaque changement (rafales O(n²)), et TagSpacing=NaN produit-il un Thickness NaN ? Même piège Math.Max(0, NaN) : IconSpacing (Rating, VAL-04) et TextSpacing/LinePattern (Divider, VAL-20) donnent-ils des marges ou un DashArray NaN/infinis ?', 'scenario': 'VAL-13', 'controle': 'TagBoxCustom (+ RatingCustom, DividerCustom)', 'scenarios_lies': ['VAL-14', 'VAL-04', 'VAL-20']}, {'id': 'W9', 'question': "TryParseHex refuse-t-il #AARRGGBB (8 chiffres) et l'alpha est-il perdu au round-trip hex et aux curseurs RGB (FromRgb/ToHex sans alpha) ? Échap restaure-t-il couleur et IsEmpty d'ouverture sans ColorConfirmed (VAL-16) ?", 'scenario': 'VAL-15', 'controle': 'ColorPickerCustom', 'scenarios_lies': ['VAL-16']}, {'id': 'W10', 'question': "Corrigé en v57 (décision section 5) : une pose externe de Text identique (à retours ligne près) préserve l'historique Undo/Redo de la frappe réelle ?", 'scenario': 'TXT-13', 'controle': 'RichTextBoxCustom', 'scenarios_lies': ['TXT-07']}, {'id': 'W11', 'question': 'Corrigé en v57 : U+00A0 et U+202F comptent comme séparateurs de mots (« Bonjour ! Ça va ? » = 5 mots) ?', 'scenario': 'TXT-12', 'controle': 'RichTextBoxCustom'}, {'id': 'W12', 'question': "Corrigé en v57 : un Filter mal formé retombe sur un filtre valide au lieu de lever à l'ouverture du dialogue ?", 'scenario': 'SEC-08', 'controle': 'FilePickerCustom'}, {'id': 'W13', 'question': "Les cultures sont-elles incohérentes entre contrôles : NumericUpDown suit CurrentCulture pendant que la bulle du Slider et les formats Date/Time utilisent InvariantCulture (ex. « 1234,5 » d'un côté, « 1234.5 » de l'autre sous fr-FR) ?", 'scenario': 'SEC-09', 'controle': 'NumericUpDownCustom, SliderCustom, DatePickerCustom, TimePickerCustom', 'scenarios_lies': ['SEC-10']}, {'id': 'W14', 'question': 'MaxLength ne contraint-il que la frappe : un Password posé en code plus long que MaxLength désynchronise-t-il la propriété du champ interne (mot de passe lu par Binding différent du mot de passe affiché) ?', 'scenario': 'SEC-16', 'controle': 'PasswordBoxCustom, PasswordRevealCustom'}, {'id': 'W15', 'question': "UnregisterTheme du thème actif laisse-t-il Current et les ressources sur le thème retiré jusqu'au prochain ApplyTheme (les 4 thèmes fournis restant protégés et CloneTheme copiant profondément) ?", 'scenario': 'PERSO-11', 'controle': 'ThemeManager'}, {'id': 'W16', 'question': "Les asymétries d'API se confirment-elles : AutoCompleteBoxCustom sans événement DropDownClosed public, et ComboBoxCustom éditable sans propriété Text publique (filtre pilotable seulement via le TextBox interne, comme le fait PERF-02) ?", 'scenario': 'PERF-02', 'controle': 'AutoCompleteBoxCustom, ComboBoxCustom'}, {'id': 'W17', 'question': "Les limites de simulation tiennent-elles : édition de bloc par clic et Shift+molette non simulables sans souris/clavier réels (à valider à la main), popup orphelin vérifié seulement par IsDropDownOpen/événements/IsLoaded, SEC-14 n'activant que le lien javascript: (file:/data: documentés sans clic) ?", 'scenario': 'VIE-03', 'controle': 'RichTextBoxCustom, ScrollViewerCustom (limites de simulation)', 'scenarios_lies': ['VIE-06', 'SEC-14']}]
 
 C_ITEMS = [{'id': 'C1',
   'severite': 'Gel',
@@ -1232,8 +1106,12 @@ def construire(scenarios, chemin_sortie):
               "« Inclure les dangereux » débloque les scénarios à gel calibré (marqués ⚠ "
               "dans ce rapport) — une confirmation est demandée avant leur exécution.",
          "Exécution : ")
-    puce(doc, "copie le journal du harnais ou enregistre-le en .txt, et joins le fichier "
-              "à ce rapport rempli. Inscris son nom dans l'en-tête ci-dessus.",
+    puce(doc, "le harnais écrit son journal en continu dans un fichier (dossier "
+              "journaux/ à côté de l'exécutable ; le chemin est affiché dans la fenêtre, "
+              "bouton « Ouvrir le dossier du journal »). Joins ce fichier .txt à ce "
+              "rapport rempli et inscris son nom dans l'en-tête ci-dessus. Même si le "
+              "harnais plante en plein test, le fichier contient tout jusqu'au scénario "
+              "fautif (ligne « ▶ … : en cours… » sans verdict après).",
          "Journal : ")
     puce(doc, "reprends le statut affiché par le harnais pour chaque scénario : OK, "
               "Crash, Gel, Lent ou Anomalie. Note la mesure affichée (temps, mémoire) "
@@ -1266,7 +1144,10 @@ def construire(scenarios, chemin_sortie):
     paragraphe(doc, "Ces points viennent de la lecture du code et des tests console ; "
                     "seul un run Windows les tranche. « Confirmé » = le défaut suspecté "
                     "est reproduit ; « Non reproduit » = le comportement sain tient. "
-                    "Pour chaque item, lance le scénario indiqué et réponds à la question.")
+                    "Pour chaque item, lance le scénario indiqué et réponds à la question. "
+                    "État v57 : W1, W2, W3, W10, W11 et W12 sont corrigés (questions "
+                    "reformulées en vérification du comportement sain) ; W4–W9 et "
+                    "W13–W17 restent ouverts en attente de ce run (lot 4).")
     lignes = []
     for w in W_ITEMS:
         scen = w["scenario"]
@@ -1280,9 +1161,10 @@ def construire(scenarios, chemin_sortie):
     doc.add_heading(
         f"Constats déjà prouvés par les tests console "
         f"({C_ITEMS[0]['id']}–{C_ITEMS[-1]['id']})", level=1)
-    paragraphe(doc, "Ces constats sont déjà prouvés par les tests console exécutés hors "
-                    "Windows (voir RAPPORT-STRESS.md). À retester seulement si tu veux "
-                    "voir le comportement dans le harnais.", italique=True)
+    paragraphe(doc, "Ces constats (C1–C27, prouvés en v56 par les tests console) sont "
+                    "corrigés en v57 : la suite console passe à 133 OK, 0 échec. "
+                    "À retester dans le harnais si tu veux voir le comportement sain "
+                    "en vrai (voir RAPPORT-STRESS.md, note d'état v57).", italique=True)
     lignes = [[c["id"], c["severite"], c["resume"],
                RETESTS_C.get(c["id"], "— (tests console)"), "☐ Vu\n☐ Non testé", ""]
               for c in C_ITEMS]

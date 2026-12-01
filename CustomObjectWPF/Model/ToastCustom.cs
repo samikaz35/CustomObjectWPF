@@ -889,9 +889,14 @@ public class ToastCustom : Control
     /// Le toast se place dans le coin BottomLeft de host (comme
     /// s'il était déclaré avec Host="..." — voir la propriété
     /// Host) ; avec host = le Grid racine, c'est le coin de la
-    /// fenêtre. Plusieurs Show de suite se superposent dans le
-    /// même coin (pas d'empilement automatique) : espacer les
-    /// appels ou attendre la fermeture.
+    /// fenêtre. Plusieurs Show de suite s'empilent dans le même
+    /// coin (nouveau v57) : chaque nouveau toast se décale de la
+    /// hauteur cumulée des toasts déjà affichés dans ce coin
+    /// (plus un écart de 8 px), et quand un toast se ferme, les
+    /// suivants redescendent vers le coin. L'empilement ne
+    /// concerne que les toasts créés par Show, regroupés par
+    /// Panel hôte et par coin (Position) ; un ToastCustom déclaré
+    /// en XAML garde sa place, sans empilement.
     /// Si aucun Panel n'est trouvé au-dessus de host (host pas
     /// encore dans l'arbre visuel, ou null), Show ne fait RIEN —
     /// pas d'exception : un message de confirmation ne doit pas
@@ -935,12 +940,21 @@ public class ToastCustom : Control
         Panel.SetZIndex(toast, int.MaxValue);
         panneau.Children.Add(toast);
 
+        // Empilement (v57) : le toast entre dans la file de son
+        // coin avant l'ouverture, pour que le premier layout le
+        // place déjà décalé au-dessus des toasts actifs.
+        AjouterALaPile(toast, panneau);
+
         // Retrait de l'arbre visuel à la fermeture (durée écoulée,
         // clic ou X) : un toast de Show ne laisse pas de trace.
+        // La sortie de file se fait dans OnIsOpenChangedInternal
+        // (elle couvre aussi une fermeture sous SilentUpdate, où
+        // Closed n'est pas levé) ; l'appel ici est un filet.
         RoutedEventHandler retrait = null!;
         retrait = (s, e) =>
         {
             toast.Closed -= retrait;
+            toast.RetirerDeLaPile();
             panneau.Children.Remove(toast);
         };
         toast.Closed += retrait;
@@ -969,6 +983,123 @@ public class ToastCustom : Control
         return null;
     }
 
+    // --- Empilement des Show (nouveau v57) ---
+    // Files par (Panel hôte, coin) : les toasts de Show encore
+    // ouverts, dans l'ordre d'arrivée. Le premier de la file est
+    // contre le coin ; chaque suivant est décalé de la hauteur
+    // cumulée des précédents + EcartEmpilement. Une file vide
+    // est retirée du dictionnaire (aucune fuite : un Panel fermé
+    // ne reste pas référencé). Tous les accès se font sur le
+    // thread d'interface (Show y est ramené) ; le verrou couvre
+    // le cas rare de plusieurs threads d'interface. La Position
+    // d'un toast de Show ne change pas (Show ne rend pas de
+    // référence) : la clé de file reste donc stable.
+    private const double EcartEmpilement = 8.0;
+    private static readonly object VerrouPiles = new();
+    private static readonly Dictionary<(Panel, ToastPosition), List<ToastCustom>> PilesShow = new();
+
+    // Décalage d'empilement de CE toast (0 = contre le coin).
+    // Posé par Reempiler ; lu par ApplyPosition (placement par
+    // alignement + Margin, sans hôte suivi) et par
+    // MettreAJourPositionHote (placement par translation vers
+    // l'hôte). Un toast déclaré en XAML n'est jamais dans une
+    // file : son décalage reste 0.
+    private double _decalageEmpilement;
+    private bool _dansPileShow;
+    private Panel? _panneauPile;
+    private ToastPosition _coinPile;
+
+    private static void AjouterALaPile(ToastCustom toast, Panel panneau)
+    {
+        lock (VerrouPiles)
+        {
+            var cle = (panneau, toast.Position);
+            if (!PilesShow.TryGetValue(cle, out List<ToastCustom>? file))
+            {
+                file = new List<ToastCustom>();
+                PilesShow[cle] = file;
+            }
+            file.Add(toast);
+            toast._dansPileShow = true;
+            toast._panneauPile = panneau;
+            toast._coinPile = toast.Position;
+        }
+        toast.SizeChanged += toast.ToastPile_SizeChanged;
+        toast.Unloaded += toast.ToastPile_Unloaded;
+        Reempiler(panneau, toast.Position);
+    }
+
+    // Sortie de file (fermeture, retrait de l'arbre, déchargement) :
+    // idempotente. Les toasts suivants redescendent vers le coin.
+    private void RetirerDeLaPile()
+    {
+        if (!_dansPileShow) return;
+        _dansPileShow = false;
+        _decalageEmpilement = 0;
+        SizeChanged -= ToastPile_SizeChanged;
+        Unloaded -= ToastPile_Unloaded;
+        Panel? panneau = _panneauPile;
+        ToastPosition coin = _coinPile;
+        _panneauPile = null;
+        if (panneau == null) return;
+        lock (VerrouPiles)
+        {
+            if (PilesShow.TryGetValue((panneau, coin), out List<ToastCustom>? file))
+            {
+                file.Remove(this);
+                if (file.Count == 0) PilesShow.Remove((panneau, coin));
+            }
+        }
+        Reempiler(panneau, coin);
+    }
+
+    private void ToastPile_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Hauteur changée (premier layout, message qui se replie,
+        // redimensionnement) : les décalages des suivants suivent.
+        if (_panneauPile != null) Reempiler(_panneauPile, _coinPile);
+    }
+
+    private void ToastPile_Unloaded(object sender, RoutedEventArgs e)
+    {
+        // Filet de sécurité : fenêtre fermée sans fermeture du
+        // toast (Closed jamais levé) — la file ne garde pas de
+        // référence morte.
+        RetirerDeLaPile();
+    }
+
+    // Recalcule le décalage de chaque toast de la file : cumul
+    // des hauteurs des toasts ouverts précédents + écart. Un
+    // toast fermé encore dans la file (fermeture en cours) ne
+    // compte pas. Chaque toast réapplique son placement
+    // (ApplyPosition pour la marge, MettreAJourPositionHote
+    // pour la translation — chacun ne fait rien hors de son cas).
+    private static void Reempiler(Panel panneau, ToastPosition coin)
+    {
+        List<ToastCustom> file;
+        lock (VerrouPiles)
+        {
+            if (!PilesShow.TryGetValue((panneau, coin), out List<ToastCustom>? trouvee)) return;
+            file = new List<ToastCustom>(trouvee);
+        }
+        double cumul = 0;
+        foreach (ToastCustom toast in file)
+        {
+            toast._decalageEmpilement = cumul;
+            toast.ApplyPosition();
+            toast.MettreAJourPositionHote();
+            if (toast.IsOpen) cumul += HauteurToast(toast) + EcartEmpilement;
+        }
+    }
+
+    private static double HauteurToast(ToastCustom toast)
+    {
+        if (toast.ActualHeight > 0) return toast.ActualHeight;
+        toast.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double h = toast.DesiredSize.Height;
+        return double.IsFinite(h) && h > 0 ? h : 0;
+    }
+
     #endregion
 
     #region Ouverture / fermeture / minuteur
@@ -992,6 +1123,9 @@ public class ToastCustom : Control
             UpdateProgressFill(1.0);
             // Ouvert avec un hôte : on commence à le suivre (P24).
             DemarrerSuiviHote();
+            // Empilement Show (v57) : le toast vient de s'ouvrir,
+            // sa hauteur compte maintenant pour les suivants.
+            if (_dansPileShow && _panneauPile != null) Reempiler(_panneauPile, _coinPile);
         }
         else
         {
@@ -999,6 +1133,10 @@ public class ToastCustom : Control
             // Fermé : on arrête de suivre l'hôte et on rend sa
             // transformation (le toast reprend sa place normale).
             ArreterSuiviHote();
+            // Empilement Show (v57) : sortie de file dès la
+            // fermeture (même sous SilentUpdate, où Closed n'est
+            // pas levé) — les suivants redescendent.
+            RetirerDeLaPile();
         }
 
         RefreshProgressBar();
@@ -1100,7 +1238,16 @@ public class ToastCustom : Control
                 VerticalAlignment = VerticalAlignment.Top;
                 break;
         }
-        Margin = new Thickness(16);
+        // Empilement Show (v57) : sans hôte suivi, le décalage
+        // s'ajoute à la marge du côté du coin (le toast monte
+        // au-dessus des précédents en bas, descend sous eux en
+        // haut). Avec un hôte, c'est la translation de
+        // MettreAJourPositionHote qui porte le décalage (la
+        // marge serait compensée par le suivi, donc ignorée ici).
+        double decalage = _dansPileShow && Host == null ? _decalageEmpilement : 0;
+        Margin = Position is ToastPosition.BottomLeft or ToastPosition.BottomRight
+            ? new Thickness(16, 16, 16, 16 + decalage)
+            : new Thickness(16, 16 + decalage, 16, 16);
     }
 
     #endregion
@@ -1199,6 +1346,12 @@ public class ToastCustom : Control
                 ToastPosition.BottomLeft or ToastPosition.BottomRight => hauteurHote - hauteurToast - marge,
                 _ => marge
             };
+            // Empilement Show (v57) : décalé vers l'intérieur de
+            // l'hôte de la hauteur cumulée des toasts précédents
+            // du même coin (0 pour un toast hors file).
+            y += Position is ToastPosition.BottomLeft or ToastPosition.BottomRight
+                ? -_decalageEmpilement
+                : _decalageEmpilement;
 
             Point coinHoteEcran = Host.PointToScreen(new Point(x, y));
             Point coinToastEcran = PointToScreen(new Point(0, 0));

@@ -7,7 +7,7 @@
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v56" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v57" Width="1020" Height="860"
         Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -2195,6 +2195,19 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="Value (nouveau v57)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1511}" Style="{StaticResource Description}" />
+                            <custom:ProgressBarCustom x:Name="barreCoercition" Minimum="0" Maximum="100" Value="42" ShowPercentage="True" Width="300" />
+                            <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,8" Text="{Binding Value, ElementName=barreCoercition, StringFormat='Value : {0}'}" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="{DynamicResource t1512}" Width="130" Height="32" Margin="0,0,8,0" Click="BtnCoercition_Click" Tag="150" />
+                                <Button Content="{DynamicResource t1513}" Width="130" Height="32" Margin="0,0,8,0" Click="BtnCoercition_Click" Tag="NaN" />
+                                <Button Content="{DynamicResource t1514}" Width="130" Height="32" Click="BtnCoercition_Click" Tag="42" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
                             <TextBox x:Name="code_ProgressBarCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -3291,6 +3304,19 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="UiLanguage (nouveau v57)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1504}" Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <custom:RadioButtonCustom Content="{DynamicResource t1505}" GroupName="LangueCouleurDemo" IsChecked="True" Margin="0,0,14,0" Click="LangueCouleurDemo_Click" Tag="fr-FR" />
+                                <custom:RadioButtonCustom Content="{DynamicResource t1506}" GroupName="LangueCouleurDemo" Margin="0,0,14,0" Click="LangueCouleurDemo_Click" Tag="en-US" />
+                                <custom:RadioButtonCustom Content="{DynamicResource t1507}" GroupName="LangueCouleurDemo" Margin="0,0,14,0" Click="LangueCouleurDemo_Click" Tag="de-DE" />
+                                <custom:RadioButtonCustom Content="{DynamicResource t1508}" GroupName="LangueCouleurDemo" Click="LangueCouleurDemo_Click" Tag="es-ES" />
+                            </StackPanel>
+                            <custom:ColorPickerCustom x:Name="colorLangueDemo" AllowEmpty="True" UiLanguage="fr-FR" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
                             <TextBox x:Name="code_ColorPickerCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -3814,6 +3840,16 @@
                                 <Button Content="{DynamicResource t1469}" Width="110" Height="32" Margin="0,0,8,0" Click="BtnToastShow_Click" Tag="Warning" />
                                 <Button Content="{DynamicResource t1471}" Width="110" Height="32" Click="BtnToastShow_Click" Tag="Error" />
                             </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Show (nouveau v57)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1509}" Style="{StaticResource Description}" />
+                            <Grid x:Name="grilleToastPile" Height="340">
+                                <TextBlock Text="{DynamicResource t1474}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" VerticalAlignment="Top" HorizontalAlignment="Left" />
+                            </Grid>
+                            <Button Content="{DynamicResource t1510}" Width="180" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnToastPile_Click" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -5052,6 +5088,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="MarkdownBlockEditingEnabled (nouveau v57)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1501}" Style="{StaticResource Description}" />
+                            <custom:CheckBoxCustom x:Name="chkBlocDemo" Content="{DynamicResource t1502}" IsChecked="True" FontSize="14" Margin="0,0,0,8" />
+                            <custom:RichTextBoxCustom x:Name="richBlocDemo" ShowToolbar="True" MarkdownPreview="True" MarkdownBlockEditingEnabled="{Binding IsChecked, ElementName=chkBlocDemo}" Text="{DynamicResource t1503}" Width="400" Height="170" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
                             <TextBox x:Name="code_RichTextBoxCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -5317,6 +5361,15 @@
                             </StackPanel>
                             <Button Content="{DynamicResource t0879}" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,12,0,0" Click="TrouverParNom_Click" />
                             <TextBlock x:Name="txtParNomResultat" Text="{DynamicResource t0880}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t1515}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1516}" Style="{StaticResource Description}" />
+                            <custom:ButtonCustom x:Name="btnDataEchapDemo" Content="{DynamicResource t1517}" Width="220" Height="42" />
+                            <Button Content="{DynamicResource t1518}" Width="200" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnDataEchap_Click" />
+                            <TextBlock x:Name="txtDataEchap" Text="{DynamicResource t1519}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">

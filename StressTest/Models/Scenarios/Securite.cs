@@ -1,0 +1,1407 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Navigation;
+using CustomObjectWPF.Model;
+using Controls = System.Windows.Controls;
+
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
+
+// Lot 4 — Scénarios « Sécurité ».
+// Attaques : regex catastrophiques (ReDoS), DataHelper malformé et
+// injection de clés, chemins FilePicker hostiles, cultures, nulls,
+// charges XAML/HTML, liens Markdown dangereux, entrées binaires.
+// Constat de lecture (v56, corrigé en v57) : les 3 validations
+// regex construisaient new Regex("^(?:...)$", RegexOptions.None)
+// SANS timeout — un motif catastrophique gelait le thread UI à
+// chaque frappe. La v57 construit « \A(?:...)\z » avec un timeout
+// de 100 ms : le timeout rend le texte invalide, sans gel (SEC-01
+// et SEC-02 vérifient le nouveau comportement sain, plus aucun gel
+// calibré).
+
+/// <summary>Helpers partagés des scénarios Sécurité.</summary>
+internal static class SecAide
+{
+    /// <summary>Premier descendant visuel du type demandé (ou null).</summary>
+    public static T? TrouverEnfant<T>(DependencyObject racine) where T : DependencyObject
+    {
+        int n = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < n; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+            if (enfant is T trouve) return trouve;
+            T? profond = TrouverEnfant<T>(enfant);
+            if (profond != null) return profond;
+        }
+        return null;
+    }
+
+    /// <summary>Tous les descendants visuels du type demandé.</summary>
+    public static List<T> TousEnfants<T>(DependencyObject racine) where T : DependencyObject
+    {
+        var liste = new List<T>();
+        Collecter(racine, liste);
+        return liste;
+    }
+
+    private static void Collecter<T>(DependencyObject racine, List<T> liste) where T : DependencyObject
+    {
+        int n = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < n; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+            if (enfant is T trouve) liste.Add(trouve);
+            Collecter(enfant, liste);
+        }
+    }
+
+    /// <summary>Envoie KeyDown + KeyUp routés sur l'élément (simulation clavier).</summary>
+    public static void EnvoyerTouche(UIElement element, Key touche)
+    {
+        PresentationSource? source = PresentationSource.FromVisual(element);
+        if (source == null) return;
+        element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, touche)
+        {
+            RoutedEvent = Keyboard.KeyDownEvent
+        });
+        element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, touche)
+        {
+            RoutedEvent = Keyboard.KeyUpEvent
+        });
+    }
+
+    /// <summary>
+    /// Tape du texte dans le TextBox interne d'un contrôle puis déplace
+    /// le focus sur un leurre : le LostFocus déclenche la validation /
+    /// le commit du contrôle (NumericUpDown, DatePicker, TimePicker).
+    /// </summary>
+    public static async Task TaperEtValiderAsync(ContexteScenario ctx, Controls.TextBox interne, string texte, UIElement leurre)
+    {
+        Keyboard.Focus(interne);
+        interne.Text = texte;
+        await ctx.PomperAsync();
+        Keyboard.Focus(leurre);
+        await ctx.PomperAsync();
+    }
+
+    /// <summary>Texte brut d'un FlowDocument (aperçu Markdown, etc.).</summary>
+    public static string TexteDocument(FlowDocument? document)
+    {
+        if (document == null) return string.Empty;
+        return new TextRange(document.ContentStart, document.ContentEnd).Text;
+    }
+
+    /// <summary>Tous les Hyperlink d'un FlowDocument, récursif.</summary>
+    public static List<Hyperlink> LiensDocument(FlowDocument? document)
+    {
+        var liens = new List<Hyperlink>();
+        if (document == null) return liens;
+        foreach (Block bloc in document.Blocks) CollecterLiens(bloc, liens);
+        return liens;
+    }
+
+    private static void CollecterLiens(TextElement element, List<Hyperlink> liens)
+    {
+        if (element is Hyperlink lien) liens.Add(lien);
+        IEnumerable<TextElement> enfants = element switch
+        {
+            Paragraph p => p.Inlines.Cast<TextElement>(),
+            Span s => s.Inlines.Cast<TextElement>(),
+            List l => l.ListItems.Cast<TextElement>(),
+            ListItem li => li.Blocks.Cast<TextElement>(),
+            Section sec => sec.Blocks.Cast<TextElement>(),
+            Table t => t.RowGroups.Cast<TextElement>(),
+            TableRowGroup g => g.Rows.Cast<TextElement>(),
+            TableRow r => r.Cells.Cast<TextElement>(),
+            TableCell c => c.Blocks.Cast<TextElement>(),
+            _ => Enumerable.Empty<TextElement>()
+        };
+        foreach (TextElement enfant in enfants) CollecterLiens(enfant, liens);
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-01 — Regex catastrophique sur TextBoxCustom.InputMask (ReDoS)
+// ---------------------------------------------------------------------
+public sealed class Sec01RegexCatastrophiqueTextBox : ScenarioBase
+{
+    public override string Id => "SEC-01";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Regex catastrophique InputMask (ReDoS)";
+    public override string Controle => "TextBoxCustom";
+    public override string Description =>
+        "Motifs (a+)+$ et (x+x+)+y contre des entrées qui échouent de peu (30 a + !, 30 x) : " +
+        "depuis la v57, la Regex porte un timeout de 100 ms — l'évaluation catastrophique " +
+        "est coupée, le texte est invalide, sans gel. Anomalie si une évaluation dépasse 1 s.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var tb = new TextBoxCustom { Width = 320 };
+        ctx.Zone.Children.Add(tb);
+        await ctx.PomperAsync();
+
+        var resultats = new List<(string Motif, long Ms, bool Valide)>();
+
+        // Cas 1 : (a+)+$ contre 30 « a » + « ! » (échec après explosion combinatoire).
+        tb.InputMask = "(a+)+$";
+        string entreeA = new string('a', 30) + "!";
+        long msA = ctx.Chronometrer("InputMask (a+)+$ vs 30 a + !", () => tb.Text = entreeA);
+        resultats.Add(("(a+)+$ / 30 a + !", msA, tb.IsValid));
+        ctx.Journal($"IsValid après l'attaque : {tb.IsValid} (attendu : False, le « ! » casse le motif)");
+
+        // Contraste : la même entrée SANS le « ! » matche vite (pas d'explosion sur succès).
+        long msOk = ctx.Chronometrer("InputMask (a+)+$ vs 30 a (succès)", () => tb.Text = new string('a', 30));
+        ctx.Journal($"Entrée qui matche : {msOk} ms, IsValid={tb.IsValid} — l'explosion n'arrive que sur échec.");
+
+        // Cas 2 : (x+x+)+y contre 30 « x » sans le y final.
+        tb.Text = string.Empty;
+        tb.InputMask = "(x+x+)+y";
+        long msX = ctx.Chronometrer("InputMask (x+x+)+y vs 30 x", () => tb.Text = new string('x', 30));
+        resultats.Add(("(x+x+)+y / 30 x", msX, tb.IsValid));
+
+        foreach ((string motif, long ms, bool valide) in resultats)
+            ctx.Journal($"Résultat {motif} : {ms} ms, IsValid={valide}");
+
+        long pire = resultats.Max(r => r.Ms);
+        ctx.Verifier(pire <= 1000,
+            $"Gel regex : pire évaluation {pire} ms (> 1000 ms) — " +
+            string.Join(" ; ", resultats.Select(r => $"{r.Motif} = {r.Ms} ms")) +
+            ". Attendu v57 : timeout Regex de 100 ms, texte invalide sans gel.");
+        ctx.Verifier(!resultats[0].Valide && !resultats[1].Valide,
+            "Les entrées d'attaque ne doivent pas matcher leurs motifs.");
+
+        // Ancrage strict (v57, C9) : un retour de ligne final ne
+        // contourne plus le masque (\A...\z au lieu de ^...$).
+        tb.InputMask = "[0-9]+";
+        tb.Text = "123\n";
+        await ctx.PomperAsync();
+        ctx.Journal($"Masque [0-9]+, texte « 123\\n » → IsValid {tb.IsValid}");
+        ctx.Verifier(!tb.IsValid,
+            "Ancrage strict : « 123\\n » doit être invalide (le $ de .NET matchait avant le \\n final)");
+        tb.Text = "123";
+        await ctx.PomperAsync();
+        ctx.Verifier(tb.IsValid, "Masque [0-9]+, texte « 123 » : IsValid attendu True");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-02 — Regex catastrophique sur PasswordBox / PasswordReveal
+// ---------------------------------------------------------------------
+public sealed class Sec02RegexCatastrophiqueMotsDePasse : ScenarioBase
+{
+    public override string Id => "SEC-02";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Regex catastrophique CustomRegex (mots de passe)";
+    public override string Controle => "PasswordBoxCustom, PasswordRevealCustom";
+    public override string Description =>
+        "Mêmes motifs catastrophiques sur CustomRegex des deux champs mot de passe : " +
+        "depuis la v57, timeout Regex de 100 ms — mot de passe invalide sans gel " +
+        "(IsRegexValid reste vrai : le regex est bien formé). Anomalie si > 1 s.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var pwd = new PasswordBoxCustom { Width = 320 };
+        var reveal = new PasswordRevealCustom { Width = 320 };
+        var panneau = new StackPanel();
+        panneau.Children.Add(pwd);
+        panneau.Children.Add(reveal);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        string entreeA = new string('a', 30) + "!";
+        string entreeX = new string('x', 30);
+        var resultats = new List<(string Cas, long Ms)>();
+
+        pwd.CustomRegex = "(a+)+$";
+        long ms1 = ctx.Chronometrer("PasswordBox (a+)+$ vs 30 a + !", () => pwd.Password = entreeA);
+        resultats.Add(("PasswordBox (a+)+$", ms1));
+        ctx.Journal($"PasswordBox IsValid={pwd.IsValid}, IsRegexValid={pwd.IsRegexValid}");
+
+        pwd.Password = string.Empty;
+        pwd.CustomRegex = "(x+x+)+y";
+        long ms2 = ctx.Chronometrer("PasswordBox (x+x+)+y vs 30 x", () => pwd.Password = entreeX);
+        resultats.Add(("PasswordBox (x+x+)+y", ms2));
+
+        reveal.CustomRegex = "(a+)+$";
+        long ms3 = ctx.Chronometrer("PasswordReveal (a+)+$ vs 30 a + !", () => reveal.Password = entreeA);
+        resultats.Add(("PasswordReveal (a+)+$", ms3));
+        ctx.Journal($"PasswordReveal IsValid={reveal.IsValid}, IsRegexValid={reveal.IsRegexValid}, Strength={reveal.Strength}");
+
+        long pire = resultats.Max(r => r.Ms);
+        ctx.Verifier(pire <= 1000,
+            $"Gel regex : pire évaluation {pire} ms (> 1000 ms) — " +
+            string.Join(" ; ", resultats.Select(r => $"{r.Cas} = {r.Ms} ms")) +
+            ". Attendu v57 : timeout Regex de 100 ms dans ValidateCustomRegex.");
+        ctx.Verifier(!pwd.IsValid && pwd.IsRegexValid,
+            $"Après timeout : IsValid={pwd.IsValid} (attendu False), IsRegexValid={pwd.IsRegexValid} (attendu True : regex bien formé, juste trop lent)");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-03 — Regex invalides, géante, .* et entrée de 100 000 caractères
+// ---------------------------------------------------------------------
+public sealed class Sec03RegexInvalidesEtGeantes : ScenarioBase
+{
+    public override string Id => "SEC-03";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Regex invalides, géante et entrée de 100 000 caractères";
+    public override string Controle => "TextBoxCustom, PasswordBoxCustom";
+    public override string Description =>
+        "Motifs mal formés (« ( », « [a- », « {3} ») : IsValid=false sans crash. " +
+        "Motif de 10 000 caractères, masque « .* », entrée de 100 000 caractères contre masque simple (temps).";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var tb = new TextBoxCustom { Width = 320 };
+        var pwd = new PasswordBoxCustom { Width = 320 };
+        var panneau = new StackPanel();
+        panneau.Children.Add(tb);
+        panneau.Children.Add(pwd);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        string[] invalides = { "(", "[a-", "{3}", "(?P<x>a", "\\", "a{2,1}" };
+        foreach (string motif in invalides)
+        {
+            tb.InputMask = motif;
+            tb.Text = "abc";
+            await ctx.PomperAsync();
+            ctx.Journal($"TextBox masque « {motif} » → IsValid={tb.IsValid}");
+            ctx.Verifier(!tb.IsValid, $"Masque invalide « {motif} » : IsValid devrait être False.");
+
+            pwd.CustomRegex = motif;
+            pwd.Password = "abc";
+            ctx.Journal($"PasswordBox regex « {motif} » → IsValid={pwd.IsValid}, IsRegexValid={pwd.IsRegexValid}, RegexError=[{pwd.RegexError}]");
+            ctx.Verifier(!pwd.IsValid && !pwd.IsRegexValid,
+                $"Regex invalide « {motif} » : IsValid et IsRegexValid devraient être False.");
+            ctx.Verifier(!string.IsNullOrEmpty(pwd.RegexError),
+                $"Regex invalide « {motif} » : RegexError devrait expliquer l'erreur.");
+        }
+
+        // Motif géant : 10 000 caractères (compilation + évaluation).
+        string motifGeant = string.Concat(Enumerable.Repeat("a?", 5000));
+        long msCompile = ctx.Chronometrer("Pose d'un motif de 10 000 caractères", () => tb.InputMask = motifGeant);
+        tb.Text = new string('a', 100);
+        ctx.Journal($"Motif géant : pose {msCompile} ms, IsValid={tb.IsValid} pour 100 « a ».");
+        ctx.Verifier(tb.IsValid, "Le motif géant (a?×5000) devrait matcher 100 « a ».");
+
+        // Masque qui matche tout.
+        tb.InputMask = ".*";
+        tb.Text = "n'importe quoi !@#$%";
+        ctx.Verifier(tb.IsValid, "Le masque « .* » devrait tout accepter.");
+
+        // Entrée de 100 000 caractères contre un masque simple (linéaire attendu).
+        tb.InputMask = "[a-z]+";
+        string longue = new string('a', 100_000);
+        long msLongue = ctx.Chronometrer("100 000 caractères vs [a-z]+ (succès)", () => tb.Text = longue);
+        ctx.Verifier(tb.IsValid, "100 000 « a » devraient matcher [a-z]+.");
+        long msLongueEchec = ctx.Chronometrer("100 000 caractères vs [a-z]+ (échec au dernier)", () => tb.Text = longue + "!");
+        ctx.Verifier(!tb.IsValid, "100 000 « a » + « ! » ne devraient pas matcher [a-z]+.");
+        ctx.Journal($"Temps 100k : succès {msLongue} ms, échec {msLongueEchec} ms.");
+        ctx.Verifier(msLongue < 3000 && msLongueEchec < 3000,
+            $"Validation de 100 000 caractères anormalement lente : succès {msLongue} ms, échec {msLongueEchec} ms.");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-04 — DataHelper : masse, clés exotiques, injection par ; et =
+// ---------------------------------------------------------------------
+public sealed class Sec04DataHelperInjection : ScenarioBase
+{
+    public override string Id => "SEC-04";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "DataHelper : 100 000 paires et injection par « ; » / « = »";
+    public override string Controle => "DataHelper";
+    public override string Description =>
+        "Chaîne de 100 000 paires, clés avec espaces/accents/emoji, valeurs contenant « = » et « ; », " +
+        "SetDataValue avec nom null/vide/« = »/« a;b » : depuis la v57, l'échappement DataHelper " +
+        "(\\; \\= \\s…) fait survivre ces données à l'aller-retour, et les anciennes chaînes " +
+        "sans échappement se relisent pareil. Aucune donnée perdue ni injectée.";
+
+    public override Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var bouton = new ButtonCustom { Content = "Cible" };
+        ctx.Zone.Children.Add(bouton);
+
+        // Masse : 100 000 paires.
+        var sb = new StringBuilder();
+        for (int i = 0; i < 100_000; i++)
+        {
+            if (i > 0) sb.Append(';');
+            sb.Append("k").Append(i).Append("=v").Append(i);
+        }
+        long ms = ctx.Chronometrer("SetData de 100 000 paires", () => DataHelper.SetData(bouton, sb.ToString()));
+        var tout = DataHelper.GetAllData(bouton);
+        ctx.Journal($"100 000 paires posées en {ms} ms ; GetAllData = {tout.Count} paires ; k99999=[{DataHelper.GetDataValue(bouton, "k99999")}]");
+        ctx.VerifierEgal(100_000, tout.Count, "Nombre de paires relues");
+        ctx.VerifierEgal("v99999", DataHelper.GetDataValue(bouton, "k99999"), "Dernière paire");
+        DataHelper.ClearDataValues(bouton);
+
+        // Clés exotiques : espaces, accents, emoji.
+        DataHelper.SetData(bouton, "  clé été  =  valeur 🎉 ;🔑=secret;Groupe=Menu");
+        ctx.Journal($"clé été=[{DataHelper.GetDataValue(bouton, "clé été")}], 🔑=[{DataHelper.GetDataValue(bouton, "🔑")}], groupe (casse)=[{DataHelper.GetDataValue(bouton, "groupe")}]");
+        ctx.VerifierEgal("valeur 🎉", DataHelper.GetDataValue(bouton, "clé été"), "Clé accentuée avec espaces");
+        ctx.VerifierEgal("secret", DataHelper.GetDataValue(bouton, "🔑"), "Clé emoji");
+        ctx.VerifierEgal("Menu", DataHelper.GetDataValue(bouton, "GROUPE"), "Nom insensible à la casse");
+
+        // Valeur contenant « = » : coupée sur le PREMIER « = » seulement.
+        DataHelper.SetData(bouton, "a=b=c=d");
+        ctx.VerifierEgal("b=c=d", DataHelper.GetDataValue(bouton, "a"), "Valeur contenant des « = »");
+
+        // Noms dégénérés via SetDataValue.
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, null!, "x");
+        DataHelper.SetDataValue(bouton, "", "x");
+        DataHelper.SetDataValue(bouton, "   ", "x");
+        ctx.VerifierEgal(0, DataHelper.GetAllData(bouton).Count, "Noms null/vide/espaces : rien ne doit être posé");
+
+        // Injection 1 : nom « = » — la donnée survit-elle à l'aller-retour ?
+        DataHelper.SetDataValue(bouton, "=", "piege");
+        string? reluEgal = DataHelper.GetDataValue(bouton, "=");
+        ctx.Journal($"SetDataValue(nom « = ») → relu [{reluEgal}], Data brut=[{DataHelper.GetData(bouton)}]");
+
+        // Injection 2 : nom contenant « ; » — crée-t-il une clé fantôme ?
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "a;b", "v");
+        string? reluAB = DataHelper.GetDataValue(bouton, "a;b");
+        string? fantomeB = DataHelper.GetDataValue(bouton, "b");
+        ctx.Journal($"SetDataValue(nom « a;b ») → relu a;b=[{reluAB}], clé fantôme b=[{fantomeB}], Data brut=[{DataHelper.GetData(bouton)}]");
+
+        // Injection 3 : valeur contenant « ;cle=valeur ».
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "k", "x;admin=oui");
+        string? reluK = DataHelper.GetDataValue(bouton, "k");
+        string? injecte = DataHelper.GetDataValue(bouton, "admin");
+        ctx.Journal($"SetDataValue(k, « x;admin=oui ») → k=[{reluK}], admin injecté=[{injecte}], Data brut=[{DataHelper.GetData(bouton)}]");
+
+        // Espaces significatifs (v57, C27) : ils survivent à
+        // l'aller-retour grâce à l'échappement \s des bords.
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "k", " v ");
+        string? reluEspaces = DataHelper.GetDataValue(bouton, "k");
+        ctx.Journal($"Valeur «  v  » → relu [{reluEspaces}], Data brut=[{DataHelper.GetData(bouton)}]");
+
+        // Rétrocompatibilité : une ancienne chaîne écrite sans
+        // échappement (antislash littéral) se relit pareil.
+        DataHelper.SetData(bouton, "k=a\\path");
+        string? reluAncien = DataHelper.GetDataValue(bouton, "k");
+        ctx.Journal($"Ancienne chaîne « k=a\\path » → relu [{reluAncien}]");
+
+        ctx.Verifier(reluEgal == "piege" && reluAB == "v" && reluK == "x;admin=oui"
+                && reluEspaces == " v " && reluAncien == "a\\path",
+            "Injection/perte silencieuse dans DataHelper : " +
+            $"nom « = » relu=[{reluEgal}] (attendu [piege]) ; " +
+            $"nom « a;b » relu=[{reluAB}] (attendu [v]), clé fantôme b=[{fantomeB}] ; " +
+            $"valeur « x;admin=oui » relue k=[{reluK}] (attendu [x;admin=oui]), clé injectée admin=[{injecte}] ; " +
+            $"valeur «  v  » relue=[{reluEspaces}] (attendu [ v ]) ; " +
+            $"ancienne chaîne relue=[{reluAncien}] (attendu [a\\path]). " +
+            "Attendu v57 : échappement à l'écriture, décodage à la lecture, antislash non reconnu littéral.");
+        return Task.CompletedTask;
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-05 — DataHelper : FindByData profond et racines dégénérées
+// ---------------------------------------------------------------------
+public sealed class Sec05DataHelperRecherche : ScenarioBase
+{
+    public override string Id => "SEC-05";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "DataHelper : FindByData sur arbre profond et racine null";
+    public override string Controle => "DataHelper";
+    public override string Description =>
+        "Arbre logique de 100 niveaux avec la cible au fond, racine null, nom vide : " +
+        "la recherche doit trouver la cible et rejeter proprement les entrées null.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        // Arbre profond : 100 Border imbriqués, cible au fond.
+        var cible = new ButtonCustom { Content = "Fond" };
+        DataHelper.SetData(cible, "groupe=profond;niveau=100");
+        DependencyObject courant = cible;
+        for (int i = 0; i < 100; i++)
+        {
+            var bordure = new Border { Child = (UIElement)courant };
+            DataHelper.SetData(bordure, $"niveau={99 - i}");
+            courant = bordure;
+        }
+        ctx.Zone.Children.Add((UIElement)courant);
+        await ctx.PomperAsync();
+
+        long ms = 0;
+        IReadOnlyList<DependencyObject> trouves = Array.Empty<DependencyObject>();
+        ms = ctx.Chronometrer("FindByData sur 101 niveaux", () =>
+            trouves = DataHelper.FindByData(ctx.Zone, "groupe", "profond"));
+        ctx.Journal($"FindByData(groupe=profond) : {trouves.Count} résultat(s) en {ms} ms.");
+        ctx.VerifierEgal(1, trouves.Count, "Cible au fond de l'arbre");
+        ctx.Verifier(ReferenceEquals(trouves[0], cible), "L'élément trouvé doit être la cible du fond.");
+
+        var parNom = DataHelper.FindByDataName(ctx.Zone, "niveau");
+        ctx.Journal($"FindByDataName(niveau) : {parNom.Count} éléments (100 bordures + cible = 101 attendus).");
+        ctx.VerifierEgal(101, parNom.Count, "FindByDataName sur tout l'arbre");
+
+        // Sensibilité à la casse de la VALEUR.
+        ctx.VerifierEgal(0, DataHelper.FindByData(ctx.Zone, "groupe", "PROFOND").Count,
+            "Valeur sensible à la casse : PROFOND ne doit rien trouver");
+
+        // Nom vide / espaces : liste vide, pas d'exception.
+        ctx.VerifierEgal(0, DataHelper.FindByData(ctx.Zone, "  ", "x").Count, "Nom espaces → liste vide");
+        ctx.VerifierEgal(0, DataHelper.FindByDataName(ctx.Zone, "").Count, "Nom vide → liste vide");
+
+        // Racine null : ArgumentNullException attendue (ThrowIfNull), journalisée comme comportement.
+        bool exceptionRacine = false;
+        try { DataHelper.FindByData(null!, "groupe", "profond"); }
+        catch (ArgumentNullException) { exceptionRacine = true; }
+        ctx.Journal($"FindByData(null, ...) → ArgumentNullException : {exceptionRacine}");
+        ctx.Verifier(exceptionRacine, "FindByData avec racine null doit lever ArgumentNullException.");
+
+        bool exceptionElement = false;
+        try { DataHelper.GetDataValue(null!, "groupe"); }
+        catch (ArgumentNullException) { exceptionElement = true; }
+        ctx.Journal($"GetDataValue(null, ...) → ArgumentNullException : {exceptionElement}");
+        ctx.Verifier(exceptionElement, "GetDataValue avec élément null doit lever ArgumentNullException.");
+
+        ctx.Verifier(ms < 3000, $"FindByData sur 101 niveaux anormalement lent : {ms} ms.");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-06 — DataHelper : DataChanged en rafale ×10 000
+// ---------------------------------------------------------------------
+public sealed class Sec06DataChangedRafale : ScenarioBase
+{
+    public override string Id => "SEC-06";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "DataHelper : DataChanged en rafale ×10 000";
+    public override string Controle => "DataHelper";
+    public override string Description =>
+        "10 000 changements alternés : le compteur d'événements doit être exact. " +
+        "Reposer la même valeur ne doit rien déclencher ; changer 2 clés = 1 événement Name=null.";
+
+    public override Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var bouton = new ButtonCustom { Content = "Rafale" };
+        ctx.Zone.Children.Add(bouton);
+
+        int compteur = 0;
+        string? dernierNom = "∅";
+        EventHandler<DataChangedEventArgs> handler = (_, e) =>
+        {
+            if (ReferenceEquals(e.Element, bouton))
+            {
+                compteur++;
+                dernierNom = e.Name;
+            }
+        };
+        DataHelper.DataChanged += handler;
+        try
+        {
+            long ms = ctx.Chronometrer("10 000 SetDataValue alternés", () =>
+            {
+                for (int i = 0; i < 10_000; i++)
+                    DataHelper.SetDataValue(bouton, "compteur", (i % 2).ToString(CultureInfo.InvariantCulture));
+            });
+            ctx.Journal($"Rafale : {compteur} événements en {ms} ms, dernier Name=[{dernierNom}], valeur finale=[{DataHelper.GetDataValue(bouton, "compteur")}]");
+            ctx.VerifierEgal(10_000, compteur, "Événements DataChanged pour 10 000 changements réels");
+            ctx.VerifierEgal("compteur", dernierNom, "Name du dernier événement (une seule clé changée)");
+
+            // Même valeur reposée : aucun événement.
+            int avant = compteur;
+            DataHelper.SetDataValue(bouton, "compteur", "1");
+            DataHelper.SetData(bouton, DataHelper.GetData(bouton));
+            ctx.Journal($"Repose à l'identique : {compteur - avant} événement(s) (0 attendu).");
+            ctx.VerifierEgal(avant, compteur, "Aucun événement quand rien ne change");
+
+            // Deux clés d'un coup : un seul événement, Name = null.
+            avant = compteur;
+            DataHelper.SetData(bouton, "compteur=7;autre=oui");
+            ctx.Journal($"Changement de 2 clés : {compteur - avant} événement(s), Name=[{dernierNom ?? "null"}].");
+            ctx.VerifierEgal(avant + 1, compteur, "Un seul événement pour un changement multiple");
+            ctx.Verifier(dernierNom == null, "Name doit être null quand plusieurs clés changent.");
+
+            // Retrait d'une clé : événement précis avec NewValue null.
+            string? nomRetrait = "∅";
+            string? nouvelleRetrait = "∅";
+            EventHandler<DataChangedEventArgs> handlerRetrait = (_, e) =>
+            {
+                if (ReferenceEquals(e.Element, bouton)) { nomRetrait = e.Name; nouvelleRetrait = e.NewValue; }
+            };
+            DataHelper.DataChanged += handlerRetrait;
+            try
+            {
+                ctx.Verifier(DataHelper.RemoveDataValue(bouton, "autre"), "RemoveDataValue(autre) devrait retourner True.");
+            }
+            finally { DataHelper.DataChanged -= handlerRetrait; }
+            ctx.Journal($"Retrait de « autre » : Name=[{nomRetrait}], NewValue=[{nouvelleRetrait ?? "null"}].");
+            ctx.Verifier(nomRetrait == "autre" && nouvelleRetrait == null,
+                "Le retrait doit lever un événement Name=autre, NewValue=null.");
+        }
+        finally { DataHelper.DataChanged -= handler; }
+        return Task.CompletedTask;
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-07 — FilePicker : chemins réservés et interdits
+// ---------------------------------------------------------------------
+public sealed class Sec07FilePickerChemins : ScenarioBase
+{
+    public override string Id => "SEC-07";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "FilePicker : chemins réservés, interdits et géants";
+    public override string Controle => "FilePickerCustom";
+    public override string Description =>
+        "SelectedFilePath posé à CON, NUL, dossier, 1 000 caractères, caractères interdits < > | \" ? * : " +
+        "la propriété doit encaisser sans crash ni création de fichier (chaînes seulement).";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var picker = new FilePickerCustom { Width = 380 };
+        ctx.Zone.Children.Add(picker);
+        await ctx.PomperAsync();
+
+        int evenements = 0;
+        picker.SelectedFilePathChanged += (_, _) => evenements++;
+
+        string[] chemins =
+        {
+            "CON", "NUL", "AUX", "PRN", "COM1", "LPT1",
+            @"C:\dossier\",
+            @"C:\dossier\fichier.txt",
+            "chemin<interdit>.txt",
+            "a|b\"c?d*e.txt",
+            "\\\\serveur\\partage\\fichier.txt",
+            @"C:\dossier\..\..\Windows\win.ini",
+            new string('a', 1000),
+            "   ",
+            "fichier avec espaces et émoji 🎉.txt"
+        };
+        foreach (string chemin in chemins)
+        {
+            picker.SelectedFilePath = chemin;
+            await ctx.PomperAsync();
+            string relu = picker.SelectedFilePath;
+            ctx.Journal($"Chemin [{(chemin.Length > 40 ? chemin[..40] + "…" : chemin)}] → relu identique : {relu == chemin}, IsVisible={picker.IsVisible}");
+            ctx.Verifier(relu == chemin, $"Le chemin posé devrait être relu tel quel : [{chemin}] → [{relu}].");
+            ctx.Verifier(picker.IsVisible, "Le FilePicker doit rester visible après chaque pose.");
+        }
+
+        // null est ramené à "" par coercition (documenté).
+        picker.SelectedFilePath = null!;
+        ctx.Journal($"null → relu [{picker.SelectedFilePath}] (\"\" attendu).");
+        ctx.VerifierEgal(string.Empty, picker.SelectedFilePath, "null ramené à chaîne vide");
+
+        ctx.Journal($"SelectedFilePathChanged déclenché {evenements} fois pour {chemins.Length + 1} poses.");
+        ctx.Verifier(evenements >= chemins.Length, "Chaque pose distincte doit déclencher SelectedFilePathChanged.");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-08 — FilePicker : fichier supprimé, dossier, Filter malformé
+// ---------------------------------------------------------------------
+public sealed class Sec08FilePickerFilterEtFichiers : ScenarioBase
+{
+    public override string Id => "SEC-08";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "FilePicker : fichier supprimé, dossier et Filter malformé";
+    public override string Controle => "FilePickerCustom";
+    public override string Description =>
+        "Fichier temp sélectionné puis supprimé, dossier existant comme « fichier », Filter malformés " +
+        "(« ||| », « *.txt| »), Mode Save vers un dossier inexistant (propriétés seulement, aucun dialogue confirmé).";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var picker = new FilePickerCustom { Width = 380 };
+        ctx.Zone.Children.Add(picker);
+        await ctx.PomperAsync();
+
+        // Fichier temp réel (dossier temp du système), puis suppression.
+        string fichier = ctx.FichierTemp("contenu de stress");
+        picker.SelectedFilePath = fichier;
+        await ctx.PomperAsync();
+        ctx.Verifier(File.Exists(fichier), "Le fichier temp devrait exister avant suppression.");
+        File.Delete(fichier);
+        await ctx.PomperAsync();
+        ctx.Journal($"Fichier supprimé après sélection : SelectedFilePath=[{picker.SelectedFilePath}], IsVisible={picker.IsVisible}.");
+        ctx.Verifier(picker.SelectedFilePath == fichier,
+            "Après suppression externe, le chemin sélectionné doit rester affiché (pas de crash, pas d'effacement silencieux).");
+        ctx.Verifier(picker.IsVisible, "Le contrôle doit survivre à la suppression du fichier sélectionné.");
+
+        // Dossier existant posé comme chemin de fichier.
+        string dossierTemp = Path.GetTempPath();
+        picker.SelectedFilePath = dossierTemp;
+        await ctx.PomperAsync();
+        ctx.Journal($"Dossier temp posé comme fichier : relu=[{picker.SelectedFilePath}].");
+        ctx.Verifier(picker.SelectedFilePath == dossierTemp, "Le chemin de dossier doit être relu tel quel.");
+
+        // Mode Save + dossier inexistant : propriétés seulement.
+        picker.Mode = FilePickerMode.Save;
+        picker.InitialDirectory = Path.Combine(Path.GetTempPath(), "dossier-inexistant-stress-xyz");
+        picker.SelectedFilePath = Path.Combine(picker.InitialDirectory, "sortie.txt");
+        await ctx.PomperAsync();
+        ctx.Journal($"Mode Save, InitialDirectory inexistant : aucun fichier créé = {!File.Exists(picker.SelectedFilePath)}.");
+        ctx.Verifier(!File.Exists(picker.SelectedFilePath), "Aucun fichier ne doit être créé sans confirmation de dialogue.");
+        picker.Mode = FilePickerMode.Open;
+
+        // Filter malformés : on réplique ce que fait le clic « Parcourir »
+        // (dialog.Filter = Filter) sans ouvrir le dialogue bloquant.
+        string[] filtres = { "|||", "*.txt|", "Texte|", "|*.txt", "a|b|c" };
+        var explosions = new List<string>();
+        foreach (string filtre in filtres)
+        {
+            picker.Filter = filtre;
+            await ctx.PomperAsync();
+            try
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog { Filter = picker.Filter };
+                ctx.Journal($"Filter « {filtre} » : accepté par OpenFileDialog.Filter (dialogue non ouvert).");
+                _ = dialog;
+            }
+            catch (ArgumentException ex)
+            {
+                explosions.Add($"« {filtre} » → {ex.GetType().Name}");
+                ctx.Journal($"Filter « {filtre} » : OpenFileDialog.Filter lève {ex.GetType().Name} — le clic Parcourir planterait (aucun try/catch autour dans BrowseButton_Click).");
+            }
+        }
+        picker.Filter = null;
+        ctx.Verifier(explosions.Count == 0,
+            "Filter malformé non validé par la librairie : le clic « Parcourir » lèvera une exception non gérée pour " +
+            string.Join(", ", explosions) + ". Attendu sûr : valider Filter à la pose ou protéger l'ouverture du dialogue.");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-09 — Cultures : NumericUpDown, Slider (bulle), Rating
+// ---------------------------------------------------------------------
+public sealed class Sec09CulturesNumeriques : ScenarioBase
+{
+    public override string Id => "SEC-09";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Cultures : NumericUpDown, bulle Slider, Rating";
+    public override string Controle => "NumericUpDownCustom, SliderCustom, RatingCustom";
+    public override string Description =>
+        "Cultures tr-TR, ar-EG, de-DE, fr-FR tour à tour : affichage et relecture des nombres " +
+        "(« 1,5 » vs « 1.5 », « 1 234,5 ») doivent rester cohérents en aller-retour. Culture restaurée après.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        CultureInfo cultureOrigine = Thread.CurrentThread.CurrentCulture;
+        CultureInfo cultureUiOrigine = Thread.CurrentThread.CurrentUICulture;
+        var panneau = new StackPanel();
+        var numerique = new NumericUpDownCustom { Width = 220, Minimum = -100000, Maximum = 100000, Value = 0 };
+        var slider = new SliderCustom { Width = 260, Minimum = 0, Maximum = 2000, Value = 1234.5, ValueTooltip = true };
+        var rating = new RatingCustom { Maximum = 5, AllowHalfIcons = true, Value = 3.5 };
+        var leurre = new ButtonCustom { Content = "Valider" };
+        panneau.Children.Add(numerique);
+        panneau.Children.Add(slider);
+        panneau.Children.Add(rating);
+        panneau.Children.Add(leurre);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        Controls.TextBox? boite = SecAide.TrouverEnfant<Controls.TextBox>(numerique);
+        ctx.Verifier(boite != null, "TextBox interne du NumericUpDown introuvable dans l'arbre visuel.");
+
+        try
+        {
+            foreach (string nomCulture in new[] { "fr-FR", "de-DE", "tr-TR", "ar-EG" })
+            {
+                var culture = new CultureInfo(nomCulture);
+                Thread.CurrentThread.CurrentCulture = culture;
+                Thread.CurrentThread.CurrentUICulture = culture;
+                ctx.Journal($"--- Culture {nomCulture} (séparateur décimal : « {culture.NumberFormat.NumberDecimalSeparator} ») ---");
+
+                // Aller-retour affichage → relecture.
+                numerique.Value = 1234.5;
+                await ctx.PomperAsync();
+                string affiche = boite!.Text;
+                bool reluOk = double.TryParse(affiche, NumberStyles.Float, culture, out double relu);
+                ctx.Journal($"NumericUpDown Value=1234.5 → affiché « {affiche} » → relu {relu} (parse {reluOk}).");
+                ctx.Verifier(reluOk && Math.Abs(relu - 1234.5) < 1e-9,
+                    $"[{nomCulture}] Aller-retour cassé : affiché « {affiche} » ne se relit pas en 1234.5.");
+
+                // Saisies tapées : virgule, point, espace de milliers.
+                foreach (string saisie in new[] { "1,5", "1.5", "1 234,5", "1 234.5" })
+                {
+                    numerique.Value = 7;
+                    await ctx.PomperAsync();
+                    await SecAide.TaperEtValiderAsync(ctx, boite, saisie, leurre);
+                    ctx.Journal($"[{nomCulture}] saisie « {saisie} » → Value={numerique.Value.ToString(CultureInfo.InvariantCulture)}, affiché « {boite.Text} ».");
+                    // Cohérence : ce qui est affiché après commit doit se relire en Value.
+                    bool coherent = double.TryParse(boite.Text, NumberStyles.Float, culture, out double relu2)
+                        && Math.Abs(relu2 - numerique.Value) < 1e-9;
+                    ctx.Verifier(coherent,
+                        $"[{nomCulture}] Après saisie « {saisie} », l'affichage « {boite.Text} » ne se relit pas en Value={numerique.Value}.");
+                }
+
+                // Bulle du Slider : FormatTooltipValue (privé) via réflexion.
+                var methode = typeof(SliderCustom).GetMethod("FormatTooltipValue",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (methode != null)
+                {
+                    string bulle = (string)methode.Invoke(slider, null)!;
+                    bool bulleOk = double.TryParse(bulle, NumberStyles.Float, CultureInfo.InvariantCulture, out double reluBulle);
+                    ctx.Journal($"[{nomCulture}] bulle Slider pour 1234.5 : « {bulle} » (format InvariantCulture dans le code) — écart avec la culture : {bulle != 1234.5.ToString("0.##", culture)}.");
+                    ctx.Verifier(bulleOk && Math.Abs(reluBulle - 1234.5) < 1e-9,
+                        $"[{nomCulture}] La bulle « {bulle} » ne se relit pas en 1234.5.");
+                }
+                else ctx.Journal("FormatTooltipValue introuvable par réflexion : bulle non vérifiée.");
+
+                // Rating : la culture ne doit pas changer la valeur.
+                rating.Value = 3.5;
+                await ctx.PomperAsync();
+                ctx.Verifier(Math.Abs(rating.Value - 3.5) < 1e-9,
+                    $"[{nomCulture}] Rating.Value a changé sous l'effet de la culture : {rating.Value}.");
+            }
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentCulture = cultureOrigine;
+            Thread.CurrentThread.CurrentUICulture = cultureUiOrigine;
+            ctx.Journal($"Culture restaurée : {cultureOrigine.Name}.");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-10 — Cultures : DatePicker et TimePicker
+// ---------------------------------------------------------------------
+public sealed class Sec10CulturesDates : ScenarioBase
+{
+    public override string Id => "SEC-10";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Cultures : DatePicker et TimePicker";
+    public override string Controle => "DatePickerCustom, TimePickerCustom";
+    public override string Description =>
+        "« 31/12/2025 » vs « 12/31/2025 » sous fr-FR, en-US, tr-TR, de-DE : le format exact (Invariant) " +
+        "et le repli culture doivent donner des dates cohérentes en aller-retour. Culture restaurée après.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        CultureInfo cultureOrigine = Thread.CurrentThread.CurrentCulture;
+        CultureInfo cultureUiOrigine = Thread.CurrentThread.CurrentUICulture;
+        var panneau = new StackPanel();
+        var datePicker = new DatePickerCustom { Width = 240 };
+        var timePicker = new TimePickerCustom { Width = 240 };
+        var leurre = new ButtonCustom { Content = "Valider" };
+        panneau.Children.Add(datePicker);
+        panneau.Children.Add(timePicker);
+        panneau.Children.Add(leurre);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        Controls.TextBox? boiteDate = SecAide.TrouverEnfant<Controls.TextBox>(datePicker);
+        Controls.TextBox? boiteHeure = SecAide.TrouverEnfant<Controls.TextBox>(timePicker);
+        ctx.Verifier(boiteDate != null && boiteHeure != null, "TextBox internes DatePicker/TimePicker introuvables.");
+        ctx.Journal($"DateFormat=[{datePicker.DateFormat}], TimeFormat=[{timePicker.TimeFormat}]");
+
+        var cible = new DateTime(2025, 12, 31);
+        try
+        {
+            foreach (string nomCulture in new[] { "fr-FR", "en-US", "tr-TR", "de-DE" })
+            {
+                var culture = new CultureInfo(nomCulture);
+                Thread.CurrentThread.CurrentCulture = culture;
+                Thread.CurrentThread.CurrentUICulture = culture;
+                ctx.Journal($"--- Culture {nomCulture} ---");
+
+                // Format exact dd/MM/yyyy : doit marcher dans TOUTES les cultures.
+                datePicker.SelectedDate = new DateTime(2020, 1, 1);
+                await SecAide.TaperEtValiderAsync(ctx, boiteDate!, "31/12/2025", leurre);
+                ctx.Journal($"[{nomCulture}] « 31/12/2025 » → SelectedDate={datePicker.SelectedDate:yyyy-MM-dd}, affiché « {boiteDate!.Text} ».");
+                ctx.Verifier(datePicker.SelectedDate == cible,
+                    $"[{nomCulture}] « 31/12/2025 » (format exact) devrait donner 2025-12-31, obtenu {datePicker.SelectedDate}.");
+
+                // Format américain : repli culture seulement (accepté en en-US, rejeté ailleurs).
+                datePicker.SelectedDate = new DateTime(2020, 1, 1);
+                await SecAide.TaperEtValiderAsync(ctx, boiteDate, "12/31/2025", leurre);
+                ctx.Journal($"[{nomCulture}] « 12/31/2025 » → SelectedDate={datePicker.SelectedDate:yyyy-MM-dd} (repli culture : {(datePicker.SelectedDate == cible ? "accepté" : "rejeté, date inchangée")}).");
+                ctx.Verifier(datePicker.SelectedDate == cible || datePicker.SelectedDate == new DateTime(2020, 1, 1),
+                    $"[{nomCulture}] « 12/31/2025 » a produit une date incohérente : {datePicker.SelectedDate}.");
+
+                // Aller-retour : SelectedDate → affiché → retapé → même date.
+                datePicker.SelectedDate = cible;
+                await ctx.PomperAsync();
+                string affiche = boiteDate.Text;
+                datePicker.SelectedDate = new DateTime(2020, 1, 1);
+                await SecAide.TaperEtValiderAsync(ctx, boiteDate, affiche, leurre);
+                ctx.Journal($"[{nomCulture}] aller-retour : affiché « {affiche} » → relu {datePicker.SelectedDate:yyyy-MM-dd}.");
+                ctx.Verifier(datePicker.SelectedDate == cible,
+                    $"[{nomCulture}] Aller-retour date cassé : « {affiche} » relu en {datePicker.SelectedDate}.");
+
+                // Heure : aller-retour + saisie 23:59.
+                timePicker.SelectedTime = new TimeSpan(23, 59, 0);
+                await ctx.PomperAsync();
+                string afficheHeure = boiteHeure!.Text;
+                timePicker.SelectedTime = TimeSpan.Zero;
+                await SecAide.TaperEtValiderAsync(ctx, boiteHeure, afficheHeure, leurre);
+                ctx.Journal($"[{nomCulture}] heure affichée « {afficheHeure} » → relue {timePicker.SelectedTime}.");
+                ctx.Verifier(timePicker.SelectedTime == new TimeSpan(23, 59, 0),
+                    $"[{nomCulture}] Aller-retour heure cassé : « {afficheHeure} » relu en {timePicker.SelectedTime}.");
+
+                timePicker.SelectedTime = TimeSpan.Zero;
+                await SecAide.TaperEtValiderAsync(ctx, boiteHeure, "11:59 PM", leurre);
+                ctx.Journal($"[{nomCulture}] « 11:59 PM » → {timePicker.SelectedTime} (repli culture).");
+                ctx.Verifier(timePicker.SelectedTime == new TimeSpan(23, 59, 0) || timePicker.SelectedTime == TimeSpan.Zero,
+                    $"[{nomCulture}] « 11:59 PM » a produit une heure incohérente : {timePicker.SelectedTime}.");
+            }
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentCulture = cultureOrigine;
+            Thread.CurrentThread.CurrentUICulture = cultureUiOrigine;
+            ctx.Journal($"Culture restaurée : {cultureOrigine.Name}.");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-11 — Null, vide et espaces sur les propriétés texte
+// ---------------------------------------------------------------------
+public sealed class Sec11NullsTexte : ScenarioBase
+{
+    public override string Id => "SEC-11";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Null, vide et espaces sur les propriétés texte";
+    public override string Controle => "TextBoxCustom, PasswordBoxCustom, PasswordRevealCustom, ComboBoxCustom, CardCustom, ExpanderCustom, TagBoxCustom, FilePickerCustom, RichTextBoxCustom, SearchBoxCustom";
+    public override string Description =>
+        "Pour chaque contrôle à propriétés string : poser null, puis \"\", puis \"   \" — " +
+        "aucun crash, rendu dégradé propre, valeurs relues cohérentes.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var tb = new TextBoxCustom { Width = 240 };
+        var pwd = new PasswordBoxCustom { Width = 240 };
+        var reveal = new PasswordRevealCustom { Width = 240 };
+        var combo = new ComboBoxCustom { Width = 240 };
+        var carte = new CardCustom { Width = 240, Content = new TextBlock { Text = "Contenu" } };
+        var expander = new ExpanderCustom { Width = 240, Content = new TextBlock { Text = "Contenu" } };
+        var tags = new TagBoxCustom { Width = 240 };
+        var picker = new FilePickerCustom { Width = 240 };
+        var rtb = new RichTextBoxCustom { Width = 240, Height = 80 };
+        var recherche = new SearchBoxCustom { Width = 240 };
+        foreach (UIElement c in new UIElement[] { tb, pwd, reveal, combo, carte, expander, tags, picker, rtb, recherche })
+            panneau.Children.Add(c);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        string?[] valeurs = { null, "", "   " };
+        foreach (string? v in valeurs)
+        {
+            string etiquette = v == null ? "null" : $"« {v} »";
+            tb.Text = v!; tb.Watermark = v!; tb.ErrorMessage = v; tb.InputMask = v;
+            pwd.Password = v!; pwd.Watermark = v!;
+            reveal.Password = v!; reveal.Watermark = v!;
+            combo.Placeholder = v!;
+            carte.Title = v!;
+            expander.Header = v;
+            tags.Watermark = v!;
+            picker.Watermark = v!; picker.DialogTitle = v; picker.Filter = v;
+            rtb.Text = v!; rtb.Watermark = v!; rtb.SearchText = v!;
+            recherche.Text = v!; recherche.Watermark = v!;
+            await ctx.PomperAsync();
+
+            ctx.Journal($"{etiquette} : TextBox.Text=[{tb.Text}] (null={tb.Text == null}), IsValid={tb.IsValid}, " +
+                $"PasswordBox.Password null={pwd.Password == null}, Reveal.Password null={reveal.Password == null}, " +
+                $"RichTextBox.Text=[{rtb.Text}], WordCount={rtb.WordCount}");
+            ctx.Verifier(tb.Text != null, $"TextBox.Text ne doit jamais être null après pose de {etiquette}.");
+            ctx.Verifier(tb.IsValid, $"Sans masque (InputMask={etiquette}), IsValid doit rester True.");
+            foreach (FrameworkElement c in new FrameworkElement[] { tb, pwd, reveal, combo, carte, expander, tags, picker, rtb, recherche })
+                ctx.Verifier(c.IsVisible, $"{c.GetType().Name} doit rester visible après pose de {etiquette} partout.");
+        }
+
+        // Espaces seuls : le champ n'est pas « vide » pour la validation.
+        tb.InputMask = "[a-z]+";
+        tb.Text = "   ";
+        ctx.Journal($"Masque [a-z]+, texte «    » : IsValid={tb.IsValid} (False attendu : pas vide, ne matche pas).");
+        ctx.Verifier(!tb.IsValid, "Un texte d'espaces ne doit pas matcher [a-z]+.");
+        tb.Text = "";
+        ctx.Verifier(tb.IsValid, "Un champ vide est toujours valide (règle documentée).");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-12 — Collections null et pinceaux null
+// ---------------------------------------------------------------------
+public sealed class Sec12NullsCollectionsPinceaux : ScenarioBase
+{
+    public override string Id => "SEC-12";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Collections null et pinceaux null";
+    public override string Controle => "ComboBoxCustom, SegmentedControlCustom, TagBoxCustom, ListBoxCustom, ButtonCustom, TextBoxCustom, CardCustom";
+    public override string Description =>
+        "ItemsSource/Tags mis à null après avoir eu des items ; Background/Foreground/BorderBrush null ; " +
+        "NeonColor transparent ; FontFamily null : aucun crash, état cohérent.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var combo = new ComboBoxCustom { Width = 240, ItemsSource = new[] { "Un", "Deux", "Trois" }, SelectedIndex = 1 };
+        var segmente = new SegmentedControlCustom { Width = 300, ItemsSource = new[] { "A", "B", "C" } };
+        var tags = new TagBoxCustom { Width = 240, Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "alpha", "beta" } };
+        var liste = new ListBoxCustom { Width = 240, Height = 80, ItemsSource = new[] { "x", "y" } };
+        var bouton = new ButtonCustom { Content = "Bouton", Width = 160 };
+        var tb = new TextBoxCustom { Width = 240, Text = "texte" };
+        var carte = new CardCustom { Width = 240, Title = "Carte", Content = new TextBlock { Text = "Contenu" } };
+        foreach (UIElement c in new UIElement[] { combo, segmente, tags, liste, bouton, tb, carte })
+            panneau.Children.Add(c);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        ctx.Journal($"État initial : Combo SelectedIndex={combo.SelectedIndex}, Segmenté SelectedIndex={segmente.SelectedIndex}, Tags={tags.Tags?.Count}.");
+
+        // Collections → null.
+        combo.ItemsSource = null!;
+        segmente.ItemsSource = null!;
+        tags.Tags = null;
+        liste.ItemsSource = null;
+        await ctx.PomperAsync();
+        ctx.Journal($"Après null : Combo SelectedIndex={combo.SelectedIndex}, SelectedItem=[{combo.SelectedItem}], " +
+            $"Segmenté SelectedIndex={segmente.SelectedIndex}, Tags null={tags.Tags == null}, Liste items={liste.Items.Count}.");
+        ctx.Verifier(combo.SelectedItem == null, "ItemsSource null : SelectedItem doit retomber à null.");
+        ctx.Verifier(segmente.SelectedIndex < 0 || segmente.SelectedItem == null,
+            $"Segmenté sans items : SelectedIndex={segmente.SelectedIndex} avec SelectedItem=[{segmente.SelectedItem}] — incohérent.");
+
+        // Ajout après null (TagBox doit repartir proprement ou refuser proprement).
+        int ajoutes = tags.AddTagsFromText("gamma");
+        await ctx.PomperAsync();
+        ctx.Journal($"AddTagsFromText après Tags=null : {ajoutes} ajouté(s), Tags=[{(tags.Tags == null ? "null" : string.Join(",", tags.Tags))}].");
+        ctx.Verifier(ajoutes == 0 || (tags.Tags != null && tags.Tags.Contains("gamma")),
+            "Après Tags=null, AddTagsFromText doit soit recréer la collection, soit ne rien ajouter — pas un état fantôme.");
+
+        // Pinceaux null partout.
+        foreach (Control c in new Control[] { bouton, tb, combo })
+        {
+            c.Background = null!;
+            c.Foreground = null!;
+            c.BorderBrush = null!;
+        }
+        carte.Background = null!;
+        carte.BorderBrush = null!;
+        bouton.Neon = true;
+        bouton.NeonColor = Colors.Transparent;
+        tb.Neon = true;
+        tb.NeonColor = Colors.Transparent;
+        await ctx.PomperAsync();
+        ctx.Journal("Pinceaux null + Neon transparent : rendu pompé sans crash.");
+        foreach (FrameworkElement c in new FrameworkElement[] { combo, segmente, tags, liste, bouton, tb, carte })
+            ctx.Verifier(c.IsVisible, $"{c.GetType().Name} doit rester visible avec des pinceaux null.");
+
+        // FontFamily null : WPF peut le refuser — on journalise le comportement.
+        try
+        {
+            bouton.FontFamily = null!;
+            await ctx.PomperAsync();
+            ctx.Journal($"FontFamily=null accepté ; relu : {(bouton.FontFamily == null ? "null" : bouton.FontFamily.Source)}.");
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"FontFamily=null refusé par WPF : {ex.GetType().Name} (comportement journalisé, pas un crash du scénario).");
+        }
+        ctx.Verifier(bouton.IsVisible, "Le bouton doit survivre à FontFamily=null.");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-13 — Aucun parse XAML/HTML depuis le texte utilisateur
+// ---------------------------------------------------------------------
+public sealed class Sec13InjectionXamlHtml : ScenarioBase
+{
+    public override string Id => "SEC-13";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Charges XAML/HTML posées comme texte : aucun parse";
+    public override string Controle => "TextBoxCustom, RichTextBoxCustom, TagBoxCustom, CardCustom";
+    public override string Description =>
+        "« <Button Content=\\\"pwn\\\"/> », entités, « <script> », « <img onerror> » dans les textes et l'aperçu Markdown : " +
+        "le texte doit rester du texte (aucun élément créé, aucune navigation).";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var tb = new TextBoxCustom { Width = 320 };
+        var rtb = new RichTextBoxCustom { Width = 320, Height = 120 };
+        var tags = new TagBoxCustom { Width = 320 };
+        var carte = new CardCustom { Width = 320, Content = new TextBlock { Text = "Contenu" } };
+        foreach (UIElement c in new UIElement[] { tb, rtb, tags, carte }) panneau.Children.Add(c);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        int navigations = 0;
+        rtb.AddHandler(Hyperlink.RequestNavigateEvent, new RequestNavigateEventHandler((_, e) =>
+        {
+            navigations++;
+            e.Handled = true;
+        }), true);
+
+        string chargeXaml = "<Button Content=\"pwn\"/>";
+        string chargeRun = "<Run Text=\"x\"/>";
+        string chargeEntite = "&lt;script&gt;alert(1)&lt;/script&gt;";
+        string chargeScript = "<script>alert(1)</script>";
+        string chargeImg = "<img src=x onerror=alert(1)>";
+
+        int boutonsAvant = SecAide.TousEnfants<Controls.Button>(ctx.Zone).Count;
+        ctx.Journal($"Boutons dans l'arbre avant charges : {boutonsAvant} (templates inclus).");
+
+        tb.Text = chargeXaml;
+        carte.Title = chargeXaml;
+        int ajoutes = tags.AddTagsFromText(chargeRun);
+        await ctx.PomperAsync();
+        ctx.Journal($"TextBox.Text=[{tb.Text}], TagBox +{ajoutes} tag(s) : [{(tags.Tags == null ? "null" : string.Join(" | ", tags.Tags))}]");
+        ctx.Verifier(tb.Text == chargeXaml, "Le texte XAML doit rester du texte littéral dans TextBox.");
+        ctx.Verifier(tags.Tags != null && tags.Tags.Contains(chargeRun), "Le tag XAML doit rester un tag littéral.");
+
+        rtb.Text = chargeXaml + "\n" + chargeEntite;
+        await ctx.PomperAsync();
+        ctx.Journal($"RichTextBox (source) : Text contient la charge littérale : {rtb.Text.Contains(chargeXaml)}.");
+
+        // Aperçu Markdown avec HTML brut.
+        rtb.Text = chargeScript + "\n\n" + chargeImg + "\n\n" + chargeXaml;
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        Controls.RichTextBox? apercu = SecAide.TrouverEnfant<Controls.RichTextBox>(rtb);
+        ctx.Verifier(apercu != null, "RichTextBox d'aperçu introuvable dans l'arbre visuel.");
+        string texteApercu = SecAide.TexteDocument(apercu!.Document);
+        ctx.Journal($"Aperçu Markdown : contient « <script> » littéral : {texteApercu.Contains("<script>")}, " +
+            $"« onerror » littéral : {texteApercu.Contains("onerror")}, liens créés : {SecAide.LiensDocument(apercu.Document).Count}, navigations : {navigations}.");
+        ctx.Verifier(texteApercu.Contains("<script>") && texteApercu.Contains("onerror"),
+            "Le HTML brut doit s'afficher comme texte littéral dans l'aperçu, pas être interprété.");
+        ctx.Verifier(navigations == 0, "Aucune navigation ne doit partir depuis une charge HTML.");
+
+        int boutonsApres = SecAide.TousEnfants<Controls.Button>(ctx.Zone).Count;
+        ctx.Journal($"Boutons après charges : {boutonsApres} (avant : {boutonsAvant}).");
+        ctx.Verifier(boutonsApres == boutonsAvant,
+            $"Des éléments Button ont été créés depuis le texte : {boutonsAvant} → {boutonsApres}.");
+        bool pwn = SecAide.TousEnfants<Controls.Button>(ctx.Zone)
+            .Any(b => b.Content as string == "pwn");
+        ctx.Verifier(!pwn, "Un Button Content=\"pwn\" existe dans l'arbre : le XAML a été parsé !");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-14 — Liens Markdown dangereux
+// ---------------------------------------------------------------------
+public sealed class Sec14LiensMarkdownDangereux : ScenarioBase
+{
+    public override string Id => "SEC-14";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Liens Markdown : liste blanche http/https/mailto";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Liens javascript:, data:, file:///C:/Windows/win.ini, relatif notes.md, mailto: et URL de " +
+        "10 000 caractères dans l'aperçu : depuis la v57, seuls http/https/mailto deviennent des " +
+        "Hyperlink (à la création et de nouveau au clic dans OuvrirLien) ; les autres schémas et " +
+        "les liens relatifs restent du texte brut, aucune navigation ne part.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var rtb = new RichTextBoxCustom { Width = 380, Height = 160 };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+
+        string urlGeante = "https://example.com/" + new string('a', 10_000);
+        rtb.Text =
+            "[sûr](https://example.com/page)\n\n" +
+            "[js](javascript:alert)\n\n" +
+            "[js2](javascript:alert(1))\n\n" +
+            "[data](data:text/html;base64,SGVsbG8=)\n\n" +
+            "[fichier](file:///C:/Windows/win.ini)\n\n" +
+            "[courriel](mailto:a@b.ca)\n\n" +
+            "[notes](notes.md)\n\n" +
+            "[geant](" + urlGeante + ")";
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+
+        Controls.RichTextBox? apercu = SecAide.TrouverEnfant<Controls.RichTextBox>(rtb);
+        ctx.Verifier(apercu != null, "RichTextBox d'aperçu introuvable.");
+        List<Hyperlink> liens = SecAide.LiensDocument(apercu!.Document);
+        foreach (Hyperlink lien in liens)
+        {
+            string libelle = new TextRange(lien.ContentStart, lien.ContentEnd).Text;
+            ctx.Journal($"Lien « {libelle} » → schéma [{lien.NavigateUri?.Scheme}], longueur URI {lien.NavigateUri?.AbsoluteUri.Length}.");
+        }
+        ctx.Verifier(liens.Any(l => l.NavigateUri?.Scheme == "https"),
+            "Le lien https de contrôle devrait être créé.");
+        ctx.Verifier(liens.Any(l => l.NavigateUri?.Scheme == "mailto"),
+            "Le lien mailto (autorisé par la liste blanche v57) devrait être créé.");
+        ctx.Verifier(!liens.Any(l => (l.NavigateUri?.AbsoluteUri ?? string.Empty).Contains("notes.md")),
+            "Le lien relatif notes.md ne doit pas devenir cliquable (texte brut).");
+        ctx.Verifier(SecAide.TexteDocument(apercu.Document).Contains("notes.md"),
+            "Le lien relatif refusé doit rester visible en texte dans l'aperçu.");
+
+        // Activation simulée du lien javascript: (sûre : le shell n'a pas
+        // de handler javascript:, Process.Start échoue et OuvrirLien
+        // avale l'exception). On vérifie qu'aucun crash ne remonte.
+        Hyperlink? lienJs = liens.FirstOrDefault(l => l.NavigateUri?.Scheme == "javascript");
+        if (lienJs != null)
+        {
+            var args = new RequestNavigateEventArgs(lienJs.NavigateUri!, null)
+            {
+                RoutedEvent = Hyperlink.RequestNavigateEvent
+            };
+            lienJs.RaiseEvent(args);
+            await ctx.PomperAsync();
+            ctx.Journal($"Activation javascript: simulée : Handled={args.Handled}, aucun crash (Process.Start a échoué en silence, avalé par le catch d'OuvrirLien).");
+        }
+        else ctx.Journal("Aucun Hyperlink javascript: créé (le parseur l'a laissé en texte) — sûr.");
+
+        // file: et data: ne sont PAS activés ici (file: ouvrirait le
+        // fichier système). Le verdict repose sur les Hyperlink
+        // créés : la liste blanche v57 (http/https/mailto) est
+        // appliquée à la création, et OuvrirLien la revérifie au clic.
+        var dangereux = liens
+            .Where(l => l.NavigateUri != null && l.NavigateUri.Scheme is not ("http" or "https" or "mailto"))
+            .Select(l => l.NavigateUri!.Scheme)
+            .Distinct()
+            .ToList();
+        ctx.Verifier(dangereux.Count == 0,
+            "Liens cliquables créés hors liste blanche pour les schémas : " + string.Join(", ", dangereux) +
+            ". Attendu v57 : ne créer de Hyperlink que pour http/https/mailto, " +
+            "et OuvrirLien bloque aussi au clic (défense en profondeur).");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-15 — Collage massif, caractères de contrôle, surrogates isolés
+// ---------------------------------------------------------------------
+public sealed class Sec15EntreesHostiles : ScenarioBase
+{
+    public override string Id => "SEC-15";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Collage de 1 Mo, caractères de contrôle, surrogates isolés";
+    public override string Controle => "TextBoxCustom, RichTextBoxCustom, TagBoxCustom";
+    public override string Description =>
+        "Collage simulé de 1 Mo dans un TextBox avec InputMask (temps de validation), \\0 et \\x1B, " +
+        "surrogates isolés \\uD800/\\uDC00 : aucun crash, texte préservé ou dégradé proprement.";
+    public override long SeuilLentMs => 5000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var tb = new TextBoxCustom { Width = 340 };
+        var rtb = new RichTextBoxCustom { Width = 340, Height = 100 };
+        var tags = new TagBoxCustom { Width = 340 };
+        foreach (UIElement c in new UIElement[] { tb, rtb, tags }) panneau.Children.Add(c);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        // Collage simulé de 1 Mo (pose de Text = même chemin TextChanged que Paste).
+        tb.InputMask = "[a-z]+";
+        string mega = new string('a', 1_000_000);
+        long ms = ctx.Chronometrer("Collage 1 Mo avec InputMask [a-z]+", () => tb.Text = mega);
+        await ctx.PomperAsync();
+        ctx.Journal($"1 Mo : IsValid={tb.IsValid}, longueur relue {tb.Text.Length}, {ms} ms.");
+        ctx.Verifier(tb.IsValid && tb.Text.Length == 1_000_000, "Le collage de 1 Mo doit être accepté et valide.");
+        long msEchec = ctx.Chronometrer("1 Mo + « ! » final (revalidation)", () => tb.Text = mega + "!");
+        ctx.Verifier(!tb.IsValid, "1 Mo + « ! » doit être invalide contre [a-z]+.");
+        ctx.Verifier(ms < 5000 && msEchec < 5000,
+            $"Validation de 1 Mo anormalement lente : {ms} ms / {msEchec} ms.");
+
+        // Caractères de contrôle.
+        tb.InputMask = null;
+        string controle = "a\0b\x1B[31mc\x07d";
+        tb.Text = controle;
+        await ctx.PomperAsync();
+        ctx.Journal($"TextBox contrôle : posé {controle.Length} caractères, relu {tb.Text.Length} (contient \\0 : {tb.Text.Contains('\0')}).");
+        ctx.Verifier(tb.IsVisible, "Le TextBox doit survivre aux caractères de contrôle.");
+
+        rtb.Text = controle;
+        await ctx.PomperAsync();
+        ctx.Journal($"RichTextBox contrôle : CharacterCount={rtb.CharacterCount}, WordCount={rtb.WordCount}, Text relu {rtb.Text.Length} caractères.");
+        ctx.Verifier(rtb.IsVisible, "Le RichTextBox doit survivre aux caractères de contrôle.");
+
+        // Surrogates isolés et inversés.
+        string[] surrogates = { "\uD800", "\uDC00", "\uDC00\uD800", "a\uD800b", "😀", "e\u0301" };
+        foreach (string s in surrogates)
+        {
+            tb.Text = s;
+            rtb.Text = s;
+            await ctx.PomperAsync();
+            ctx.Journal($"Surrogate [{string.Join(" ", s.Select(c => $"U+{(int)c:X4}"))}] : TextBox relu {tb.Text.Length} u., RichTextBox CharacterCount={rtb.CharacterCount}.");
+            ctx.Verifier(tb.Text == s, "Le TextBox doit préserver la chaîne exacte (même surrogates isolés).");
+            ctx.Verifier(rtb.IsVisible, "Le RichTextBox doit survivre aux surrogates isolés.");
+        }
+
+        int ajoutes = tags.AddTagsFromText("x\0y");
+        await ctx.PomperAsync();
+        ctx.Journal($"TagBox « x\\0y » : {ajoutes} tag(s), Tags=[{(tags.Tags == null ? "null" : string.Join(" | ", tags.Tags.Select(t => t.Replace("\0", "\\0"))))}].");
+        ctx.Verifier(tags.IsVisible, "Le TagBox doit survivre au caractère nul.");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-16 — PasswordBox : MaxLength, désynchronisation, PasswordChar
+// ---------------------------------------------------------------------
+public sealed class Sec16PasswordBoxLimites : ScenarioBase
+{
+    public override string Id => "SEC-16";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "PasswordBox : MaxLength négatif, désynchronisation, PasswordChar nul";
+    public override string Controle => "PasswordBoxCustom, PasswordRevealCustom";
+    public override string Description =>
+        "MaxLength=-5, Password plus long que MaxLength posé en code (Password vs champ interne), " +
+        "PasswordChar='\\0', bascule révélation : l'état doit rester synchronisé et cohérent.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var pwd = new PasswordBoxCustom { Width = 300 };
+        var reveal = new PasswordRevealCustom { Width = 300 };
+        panneau.Children.Add(pwd);
+        panneau.Children.Add(reveal);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        Controls.PasswordBox? interne = SecAide.TrouverEnfant<Controls.PasswordBox>(pwd);
+        ctx.Verifier(interne != null, "PasswordBox interne introuvable.");
+
+        // MaxLength négatif : relayé par Binding au champ interne.
+        pwd.MaxLength = -5;
+        await ctx.PomperAsync();
+        ctx.Journal($"MaxLength=-5 : relu propriété {pwd.MaxLength}, interne {interne!.MaxLength} (le Binding WPF avale les valeurs invalides).");
+        ctx.Verifier(pwd.IsVisible, "Le contrôle doit survivre à MaxLength négatif.");
+
+        // Password plus long que MaxLength, posé en code.
+        pwd.MaxLength = 4;
+        pwd.Password = "motdepasse";
+        await ctx.PomperAsync();
+        ctx.Journal($"MaxLength=4, Password posé « motdepasse » : propriété longueur {pwd.Password.Length}, interne longueur {interne.Password.Length}.");
+        ctx.Verifier(pwd.Password.Length == interne.Password.Length,
+            $"Désynchronisation : Password fait {pwd.Password.Length} caractères mais le champ interne en affiche {interne.Password.Length} " +
+            "(MaxLength tronque l'interne sans tronquer la propriété — un Binding lirait un mot de passe différent de celui affiché).");
+        ctx.Verifier(pwd.Password.Length <= 4,
+            $"Password dépasse MaxLength : {pwd.Password.Length} > 4 (posé en code, le MaxLength ne protège que la frappe).");
+
+        // PasswordChar nul et exotique.
+        pwd.MaxLength = 0;
+        pwd.Password = "secret";
+        pwd.PasswordChar = '\0';
+        await ctx.PomperAsync();
+        ctx.Journal($"PasswordChar='\\0' : interne PasswordChar=U+{(int)interne.PasswordChar:X4}, IsVisible={pwd.IsVisible}.");
+        ctx.Verifier(pwd.IsVisible, "Le contrôle doit survivre à PasswordChar='\\0'.");
+        pwd.PasswordChar = '●';
+
+        // Password en clair par conception (DP TwoWay v56) : constat journalisé.
+        ctx.Journal($"Constat : Password est lisible en clair via la propriété ([{pwd.Password}]) — par conception v56 (bindable), à connaître avant de l'utiliser pour de vrais secrets.");
+
+        // Bascule révélation : le texte clair apparaît puis disparaît.
+        reveal.Password = "Visible123!";
+        reveal.IsPasswordRevealed = true;
+        await ctx.PomperAsync();
+        Controls.TextBox? boiteClaire = SecAide.TrouverEnfant<Controls.TextBox>(reveal);
+        ctx.Journal($"Révélé : TextBox interne trouvé={boiteClaire != null}, texte=[{boiteClaire?.Text}], Strength={reveal.Strength}.");
+        reveal.IsPasswordRevealed = false;
+        await ctx.PomperAsync();
+        ctx.Journal($"Remasqué : Password toujours [{reveal.Password}], IsPasswordRevealed={reveal.IsPasswordRevealed}.");
+        ctx.Verifier(reveal.Password == "Visible123!", "La bascule révélation ne doit pas altérer le mot de passe.");
+        ctx.Verifier(reveal.Strength >= PasswordStrength.Good,
+            $"« Visible123! » (11 car., 4 types) devrait être au moins Good, obtenu {reveal.Strength}.");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-17 — DataHelper : échappement aller-retour et rétrocompatibilité
+// ---------------------------------------------------------------------
+public sealed class Sec17DataHelperEchappement : ScenarioBase
+{
+    public override string Id => "SEC-17";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "DataHelper : échappement \\; \\= \\s et anciennes chaînes";
+    public override string Controle => "DataHelper";
+    public override string Description =>
+        "Aller-retours SetDataValue/GetDataValue avec séparateurs, retours de ligne, tabulations, " +
+        "espaces de bord et clés hostiles (« a;b », « = ») : l'échappement v57 doit tout faire " +
+        "survivre sans clé parasite ni injection. Anciennes chaînes brutes (SetData) relues pareil " +
+        "quand aucune séquence reconnue n'est présente. La forme sérialisée porte les échappements.";
+
+    public override Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var bouton = new ButtonCustom { Content = "Cible" };
+        ctx.Zone.Children.Add(bouton);
+
+        (string Cle, string Valeur)[] cas =
+        {
+            ("k", "a;b"), ("k", "a=b"), ("k", "x;admin=oui"),
+            ("k", "C:\\path"), ("k", "ligne1\nligne2"), ("k", "\ttab"),
+            ("k", " v "), ("k", "  "), ("k", "a\\;b"),
+            ("a;b", "1"), ("a=b", "2"), ("=", "3"), (";", "4"),
+            ("genre", "Drame; comédie"),
+        };
+        foreach ((string cle, string valeur) in cas)
+        {
+            DataHelper.ClearDataValues(bouton);
+            DataHelper.SetDataValue(bouton, cle, valeur);
+            string? relu = DataHelper.GetDataValue(bouton, cle);
+            int compte = DataHelper.GetAllData(bouton).Count;
+            ctx.Journal($"clé=[{cle}] valeur=[{valeur}] → relu=[{relu}], paires={compte}, Data=[{DataHelper.GetData(bouton)}]");
+            Exiger(relu == valeur,
+                $"Aller-retour clé=[{cle}] valeur=[{valeur}] : relu=[{relu}], Data=[{DataHelper.GetData(bouton)}]");
+            Exiger(compte == 1,
+                $"Clé=[{cle}] valeur=[{valeur}] : {compte} paires relues, attendu 1 (aucune clé parasite)");
+        }
+
+        // Injection : la valeur ne crée pas de clé admin.
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "k", "x;admin=oui");
+        Exiger(DataHelper.GetDataValue(bouton, "admin") == null,
+            $"Injection : clé admin présente après SetDataValue(k, « x;admin=oui »), Data=[{DataHelper.GetData(bouton)}]");
+
+        // Forme sérialisée : les échappements sont visibles.
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "k", "a;b=c");
+        string? brut = DataHelper.GetData(bouton);
+        Exiger(brut != null && brut.Contains("\\;") && brut.Contains("\\="),
+            $"Sérialisation de « a;b=c » : échappements \\; et \\= attendus, Data=[{brut}]");
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "k", " v ");
+        brut = DataHelper.GetData(bouton);
+        Exiger(brut != null && brut.Contains("\\s"),
+            $"Sérialisation de «  v  » : espaces de bord en \\s attendus, Data=[{brut}]");
+
+        // Rétrocompatibilité : anciennes chaînes brutes relues pareil.
+        (string Brut, string Cle, string Attendu)[] anciens =
+        {
+            ("k=a\\path", "k", "a\\path"),
+            ("a=1;b=2", "a", "1"),
+            ("a=1;b=2", "b", "2"),
+            ("k==v", "k", "=v"),
+            ("k = v", "k", "v"),
+            ("k=a b", "k", "a b"),
+            ("k=\\u00ZZ", "k", "\\u00ZZ"),
+        };
+        foreach ((string brutAncien, string cle, string attendu) in anciens)
+        {
+            DataHelper.SetData(bouton, brutAncien);
+            string? relu = DataHelper.GetDataValue(bouton, cle);
+            ctx.Journal($"Ancienne chaîne « {brutAncien} » → [{cle}]=[{relu}]");
+            Exiger(relu == attendu,
+                $"Rétrocompatibilité « {brutAncien} » : [{cle}] relu=[{relu}], attendu=[{attendu}]");
+        }
+
+        // Séquence reconnue dans une ancienne chaîne : décodée
+        // (prix documenté de l'échappement).
+        DataHelper.SetData(bouton, "k=a\\nb");
+        Exiger(DataHelper.GetDataValue(bouton, "k") == "a\nb",
+            $"« k=a\\nb » : \\n reconnu doit décoder en vrai retour, relu=[{DataHelper.GetDataValue(bouton, "k")}]");
+
+        // FindByData retrouve la valeur échappée.
+        DataHelper.ClearDataValues(bouton);
+        DataHelper.SetDataValue(bouton, "genre", "Drame; comédie");
+        var trouves = DataHelper.FindByData(ctx.Zone, "genre", "Drame; comédie");
+        Exiger(trouves.Count == 1 && ReferenceEquals(trouves[0], bouton),
+            $"FindByData(genre, « Drame; comédie ») : {trouves.Count} élément(s), attendu le bouton");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        return Task.CompletedTask;
+    }
+}

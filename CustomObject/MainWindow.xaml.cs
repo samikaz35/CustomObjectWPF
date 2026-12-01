@@ -518,13 +518,14 @@ DateTime? choisie = date.SelectedDate; // null = pas de date
                      PresetSwatchSize=""24"" PresetSwatchCornerRadius=""4"" PresetSwatchBorderBrush=""#FFABADB3"" PresetSwatchBorderThickness=""1"" PresetSwatchSpacing=""4""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                     AllowEmpty=""True"" IsEmpty=""{Binding SansCouleur}"" ColorChanged=""Picker_ColorChanged"" ColorConfirmed=""Picker_ColorConfirmed"" DropDownOpened=""Picker_DropDownOpened"" DropDownClosed=""Picker_DropDownClosed"" />";
+                     AllowEmpty=""True"" IsEmpty=""{Binding SansCouleur}"" UiLanguage=""fr-FR"" ColorChanged=""Picker_ColorChanged"" ColorConfirmed=""Picker_ColorConfirmed"" DropDownOpened=""Picker_DropDownOpened"" DropDownClosed=""Picker_DropDownClosed"" />";
                     codeCS_ColorPickerCustom.Text = @"var picker = new ColorPickerCustom();
 picker.SelectedColor = Colors.Red;
 picker.PresetColors = new ObservableCollection<Color> { Colors.Red, Colors.Green, Colors.Blue, Colors.Yellow };
 picker.ColorChanged += (s, e) => AppliquerCouleur(e.NewColor);
 picker.ColorConfirmed += (s, e) => SauverCouleur(e.NewColor); // choix terminé (v56)
-picker.AllowEmpty = true; // état « aucune couleur » (IsEmpty)";
+picker.AllowEmpty = true; // état « aucune couleur » (IsEmpty)
+picker.UiLanguage = ""fr-FR""; // textes du contrôle en français, FR/EN/DE/ES embarqués (v57)";
                     break;
                 case "TimePickerCustom":
                     code_TimePickerCustom.Text = LanguageManager.Get("b0022");
@@ -637,7 +638,7 @@ separateur.Thickness = 1;";
                 case "RichTextBoxCustom":
                     code_RichTextBoxCustom.Text = @"<custom:RichTextBoxCustom Text=""{Binding Critique}"" Watermark=""Write your note here...""
                       CornerRadius=""10"" FocusedBorderBrush=""DarkBlue"" ShowToolbar=""True""
-                      MarkdownPreview=""False"" Zoom=""1"" SearchText="""" IsReadOnly=""False""
+                      MarkdownPreview=""True"" MarkdownBlockEditingEnabled=""False"" Zoom=""1"" SearchText="""" IsReadOnly=""False""
                       SpellCheckEnabled=""False"" UiLanguage=""fr-FR"" Neon=""False"" NeonColor=""Cyan"" NeonRadius=""20""
                       ToolbarBackground=""White"" ToolbarButtonBackground=""#00000000""
                       ToolbarButtonHoverBackground=""#14000000"" ToolbarButtonPressedBackground=""#29000000""
@@ -650,6 +651,7 @@ separateur.Thickness = 1;";
 monTexte.Text = ""Hello world"";
 monTexte.ShowToolbar = true;
 monTexte.MarkdownPreview = true;
+monTexte.MarkdownBlockEditingEnabled = false; // aperçu en lecture : les blocs ne passent pas en édition (v57)
 monTexte.SearchText = ""fox"";
 bool trouve = monTexte.FindNext(); // selects the next ""fox""
 bool avant = monTexte.FindPrevious(); // selects the previous ""fox""
@@ -3094,6 +3096,47 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             if (!ThemeManager.ApplyTheme("Perso")) return;
             ReconstruireThemesCombo();
             ActualiserThemeActuel();
+        }
+
+        private void LangueCouleurDemo_Click(object sender, RoutedEventArgs e)
+        {
+            if (colorLangueDemo == null || sender is not FrameworkElement element) return;
+            if (element.Tag is string langue)
+                colorLangueDemo.UiLanguage = langue;
+        }
+
+        private void BtnToastPile_Click(object sender, RoutedEventArgs e)
+        {
+            if (grilleToastPile == null) return;
+            // Quatre Show dans le même coin : empilés (v57).
+            ToastCustom.Show(grilleToastPile, LanguageManager.Get("t1465"), LanguageManager.Get("t1466"), ToastType.Info, 8);
+            ToastCustom.Show(grilleToastPile, LanguageManager.Get("t1467"), LanguageManager.Get("t1468"), ToastType.Success, 8);
+            ToastCustom.Show(grilleToastPile, LanguageManager.Get("t1469"), LanguageManager.Get("t1470"), ToastType.Warning, 8);
+            ToastCustom.Show(grilleToastPile, LanguageManager.Get("t1471"), LanguageManager.Get("t1472"), ToastType.Error, 8);
+        }
+
+        private void BtnCoercition_Click(object sender, RoutedEventArgs e)
+        {
+            if (barreCoercition == null || sender is not Button bouton) return;
+            barreCoercition.Value = (bouton.Tag as string) switch
+            {
+                "150" => 150,
+                "NaN" => double.NaN,
+                _ => 42
+            };
+        }
+
+        private void BtnDataEchap_Click(object sender, RoutedEventArgs e)
+        {
+            if (btnDataEchapDemo == null || txtDataEchap == null) return;
+            DataHelper.SetDataValue(btnDataEchapDemo, "note", "a;b=c");
+            DataHelper.SetDataValue(btnDataEchapDemo, "a=b", "x;y");
+            DataHelper.SetDataValue(btnDataEchapDemo, "ville", "  Québec  ");
+            txtDataEchap.Text = LanguageManager.Format("t1520",
+                DataHelper.GetDataValue(btnDataEchapDemo, "note") ?? "",
+                DataHelper.GetDataValue(btnDataEchapDemo, "a=b") ?? "",
+                DataHelper.GetDataValue(btnDataEchapDemo, "ville") ?? "",
+                DataHelper.GetData(btnDataEchapDemo) ?? "");
         }
 
         private void RatingDemo_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

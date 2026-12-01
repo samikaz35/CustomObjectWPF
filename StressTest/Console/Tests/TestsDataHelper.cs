@@ -73,6 +73,88 @@ public static class TestsDataHelper
             $"Aller-retour Set->Get valeur \" v \" : data sérialisée=[{data}] (ParseData rogne les valeurs)");
     }
 
+    public static void Test_Data_EchappementAllerRetour()
+    {
+        // v57 (C7/C16/C27) : les séparateurs, retours et espaces de
+        // bord survivent à l'aller-retour Set -> Get.
+        (string cle, string valeur)[] cas =
+        {
+            ("k", "a;b"), ("k", "a=b"), ("k", "x;admin=oui"),
+            ("k", "C:\\path"), ("k", "ligne1\nligne2"), ("k", "\ttab"),
+            ("k", " v "), ("k", "  "), ("k", "a\\;b"), ("k", "\\s"),
+            ("a;b", "1"), ("a=b", "2"), ("=", "3"), (";", "4"),
+            ("genre", "Drame; comédie"),
+        };
+        foreach (var (cle, valeur) in cas)
+        {
+            string? data = DataHelperExtrait.SetDataValue(null, cle, valeur);
+            Cadre.VerifierEgal(valeur, DataHelperExtrait.GetDataValue(data, cle),
+                $"Aller-retour clé=[{cle}] valeur=[{valeur}] : data sérialisée=[{data}]");
+            Cadre.VerifierEgal(1, DataHelperExtrait.ParseData(data).Count,
+                $"Clé=[{cle}] valeur=[{valeur}] : exactement une paire relue (aucune clé parasite)");
+        }
+        // Injection : la valeur ne doit pas créer de clé « admin ».
+        string? injection = DataHelperExtrait.SetDataValue(null, "k", "x;admin=oui");
+        Cadre.VerifierEgal(null, DataHelperExtrait.GetDataValue(injection, "admin"),
+            $"Valeur « x;admin=oui » : aucune clé admin injectée (data=[{injection}])");
+        // La forme sérialisée porte les échappements attendus.
+        string? ser = DataHelperExtrait.SetDataValue(null, "k", "a;b=c");
+        Cadre.Verifier(ser != null && ser.Contains("\\;") && ser.Contains("\\="),
+            $"Sérialisation de « a;b=c » : échappements \\; et \\= attendus, obtenu [{ser}]");
+        string? serEspaces = DataHelperExtrait.SetDataValue(null, "k", " v ");
+        Cadre.Verifier(serEspaces != null && serEspaces.Contains("\\s"),
+            $"Sérialisation de «  v  » : espaces de bord en \\s attendus, obtenu [{serEspaces}]");
+        // Espaces internes : littéraux, pas d'échappement inutile.
+        Cadre.VerifierEgal("k=a b", DataHelperExtrait.SetDataValue(null, "k", "a b"),
+            "Espace interne : sérialisé littéral « k=a b »");
+    }
+
+    public static void Test_Data_Retrocompatibilite()
+    {
+        // Anciennes chaînes (écrites avant la v57, sans échappement
+        // ou avec un antislash littéral) : relues pareil quand
+        // aucune séquence reconnue n'est présente.
+        Cadre.VerifierEgal("a\\path", DataHelperExtrait.ParseData("k=a\\path")["k"],
+            "« k=a\\path » : antislash non reconnu gardé littéral");
+        Cadre.VerifierEgal("C:\temp\\x", DataHelperExtrait.ParseData("k=C:\\temp\\x")["k"],
+            "Chemin Windows ancien : \\t de « \\temp » est reconnu comme tabulation (séquence reconnue, documenté) ; \\x reste littéral");
+        Cadre.VerifierEgal("1", DataHelperExtrait.ParseData("a=1;b=2")["a"], "Ancien format « a=1;b=2 » : a");
+        Cadre.VerifierEgal("2", DataHelperExtrait.ParseData("a=1;b=2")["b"], "Ancien format « a=1;b=2 » : b");
+        Cadre.VerifierEgal("=v", DataHelperExtrait.ParseData("k==v")["k"], "« k==v » : coupe sur le premier « = »");
+        Cadre.VerifierEgal("v", DataHelperExtrait.ParseData("k = v")["k"],
+            "« k = v » : espaces de mise en forme rognés à la lecture");
+        Cadre.VerifierEgal("a b", DataHelperExtrait.ParseData("k=a b")["k"], "Espace interne ancien : gardé");
+        // Une séquence reconnue dans une ancienne chaîne se décode :
+        // c'est le prix documenté de l'échappement (les données
+        // écrites par SetDataValue sont toujours échappées).
+        Cadre.VerifierEgal("a\nb", DataHelperExtrait.ParseData("k=a\\nb")["k"],
+            "« k=a\\nb » : \\n reconnu -> vrai retour de ligne (documenté)");
+        Cadre.VerifierEgal("é", DataHelperExtrait.ParseData("k=\\u00E9")["k"],
+            "« k=\\u00E9 » : \\uXXXX décodé");
+        Cadre.VerifierEgal("\\u00ZZ", DataHelperExtrait.ParseData("k=\\u00ZZ")["k"],
+            "« k=\\u00ZZ » : hex invalide -> antislash littéral");
+    }
+
+    public static void Test_Data_FuzzAllerRetourEchappe()
+    {
+        // Aller-retour Set -> Get sur valeurs/clés hostiles seedées.
+        foreach (string valeur in Cadre.FuzzChaines(97, 3000, 30, "ab\\;= \n\té"))
+        {
+            string? data = DataHelperExtrait.SetDataValue(null, "k", valeur);
+            Cadre.VerifierEgal(valeur, DataHelperExtrait.GetDataValue(data, "k"),
+                $"Fuzz valeur=[{valeur}] : data=[{data}]");
+        }
+        foreach (string cle in Cadre.FuzzChaines(98, 3000, 12, "ab\\;="))
+        {
+            if (cle.Trim().Length == 0) continue;
+            string? data = DataHelperExtrait.SetDataValue(null, cle, "v");
+            Cadre.VerifierEgal("v", DataHelperExtrait.GetDataValue(data, cle),
+                $"Fuzz clé=[{cle}] : data=[{data}]");
+            Cadre.VerifierEgal(1, DataHelperExtrait.ParseData(data).Count,
+                $"Fuzz clé=[{cle}] : exactement une paire (data=[{data}])");
+        }
+    }
+
     public static void Test_Data_FuzzIdempotence()
     {
         foreach (string s in Cadre.FuzzChaines(9, 5000, 40, "abAB=; "))

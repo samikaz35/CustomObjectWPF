@@ -1,6 +1,6 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ColorPickerCustom.cs:1159 le 2026-12-01 — adaptations : Media.Color -> uint ARGB (0xAARRGGBB) : Colors.Black -> 0xFF000000, Color.FromRgb(r,g,b) -> 0xFF000000 | r<<16 | g<<8 | b avec les mêmes décalages que l'original. Le reste (Trim, #, expansion 3 chiffres, TryParse HexNumber invariant) est inchangé.
-// Extrait de ColorPickerCustom.cs:1147 le 2026-12-01 — adaptations : Media.Color -> uint ARGB : .R/.G/.B -> extractions par décalage. L'alpha est ignoré, comme l'original (format #RRGGBB).
+// Extrait de ColorPickerCustom.cs:1302 le 2026-12-01 — adaptations : Media.Color -> uint ARGB (0xAARRGGBB) : Colors.Black -> 0xFF000000, Color.FromRgb(r,g,b) -> 0xFF000000 | r<<16 | g<<8 | b avec les mêmes décalages que l'original. Le reste (Trim, #, expansion 3 chiffres, TryParse HexNumber invariant) est inchangé.
+// Extrait de ColorPickerCustom.cs:1290 le 2026-12-01 — adaptations : Media.Color -> uint ARGB : .R/.G/.B -> extractions par décalage. L'alpha est ignoré, comme l'original (format #RRGGBB).
 
 #nullable enable
 
