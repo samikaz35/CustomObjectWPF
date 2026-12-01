@@ -677,18 +677,36 @@ public class SliderCustom : Slider
     /// clavier) et on ne peut pas compter sur la coercition de la base.
     /// Idempotent : snapper une valeur déjà snappée ne change rien, donc
     /// aucun risque si la base le fait aussi.
+    /// Gardes v57 (C23) : une valeur NaN retombe sur Minimum (le
+    /// même repli que la coercition RangeBase de Value) et un
+    /// TickFrequency non fini ou nul désactive le snap au lieu de
+    /// produire NaN (avant : TickFrequency = +∞ donnait
+    /// 0 * ∞ = NaN, et ApplySnap(NaN) donnait NaN).
     /// </summary>
     private double ApplySnap(double value)
     {
+        // NaN en entrée : RangeBase borne un Value NaN à Minimum ;
+        // on fait pareil ici pour ne jamais poser NaN en retour.
+        // Minimum NaN (ne devrait pas arriver via RangeBase)
+        // retombe sur le défaut 0.
+        if (double.IsNaN(value)) return double.IsNaN(Minimum) ? 0.0 : Minimum;
+
         if (!IsSnapToTickEnabled) return value;
 
         double freq = TickFrequency;
-        // !(freq > 0) couvre aussi NaN (freq <= 0 serait faux pour
-        // NaN, et le snap produirait NaN).
-        if (!(freq > 0)) return value;
+        // Fréquence non finie (+∞ / NaN) ou nulle / négative : pas
+        // de snap possible, la valeur repart telle quelle et
+        // RangeBase la borne au SetCurrentValue des appelants.
+        // Avant, +∞ passait le test « freq > 0 » et produisait NaN.
+        if (!double.IsFinite(freq) || freq <= 0) return value;
 
         double snapped = Math.Round((value - Minimum) / freq, MidpointRounding.AwayFromZero) * freq + Minimum;
-        return Math.Max(Minimum, Math.Min(Maximum, snapped));
+        // Filet de sécurité : des bornes infinies peuvent encore
+        // donner un snap NaN (∞ - ∞) ; la valeur non snappée vaut
+        // mieux qu'un NaN posé dans Value.
+        if (double.IsNaN(snapped)) return value;
+        double borne = Math.Max(Minimum, Math.Min(Maximum, snapped));
+        return double.IsNaN(borne) ? value : borne;
     }
 
     #endregion

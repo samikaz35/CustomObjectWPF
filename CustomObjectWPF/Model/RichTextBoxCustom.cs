@@ -68,7 +68,10 @@ public class RichTextBoxCustom : Control
     /// <summary>
     /// Texte brut du contrôle (ou source Markdown quand MarkdownPreview
     /// est vrai). Lecture/écriture dans les deux sens avec la zone
-    /// interne. Poser Text remplace le document (mise en forme perdue).
+    /// interne. Poser Text remplace le document (mise en forme
+    /// perdue) — sauf si le texte posé est le même que le texte
+    /// actuel à retours de ligne près : le document, et son
+    /// historique Undo/Redo, sont alors conservés (v57, W10).
     /// Lié TwoWay par défaut (BindsTwoWayByDefault, v56) : un Binding
     /// sans Mode explicite remonte la frappe dans la source, comme
     /// le TextBox de WPF — avant, il fallait écrire Mode=TwoWay ou
@@ -98,13 +101,21 @@ public class RichTextBoxCustom : Control
     /// <summary>
     /// Document mis en forme (FlowDocument du RichTextBox interne).
     /// null (défaut) = un document vide tout neuf, créé au chargement.
+    /// Lié TwoWay par défaut (BindsTwoWayByDefault, v57,
+    /// décision 5.3) : un Binding sans Mode explicite reçoit le
+    /// document courant quand il change (frappe, pose de Text),
+    /// comme Text. SearchText, lui, reste non-TwoWay (état
+    /// d'interface transitoire).
     /// </summary>
     public static readonly DependencyProperty DocumentProperty =
         DependencyProperty.Register(
             nameof(Document),
             typeof(FlowDocument),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnDocumentChanged));
+            new FrameworkPropertyMetadata(
+                null,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnDocumentChanged));
 
     /// <summary>
     /// Affiche la barre d'outils de mise en forme au-dessus du texte.
@@ -133,7 +144,9 @@ public class RichTextBoxCustom : Control
     /// dans le rendu — on édite la source du bloc, pas le texte mis
     /// en forme. IsReadOnly = true désactive aussi l'édition de bloc
     /// (l'aperçu redevient une lecture seule, sélection et copie
-    /// restent possibles). Faux par défaut.
+    /// restent possibles) ; MarkdownBlockEditingEnabled = false
+    /// (v57) la désactive aussi, sans rendre le mode source en
+    /// lecture seule. Faux par défaut.
     /// </summary>
     public static readonly DependencyProperty MarkdownPreviewProperty =
         DependencyProperty.Register(
@@ -141,6 +154,27 @@ public class RichTextBoxCustom : Control
             typeof(bool),
             typeof(RichTextBoxCustom),
             new PropertyMetadata(false, OnMarkdownPreviewChanged));
+
+    /// <summary>
+    /// Édition de bloc dans l'aperçu Markdown (nouveau v57) :
+    /// vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu
+    /// révèle sa source pour l'éditer sur place, comme depuis la
+    /// v54, et un clic dans le vide sous le document commence un
+    /// nouveau bloc. Faux = l'aperçu reste en lecture : les blocs
+    /// ne passent plus en édition (ni au clic, ni au clavier),
+    /// mais la sélection et la copie du texte rendu restent
+    /// possibles. Contrairement à IsReadOnly, le mode source
+    /// reste éditable : seul le geste d'édition dans l'aperçu est
+    /// coupé. Passer à faux pendant une édition de bloc la
+    /// confirme (le travail tapé n'est pas perdu), comme
+    /// IsReadOnly. En XAML : MarkdownBlockEditingEnabled="False".
+    /// </summary>
+    public static readonly DependencyProperty MarkdownBlockEditingEnabledProperty =
+        DependencyProperty.Register(
+            nameof(MarkdownBlockEditingEnabled),
+            typeof(bool),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(true, OnMarkdownBlockEditingEnabledChanged));
 
     /// <summary>
     /// Zoom de la zone d'édition (éditeur + aperçu). 1,0 par défaut,
@@ -214,7 +248,8 @@ public class RichTextBoxCustom : Control
     /// "es-ES"...). Vide (défaut) = suit la Language héritée
     /// (celle de la fenêtre). Textes embarqués FR/EN/DE/ES ;
     /// une autre langue retombe en anglais pour les textes, et
-    /// le correcteur garde la Language héritée telle quelle.
+    /// le correcteur suit UiLanguage (v57, C12 ; sans
+    /// UiLanguage, il garde la Language héritée telle quelle).
     /// La résolution (langue effective, table, correcteur) est
     /// partagée : LanguageResolver (Common.cs, v56).
     /// </summary>
@@ -491,6 +526,12 @@ public class RichTextBoxCustom : Control
     {
         get => (bool)GetValue(MarkdownPreviewProperty);
         set => SetValue(MarkdownPreviewProperty, value);
+    }
+
+    public bool MarkdownBlockEditingEnabled
+    {
+        get => (bool)GetValue(MarkdownBlockEditingEnabledProperty);
+        set => SetValue(MarkdownBlockEditingEnabledProperty, value);
     }
 
     public double Zoom
@@ -1031,6 +1072,16 @@ public class RichTextBoxCustom : Control
         }
     }
 
+    private static void OnMarkdownBlockEditingEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // Édition de bloc coupée pendant une édition en cours
+        // (v57) : on confirme l'édition (le travail tapé n'est
+        // pas perdu), comme IsReadOnly, puis l'aperçu redevient
+        // une lecture (sélection et copie restent possibles).
+        if (d is RichTextBoxCustom c && !c.MarkdownBlockEditingEnabled)
+            c.TerminerEditionBloc(annuler: false);
+    }
+
     private static void OnZoomChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is RichTextBoxCustom c)
@@ -1118,6 +1169,12 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private string LireTexteInner() => LireTexteDocument(_innerBox?.Document);
 
+    // Retours de ligne ramenes a \n (v57, W10) : sert a comparer
+    // Text et le texte du champ sans qu'un simple \r\n <-> \n
+    // passe pour un changement de contenu.
+    private static string NormaliserRetoursLigne(string texte)
+        => texte.Replace("\r\n", "\n").Replace("\r", "\n");
+
     // Texte brut d'un document (meme lecture que LireTexteInner,
     // pour un document pas encore pose dans le champ interne).
     private static string LireTexteDocument(FlowDocument? doc)
@@ -1133,13 +1190,36 @@ public class RichTextBoxCustom : Control
     /// Copie Text dans le champ interne (si différent). Appelé quand
     /// Text change en code et au chargement du template. Remplace le
     /// document : la mise en forme est perdue (c'est le contrat de
-    /// Text, comme sur un TextBox).
+    /// Text, comme sur un TextBox) — mais seulement si le texte
+    /// diffère vraiment (v57, W10) : poser le même texte, à
+    /// retours de ligne près, conserve le document et son
+    /// historique Undo/Redo.
     /// </summary>
     private void SyncTextToInner()
     {
         if (_isSyncing || _innerBox == null) return;
         string texte = Text ?? string.Empty;
-        if (LireTexteInner() == texte) return;
+        // Pose du même texte (à retours de ligne près) : on ne
+        // remplace PAS le document (v57, W10) — le remplacer
+        // détruirait l'historique Undo/Redo du champ pour rien.
+        // Un Binding TwoWay qui re-pousse le texte avec d'autres
+        // retours (\n au lieu de \r\n) ne coûte donc plus
+        // l'annulation. TextChanged reste levé par OnTextChanged
+        // (décision 5.2) : seule la destruction du document est
+        // évitée. Les bornes de blocs de l'aperçu sont recalculées
+        // sur le nouveau Text (RendreApercu), et une édition de
+        // bloc en cours est abandonnée comme pour toute pose
+        // externe (ses bornes ne correspondent plus).
+        if (NormaliserRetoursLigne(LireTexteInner()) == NormaliserRetoursLigne(texte))
+        {
+            if (_editionEnCours)
+            {
+                _editionEnCours = false;
+                _editeurBloc = null;
+            }
+            if (MarkdownPreview) RendreApercu();
+            return;
+        }
         // Text vient de changer de l'extérieur pendant l'édition
         // d'un bloc de l'aperçu (v54) : les bornes du bloc ne
         // correspondent plus au nouveau texte, l'édition en cours
@@ -1200,8 +1280,11 @@ public class RichTextBoxCustom : Control
         // réécrit, ex. : tout en majuscules), Text diffère du
         // champ — la source gagne, le champ est resynchronisé.
         // Frappe normale : Text == champ, aucun effet, le curseur
-        // ne bouge pas.
-        if (Text != LireTexteInner()) SyncTextToInner();
+        // ne bouge pas. Comparaison à retours de ligne près
+        // (v57, W10) : une source qui ne change que \r\n <-> \n
+        // ne resynchronise pas et ne coûte pas l'Undo.
+        if (NormaliserRetoursLigne(Text) != NormaliserRetoursLigne(LireTexteInner()))
+            SyncTextToInner();
         RefreshBarreOutils();
         if (MarkdownPreview) RendreApercu();
         LeverTextChanged();
@@ -1253,14 +1336,16 @@ public class RichTextBoxCustom : Control
 
     // Mots = blocs separes par espace, tabulation ou retour a la
     // ligne (meme decoupage que l'ancien Split, sans allouer le
-    // tableau de mots a chaque frappe).
+    // tableau de mots a chaque frappe). Les espaces insecables
+    // U+00A0 et U+202F (ponctuation francaise) separent aussi
+    // (v57, W11 : avant, "mot\u00A0!" comptait pour un seul mot).
     private static int CompterMots(string texte)
     {
         int mots = 0;
         bool dansMot = false;
         foreach (char ch in texte)
         {
-            bool separateur = ch is ' ' or '\t' or '\r' or '\n';
+            bool separateur = ch is ' ' or '\t' or '\r' or '\n' or '\u00A0' or '\u202F';
             if (!separateur && !dansMot)
             {
                 mots++;
@@ -1386,7 +1471,7 @@ public class RichTextBoxCustom : Control
         if (_previewBox == null || sender != _previewBox) return;
         if (!_sourisApercuEnfoncee) return;
         _sourisApercuEnfoncee = false;
-        if (!MarkdownPreview || IsReadOnly) return;
+        if (!MarkdownPreview || IsReadOnly || !MarkdownBlockEditingEnabled) return;
 
         // Clic dans le champ d'édition du bloc : le TextBox gère
         // lui-même (curseur, sélection), on ne touche à rien.
@@ -1442,7 +1527,7 @@ public class RichTextBoxCustom : Control
     private void PreviewBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (_previewBox == null || sender != _previewBox) return;
-        if (!MarkdownPreview || IsReadOnly || _editionEnCours) return;
+        if (!MarkdownPreview || IsReadOnly || !MarkdownBlockEditingEnabled || _editionEnCours) return;
         if (e.Key != Key.Enter && e.Key != Key.F2) return;
         TextPointer? curseur = _previewBox.CaretPosition;
         if (curseur == null) return;
@@ -1550,7 +1635,7 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private void CommencerEditionBloc(MarkdownHelper.BlocSource bloc, int offsetRendu)
     {
-        if (_previewBox == null || !MarkdownPreview || IsReadOnly) return;
+        if (_previewBox == null || !MarkdownPreview || IsReadOnly || !MarkdownBlockEditingEnabled) return;
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
         FlowDocument doc = _previewBox.Document;
         if (!doc.Blocks.Contains(bloc.Bloc)) return; // rendu périmé
@@ -1588,7 +1673,7 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private void CommencerEditionNouveauBloc()
     {
-        if (_previewBox == null || !MarkdownPreview || IsReadOnly) return;
+        if (_previewBox == null || !MarkdownPreview || IsReadOnly || !MarkdownBlockEditingEnabled) return;
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
         string texte = Text ?? string.Empty;
         _editionIndexBloc = _blocsApercu.Count;
@@ -3733,12 +3818,34 @@ public class RichTextBoxCustom : Control
     /// <summary>
     /// Langue du correcteur : culture canonique de la langue
     /// effective pour les 4 langues du correcteur WPF (fr-FR /
-    /// en-US / de-DE / es-ES). Hors des 4, on garde la Language
-    /// héritée telle quelle (pas de forçage en anglais).
-    /// Résolution partagée : LanguageResolver (Common.cs, v56).
+    /// en-US / de-DE / es-ES). Hors des 4, une UiLanguage posée
+    /// gagne (v57, C12) : UiLanguage="it-IT" donne un correcteur
+    /// italien même si la Language héritée est fr-FR — avant, la
+    /// branche « hors des 4 » du résolveur retournait l'héritée
+    /// en ignorant UiLanguage. Sans UiLanguage, l'héritée est
+    /// gardée telle quelle (pas de forçage en anglais : un
+    /// correcteur italien hérité reste italien). Une étiquette
+    /// UiLanguage illisible retombe sur l'héritée, jamais de
+    /// plantage. Les textes, eux, restent en anglais hors des
+    /// 4 langues (règle v55). Résolution partagée :
+    /// LanguageResolver (Common.cs, v56) pour les 4 langues.
     /// </summary>
     private XmlLanguage LangueCorrecteur()
-        => LanguageResolver.SpellCheckLanguage(UiLanguage, Language);
+    {
+        string ui = (UiLanguage ?? string.Empty).Trim();
+        string primaire = LanguageResolver.PrimarySubtag(
+            LanguageResolver.EffectiveTag(UiLanguage, Language.IetfLanguageTag));
+        if (ui.Length == 0 || primaire is "fr" or "de" or "es" or "en")
+            return LanguageResolver.SpellCheckLanguage(UiLanguage, Language);
+        try
+        {
+            return XmlLanguage.GetLanguage(ui);
+        }
+        catch (ArgumentException)
+        {
+            return Language;
+        }
+    }
 
     /// <summary>
     /// Molette sur l'éditeur ou l'aperçu (v53, C3) : elle fait
@@ -3819,17 +3926,32 @@ public class RichTextBoxCustom : Control
     // dépasser les bouts. Vrai (et e.Handled = true) quand on a
     // défilé ; faux quand on est déjà au bout dans le sens de la
     // molette — l'appelant décide alors du relais au parent.
+    // Garde v57 (W2) : la boucle s'arrête dès que l'offset ne
+    // bouge plus (même arrêt que WheelScrollHelper.ScrollInnerList,
+    // RA5.8) — un Delta énorme ne lance plus des centaines de
+    // milliers de LineDown() à vide.
     private static bool DefilerMolette(ScrollViewer scroll, MouseWheelEventArgs e)
     {
         if (e.Delta == 0) return false;
         if (e.Delta > 0 && scroll.VerticalOffset <= 0) return false;
         if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return false;
         int lignes = LignesPourMolette(e.Delta, SystemParameters.WheelScrollLines);
+        double offsetInitial = scroll.VerticalOffset;
         for (int i = 0; i < lignes; i++)
         {
+            double avant = scroll.VerticalOffset;
             if (e.Delta > 0) scroll.LineUp();
             else scroll.LineDown();
+            // Bout atteint : l'offset ne bouge plus, on arrête au
+            // lieu d'itérer à vide jusqu'à lignes (v57, W2).
+            // VerticalOffset est à jour dès LineUp/LineDown
+            // retourne (défilement physique et logique).
+            if (scroll.VerticalOffset == avant) break;
         }
+        // Rien n'a bougé : faux, l'appelant relaie au parent
+        // (même règle que ScrollInnerList : Handled seulement si
+        // le défilement a vraiment bougé).
+        if (scroll.VerticalOffset == offsetInitial) return false;
         e.Handled = true;
         return true;
     }
@@ -4301,9 +4423,11 @@ internal static class MarkdownHelper
         {
             if (i == markdown.Length || markdown[i] == '\n')
             {
-                bool terminee = i < markdown.Length;
                 string contenu = markdown[debutLigne..i];
-                if (terminee && contenu.EndsWith("\r", StringComparison.Ordinal))
+                // Le \r d'un \r\n n'est pas du contenu — ni celui
+                // d'un \r final sans \n (v57, C25 : "a\r" donnait
+                // une Longueur de 2, retour final inclus).
+                if (contenu.EndsWith("\r", StringComparison.Ordinal))
                 {
                     contenu = contenu[..^1];
                 }
@@ -4361,11 +4485,28 @@ internal static class MarkdownHelper
 
         void FermerBlocCode(int derniereLigne)
         {
+            // Longueur sans le retour de ligne final (v57, C25) :
+            // un bloc ``` jamais refermé se fermait sur la ligne
+            // fantôme après le dernier \n, et fins incluait ce
+            // retour ("```\ncode\n" : 9 au lieu de 8). On retire
+            // un terminateur final (\n, \r\n ou \r) s'il y en a
+            // un ; pour un bloc refermé, fins finit sur les ```,
+            // rien n'est retiré.
+            int fin = fins[derniereLigne];
+            if (fin > debuts[codePremiereLigne] && markdown[fin - 1] == '\n')
+            {
+                fin--;
+                if (fin > debuts[codePremiereLigne] && markdown[fin - 1] == '\r') fin--;
+            }
+            else if (fin > debuts[codePremiereLigne] && markdown[fin - 1] == '\r')
+            {
+                fin--;
+            }
             segments.Add(new SegmentMarkdown
             {
                 Genre = GenreBlocMarkdown.BlocCode,
                 Debut = debuts[codePremiereLigne],
-                Longueur = fins[derniereLigne] - debuts[codePremiereLigne],
+                Longueur = fin - debuts[codePremiereLigne],
                 Lignes = new List<string>(lignesCode)
             });
             lignesCode.Clear();
@@ -4467,8 +4608,12 @@ internal static class MarkdownHelper
             }
 
             // Numéros : 1. , 2. ... (n'importe quel nombre, comme en Markdown).
+            // Chiffres ASCII seulement (v57, C24) : int.TryParse
+            // acceptait signe et espaces ("-1. x", "+1. x", " 1. x"
+            // lus comme des listes) et dépendait de la culture du
+            // thread pour les chiffres non ASCII.
             int point = coupe.IndexOf(". ", StringComparison.Ordinal);
-            if (point > 0 && int.TryParse(coupe[..point], out _))
+            if (point > 0 && EstNombreAscii(coupe[..point]))
             {
                 ViderParagraphe();
                 AjouterElementListe(coupe[(point + 2)..], true, index);
@@ -4490,6 +4635,18 @@ internal static class MarkdownHelper
             FermerBlocCode(contenus.Count - 1);
         }
         return segments;
+    }
+
+    // Marqueur de liste numérotée : 1 à 9 chiffres ASCII (v57,
+    // C24) — ni signe, ni espace, ni chiffre d'une autre culture.
+    private static bool EstNombreAscii(string texte)
+    {
+        if (texte.Length == 0 || texte.Length > 9) return false;
+        foreach (char c in texte)
+        {
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
     }
 
     // === FIN SEGMENTATION PURE ===
@@ -4558,6 +4715,16 @@ internal static class MarkdownHelper
     private static void AjouterInline(InlineCollection inlines, string texte)
     {
         int i = 0;
+        // Positions mémorisées du prochain ']' et du prochain ')'
+        // (v57, C13) : sans elles, chaque '[' relançait un
+        // IndexOf jusqu'à la fin du texte — 200 000 '[' prenaient
+        // ~1 s (quadratique). -2 = pas encore cherché, -1 = absent
+        // (toute recherche ultérieure donne aussi -1). Un ']' déjà
+        // trouvé après la position courante est forcément le
+        // premier ']' après elle : on le réutilise. Même logique
+        // pour ')' (les débuts de recherche ne reculent jamais).
+        int prochainFermant = -2;
+        int prochainParen = -2;
         while (i < texte.Length)
         {
             // Code `...` (littéral, pas de formatage dedans).
@@ -4613,18 +4780,36 @@ internal static class MarkdownHelper
                 continue;
             }
 
-            // Lien [texte](url).
+            // Lien [texte](url). Schémas autorisés seulement
+            // (http, https, mailto — v57, C3) : javascript:, file:
+            // et les liens relatifs (/page, notes.md) restent du
+            // texte brut, jamais un lien cliquable.
             if (texte[i] == '[')
             {
-                int finTexte = texte.IndexOf(']', i + 1);
+                int finTexte;
+                if (prochainFermant == -1) finTexte = -1;
+                else if (prochainFermant > i) finTexte = prochainFermant;
+                else
+                {
+                    finTexte = texte.IndexOf(']', i + 1);
+                    prochainFermant = finTexte;
+                }
                 if (finTexte > i + 1 && finTexte + 1 < texte.Length && texte[finTexte + 1] == '(')
                 {
-                    int finUrl = texte.IndexOf(')', finTexte + 2);
+                    int finUrl;
+                    if (prochainParen == -1) finUrl = -1;
+                    else if (prochainParen >= finTexte + 2) finUrl = prochainParen;
+                    else
+                    {
+                        finUrl = texte.IndexOf(')', finTexte + 2);
+                        prochainParen = finUrl;
+                    }
                     if (finUrl > finTexte + 2)
                     {
                         string libelle = texte[(i + 1)..finTexte];
                         string url = texte[(finTexte + 2)..finUrl];
-                        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
+                        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
+                            && EstSchemaAutorise(uri))
                         {
                             var lien = new Hyperlink(new Run(libelle))
                             {
@@ -4660,13 +4845,25 @@ internal static class MarkdownHelper
         return texte.Length;
     }
 
+    // Schémas de lien autorisés (v57, C3) : http, https et
+    // mailto seulement. Tout le reste (javascript:, file:,
+    // data:, schémas d'applications...) est refusé — à la
+    // création du lien et de nouveau au clic (défense en
+    // profondeur : un lien déjà présent dans un Document chargé
+    // d'ailleurs ne doit pas lancer de programme).
+    private static bool EstSchemaAutorise(Uri uri)
+        => uri.Scheme is "http" or "https" or "mailto";
+
     // Clic sur un lien Markdown : ouvre l'URL dans le navigateur par défaut.
     // Une URL invalide ou un navigateur indisponible ne plante pas l'app.
+    // Un schéma non autorisé (lien venu d'un Document externe) est
+    // bloqué ici aussi (v57, C3) : Process.Start ne part jamais.
     private static void OuvrirLien(object sender, RequestNavigateEventArgs e)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+            if (e.Uri != null && EstSchemaAutorise(e.Uri))
+                Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
         }
         catch
         {

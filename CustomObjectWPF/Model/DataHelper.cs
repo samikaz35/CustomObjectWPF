@@ -2,6 +2,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using System.Windows;
 
 namespace CustomObjectWPF.Model;
@@ -41,6 +43,27 @@ public class DataChangedEventArgs : EventArgs
 /// Les noms sont insensibles à la casse (Groupe = groupe), comme en
 /// HTML ; les valeurs, elles, sont sensibles à la casse. Un morceau
 /// sans « = » (ex. : "actif") devient une donnée avec une valeur vide.
+/// Format (v57) : les paires sont séparées par « ; », le nom et la
+/// valeur par le premier « = » non échappé. À l'écriture
+/// (SetDataValue / RemoveDataValue), les caractères spéciaux sont
+/// échappés avec « \ » pour qu'une valeur ou un nom qui contient
+/// « ; » ou « = » survive à l'aller-retour :
+///   \\ = antislash, \; = point-virgule, \= = égal,
+///   \n = saut de ligne, \r = retour chariot, \t = tabulation,
+///   \s = espace (seulement en début / fin de nom ou de valeur,
+///        là où un espace serait rogné), \uXXXX = autre espace
+///        Unicode en début / fin (ex. : \u00A0, espace insécable).
+/// Les espaces de mise en forme autour de « ; » et de « = » sont
+/// rognés à la lecture, comme avant ; les espaces échappés (\s)
+/// en début / fin de valeur sont préservés tels quels.
+/// Rétrocompatibilité : une ancienne chaîne sans séquence
+/// d'échappement reconnue se relit exactement comme avant
+/// (même découpage, mêmes espaces rognés) ; un « \ » suivi d'autre
+/// chose qu'une séquence reconnue reste littéral (ex. : "C:\path"
+/// garde son antislash). Seule exception : une ancienne valeur
+/// qui contenait littéralement une séquence reconnue (ex. :
+/// "C:\temp", où \t devient une tabulation) se relit autrement —
+/// la réécrire une fois avec SetDataValue la remet en forme.
 /// La recherche parcourt l'arbre logique à partir de la racine (les
 /// objets déclarés en XAML, même cachés ; les éléments générés par un
 /// DataTemplate ne sont pas trouvés).
@@ -214,40 +237,203 @@ public static class DataHelper
         }
     }
 
-    // "groupe=menu;priorite=1" -> dictionnaire. On coupe sur le PREMIER
-    // « = » (la valeur peut en contenir), on rogne les espaces, on
-    // ignore les morceaux vides. Les noms sont insensibles à la casse.
+    // "groupe=menu;priorite=1" -> dictionnaire. On coupe sur les
+    // « ; » non échappés, puis sur le PREMIER « = » non échappé
+    // (la valeur peut en contenir), on rogne les espaces de mise
+    // en forme, on ignore les morceaux vides. Les noms sont
+    // insensibles à la casse. Échappement v57 : voir le commentaire
+    // de classe. Une ancienne chaîne sans séquence reconnue se
+    // relit exactement comme avant l'échappement.
     private static Dictionary<string, string> ParseData(string? data)
     {
         Dictionary<string, string> paires = new(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(data)) return paires;
-        foreach (string morceau in data.Split(';'))
+        foreach (string morceau in SplitUnescaped(data, ';'))
         {
             if (string.IsNullOrWhiteSpace(morceau)) continue;
-            int egal = morceau.IndexOf('=');
+            int egal = IndexOfUnescaped(morceau, '=');
             if (egal < 0)
             {
-                string cle = morceau.Trim();
+                string cle = UnescapeData(morceau.Trim()).Trim();
                 if (cle.Length > 0) paires[cle] = string.Empty;
             }
             else
             {
-                string cle = morceau.Substring(0, egal).Trim();
-                string valeur = morceau.Substring(egal + 1).Trim();
+                string cle = UnescapeData(morceau.Substring(0, egal).Trim()).Trim();
+                // Valeur : on rogne les espaces de mise en forme
+                // du texte brut, puis on décode — les espaces
+                // échappés (\s) en début / fin survivent au
+                // décodage, donc les espaces significatifs d'une
+                // valeur sont préservés (correctif v57, C27).
+                string valeur = UnescapeData(morceau.Substring(egal + 1).Trim());
                 if (cle.Length > 0) paires[cle] = valeur;
             }
         }
         return paires;
     }
 
+    // Coupe sur les séparateurs NON échappés : un « ; » précédé
+    // d'une séquence reconnue (\;, mais aussi \\ qui consomme
+    // l'antislash) ne coupe pas. Un « \ » non reconnu est
+    // littéral : le caractère qui le suit compte normalement.
+    private static List<string> SplitUnescaped(string texte, char separateur)
+    {
+        List<string> morceaux = new();
+        int debut = 0;
+        int i = 0;
+        while (i < texte.Length)
+        {
+            if (texte[i] == '\\' && TryEscapeLength(texte, i, out int longueur))
+            {
+                i += longueur;
+                continue;
+            }
+            if (texte[i] == separateur)
+            {
+                morceaux.Add(texte.Substring(debut, i - debut));
+                debut = i + 1;
+            }
+            i++;
+        }
+        morceaux.Add(texte.Substring(debut));
+        return morceaux;
+    }
+
+    // Position du premier caractère NON échappé (-1 si absent) :
+    // même règle que SplitUnescaped, pour le « = » nom / valeur.
+    private static int IndexOfUnescaped(string texte, char cherche)
+    {
+        int i = 0;
+        while (i < texte.Length)
+        {
+            if (texte[i] == '\\' && TryEscapeLength(texte, i, out int longueur))
+            {
+                i += longueur;
+                continue;
+            }
+            if (texte[i] == cherche) return i;
+            i++;
+        }
+        return -1;
+    }
+
+    // Longueur d'une séquence d'échappement reconnue à la
+    // position i (texte[i] == '\\') : 2 pour \\ \; \= \n \r \t
+    // \s, 6 pour \uXXXX (4 chiffres hexadécimaux). Faux si le
+    // « \ » ne commence pas une séquence reconnue : il reste
+    // alors littéral (rétrocompatibilité).
+    private static bool TryEscapeLength(string texte, int i, out int longueur)
+    {
+        longueur = 0;
+        if (i + 1 >= texte.Length) return false;
+        char suivant = texte[i + 1];
+        if (suivant == '\\' || suivant == ';' || suivant == '='
+            || suivant == 'n' || suivant == 'r' || suivant == 't'
+            || suivant == 's')
+        {
+            longueur = 2;
+            return true;
+        }
+        if (suivant == 'u' && i + 5 < texte.Length
+            && IsHex(texte[i + 2]) && IsHex(texte[i + 3])
+            && IsHex(texte[i + 4]) && IsHex(texte[i + 5]))
+        {
+            longueur = 6;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool IsHex(char c)
+    {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    }
+
+    // Décode les séquences reconnues (voir TryEscapeLength). Un
+    // « \ » non reconnu reste littéral, caractère suivant
+    // compris : "C:\path" se décode en "C:\path".
+    private static string UnescapeData(string texte)
+    {
+        if (texte.IndexOf('\\') < 0) return texte;
+        StringBuilder sb = new(texte.Length);
+        int i = 0;
+        while (i < texte.Length)
+        {
+            if (texte[i] == '\\' && TryEscapeLength(texte, i, out int longueur))
+            {
+                char code = texte[i + 1];
+                sb.Append(code switch
+                {
+                    '\\' => '\\',
+                    ';' => ';',
+                    '=' => '=',
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    's' => ' ',
+                    'u' => (char)Convert.ToInt32(texte.Substring(i + 2, 4), 16),
+                    _ => code
+                });
+                i += longueur;
+            }
+            else
+            {
+                sb.Append(texte[i]);
+                i++;
+            }
+        }
+        return sb.ToString();
+    }
+
+    // Échappe un nom ou une valeur pour l'écriture : \\ \; \=
+    // partout ; \n \r \t partout aussi (un vrai saut de ligne
+    // ou une tabulation dans un attribut XAML serait normalisé
+    // en espace par le parseur XML) ; les espaces en début /
+    // fin en \s (et les autres espaces Unicode en \uXXXX), là
+    // où la lecture rognerait un espace littéral. Les espaces
+    // internes restent littéraux : "a b" s'écrit "a b".
+    private static string EscapeData(string texte)
+    {
+        int debut = 0;
+        while (debut < texte.Length && char.IsWhiteSpace(texte[debut])) debut++;
+        int fin = texte.Length - 1;
+        while (fin >= debut && char.IsWhiteSpace(texte[fin])) fin--;
+        StringBuilder sb = new(texte.Length);
+        for (int i = 0; i < texte.Length; i++)
+        {
+            char c = texte[i];
+            bool bord = i < debut || i > fin;
+            switch (c)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case ';': sb.Append("\\;"); break;
+                case '=': sb.Append("\\="); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                case ' ' when bord: sb.Append("\\s"); break;
+                default:
+                    if (bord && char.IsWhiteSpace(c))
+                        sb.Append("\\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+                    else
+                        sb.Append(c);
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
+
     // Dictionnaire -> "groupe=menu;priorite=1" (null si vide, ce qui
-    // efface la propriété attachée).
+    // efface la propriété attachée). Noms et valeurs échappés
+    // (EscapeData) : un « ; » ou un « = » dans un nom ou une
+    // valeur ne corrompt plus la relecture (correctif v57,
+    // C7 / C16).
     private static string? SerializeData(Dictionary<string, string> paires)
     {
         if (paires.Count == 0) return null;
         List<string> morceaux = new();
         foreach (KeyValuePair<string, string> paire in paires)
-            morceaux.Add(paire.Key + "=" + paire.Value);
+            morceaux.Add(EscapeData(paire.Key) + "=" + EscapeData(paire.Value));
         return string.Join(";", morceaux);
     }
 }

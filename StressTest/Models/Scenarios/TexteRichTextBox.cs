@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Reflection;
 using System.Text;
 using System.Windows;
@@ -5,12 +6,15 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using CustomObjectWPF.Model;
 
-namespace StressTest.Scenarios;
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
 
 /// <summary>
 /// Aides des scénarios « Texte et RichTextBox ». L'accès aux champs
@@ -76,9 +80,9 @@ internal static class TxtAide
     public static int NombreBlocsApercu(RichTextBoxCustom rtb)
         => BoiteApercu(rtb)?.Document?.Blocks.Count ?? -1;
 
-    /// <summary>Compteur de mots indépendant (même définition documentée : espace/tab/retours).</summary>
+    /// <summary>Compteur de mots indépendant (même définition documentée v57 : espace/tab/retours + U+00A0/U+202F).</summary>
     public static int CompterMotsIndependant(string texte)
-        => texte.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length;
+        => texte.Split(new[] { ' ', '\t', '\r', '\n', '\u00A0', '\u202F' }, StringSplitOptions.RemoveEmptyEntries).Length;
 
     /// <summary>Texte réaliste d'environ la taille demandée (phrases et retours ligne).</summary>
     public static string ConstruireTexte(int tailleCible)
@@ -832,8 +836,9 @@ public sealed class TxtUndoRedo : ScenarioBase
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
         "Frappe réelle (insertions au curseur) annulée/rétablie exactement, poses " +
-        "externes de Text (SyncTextToInner remplace le Document : l'historique Undo " +
-        "est-il perdu ?), Undo pendant l'aperçu, 500 frappes + 500 Undo + 500 Redo.";
+        "externes différentes de Text (le Document est remplacé : l'ancien Undo est " +
+        "perdu, cas documenté ; une pose identique le préserve, TXT-13), Undo pendant " +
+        "l'aperçu, 500 frappes + 500 Undo + 500 Redo.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -867,19 +872,21 @@ public sealed class TxtUndoRedo : ScenarioBase
         await ctx.PomperAsync();
         Exiger(rtb.Text == "début", $"1000 Undo (pile épuisée) : Text relu « {rtb.Text} », attendu « début » sans crash");
 
-        // Poses externes : l'historique survit-il ?
+        // Poses externes différentes : chaque pose remplace le
+        // document, l'historique de l'ancien part avec lui.
         rtb.Text = "A";
         rtb.Text = "AB";
         rtb.Text = "ABC";
         await ctx.PomperAsync();
+        ctx.Journal($"Poses A/AB/ABC : CanUndo {interne.CanUndo}");
         rtb.Undo();
         await ctx.PomperAsync();
         ctx.Journal($"Poses A/AB/ABC puis Undo → « {rtb.Text} »");
-        Exiger(rtb.Text == "AB",
-            $"Undo après poses externes : Text relu « {rtb.Text} », attendu « AB » (SyncTextToInner remplace le Document et efface l'historique)");
+        Exiger(rtb.Text == "ABC",
+            $"Undo après poses différentes : Text relu « {rtb.Text} », attendu « ABC » (document remplacé, ancien Undo perdu — documenté ; la pose identique préserve, TXT-13)");
         rtb.Redo();
         await ctx.PomperAsync();
-        Exiger(rtb.Text == "ABC", $"Redo après poses externes : Text relu « {rtb.Text} », attendu « ABC »");
+        Exiger(rtb.Text == "ABC", $"Redo après poses différentes : Text relu « {rtb.Text} », attendu « ABC » sans effet");
 
         // Undo pendant l'aperçu : l'aperçu doit suivre.
         rtb.Text = "un deux trois";
@@ -1112,6 +1119,24 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         await ctx.PomperAsync();
         Exiger(rtb2.WordCount == 501, $"Après langues extrêmes : WordCount {rtb2.WordCount}, attendu 501 intact");
 
+        // Correcteur (v57, C12) : la Language de la boîte interne
+        // suit UiLanguage ; posée hors des quatre tables, elle gagne
+        // telle quelle (règle Samuel) ; vide, la Language héritée gagne.
+        rtb2.Language = System.Windows.Markup.XmlLanguage.GetLanguage("fr-FR");
+        (string Posee, string Attendu)[] correcteur =
+        {
+            ("de", "de-DE"), ("it-IT", "it-IT"), ("fr", "fr-FR"), (string.Empty, "fr-FR"),
+        };
+        foreach ((string posee, string attendu) in correcteur)
+        {
+            rtb2.UiLanguage = posee;
+            await ctx.PomperAsync();
+            string tagLu = interne.Language.IetfLanguageTag;
+            ctx.Journal($"Correcteur UiLanguage « {posee} » → Language interne « {tagLu} »");
+            Exiger(tagLu == attendu,
+                $"Correcteur : UiLanguage « {posee} » → Language relue « {tagLu} », attendu « {attendu} » (le correcteur suit UiLanguage)");
+        }
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
@@ -1245,13 +1270,13 @@ public sealed class TxtLiensDangereux : ScenarioBase
 {
     public override string Id => "TXT-11";
     public override string Groupe => "Texte et RichTextBox";
-    public override string Titre => "Liens Markdown : javascript:, data:, file: rendus cliquables";
+    public override string Titre => "Liens Markdown : javascript:, data:, file: bloqués par la liste blanche";
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
-        "Inspection (sans clic) des Hyperlink rendus : Uri.TryCreate accepte tout " +
-        "schéma absolu et OuvrirLien fait Process.Start(UseShellExecute=true) sans " +
-        "liste blanche — un lien file:///…/calc.exe lancerait le programme au clic. " +
-        "URL de 10 000 caractères, relatif, espace, vide, parenthèses, lien en gras.";
+        "Inspection (sans clic) des Hyperlink rendus : depuis la v57, seuls http/https/mailto " +
+        "deviennent des liens ; javascript:/data:/file:/vbscript: et les relatifs (notes.md, " +
+        "/chemin/local) restent du texte brut visible, source préservée. URL de 10 000 " +
+        "caractères, espace, vide, parenthèses, lien en gras.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1271,6 +1296,7 @@ public sealed class TxtLiensDangereux : ScenarioBase
             "[fichier](file:///C:/Windows/System32/calc.exe) " +
             "[vbs](vbscript:msgbox) " +
             "[relatif](/chemin/local) " +
+            "[notes](notes.md) " +
             "[espace](https://example.com/a b) " +
             "[vide]() " +
             $"[long]({longueUrl}) " +
@@ -1297,13 +1323,17 @@ public sealed class TxtLiensDangereux : ScenarioBase
             "Lien dans un gras absent de l'aperçu");
         Exiger(!liens.Any(l => (l.NavigateUri?.AbsoluteUri ?? string.Empty).Contains("chemin")),
             "Lien relatif rendu cliquable, attendu texte brut (Uri absolue requise)");
+        Exiger(!liens.Any(l => (l.NavigateUri?.ToString() ?? string.Empty).Contains("notes.md")),
+            "Lien relatif notes.md rendu cliquable, attendu texte brut (liste blanche v57)");
+        Exiger(TxtAide.TexteApercu(rtb).Contains("notes.md"),
+            $"Relatif notes.md : aperçu « {TxtAide.TexteApercu(rtb).Trim()[..Math.Min(120, TxtAide.TexteApercu(rtb).Trim().Length)]}… », attendu la destination visible en texte brut");
 
         string[] schemasDangereux = { "javascript", "data", "file", "vbscript" };
         List<string> trouves = liens
             .Where(l => l.NavigateUri != null && schemasDangereux.Contains(l.NavigateUri.Scheme))
             .Select(l => l.NavigateUri!.Scheme).Distinct().ToList();
         Exiger(trouves.Count == 0,
-            $"Schémas dangereux rendus cliquables : [{string.Join(", ", trouves)}] — OuvrirLien fait Process.Start(UseShellExecute=true) sans liste blanche (file:///…/calc.exe lancerait le programme)");
+            $"Schémas dangereux rendus cliquables : [{string.Join(", ", trouves)}], attendu aucun (liste blanche http/https/mailto v57)");
 
         Hyperlink? parenthese = liens.FirstOrDefault(l => (l.NavigateUri?.AbsoluteUri ?? string.Empty).Contains("a(b"));
         ctx.Journal($"Lien parenthèse : {(parenthese == null ? "absent" : parenthese.NavigateUri?.AbsoluteUri)}");
@@ -1337,8 +1367,8 @@ public sealed class TxtCompteursNulls : ScenarioBase
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
         "WordCount sur espaces insécables U+00A0/U+202F (la typographie française " +
-        "les utilise avant la ponctuation : CompterMots ne les reconnaît pas comme " +
-        "séparateurs), texte plein d'accolades {0} {1} (barre de statut), emoji " +
+        "les utilise avant la ponctuation : séparateurs depuis la v57, W11), texte " +
+        "plein d'accolades {0} {1} (barre de statut), emoji " +
         "(CharacterCount en unités UTF-16), Text/Document null avant et après " +
         "template, comptes TextChanged exacts.";
 
@@ -1444,6 +1474,188 @@ public sealed class TxtCompteursNulls : ScenarioBase
         Exiger(selections >= 1, $"SelectAll : SelectionChanged {selections}, attendu ≥ 1");
         Exiger(TxtAide.TexteSelection(rtb) == "sélection test",
             $"SelectAll : sélection « {TxtAide.TexteSelection(rtb)} », attendu tout le texte");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+
+// =====================================================================
+// TXT-13 — Undo préservé sur pose identique + Document TwoWay (v57)
+// =====================================================================
+public sealed class TxtUndoPreserveDocumentTwoWay : ScenarioBase
+{
+    public override string Id => "TXT-13";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Undo préservé après pose externe identique, Document TwoWay par défaut";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Frappe réelle puis pose externe du même texte (retours CRLF au lieu de LF) : le " +
+        "document n'est pas remplacé, Undo annule encore la frappe (W10). Pose différente : " +
+        "document remplacé, Undo de l'ancien perdu (documenté). Document lié sans Mode : le " +
+        "texte tapé remonte au modèle et un Document posé par le modèle s'affiche (TwoWay v57).";
+
+    private sealed class VmDocument : INotifyPropertyChanged
+    {
+        private FlowDocument? _doc;
+        public FlowDocument? Doc
+        {
+            get => _doc;
+            set
+            {
+                if (ReferenceEquals(_doc, value)) return;
+                _doc = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Doc)));
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var rtb = new RichTextBoxCustom { Width = 600, Height = 300, Text = "bonjour\nle monde" };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        RichTextBox? interne = TxtAide.BoiteInterne(rtb);
+        ctx.Verifier(interne != null, "Champ interne _innerBox introuvable");
+        interne!.Focus();
+        TxtAide.InsererFin(interne, "!");
+        await ctx.PomperAsync();
+        ctx.Journal($"Après frappe « ! » : Text « {rtb.Text} », CanUndo {interne.CanUndo}");
+        Exiger(rtb.Text.Contains("!") && interne.CanUndo,
+            $"Préparation : Text « {rtb.Text} », CanUndo {interne.CanUndo}, attendu frappe présente et Undo disponible");
+
+        // Pose externe identique à retours près : document préservé.
+        rtb.Text = "bonjour\r\nle monde!";
+        await ctx.PomperAsync();
+        ctx.Journal($"Pose identique (CRLF) : CanUndo {interne.CanUndo}, Text « {rtb.Text} »");
+        Exiger(interne.CanUndo,
+            "Pose externe identique : CanUndo relu False, attendu True (le document n'est pas remplacé, W10)");
+        rtb.Undo();
+        await ctx.PomperAsync();
+        ctx.Journal($"Undo après pose identique → Text « {rtb.Text} »");
+        Exiger(!rtb.Text.Contains("!") && rtb.Text.Contains("monde"),
+            $"Undo après pose identique : Text relu « {rtb.Text} », attendu la frappe annulée (sans « ! »)");
+
+        // Pose différente : document remplacé, Undo de l'ancien perdu.
+        rtb.Text = "autre texte";
+        await ctx.PomperAsync();
+        ctx.Journal($"Pose différente : CanUndo {interne.CanUndo}, Text « {rtb.Text} »");
+        Exiger(!interne.CanUndo,
+            $"Pose différente : CanUndo relu {interne.CanUndo}, attendu False (document remplacé, documenté)");
+        Exiger(rtb.Text == "autre texte", $"Pose différente : Text relu « {rtb.Text} », attendu « autre texte »");
+
+        // Document TwoWay par défaut (liaison sans Mode).
+        var vm = new VmDocument();
+        var rtb2 = new RichTextBoxCustom { Width = 600, Height = 200 };
+        ctx.Zone.Children.Add(rtb2);
+        await ctx.PomperAsync();
+        rtb2.SetBinding(RichTextBoxCustom.DocumentProperty,
+            new Binding(nameof(VmDocument.Doc)) { Source = vm });
+        await ctx.PomperAsync();
+
+        rtb2.Text = "abc";
+        await ctx.PomperAsync();
+        string texteModele = vm.Doc == null ? "(null)" : new TextRange(vm.Doc.ContentStart, vm.Doc.ContentEnd).Text;
+        ctx.Journal($"Text « abc » → Document modèle « {texteModele.Trim()} »");
+        Exiger(texteModele.Contains("abc"),
+            $"Document TwoWay (contrôle→modèle) : modèle relu « {texteModele.Trim()} », attendu « abc »");
+
+        vm.Doc = new FlowDocument(new Paragraph(new Run("xyz")));
+        await ctx.PomperAsync();
+        ctx.Journal($"Document modèle « xyz » → Text « {rtb2.Text} »");
+        Exiger(rtb2.Text == "xyz",
+            $"Document TwoWay (modèle→contrôle) : Text relu « {rtb2.Text} », attendu « xyz »");
+
+        rtb2.Text = "def";
+        await ctx.PomperAsync();
+        texteModele = vm.Doc == null ? "(null)" : new TextRange(vm.Doc.ContentStart, vm.Doc.ContentEnd).Text;
+        Exiger(texteModele.Contains("def"),
+            $"Document TwoWay 2e aller-retour : modèle relu « {texteModele.Trim()} », attendu « def »");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// TXT-14 — MarkdownBlockEditingEnabled (v57)
+// =====================================================================
+public sealed class TxtEditionBlocDesactivee : ScenarioBase
+{
+    public override string Id => "TXT-14";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "MarkdownBlockEditingEnabled : édition par bloc coupée et reprise";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Défaut true : F2 sur un bloc de l'aperçu ouvre l'éditeur. À false : F2 ne fait rien " +
+        "(lecture seule de l'aperçu, texte intact) ; passer à false pendant une édition " +
+        "l'abandonne sans appliquer ; retour à true : l'édition refonctionne.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        const string document = "# Titre\n\nPremier paragraphe.\n\nDeuxième paragraphe.";
+        var rtb = new RichTextBoxCustom { Width = 600, Height = 300, Text = document };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        Exiger(rtb.MarkdownBlockEditingEnabled,
+            $"Défaut : MarkdownBlockEditingEnabled relu {rtb.MarkdownBlockEditingEnabled}, attendu True");
+
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        TextBox? editeur = await TxtAide.CommencerEditionAsync(rtb, ctx);
+        Exiger(editeur != null, "Défaut true : F2 n'a pas ouvert l'éditeur de bloc");
+        if (editeur != null)
+        {
+            TxtAide.LeverTouche(editeur, Key.Escape, preview: true);
+            await ctx.PomperAsync();
+            Exiger(TxtAide.EditeurBloc(rtb) == null, "Échap : éditeur encore ouvert après annulation");
+        }
+
+        // Coupée : F2 sans effet, aperçu et texte intacts.
+        rtb.MarkdownBlockEditingEnabled = false;
+        await ctx.PomperAsync();
+        TextBox? editeurCoupe = await TxtAide.CommencerEditionAsync(rtb, ctx);
+        ctx.Journal($"Édition coupée : éditeur {(editeurCoupe == null ? "absent" : "OUVERT")}, Text intact {rtb.Text == document}");
+        Exiger(editeurCoupe == null,
+            "MarkdownBlockEditingEnabled=false : F2 a ouvert l'éditeur, attendu aucun éditeur");
+        Exiger(rtb.Text == document, $"Édition coupée : Text relu « {rtb.Text} », attendu inchangé");
+        Exiger(TxtAide.TexteApercu(rtb).Contains("Premier paragraphe"),
+            "Édition coupée : l'aperçu ne montre plus le premier paragraphe");
+
+        // Coupée pendant une édition : abandonnée sans appliquer.
+        rtb.MarkdownBlockEditingEnabled = true;
+        await ctx.PomperAsync();
+        TextBox? editeurEnCours = await TxtAide.CommencerEditionAsync(rtb, ctx);
+        Exiger(editeurEnCours != null, "Reprise : F2 n'a pas rouvert l'éditeur après retour à true");
+        if (editeurEnCours != null)
+        {
+            editeurEnCours.Text = "texte abandonné";
+            rtb.MarkdownBlockEditingEnabled = false;
+            await ctx.PomperAsync();
+            ctx.Journal($"Coupée en cours d'édition : éditeur {(TxtAide.EditeurBloc(rtb) == null ? "fermé" : "OUVERT")}, Text intact {rtb.Text == document}");
+            Exiger(TxtAide.EditeurBloc(rtb) == null,
+                "Passage à false pendant l'édition : éditeur encore ouvert, attendu abandonné");
+            Exiger(rtb.Text == document,
+                $"Passage à false pendant l'édition : Text relu « {rtb.Text} », attendu inchangé (rien d'appliqué)");
+        }
+
+        // Retour à true : tout refonctionne.
+        rtb.MarkdownBlockEditingEnabled = true;
+        await ctx.PomperAsync();
+        TextBox? editeurRepris = await TxtAide.CommencerEditionAsync(rtb, ctx);
+        Exiger(editeurRepris != null, "Retour à true : F2 n'ouvre plus l'éditeur");
+        if (editeurRepris != null)
+        {
+            TxtAide.LeverTouche(editeurRepris, Key.Escape, preview: true);
+            await ctx.PomperAsync();
+        }
+        Exiger(rtb.Text == document, $"Fin : Text relu « {rtb.Text} », attendu inchangé");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

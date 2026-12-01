@@ -14,8 +14,8 @@ namespace CustomObjectWPF.Model;
 /// ligne. Les couleurs sont des Brush (on peut mettre un dégradé).
 /// Les valeurs par défaut sont celles du thème Clair : un thème créé
 /// avec juste un nom et un accent, c'est un thème clair avec cet accent.
-/// Clone() donne une copie indépendante à personnaliser (voir
-/// ThemeManager.CloneTheme).
+/// Clone() donne une copie indépendante à personnaliser (la copie
+/// garde le Name d'origine — voir ThemeManager.CloneTheme).
 /// </summary>
 public class Theme
 {
@@ -61,7 +61,11 @@ public class Theme
 
     /// <summary>
     /// Copie indépendante de ce thème (nouveau v56) : le Name et les
-    /// 10 pinceaux. Sert à partir d'un thème existant et à changer
+    /// 10 pinceaux. La copie garde le Name d'origine (décision
+    /// 5.12) : Clone ne renomme rien — pour enregistrer la copie
+    /// sous un autre nom, c'est RegisterTheme(nom, copie) qui la
+    /// nomme dans le registre (voir ThemeManager.CloneTheme).
+    /// Sert à partir d'un thème existant et à changer
     /// juste ce qu'on veut (ex. : base sombre + mon accent) sans
     /// toucher à l'original :
     ///   var t = ThemeManager.CloneTheme("Dark");
@@ -276,10 +280,12 @@ public static class ThemeManager
     ///   t.Accent = monPinceau;
     ///   ThemeManager.RegisterTheme("Perso", t);
     ///   ThemeManager.ApplyTheme("Perso");
-    /// CloneTheme n'ajoute rien au registre : c'est RegisterTheme
-    /// qui y met la copie, sous le nom choisi. Le Name de la copie
-    /// est celui du thème d'origine (ex. : "Dark") — on peut le
-    /// changer avant de l'enregistrer.
+    /// CloneTheme n'ajoute rien au registre et ne renomme pas la
+    /// copie : son Name reste celui du thème d'origine (ex. :
+    /// "Dark"). C'est RegisterTheme("Perso", t) qui nomme la
+    /// copie dans le registre, sous le nom choisi (décision
+    /// 5.12) ; on peut aussi changer t.Name avant de
+    /// l'enregistrer.
     /// </summary>
     public static Theme? CloneTheme(string name)
     {

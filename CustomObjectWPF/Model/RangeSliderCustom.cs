@@ -160,7 +160,9 @@ public class RangeSliderCustom : Control
 
     /// <summary>
     /// La plus petite valeur possible. Défaut : 0. Si Minimum monte
-    /// au-dessus de Maximum, Maximum est remonté à Minimum.
+    /// au-dessus de Maximum, Maximum est remonté à Minimum. Un
+    /// Minimum +infini est borné à Maximum (correctif v57, C6) :
+    /// il ne remonte pas Maximum à l'infini.
     /// </summary>
     public static readonly DependencyProperty MinimumProperty =
         DependencyProperty.Register(
@@ -858,26 +860,51 @@ public class RangeSliderCustom : Control
     // mécanisme de RangeBase). Les négatifs restent possibles dès
     // que Minimum < 0 : rien ici ne connaît le 0.
     //
+    // Bornes effectives pour les bornages ci-dessous. CoerceMinimum
+    // borne déjà un Minimum +infini à Maximum et CoerceMaximum
+    // remonte un Maximum fini sous Minimum : Minimum <= Maximum
+    // tient donc toujours. Ces deux helpers sont le filet de
+    // sécurité qui garantit LowerValue <= UpperValue même si une
+    // borne non finie arrivait jusqu'ici (ex. : Minimum = +∞ lu
+    // avant sa re-coercition, correctif v57 C6) : une inversion
+    // est ramenée à Maximum, les deux pastilles se rejoignent là
+    // au lieu de se croiser. NaN ne passe pas les coercitions
+    // (Minimum -> 0, Maximum -> 100) ; les gardes NaN ici sont
+    // défensives.
+    private double EffectiveMinimum()
+    {
+        double min = double.IsNaN(Minimum) ? 0.0 : Minimum;
+        double max = EffectiveMaximum();
+        return min > max ? max : min;
+    }
+
+    private double EffectiveMaximum()
+    {
+        return double.IsNaN(Maximum) ? 100.0 : Maximum;
+    }
+
     // Borne à [Minimum, min(UpperValue, Maximum)], refuse NaN (il
     // devient Minimum). Le min(..., Maximum) compte quand Maximum
     // vient de descendre sous les deux valeurs : la basse se borne
     // alors à Maximum, pas à l'ancienne UpperValue.
     private double ClampLower(double value)
     {
-        if (double.IsNaN(value)) return Minimum;
-        double haut = Math.Min(UpperValue, Maximum);
-        if (haut < Minimum) haut = Minimum;
-        return Math.Clamp(value, Minimum, haut);
+        double min = EffectiveMinimum();
+        if (double.IsNaN(value)) return min;
+        double haut = Math.Min(UpperValue, EffectiveMaximum());
+        if (haut < min) haut = min;
+        return Math.Clamp(value, min, haut);
     }
 
     // Borne à [max(LowerValue, Minimum), Maximum], refuse NaN (il
     // devient Maximum).
     private double ClampUpper(double value)
     {
-        if (double.IsNaN(value)) return Maximum;
-        double bas = Math.Max(LowerValue, Minimum);
-        if (bas > Maximum) bas = Maximum;
-        return Math.Clamp(value, bas, Maximum);
+        double max = EffectiveMaximum();
+        if (double.IsNaN(value)) return max;
+        double bas = Math.Max(LowerValue, EffectiveMinimum());
+        if (bas > max) bas = max;
+        return Math.Clamp(value, bas, max);
     }
 
     private static object CoerceLowerValue(DependencyObject d, object baseValue)
@@ -892,16 +919,31 @@ public class RangeSliderCustom : Control
 
     // Minimum NaN (Binding erroné) : ramené au défaut 0, sinon
     // toutes les comparaisons tombent à faux et plus rien n'est borné.
+    // Minimum +infini (correctif v57, C6) : borné à Maximum. Avant,
+    // CoerceMaximum ne remontait Maximum que pour un Minimum fini,
+    // donc Minimum = +∞ laissait Maximum à 100 et le bornage
+    // donnait LowerValue = +∞, UpperValue = 100 : l'invariant
+    // LowerValue <= UpperValue était cassé. Un Minimum fini
+    // au-dessus de Maximum ne change pas : Maximum remonte à
+    // Minimum, comme documenté. Minimum = -infini reste tel quel
+    // (il ne dépasse jamais Maximum, l'invariant tient).
     private static object CoerceMinimum(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsNaN(v) ? 0.0 : v;
+        if (double.IsNaN(v)) return 0.0;
+        if (d is RangeSliderCustom c && double.IsPositiveInfinity(v) && v > c.Maximum)
+            return c.Maximum;
+        return v;
     }
 
     // Maximum NaN : ramené au défaut 100. Maximum sous Minimum :
     // remonté à Minimum (le comportement documenté depuis toujours,
     // mais en valeur effective : la source du Binding garde sa
-    // valeur, elle n'est plus réécrite).
+    // valeur, elle n'est plus réécrite). Un Minimum +infini ne
+    // remonte pas Maximum à l'infini (garde IsFinite ci-dessous) :
+    // c'est Minimum qui est borné à Maximum (CoerceMinimum), et
+    // OnMaximumChangedInternal re-borne Minimum quand Maximum
+    // bouge.
     private static object CoerceMaximum(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
@@ -975,6 +1017,11 @@ public class RangeSliderCustom : Control
 
     private void OnMaximumChangedInternal()
     {
+        // Minimum d'abord (correctif v57, C6) : si sa valeur de
+        // base est +∞, elle suit le nouveau Maximum (bornée à
+        // lui) au lieu de rester à l'ancien. Sans changement
+        // effectif, CoerceValue ne lève aucun callback.
+        CoerceValue(MinimumProperty);
         CoerceValue(LowerValueProperty);
         CoerceValue(UpperValueProperty);
         PositionThumbs();
@@ -1212,11 +1259,13 @@ public class RangeSliderCustom : Control
         double range = Maximum - Minimum;
         // Maximum = Minimum (RA7.4) : pas de division par zéro —
         // les deux ratios valent 0, les deux pastilles vont au
-        // début (Minimum) et la plage vaut 0.
-        double ratioLower = range <= 0 ? 0 : (LowerValue - Minimum) / range;
-        double ratioUpper = range <= 0 ? 0 : (UpperValue - Minimum) / range;
-        ratioLower = Math.Max(0, Math.Min(1, ratioLower)); // clamp 0..1
-        ratioUpper = Math.Max(0, Math.Min(1, ratioUpper));
+        // début (Minimum) et la plage vaut 0. Bornes infinies
+        // (correctif v57, C6) : range peut valoir +∞ ou NaN
+        // (∞ - ∞) et un ratio peut sortir NaN (∞ / ∞) — un ratio
+        // NaN donnerait une marge NaN. RatioOf ramène ces cas
+        // dans [0, 1] sans changer les cas finis.
+        double ratioLower = RatioOf(LowerValue, range);
+        double ratioUpper = RatioOf(UpperValue, range);
 
         // Les pastilles voyagent sur (piste - leur propre taille)
         double travel = Math.Max(0, trackLength - ThumbSize);
@@ -1242,6 +1291,18 @@ public class RangeSliderCustom : Control
             _fill.Margin = new Thickness(0, 0, 0, posLower + halfThumb);
             _fill.Height = Math.Max(0, posUpper - posLower);
         }
+    }
+
+    // Ratio d'une valeur dans [Minimum, Maximum], toujours dans
+    // [0, 1] : range nul, négatif ou NaN -> 0 (début) ; ratio NaN
+    // (∞ / ∞ avec des bornes infinies) -> 1 si la valeur est à
+    // Maximum, sinon 0. Les cas finis sont le calcul d'origine.
+    private double RatioOf(double value, double range)
+    {
+        if (!(range > 0)) return 0;
+        double ratio = (value - Minimum) / range;
+        if (double.IsNaN(ratio)) return value >= Maximum ? 1 : 0;
+        return Math.Max(0, Math.Min(1, ratio)); // clamp 0..1
     }
 
     private void Thumb_DragStarted(object sender, DragStartedEventArgs e)

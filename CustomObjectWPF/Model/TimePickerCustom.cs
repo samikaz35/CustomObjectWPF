@@ -41,7 +41,11 @@ namespace CustomObjectWPF.Model;
 /// le ":" du format reste ":" quelle que soit la culture.
 /// Règles de saisie (comme le DatePicker, v31) :
 ///   - champ vide  -> l'heure est EFFACÉE (SelectedTime = null) ;
-///   - heure lisible -> elle devient SelectedTime ;
+///   - heure lisible -> elle devient SelectedTime (« 14h30 » est
+///     accepté, v57 C14) ;
+///   - heure hors journée (« 25:00 », « -01:00 », « 1.14:30 ») ->
+///     rejetée comme une frappe invalide : SelectedTime reste
+///     dans [00:00, 24:00) (v57, C10) ;
 ///   - sinon        -> la frappe invalide est jetée : on remet le
 ///     texte de l'heure actuellement choisie (celle de SelectedTime,
 ///     pas 00:00).
@@ -84,6 +88,12 @@ public class TimePickerCustom : Control
 
     /// <summary>
     /// L'heure choisie (null = rien). Bindable dans les deux sens.
+    /// Heure du jour, dans [00:00, 24:00) : une saisie tapée hors
+    /// journée est rejetée (voir TryParseTime). Une valeur hors
+    /// journée posée en code ou par Binding n'est pas réécrite,
+    /// mais l'affichage la ramène dans la journée (modulo 24 h :
+    /// 25 h s'affiche 01:00, TimeSpan.MaxValue ne plante plus,
+    /// v57 C10/C11b).
     /// </summary>
     public static readonly DependencyProperty SelectedTimeProperty =
         DependencyProperty.Register(
@@ -740,6 +750,10 @@ public class TimePickerCustom : Control
     /// Le format passe par DateTime (voir le commentaire de la classe) :
     /// "HH:mm" n'existe pas pour TimeSpan, qui n'accepte que "hh".
     /// Un format invalide ne plante pas : on retombe sur "HH:mm".
+    /// Une heure hors journée posée en code est d'abord ramenée
+    /// dans la journée (DansJournee, modulo 24 h) : DateTime.Today
+    /// + TimeSpan.MaxValue levait ArgumentOutOfRangeException, que
+    /// le catch FormatException ne couvrait pas (v57, C11b).
     /// </summary>
     private void SyncText()
     {
@@ -747,15 +761,14 @@ public class TimePickerCustom : Control
         string format = string.IsNullOrEmpty(TimeFormat) ? "HH:mm" : TimeFormat;
         if (SelectedTime.HasValue)
         {
+            DateTime affichage = DateTime.Today.Add(DansJournee(SelectedTime.Value));
             try
             {
-                _timeTextBox.Text = DateTime.Today.Add(SelectedTime.Value)
-                    .ToString(format, CultureInfo.InvariantCulture);
+                _timeTextBox.Text = affichage.ToString(format, CultureInfo.InvariantCulture);
             }
-            catch (FormatException)
+            catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException)
             {
-                _timeTextBox.Text = DateTime.Today.Add(SelectedTime.Value)
-                    .ToString("HH:mm", CultureInfo.InvariantCulture);
+                _timeTextBox.Text = affichage.ToString("HH:mm", CultureInfo.InvariantCulture);
             }
         }
         else
@@ -766,17 +779,41 @@ public class TimePickerCustom : Control
     }
 
     /// <summary>
+    /// Ramène une durée dans la journée, modulo 24 h (25 h -> 01:00,
+    /// -5 h -> 19:00, TimeSpan.MaxValue -> son heure du jour).
+    /// Sert à l'affichage et aux pas des flèches : SelectedTime
+    /// lui-même n'est pas réécrit, seul le rendu est borné
+    /// (v57, C10/C11b). Arithmétique en ticks (long) : aucun
+    /// débordement, même sur TimeSpan.MinValue/MaxValue.
+    /// </summary>
+    private static TimeSpan DansJournee(TimeSpan valeur)
+    {
+        long ticks = valeur.Ticks % TimeSpan.TicksPerDay;
+        if (ticks < 0) ticks += TimeSpan.TicksPerDay;
+        return TimeSpan.FromTicks(ticks);
+    }
+
+    // Vrai si la durée est une heure du jour : [00:00, 24:00).
+    // 24:00 pile est dehors (c'est 00:00 du lendemain).
+    private static bool EstDansJournee(TimeSpan valeur)
+        => valeur >= TimeSpan.Zero && valeur < TimeSpan.FromHours(24);
+
+    /// <summary>
     /// Recale le sélecteur (la Popup) sur l'heure choisie : les
     /// nombres affichés (heures / minutes, et secondes /
     /// millisecondes si le format les contient). Quand rien n'est choisi
     /// (null), la Popup montre 00:00 comme point de départ — c'est
     /// juste l'affichage, SelectedTime reste null tant qu'on ne touche
-    /// pas à une flèche.
+    /// pas à une flèche. Une heure hors journée est ramenée dans
+    /// la journée (DansJournee), comme dans le champ (v57).
     /// </summary>
     private void RefreshPopup()
     {
         if (_hourText == null || _minuteText == null) return;
-        TimeSpan time = SelectedTime ?? TimeSpan.Zero;
+        // DansJournee (v57) : les composantes Hours/Minutes d'une
+        // durée négative sont négatives (« -05 » dans la Popup) ;
+        // on affiche l'heure du jour, comme le champ.
+        TimeSpan time = DansJournee(SelectedTime ?? TimeSpan.Zero);
         _hourText.Text = time.Hours.ToString("00", CultureInfo.InvariantCulture);
         _minuteText.Text = time.Minutes.ToString("00", CultureInfo.InvariantCulture);
         // Secondes / millisecondes : les champs sont null quand le
@@ -806,11 +843,18 @@ public class TimePickerCustom : Control
     /// <summary>
     /// Lit une heure tapée : d'abord le format exact (TimeFormat),
     /// puis quelques formats courants ("H:mm", "HH:mm:ss"...), puis
-    /// une analyse libre en secours (ex. : "14h30").
+    /// la forme française "HhMM" ("14h30", v57 C14), puis une
+    /// analyse libre en secours.
     /// Le format exact utilise InvariantCulture : le ":" du format
     /// reste ":" quelle que soit la culture (RA10.8).
     /// Un format invalide ne plante pas : TryParseExact retourne
     /// faux, on passe aux secours.
+    /// Contrat (v57, C10) : vrai seulement pour une heure du jour,
+    /// dans [00:00, 24:00). TimeSpan.TryParse accepte « -01:00 » et
+    /// « 1.14:30 » (durées hors journée) : un tel résultat est
+    /// rejeté ici, sans essayer l'analyse libre ensuite — le
+    /// commit le traite comme une frappe invalide (pas de commit,
+    /// le champ réaffiche l'heure actuelle, précédent DatePicker).
     /// </summary>
     private bool TryParseTime(string text, out TimeSpan time)
     {
@@ -831,8 +875,19 @@ public class TimePickerCustom : Control
                 // Format invalide : on essaie le suivant, sans planter.
             }
         }
+        if (TryParseHeureFrancaise(text, out time))
+        {
+            return true;
+        }
         if (TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out time))
         {
+            // Durée lue, mais hors journée (« -01:00 », « 25:00 »,
+            // « 1.14:30 ») : rejetée, pas de secours libre ensuite.
+            if (!EstDansJournee(time))
+            {
+                time = TimeSpan.Zero;
+                return false;
+            }
             return true;
         }
         if (DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out DateTime libre))
@@ -842,6 +897,47 @@ public class TimePickerCustom : Control
         }
         time = TimeSpan.Zero;
         return false;
+    }
+
+    /// <summary>
+    /// Lit la forme française « HhMM » : « 14h30 », « 9h05 »,
+    /// « 14H30 », « 14h » (minutes à 0), « 14h30s05 » (secondes).
+    /// Analyse manuelle plutôt qu'un format TryParseExact : les
+    /// bornes (heure 0-23, minutes/secondes 0-59) sont vérifiées
+    /// explicitement, donc « 25h00 » et « 14h60 » sont rejetés
+    /// (v57, C14/C10). Espaces autour des nombres tolérés
+    /// (« 14 h 30 ») ; tout autre texte retourne faux et laisse
+    /// les secours de TryParseTime décider.
+    /// </summary>
+    private static bool TryParseHeureFrancaise(string text, out TimeSpan time)
+    {
+        time = TimeSpan.Zero;
+        string t = text.Trim();
+        int hPos = t.IndexOfAny(new[] { 'h', 'H' });
+        if (hPos <= 0) return false;
+        if (t.IndexOfAny(new[] { 'h', 'H' }, hPos + 1) >= 0) return false;
+        if (!int.TryParse(t.Substring(0, hPos).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int heures))
+            return false;
+        string reste = t.Substring(hPos + 1).Trim();
+        int minutes = 0;
+        int secondes = 0;
+        if (reste.Length > 0)
+        {
+            int sPos = reste.IndexOfAny(new[] { 's', 'S' });
+            string minPart = sPos >= 0 ? reste.Substring(0, sPos).Trim() : reste;
+            if (!int.TryParse(minPart, NumberStyles.None, CultureInfo.InvariantCulture, out minutes))
+                return false;
+            if (sPos >= 0)
+            {
+                string secPart = reste.Substring(sPos + 1).Trim();
+                if (secPart.Length > 0
+                    && !int.TryParse(secPart, NumberStyles.None, CultureInfo.InvariantCulture, out secondes))
+                    return false;
+            }
+        }
+        if (heures > 23 || minutes > 59 || secondes > 59) return false;
+        time = new TimeSpan(heures, minutes, secondes);
+        return true;
     }
 
     // Le pas des minutes est respecté tel quel (v54, lot G) :
@@ -869,7 +965,9 @@ public class TimePickerCustom : Control
     /// </summary>
     private void StepHour(int delta)
     {
-        TimeSpan current = SelectedTime ?? TimeSpan.Zero;
+        // DansJournee (v57) : un pas depuis une valeur hors
+        // journée part de son heure du jour, comme l'affichage.
+        TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);
         int hours = ((current.Hours + delta) % 24 + 24) % 24;
         // SetCurrentValue : le pas met à jour la source du Binding
         // TwoWay au lieu de le détruire (RA2.5).
@@ -883,7 +981,7 @@ public class TimePickerCustom : Control
     /// </summary>
     private void StepMinute(int delta)
     {
-        TimeSpan current = SelectedTime ?? TimeSpan.Zero;
+        TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);
         // long : un pas extrême (int.MaxValue) ne déborde pas.
         long total = current.Hours * 60L + current.Minutes + (long)delta * MinuteStep;
         total = ((total % 1440) + 1440) % 1440;
@@ -900,7 +998,7 @@ public class TimePickerCustom : Control
     /// </summary>
     private void StepSecond(int delta)
     {
-        TimeSpan current = SelectedTime ?? TimeSpan.Zero;
+        TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);
         int totalSeconds = (int)current.TotalSeconds + delta;
         totalSeconds = ((totalSeconds % 86400) + 86400) % 86400;
         SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, totalSeconds / 3600, (totalSeconds / 60) % 60, totalSeconds % 60, current.Milliseconds));
@@ -912,7 +1010,7 @@ public class TimePickerCustom : Control
     /// </summary>
     private void StepMillisecond(int delta)
     {
-        TimeSpan current = SelectedTime ?? TimeSpan.Zero;
+        TimeSpan current = DansJournee(SelectedTime ?? TimeSpan.Zero);
         long totalMs = current.Ticks / TimeSpan.TicksPerMillisecond + (long)delta * MillisecondStep;
         totalMs = ((totalMs % 86400000) + 86400000) % 86400000;
         SetCurrentValue(SelectedTimeProperty, TimeSpan.FromTicks(totalMs * TimeSpan.TicksPerMillisecond));
@@ -1131,7 +1229,9 @@ public class TimePickerCustom : Control
 
     // Valide le texte tapé dans le champ (Entrée ou perte de focus) :
     //   - champ vide  -> l'heure est EFFACÉE (SelectedTime = null) ;
-    //   - heure lisible -> elle devient SelectedTime ;
+    //   - heure lisible -> elle devient SelectedTime (TryParseTime
+    //     garantit [00:00, 24:00) : « 25:00 » est rejeté ici,
+    //     v57 C10) ;
     //   - sinon        -> la frappe invalide est jetée : on remet le
     //     texte de l'heure actuellement choisie (celle de
     //     SelectedTime, pas 00:00).
