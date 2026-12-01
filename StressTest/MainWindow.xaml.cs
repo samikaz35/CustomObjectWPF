@@ -230,11 +230,20 @@ public partial class MainWindow : Window
                     // Filet du runner : un crash hors du corps du scénario
                     // (préparation, nettoyage…) classe le scénario Crash
                     // et le run continue — recueillir tous les problèmes.
-                    s.Statut = StatutScenario.Crash;
-                    s.Detail = $"Harnais : {ex.GetType().Name} : {ex.Message}";
+                    // Un arrêt demandé par l'utilisateur reste un Ignoré.
+                    if (_cts.IsCancellationRequested)
+                    {
+                        s.Statut = StatutScenario.Ignore;
+                        s.Detail = "Arrêté par l'utilisateur";
+                    }
+                    else
+                    {
+                        s.Statut = StatutScenario.Crash;
+                        s.Detail = $"Harnais : {ex.GetType().Name} : {ex.Message}";
+                        Journaliser($"💥 {s.Id} CRASH (hors scénario) : {ex.GetType().FullName} — {ex.Message}");
+                        Journaliser(ex.StackTrace ?? "(pas de pile)");
+                    }
                     s.Notifier();
-                    Journaliser($"💥 {s.Id} CRASH (hors scénario) : {ex.GetType().FullName} — {ex.Message}");
-                    Journaliser(ex.StackTrace ?? "(pas de pile)");
                     _scenarioEnCours = null;
                     JournalFichier.ScenarioEnCours = null;
                 }
