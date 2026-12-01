@@ -1,0 +1,117 @@
+<UserControl x:Class="MesFilms.Pages.PageStatistiques"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF">
+    <!-- Statistiques : vue d'ensemble (films vus, compteurs, période,
+         aperçu de taille de police, heure de séance) et répartition
+         par genre. Les barres par genre sont générées en code
+         (Rafraichir), une section par genre présent dans la période. -->
+    <StackPanel>
+        <TextBlock Text="{DynamicResource stats_titre}" FontSize="22" FontWeight="Bold"
+                   Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,12" />
+
+        <custom:TabControlCustom Foreground="{DynamicResource ThemeForeground}"
+                                 Background="{DynamicResource ThemeBackground}"
+                                 BorderBrush="{DynamicResource ThemeBorder}"
+                                 TabBackground="{DynamicResource ThemeSurface}"
+                                 SelectedTabBackground="{DynamicResource ThemeAccent}"
+                                 SelectedTabForeground="{DynamicResource ThemeAccentForeground}"
+                                 UnselectedTabBackground="{DynamicResource ThemeSurface}"
+                                 UnselectedTabForeground="{DynamicResource ThemeForeground}"
+                                 TabBorderBrush="{DynamicResource ThemeBorder}"
+                                 SelectedTabBorderBrush="{DynamicResource ThemeAccent}"
+                                 ContentBackground="{DynamicResource ThemeBackground}"
+                                 ContentBorderBrush="{DynamicResource ThemeBorder}">
+
+            <!-- Onglet Vue d'ensemble -->
+            <TabItem Header="{DynamicResource stats_vue}" Foreground="{DynamicResource ThemeForeground}">
+                <StackPanel Margin="14">
+                    <!-- Période : les segments sont posés en code (les textes
+                         suivent la langue ; SegmentedItem n'est pas un
+                         DependencyObject, {DynamicResource} ne peut pas
+                         les traduire tout seul). -->
+                    <TextBlock Text="{DynamicResource stats_periode}" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,6" />
+                    <custom:SegmentedControlCustom x:Name="segPeriode" Height="36" Width="340"
+                                                   HorizontalAlignment="Left" Margin="0,0,0,16"
+                                                   Foreground="{DynamicResource ThemeForeground}"
+                                                   Background="{DynamicResource ThemeSurface}"
+                                                   BorderBrush="{DynamicResource ThemeBorder}"
+                                                   SelectedBackground="{DynamicResource ThemeAccent}"
+                                                   SelectedForeground="{DynamicResource ThemeAccentForeground}"
+                                                   SelectionChanged="Periode_Changee" />
+
+                    <!-- Jauge des films vus -->
+                    <custom:CircularProgressBarCustom x:Name="jaugeVus" Width="150" Height="150"
+                                                      Minimum="0" Maximum="100" ShowPercentage="True"
+                                                      HorizontalAlignment="Center"
+                                                      Foreground="{DynamicResource ThemeForeground}"
+                                                      FillBrush="{DynamicResource ThemeAccent}"
+                                                      TrackBrush="{DynamicResource ThemeBorder}"
+                                                      PercentageForeground="{DynamicResource ThemeForeground}" />
+                    <TextBlock x:Name="txtVusPct" FontSize="14" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,16" />
+
+                    <!-- Compteurs de la période -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,16">
+                        <StackPanel Margin="0,0,36,0">
+                            <TextBlock Text="{DynamicResource stats_total}" FontSize="12" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                            <TextBlock x:Name="txtTotal" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource ThemeForeground}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,36,0">
+                            <TextBlock Text="{DynamicResource stats_vus}" FontSize="12" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                            <TextBlock x:Name="txtVus" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource ThemeForeground}" />
+                        </StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource stats_note_moyenne}" FontSize="12" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource ThemeForegroundSecondary}" />
+                            <TextBlock x:Name="txtNoteMoyenne" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource ThemeForeground}" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <custom:DividerCustom Text="{DynamicResource stats_apercu}" Margin="0,0,0,12"
+                                          TextForeground="{DynamicResource ThemeForeground}"
+                                          TextBackground="{DynamicResource ThemeBackground}"
+                                          LineBrush="{DynamicResource ThemeBorder}" />
+
+                    <!-- Aperçu de taille de police -->
+                    <TextBlock Text="{DynamicResource stats_taille_police}" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,6" />
+                    <custom:SliderCustom x:Name="sldPolice" Minimum="10" Maximum="28" Width="340"
+                                         HorizontalAlignment="Left"
+                                         TickFrequency="1" IsSnapToTickEnabled="True"
+                                         Foreground="{DynamicResource ThemeForeground}"
+                                         TrackBrush="{DynamicResource ThemeBorder}"
+                                         ThumbBrush="{DynamicResource ThemeAccent}"
+                                         ValueChanged="Police_Changee" />
+                    <TextBlock x:Name="txtApercu" Text="{DynamicResource stats_apercu_texte}" FontSize="14"
+                               TextWrapping="Wrap" Margin="0,8,0,16"
+                               Foreground="{DynamicResource ThemeForeground}" />
+
+                    <!-- Heure de séance -->
+                    <TextBlock Text="{DynamicResource stats_rappel}" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,6" />
+                    <custom:TimePickerCustom x:Name="heureSeance" Height="38" Width="180"
+                                             HorizontalAlignment="Left"
+                                             Foreground="{DynamicResource ThemeForeground}"
+                                             Background="{DynamicResource ThemeSurface}"
+                                             BorderBrush="{DynamicResource ThemeBorder}"
+                                             FocusedBorderBrush="{DynamicResource ThemeAccent}"
+                                             PopupBackground="{DynamicResource ThemeSurface}"
+                                             PopupForeground="{DynamicResource ThemeForeground}"
+                                             TimeChanged="HeureSeance_Changee" />
+                </StackPanel>
+            </TabItem>
+
+            <!-- Onglet Par genre : rempli en code par Rafraichir -->
+            <TabItem Header="{DynamicResource stats_par_genre}" Foreground="{DynamicResource ThemeForeground}">
+                <StackPanel x:Name="panneauGenres" Margin="14" />
+            </TabItem>
+        </custom:TabControlCustom>
+    </StackPanel>
+</UserControl>

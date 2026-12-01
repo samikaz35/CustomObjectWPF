@@ -1,0 +1,165 @@
+<UserControl x:Class="MesFilms.Pages.PageFicheFilm"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF">
+    <StackPanel>
+        <!-- Titre de la page : « Nouveau film » ou « Modifier le film »
+             (posé en code dans Rafraichir, selon le film ouvert). -->
+        <TextBlock x:Name="txtTitrePage" FontSize="22" FontWeight="Bold"
+                   Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,16" />
+
+        <!-- Titre du film -->
+        <TextBlock Text="{DynamicResource fiche_titre}" FontSize="13" FontWeight="SemiBold"
+                   Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+        <custom:TextBoxCustom x:Name="titre" Height="36" Margin="0,0,0,12"
+                              Foreground="{DynamicResource ThemeForeground}"
+                              Background="{DynamicResource ThemeBackground}"
+                              BorderBrush="{DynamicResource ThemeBorder}" />
+
+        <!-- Genre et réalisateur, côte à côte -->
+        <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                <TextBlock Text="{DynamicResource fiche_genre}" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+                <custom:ComboBoxCustom x:Name="genre" Height="36"
+                                       Foreground="{DynamicResource ThemeForeground}"
+                                       Background="{DynamicResource ThemeBackground}"
+                                       BorderBrush="{DynamicResource ThemeBorder}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                <TextBlock Text="{DynamicResource fiche_realisateur}" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+                <custom:AutoCompleteBoxCustom x:Name="realisateur" Height="36"
+                                              Foreground="{DynamicResource ThemeForeground}"
+                                              Background="{DynamicResource ThemeBackground}"
+                                              BorderBrush="{DynamicResource ThemeBorder}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Acteurs (étiquettes) -->
+        <TextBlock Text="{DynamicResource fiche_acteurs}" FontSize="13" FontWeight="SemiBold"
+                   Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+        <custom:TagBoxCustom x:Name="acteurs" MinHeight="36" Margin="0,0,0,12"
+                             Foreground="{DynamicResource ThemeForeground}"
+                             Background="{DynamicResource ThemeBackground}"
+                             BorderBrush="{DynamicResource ThemeBorder}" />
+
+        <!-- Critique en Markdown -->
+        <TextBlock Text="{DynamicResource fiche_critique}" FontSize="13" FontWeight="SemiBold"
+                   Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+        <!-- UiLanguage (v55) : posée en code dans Rafraichir() depuis
+             la langue de l'app ; les infobulles viennent des tables
+             embarquées de la librairie. -->
+        <custom:RichTextBoxCustom x:Name="critique" ShowToolbar="True" MinHeight="220"
+                                  Margin="0,0,0,12"
+                                  Foreground="{DynamicResource ThemeForeground}"
+                                  Background="{DynamicResource ThemeBackground}"
+                                  BorderBrush="{DynamicResource ThemeBorder}" />
+
+        <!-- Note et « Vu » -->
+        <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                <TextBlock x:Name="txtNote" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+                <custom:RatingCustom x:Name="note" AllowHalfIcons="True"
+                                     HorizontalAlignment="Left"
+                                     Foreground="{DynamicResource ThemeForeground}"
+                                     Background="{DynamicResource ThemeBackground}"
+                                     BorderBrush="{DynamicResource ThemeBorder}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
+                <custom:CheckBoxCustom x:Name="vu" Content="{DynamicResource fiche_vu}"
+                                       Foreground="{DynamicResource ThemeForeground}"
+                                       Background="{DynamicResource ThemeBackground}"
+                                       BorderBrush="{DynamicResource ThemeBorder}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Date de sortie et durée, côte à côte -->
+        <Grid Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                <TextBlock Text="{DynamicResource fiche_date_sortie}" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+                <custom:DatePickerCustom x:Name="dateSortie" Height="36"
+                                         Foreground="{DynamicResource ThemeForeground}"
+                                         Background="{DynamicResource ThemeBackground}"
+                                         BorderBrush="{DynamicResource ThemeBorder}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                <TextBlock Text="{DynamicResource fiche_duree}" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+                <custom:NumericUpDownCustom x:Name="duree" Height="36"
+                                            Minimum="0" Maximum="600" Format="0"
+                                            Foreground="{DynamicResource ThemeForeground}"
+                                            Background="{DynamicResource ThemeBackground}"
+                                            BorderBrush="{DynamicResource ThemeBorder}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Importer un synopsis (.txt) dans la critique -->
+        <custom:FilePickerCustom x:Name="importeur" Height="36" Margin="0,0,0,16"
+                                 Filter="Fichiers texte (*.txt)|*.txt"
+                                 DialogTitle="{DynamicResource fiche_importer}"
+                                 ButtonContent="{DynamicResource fiche_importer}"
+                                 Watermark=""
+                                 Foreground="{DynamicResource ThemeForeground}"
+                                 Background="{DynamicResource ThemeBackground}"
+                                 BorderBrush="{DynamicResource ThemeBorder}"
+                                 FilePicked="Importer_FilePicked" />
+
+        <!-- Barre de progression pendant la sauvegarde (cachée au repos) -->
+        <StackPanel x:Name="zoneSauvegarde" Visibility="Collapsed" Margin="0,0,0,12">
+            <TextBlock Text="{DynamicResource fiche_sauvegarde_en_cours}" FontSize="13"
+                       Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,0,0,4" />
+            <custom:ProgressBarCustom x:Name="barreSauvegarde" Height="18"
+                                      Minimum="0" Maximum="100" Value="0"
+                                      ShowPercentage="True"
+                                      FillBrush="{DynamicResource ThemeAccent}"
+                                      TrackBrush="{DynamicResource ThemeSurface}"
+                                      PercentageForeground="{DynamicResource ThemeForeground}" />
+        </StackPanel>
+
+        <!-- Boutons : sauvegarder, supprimer, retour -->
+        <StackPanel Orientation="Horizontal">
+            <custom:ButtonCustom x:Name="btnSauvegarder"
+                                 Content="{DynamicResource fiche_sauvegarder}"
+                                 Height="38" Width="160" Neon="True"
+                                 Background="{DynamicResource ThemeAccent}"
+                                 Foreground="{DynamicResource ThemeAccentForeground}"
+                                 BadgeBackground="{DynamicResource ThemeError}"
+                                 BadgeForeground="{DynamicResource ThemeAccentForeground}"
+                                 Click="Sauvegarder_Click" />
+            <custom:ButtonCustom x:Name="btnSupprimer"
+                                 Content="{DynamicResource fiche_supprimer}"
+                                 Height="38" Width="140" Margin="10,0,0,0"
+                                 Background="{DynamicResource ThemeError}"
+                                 Foreground="{DynamicResource ThemeAccentForeground}"
+                                 Click="Supprimer_Click" />
+            <custom:ButtonCustom x:Name="btnRetour"
+                                 Content="{DynamicResource fiche_retour}"
+                                 Height="38" Width="120" Margin="10,0,0,0"
+                                 Background="{DynamicResource ThemeSurface}"
+                                 Foreground="{DynamicResource ThemeForeground}"
+                                 BorderBrush="{DynamicResource ThemeBorder}"
+                                 Click="Retour_Click" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>
