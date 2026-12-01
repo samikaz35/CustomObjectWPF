@@ -155,6 +155,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **11.5** Conventions de la vitrine : cartes `CarteExemple` avec `TitrePropriete` + `Description` ; la carte « Par défaut » en tête de page ; noms `comboDemoN`, `btn…Demo`, `page_<Nom>`, `code_<Nom>` ; les blocs de code sont des chaînes verbatim `@"…"` avec guillemets **doublés** (`""`).
 - **11.6** README : version en tête, nombre d'exemples et de blocs **comptés par script** (pas de chiffre au jugé), tableau, historique. Il ne dit jamais « compilé » pour une version qui ne l'est pas.
 - **11.7** `Rapport de test` (gabarit de test) : à chaque version, il est mis à jour — chaque propriété ajoutée y est ajoutée, chaque propriété ou contrôle retiré en est retiré, et la date de la version y est inscrite. (Le gabarit liste toutes les propriétés de tous les contrôles + l'interface de la vitrine.)
+- **11.8** Projets de test (MesFilms et StressTest) : à chaque version, chaque propriété, événement, effet ou comportement ajouté à la librairie y est ajouté — exemple d'usage normal dans MesFilms, scénario qui le pousse à bout dans le StressTest ; chaque retrait y est retiré ; les rapports de test des deux projets sont régénérés par script et la date de la version y est inscrite.
 
 ## 12. Règles propres aux contrôles
 
