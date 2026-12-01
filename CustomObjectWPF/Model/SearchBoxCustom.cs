@@ -4,7 +4,6 @@ using Microsoft.Win32;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -247,12 +246,9 @@ public class SearchBoxCustom : Controls.TextBox
     }
 
     /// <summary>
-    /// Chemin de la propriété à afficher pour chaque suggestion
-    /// (ex. "Nom", ou pointé "Genre.Nom", ou avec indexeur
-    /// "Extra[note]"). null (défaut) = ToString() de l'élément.
-    /// Null-safe comme le ComboBoxCustom / AutoCompleteBoxCustom :
-    /// un maillon null, introuvable ou dont le getter lève donne
-    /// un texte vide, sans planter le filtrage (v57, C8/C18).
+    /// Nom de la propriété à afficher pour chaque suggestion
+    /// (ex. "Nom"). null (défaut) = ToString() de l'élément.
+    /// (Comme DisplayMemberPath du ComboBoxCustom.)
     /// </summary>
     public static readonly DependencyProperty DisplayMemberPathProperty =
         DependencyProperty.Register(
@@ -1719,159 +1715,17 @@ public class SearchBoxCustom : Controls.TextBox
     /// <summary>
     /// Texte à afficher pour un élément : la propriété DisplayMemberPath
     /// si elle est définie, sinon ToString().
-    /// Même résolution que le ComboBoxCustom / AutoCompleteBoxCustom
-    /// (v57, C8/C18, RA5.8) : chemins pointés ("Genre.Nom") et
-    /// indexeurs résolus, et un getter (ou un ToString) qui lève
-    /// donne "" au lieu de planter le filtrage à chaque frappe.
+    /// (Comme GetDisplayText du ComboBoxCustom.)
     /// </summary>
     private string GetSuggestionText(object? item)
     {
         if (item == null) return string.Empty;
-        try
+        if (!string.IsNullOrEmpty(DisplayMemberPath))
         {
-            if (!string.IsNullOrEmpty(DisplayMemberPath))
-            {
-                object? value = GetPathValue(item, DisplayMemberPath);
-                return value?.ToString() ?? string.Empty;
-            }
-            return item.ToString() ?? string.Empty;
+            object? value = item.GetType().GetProperty(DisplayMemberPath)?.GetValue(item);
+            return value?.ToString() ?? string.Empty;
         }
-        catch
-        {
-            return string.Empty;
-        }
-    }
-
-    /// <summary>
-    /// Valeur d'un chemin sur un élément : chemin vide = l'élément
-    /// lui-même ; sinon segments pointés ("Genre.Id"), chaque segment
-    /// une propriété publique ou un indexeur ("Extra[note]", "[note]").
-    /// Null-safe : un maillon null, introuvable ou qui lève donne null.
-    /// Sert à DisplayMemberPath (même résolution que le
-    /// ComboBoxCustom / AutoCompleteBoxCustom, RA5.8 ; avant
-    /// la v57, seul un nom simple marchait et un getter qui
-    /// lève plantait le filtrage).
-    /// </summary>
-    private static object? GetPathValue(object? item, string? path)
-    {
-        if (item == null) return null;
-        if (string.IsNullOrEmpty(path)) return item;
-
-        object? current = item;
-        foreach (string segment in path.Split('.'))
-        {
-            if (current == null) return null;
-            current = ResolvePathSegment(current, segment);
-        }
-        return current;
-    }
-
-    private static object? ResolvePathSegment(object current, string segment)
-    {
-        string name = segment;
-        string? key = null;
-        int open = segment.IndexOf('[');
-        if (open >= 0 && segment.EndsWith(']'))
-        {
-            name = segment.Substring(0, open);
-            key = segment.Substring(open + 1, segment.Length - open - 2).Trim().Trim('\'', '"');
-        }
-
-        object? value = current;
-        if (name.Length > 0) value = ResolvePropertyValue(value, name);
-        if (key != null) value = value == null ? null : ResolveIndexerValue(value, key);
-        return value;
-    }
-
-    private static object? ResolvePropertyValue(object current, string name)
-    {
-        if (current is System.Collections.IDictionary dictionary)
-            return dictionary.Contains(name) ? dictionary[name] : null;
-
-        PropertyInfo? property;
-        try
-        {
-            property = current.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-        }
-        catch (AmbiguousMatchException)
-        {
-            property = null;
-            foreach (PropertyInfo candidate in current.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
-            {
-                if (candidate.Name == name && candidate.GetIndexParameters().Length == 0)
-                {
-                    property = candidate;
-                    break;
-                }
-            }
-        }
-
-        if (property == null || !property.CanRead || property.GetIndexParameters().Length != 0)
-            return null;
-
-        try
-        {
-            return property.GetValue(current);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static object? ResolveIndexerValue(object current, string key)
-    {
-        if (current is System.Collections.IDictionary dictionary)
-            return dictionary.Contains(key) ? dictionary[key] : null;
-
-        Type type = current.GetType();
-
-        PropertyInfo? stringIndexer;
-        try
-        {
-            stringIndexer = type.GetProperty("Item", new[] { typeof(string) });
-        }
-        catch (AmbiguousMatchException)
-        {
-            return null;
-        }
-        if (stringIndexer != null)
-        {
-            try
-            {
-                return stringIndexer.GetValue(current, new object[] { key });
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        if (int.TryParse(key, out int index))
-        {
-            PropertyInfo? intIndexer;
-            try
-            {
-                intIndexer = type.GetProperty("Item", new[] { typeof(int) });
-            }
-            catch (AmbiguousMatchException)
-            {
-                return null;
-            }
-            if (intIndexer != null)
-            {
-                try
-                {
-                    return intIndexer.GetValue(current, new object[] { index });
-                }
-                catch
-                {
-                    return null;
-                }
-            }
-        }
-
-        return null;
+        return item.ToString() ?? string.Empty;
     }
 
     private bool MatchesSuggestionFilter(object item, string filtre)

@@ -134,9 +134,6 @@ public delegate void ColorConfirmedEventHandler(object sender, ColorConfirmedEve
 /// terminé, écoute ColorConfirmed (nouveau v56) : il se déclenche
 /// quand la Popup se referme avec un choix. Avec AllowEmpty = True,
 /// l'utilisateur peut aussi choisir « aucune couleur » (IsEmpty).
-/// Ses propres textes (« Aucune couleur », « Copier » / « Copié ! »,
-/// lettres des curseurs) suivent UiLanguage, textes FR/EN/DE/ES
-/// embarqués (v57).
 /// </summary>
 public class ColorPickerCustom : Control
 {
@@ -270,25 +267,6 @@ public class ColorPickerCustom : Control
             typeof(ColorPickerCustom),
             new PropertyMetadata(new SolidColorBrush(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
-
-    /// <summary>
-    /// Langue des textes du contrôle (« Aucune couleur »,
-    /// « Copier » / « Copié ! », lettres R / V / B des
-    /// curseurs) : une étiquette BCP 47 ("fr-FR", "en-US",
-    /// "de-DE", "es-ES"...). Vide (défaut) = suit la Language
-    /// héritée (celle de la fenêtre). Textes embarqués
-    /// FR/EN/DE/ES ; une autre langue retombe en anglais
-    /// (nouveau v57, même mécanisme que RichTextBoxCustom et
-    /// FilePickerCustom : résolution partagée LanguageResolver,
-    /// Common.cs). Le code hex et le HexWatermark ne sont pas
-    /// concernés (le watermark est posé par l'application).
-    /// </summary>
-    public static readonly DependencyProperty UiLanguageProperty =
-        DependencyProperty.Register(
-            nameof(UiLanguage),
-            typeof(string),
-            typeof(ColorPickerCustom),
-            new PropertyMetadata("", OnUiLanguageChanged));
 
     // ---- Dropdown (nouveau v53, P28) : customisation de
     // l'intérieur du dropdown (cadre + pastilles de la palette).
@@ -545,12 +523,6 @@ public class ColorPickerCustom : Control
         set => SetValue(HexWatermarkColorProperty, value);
     }
 
-    public string UiLanguage
-    {
-        get => (string)GetValue(UiLanguageProperty);
-        set => SetValue(UiLanguageProperty, value);
-    }
-
     public Brush? DropdownBackground
     {
         get => (Brush?)GetValue(DropdownBackgroundProperty);
@@ -703,12 +675,6 @@ public class ColorPickerCustom : Control
     /// si le choix confirmé est « aucune couleur ».
     /// En XAML : ColorConfirmed="MonPicker_ColorConfirmed".
     /// En code : monPicker.ColorConfirmed += (s, e) => { if (e.IsEmpty) ... else Sauver(e.NewColor); };
-    /// ColorConfirmed n'est PAS gardé par SilentUpdate
-    /// (décision 5.13, documentée en v57) : c'est un geste de
-    /// l'utilisateur — comme un Click — pas un changement de
-    /// valeur, donc même pendant un scope silencieux, une
-    /// confirmation lève l'événement. ColorChanged,
-    /// DropDownOpened et DropDownClosed, eux, restent gardés.
     /// </summary>
     public static readonly RoutedEvent ColorConfirmedEvent = EventManager.RegisterRoutedEvent(
         nameof(ColorConfirmed), RoutingStrategy.Bubble, typeof(ColorConfirmedEventHandler), typeof(ColorPickerCustom));
@@ -775,12 +741,6 @@ public class ColorPickerCustom : Control
     private Controls.Button? _clearColorButton;
     private DispatcherTimer? _copyFeedbackTimer;
     private Controls.TextBlock? _hexWatermark;
-    // Textes localisés (v57) : texte « Aucune couleur » du champ
-    // et lettres des curseurs, posés par RefreshLangueUi.
-    private Controls.TextBlock? _emptyText;
-    private Controls.TextBlock? _labelR;
-    private Controls.TextBlock? _labelV;
-    private Controls.TextBlock? _labelB;
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
@@ -851,11 +811,6 @@ public class ColorPickerCustom : Control
         // carré d'aperçu (et les pastilles) paraissaient légèrement
         // flous quand ils tombaient sur des demi-pixels.
         UseLayoutRounding = true;
-
-        // Langue (v57) : au Loaded, l'héritage de Language est
-        // résolu ; ensuite OnPropertyChanged (LanguageProperty)
-        // et le callback de UiLanguage gardent les textes à jour.
-        Loaded += (_, _) => RefreshLangueUi();
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -976,11 +931,6 @@ public class ColorPickerCustom : Control
         if (d is ColorPickerCustom picker) picker.RefreshHexWatermark();
     }
 
-    private static void OnUiLanguageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is ColorPickerCustom picker) picker.RefreshLangueUi();
-    }
-
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ColorPickerCustom picker) picker.RefreshNeon();
@@ -989,99 +939,6 @@ public class ColorPickerCustom : Control
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ColorPickerCustom picker) picker.RefreshBadge();
-    }
-
-    #endregion
-
-    #region Langue (textes embarqués, nouveau v57)
-
-    // --- Langue de l'interface du contrôle (v57) ---
-    // Textes embarqués (FR/EN/DE/ES) : le contrôle se suffit à
-    // lui-même, sans le gestionnaire de langue de la vitrine.
-    // La langue effective vient de UiLanguage, sinon de la
-    // Language héritée ; hors des 4 langues, les textes
-    // retombent en anglais (Samuel, 2026-12-01, décision v55
-    // étendue à ColorPicker en v57). Même mécanisme que
-    // RichTextBoxCustom (v55) et FilePickerCustom (v56) :
-    // résolution partagée LanguageResolver (Common.cs), tables
-    // ici, textes posés en code sur les parties du template
-    // (RefreshLangueUi) — les littéraux du template ne sont
-    // que l'état d'avant OnApplyTemplate.
-
-    private static readonly Dictionary<string, string> TextesFr = new()
-    {
-        { "ColorPicker_NoColor", "Aucune couleur" },
-        { "ColorPicker_Copy", "Copier" },
-        { "ColorPicker_Copied", "Copié !" },
-        { "ColorPicker_Channel_Red", "R" },
-        { "ColorPicker_Channel_Green", "V" },
-        { "ColorPicker_Channel_Blue", "B" },
-    };
-
-    private static readonly Dictionary<string, string> TextesEn = new()
-    {
-        { "ColorPicker_NoColor", "No color" },
-        { "ColorPicker_Copy", "Copy" },
-        { "ColorPicker_Copied", "Copied!" },
-        { "ColorPicker_Channel_Red", "R" },
-        { "ColorPicker_Channel_Green", "G" },
-        { "ColorPicker_Channel_Blue", "B" },
-    };
-
-    private static readonly Dictionary<string, string> TextesDe = new()
-    {
-        { "ColorPicker_NoColor", "Keine Farbe" },
-        { "ColorPicker_Copy", "Kopieren" },
-        { "ColorPicker_Copied", "Kopiert!" },
-        { "ColorPicker_Channel_Red", "R" },
-        { "ColorPicker_Channel_Green", "G" },
-        { "ColorPicker_Channel_Blue", "B" },
-    };
-
-    private static readonly Dictionary<string, string> TextesEs = new()
-    {
-        { "ColorPicker_NoColor", "Sin color" },
-        { "ColorPicker_Copy", "Copiar" },
-        { "ColorPicker_Copied", "¡Copiado!" },
-        { "ColorPicker_Channel_Red", "R" },
-        { "ColorPicker_Channel_Green", "V" },
-        { "ColorPicker_Channel_Blue", "A" },
-    };
-
-    // Texte d'interface dans la langue effective : table
-    // embarquée choisie par LanguageResolver (UiLanguage, sinon
-    // Language héritée ; hors fr/de/es -> anglais), sinon le
-    // repli anglais du site d'appel si la clé est absente.
-    private string TexteLangue(string cle, string repliAnglais)
-    {
-        Dictionary<string, string> table =
-            LanguageResolver.ResolveTableKey(UiLanguage, Language.IetfLanguageTag) switch
-            {
-                "fr" => TextesFr,
-                "de" => TextesDe,
-                "es" => TextesEs,
-                _ => TextesEn,
-            };
-        return table.TryGetValue(cle, out string? valeur) ? valeur : repliAnglais;
-    }
-
-    // Rafraîchit les textes affichés dans la langue effective :
-    // « Aucune couleur » (champ et bouton de la Popup), bouton
-    // « Copier » et lettres des curseurs. Appelé au changement
-    // de UiLanguage, au changement de la Language héritée, au
-    // Loaded et dans OnApplyTemplate. Chaque champ est gardé
-    // null (template pas encore appliqué pendant le chargement).
-    // Le retour « Copié ! » en cours est arrêté : le bouton
-    // reprend « Copier » dans la nouvelle langue.
-    private void RefreshLangueUi()
-    {
-        _copyFeedbackTimer?.Stop();
-        if (_emptyText != null) _emptyText.Text = TexteLangue("ColorPicker_NoColor", "No color");
-        if (_clearColorButton != null) _clearColorButton.Content = TexteLangue("ColorPicker_NoColor", "No color");
-        if (_copyHexButton != null) _copyHexButton.Content = TexteLangue("ColorPicker_Copy", "Copy");
-        if (_labelR != null) _labelR.Text = TexteLangue("ColorPicker_Channel_Red", "R");
-        if (_labelV != null) _labelV.Text = TexteLangue("ColorPicker_Channel_Green", "G");
-        if (_labelB != null) _labelB.Text = TexteLangue("ColorPicker_Channel_Blue", "B");
     }
 
     #endregion
@@ -1382,16 +1239,6 @@ public class ColorPickerCustom : Control
 
     #region Template et événements
 
-    // La Language héritée change (xml:lang de la fenêtre, bascule
-    // de langue de l'app hôte) : les textes suivent, comme au
-    // changement de UiLanguage (v57). RefreshLangueUi garde ses
-    // champs null (template pas encore appliqué).
-    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
-    {
-        base.OnPropertyChanged(e);
-        if (e.Property == LanguageProperty) RefreshLangueUi();
-    }
-
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1432,10 +1279,6 @@ public class ColorPickerCustom : Control
         _copyHexButton = Template.FindName("copyHexButton", this) as Controls.Button;
         _clearColorButton = Template.FindName("clearColorButton", this) as Controls.Button;
         _hexWatermark = Template.FindName("hexWatermark", this) as Controls.TextBlock;
-        _emptyText = Template.FindName("emptyText", this) as Controls.TextBlock;
-        _labelR = Template.FindName("labelR", this) as Controls.TextBlock;
-        _labelV = Template.FindName("labelV", this) as Controls.TextBlock;
-        _labelB = Template.FindName("labelB", this) as Controls.TextBlock;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
         Grid? fieldGrid = Template.FindName("fieldGrid", this) as Grid;
 
@@ -1467,7 +1310,6 @@ public class ColorPickerCustom : Control
         RefreshNeon();
         AttachBadge(fieldGrid);
         RefreshBadge();
-        RefreshLangueUi();
     }
 
     private void FieldButton_Click(object sender, RoutedEventArgs e)
@@ -1489,7 +1331,7 @@ public class ColorPickerCustom : Control
         {
             return;
         }
-        if (_copyHexButton != null) _copyHexButton.Content = TexteLangue("ColorPicker_Copied", "Copied!");
+        if (_copyHexButton != null) _copyHexButton.Content = "Copié !";
         _copyFeedbackTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
         _copyFeedbackTimer.Tick -= CopyFeedbackTimer_Tick;
         _copyFeedbackTimer.Tick += CopyFeedbackTimer_Tick;
@@ -1499,7 +1341,7 @@ public class ColorPickerCustom : Control
     private void CopyFeedbackTimer_Tick(object? sender, EventArgs e)
     {
         _copyFeedbackTimer?.Stop();
-        if (_copyHexButton != null) _copyHexButton.Content = TexteLangue("ColorPicker_Copy", "Copy");
+        if (_copyHexButton != null) _copyHexButton.Content = "Copier";
     }
 
     // La Popup vient de s'ouvrir : le focus va au champ Hex (on peut
@@ -1797,7 +1639,7 @@ public class ColorPickerCustom : Control
         FrameworkElementFactory emptyText = new(typeof(Controls.TextBlock));
         emptyText.Name = "emptyText";
         emptyText.SetValue(Controls.Grid.ColumnProperty, 1);
-        emptyText.SetValue(Controls.TextBlock.TextProperty, "No color");
+        emptyText.SetValue(Controls.TextBlock.TextProperty, "Aucune couleur");
         emptyText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         emptyText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
         emptyText.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
@@ -1902,7 +1744,7 @@ public class ColorPickerCustom : Control
         // d'avant.
         FrameworkElementFactory clearColorButton = new(typeof(Controls.Button));
         clearColorButton.Name = "clearColorButton";
-        clearColorButton.SetValue(Controls.ContentControl.ContentProperty, "No color");
+        clearColorButton.SetValue(Controls.ContentControl.ContentProperty, "Aucune couleur");
         clearColorButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
         clearColorButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
         clearColorButton.SetValue(Controls.Control.PaddingProperty, new Thickness(8, 2, 8, 2));
@@ -1916,9 +1758,9 @@ public class ColorPickerCustom : Control
         popupPanel.AppendChild(clearColorButton);
 
         // Les trois curseurs R / V / B, chacun avec sa valeur 0-255.
-        popupPanel.AppendChild(BuildSliderRow(templatedParent, "R", "labelR", "sliderR", "valueR"));
-        popupPanel.AppendChild(BuildSliderRow(templatedParent, "G", "labelV", "sliderV", "valueV"));
-        popupPanel.AppendChild(BuildSliderRow(templatedParent, "B", "labelB", "sliderB", "valueB"));
+        popupPanel.AppendChild(BuildSliderRow(templatedParent, "R", "sliderR", "valueR"));
+        popupPanel.AppendChild(BuildSliderRow(templatedParent, "V", "sliderV", "valueV"));
+        popupPanel.AppendChild(BuildSliderRow(templatedParent, "B", "sliderB", "valueB"));
 
         // Champ Hex : le TextBox par-dessus son watermark (comme le
         // mode éditable du ComboBoxCustom). Le watermark est DERRIÈRE
@@ -1975,7 +1817,7 @@ public class ColorPickerCustom : Control
         copyHexButton.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 0, 0));
         copyHexButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         copyHexButton.SetValue(Controls.Control.PaddingProperty, new Thickness(8, 2, 8, 2));
-        copyHexButton.SetValue(Controls.ContentControl.ContentProperty, "Copy");
+        copyHexButton.SetValue(Controls.ContentControl.ContentProperty, "Copier");
         copyHexButton.SetBinding(
             Controls.Control.ForegroundProperty,
             new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
@@ -2099,7 +1941,7 @@ public class ColorPickerCustom : Control
     /// (flèches, Début, Fin...) : on ne touche pas à OnKeyDown (RA4.3).
     /// </summary>
     private static FrameworkElementFactory BuildSliderRow(
-        WPF.Data.RelativeSource templatedParent, string lettre, string nomEtiquette, string nomCurseur, string nomValeur)
+        WPF.Data.RelativeSource templatedParent, string lettre, string nomCurseur, string nomValeur)
     {
         FrameworkElementFactory rangee = new(typeof(Controls.Grid));
         rangee.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 0, 2));
@@ -2115,7 +1957,6 @@ public class ColorPickerCustom : Control
         rangee.AppendChild(colValeur);
 
         FrameworkElementFactory etiquette = new(typeof(Controls.TextBlock));
-        etiquette.Name = nomEtiquette;
         etiquette.SetValue(Controls.Grid.ColumnProperty, 0);
         etiquette.SetValue(Controls.TextBlock.TextProperty, lettre);
         etiquette.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);

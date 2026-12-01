@@ -1,0 +1,632 @@
+Log — version 53 (CustomObjectWPF)
+====================================
+Date : 2026-11-30. Corrections du rapport de test v52 de Samuel
+(721 OK, 18 Problème, 36 lignes actionnables, 94 textes libres,
+17 captures). Travail par lots (librairie, vitrine, langue,
+finalisation), compilation vérifiée à chaque étape.
+
+1. PÉRIMÈTRE DÉCIDÉ (feu vert conditionnel de Samuel, 2026-11-30 :
+   « Oui si tout ce qui est dit dans le rapport est corrigé, alors
+   ça devrais être good » — pousser seulement si TOUT le rapport
+   est corrigé + vérifié)
+------------------------------------------------------------------------
+- La v53 = corriger TOUT ce qui est écrit dans le rapport de test
+  v52. Top 3 de Samuel : 1. les crashs, 2. les propriétés à
+  corriger, 3. les visuels. Ensuite : explications manquantes,
+  propriétés à ajouter, exemples de propriétés partagées à
+  supprimer.
+- Décisions de Samuel (2026-11-30 21:24) : enlever les cartes
+  d'exemples des propriétés partagées, GARDER la carte de liens
+  en haut de chaque page ; tout porte le nom de la propriété
+  (page Données -> « Data ») ; Rating Star* -> Icon* (accord) ;
+  Toast : le rework est dans le rapport, à faire en v53 ;
+  MarkdownPreview : bouton de bascule VISIBLE Source ⇄ Aperçu
+  dans la barre d'outils + explication claire (l'édition directe
+  dans l'aperçu rendu, vrai live preview Obsidian, = plus gros,
+  pas pour la v53) ; témoin du générateur visible + étiqueté +
+  expliqué ; thème Vert plus vert/différent + un 4e thème
+  personnalisé ; page Thèmes reconstruite au complet (vrai
+  exemple : playground + code).
+- Architecture (2026-11-30 21:29, précisé par Samuel) : les
+  EXEMPLES restent dans MainWindow (ce sont des explications) ;
+  on ne migre dans la librairie QUE ce qui est important au BON
+  FONCTIONNEMENT CONSTANT de l'objet (ex. le scroll centralisé).
+  Un contrôle doit fonctionner tout seul dans un projet externe.
+- Note de Samuel (2026-11-30 21:30) : les corrections du
+  RichTextBoxCustom font partie de la v53 (poussées avec, ou
+  juste après) — jamais abandonnées. La v53 ne contient PAS le
+  NuGet : trop tôt, pas fini (une prochaine mise à jour future).
+- Hors rapport (déjà décidés) : suppression des icônes de la
+  boîte à outils (H1), LICENSE Unlicense (H2), ligne « Created
+  by samikaz35 » dans le README (H3), cahier v2.5 règles 11.7 +
+  17.10 (H4), VERSION 53 + logs (H5), gabarit de test à jour
+  (H6, règle 11.7).
+
+2. CORRECTIONS POINT PAR POINT (rapport v52)
+------------------------------------------------------------------------
+CRASHS
+- C1 RichTextBox Clear Formatting : ApplyPropertyValue(...,
+  UnsetValue) plantait (ArgumentException) -> remplacé par
+  TextSelection.ClearAllProperties() + remise de l'alignement
+  à gauche. Même contrat (police, taille, gras, italique,
+  soulignés, couleurs, surligneur effacés).
+- C2 Générateur : une valeur en négatif plantait l'app ->
+  validation partout dans les éditeurs (les tailles, coins et
+  épaisseurs négatifs sont bornés à 0, jamais de crash).
+- C3 RichTextBox molette (image13) : le crash venait du handler
+  de la page (MainWindow), pas de la librairie : e.OriginalSource
+  peut être un FlowDocument (ni Visual ni Visual3D) quand la
+  molette est sur le texte -> VisualTreeHelper.GetParent levait
+  InvalidOperationException. Corrigé : remontée par l'arbre
+  logique dans ce cas + exemption RichTextBoxCustom. Côté
+  librairie, l'éditeur et l'aperçu gèrent eux-mêmes leur molette
+  (3 lignes par cran, Handled seulement quand ça défile ; sinon
+  la page défile).
+
+PROPRIÉTÉS À CORRIGER / AJOUTER
+- P1 RichTextBox : les 17 infobulles de la barre + le libellé
+  « Source ⇄ Aperçu » + la barre de statut passent par
+  LanguageManager (26 clés symboliques RichTextBox_*, FR + EN),
+  réappliquées sur LanguageChanged. Repli anglais tant que les
+  clés ne sont pas dans la table.
+- P2 DatePicker CalendarBackground (image9) : le rectangle blanc
+  n'était pas dans le calendrier, c'était le champ de la carte
+  suivante qui dépassait à droite de la Popup (Popup ~190 px,
+  champ 220 px). Corrigé : la Popup est au moins aussi large que
+  le champ (MinWidth = ActualWidth).
+- P3 DatePicker DisplayDate : OnButtonClick forçait DisplayDate
+  = SelectedDate à chaque ouverture (la valeur posée était
+  perdue). Corrigé : l'ouverture respecte DisplayDate ; il suit
+  ensuite la navigation, la date cliquée et la date tapée.
+  Exemple juin 2027, description t0426 remplacée.
+- P4 Divider TextPadding : SUPPRIMÉ (DP + propriété + usages).
+  La marge intérieure de la pastille reste automatique (8 px
+  dans le sens du trait, 2 px dans l'autre) ; TextSpacing
+  remplace toujours les côtés dans le sens du trait.
+- P5 Divider Badge : SUPPRIMÉ (les 6 DPs Badge*, OnBadgeChanged,
+  EnsureBadge, RefreshBadge, champ _badge). BadgeHelper
+  (Common.cs) intact : les autres contrôles l'utilisent.
+- P6 Divider Thickness : le titre affichait « épaisseur » (clé
+  r0069) -> titre en dur « Thickness ». La clé r0069 reste
+  (utilisée page Badge).
+- P7 PasswordReveal EyeWidth / RevealImage (image12) : l'œil
+  faisait grandir le champ (ligne Auto, image sans hauteur max).
+  Corrigé : RefreshEyeMaxHeight() plafonne l'image à la hauteur
+  du champ (valeurs réelles, SizeChanged + RefreshStrength) ;
+  marges verticales 6 -> 2. Champ 42 px + EyeWidth 60 : l'œil
+  est plafonné à 32 px, le champ reste à 42 px.
+- P8 RichTextBox MarkdownPreview : nouveau bouton de bascule
+  visible ToggleButton « Source ⇄ Aperçu » au bout de la barre
+  (coché = MarkdownPreview). En aperçu, les boutons de mise en
+  forme sont désactivés un par un, sauf la bascule (le trigger
+  qui désactivait toute la barre est retiré). Description
+  clarifiée ; l'édition directe dans l'aperçu n'est PAS faite
+  (hors v53, dit dans la description).
+- P9 RichTextBox SearchText (image14) : la sélection tombait 2
+  caractères trop tôt (GetPositionAtOffset compte aussi les
+  balises). Réécrit : texte brut reconstruit Run par Run,
+  déplacements uniquement dans un Run (décalages = purs
+  caractères). + Bouton loupe dans la barre : mini Popup de
+  recherche (champ + Suivant / Précédent + « Introuvable »),
+  recherche en direct à chaque frappe, Entrée = suivant,
+  Maj+Entrée = précédent, Échap = fermer.
+- P10 RichTextBox ShowToolbar (image15) : deux causes. (1) Les
+  popups de couleur étaient StaysOpen=false : la Popup captait
+  la souris et avalait les clics sur la Popup du ColorPicker ->
+  le surligneur (et la couleur de texte) semblaient ne pas
+  marcher. Passées à StaysOpen=true. (2) Le menu hamburger
+  (StaysOpen=false) captait la souris quand un bouton y était
+  rangé : il est refermé avant d'ouvrir une popup ou une liste.
+  Listes police/taille : MaxDropDownHeight=200 + molette
+  branchée sur leur ScrollViewer interne. Bonus : après une
+  couleur, la sélection est réduite à son extrémité pour que le
+  résultat soit visible.
+- P11 RichTextBox Zoom : propriété inchangée (elle est bonne) ;
+  description clarifiée + 2e carte (Zoom 0.75, texte plus petit).
+- P12 RichTextBox WordCount/CharacterCount : nouvelle propriété
+  ShowStatusBar (bool, défaut VRAI) + barre de statut en bas du
+  contrôle (« X mots · Y caractères », texte traduit). Les DP
+  WordCount / CharacterCount restent la source (les bindings
+  des cartes marchent toujours).
+- P13 SearchBox DropdownBackground : les items liaient leur fond
+  à SuggestionBackground seulement (blanc) -> cadre jaune,
+  items blancs. Corrigé : fond/bordure des items = MultiBinding
+  FirstNonNullBrushConverter(DropdownBackground,
+  SuggestionBackground), comme le cadre.
+- P14 SearchBox ClearIconHoverBackground : boutons loupe/X fixes
+  28x28, le cercle dépassait de 2 px à 32 px de haut. Corrigé :
+  RefreshIconButtonSizes() (carré = ActualHeight - bordure -
+  Padding - 2 px d'air). Même correctif appliqué au X du
+  TextBoxCustom (lot G, même cause, signalé par le lot C).
+- P15 Rating : StarSize / StarSpacing / StarShape RENOMMÉS
+  IconSize / IconSpacing / IconShape (DP + CLR + usages
+  internes, librairie + vitrine + générateur par réflexion +
+  gabarit + README ; l'enum RatingShape et son membre Star ne
+  changent PAS). Flamme redessinée : un trou en bas (flamme
+  intérieure creuse, FillRule EvenOdd) — ne ressemble plus à
+  une feuille.
+- P16 ProgressBar CornerRadius : l'exemple « Pilule (1000) »
+  était trop exagéré -> valeur 8, titre « CornerRadius »,
+  description refaite (0 = vif, 6 = défaut, 8 = ici, 1000 =
+  pilule). La carte a ensuite été SUPPRIMÉE par S1 (les cartes
+  de propriétés partagées partent sur les pages partagées) :
+  les nouveaux textes t0388/t0389 sont conservés ici au cas où
+  Samuel voudrait la carte de retour.
+- P17 ComboBox MaxDropDownHeight : la piste de la scrollbar
+  était un rectangle aux coins vifs qui dépassait du cadre
+  arrondi du dropdown -> nouvelle propriété
+  ScrollBarTrackCornerRadius (défaut 6 = suit
+  ScrollBarCornerRadius).
+- P18 CardCustom HeaderBackground : le bandeau avait un Padding
+  0,6,0,6 -> 12,6,12,6 : le titre est décollé de 12 px des
+  bords (aligné avec le contenu). Hauteur du bandeau inchangée.
+- P19 Divider LineStyle : nouvelle propriété LinePattern
+  (string, défaut null = LineStyle s'applique ; renseignée, elle
+  prime sur LineStyle). Séparateurs , / espace / ;, lecture
+  InvariantCulture, valeurs invalides ignorées sans planter,
+  négatifs ramenés à 0. RA4.1 vérifié : ni Separator ni Line ne
+  fournissent un motif en texte.
+- P20 PasswordReveal ShowPasswordStrength : les 4 regex sont
+  maintenant montrées (nouvelle carte « les 4 règles », 4
+  exemples : abc = faible, abcd1234 = moyen, Abcdef1234 = bon,
+  Abcdef1234!x = fort). Seuils vérifiés : Fort = 12+ caractères
+  ET 4 types ; Bon = 10+ ET 3 types ; Moyen = 8+ ET 2 types.
+- P21 TimePicker : le Popup suit le TimePicker quand la fenêtre
+  / le contenu scrolle (comportement) + nouvelles propriétés
+  HoverBackground (null = Background), HoverBorderBrush (null =
+  BorderBrush), ClockButtonHoverBackground (null = voile gris),
+  ButtonCornerRadius (défaut 6 : le bouton n'est plus carré).
+- P22 ScrollViewer : ScrollBarTrackCornerRadius (voir P17) +
+  ScrollBarArrowBackground (null = transparent),
+  ScrollBarArrowHoverBackground (null = garde ArrowBackground),
+  ScrollBarArrowForeground (null = ScrollBarThumbBrush).
+- P23 TextBox : nouvelle propriété ErrorBorderThickness
+  (Thickness?, défaut null = BorderThickness du champ). Le
+  trigger IsValid=false pose la bordure rouge + l'épaisseur ;
+  la taille du champ ne change pas.
+- P24 Toast : MessageForeground et Position (4 coins)
+  EXISTAIENT déjà (vérifié, cartes gardées). Nouveau : Host
+  (FrameworkElement?, null) — le toast s'affiche dans le coin
+  Position DE L'HÔTE, comme si c'était la fenêtre. Sans Host,
+  le toast s'affiche dans le coin de son parent direct (le
+  mettre dans le Grid racine de la fenêtre pour les bords de
+  l'écran). Le toast garde sa place dans la mise en page.
+- P25 ToggleSwitch : nouvelle propriété InvertOnOff (bool,
+  défaut faux) — inverse l'affichage on/off (pastille, piste,
+  images, contenus) SANS changer IsChecked. La glisse de la
+  pastille est animée en code (150 ms, trigger supprimé).
+- P26 TagBox TagBackground / TagForeground : exemples trop pâles
+  (-> Orange / blanc sur bleu foncé, contraste franc).
+- P27 AutoCompleteBox : les 12 propriétés de scrollbar (8
+  anciennes + 4 nouvelles, mêmes noms/défauts que les autres).
+- P28 ColorPicker : 9 propriétés — DropdownBackground (null =
+  blanc), DropdownBorderBrush (null = #FFABADB3),
+  DropdownBorderThickness (1), DropdownCornerRadius (null =
+  CornerRadius du champ), PresetSwatchSize (24, min 8),
+  PresetSwatchSpacing (2, min 0), PresetSwatchCornerRadius (4),
+  PresetSwatchBorderBrush (null = #FFABADB3),
+  PresetSwatchHoverBorderBrush (null = noir).
+- P29 FilePicker : rien à changer — HoverBackground,
+  HoverBorderBrush, ButtonHoverBackground existent déjà, mêmes
+  noms/défauts que ButtonCustom (vérifié). Les 3 cartes hover
+  sont déplacées sur la page partagée Hover.
+- P30 Scrollbar partagée : les 4 nouvelles propriétés ajoutées à
+  ScrollViewerCustom, ComboBoxCustom, ListBoxCustom,
+  AutoCompleteBoxCustom (mêmes noms/défauts partout) + les 12
+  sur SearchBoxCustom et TagBoxCustom (lot G). Page partagée
+  Scrollbar créée (cartes déplacées + nouvelles).
+- P31 Molette ListBox / ComboBox : le mécanisme existait déjà
+  (3 lignes par cran) ; il manquait une exemption dans le
+  handler de la page pour ScrollViewerCustom (ajoutée, puis le
+  handler de la page a été supprimé — voir A1).
+- P32 RichTextBox : nouvelles propriétés
+  ToolbarDropDownBackground / ToolbarDropDownForeground /
+  ToolbarDropDownBorderBrush (Brush, null = système, une seule
+  série pour les deux listes police/taille ; la bordure est
+  posée sur la combo, elle sert aussi au champ fermé).
+
+VISUELS
+- V1 CheckBox : en thème sombre, le texte restait noir (le style
+  implicite WPF pose Foreground = ControlTextBrush par un
+  Setter, qui bat l'héritage). Corrigé : le constructeur pose
+  SetResourceReference(ForegroundProperty,
+  ThemeManager.ForegroundKey). Compromis RA5.4 documenté dans
+  le code (un attribut XAML reprend le dessus, un Setter de
+  Style non ; sans ThemeManager, le noir du style implicite
+  reprend).
+- V2 ProgressBar + CircularProgressBar : le % était noir en
+  thème noir. Corrigé : PercentageForeground passe de Black à
+  null (retombée sur Foreground) + Foreground suit le thème
+  (même mécanisme que V1).
+- V3 NumericUpDown (images 10/11) : les symboles des boutons
+  sont maintenant DESSINÉS (géométrie Path 10x10) au lieu de
+  glyphes de police — les 4 options Symbols ont la même taille
+  et la même épaisseur (avant, « - » ressemblait à un point,
+  « ^ » / « v » étaient minuscules).
+- V4 SearchBox (image16) : 11 exemples sans Width s'étiraient
+  sur toute la largeur de la carte -> Width="320" ajouté (la
+  carte NeonRadius faisait 320 px, les autres ~1100 px).
+- V5 TextBox (image17) : TextBoxCustom n'avait AUCUN MinWidth /
+  MinHeight (contrairement aux autres champs) -> 200x32 posés
+  (RA5.7) + 15 exemples uniformisés (320x42). Les cartes
+  d'erreur restent plus hautes (message sous le champ, voulu).
+- V6 TabControl : deux fonds superposés (DockPanel blanc +
+  ContentBackground blanc) -> DockPanel transparent, barre =
+  FirstNonNull(TabBackground, Background), contenu =
+  FirstNonNull(ContentBackground, Background), ContentBackground
+  défaut blanc -> null (= Background). Changement de défaut
+  délibéré (demande de Samuel via le rapport, RA1.2).
+- V7 TagBox : la zone de saisie descendue de 3 px de plus
+  (Margin 0,4,0,0 -> 0,7,0,0, après les 2 px de la v45).
+- V8 AutoCompleteBox (image8) : 6 cartes sans Width="320"
+  s'étiraient -> Width ajouté (même cause que V4).
+- V9 Page Néon (images 3/4/5) : le playground créait le
+  CircularProgressBar avec Width=240 et hauteur 120 -> la piste
+  (Ellipse) s'étirait en 240x120, le néon dessinait un gros halo
+  elliptique. Corrigé : la piste est rendue carrée sur le plus
+  petit côté et centrée (cercle de 120 px centré). Images 4/5
+  (bouton écrasé, pagination floue) : pistes notées par le lot D
+  (Width=240 forcé ; néon sur le contrôle entier ?), pas de
+  correctif identifié dans les fiches — à vérifier visuellement
+  par Samuel (voir §6).
+- V10 Thème Vert : trop similaire au Clair -> rendu plus vert
+  (fond #FFE3F2E3, accent #FF42A227, texte #FF0B3D0B).
+- V11 Sidebar : la scrollbar a retrouvé son spacing avec les
+  boutons et son background (piste ThemeBorder, pastille
+  ThemeForegroundSecondary, survol ThemeAccent).
+- V12 Slider : un petit label de valeur sous chaque exemple
+  (17 TextBlock liés à Value, nombre seul, pas de clé).
+- V13 RangeSlider : nouvelle propriété ShowValuesLabel (bool,
+  défaut faux) — les deux valeurs en permanence sous le slider
+  (« 20 – 80 », format ValueTooltipFormat), rangée Collapsed
+  quand faux (le layout ne change pas).
+- V14 RadioButton : la carte GroupName montre maintenant DEUX
+  groupes (Taille / Couleur) + nouvelle propriété
+  HoverBackground (Brush, null = Background) pour le fond du
+  cercle au survol.
+- V15 Temps de chargement : NON CORRIGÉ (voir §6) — investigué,
+  rien de sûr trouvé (ni dans l'app, ni dans la bascule de
+  langue).
+
+EXPLICATIONS MANQUANTES
+- E1 Page Thèmes : reconstruite au complet — explication « Comment
+  ça marche » (3 étapes : créer un Theme, RegisterTheme,
+  ApplyTheme), carte des 4 thèmes, playground « Créer ton thème »
+  (choisir les couleurs, aperçu, « Appliquer mon thème » : le
+  thème est enregistré sous le nom « Custom » et appliqué à toute
+  l'appli, il apparaît aussi dans le sélecteur de la barre).
+- E2 Thème personnalisé : 4e thème Sunset (coucher de soleil,
+  défini dans la librairie, ThemeManager.cs) + le thème Custom
+  du playground.
+- E3 SpellCheckEnabled : vérifié — le correcteur WPF suit la
+  langue du contrôle (EN/FR/DE/ES), mais la bascule FR/EN de
+  LanguageManager ne touchait pas à xml:lang. Corrigé :
+  RichTextBoxCustom pose explicitement la langue du RichTextBox
+  interne depuis LanguageManager.Current (fr-FR / en-US / de-DE
+  / es-ES) à chaque changement de langue et réactive le
+  correcteur. Sans table enregistrée (projet externe), il garde
+  la langue héritée (comportement WPF normal).
+- E4 Page Data : le badge disparaît après la désélection
+  (traité côté vitrine).
+- E5 Page Données -> « Data » (les deux langues : nav_data,
+  h0005). Le nom de la propriété, comme demandé.
+- E6 Page Coins arrondis -> « CornerRadius » (les deux langues :
+  nav_coins, h0002).
+
+GÉNÉRATEUR
+- G1 Validation partout (voir C2).
+- G2 Color pickers croppés (image1) : le dropdown est
+  responsive (les cases de couleurs ne sont plus coupées).
+- G3 CornerRadius : bascule « Valeurs différentes / Valeur
+  unique » — mettre plusieurs radius ou un seul (image2).
+- G4 Bouton Copier ajouté (générateur).
+- G5 Témoin : visible + étiqueté (« Témoin — contrôle non
+  modifié » / « Modifié », t1392/t1393) + explication (t1394 :
+  le témoin est le même contrôle, sans aucune modification ;
+  le XAML généré ne liste que les différences).
+- G6 Blocs de code : bouton Copier sur les 77 blocs de code
+  (t1390 « Copier », t1391 « Copié ! » avec ✓ en code).
+
+EXEMPLES DE PROPRIÉTÉS PARTAGÉES (S1)
+- Supprimés des pages de contrôles (29 contrôles concernés) :
+  les cartes d'exemples Néon, CornerRadius, Badge, Border,
+  Watermark. GARDÉES : les cartes de liens en haut de chaque
+  page (+ 2 nouveaux liens : Hover, Scrollbar, sur les pages
+  concernées). Conséquences : 680 -> 563 cartes TitrePropriete
+  (524 exemples + 39 blocs) ; 132 clés mortes retirées de la
+  table (118 + 14) ; 2 nouvelles pages partagées (Hover,
+  Scrollbar) ; les descriptions déplacées déménagent avec leur
+  carte (même clé, pas de renumérotation).
+
+ARCHITECTURE (A1, décision 21:29)
+- WheelScrollHelper dans Common.cs (FindInnerScrollViewer +
+  ScrollInnerList, 3 lignes par cran, recopiés mot pour mot
+  depuis ListBoxCustom / ComboBoxCustom) ; ListBoxCustom et
+  ComboBoxCustom appellent maintenant le helper (copies privées
+  supprimées, comportement strictement identique).
+- ScrollViewerCustom a maintenant un handler PreviewMouseWheel
+  (handledEventsToo = true) qui défile le viewer lui-même (pas
+  e.Delta brut = 120 px par cran, comme l'ancien handler de la
+  vitrine ; Shift+molette = laissé passer, horizontal natif).
+  Il laisse les contrôles défilables imbriqués gérer leur propre
+  molette (NumericUpDown, ListBox, ComboBox, RichTextBox,
+  ScrollViewer imbriqué qui peut défiler dans le sens voulu).
+- Les 2 handlers molette de MainWindow.xaml.cs (contentScroll,
+  sidebarScroll) sont SUPPRIMÉS (le ScrollViewerCustom reprend
+  ce comportement en interne). contentScroll.ScrollToTop() et
+  les x:Name restent (navigation + barre latérale).
+- NON FAIT (voir §6) : les 3 événements de changement manquants
+  (NumericUpDown ValueChanged, ComboBox SelectionChanged,
+  DatePicker SelectedDateChanged) — les rustines
+  DependencyPropertyDescriptor (SurveillerNombre,
+  SurveillerSelection, SurveillerGen) restent dans MainWindow.
+
+HORS RAPPORT (H1-H6)
+- H1 Icônes de la boîte à outils : SUPPRIMÉES à la demande de
+  Samuel — 31 fichiers Icons/*.bmp, l'attribut [ToolboxBitmap]
+  sur les 31 contrôles, le bloc EmbeddedResource du .csproj
+  (dossier Icons/ supprimé, il était vide). Les icônes visuelles
+  des contrôles ne sont PAS touchées (images base64 œil / loupe
+  / X dans SearchBox / PasswordBox, icônes de la barre
+  RichTextBox dessinées en code).
+- H2 LICENSE (Unlicense) à la racine : texte standard, 0 nom
+  (ni « Samuel », ni « samikaz35 »), aucune condition.
+- H3 README : ligne « Created by [samikaz35]
+  (https://github.com/samikaz35) » sous le titre (elle manquait
+  dans le README du repo v52) ; v53 ; compteurs comptés par
+  script (524 exemples + 39 blocs, 42 pages, 31 contrôles) ;
+  tableaux mis à jour (Divider : TextPadding + 6 Badge* retirés,
+  LinePattern ajouté ; Rating Star* -> Icon* ; nouvelles
+  propriétés ajoutées : ErrorBorderThickness, InvertOnOff,
+  ShowValuesLabel, HoverBackground, ToolbarDropDown*,
+  ShowStatusBar, ScrollBar* (12) sur 6 contrôles,
+  ScrollBarTrackCornerRadius + ScrollBarArrow*, TimePicker
+  Hover* + ClockButtonHoverBackground + ButtonCornerRadius,
+  ColorPicker Dropdown* + PresetSwatch*, Toast Host) ;
+  historique v53. Base utilisée : le README du repo à HEAD
+  (anglais, v52) — le README du miroir était périmé (français,
+  v46) et a été remplacé par celui du repo avant mise à jour.
+- H4 Cahier v2.5 : le fichier racine manquait dans le miroir —
+  copie des exports (contient 11.7 + 17.10). Rien d'autre
+  modifié (reste v2.5, c'est Samuel qui décidera).
+- H5 VERSION 52 -> 53 (Version.cs : constante + commentaire +
+  historique v53) + Log-v53.txt (ce fichier) +
+  Updates-v54.txt (remplace Updates-v53.txt, qui est SUPPRIMÉ).
+- H6 Gabarit de test (règle 11.7) : régénéré depuis le code
+  final — 722 propriétés extraites (DPs + lecture seule) + 18
+  événements, 31 contrôles ; build_rapport.py adapté (v53,
+  2026-11-30) ; template régénéré (42 tables, 765 lignes de
+  propriétés : 722 + 31 héritées + 12 événements) ; section UI
+  mise à jour (42 pages, thème Sunset, pages Hover / Scrollbar,
+  Data, CornerRadius, page Thèmes reconstruite).
+
+3. FICHIERS LIVRÉS (par lot)
+------------------------------------------------------------------------
+- Lot A (RichTextBox) : CustomObjectWPF/Model/
+  RichTextBoxCustom.cs (C1, C3, P1, P8, P9, P10, P11, P12, P32,
+  E3) + correctif C3 dans MainWindow.xaml.cs.
+- Lot B (DatePicker / Divider / Card) : DatePickerCustom.cs
+  (P2, P3), DividerCustom.cs (P4, P5, P6, P19), CardCustom.cs
+  (P18).
+- Lot C (mots de passe / SearchBox / TextBox / TagBox /
+  TabControl) : PasswordRevealCustom.cs (P7, P20),
+  SearchBoxCustom.cs (P13, P14), TextBoxCustom.cs (P23, V5),
+  TagBoxCustom.cs (P26, V7), TabControlCustom.cs (V6).
+- Lot D (Rating / Toggle / Radio / Sliders / CheckBox /
+  ProgressBars) : RatingCustom.cs (P15), ToggleSwitchCustom.cs
+  (P25), RadioButtonCustom.cs (V14), RangeSliderCustom.cs (V13),
+  CheckBoxCustom.cs (V1), CircularProgressBarCustom.cs (V2, V9),
+  ProgressBarCustom.cs (V2).
+- Lot E (scrollbars / hovers / ColorPicker / Toast / TimePicker)
+  : ScrollViewerCustom.cs, ComboBoxCustom.cs, ListBoxCustom.cs,
+  AutoCompleteBoxCustom.cs, TimePickerCustom.cs,
+  ColorPickerCustom.cs, ToastCustom.cs, NumericUpDownCustom.cs
+  (P17, P21, P22, P24, P27, P28, P29, P30, P31, V3, V8) +
+  nouvelles pages partagées Hover / Scrollbar.
+- Lot F (architecture A1) : Common.cs (WheelScrollHelper).
+- Lot G (phase 1.5) : SearchBoxCustom.cs, TagBoxCustom.cs
+  (ScrollBar* x12), TextBoxCustom.cs (X responsive),
+  ListBoxCustom.cs, ComboBoxCustom.cs (WheelScrollHelper),
+  ScrollViewerCustom.cs (handler molette) + suppression des 2
+  handlers molette de MainWindow.xaml.cs.
+- Vitrine (pages + générateur + thèmes + langue) :
+  MainWindow.xaml, MainWindow.xaml.cs, LanguageStrings.cs,
+  LanguageResources.xaml, ThemeManager.cs (thème Vert + Sunset),
+  table-v53.json (1056 clés).
+- Finalisation (H1-H6) : les 31 fichiers de contrôles
+  (retrait [ToolboxBitmap] uniquement),
+  CustomObjectWPF/CustomObjectWPF.csproj (retrait
+  EmbeddedResource Icons), LICENSE (nouveau), README.md,
+  Cahier_de_regles_CustomObjectWPF-v2.5.md (copie exports),
+  CustomObjectWPF/Model/Version.cs, Log-v53.txt (ce fichier),
+  Updates-v54.txt (nouveau), CustomObject/Rapport/Rapport vXX
+  - CustomObjectWPF (Template).docx (régénéré).
+- SUPPRIMÉS : CustomObjectWPF/Icons/*.bmp (31 fichiers),
+  CustomObjectWPF/Updates Logs/Updates-v53.txt.
+- NON modifiés : CustomObject/Rapport/Rapport v52 -
+  CustomObjectWPF.docx (le rapport REMPLI de Samuel — jamais
+  modifié), CustomObject/Cahier de règles — CustomObjectWPF.md
+  (le fichier de Samuel dans CustomObject), .gitattributes,
+  .gitignore, Window1.xaml, App.xaml.
+
+4. VÉRIFICATIONS (toutes ici, .NET 10 SDK, EnableWindowsTargeting)
+------------------------------------------------------------------------
+- Compilation de la solution complète après finalisation :
+  0 erreur, 16 avertissements (préexistants, nullable CS8618 /
+  CS8601 dans Button / CheckBox / RadioButton / Slider /
+  ToggleSwitch ; ZÉRO dans le code v53).
+- Comptes par script (miroir final) : 563 usages TitrePropriete
+  = 524 exemples + 39 blocs de code ; 42 pages XAML (uniques) ;
+  42 _navItems ; 31 contrôles (_navControles) ; table de langue
+  1056 clés (FR + EN).
+- Gabarit de test vérifié : 42 tables, 765 lignes (722
+  propriétés + 31 « Propriétés héritées » + 12 « Événements ») ;
+  les 31 tables de contrôles correspondent EXACTEMENT aux
+  propriétés extraites du code final (0 écart) ; les propriétés
+  ajoutées y sont, les retirées (TextPadding, Badge* de Divider)
+  n'y sont plus, les renommées y sont sous leur nouveau nom
+  (IconSize / IconSpacing / IconShape).
+- Diff propriétés v52 -> v53 (depuis le code) : 658 -> 722
+  (+74 ajoutées, -10 retirées, 0 événement ajouté/retiré, 18 au
+  total). Ajouts : ScrollBar* x12 (AutoCompleteBox, SearchBox,
+  TagBox), x4 (ComboBox, ListBox, ScrollViewer), ColorPicker x9,
+  TimePicker x4, RichTextBox x4, Toast Host, TextBox
+  ErrorBorderThickness, ToggleSwitch InvertOnOff, RangeSlider
+  ShowValuesLabel, RadioButton HoverBackground, Divider
+  LinePattern. Retraits : Divider TextPadding + 6 Badge*,
+  Rating Star* (renommés, pas perdus).
+- Fins de ligne préservées (RA9.4) : .cs CRLF, README LF, logs
+  CRLF, UTF-8 sans BOM (vérifié par script sur chaque fichier
+  modifié/créé).
+- Icônes : 0 occurrence de ToolboxBitmap dans les 31 fichiers
+  de contrôles, 0 fichier .bmp restant (dossier Icons/ supprimé).
+  La mention historique dans Version.cs (v43) et les anciens
+  logs restent (c'est l'historique, pas du code).
+- LICENSE : 0 occurrence de « Samuel » / « samikaz35 » ; le mot
+  « copyright » n'apparaît que dans le texte standard de
+  l'Unlicense (« In jurisdictions that recognize copyright
+  laws... », la dédicace au domaine public).
+- Limite honnête : le rendu visuel et le comportement live ne
+  peuvent pas être testés ici (pas de WPF sous Linux) — test
+  visuel Windows à Samuel, comme d'habitude (surtout : P7 œil
+  plafonné, P9 recherche exacte, P10 surligneur, V6 un seul
+  fond, V9 images 4/5, molette imbriquée / RichTextBox / barre
+  latérale, thèmes Vert + Sunset, témoin du générateur).
+
+5. BUGS TROUVÉS PAR LA RELECTURE (corrigés avant livraison)
+------------------------------------------------------------------------
+- B1 (finalisation). Le README du miroir était périmé (français,
+  v46, 30 contrôles, 550 exemples) alors que le README du repo à
+  HEAD 5df07d7 est en anglais, v52 (641 exemples, 39 blocs).
+  Correctif : base = README du repo (vérifié par hash blob
+  f21bc8cf...), puis mise à jour v53. Le README français v46 du
+  miroir n'a PAS été poussé tel quel (il aurait remplacé
+  l'anglais v52 par un français périmé).
+- B2 (finalisation). Le dossier CustomObject/Rapport/ manquait
+  entièrement dans le miroir (ni le rapport rempli v52, ni le
+  template). Correctif : dossier recréé avec le template v53
+  régénéré seulement. Le rapport rempli v52 existe dans le repo
+  et dans ~/workspace/user/files/ — jamais modifié.
+- B3 (finalisation). Le premier extracteur de propriétés ne
+  prenait que DependencyProperty.Register(...) et ratait les DP
+  en lecture seule (RegisterReadOnly : IsValid, Strength,
+  WordCount, CharacterCount, IsPressedHeld...). Correctif :
+  Register + RegisterReadOnly, re-extraction, diff v52->v53
+  vérifié propre (0 perte inexpliquée).
+- B4 (finalisation). La ligne Néon de TagBoxCustom dit « The
+  glow around the field. » (pas « The glow. ») : l'ancre du
+  script README a été corrigée (sinon la ligne ScrollBar* du
+  TagBox n'aurait pas été ajoutée).
+- B5 (lot C, §13). Le X du TextBoxCustom avait le même défaut
+  que la SearchBox (P14 : cercle 28x28 fixe qui dépasse de 2 px
+  à 32 px de haut) — corrigé par le lot G (même correctif
+  responsive).
+- B6 (lot D). RadioButtonCustom a le MÊME défaut latent de
+  Foreground que V1 (style implicite = ControlTextBrush noir)
+  — son libellé est donc noir en thème sombre lui aussi. Non
+  corrigé (V1 ne nomme que CheckBox, RA3.6.c) — à proposer à
+  Samuel (voir §7).
+- B7 (lot D). P16 (ProgressBar CornerRadius 1000 -> 8) : les
+  nouveaux textes t0388/t0389 ont été écrits, puis la carte a
+  été SUPPRIMÉE par S1 — les textes sont conservés au §2 (P16)
+  au cas où Samuel voudrait la carte de retour.
+- B8 (lot F). Le commentaire de ListBoxCustom (l.525-538) disait
+  que « la page bouge encore d'un cran avant que la liste
+  défile » — obsolète : MainWindow exempte désormais
+  ListBoxCustom et ComboBoxCustom. À corriger au rebranchement
+  (lot G fait).
+- B9 (README, préexistant v52, corrigé en passant). La section
+  RangeSlider disait « No ValueTooltip (value bubble) for now —
+  the SliderCustom has it, this one doesn't yet » alors que
+  ValueTooltip + ValueTooltipCombined existent depuis la v45.
+  Phrase remplacée par la description des bulles. La section
+  ScrollViewer disait « nothing is redefined » pour la molette
+  et « the same 8 properties » : corrigé (handler molette v53,
+  12 propriétés sur 6 contrôles).
+
+6. LIMITES CONNUES / POINTS NON CORRIGÉS (avec raison)
+------------------------------------------------------------------------
+- V15 Temps de chargement (app + bascule de langue) : investigué,
+  rien de sûr trouvé — aucun correctif appliqué (ne pas deviner,
+  PLAN-v53 : noter avec la raison).
+- RatingCustom RA8.1 (lettre) : point du rapport non corrigé —
+  à trancher par Samuel (la lettre en question n'a pas été
+  identifiée avec certitude dans les fiches).
+- AllowHalfStars garde son nom (P15) : seul StarSize /
+  StarSpacing / StarShape étaient demandés ; un 4e renommage
+  public (AllowHalfIcons ?) est à trancher par Samuel.
+- A1 événements manquants : NumericUpDown ValueChanged,
+  ComboBox SelectionChanged, DatePicker SelectedDateChanged
+  n'ont PAS été ajoutés (les lots concernés ne les ont pas
+  livrés) — les rustines DependencyPropertyDescriptor restent
+  dans MainWindow.xaml.cs (SurveillerNombre, SurveillerSelection,
+  SurveillerGen). C'est un manque au bon fonctionnement constant
+  (aucun utilisateur externe ne devrait écrire ce hack pour
+  réagir à un changement de valeur).
+- V9 images 4/5 (page Néon : bouton écrasé, pagination floue) :
+  pistes notées par le lot D, pas de correctif identifié dans
+  les fiches — à vérifier visuellement par Samuel (le cercle,
+  lui, est corrigé : piste carrée centrée).
+- RadioButtonCustom Foreground en thème sombre (voir B6) : même
+  cause que V1, correctif identique (une ligne dans le
+  constructeur), non appliqué — à proposer à Samuel.
+- Les textes d'historique d'événements (TagBox, Toast, résultats
+  Data, recherche, sauvegarde...) gardent la langue du moment :
+  ils basculent au prochain événement, pas au changement de
+  langue (comme un journal) — limite reprise de la v52.
+- TextBoxCustom : les cartes d'erreur restent plus hautes que
+  les autres (message d'erreur affiché sous le champ, rangée
+  Auto du template) — voulu, pas un bug. Si Samuel veut une
+  hauteur totale uniforme même en erreur, il faudrait réserver
+  la place du message en permanence (autre changement).
+- RichTextBoxCustom : l'édition directe dans l'aperçu rendu
+  (vrai live preview Obsidian) n'est PAS supportée (dit dans la
+  description de MarkdownPreview) ; le « ⇄ » (U+21C4) du
+  libellé de bascule est rendu par le repli automatique de
+  police de WPF — si jamais il apparaît comme un carré vide sur
+  la machine de Samuel, repli : « ↔ » (U+2194).
+- Toast Host : le toast garde sa place dans la mise en page
+  (son emplacement d'origine reste réservé) — c'est pour ça que
+  l'exemple le déclare dans un Grid (limite connue, pas un bug).
+- ScrollViewerCustom (handler molette, lot G) : si un contrôle
+  défilable imbriqué avale la molette en bulle SANS défiler (il
+  marque Handled sans bouger, comme un TextBox), le parent ne
+  peut pas le savoir en tunnel — il ne défile que si l'imbriqué
+  PEUT défiler dans le sens voulu (test de direction). Même
+  modèle que la v38 ; si un cas concret coince sous Windows, le
+  signaler avec le contrôle concerné.
+- V6 change un défaut (ContentBackground blanc -> null) et V5
+  ajoute des défauts (MinWidth/MinHeight 200x32 sur
+  TextBoxCustom, qui n'en avait pas) : deux décisions à faire
+  valider par Samuel à la livraison (raisons dans les
+  commentaires du code).
+- P12 : ShowStatusBar vrai par défaut ajoute un élément visible
+  par défaut (voulu : Samuel veut les compteurs visibles comme
+  Word) ; ShowStatusBar="False" la cache.
+- Badge : la section partagée du README liste 4 propriétés
+  (BadgeText / Position / Background / Foreground) ; les 2
+  propriétés de bordure (BadgeBorderBrush /
+  BadgeBorderThickness, v44) ne sont documentées nulle part
+  dans le README — lacune préexistante (v52), non corrigée ici.
+
+7. QUESTIONS OUVERTES (reprises d'Updates-v53.txt, + nouvelles v53)
+------------------------------------------------------------------------
+- Voir Updates-v54.txt : Badge (bordure blanche 2px par défaut ?),
+  Toast (file, tailles, minuteur), SegmentedControl (ItemTemplate,
+  largeurs égales, visuel focus, PressedBackground), TimePicker
+  (MinWidth 120, molette, HourStep), TagBox (doublons sensibles à
+  la casse, MaxTags, Tags.Clear), RangeSlider (croisement des
+  pastilles, CornerRadius 1000), ComboBox (coins bas carrés),
+  AutoComplete/SearchBox (Entrée sur suggestion -> Search ?),
+  TextBox IsRequired, masque de date (existence), Pagination
+  (libellés ‹ ›), Divider (LineStyle), persistance du thème,
+  Accent clair #FF007A99, ScrollViewer CornerRadius ?, §14 du
+  cahier : Freeze() sur les nouveaux SolidColorBrush.
+- Nouvelles v53 : AllowHalfStars -> AllowHalfIcons ? ; RatingCustom
+  RA8.1 (lettre) ; V15 temps de chargement (cause ?) ; A1 les 3
+  événements manquants (ValueChanged / SelectionChanged /
+  SelectedDateChanged) ; RadioButtonCustom Foreground en thème
+  sombre (même fix que V1) ; V9 images 4/5 (bouton écrasé,
+  pagination floue) ; TextBox hauteur uniforme même en erreur ?
+  (réserver la place du message) ; NuGet (prochaine mise à jour
+  future, pas la v53 — confirmé 2026-11-30 21:30).

@@ -1,20 +1,5 @@
 # RAPPORT DE STRESS — CustomObjectWPF v56
 
-## État v57 (2026-12-01)
-
-La v57 corrige les constats C1–C27 ci-dessous (lots 1–3 + section 5) :
-la suite console passe de 82 OK / 31 échecs à **133 OK, 0 échec**
-(113 tests d'origine basculés + 20 nouveaux : échappement DataHelper,
-coercition ProgressBar, empilement Toast, résolution SearchBox,
-RatioOf, compteur de mots, liste blanche Markdown). Les scénarios du
-harnais décrivent maintenant le comportement sain v57 (104 scénarios :
-SEC-17, VAL-24 à VAL-33, TXT-13 et TXT-14 ajoutés). Points W :
-W1, W2, W11, W12 corrigés (lots 1–3), W3 et W10 corrigés via les
-décisions de la section 5 du plan v57 ; **W4–W9 et W13–W17 restent
-ouverts**, en attente du journal du run Windows de Samuel et de son
-rapport de test v55 (lot 4). Les constats historiques ci-dessous sont
-conservés tels quels, comme journal de ce qui a été trouvé en v56.
-
 Projet de stress demandé par Samuel (2026-12-01) : briser les objets,
 les pousser à bout, trouver leurs vraies limites et leurs vrais
 problèmes (sécurité, optimisation, fonctionnalités, personnalisation).

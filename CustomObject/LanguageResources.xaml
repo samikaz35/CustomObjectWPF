@@ -1,7 +1,7 @@
 <!-- CustomObjectWPF — LanguageResources (Vitrine) -->
 
-<!-- Textes anglais par défaut, générés par script depuis table-v57.json -->
-<!-- (v57). Rôle : que le designer Visual Studio résolve les -->
+<!-- Textes anglais par défaut, générés par script depuis table-v56.json -->
+<!-- (v56). Rôle : que le designer Visual Studio résolve les -->
 <!-- {DynamicResource clé} de MainWindow.xaml (il ne lance pas -->
 <!-- LanguageManager.ApplyLanguage, qui ne tourne qu'à l'exécution). -->
 <!-- Au démarrage, ApplyLanguage("English") réécrit chaque clé dans -->
@@ -1464,31 +1464,4 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="seg_moyen">Medium</sys:String>
     <sys:String x:Key="seg_grand">Large</sys:String>
     <sys:String x:Key="seg_nuit">Night</sys:String>
-    <sys:String x:Key="t1501">Allows editing a Markdown block right inside the preview (click a block). True (default): click a block below to edit its source in place. False: the preview stays read-only — selection and copy still work, but no block enters edit mode. Unlike IsReadOnly, source mode stays editable. Switching to false during an edit confirms it.</sys:String>
-    <sys:String x:Key="t1502">Block editing enabled</sys:String>
-    <sys:String x:Key="t1503"># My note
-
-Some **bold** text and a list:
-
-- first
-- second
-
-Click a block to edit it.</sys:String>
-    <sys:String x:Key="t1504">Forces the language of the control's own texts (the “No color” button, “Copy” / “Copied!”, the R / G / B slider letters). Empty (default) = follows the window language. Embedded FR/EN/DE/ES texts, any other language falls back to English. Pick a language, then open the dropdown to see the texts change.</sys:String>
-    <sys:String x:Key="t1505">French (fr-FR)</sys:String>
-    <sys:String x:Key="t1506">English (en-US)</sys:String>
-    <sys:String x:Key="t1507">German (de-DE)</sys:String>
-    <sys:String x:Key="t1508">Spanish (es-ES)</sys:String>
-    <sys:String x:Key="t1509">Verification card (v57): several Show calls in the same corner now stack instead of overlapping (8 px gap). Click the button: four toasts appear stacked one above another. When one closes, the others slide back down.</sys:String>
-    <sys:String x:Key="t1510">Fire 4 Show calls</sys:String>
-    <sys:String x:Key="t1511">Verification card (v57): Value is now coerced between Minimum and Maximum, like the other bounded controls. Set 150: the value read back is 100. Set NaN: it becomes Minimum (0). A bound source receives the displayed value, never the raw out-of-range one.</sys:String>
-    <sys:String x:Key="t1512">Value = 150</sys:String>
-    <sys:String x:Key="t1513">Value = NaN</sys:String>
-    <sys:String x:Key="t1514">Value = 42</sys:String>
-    <sys:String x:Key="t1515">Value escaping (new in v57)</sys:String>
-    <sys:String x:Key="t1516">Verification card (v57): values containing ; or = now survive the round-trip (escaping \\ \; \= \n \r \t \s \uXXXX on write, backward-compatible reads for old strings). Leading and trailing spaces in a value are preserved. Click the button: the note “a;b=c”, the key “a=b” and the city “  Québec  ” are written, then read back.</sys:String>
-    <sys:String x:Key="t1517">Demo button</sys:String>
-    <sys:String x:Key="t1518">Write, then read back</sys:String>
-    <sys:String x:Key="t1519">Click “Write, then read back”.</sys:String>
-    <sys:String x:Key="t1520">note read back: “{0}” · key a=b read back: “{1}” · city read back: “{2}” · raw string: {3}</sys:String>
 </ResourceDictionary>

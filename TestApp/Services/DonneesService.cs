@@ -119,16 +119,10 @@ public static class DonneesService
     /// filtres, ComboBox de la fiche) : une seule liste canonique,
     /// sinon les chips statiques et les listes en code divergent.
     /// </summary>
-    // « Drame; comédie » (v57) : un genre hybride réaliste dont
-    // le point-virgule exerce l'échappement DataHelper de bout
-    // en bout — le chip correspondant écrit Data="genre=Drame\;
-    // comédie" en XAML, et GetDataValue relit « Drame; comédie »
-    // entier (avant la v57, le « ; » coupait la valeur et le
-    // filtre ne trouvait rien). Voir NOTES-TEST.md, section v57.
     public static readonly List<string> GenresFixes = new()
     {
         "Fantastique", "Crime", "Comédie", "Science-fiction",
-        "Romance", "Animation", "Drame", "Drame; comédie", "Thriller"
+        "Romance", "Animation", "Drame", "Thriller"
     };
 
     /// <summary>Les réalisateurs distincts des films, triés.</summary>
@@ -284,7 +278,7 @@ Une adaptation **visuellement grandiose** du roman de Frank Herbert.
             },
             new Film
             {
-                Id = 11, Titre = "Intouchables", Genre = "Drame; comédie", Realisateur = "Olivier Nakache",
+                Id = 11, Titre = "Intouchables", Genre = "Comédie", Realisateur = "Olivier Nakache",
                 Annee = 2011, DureeMinutes = 112, Note = 4.5, Vu = true, DateSortie = new DateTime(2011, 11, 2),
                 Tags = new() { "François Cluzet", "Omar Sy" },
                 Critique = @"## Une amitié improbable

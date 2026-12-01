@@ -1,28 +1,28 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ComboBoxCustom.cs:945 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1056 le 2026-12-01 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
-// Extrait de ComboBoxCustom.cs:1062 le 2026-12-01 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1068 le 2026-12-01 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1074 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1091 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1112 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1145 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1246 le 2026-12-01 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) retiré ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où indexChange compare l'index synchronisé précédent — doublons Equals, C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et IndexCacheDepuisListe (chemin clic ListBox interne) ne sont pas extraits : couverts par le scénario harnais VAL-26.
-// Extrait de ComboBoxCustom.cs:1275 le 2026-12-01 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature.
-// Extrait de ComboBoxCustom.cs:1312 le 2026-12-01 — adaptations : corps de OnItemsCollectionChanged : la source rematérialisée devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule).
-// Extrait de ComboBoxCustom.cs:1352 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1413 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1435 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1461 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1484 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1499 le 2026-12-01 — adaptations : verbatim sauf visibilité (vérification d'invariants).
-// Extrait de ComboBoxCustom.cs:1508 le 2026-12-01 — adaptations : verbatim sauf visibilité (vérification d'invariants).
-// Extrait de ComboBoxCustom.cs:1517 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1533 le 2026-12-01 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1547 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1564 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1600 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1699 le 2026-12-01 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
+// Extrait de ComboBoxCustom.cs:922 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1027 le 2026-12-01 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
+// Extrait de ComboBoxCustom.cs:1033 le 2026-12-01 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1039 le 2026-12-01 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1045 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1062 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1083 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1114 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1149 le 2026-12-01 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) retiré ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition !SilentUpdate.IsSilent && !Equals(oldItem, newItem), SilentUpdate extrait tel quel).
+// Extrait de ComboBoxCustom.cs:1174 le 2026-12-01 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature.
+// Extrait de ComboBoxCustom.cs:1211 le 2026-12-01 — adaptations : corps de OnItemsCollectionChanged : la source rematérialisée devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule).
+// Extrait de ComboBoxCustom.cs:1251 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1312 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1334 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1360 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1383 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1398 le 2026-12-01 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:1407 le 2026-12-01 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:1416 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1432 le 2026-12-01 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1446 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1463 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1499 le 2026-12-01 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1595 le 2026-12-01 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
 
 #nullable enable
 
@@ -41,7 +41,6 @@ namespace StressConsole.Extractions;
 public sealed class ComboSyncSim
 {
     private bool _isSyncingSelection;
-    private int _dernierIndexSynchronise = -1;
     private List<object?> _itemsCache = new();
     private SelectionRequestKind _pendingKind = SelectionRequestKind.None;
     private object? _pendingItemOrValue;
@@ -113,7 +112,7 @@ public sealed class ComboSyncSim
             return;
         }
         _pendingKind = SelectionRequestKind.None;
-        SyncSelection(item, oldItem, IndexOfItem(item), GetPathValue(item, SelectedValuePath), comparerIndex: true);
+        SyncSelection(item, oldItem, IndexOfItem(item), GetPathValue(item, SelectedValuePath));
     }
     private void RequestIndex(int index)
     {
@@ -136,10 +135,8 @@ public sealed class ComboSyncSim
         {
             object? item = _itemsCache[index];
             // Index explicite : avec des doublons Equals, l'index posé
-            // reste celui demandé (IndexOf donnerait le premier), et
-            // SelectionChanged compare l'index (v57, C19) : passer
-            // de 0 à 1 entre deux éléments égaux lève l'événement.
-            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath), comparerIndex: true);
+            // reste celui demandé (IndexOf donnerait le premier).
+            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
         }
         else
         {
@@ -170,16 +167,15 @@ public sealed class ComboSyncSim
         if (index >= 0)
         {
             object? item = _itemsCache[index];
-            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath), comparerIndex: true);
+            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
         }
         else
         {
             SyncSelection(null, oldItem, -1, null);
         }
     }
-    private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue, bool comparerIndex = false)
+    private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue)
     {
-        int ancienIndex = _dernierIndexSynchronise;
         _isSyncingSelection = true;
         try
         {
@@ -191,12 +187,9 @@ public sealed class ComboSyncSim
         {
             _isSyncingSelection = false;
         }
-        _dernierIndexSynchronise = newIndex;
 
         
-        bool elementChange = !Equals(oldItem, newItem);
-        bool indexChange = comparerIndex && ancienIndex != newIndex;
-        if (!SilentUpdate.IsSilent && (elementChange || indexChange)) NombreEvenementsSelection++;
+        if (!SilentUpdate.IsSilent && !Equals(oldItem, newItem)) NombreEvenementsSelection++;
     }
     public void RemplacerItems(System.Collections.IEnumerable? newSource)
     {
@@ -545,21 +538,14 @@ public sealed class ComboSyncSim
     public static string GetDisplayText(object? item, string? displayMemberPath)
     {
         if (item == null) return string.Empty;
-        try
+        if (!string.IsNullOrEmpty(displayMemberPath))
         {
-            if (!string.IsNullOrEmpty(displayMemberPath))
-            {
-                // Même résolution que SelectedValuePath (v56) : les chemins
-                // pointés ("Genre.Nom") et les indexeurs marchent aussi
-                // pour l'affichage.
-                object? value = GetPathValue(item, displayMemberPath);
-                return value?.ToString() ?? string.Empty;
-            }
-            return item.ToString() ?? string.Empty;
+            // Même résolution que SelectedValuePath (v56) : les chemins
+            // pointés ("Genre.Nom") et les indexeurs marchent aussi
+            // pour l'affichage.
+            object? value = GetPathValue(item, displayMemberPath);
+            return value?.ToString() ?? string.Empty;
         }
-        catch
-        {
-            return string.Empty;
-        }
+        return item.ToString() ?? string.Empty;
     }
 }

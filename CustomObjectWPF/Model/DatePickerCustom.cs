@@ -29,9 +29,8 @@ namespace CustomObjectWPF.Model;
 /// défaut : un Binding sans Mode remonte les choix dans la
 /// source) ; DisplayDate = le mois affiché quand le calendrier
 /// s'ouvre (ça ne remplit pas le champ : le champ montre
-/// SelectedDate ; liée TwoWay par défaut, nouveau v57 ;
-/// DisplayDate suit SelectedDate quand elle change, sauf pose
-/// explicite plus récente — voir DisplayDate) ;
+/// SelectedDate ; DisplayDate suit SelectedDate quand elle
+/// change, sauf pose explicite plus récente — voir DisplayDate) ;
 /// DateFormat = le format d'affichage (défaut
 /// "dd/MM/yyyy") ; Watermark = le texte d'aide quand le champ est
 /// vide ; FirstDayOfWeek = le premier jour du calendrier (lundi).
@@ -96,29 +95,19 @@ public class DatePickerCustom : Control
     /// corrigé en v53 et conservé). SelectedDate effacée (null)
     /// ne déplace pas DisplayDate. À l'ouverture, le mois de
     /// SelectedDate est garanti sauf pose explicite plus récente
-    /// (voir OnIsDropDownOpenChanged). Liée TwoWay par défaut
-    /// (BindsTwoWayByDefault, nouveau v57, comme le DatePicker de
-    /// WPF) : un Binding sans Mode explicite remonte aussi les
-    /// navigations du calendrier dans la source ; le suivi de
-    /// SelectedDate pose avec SetCurrentValue, donc il met la
-    /// source à jour au lieu de détruire le Binding.
+    /// (voir OnIsDropDownOpenChanged).
     /// </summary>
     public static readonly DependencyProperty DisplayDateProperty =
         DependencyProperty.Register(
             nameof(DisplayDate),
             typeof(DateTime),
             typeof(DatePickerCustom),
-            new FrameworkPropertyMetadata(
-                DateTime.Today,
-                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnDisplayDateChanged));
+            new PropertyMetadata(DateTime.Today, OnDisplayDateChanged));
 
     /// <summary>
     /// Format d'affichage de la date dans le champ (et format
     /// reconnu en priorité quand on tape une date). Défaut :
-    /// "dd/MM/yyyy" (ex. : 18/11/2026). Un format invalide ne
-    /// plante pas : l'affichage retombe sur "dd/MM/yyyy" et la
-    /// saisie passe à l'analyse libre (v57, C4).
+    /// "dd/MM/yyyy" (ex. : 18/11/2026).
     /// </summary>
     public static readonly DependencyProperty DateFormatProperty =
         DependencyProperty.Register(
@@ -670,30 +659,14 @@ public class DatePickerCustom : Control
     /// Le texte est posé en code, pas bindé : c'est ce qui permet de le
     /// réécrire proprement quand la frappe est invalide (retour à la
     /// date actuelle) ou quand le format change.
-    /// Un format invalide ne plante pas : on retombe sur "dd/MM/yyyy"
-    /// (v57, C4 — même garde que TimePickerCustom, RA5.8 ; un
-    /// DateFormat="x" en XAML ne doit pas empêcher la fenêtre de
-    /// démarrer, leçon v52).
     /// </summary>
     private void SyncText()
     {
         if (_dateTextBox == null) return;
         string format = string.IsNullOrEmpty(DateFormat) ? "dd/MM/yyyy" : DateFormat;
-        if (!SelectedDate.HasValue)
-        {
-            _dateTextBox.Text = string.Empty;
-        }
-        else
-        {
-            try
-            {
-                _dateTextBox.Text = SelectedDate.Value.ToString(format, CultureInfo.InvariantCulture);
-            }
-            catch (FormatException)
-            {
-                _dateTextBox.Text = SelectedDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-            }
-        }
+        _dateTextBox.Text = SelectedDate.HasValue
+            ? SelectedDate.Value.ToString(format, CultureInfo.InvariantCulture)
+            : string.Empty;
         RefreshWatermark();
     }
 
@@ -756,24 +729,13 @@ public class DatePickerCustom : Control
     /// Le format exact utilise InvariantCulture : avec la culture
     /// fr-CA, le "/" du format serait remplacé par "-" (le séparateur
     /// de la culture) et "18/11/2026" ne serait plus reconnu.
-    /// Un DateFormat invalide ne plante pas : TryParseExact lève
-    /// FormatException sur un format mal formé, on passe alors
-    /// directement à l'analyse libre (v57, C4 — même garde que
-    /// TimePickerCustom.TryParseTime, RA5.8).
     /// </summary>
     private bool TryParseDate(string text, out DateTime date)
     {
         string format = string.IsNullOrEmpty(DateFormat) ? "dd/MM/yyyy" : DateFormat;
-        try
+        if (DateTime.TryParseExact(text, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
         {
-            if (DateTime.TryParseExact(text, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
-            {
-                return true;
-            }
-        }
-        catch (FormatException)
-        {
-            // Format invalide : on essaie l'analyse libre, sans planter.
+            return true;
         }
         return DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out date);
     }
@@ -924,9 +886,7 @@ public class DatePickerCustom : Control
 
     // Valide le texte tapé dans le champ (Entrée ou perte de focus) :
     //   - champ vide  -> la date est EFFACÉE (SelectedDate = null) ;
-    //   - date lisible -> elle devient SelectedDate, ramenée à
-    //     minuit (.Date, v57 C15 : « 18/11/2026 14:30 » ne garde
-    //     pas 14:30, une date n'a pas d'heure) ;
+    //   - date lisible -> elle devient SelectedDate ;
     //   - sinon        -> la frappe invalide est jetée : on remet le
     //     texte de la date actuellement choisie (celle de
     //     SelectedDate, pas celle d'aujourd'hui).
@@ -948,7 +908,7 @@ public class DatePickerCustom : Control
         }
         else if (TryParseDate(_dateTextBox.Text, out DateTime date))
         {
-            SetCurrentValue(SelectedDateProperty, date.Date);
+            SetCurrentValue(SelectedDateProperty, date);
         }
         SyncText();
     }

@@ -1,18 +1,13 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de AutoCompleteBoxCustom.cs:26 le 2026-12-01 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:975 le 2026-12-01 — adaptations : DP DisplayMemberPath -> paramètre ; la résolution passe par GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1002 le 2026-12-01 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1016 le 2026-12-01 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1033 le 2026-12-01 — adaptations : verbatim (getter gardé par try/catch dans l'original).
-// Extrait de AutoCompleteBoxCustom.cs:1069 le 2026-12-01 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1124 le 2026-12-01 — adaptations : DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons OrdinalIgnoreCase inchangées.
-// Extrait de AutoCompleteBoxCustom.cs:1150 le 2026-12-01 — adaptations : boucle de filtrage de RefreshSuggestions : _suggestions -> liste retournée, Text -> paramètre filtre, DP -> paramètres. Les gardes UI (_listBox == null, _isChoosing) et l'ouverture de la Popup, qui encadrent la boucle dans l'original, sont hors extraction (affichage).
+// Extrait de AutoCompleteBoxCustom.cs:25 le 2026-12-01 — adaptations : verbatim (énumération du mode de filtrage).
+// Extrait de AutoCompleteBoxCustom.cs:968 le 2026-12-01 — adaptations : DP DisplayMemberPath -> paramètre ; la réflexion (GetType().GetProperty(...).GetValue) est inchangée, sans try/catch ajouté.
+// Extrait de AutoCompleteBoxCustom.cs:979 le 2026-12-01 — adaptations : DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons OrdinalIgnoreCase inchangées.
+// Extrait de AutoCompleteBoxCustom.cs:1005 le 2026-12-01 — adaptations : boucle de filtrage de RefreshSuggestions : _suggestions -> liste retournée, Text -> paramètre filtre, DP -> paramètres. Les gardes UI (_listBox == null, _isChoosing) et l'ouverture de la Popup, qui encadrent la boucle dans l'original, sont hors extraction (affichage).
 
 #nullable enable
 
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 
 namespace StressConsole.Extractions;
 public enum AutoCompleteFilterMode
@@ -28,137 +23,12 @@ public static class AutoCompleteExtrait
     public static string GetDisplayText(object? item, string? displayMemberPath)
     {
         if (item == null) return string.Empty;
-        try
+        if (!string.IsNullOrEmpty(displayMemberPath))
         {
-            if (!string.IsNullOrEmpty(displayMemberPath))
-            {
-                object? value = GetPathValue(item, displayMemberPath);
-                return value?.ToString() ?? string.Empty;
-            }
-            return item.ToString() ?? string.Empty;
+            object? value = item.GetType().GetProperty(displayMemberPath)?.GetValue(item);
+            return value?.ToString() ?? string.Empty;
         }
-        catch
-        {
-            return string.Empty;
-        }
-    }
-    public static object? GetPathValue(object? item, string? path)
-    {
-        if (item == null) return null;
-        if (string.IsNullOrEmpty(path)) return item;
-
-        object? current = item;
-        foreach (string segment in path.Split('.'))
-        {
-            if (current == null) return null;
-            current = ResolvePathSegment(current, segment);
-        }
-        return current;
-    }
-    private static object? ResolvePathSegment(object current, string segment)
-    {
-        string name = segment;
-        string? key = null;
-        int open = segment.IndexOf('[');
-        if (open >= 0 && segment.EndsWith(']'))
-        {
-            name = segment.Substring(0, open);
-            key = segment.Substring(open + 1, segment.Length - open - 2).Trim().Trim('\'', '"');
-        }
-
-        object? value = current;
-        if (name.Length > 0) value = ResolvePropertyValue(value, name);
-        if (key != null) value = value == null ? null : ResolveIndexerValue(value, key);
-        return value;
-    }
-    private static object? ResolvePropertyValue(object current, string name)
-    {
-        if (current is System.Collections.IDictionary dictionary)
-            return dictionary.Contains(name) ? dictionary[name] : null;
-
-        PropertyInfo? property;
-        try
-        {
-            property = current.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-        }
-        catch (AmbiguousMatchException)
-        {
-            property = null;
-            foreach (PropertyInfo candidate in current.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
-            {
-                if (candidate.Name == name && candidate.GetIndexParameters().Length == 0)
-                {
-                    property = candidate;
-                    break;
-                }
-            }
-        }
-
-        if (property == null || !property.CanRead || property.GetIndexParameters().Length != 0)
-            return null;
-
-        try
-        {
-            return property.GetValue(current);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-    private static object? ResolveIndexerValue(object current, string key)
-    {
-        if (current is System.Collections.IDictionary dictionary)
-            return dictionary.Contains(key) ? dictionary[key] : null;
-
-        Type type = current.GetType();
-
-        PropertyInfo? stringIndexer;
-        try
-        {
-            stringIndexer = type.GetProperty("Item", new[] { typeof(string) });
-        }
-        catch (AmbiguousMatchException)
-        {
-            return null;
-        }
-        if (stringIndexer != null)
-        {
-            try
-            {
-                return stringIndexer.GetValue(current, new object[] { key });
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        if (int.TryParse(key, out int index))
-        {
-            PropertyInfo? intIndexer;
-            try
-            {
-                intIndexer = type.GetProperty("Item", new[] { typeof(int) });
-            }
-            catch (AmbiguousMatchException)
-            {
-                return null;
-            }
-            if (intIndexer != null)
-            {
-                try
-                {
-                    return intIndexer.GetValue(current, new object[] { index });
-                }
-                catch
-                {
-                    return null;
-                }
-            }
-        }
-
-        return null;
+        return item.ToString() ?? string.Empty;
     }
     public static bool MatchesFilter(object item, string filtre, AutoCompleteFilterMode filterMode, string? displayMemberPath)
     {

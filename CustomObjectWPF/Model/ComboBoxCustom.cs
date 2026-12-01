@@ -34,9 +34,7 @@ namespace CustomObjectWPF.Model;
 /// l'élément, ex. son Id). Les trois sont bindables dans les deux sens
 /// par défaut (BindsTwoWayByDefault) et restent toujours d'accord :
 /// poser l'une met les deux autres à jour, et SelectionChanged est
-/// levé une seule fois par changement effectif de sélection —
-/// y compris quand seul l'index change entre deux éléments
-/// égaux (doublons, v57 C19, comme le Selector de WPF).
+/// levé une seule fois par changement effectif.
 /// La liste se ferme sur un clic sur un élément, sur Entrée/Échap,
 /// ou sur un clic ailleurs (Popup StaysOpen=false).
 ///
@@ -52,15 +50,6 @@ namespace CustomObjectWPF.Model;
 /// en attente et appliquée dès que les items sont matérialisés. Si la
 /// demande ne correspond à rien dans la liste arrivée, la sélection
 /// est effacée (précédent WPF).
-///
-/// Hors limites : effacer, pas borner (décision v57, point 5.9).
-/// Un SelectedIndex hors limites ou un SelectedValue sans
-/// correspondance EFFACE la sélection (SelectedIndex = -1),
-/// comme le Selector de WPF. SegmentedControlCustom fait le
-/// contraire : il BORNE (clamp) l'index au segment le plus
-/// proche, parce qu'un segmented a toujours un segment actif
-/// quand il a des items. Les deux gardent leur précédent WPF ;
-/// la différence est voulue, pas un oubli d'harmonisation.
 /// </summary>
 public class ComboBoxCustom : Control
 {
@@ -112,9 +101,7 @@ public class ComboBoxCustom : Control
     /// WPF Selector). Quand SelectedItem change (clic, code, Binding),
     /// l'index est recalculé (-1 si l'élément n'est pas dans la liste).
     /// L'index compte les éléments de ItemsSource au complet (le filtre
-    /// du mode éditable ne le décale pas). Hors limites = sélection
-    /// effacée (pas bornée au plus proche comme SegmentedControlCustom :
-    /// voir le résumé de la classe, décision v57 point 5.9).
+    /// du mode éditable ne le décale pas).
     /// En XAML : SelectedIndex="{Binding GenreIndex}".
     /// En code : combo.SelectedIndex = 0; // premier élément
     /// </summary>
@@ -593,13 +580,9 @@ public class ComboBoxCustom : Control
     /// l'élément retiré (RemovedItems) et l'élément ajouté
     /// (AddedItems) — même événement que le ComboBox de WPF
     /// (Selector.SelectionChanged) (nouveau v54). Levée une seule fois
-    /// par changement effectif de sélection : reposer la même
-    /// sélection (même élément au même index), ou un remplacement
-    /// de liste qui garde le même élément, ne lève rien. Passer
-    /// d'un élément à un autre élément égal — doublons, ex.
-    /// ["a", "a", "b"] de l'index 0 à l'index 1 — lève, comme le
-    /// Selector de WPF : la comparaison tient compte de l'index,
-    /// pas seulement de l'égalité des éléments (v57, C19).
+    /// par changement effectif d'élément : reposer la même sélection,
+    /// ou un remplacement de liste qui garde le même élément, ne
+    /// lève rien.
     /// En XAML : SelectionChanged="MonCombo_SelectionChanged".
     /// En code : monCombo.SelectionChanged += (s, e) => { object? n = monCombo.SelectedItem; };
     /// </summary>
@@ -933,12 +916,6 @@ public class ComboBoxCustom : Control
     // appliquée quand les items arrivent (piège load-order, RA6.1) :
     // la dernière demande gagnante écrase les précédentes.
     private bool _isSyncingSelection;
-    // Dernier index posé par SyncSelection (v57, C19) : la
-    // comparaison d'index de SelectionChanged se fait contre
-    // lui, pas contre le DP SelectedIndex — quand l'app pose
-    // SelectedIndex, le DP vaut déjà la nouvelle valeur quand
-    // le callback roule, l'ancien index y est perdu.
-    private int _dernierIndexSynchronise = -1;
     private List<object?> _itemsCache = new();
     private INotifyCollectionChanged? _observedCollection;
 
@@ -1031,13 +1008,7 @@ public class ComboBoxCustom : Control
     // - SyncSelection est le SEUL endroit qui pose les trois DPs de
     //   sélection (SetCurrentValue : les Bindings TwoWay survivent,
     //   RA2.5) et qui lève SelectionChanged, une fois par changement
-    //   effectif de sélection. Sur une demande explicite (poser
-    //   SelectedItem / SelectedIndex / SelectedValue, clic,
-    //   Entrée), un changement d'index lève aussi, même entre
-    //   éléments égaux (doublons, v57 C19, précédent Selector) ;
-    //   les resynchronisations internes (élément gardé déplacé,
-    //   résolution d'une demande en attente) ne lèvent que sur
-    //   changement d'élément, sans doublon.
+    //   effectif d'élément.
     // - RequestItem / RequestIndex / RequestValue traduisent une
     //   demande externe (callback DP, clic dans la ListBox interne)
     //   en appel à SyncSelection.
@@ -1106,7 +1077,7 @@ public class ComboBoxCustom : Control
             return;
         }
         _pendingKind = SelectionRequestKind.None;
-        SyncSelection(item, oldItem, IndexOfItem(item), GetPathValue(item, SelectedValuePath), comparerIndex: true);
+        SyncSelection(item, oldItem, IndexOfItem(item), GetPathValue(item, SelectedValuePath));
     }
 
     private void RequestIndex(int index)
@@ -1130,10 +1101,8 @@ public class ComboBoxCustom : Control
         {
             object? item = _itemsCache[index];
             // Index explicite : avec des doublons Equals, l'index posé
-            // reste celui demandé (IndexOf donnerait le premier), et
-            // SelectionChanged compare l'index (v57, C19) : passer
-            // de 0 à 1 entre deux éléments égaux lève l'événement.
-            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath), comparerIndex: true);
+            // reste celui demandé (IndexOf donnerait le premier).
+            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
         }
         else
         {
@@ -1165,7 +1134,7 @@ public class ComboBoxCustom : Control
         if (index >= 0)
         {
             object? item = _itemsCache[index];
-            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath), comparerIndex: true);
+            SyncSelection(item, oldItem, index, GetPathValue(item, SelectedValuePath));
         }
         else
         {
@@ -1173,79 +1142,12 @@ public class ComboBoxCustom : Control
         }
     }
 
-    // Demande explicite venant de la ListBox interne (clic,
-    // flèches, Entrée en mode éditable) : l'index visé est celui
-    // de la ligne choisie dans la liste, pas le premier élément
-    // égal (doublons, v57 C19). Sans ListBox utilisable ou sans
-    // cache, repli sur RequestItem (premier égal, comportement
-    // v56).
-    private void RequestExplicitItem(object? item)
-    {
-        if (item == null || _listBox == null || _itemsCache.Count == 0)
-        {
-            RequestItem(item, SelectedItem);
-            return;
-        }
-        _pendingKind = SelectionRequestKind.None;
-        SyncSelection(item, SelectedItem, IndexCacheDepuisListe(item), GetPathValue(item, SelectedValuePath), comparerIndex: true);
-    }
-
-    // Index dans _itemsCache de la ligne choisie dans la ListBox
-    // interne : on compte l'occurrence de l'élément égal jusqu'à
-    // la ligne choisie dans la vue (filtrée en mode éditable),
-    // puis on retrouve la même occurrence dans le cache complet.
-    // Sans ligne choisie lisible (Entrée sur le premier visible),
-    // on cherche la première ligne visible égale ; à défaut,
-    // repli sur le premier égal du cache.
-    private int IndexCacheDepuisListe(object? item)
-    {
-        if (_listBox == null) return IndexOfItem(item);
-        int positionVue = _listBox.SelectedIndex;
-        if (positionVue < 0 || positionVue >= _listBox.Items.Count)
-        {
-            positionVue = -1;
-            for (int i = 0; i < _listBox.Items.Count; i++)
-            {
-                if (Equals(_listBox.Items[i], item) && IsItemVisible(_listBox.Items[i]))
-                {
-                    positionVue = i;
-                    break;
-                }
-            }
-            if (positionVue < 0) return IndexOfItem(item);
-        }
-        int occurrence = 0;
-        for (int i = 0; i <= positionVue; i++)
-        {
-            if (Equals(_listBox.Items[i], item)) occurrence++;
-        }
-        int compte = 0;
-        for (int i = 0; i < _itemsCache.Count; i++)
-        {
-            if (Equals(_itemsCache[i], item))
-            {
-                compte++;
-                if (compte == occurrence) return i;
-            }
-        }
-        return IndexOfItem(item);
-    }
-
     // Le cœur unique : pose les trois DPs ensemble (SetCurrentValue,
     // donc les sources des Bindings TwoWay sont mises à jour au lieu
     // d'être détruites), rafraîchit le champ et lève SelectionChanged
-    // une seule fois — seulement si la sélection a vraiment changé.
-    // comparerIndex (v57, C19) : vrai sur les demandes explicites
-    // (RequestItem / RequestIndex / RequestValue matérialisés, clic,
-    // Entrée) — un changement d'index lève alors aussi, même entre
-    // éléments égaux (doublons ["a", "a"] : 0 -> 1 lève, précédent
-    // Selector). Faux sur les resynchronisations internes
-    // (élément gardé déplacé par la collection, résolution d'une
-    // demande en attente déjà annoncée) : seul un changement
-    // d'élément lève, sans événement en double.
-    private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue, bool comparerIndex = false)
+    // une seule fois — seulement si l'élément a vraiment changé.
+    private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue)
     {
-        int ancienIndex = _dernierIndexSynchronise;
         _isSyncingSelection = true;
         try
         {
@@ -1257,13 +1159,10 @@ public class ComboBoxCustom : Control
         {
             _isSyncingSelection = false;
         }
-        _dernierIndexSynchronise = newIndex;
 
         RefreshDisplayText();
 
-        bool elementChange = !Equals(oldItem, newItem);
-        bool indexChange = comparerIndex && ancienIndex != newIndex;
-        if (!SilentUpdate.IsSilent && (elementChange || indexChange))
+        if (!SilentUpdate.IsSilent && !Equals(oldItem, newItem))
         {
             RaiseEvent(new SelectionChangedEventArgs(
                 Selector.SelectionChangedEvent,
@@ -1691,30 +1590,20 @@ public class ComboBoxCustom : Control
 
     /// <summary>
     /// Texte à afficher pour un élément : la propriété DisplayMemberPath
-    /// si elle est définie, sinon ToString(). Un ToString qui lève
-    /// donne "" au lieu de planter l'affichage ou le filtre
-    /// (v57, RA5.8 — même garde que AutoCompleteBoxCustom ; le
-    /// getter, lui, est déjà gardé par GetPathValue).
+    /// si elle est définie, sinon ToString().
     /// </summary>
     private string GetDisplayText(object? item)
     {
         if (item == null) return string.Empty;
-        try
+        if (!string.IsNullOrEmpty(DisplayMemberPath))
         {
-            if (!string.IsNullOrEmpty(DisplayMemberPath))
-            {
-                // Même résolution que SelectedValuePath (v56) : les chemins
-                // pointés ("Genre.Nom") et les indexeurs marchent aussi
-                // pour l'affichage.
-                object? value = GetPathValue(item, DisplayMemberPath);
-                return value?.ToString() ?? string.Empty;
-            }
-            return item.ToString() ?? string.Empty;
+            // Même résolution que SelectedValuePath (v56) : les chemins
+            // pointés ("Genre.Nom") et les indexeurs marchent aussi
+            // pour l'affichage.
+            object? value = GetPathValue(item, DisplayMemberPath);
+            return value?.ToString() ?? string.Empty;
         }
-        catch
-        {
-            return string.Empty;
-        }
+        return item.ToString() ?? string.Empty;
     }
 
     /// <summary>
@@ -1815,12 +1704,9 @@ public class ComboBoxCustom : Control
         if (e.Key == Key.Enter)
         {
             object? choix = _listBox?.SelectedItem ?? FirstVisibleItem();
-            // Synchro centrale (v57, C19) plutôt que poser
-            // SelectedItem seul : avec des doublons égaux, poser
-            // l'élément ne changerait pas le DP (valeur égale) et
-            // l'index surligné serait perdu. SyncSelection pose
-            // avec SetCurrentValue (RA2.5) et compare l'index.
-            if (choix != null) RequestExplicitItem(choix);
+            // SetCurrentValue : Entrée met à jour la source du
+            // Binding TwoWay au lieu de le détruire (RA2.5).
+            if (choix != null) SetCurrentValue(SelectedItemProperty, choix);
             SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
             e.Handled = true;
@@ -2211,10 +2097,7 @@ public class ComboBoxCustom : Control
         e.Handled = true;
         if (_isSyncingSelection) return;
         if (e.AddedItems.Count == 0) return;
-        // Index de la ligne cliquée, pas premier égal (v57, C19) :
-        // cliquer le deuxième « a » de ["a", "a", "b"] choisit
-        // l'index 1 et lève SelectionChanged, comme le Selector.
-        RequestExplicitItem(e.AddedItems[0]);
+        RequestItem(e.AddedItems[0], SelectedItem);
     }
 
     // Clic dans la liste : si c'est sur un élément, on ferme (la

@@ -41,13 +41,8 @@ public static class TestsNumeric
             "Commit en-US \"9.99\" : attendu 9.99");
         Cadre.Verifier(!NumericExtrait.EssayerCommit("9.99", Fr, out _),
             "Commit fr-FR \"9.99\" : attendu refusé (séparateur décimal = virgule)");
-        // v57 (C17) : AllowThousands est ajouté au parse. En en-US,
-        // la virgule est le séparateur de milliers : « 9,99 » se lit
-        // donc 999 (conséquence assumée du correctif — avant, les
-        // milliers étaient refusés partout). Assertion mise à jour
-        // pour décrire le comportement décidé, pas pour affaiblir.
-        Cadre.Verifier(NumericExtrait.EssayerCommit("9,99", En, out double v999) && v999 == 999,
-            $"Commit en-US \"9,99\" : attendu 999 (virgule = milliers, v57 C17), obtenu {(v999 == 0 ? "refusé" : N(v999))}");
+        Cadre.Verifier(!NumericExtrait.EssayerCommit("9,99", En, out _),
+            "Commit en-US \"9,99\" : attendu refusé");
         Cadre.Verifier(NumericExtrait.EssayerCommit("1e3", Fr, out double v3) && v3 == 1000,
             "Commit \"1e3\" : attendu 1000 (NumberStyles.Float inclut l'exposant)");
         Cadre.Verifier(NumericExtrait.EssayerCommit(" 42 ", Fr, out double v4) && v4 == 42,
@@ -67,18 +62,14 @@ public static class TestsNumeric
         }
     }
 
-    public static void Test_Numeric_CommitMilliersAcceptes()
+    public static void Test_Numeric_CommitMilliersRefuses()
     {
         bool okEn = NumericExtrait.EssayerCommit("1,000", En, out double vEn);
         bool okFr = NumericExtrait.EssayerCommit("1\u202F000", Fr, out double vFr);
         Cadre.Verifier(okEn && vEn == 1000 && okFr && vFr == 1000,
             $"Séparateurs de milliers : en-US \"1,000\" attendu 1000, obtenu {(okEn ? N(vEn) : "refusé")} ; " +
             $"fr-FR \"1\\u202F000\" attendu 1000, obtenu {(okFr ? N(vFr) : "refusé")} " +
-            "(v57, C17 : AllowThousands ajouté au parse)");
-        Cadre.Verifier(NumericExtrait.EssayerCommit("1\u202F000\u202F000", Fr, out double vFr2) && vFr2 == 1000000,
-            "Milliers fr-FR répétés (espaces fines) -> 1000000");
-        Cadre.Verifier(NumericExtrait.EssayerCommit("1,234.5", En, out double vEn2) && vEn2 == 1234.5,
-            "Milliers + décimale en-US « 1,234.5 » -> 1234.5");
+            "(NumberStyles.Float sans AllowThousands)");
     }
 
     public static void Test_Numeric_FormatAllerRetour()

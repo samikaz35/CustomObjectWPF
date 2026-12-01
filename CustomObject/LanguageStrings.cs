@@ -1,7 +1,7 @@
 // CustomObjectWPF — LanguageStrings (Vitrine)
 
 // Tables français / anglais de la Vitrine, générées par script
-// depuis table-v57.json (v57). Ne pas modifier à la main :
+// depuis table-v56.json (v56). Ne pas modifier à la main :
 // on régénère depuis la table. Mêmes clés dans les deux langues ;
 // une clé = un texte d'interface (XAML : {DynamicResource clé},
 // code : LanguageManager.Get(clé)).
@@ -10,10 +10,10 @@ using System.Collections.Generic;
 
 namespace Vitrine;
 
-/// <summary>Tables de chaînes FR/EN de la Vitrine (v57, générées).</summary>
+/// <summary>Tables de chaînes FR/EN de la Vitrine (v56, générées).</summary>
 public static class LanguageStrings
 {
-    /// <summary>Table English : 1162 entrées.</summary>
+    /// <summary>Table English : 1142 entrées.</summary>
     public static Dictionary<string, string> English { get; } = new()
     {
         { "t0002", "Search..." },
@@ -1158,29 +1158,9 @@ public static class LanguageStrings
         { "seg_moyen", "Medium" },
         { "seg_grand", "Large" },
         { "seg_nuit", "Night" },
-        { "t1501", "Allows editing a Markdown block right inside the preview (click a block). True (default): click a block below to edit its source in place. False: the preview stays read-only — selection and copy still work, but no block enters edit mode. Unlike IsReadOnly, source mode stays editable. Switching to false during an edit confirms it." },
-        { "t1502", "Block editing enabled" },
-        { "t1503", "# My note\n\nSome **bold** text and a list:\n\n- first\n- second\n\nClick a block to edit it." },
-        { "t1504", "Forces the language of the control's own texts (the “No color” button, “Copy” / “Copied!”, the R / G / B slider letters). Empty (default) = follows the window language. Embedded FR/EN/DE/ES texts, any other language falls back to English. Pick a language, then open the dropdown to see the texts change." },
-        { "t1505", "French (fr-FR)" },
-        { "t1506", "English (en-US)" },
-        { "t1507", "German (de-DE)" },
-        { "t1508", "Spanish (es-ES)" },
-        { "t1509", "Verification card (v57): several Show calls in the same corner now stack instead of overlapping (8 px gap). Click the button: four toasts appear stacked one above another. When one closes, the others slide back down." },
-        { "t1510", "Fire 4 Show calls" },
-        { "t1511", "Verification card (v57): Value is now coerced between Minimum and Maximum, like the other bounded controls. Set 150: the value read back is 100. Set NaN: it becomes Minimum (0). A bound source receives the displayed value, never the raw out-of-range one." },
-        { "t1512", "Value = 150" },
-        { "t1513", "Value = NaN" },
-        { "t1514", "Value = 42" },
-        { "t1515", "Value escaping (new in v57)" },
-        { "t1516", "Verification card (v57): values containing ; or = now survive the round-trip (escaping \\\\ \\; \\= \\n \\r \\t \\s \\uXXXX on write, backward-compatible reads for old strings). Leading and trailing spaces in a value are preserved. Click the button: the note “a;b=c”, the key “a=b” and the city “  Québec  ” are written, then read back." },
-        { "t1517", "Demo button" },
-        { "t1518", "Write, then read back" },
-        { "t1519", "Click “Write, then read back”." },
-        { "t1520", "note read back: “{0}” · key a=b read back: “{1}” · city read back: “{2}” · raw string: {3}" },
     };
 
-    /// <summary>Table Francais : 1162 entrées.</summary>
+    /// <summary>Table Francais : 1142 entrées.</summary>
     public static Dictionary<string, string> Francais { get; } = new()
     {
         { "t0002", "Rechercher..." },
@@ -2325,26 +2305,6 @@ public static class LanguageStrings
         { "seg_moyen", "Moyen" },
         { "seg_grand", "Grand" },
         { "seg_nuit", "Nuit" },
-        { "t1501", "Autorise l'édition d'un bloc Markdown directement dans l'aperçu (clic sur un bloc). Vrai (défaut) : clique un bloc ci-dessous pour modifier sa source sur place. Faux : l'aperçu reste en lecture — sélection et copie possibles, mais aucun bloc ne passe en édition. Contrairement à IsReadOnly, le mode source reste éditable. Passer à faux pendant une édition la confirme." },
-        { "t1502", "Édition par bloc activée" },
-        { "t1503", "# Ma note\n\nUn texte **en gras** et une liste :\n\n- premier\n- deuxième\n\nClique un bloc pour l'éditer." },
-        { "t1504", "Force la langue des textes propres au contrôle (bouton « Aucune couleur », « Copier » / « Copié ! », lettres R / V / B). Vide (défaut) = suit la langue de la fenêtre. Textes FR/EN/DE/ES embarqués, autre langue = anglais. Choisis une langue, puis ouvre la liste pour voir les textes changer." },
-        { "t1505", "Français (fr-FR)" },
-        { "t1506", "Anglais (en-US)" },
-        { "t1507", "Allemand (de-DE)" },
-        { "t1508", "Espagnol (es-ES)" },
-        { "t1509", "Carte de vérification (v57) : plusieurs Show dans le même coin s'empilent maintenant au lieu de se chevaucher (écart de 8 px). Clique le bouton : quatre toasts apparaissent empilés les uns au-dessus des autres. Quand l'un se ferme, les autres redescendent." },
-        { "t1510", "Lancer 4 Show" },
-        { "t1511", "Carte de vérification (v57) : Value est maintenant coercée entre Minimum et Maximum, comme les autres contrôles bornés. Pose 150 : la valeur relue vaut 100. Pose NaN : elle vaut Minimum (0). La source liée reçoit la valeur affichée, jamais la valeur brute hors bornes." },
-        { "t1512", "Value = 150" },
-        { "t1513", "Value = NaN" },
-        { "t1514", "Value = 42" },
-        { "t1515", "Échappement des valeurs (nouveau v57)" },
-        { "t1516", "Carte de vérification (v57) : les valeurs contenant ; ou = survivent maintenant à l'aller-retour (échappement \\\\ \\; \\= \\n \\r \\t \\s \\uXXXX à l'écriture, lecture rétrocompatible avec les anciennes chaînes). Les espaces de début et de fin d'une valeur sont préservés. Clique le bouton : la note « a;b=c », la clé « a=b » et la ville «  Québec  » sont écrites puis relues." },
-        { "t1517", "Bouton de démonstration" },
-        { "t1518", "Écrire puis relire" },
-        { "t1519", "Clique « Écrire puis relire »." },
-        { "t1520", "note relue : « {0} » · clé a=b relue : « {1} » · ville relue : « {2} » · chaîne brute : {3}" },
     };
 
 }

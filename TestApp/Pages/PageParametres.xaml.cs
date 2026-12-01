@@ -69,12 +69,6 @@ public partial class PageParametres : UserControl
             radioNote.IsChecked = p.TriParDefaut == "Note";
             tglNotifications.IsChecked = p.Notifications;
         }
-        // UiLanguage (v57) : les textes du ColorPicker (« Aucune
-        // couleur », bouton Copier, lettres des curseurs) suivent
-        // la langue de l'app, comme ceux du RichTextBox de la
-        // critique (PageFicheFilm.Rafraichir). Hors FR/EN, la
-        // librairie retombe sur l'anglais d'office.
-        couleurAccent.UiLanguage = Langues.Actuelle == "English" ? "en" : "fr";
         txtPoliceValeur.Text = ((int)Math.Round(sldPolice.Value)).ToString();
 
         _chargement = false;

@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de TextBoxCustom.cs:1218 le 2026-12-01 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
-// Extrait de TextBoxCustom.cs:1242 le 2026-12-01 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
-// Extrait de PasswordBoxCustom.cs:506 le 2026-12-01 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms).
-// Extrait de PasswordBoxCustom.cs:528 le 2026-12-01 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés.
-// Extrait de PasswordRevealCustom.cs:1435 le 2026-12-01 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms).
-// Extrait de PasswordRevealCustom.cs:1457 le 2026-12-01 — adaptations : verbatim sauf visibilité et garde null sur Password (inatteignable à cet endroit : la branche IsNullOrEmpty précède).
+// Extrait de TextBoxCustom.cs:1213 le 2026-12-01 — adaptations : verbatim sauf visibilité. Le Regex est construit sans timeout (RegexOptions.None, comme l'original).
+// Extrait de TextBoxCustom.cs:1237 le 2026-12-01 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée.
+// Extrait de PasswordBoxCustom.cs:501 le 2026-12-01 — adaptations : verbatim sauf visibilité (Regex sans timeout, comme l'original).
+// Extrait de PasswordBoxCustom.cs:523 le 2026-12-01 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés.
+// Extrait de PasswordRevealCustom.cs:1419 le 2026-12-01 — adaptations : verbatim sauf visibilité.
+// Extrait de PasswordRevealCustom.cs:1441 le 2026-12-01 — adaptations : verbatim sauf visibilité et garde null sur Password (inatteignable à cet endroit : la branche IsNullOrEmpty précède).
 
 #nullable enable
 
@@ -33,7 +33,7 @@ public sealed class MasqueTexteSim
         if (string.IsNullOrEmpty(InputMask)) return;
         try
         {
-            _maskRegex = new Regex("\\A(?:" + InputMask + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+            _maskRegex = new Regex("^(?:" + InputMask + ")$", RegexOptions.None);
         }
         catch (ArgumentException)
         {
@@ -59,31 +59,15 @@ public sealed class MasqueTexteSim
             valid = true;
             message = string.Empty;
         }
+        else if (_maskRegex.IsMatch(Text))
+        {
+            valid = true;
+            message = string.Empty;
+        }
         else
         {
-            // Timeout regex (v57, C1) : un masque catastrophique qui
-            // dépasse 100 ms lève RegexMatchTimeoutException — le
-            // texte est alors invalide, sans gel ni crash (même
-            // esprit que le masque mal formé).
-            bool matches;
-            try
-            {
-                matches = _maskRegex.IsMatch(Text);
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                matches = false;
-            }
-            if (matches)
-            {
-                valid = true;
-                message = string.Empty;
-            }
-            else
-            {
-                valid = false;
-                message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
-            }
+            valid = false;
+            message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
         }
         IsValid = valid;
         MessageErreur = message;
@@ -110,7 +94,7 @@ public sealed class RegexMotDePasseSim
         if (string.IsNullOrEmpty(CustomRegex)) return;
         try
         {
-            _customRegex = new Regex("\\A(?:" + CustomRegex + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+            _customRegex = new Regex("^(?:" + CustomRegex + ")$", RegexOptions.None);
         }
         catch (ArgumentException ex)
         {
@@ -138,34 +122,17 @@ public sealed class RegexMotDePasseSim
             IsRegexValid = true;
             RegexError = null;
         }
+        else if (_customRegex.IsMatch(Password))
+        {
+            IsValid = true;
+            IsRegexValid = true;
+            RegexError = null;
+        }
         else
         {
-            // Timeout regex (v57, C2) : un regex catastrophique qui
-            // dépasse 100 ms lève RegexMatchTimeoutException — le mot
-            // de passe est alors invalide, sans gel ni crash. Le regex
-            // reste « valide » (IsRegexValid vrai) : il est bien formé,
-            // il n'a juste pas fini à temps.
-            bool matches;
-            try
-            {
-                matches = _customRegex.IsMatch(Password);
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                matches = false;
-            }
-            if (matches)
-            {
-                IsValid = true;
-                IsRegexValid = true;
-                RegexError = null;
-            }
-            else
-            {
-                IsValid = false;
-                IsRegexValid = true;
-                RegexError = null;
-            }
+            IsValid = false;
+            IsRegexValid = true;
+            RegexError = null;
         }
     }
 }
@@ -190,7 +157,7 @@ public sealed class RegexMotDePasseRevealSim
         if (string.IsNullOrEmpty(CustomRegex)) return;
         try
         {
-            _customRegex = new Regex("\\A(?:" + CustomRegex + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+            _customRegex = new Regex("^(?:" + CustomRegex + ")$", RegexOptions.None);
         }
         catch (ArgumentException ex)
         {
@@ -218,34 +185,17 @@ public sealed class RegexMotDePasseRevealSim
             IsRegexValid = true;
             RegexError = null;
         }
+        else if (_customRegex.IsMatch(Password ?? string.Empty))
+        {
+            IsValid = true;
+            IsRegexValid = true;
+            RegexError = null;
+        }
         else
         {
-            // Timeout regex (v57, C2) : un regex catastrophique qui
-            // dépasse 100 ms lève RegexMatchTimeoutException — le mot
-            // de passe est alors invalide, sans gel ni crash. Le regex
-            // reste « valide » (IsRegexValid vrai) : il est bien formé,
-            // il n'a juste pas fini à temps.
-            bool matches;
-            try
-            {
-                matches = _customRegex.IsMatch(Password ?? string.Empty);
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                matches = false;
-            }
-            if (matches)
-            {
-                IsValid = true;
-                IsRegexValid = true;
-                RegexError = null;
-            }
-            else
-            {
-                IsValid = false;
-                IsRegexValid = true;
-                RegexError = null;
-            }
+            IsValid = false;
+            IsRegexValid = true;
+            RegexError = null;
         }
     }
 }

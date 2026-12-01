@@ -1206,15 +1206,10 @@ public class TextBoxCustom : Controls.TextBox
     }
 
     // Compile le masque une fois (au lieu de le recompiler à chaque
-    // frappe). Le pattern est entouré de \A(?:...)\z : il doit matcher
-    // le texte EN ENTIER, pas juste un bout — ancrage strict (v57,
-    // C9) : le $ de .NET matcherait avant un \n final ("123\n"
-    // passerait [0-9]+), \z exige la vraie fin. Timeout de 100 ms
-    // (v57, C1) : un masque catastrophique ((a+)+$...) ne gèle plus
-    // le thread UI ; au timeout, ValidateText traite le texte comme
-    // invalide. Un pattern mal formé ne plante pas : _maskInvalid
-    // est vrai, et ValidateText met IsValid à faux avec le message
-    // "Masque invalide".
+    // frappe). Le pattern est entouré de ^(?:...)$ : il doit matcher le
+    // texte EN ENTIER, pas juste un bout. Un pattern mal formé ne plante
+    // pas : _maskInvalid est vrai, et ValidateText met IsValid à faux
+    // avec le message "Masque invalide".
     private void CompileMask()
     {
         _maskInvalid = false;
@@ -1222,7 +1217,7 @@ public class TextBoxCustom : Controls.TextBox
         if (string.IsNullOrEmpty(InputMask)) return;
         try
         {
-            _maskRegex = new Regex("\\A(?:" + InputMask + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+            _maskRegex = new Regex("^(?:" + InputMask + ")$", RegexOptions.None);
         }
         catch (ArgumentException)
         {
@@ -1258,31 +1253,15 @@ public class TextBoxCustom : Controls.TextBox
             valid = true;
             message = string.Empty;
         }
+        else if (_maskRegex.IsMatch(Text))
+        {
+            valid = true;
+            message = string.Empty;
+        }
         else
         {
-            // Timeout regex (v57, C1) : un masque catastrophique qui
-            // dépasse 100 ms lève RegexMatchTimeoutException — le
-            // texte est alors invalide, sans gel ni crash (même
-            // esprit que le masque mal formé).
-            bool matches;
-            try
-            {
-                matches = _maskRegex.IsMatch(Text);
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                matches = false;
-            }
-            if (matches)
-            {
-                valid = true;
-                message = string.Empty;
-            }
-            else
-            {
-                valid = false;
-                message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
-            }
+            valid = false;
+            message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
         }
         SetValue(IsValidPropertyKey, valid);
         if (_errorTextBlock != null) _errorTextBlock.Text = message;

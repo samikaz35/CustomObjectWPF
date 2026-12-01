@@ -493,16 +493,11 @@ public class PasswordBoxCustom : Control
     private string? _customRegexError;
 
     // Compile le regex custom une fois (au lieu de le recompiler à
-    // chaque frappe). Le pattern est entouré de \A(?:...)\z : il doit
-    // matcher le mot de passe EN ENTIER — ancrage strict (v57, C9) :
-    // le $ de .NET matcherait avant un \n final, \z exige la vraie
-    // fin. Timeout de 100 ms (v57, C2) : un regex catastrophique
-    // ((x+x+)+y...) ne gèle plus le thread UI ; au timeout,
-    // ValidateCustomRegex traite le mot de passe comme invalide. Un
-    // pattern mal formé ne plante pas : _customRegexInvalid est vrai,
-    // le message est gardé dans _customRegexError, et
-    // ValidateCustomRegex met IsValid à faux avec IsRegexValid à
-    // faux — le regex n'est jamais exécuté.
+    // chaque frappe). Le pattern est entouré de ^(?:...)$ : il doit
+    // matcher le mot de passe EN ENTIER. Un pattern mal formé ne
+    // plante pas : _customRegexInvalid est vrai, le message est gardé
+    // dans _customRegexError, et ValidateCustomRegex met IsValid à
+    // faux avec IsRegexValid à faux — le regex n'est jamais exécuté.
     private void CompileCustomRegex()
     {
         _customRegexInvalid = false;
@@ -511,7 +506,7 @@ public class PasswordBoxCustom : Control
         if (string.IsNullOrEmpty(CustomRegex)) return;
         try
         {
-            _customRegex = new Regex("\\A(?:" + CustomRegex + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+            _customRegex = new Regex("^(?:" + CustomRegex + ")$", RegexOptions.None);
         }
         catch (ArgumentException ex)
         {
@@ -545,34 +540,17 @@ public class PasswordBoxCustom : Control
             IsRegexValid = true;
             RegexError = null;
         }
+        else if (_customRegex.IsMatch(Password))
+        {
+            IsValid = true;
+            IsRegexValid = true;
+            RegexError = null;
+        }
         else
         {
-            // Timeout regex (v57, C2) : un regex catastrophique qui
-            // dépasse 100 ms lève RegexMatchTimeoutException — le mot
-            // de passe est alors invalide, sans gel ni crash. Le regex
-            // reste « valide » (IsRegexValid vrai) : il est bien formé,
-            // il n'a juste pas fini à temps.
-            bool matches;
-            try
-            {
-                matches = _customRegex.IsMatch(Password);
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                matches = false;
-            }
-            if (matches)
-            {
-                IsValid = true;
-                IsRegexValid = true;
-                RegexError = null;
-            }
-            else
-            {
-                IsValid = false;
-                IsRegexValid = true;
-                RegexError = null;
-            }
+            IsValid = false;
+            IsRegexValid = true;
+            RegexError = null;
         }
     }
 

@@ -44,20 +44,8 @@ public static class TestsLangue
         Cadre.VerifierEgal("it-IT", LangueExtrait.SpellCheckTag(null, "it-IT"),
             "Correcteur italien hérité conservé (documenté)");
         Cadre.VerifierEgal("it-IT", LangueExtrait.SpellCheckTag("it-IT", "it-IT"), "Italien partout -> it-IT");
-        // Règle tranchée par Samuel (v55, confirmée v57 C12) :
-        // « UiLanguage posée gagne » pour le correcteur, y compris
-        // hors des 4 langues des tables. L'attendu est donc it-IT,
-        // pas le repli en-US qu'une ancienne version de ce test
-        // affirmait (mise à jour documentée, pas un affaiblissement :
-        // le test suit la règle décidée).
-        Cadre.VerifierEgal("it-IT", LangueExtrait.SpellCheckTag("it-IT", null),
-            "Italien explicite sans héritée : UiLanguage posée gagne -> it-IT");
-        Cadre.VerifierEgal("it-IT", LangueExtrait.SpellCheckLanguageTag("it-IT", null),
-            "SpellCheckLanguage : même règle (it-IT explicite gagne)");
-        Cadre.VerifierEgal("en-US", LangueExtrait.SpellCheckLanguageTag(null, null),
-            "Rien de posé : repli en-US");
-        Cadre.VerifierEgal("it-IT", LangueExtrait.SpellCheckLanguageTag(null, "it-IT"),
-            "Sans UiLanguage : héritée telle quelle, sans reconstruction");
+        Cadre.VerifierEgal("en-US", LangueExtrait.SpellCheckTag("it-IT", null),
+            "Italien explicite sans héritée : repli en-US");
         Cadre.VerifierEgal("fr-FR", LangueExtrait.SpellCheckLanguageTag("fr", "de-DE"),
             "SpellCheckLanguage : même règle que SpellCheckTag");
     }

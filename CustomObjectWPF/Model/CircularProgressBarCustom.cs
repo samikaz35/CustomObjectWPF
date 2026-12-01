@@ -61,12 +61,8 @@ public class CircularProgressBarCustom : Control
     /// Valeur courante (la progression). Entre Minimum et Maximum :
     /// 0 = anneau vide, Maximum = anneau plein. L'arc suit tout seul
     /// quand elle change (callback -> RefreshRing). Une valeur hors
-    /// bornes est coercée entre Minimum et Maximum (v57, W3,
-    /// façon RangeBase, comme ProgressBarCustom — RA5.8) : Value
-    /// relue vaut toujours une valeur dans l'intervalle — NaN
-    /// donne Minimum, +∞ donne Maximum, −∞ donne Minimum. La
-    /// coercition préserve les Bindings TwoWay. Bindable dans
-    /// les deux sens (TwoWay par
+    /// bornes est juste bornée à l'affichage (l'arc ne déborde pas
+    /// de la piste). Bindable dans les deux sens (TwoWay par
     /// défaut, comme RangeBase.Value — vérifié en v56, déjà en
     /// place ; ProgressBarCustom a reçu le même réglage en v56).
     /// </summary>
@@ -78,8 +74,7 @@ public class CircularProgressBarCustom : Control
             new FrameworkPropertyMetadata(
                 0.0,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnValueChanged,
-                CoerceProgressValue));
+                OnValueChanged));
 
     private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -117,38 +112,7 @@ public class CircularProgressBarCustom : Control
 
     private static void OnRangeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is CircularProgressBarCustom control)
-        {
-            // Bornes changées : Value est re-coercée dans le
-            // nouvel intervalle (v57, W3) — CoerceValue lève
-            // OnValueChanged si la valeur effective bouge.
-            control.CoerceValue(ValueProperty);
-            control.RefreshRing();
-        }
-    }
-
-    // Coercition de Value (v57, W3), façon RangeBase : bornée à
-    // [Minimum, Maximum], NaN -> Minimum, +∞ -> Maximum,
-    // −∞ -> Minimum. Même logique que ProgressBarCustom
-    // (RA5.8). Avant, l'affichage bornait mais Value relue
-    // restait NaN / infinie / 150. Une borne NaN est traitée
-    // comme 0 (Minimum) ou comme Minimum (Maximum), et
-    // Maximum < Minimum est ramené à Minimum pour la coercition
-    // (les propriétés Minimum / Maximum elles-mêmes ne sont pas
-    // réécrites). CoerceValueCallback : les Bindings TwoWay
-    // survivent (jamais de SetValue dans un callback). Le mode
-    // indéterminé anime la rotation de l'arc, pas Value : la
-    // coercition ne le touche pas.
-    private static object CoerceProgressValue(DependencyObject d, object baseValue)
-    {
-        var control = (CircularProgressBarCustom)d;
-        double lo = double.IsNaN(control.Minimum) ? 0.0 : control.Minimum;
-        double hi = double.IsNaN(control.Maximum) ? lo : control.Maximum;
-        if (hi < lo) hi = lo;
-        double v = (double)baseValue;
-        if (double.IsNaN(v) || v < lo) return lo;
-        if (v > hi) return hi;
-        return v;
+        if (d is CircularProgressBarCustom control) control.RefreshRing();
     }
 
     /// <summary>

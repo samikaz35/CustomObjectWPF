@@ -1,12 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de PasswordRevealCustom.cs:34 le 2026-12-01 — adaptations : verbatim.
-// Extrait de PasswordRevealCustom.cs:1198 le 2026-12-01 — adaptations : les 4 regex Unicode de types de caractères (v57, C21 : \p{Ll} \p{Lu} \p{Nd}), verbatim.
-// Extrait de PasswordRevealCustom.cs:1211 le 2026-12-01 — adaptations : verbatim sauf visibilité (longueur en scalaires Unicode par EnumerateRunes, v57 C22 — d'où le using System.Text).
+// Extrait de PasswordRevealCustom.cs:1191 le 2026-12-01 — adaptations : les 4 regex de types de caractères, verbatim.
+// Extrait de PasswordRevealCustom.cs:1204 le 2026-12-01 — adaptations : verbatim sauf visibilité.
 
 #nullable enable
 
 using System;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace StressConsole.Extractions;
@@ -20,10 +19,10 @@ public enum PasswordStrength
 
 public static class ForceMotDePasseExtrait
 {
-    private static readonly Regex LowerRegex = new(@"\p{Ll}", RegexOptions.Compiled);
-    private static readonly Regex UpperRegex = new(@"\p{Lu}", RegexOptions.Compiled);
-    private static readonly Regex DigitRegex = new(@"\p{Nd}", RegexOptions.Compiled);
-    private static readonly Regex SpecialRegex = new(@"[^\p{Ll}\p{Lu}\p{Nd}]", RegexOptions.Compiled);
+    private static readonly Regex LowerRegex = new("[a-z]", RegexOptions.Compiled);
+    private static readonly Regex UpperRegex = new("[A-Z]", RegexOptions.Compiled);
+    private static readonly Regex DigitRegex = new("[0-9]", RegexOptions.Compiled);
+    private static readonly Regex SpecialRegex = new("[^a-zA-Z0-9]", RegexOptions.Compiled);
     public static PasswordStrength ComputeStrength(string password)
     {
         if (string.IsNullOrEmpty(password)) return PasswordStrength.Weak;
@@ -32,11 +31,7 @@ public static class ForceMotDePasseExtrait
         if (UpperRegex.IsMatch(password)) types++;
         if (DigitRegex.IsMatch(password)) types++;
         if (SpecialRegex.IsMatch(password)) types++;
-        // Longueur en scalaires Unicode (v57, C22) : un emoji compte
-        // pour 1 caractère, pas 2 (password.Length compte les unités
-        // UTF-16, un emoji hors BMP en vaut 2).
-        int longueur = 0;
-        foreach (var _ in password.EnumerateRunes()) longueur++;
+        int longueur = password.Length;
         if (longueur >= 12 && types == 4) return PasswordStrength.Strong;
         if (longueur >= 10 && types >= 3) return PasswordStrength.Good;
         if (longueur >= 8 && types >= 2) return PasswordStrength.Fair;

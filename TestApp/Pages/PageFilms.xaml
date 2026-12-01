@@ -106,17 +106,6 @@
                                  SelectedBackground="{DynamicResource ThemeAccent}"
                                  SelectedForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="ChipGenre_Click" />
-            <!-- Genre hybride avec « ; » (v57) : dans Data, le
-                 point-virgule est échappé (\;) pour que
-                 DataHelper relise « Drame; comédie » entier au
-                 lieu de couper la valeur au séparateur. Le
-                 Content, lui, garde le « ; » littéral. -->
-            <custom:ButtonCustom Content="Drame; comédie" custom:DataHelper.Data="genre=Drame\; comédie"
-                                 Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
-                                 BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"
-                                 SelectedBackground="{DynamicResource ThemeAccent}"
-                                 SelectedForeground="{DynamicResource ThemeAccentForeground}"
-                                 Click="ChipGenre_Click" />
             <custom:ButtonCustom Content="Thriller" custom:DataHelper.Data="genre=Thriller"
                                  Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
                                  BorderBrush="{DynamicResource ThemeBorder}" Padding="10,4" Margin="0,0,6,6"

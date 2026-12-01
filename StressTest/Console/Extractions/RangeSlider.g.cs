@@ -1,14 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RangeSliderCustom.cs:881 le 2026-12-01 — adaptations : borne effective haute (v57, C6) : DP Maximum -> paramètre ; corps inchangé (NaN -> défaut 100).
-// Extrait de RangeSliderCustom.cs:874 le 2026-12-01 — adaptations : borne effective basse (v57, C6) : DP Minimum -> paramètre, l'appel EffectiveMaximum() reçoit le paramètre maximum ; corps inchangé (NaN -> 0, inversion -> borne haute).
-// Extrait de RangeSliderCustom.cs:890 le 2026-12-01 — adaptations : DP Minimum/UpperValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:901 le 2026-12-01 — adaptations : DP Minimum/LowerValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:930 le 2026-12-01 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule) est retiré, c.Maximum devient le paramètre maximum (v57, C6 : Minimum +infini borné à Maximum).
-// Extrait de RangeSliderCustom.cs:1300 le 2026-12-01 — adaptations : ratio géométrique borné (v57, C6) : DP Minimum/Maximum -> paramètres ; corps inchangé (range non positif ou NaN -> 0, ratio NaN -> 1 à Maximum sinon 0).
-// Extrait de RangeSliderCustom.cs:947 le 2026-12-01 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule sur le contrôle) est retiré, c.Minimum devient le paramètre minimum.
-// Extrait de RangeSliderCustom.cs:970 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:976 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:958 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:865 le 2026-12-01 — adaptations : DP Minimum/UpperValue/Maximum -> paramètres ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:875 le 2026-12-01 — adaptations : DP Minimum/LowerValue/Maximum -> paramètres ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:895 le 2026-12-01 — adaptations : callback DP -> fonction pure double->double ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:905 le 2026-12-01 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule sur le contrôle) est retiré, c.Minimum devient le paramètre minimum.
+// Extrait de RangeSliderCustom.cs:928 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:934 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:916 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
 
 #nullable enable
 
@@ -18,46 +15,24 @@ namespace StressConsole.Extractions;
 
 public static class RangeSliderExtrait
 {
-    public static double EffectiveMaximum(double maximum)
-    {
-        return double.IsNaN(maximum) ? 100.0 : maximum;
-    }
-    public static double EffectiveMinimum(double minimum, double maximum)
-    {
-        double min = double.IsNaN(minimum) ? 0.0 : minimum;
-        double max = EffectiveMaximum(maximum);
-        return min > max ? max : min;
-    }
     public static double ClampLower(double value, double minimum, double upperValue, double maximum)
     {
-        double min = EffectiveMinimum(minimum, maximum);
-        if (double.IsNaN(value)) return min;
-        double haut = Math.Min(upperValue, EffectiveMaximum(maximum));
-        if (haut < min) haut = min;
-        return Math.Clamp(value, min, haut);
+        if (double.IsNaN(value)) return minimum;
+        double haut = Math.Min(upperValue, maximum);
+        if (haut < minimum) haut = minimum;
+        return Math.Clamp(value, minimum, haut);
     }
     public static double ClampUpper(double value, double minimum, double lowerValue, double maximum)
     {
-        double max = EffectiveMaximum(maximum);
-        if (double.IsNaN(value)) return max;
-        double bas = Math.Max(lowerValue, EffectiveMinimum(minimum, maximum));
-        if (bas > max) bas = max;
-        return Math.Clamp(value, bas, max);
+        if (double.IsNaN(value)) return maximum;
+        double bas = Math.Max(lowerValue, minimum);
+        if (bas > maximum) bas = maximum;
+        return Math.Clamp(value, bas, maximum);
     }
-    public static double CoerceMinimum(double baseValue, double maximum)
+    public static double CoerceMinimum(double baseValue)
     {
         double v = baseValue;
-        if (double.IsNaN(v)) return 0.0;
-        if (double.IsPositiveInfinity(v) && v > maximum)
-            return maximum;
-        return v;
-    }
-    public static double RatioOf(double value, double range, double minimum, double maximum)
-    {
-        if (!(range > 0)) return 0;
-        double ratio = (value - minimum) / range;
-        if (double.IsNaN(ratio)) return value >= maximum ? 1 : 0;
-        return Math.Max(0, Math.Min(1, ratio)); // clamp 0..1
+        return double.IsNaN(v) ? 0.0 : v;
     }
     public static double CoerceMaximum(double baseValue, double minimum)
     {
