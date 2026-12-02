@@ -15,7 +15,7 @@
 // Extrait de TagBoxCustom.cs:1371 le 2026-12-02 — adaptations : verbatim (v58 : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages).
 // Extrait de TagBoxCustom.cs:1411 le 2026-12-02 — adaptations : verbatim + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
 // Extrait de TagBoxCustom.cs:319 le 2026-12-02 — adaptations : verbatim sauf visibilité (NaN/infini/négatif -> 0, v58).
-// Extrait de TagBoxCustom.cs:1966 le 2026-12-02 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
+// Extrait de TagBoxCustom.cs:1972 le 2026-12-02 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
 // Extrait de TagBoxCustom.cs:213 le 2026-12-02 — adaptations : plafond du texte d'aide (v59, lot 3B : 256 caractères), verbatim sauf visibilité.
 // Extrait de TagBoxCustom.cs:218 le 2026-12-02 — adaptations : verbatim sauf visibilité (watermark plafonné, v59 lot 3B).
 

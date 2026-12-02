@@ -32,9 +32,51 @@ namespace CustomObjectWPF.Model;
 /// La scrollbar de la liste de suggestions se customise avec les 12
 /// propriétés ScrollBar* (nouveau v53, P30) : mêmes noms et mêmes
 /// défauts que ScrollViewerCustom (RA5.8).
+///
+/// Template en XAML (Model/SearchBoxCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59 Lot 4C) : les parties nommées
+/// PART_... sont le contrat du template (voir [TemplatePart]
+/// ci-dessous) ; PART_ContentHost est la partie obligatoire de
+/// TextBoxBase. Les sous-templates des boutons loupe/X vivent en
+/// ressources XAML (liaisons TemplatedParent pures, comme le
+/// bouton X de TextBoxCustom) ; leurs bordures de survol gardent
+/// leurs noms historiques (searchButtonBorder / clearButtonBorder,
+/// retrouvées en code dans le template du bouton). Le template de
+/// la liste de suggestions et le style de ses lignes restent
+/// construits en code (BuildDropDownListTemplate /
+/// BuildSuggestionItemStyle) : leurs liaisons portent Source =
+/// this (couleurs de suggestions, CornerRadius, 12 propriétés
+/// ScrollBar*), et la liste vit dans un Popup dont la frontière
+/// bloque FindAncestor — un TemplatedParent dans ces
+/// sous-templates désignerait la ListBox ou la ligne, pas cette
+/// barre-ci. Le template XAML pose donc la ListBox (avec
+/// virtualisation explicite) et le code lui pose son template et
+/// son style de lignes dans OnApplyTemplate.
 /// </summary>
+[TemplatePart(Name = "PART_FieldGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_SearchButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_SearchImage", Type = typeof(Image))]
+[TemplatePart(Name = "PART_Watermark", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_ContentHost", Type = typeof(ScrollViewer))]
+[TemplatePart(Name = "PART_ClearButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_ClearImage", Type = typeof(Image))]
+[TemplatePart(Name = "PART_SuggestionPopup", Type = typeof(Popup))]
+[TemplatePart(Name = "PART_SuggestionListBox", Type = typeof(ListBox))]
 public class SearchBoxCustom : Controls.TextBox
 {
+    // v59 (Lot 4C) : le template vit en XAML
+    // (Model/SearchBoxCustom.xaml, fusionné par
+    // Themes/Generic.xaml). DefaultStyleKey pointe sur
+    // SearchBoxCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static SearchBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(SearchBoxCustom),
+            new FrameworkPropertyMetadata(typeof(SearchBoxCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -243,7 +285,20 @@ public class SearchBoxCustom : Controls.TextBox
 
     private static void OnSuggestionSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is SearchBoxCustom box) box.RefreshSuggestions();
+        if (d is SearchBoxCustom box)
+        {
+            // v59 (Lot 4C) : le helper partagé tient les caches —
+            // nouvelle source = re-matérialisation + abonnement
+            // CollectionChanged ; nouveau DisplayMemberPath =
+            // textes cachés invalidés. FilterMode/MaxSuggestions
+            // ne touchent pas aux caches (le helper rebalaye ou
+            // réutilise ses candidats selon le filtre).
+            if (e.Property == ItemsSourceProperty)
+                box._filtre.DefinirSource(e.NewValue as System.Collections.IEnumerable);
+            else if (e.Property == DisplayMemberPathProperty)
+                box._filtre.InvaliderTextes();
+            box.RefreshSuggestions();
+        }
     }
 
     /// <summary>
@@ -275,8 +330,11 @@ public class SearchBoxCustom : Controls.TextBox
             new PropertyMetadata(AutoCompleteFilterMode.Contains, OnSuggestionSourceChanged));
 
     /// <summary>
-    /// Nombre max de suggestions affichées. 0 (défaut) = pas de limite.
-    /// Un nombre négatif est traité comme 0 (pas de limite).
+    /// Nombre max de suggestions affichées. 0 (défaut) ou négatif
+    /// = plafond effectif de 1000 (v59, Lot 4C : avant, 0 voulait
+    /// dire illimité — une source énorme construisait autant de
+    /// lignes ; le plafond borne la liste affichée, la propriété
+    /// elle-même est inchangée).
     /// </summary>
     public static readonly DependencyProperty MaxSuggestionsProperty =
         DependencyProperty.Register(
@@ -984,6 +1042,11 @@ public class SearchBoxCustom : Controls.TextBox
     // évite que OnTextChanged relance le filtre et rouvre la Popup.
     private bool _isChoosingSuggestion;
 
+    // Filtrage des suggestions (v59, Lot 4C) : helper partagé
+    // avec AutoCompleteBoxCustom (Common.cs) — matérialisation
+    // et textes cachés, filtrage incrémental, plafond effectif.
+    private readonly SuggestionFilterHelper _filtre = new();
+
     // Dernière position du contrôle à l'écran (pour faire suivre la liste).
     // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
     // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
@@ -1186,7 +1249,10 @@ public class SearchBoxCustom : Controls.TextBox
             () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
         _suiviPopup.Attacher();
 
-        Template = BuildTemplate();
+        // Source observable modifiée : le helper a invalidé ses
+        // caches, on refiltre (v59, Lot 4C).
+        _filtre.SourceChangee += () => RefreshSuggestions();
+
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -1272,7 +1338,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     #region Néon (lueur sur la bordure, texte net)
 
-    // La lueur est appliquée sur la bordure du champ ("glowBorder"),
+    // La lueur est appliquée sur la bordure du champ (PART_GlowBorder),
     // PAS sur le contrôle entier : le texte reste net (sinon ClearType
     // désactivé + flou).
     private Border? _glowBorder;
@@ -1365,8 +1431,8 @@ public class SearchBoxCustom : Controls.TextBox
     // s'arrêtaient sur le test null sans jamais rien poser.
     private void EnsureIconButtonBorders()
     {
-        _searchButtonBorder ??= _searchButton?.Template.FindName("searchButtonBorder", _searchButton) as Controls.Border;
-        _clearButtonBorder ??= _clearButton?.Template.FindName("clearButtonBorder", _clearButton) as Controls.Border;
+        _searchButtonBorder ??= _searchButton?.Template?.FindName("searchButtonBorder", _searchButton) as Controls.Border;
+        _clearButtonBorder ??= _clearButton?.Template?.FindName("clearButtonBorder", _clearButton) as Controls.Border;
     }
 
     // Les ronds derrière la loupe / le X suivent les coins arrondis de
@@ -1496,18 +1562,23 @@ public class SearchBoxCustom : Controls.TextBox
         if (_searchButton != null) { _searchButton.MouseEnter -= SearchButton_MouseEnter; _searchButton.MouseLeave -= SearchButton_MouseLeave; }
         if (_clearButton != null) { _clearButton.MouseEnter -= ClearButton_MouseEnter; _clearButton.MouseLeave -= ClearButton_MouseLeave; }
 
-        _clearButton = Template.FindName("clearButton", this) as Controls.Button;
-        _searchButton = Template.FindName("searchButton", this) as Controls.Button;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _searchImage = Template.FindName("searchImage", this) as Controls.Image;
-        _clearImage = Template.FindName("clearImage", this) as Controls.Image;
-        _suggestionPopup = Template.FindName("suggestionPopup", this) as Popup;
-        _suggestionListBox = Template.FindName("suggestionListBox", this) as Controls.ListBox;
+        _clearButton = GetTemplateChild("PART_ClearButton") as Controls.Button;
+        _searchButton = GetTemplateChild("PART_SearchButton") as Controls.Button;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _searchImage = GetTemplateChild("PART_SearchImage") as Controls.Image;
+        _clearImage = GetTemplateChild("PART_ClearImage") as Controls.Image;
+        _suggestionPopup = GetTemplateChild("PART_SuggestionPopup") as Popup;
+        _suggestionListBox = GetTemplateChild("PART_SuggestionListBox") as Controls.ListBox;
         // Les bordures de survol vivent dans le template des boutons :
         // on les retrouve via le Template du bouton, pas celui du contrôle.
         // (Elles ne sont pas encore créées ici : le template du bouton
         // s'applique après celui du champ. EnsureIconButtonBorders les
         // retrouve à la demande, la première fois qu'on en a besoin.)
+        // Réapplication du template (v59, Lot 4C) : on oublie les
+        // bordures de l'ancien template, sinon le ??= de
+        // EnsureIconButtonBorders garderait des bordures détachées.
+        _searchButtonBorder = null;
+        _clearButtonBorder = null;
         EnsureIconButtonBorders();
 
         if (_clearButton != null) _clearButton.Click += ClearButton_Click;
@@ -1526,9 +1597,13 @@ public class SearchBoxCustom : Controls.TextBox
             _suggestionListBox.ItemsSource = _suggestions;
             _suggestionListBox.PreviewMouseLeftButtonUp += SuggestionListBox_PreviewMouseLeftButtonUp;
             _suggestionListBox.KeyDown += SuggestionListBox_KeyDown;
-            // Style des lignes : couleurs de cette barre-ci
-            // (Source = this) — la liste est dans un Popup, un
-            // FindAncestor ne traverserait pas sa frontière.
+            // Template de la liste et style des lignes, construits
+            // en code (v59, Lot 4C) : leurs liaisons portent
+            // Source = this (couleurs, CornerRadius, scrollbar) et
+            // la liste est dans un Popup, un FindAncestor ne
+            // traverserait pas sa frontière (voir la doc de la
+            // classe). La virtualisation, elle, est posée en XAML.
+            _suggestionListBox.Template = BuildDropDownListTemplate();
             _suggestionListBox.ItemContainerStyle = BuildSuggestionItemStyle();
         }
 
@@ -1537,7 +1612,7 @@ public class SearchBoxCustom : Controls.TextBox
         // dépasse de 10 px — une Grid ne rogne pas ses enfants).
         // Si le template est réappliqué, on la rattache à la
         // nouvelle grille au lieu d'en ajouter une deuxième.
-        Grid? rootGrid = Template.FindName("fieldGrid", this) as Grid;
+        Grid? rootGrid = GetTemplateChild("PART_FieldGrid") as Grid;
         if (rootGrid != null)
         {
             if (_badge == null) _badge = BadgeHelper.CreateBadge();
@@ -1946,42 +2021,22 @@ public class SearchBoxCustom : Controls.TextBox
         return null;
     }
 
-    // Matérialise ItemsSource sans planter (v58, harmonisation
-    // W6/RA5.8 : même garde que MaterializeItems du
-    // ComboBoxCustom) : un énumérateur qui lève donne une source
-    // vide (aucune suggestion, Popup fermée) au lieu de planter
-    // la frappe qui a déclenché le filtrage.
-    private static List<object?> MaterialiserSourceSure(System.Collections.IEnumerable? source)
-    {
-        List<object?> items = new();
-        if (source == null) return items;
-        try
-        {
-            foreach (object? item in source) items.Add(item);
-        }
-        catch
-        {
-            return new List<object?>();
-        }
-        return items;
-    }
-
-    private bool MatchesSuggestionFilter(object item, string filtre)
-    {
-        if (string.IsNullOrEmpty(filtre)) return true;
-        string texte = GetSuggestionText(item);
-        return FilterMode == AutoCompleteFilterMode.StartsWith
-            ? texte.StartsWith(filtre, StringComparison.OrdinalIgnoreCase)
-            : texte.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) >= 0;
-    }
+    // La matérialisation gardée et la comparaison de filtre
+    // vivent dans SuggestionFilterHelper (Common.cs, v59 Lot 4C) :
+    // matérialisation et textes cachés, filtrage incrémental,
+    // plafond effectif — le même mécanisme qu'AutoCompleteBoxCustom
+    // (RA5.8). GetSuggestionText ci-dessus reste le calcul du
+    // texte affiché, appelé une fois par élément et par
+    // invalidation.
 
     /// <summary>
     /// Refiltre les suggestions sur le texte courant et ouvre / ferme
     /// la Popup. Champ vide = toutes les suggestions (jusqu'à
-    /// MaxSuggestions). La Popup ne s'ouvre que quand la barre a le
-    /// focus (sinon, un ItemsSource posé en XAML l'ouvrirait au
-    /// chargement de la fenêtre). Sans ItemsSource, rien ne s'ouvre :
-    /// la barre se comporte exactement comme avant la v37.
+    /// MaxSuggestions, plafond effectif 1000 si 0). La Popup ne
+    /// s'ouvre que quand la barre a le focus (sinon, un ItemsSource
+    /// posé en XAML l'ouvrirait au chargement de la fenêtre). Sans
+    /// ItemsSource, rien ne s'ouvre : la barre se comporte
+    /// exactement comme avant la v37.
     /// </summary>
     private void RefreshSuggestions()
     {
@@ -1995,13 +2050,9 @@ public class SearchBoxCustom : Controls.TextBox
         _suggestions.Clear();
         if (ItemsSource != null)
         {
-            string filtre = Text ?? string.Empty;
-            int limite = MaxSuggestions <= 0 ? int.MaxValue : MaxSuggestions;
-            foreach (object? item in MaterialiserSourceSure(ItemsSource))
+            foreach (object item in _filtre.Filtrer(Text, FilterMode, MaxSuggestions, GetSuggestionText))
             {
-                if (item == null) continue;
-                if (_suggestions.Count >= limite) break;
-                if (MatchesSuggestionFilter(item, filtre)) _suggestions.Add(item);
+                _suggestions.Add(item);
             }
         }
 
@@ -2131,8 +2182,10 @@ public class SearchBoxCustom : Controls.TextBox
     /// (Source = this) : la liste est dans un Popup, un FindAncestor
     /// ne traverserait pas sa frontière (même raison que les couleurs
     /// de suggestions, voir BuildSuggestionItemStyle). La bordure est
-    /// invisible (fond transparent, pas de bordure — posés dans
-    /// BuildTemplate) : le cadre visible de la liste reste dropBorder.
+    /// invisible (fond transparent, pas de bordure — posés dans le
+    /// template XAML) : le cadre visible de la liste reste le
+    /// Border du Popup. Ce sous-template reste en code (v59,
+    /// Lot 4C) à cause de ses liaisons Source = this.
     ///
     /// Limites connues (documentées, pas des oublis) : le trigger
     /// IsGrouping du gabarit WPF d'origine n'est pas repris (une
@@ -2238,7 +2291,7 @@ public class SearchBoxCustom : Controls.TextBox
         Style style = new(typeof(Controls.ListBoxItem));
         // P13 (v53) : le fond des items suit DropdownBackground (la
         // couleur du cadre), sinon SuggestionBackground — comme le cadre
-        // lui-même (voir BuildTemplate). Avant, les items restaient sur
+        // lui-même (voir le template XAML). Avant, les items restaient sur
         // SuggestionBackground (blanc) même quand on posait
         // DropdownBackground : le cadre changeait de couleur, pas la liste.
         MultiBinding itemBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
@@ -2359,391 +2412,4 @@ public class SearchBoxCustom : Controls.TextBox
 
     #endregion
 
-    #region Template
-
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : DEUX couches superposées.
-        // - "glowBorder" : le fond + la bordure du champ (c'est elle
-        //   qui porte la lueur néon).
-        // - "grid" : le contenu (loupe + texte + X), SANS effet
-        //   -> reste net et lisible.
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "fieldGrid";
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // Grille de contenu : [loupe | texte | X].
-        // Marge = le Padding du contrôle (rien ne touche les coins arrondis).
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory colIcon = new(typeof(ColumnDefinition));
-        colIcon.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        FrameworkElementFactory colText = new(typeof(ColumnDefinition));
-        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colClear = new(typeof(ColumnDefinition));
-        colClear.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        grid.AppendChild(colIcon);
-        grid.AppendChild(colText);
-        grid.AppendChild(colClear);
-
-        // Bouton loupe : comme le bouton effacer — un vrai bouton
-        // (28x28, rond), cliquable, avec un fond de survol. L'image
-        // intégrée en base64 (noire, 512x512, teintée en code par
-        // IconColor — voir RefreshSearchIcon) est son Contenu.
-        // Rendu net : HighQuality, comme l'œil.
-        FrameworkElementFactory searchButton = new(typeof(Controls.Button));
-        searchButton.Name = "searchButton";
-        searchButton.SetValue(Controls.Grid.ColumnProperty, 0);
-        searchButton.SetValue(FrameworkElement.FocusableProperty, false);
-        // Taille responsive (P14, v53) : posée en code par
-        // RefreshIconButtonSizes (hauteur du champ moins la bordure
-        // et le Padding), pas fixée ici — 28 px fixes dépassaient de
-        // 2 px du champ de 32 px et le cercle de survol sortait du champ.
-        searchButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        searchButton.SetValue(FrameworkElement.MarginProperty, new Thickness(2, 0, 6, 0));
-        searchButton.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
-        searchButton.SetValue(Controls.Control.TemplateProperty, BuildSearchButtonTemplate());
-        FrameworkElementFactory searchImage = new(typeof(Controls.Image));
-        searchImage.Name = "searchImage";
-        searchImage.SetValue(FrameworkElement.WidthProperty, 16.0);
-        searchImage.SetValue(FrameworkElement.HeightProperty, 16.0);
-        searchImage.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        searchImage.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        searchImage.SetValue(Controls.Image.StretchProperty, Stretch.Uniform);
-        searchImage.SetValue(RenderOptions.BitmapScalingModeProperty, BitmapScalingMode.HighQuality);
-        searchButton.AppendChild(searchImage);
-
-        // Texte d'aide : visible seulement quand le champ est vide
-        // (trigger sur Text = ""). Ne capte pas les clics : on peut
-        // cliquer "à travers" pour mettre le focus dans le champ.
-        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
-        watermark.Name = "watermark";
-        watermark.SetValue(Controls.Grid.ColumnProperty, 1);
-        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        // Toujours un peu transparente (0,6), comme un vrai placeholder :
-        // la couleur se choisit avec WatermarkColor, la transparence est fixe.
-        watermark.SetValue(UIElement.OpacityProperty, 0.6);
-        watermark.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        // Aligné avec le curseur : le texte est décalé d'un Padding vers
-        // la droite (le champ applique son Padding deux fois : une fois
-        // par la marge du modèle, une fois en interne), alors que le
-        // watermark n'en a qu'un. On lui ajoute donc un Padding à gauche
-        // égal au Padding du champ, sinon le curseur tombe au milieu de
-        // la première lettre du texte d'aide.
-        watermark.SetBinding(
-            Controls.TextBlock.PaddingProperty,
-            new WPF.Data.Binding("Padding.Left")
-            {
-                RelativeSource = templatedParent,
-                Converter = new DoubleToLeftMarginConverter()
-            });
-
-        // PART_ContentHost : partie obligatoire de TextBoxBase.
-        // C'est ce ScrollViewer qui affiche et édite le texte.
-        FrameworkElementFactory scroll = new(typeof(Controls.ScrollViewer));
-        scroll.Name = "PART_ContentHost";
-        scroll.SetValue(Controls.Grid.ColumnProperty, 1);
-        scroll.SetValue(FrameworkElement.FocusableProperty, false);
-
-        // Bouton effacer : un X, sans focus (le focus reste dans le champ).
-        FrameworkElementFactory clearButton = new(typeof(Controls.Button));
-        clearButton.Name = "clearButton";
-        clearButton.SetValue(Controls.Grid.ColumnProperty, 2);
-        clearButton.SetValue(FrameworkElement.FocusableProperty, false);
-        // Taille responsive (P14, v53) : comme le bouton loupe,
-        // posée en code par RefreshIconButtonSizes.
-        clearButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        clearButton.SetValue(Controls.Control.TemplateProperty, BuildClearButtonTemplate());
-        // Contenu du bouton : l'image du X intégrée en base64 (noire,
-        // 512x512, teintée en code par ClearIconColor — voir
-        // RefreshClearIcon). Rendu net : HighQuality, comme l'œil.
-        FrameworkElementFactory clearImage = new(typeof(Controls.Image));
-        clearImage.Name = "clearImage";
-        clearImage.SetValue(FrameworkElement.WidthProperty, 14.0);
-        clearImage.SetValue(FrameworkElement.HeightProperty, 14.0);
-        clearImage.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        clearImage.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        clearImage.SetValue(Controls.Image.StretchProperty, Stretch.Uniform);
-        clearImage.SetValue(RenderOptions.BitmapScalingModeProperty, BitmapScalingMode.HighQuality);
-        clearButton.AppendChild(clearImage);
-
-        grid.AppendChild(searchButton);
-        grid.AppendChild(watermark);
-        grid.AppendChild(scroll);
-        grid.AppendChild(clearButton);
-        rootGrid.AppendChild(border);
-        rootGrid.AppendChild(grid);
-
-        // La liste de suggestions (nouveau v37) : une Popup (fenêtre
-        // flottante) avec un ListBox dedans. StaysOpen=false : un clic
-        // ailleurs la ferme. Sans ItemsSource, elle ne s'ouvre jamais.
-        FrameworkElementFactory suggestionPopup = new(typeof(Popup));
-        suggestionPopup.Name = "suggestionPopup";
-        suggestionPopup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
-        suggestionPopup.SetValue(Popup.VerticalOffsetProperty, 2.0);
-        suggestionPopup.SetValue(Popup.StaysOpenProperty, false);
-        suggestionPopup.SetValue(Popup.AllowsTransparencyProperty, true);
-        suggestionPopup.SetBinding(
-            Popup.WidthProperty,
-            new WPF.Data.Binding(nameof(ActualWidth)) { RelativeSource = templatedParent });
-        suggestionPopup.SetBinding(
-            Popup.IsOpenProperty,
-            new WPF.Data.Binding(nameof(IsDropDownOpen))
-            {
-                RelativeSource = templatedParent,
-                Mode = WPF.Data.BindingMode.TwoWay
-            });
-
-        FrameworkElementFactory suggestionDropBorder = new(typeof(Controls.Border));
-        // Cadre du dropdown (nouveau v38) : fond = DropdownBackground,
-        // sinon SuggestionBackground (v37) ; bordure = DropdownBorderBrush,
-        // sinon BorderBrush du champ (gris #FFABADB3 par défaut) ;
-        // coins = DropdownCornerRadius, sinon CornerRadius du champ.
-        MultiBinding dropBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        dropBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownBackground)) { RelativeSource = templatedParent });
-        dropBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(SuggestionBackground)) { RelativeSource = templatedParent });
-        suggestionDropBorder.SetBinding(
-            Controls.Border.BackgroundProperty, dropBackgroundBinding);
-        MultiBinding dropBorderBrushBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        dropBorderBrushBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownBorderBrush)) { RelativeSource = templatedParent });
-        dropBorderBrushBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        suggestionDropBorder.SetBinding(
-            Controls.Border.BorderBrushProperty, dropBorderBrushBinding);
-        suggestionDropBorder.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(DropdownBorderThickness)) { RelativeSource = templatedParent });
-        MultiBinding dropCornerRadiusBinding = new() { Converter = new FirstNonNullCornerRadiusConverter() };
-        dropCornerRadiusBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownCornerRadius)) { RelativeSource = templatedParent });
-        dropCornerRadiusBinding.Bindings.Add(new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        suggestionDropBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty, dropCornerRadiusBinding);
-
-        FrameworkElementFactory suggestionListBox = new(typeof(Controls.ListBox));
-        suggestionListBox.Name = "suggestionListBox";
-        suggestionListBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        suggestionListBox.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        suggestionListBox.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        suggestionListBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        suggestionListBox.SetBinding(
-            Controls.ItemsControl.DisplayMemberPathProperty,
-            new WPF.Data.Binding(nameof(DisplayMemberPath)) { RelativeSource = templatedParent });
-        suggestionListBox.SetBinding(
-            FrameworkElement.MaxHeightProperty,
-            new WPF.Data.Binding(nameof(MaxDropDownHeight)) { RelativeSource = templatedParent });
-        // Template de la liste (nouveau v53, P30) : la ListBox
-        // WPF d'origine, mais avec un ScrollViewerCustom dedans
-        // (voir BuildDropDownListTemplate) au lieu de son
-        // ScrollViewer par défaut — c'est lui qui porte la
-        // scrollbar custom. Le reste (sélection, focus, clavier)
-        // ne change pas : le style des lignes est toujours posé
-        // en code dans OnApplyTemplate (BuildSuggestionItemStyle).
-        // Virtualisation explicite (v59, Lot 2A) : posée ici, pas
-        // héritée du style ListBox de l'hôte — un style global sans
-        // virtualisation transformait silencieusement une liste de
-        // 100 000 items en gel. Recycling : les conteneurs sont
-        // réutilisés au défilement (templates de ligne sans état).
-        suggestionListBox.SetValue(Controls.VirtualizingStackPanel.IsVirtualizingProperty, true);
-        suggestionListBox.SetValue(Controls.VirtualizingStackPanel.VirtualizationModeProperty, Controls.VirtualizationMode.Recycling);
-        suggestionListBox.SetValue(Controls.Control.TemplateProperty, BuildDropDownListTemplate());
-
-        suggestionDropBorder.AppendChild(suggestionListBox);
-        suggestionPopup.AppendChild(suggestionDropBorder);
-        rootGrid.AppendChild(suggestionPopup);
-
-        Controls.ControlTemplate template = new(typeof(SearchBoxCustom));
-        template.VisualTree = rootGrid;
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
-        {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
-
-        // Liste de suggestions ouverte (nouveau v37) : on garde la
-        // bordure de focus tant qu'elle est ouverte (le focus est dans
-        // la Popup, donc IsKeyboardFocusWithin ne le voit plus).
-        Trigger suggestionsOpenTrigger = new()
-        {
-            Property = IsDropDownOpenProperty,
-            Value = true
-        };
-        MultiBinding suggestionsOpenBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        suggestionsOpenBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        suggestionsOpenBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        suggestionsOpenTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = suggestionsOpenBinding
-        });
-        template.Triggers.Add(suggestionsOpenTrigger);
-
-        // Champ vide : le texte d'aide apparaît. (Le X, lui, est géré
-        // en code par RefreshClearButtonVisibility — voir OnTextChanged :
-        // le trigger seul ne le faisait pas remonter quand on tapait.)
-        Trigger emptyTrigger = new()
-        {
-            Property = TextProperty,
-            Value = ""
-        };
-        emptyTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "watermark",
-            Value = Visibility.Visible
-        });
-        template.Triggers.Add(emptyTrigger);
-
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "fieldGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
-
-    /// <summary>
-    /// Template du bouton effacer : fond transparent, léger voile
-    /// blanc au survol (comme le bouton œil). Le X est le Contenu
-    /// du bouton, affiché par le ContentPresenter.
-    /// </summary>
-    private static Controls.ControlTemplate BuildClearButtonTemplate()
-    {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "clearButtonBorder";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-        // Ronde (cercle) : le bouton fait 28x28, CornerRadius 1000 =
-        // complètement arrondi. Le fond de survol est posé en code
-        // (RefreshClearButtonBackground), pas par un trigger, pour
-        // qu'on puisse le changer avec ClearIconHoverBackground.
-        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(1000));
-
-        // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
-        // SearchBoxCustom n'a pas de propriété Content (c'est le Button,
-        // le TemplatedParent de ce template, qui l'a).
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding("Content")
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        border.AppendChild(presenter);
-
-        Controls.ControlTemplate template = new(typeof(Controls.Button));
-        template.VisualTree = border;
-
-        return template;
-    }
-
-    /// <summary>
-    /// Template du bouton loupe : comme le bouton effacer — fond
-    /// transparent, bordure ronde (cercle, 28x28). La loupe est le
-    /// Contenu du bouton, affiché par le ContentPresenter. Le fond
-    /// de survol est posé en code (RefreshSearchButtonBackground)
-    /// pour qu'on puisse le changer avec SearchIconHoverBackground.
-    /// </summary>
-    private static Controls.ControlTemplate BuildSearchButtonTemplate()
-    {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "searchButtonBorder";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(1000));
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding("Content")
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        border.AppendChild(presenter);
-
-        Controls.ControlTemplate template = new(typeof(Controls.Button));
-        template.VisualTree = border;
-
-        return template;
-    }
-
-    #endregion
-
-    // Convertisseur multi-valeurs (nouveau v38) : renvoie la première
-    // valeur CornerRadius non nulle (DropdownCornerRadius, sinon le
-    // CornerRadius du champ). Utilisé par le cadre du dropdown.
-    private sealed class FirstNonNullCornerRadiusConverter : IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            foreach (object v in values)
-            {
-                if (v is CornerRadius cornerRadius) return cornerRadius;
-            }
-            return DependencyProperty.UnsetValue;
-        }
-
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
-        }
-    }
 }

@@ -1,33 +1,37 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ComboBoxCustom.cs:1009 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1130 le 2026-12-02 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
-// Extrait de ComboBoxCustom.cs:1136 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1142 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1148 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1165 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1186 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1219 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1320 le 2026-12-02 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) retiré ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où indexChange compare l'index synchronisé précédent — doublons Equals, C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et IndexCacheDepuisListe (chemin clic ListBox interne) ne sont pas extraits : couverts par le scénario harnais VAL-26.
-// Extrait de ComboBoxCustom.cs:1349 le 2026-12-02 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature.
-// Extrait de ComboBoxCustom.cs:1386 le 2026-12-02 — adaptations : corps de OnItemsCollectionChanged : la source rematérialisée devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule).
-// Extrait de ComboBoxCustom.cs:1426 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1487 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1509 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1535 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1566 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1588 le 2026-12-02 — adaptations : verbatim sauf visibilité (vérification d'invariants).
-// Extrait de ComboBoxCustom.cs:1597 le 2026-12-02 — adaptations : verbatim sauf visibilité (vérification d'invariants).
-// Extrait de ComboBoxCustom.cs:1606 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1638 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1658 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1675 le 2026-12-02 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1737 le 2026-12-02 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
-// Extrait de ComboBoxCustom.cs:1861 le 2026-12-02 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
+// Extrait de ComboBoxCustom.cs:1068 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1194 le 2026-12-02 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
+// Extrait de ComboBoxCustom.cs:1200 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1206 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1212 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1229 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1250 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1283 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1384 le 2026-12-02 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) retiré ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où indexChange compare l'index synchronisé précédent — doublons Equals, C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et IndexCacheDepuisListe (chemin clic ListBox interne) ne sont pas extraits : couverts par le scénario harnais VAL-26.
+// Extrait de ComboBoxCustom.cs:1413 le 2026-12-02 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature ; reconstruction du cache en place (Clear + AddRange, cache stable lot 4B) ; RafraichirVueDediee retiré (vue WPF hors extraction).
+// Extrait de ComboBoxCustom.cs:1455 le 2026-12-02 — adaptations : corps de OnItemsCollectionChanged (v59, lot 4B) : les arguments de l'événement deviennent des paramètres (action, listes, indices) ; la source du repli et du filet de compte devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule) ; RafraichirVueDediee (vue WPF) est retiré. L'application incrémentale et les décisions de sélection sont verbatim.
+// Extrait de ComboBoxCustom.cs:1579 le 2026-12-02 — adaptations : verbatim sauf visibilité (application incrémentale du cache stable, v59 lot 4B : testée directement + fuzz contre re-matérialisation).
+// Extrait de ComboBoxCustom.cs:1645 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1660 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1668 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1729 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1751 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1777 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1808 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1830 le 2026-12-02 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:1839 le 2026-12-02 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:1848 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1880 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1900 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1917 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1979 le 2026-12-02 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de ComboBoxCustom.cs:2103 le 2026-12-02 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
 
 #nullable enable
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Reflection;
 
 namespace StressConsole.Extractions;
@@ -37,12 +41,19 @@ namespace StressConsole.Extractions;
 // des propriétés posées par SyncSelection, l'événement
 // SelectionChanged devient un compteur, RefreshDisplayText
 // (affichage) est hors extraction. Les méthodes extraites gardent
-// leurs noms et leurs corps.
+// leurs noms et leurs corps. Le cache est stable et
+// l'application des CollectionChanged est incrémentale
+// (v59, lot 4B) : ChangerCollectionIncrementale rejoue les
+// arguments, ChangerCollection (Reset) garde la sémantique
+// historique des tests.
 public sealed class ComboSyncSim
 {
     private bool _isSyncingSelection;
     private int _dernierIndexSynchronise = -1;
-    private List<object?> _itemsCache = new();
+    // Cache stable (v59, lot 4B) : jamais remplacé, muté en
+    // place — la vue dédiée WPF (hors extraction) pointe
+    // dessus dans le contrôle réel.
+    private readonly List<object?> _itemsCache = new();
     private SelectionRequestKind _pendingKind = SelectionRequestKind.None;
     private object? _pendingItemOrValue;
     private int _pendingIndex;
@@ -212,7 +223,12 @@ public sealed class ComboSyncSim
     {
         
         bool wasReady = _itemsCache.Count > 0;
-        _itemsCache = MaterializeItems(newSource);
+        // Reconstruction EN PLACE du cache stable (v59, lot 4B) :
+        // la vue dédiée pointe sur cette liste, la remplacer
+        // la laisserait sur un cache périmé.
+        _itemsCache.Clear();
+        _itemsCache.AddRange(MaterializeItems(newSource));
+        // RafraichirVueDediee : vue WPF dédiée, hors extraction.
 
         if (_itemsCache.Count > 0)
         {
@@ -233,10 +249,51 @@ public sealed class ComboSyncSim
             // RefreshDisplayText : affichage, hors extraction.
         }
         }
-    public void ChangerCollection(System.Collections.IEnumerable? newSource)
+    public void ChangerCollectionIncrementale(NotifyCollectionChangedAction action, System.Collections.IList? newItems, System.Collections.IList? oldItems, int newStartingIndex, int oldStartingIndex, System.Collections.IEnumerable? newSource)
     {
-        List<object?> oldCache = _itemsCache;
-        _itemsCache = MaterializeItems(newSource);
+        // Copie AVANT mutation (v59, lot 4B) : les décisions de
+        // sélection ci-dessous (ResolveOnGrowth,
+        // RevalidateCurrentSelection, TryResolvePendingLenient)
+        // comparent l'ancien et le nouveau cache — avant, la
+        // rematérialisation créait une nouvelle liste et
+        // l'ancienne référence servait de copie ; le cache
+        // stable impose une copie explicite.
+        List<object?> oldCache = new(_itemsCache);
+
+        // Application incrémentale (v59, lot 4B) : avant, chaque
+        // changement re-matérialisait toute la source — charger
+        // 10 000 items par Add un par un coûtait O(n²) copies.
+        // Les arguments de l'événement sont appliqués au cache
+        // stable après validation stricte (indices et tranche
+        // retirée vérifiés) ; tout argument incohérent, un
+        // Reset ou une source hostile retombe sur la
+        // re-matérialisation complète (comportement d'avant).
+        bool applique = AppliquerChangementIncremental(
+            _itemsCache, action, newItems, oldItems, newStartingIndex, oldStartingIndex);
+        if (applique)
+        {
+            // Filet anti-désynchronisation : un Add ne porte
+            // aucune tranche vérifiable ; si la source est une
+            // IList, son compte doit égaler celui du cache après
+            // application, sinon les arguments mentaient (ou un
+            // événement a été manqué) et on re-matérialise.
+            try
+            {
+                if (newSource is System.Collections.IList listeSource
+                    && listeSource.Count != _itemsCache.Count)
+                    applique = false;
+            }
+            catch
+            {
+                applique = false;
+            }
+        }
+        if (!applique)
+        {
+            _itemsCache.Clear();
+            _itemsCache.AddRange(MaterializeItems(newSource));
+        }
+        // RafraichirVueDediee : vue WPF dédiée, hors extraction.
 
         if (_itemsCache.Count == 0)
         {
@@ -271,6 +328,91 @@ public sealed class ComboSyncSim
 
         RevalidateCurrentSelection(oldCache);
         }
+    // Compatibilité tests historiques : un changement de
+    // collection sans arguments détaillés = Reset, donc
+    // re-matérialisation depuis newSource (sémantique
+    // d'avant le lot 4B, gardée pour les tests qui
+    // simulent « la collection vaut maintenant ceci »).
+    public void ChangerCollection(System.Collections.IEnumerable? newSource)
+        => ChangerCollectionIncrementale(NotifyCollectionChangedAction.Reset, null, null, -1, -1, newSource);
+    public static bool AppliquerChangementIncremental(
+        List<object?> cache,
+        NotifyCollectionChangedAction action,
+        System.Collections.IList? newItems,
+        System.Collections.IList? oldItems,
+        int newStartingIndex,
+        int oldStartingIndex)
+    {
+        try
+        {
+            switch (action)
+            {
+                case NotifyCollectionChangedAction.Add:
+                {
+                    if (newItems == null || newItems.Count == 0) return false;
+                    if (newStartingIndex < 0 || newStartingIndex > cache.Count) return false;
+                    cache.InsertRange(newStartingIndex, CopierItems(newItems));
+                    return true;
+                }
+                case NotifyCollectionChangedAction.Remove:
+                {
+                    if (!TrancheValide(cache, oldItems, oldStartingIndex)) return false;
+                    cache.RemoveRange(oldStartingIndex, oldItems!.Count);
+                    return true;
+                }
+                case NotifyCollectionChangedAction.Replace:
+                {
+                    if (newItems == null || oldItems == null || newItems.Count != oldItems.Count) return false;
+                    if (!TrancheValide(cache, oldItems, oldStartingIndex)) return false;
+                    List<object?> remplacements = CopierItems(newItems);
+                    for (int i = 0; i < remplacements.Count; i++)
+                        cache[oldStartingIndex + i] = remplacements[i];
+                    return true;
+                }
+                case NotifyCollectionChangedAction.Move:
+                {
+                    if (newItems == null || oldItems == null || newItems.Count != oldItems.Count) return false;
+                    if (!TrancheValide(cache, oldItems, oldStartingIndex)) return false;
+                    int nombre = oldItems.Count;
+                    // Après retrait, l'insertion vise l'index final :
+                    // borne = Count - nombre (dernier index final
+                    // Count - 1 pour un seul élément).
+                    if (newStartingIndex < 0 || newStartingIndex > cache.Count - nombre) return false;
+                    if (newStartingIndex == oldStartingIndex) return true;
+                    List<object?> deplaces = cache.GetRange(oldStartingIndex, nombre);
+                    cache.RemoveRange(oldStartingIndex, nombre);
+                    cache.InsertRange(newStartingIndex, deplaces);
+                    return true;
+                }
+                default:
+                    // Reset et actions inconnues : repli.
+                    return false;
+            }
+        }
+        catch
+        {
+            // Arguments hostiles (une IList d'arguments qui lève) :
+            // repli sur la re-matérialisation gardée, comme
+            // MaterializeItems absorbe un énumérateur qui lève.
+            return false;
+        }
+    }
+    private static bool TrancheValide(List<object?> cache, System.Collections.IList? items, int debut)
+    {
+        if (items == null || items.Count == 0) return false;
+        if (debut < 0 || debut > cache.Count - items.Count) return false;
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (!BornesExtrait.EgalSur(cache[debut + i], items[i])) return false;
+        }
+        return true;
+    }
+    private static List<object?> CopierItems(System.Collections.IList items)
+    {
+        List<object?> copie = new(items.Count);
+        foreach (object? item in items) copie.Add(item);
+        return copie;
+    }
     private void ResolveOnReplacement()
     {
         object? oldItem = SelectedItem;

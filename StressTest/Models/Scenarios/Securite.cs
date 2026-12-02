@@ -318,31 +318,47 @@ public sealed class Sec04DataHelperInjection : ScenarioBase
 {
     public override string Id => "SEC-04";
     public override string Groupe => "Sécurité";
-    public override string Titre => "DataHelper : 100 000 paires et injection par « ; » / « = »";
+    public override string Titre => "DataHelper : masse sous la borne, rejet au-delà, injection par « ; » / « = »";
     public override string Controle => "DataHelper";
     public override string Description =>
-        "Chaîne de 100 000 paires, clés avec espaces/accents/emoji, valeurs contenant « = » et « ; », " +
-        "SetDataValue avec nom null/vide/« = »/« a;b » : depuis la v57, l'échappement DataHelper " +
-        "(\\; \\= \\s…) fait survivre ces données à l'aller-retour, et les anciennes chaînes " +
-        "sans échappement se relisent pareil. Aucune donnée perdue ni injectée.";
+        "Chaîne de 30 000 paires (sous la borne de lecture v59), chaîne de 100 000 paires rejetée " +
+        "proprement (borne 1 000 000 caractères), clés avec espaces/accents/emoji, valeurs contenant " +
+        "« = » et « ; », SetDataValue avec nom null/vide/« = »/« a;b » : depuis la v59, l'écriture " +
+        "JSON (marqueur CustomObjectWPF.Data;v1) fait survivre ces données à l'aller-retour, et les " +
+        "anciennes chaînes sans échappement se relisent pareil. Aucune donnée perdue ni injectée.";
 
     public override Task ExecuterAsync(ContexteScenario ctx)
     {
         var bouton = new ButtonCustom { Content = "Cible" };
         ctx.Zone.Children.Add(bouton);
 
-        // Masse : 100 000 paires.
+        // Masse sous la borne v59 (1 000 000 caractères) : 30 000
+        // paires en ancien format = 397 779 caractères, relu en entier.
         var sb = new StringBuilder();
-        for (int i = 0; i < 100_000; i++)
+        for (int i = 0; i < 30_000; i++)
         {
             if (i > 0) sb.Append(';');
             sb.Append("k").Append(i).Append("=v").Append(i);
         }
-        long ms = ctx.Chronometrer("SetData de 100 000 paires", () => DataHelper.SetData(bouton, sb.ToString()));
+        long ms = ctx.Chronometrer("SetData de 30 000 paires", () => DataHelper.SetData(bouton, sb.ToString()));
         var tout = DataHelper.GetAllData(bouton);
-        ctx.Journal($"100 000 paires posées en {ms} ms ; GetAllData = {tout.Count} paires ; k99999=[{DataHelper.GetDataValue(bouton, "k99999")}]");
-        ctx.VerifierEgal(100_000, tout.Count, "Nombre de paires relues");
-        ctx.VerifierEgal("v99999", DataHelper.GetDataValue(bouton, "k99999"), "Dernière paire");
+        ctx.Journal($"30 000 paires posées en {ms} ms ; GetAllData = {tout.Count} paires ; k29999=[{DataHelper.GetDataValue(bouton, "k29999")}]");
+        ctx.VerifierEgal(30_000, tout.Count, "Nombre de paires relues sous la borne");
+        ctx.VerifierEgal("v29999", DataHelper.GetDataValue(bouton, "k29999"), "Dernière paire sous la borne");
+        DataHelper.ClearDataValues(bouton);
+
+        // Au-delà de la borne : 100 000 paires = 1 377 779 caractères
+        // → échec propre (relecture vide, aucun crash, aucun gel).
+        var sbGeant = new StringBuilder();
+        for (int i = 0; i < 100_000; i++)
+        {
+            if (i > 0) sbGeant.Append(';');
+            sbGeant.Append("k").Append(i).Append("=v").Append(i);
+        }
+        long msGeant = ctx.Chronometrer("SetData de 100 000 paires (au-delà de la borne)", () => DataHelper.SetData(bouton, sbGeant.ToString()));
+        var toutGeant = DataHelper.GetAllData(bouton);
+        ctx.Journal($"100 000 paires posées en {msGeant} ms ; GetAllData = {toutGeant.Count} paires (rejet attendu)");
+        ctx.VerifierEgal(0, toutGeant.Count, "Au-delà de la borne : relecture vide (échec propre)");
         DataHelper.ClearDataValues(bouton);
 
         // Clés exotiques : espaces, accents, emoji.
@@ -383,7 +399,7 @@ public sealed class Sec04DataHelperInjection : ScenarioBase
         ctx.Journal($"SetDataValue(k, « x;admin=oui ») → k=[{reluK}], admin injecté=[{injecte}], Data brut=[{DataHelper.GetData(bouton)}]");
 
         // Espaces significatifs (v57, C27) : ils survivent à
-        // l'aller-retour grâce à l'échappement \s des bords.
+        // l'aller-retour (JSON natif depuis la v59 ; \s avant).
         DataHelper.ClearDataValues(bouton);
         DataHelper.SetDataValue(bouton, "k", " v ");
         string? reluEspaces = DataHelper.GetDataValue(bouton, "k");

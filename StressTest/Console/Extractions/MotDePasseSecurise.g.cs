@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:1914 le 2026-12-02 — adaptations : verbatim sauf visibilité (null = vide).
-// Extrait de Common.cs:1927 le 2026-12-02 — adaptations : verbatim sauf visibilité (comparaison BSTR, tampons effacés).
-// Extrait de Common.cs:1951 le 2026-12-02 — adaptations : verbatim sauf visibilité (copie défensive).
-// Extrait de Common.cs:1972 le 2026-12-02 — adaptations : verbatim sauf visibilité (préfixe borné).
+// Extrait de Common.cs:2143 le 2026-12-02 — adaptations : verbatim sauf visibilité (null = vide).
+// Extrait de Common.cs:2156 le 2026-12-02 — adaptations : verbatim sauf visibilité (comparaison BSTR, tampons effacés).
+// Extrait de Common.cs:2180 le 2026-12-02 — adaptations : verbatim sauf visibilité (copie défensive).
+// Extrait de Common.cs:2201 le 2026-12-02 — adaptations : verbatim sauf visibilité (préfixe borné).
 
 #nullable enable
 

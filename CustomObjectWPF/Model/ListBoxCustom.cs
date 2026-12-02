@@ -28,9 +28,31 @@ namespace CustomObjectWPF.Model;
 /// clavier (flèches) et scroll fonctionnent sans aucun code
 /// supplémentaire. Exemple d'usage dans la Vitrine / une Page :
 /// ItemsSource = liste, SelectedItem = l'objet choisi directement.
+/// Template en XAML (Model/ListBoxCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59 lot 4D) : les parties nommées PART_...
+/// sont le contrat du template (voir [TemplatePart] ci-dessous).
+/// Le style des lignes (ItemContainerStyle) reste construit en
+/// code : ses liaisons visent les propriétés de cette liste par
+/// FindAncestor, pas des TemplateBinding du ListBoxItem.
 /// </summary>
+[TemplatePart(Name = "PART_ListBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_Scroll", Type = typeof(ScrollViewerCustom))]
+[TemplatePart(Name = "PART_EmptyText", Type = typeof(TextBlock))]
 public class ListBoxCustom : Controls.ListBox
 {
+    // v59 : le template vit en XAML (Model/ListBoxCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur ListBoxCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie ; ce style
+    // est BasedOn le style ListBox de WPF (voir le fichier XAML).
+    static ListBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ListBoxCustom),
+            new FrameworkPropertyMetadata(typeof(ListBoxCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -104,7 +126,7 @@ public class ListBoxCustom : Controls.ListBox
     // la scrollbar de la liste directement depuis la ListBox, sans
     // passer par un ScrollViewerCustom séparé. Elles sont envoyées
     // telles quelles au ScrollViewerCustom interne du template
-    // (bindings TemplatedParent, pas de callback ici : les bindings
+    // (TemplateBinding, pas de callback ici : les bindings
     // propagent les changements tout seuls, sans rien
     // reconstruire). Mêmes noms, mêmes types, mêmes défauts que sur
     // ScrollViewerCustom (un seul design de scrollbar, RA5.8).
@@ -487,7 +509,7 @@ public class ListBoxCustom : Controls.ListBox
     }
 
     // Scrollbar (nouveau v37) : transmises au ScrollViewerCustom
-    // interne du template (voir BuildTemplate).
+    // interne du template (voir ListBoxCustom.xaml).
 
     public Brush ScrollBarThumbBrush
     {
@@ -648,21 +670,28 @@ public class ListBoxCustom : Controls.ListBox
         // lieu de dépendre du thème.
         SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
-        Template = BuildTemplate();
-        // Style des lignes : si tu définis ton propre ItemContainerStyle
-        // en XAML, le tien remplace celui-ci (posé après le constructeur).
+        // Template (v59, lot 4D) : plus rien à poser ici — le
+        // style par défaut XAML (ListBoxCustom.xaml, via
+        // DefaultStyleKey) porte le template, le panneau
+        // d'items virtualisant et les setters de virtualisation
+        // (IsVirtualizing + Recycling, posés explicitement dans
+        // le style : la virtualisation ne dépend plus du style
+        // ListBox de l'hôte — un style global sans
+        // virtualisation transformait silencieusement une liste
+        // de 100 000 items en gel). Nuance assumée : en setters
+        // de style, un style consommateur peut surcharger la
+        // virtualisation (choix du consommateur, idiomatique
+        // WPF) ; en valeur locale de constructeur (avant le
+        // lot 4D), seul un attribut XAML explicite le pouvait.
+        // Recycling : les conteneurs sont réutilisés au
+        // défilement ; Prepare/ClearContainer ci-dessous
+        // relient déjà les pastilles d'item au recyclage.
+        //
+        // Style des lignes : gardé en code (voir
+        // BuildItemContainerStyle). Si tu définis ton propre
+        // ItemContainerStyle en XAML, le tien remplace celui-ci
+        // (posé après le constructeur).
         ItemContainerStyle = BuildItemContainerStyle();
-
-        // Virtualisation explicite (v59, Lot 2A) : posée ici en
-        // valeur locale, pas héritée du style ListBox de l'hôte —
-        // un style global sans virtualisation transformait
-        // silencieusement une liste de 100 000 items en gel. Un
-        // attribut XAML explicite (posé après le constructeur)
-        // peut toujours la désactiver. Recycling : les conteneurs
-        // sont réutilisés au défilement ; Prepare/ClearContainer
-        // ci-dessous relient déjà les pastilles d'item au recyclage.
-        SetValue(Controls.VirtualizingStackPanel.IsVirtualizingProperty, true);
-        SetValue(Controls.VirtualizingStackPanel.VirtualizationModeProperty, Controls.VirtualizationMode.Recycling);
 
         // Molette (nouveau v38) : handledEventsToo = true, voir
         // ListBox_PreviewMouseWheel — un ancêtre (le ScrollViewer
@@ -691,7 +720,7 @@ public class ListBoxCustom : Controls.ListBox
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _emptyText = Template.FindName("emptyText", this) as Controls.TextBlock;
+        _emptyText = GetTemplateChild("PART_EmptyText") as Controls.TextBlock;
         RefreshEmptyText();
 
         // Badge (nouveau v38) : la pastille est créée une seule fois
@@ -700,8 +729,7 @@ public class ListBoxCustom : Controls.ListBox
         // la grille est neuve : on y remet la même pastille (WPF la
         // détache de l'ancienne grille tout seul).
         if (_badge == null) _badge = BadgeHelper.CreateBadge();
-        Controls.Grid? grilleRacine =
-            (Template.FindName("listBorder", this) as Border)?.Child as Controls.Grid;
+        Controls.Grid? grilleRacine = GetTemplateChild("PART_RootGrid") as Controls.Grid;
         if (grilleRacine != null && !grilleRacine.Children.Contains(_badge))
             grilleRacine.Children.Add(_badge);
         RefreshBadge();
@@ -1043,6 +1071,26 @@ public class ListBoxCustom : Controls.ListBox
         BadgeHelper.PositionBadge(badge, BadgePosition);
     }
 
+    // La grille « itemRoot » du template de ligne, retrouvée par
+    // marche visuelle (v59, lot 4D) : même grille que l'ancien
+    // FindName sur le template du conteneur, sans dépendre du
+    // namescope du template. Marche protégée : VisualTreeHelper
+    // exige des Visual (leçon v54) — un enfant non-Visual arrête
+    // sa branche, jamais de crash. Profondeur bornée par celle
+    // du template de ligne (quelques niveaux).
+    private static Grid? TrouverItemRoot(DependencyObject racine)
+    {
+        if (racine is not Visual visuel) return null;
+        int enfants = VisualTreeHelper.GetChildrenCount(visuel);
+        for (int i = 0; i < enfants; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(visuel, i);
+            if (enfant is Grid grille && grille.Name == "itemRoot") return grille;
+            if (TrouverItemRoot(enfant) is Grid trouvee) return trouvee;
+        }
+        return null;
+    }
+
     // Trouve (et crée au besoin) la pastille d'une ligne : elle
     // vit dans la grille « itemRoot » du template de ligne, en
     // surimpression sur le Border de la ligne. Template absent
@@ -1052,7 +1100,7 @@ public class ListBoxCustom : Controls.ListBox
     private Border? TrouverBadgeItem(ListBoxItem conteneur, bool creer)
     {
         conteneur.ApplyTemplate();
-        if (conteneur.Template.FindName("itemRoot", conteneur) is not Grid grille) return null;
+        if (TrouverItemRoot(conteneur) is not Grid grille) return null;
         foreach (UIElement enfant in grille.Children)
         {
             if (enfant is Border b && ReferenceEquals(b.Tag, MarqueurBadgeItem)) return b;
@@ -1105,6 +1153,19 @@ public class ListBoxCustom : Controls.ListBox
         AppliquerBadgeItem(badge, valeur);
     }
 
+    // Borne de réalisation (v59, lot 4D) : ContainerFromIndex
+    // est une simple lecture du générateur — il retourne null
+    // pour un item non réalisé et ne déclenche aucune
+    // génération (seuls le panneau virtualisant, via
+    // IItemContainerGenerator, et ScrollIntoView réalisent des
+    // conteneurs ; aucun des deux n'est appelé ici). La boucle
+    // ci-dessous ne travaille donc que sur les conteneurs déjà
+    // réalisés (fenêtre visible + cache du panneau) : son coût
+    // est un balayage d'index en lecture seule, prouvé borné
+    // par le scénario 100 000 items du lot 4D (le nombre de
+    // conteneurs réalisés reste celui de la fenêtre, alors que
+    // ce rafraîchissement tourne à chaque génération).
+    //
     // Rafraîchit les pastilles des lignes réalisées (celles que
     // le générateur a créées ; les autres naîtront avec leur
     // pastille dans PrepareContainerForItemOverride). relier =
@@ -1176,114 +1237,29 @@ public class ListBoxCustom : Controls.ListBox
 
     #endregion
 
-    #region Template de la liste
-
-    private static Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Bordure externe : c'est elle qui porte le CornerRadius de la
-        // liste, plus Background / BorderBrush / BorderThickness.
-        // Le Padding de 4 garde les items à l'intérieur des coins arrondis.
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "listBorder";
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        border.SetValue(Controls.Border.PaddingProperty, new Thickness(4));
-
-        // ScrollViewerCustom (nouveau v37) au lieu du ScrollViewer
-        // WPF : même défilement, mais la scrollbar est customisable
-        // (les 8 propriétés ci-dessous, liées au ListBoxCustom).
-        // Visibilités et CanContentScroll inchangés : verticale en
-        // Auto, horizontale désactivée, défilement par item.
-        FrameworkElementFactory scroll = new(typeof(ScrollViewerCustom));
-        scroll.SetValue(Controls.ScrollViewer.VerticalScrollBarVisibilityProperty,
-            Controls.ScrollBarVisibility.Auto);
-        scroll.SetValue(Controls.ScrollViewer.HorizontalScrollBarVisibilityProperty,
-            Controls.ScrollBarVisibility.Disabled);
-        scroll.SetValue(Controls.ScrollViewer.CanContentScrollProperty, true);
-        scroll.SetValue(FrameworkElement.FocusableProperty, false);
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarThumbBrushProperty,
-            new WPF.Data.Binding(nameof(ScrollBarThumbBrush)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarTrackBrushProperty,
-            new WPF.Data.Binding(nameof(ScrollBarTrackBrush)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarHoverBrushProperty,
-            new WPF.Data.Binding(nameof(ScrollBarHoverBrush)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarPressedBrushProperty,
-            new WPF.Data.Binding(nameof(ScrollBarPressedBrush)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarWidthProperty,
-            new WPF.Data.Binding(nameof(ScrollBarWidth)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarCornerRadiusProperty,
-            new WPF.Data.Binding(nameof(ScrollBarCornerRadius)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarOpacityProperty,
-            new WPF.Data.Binding(nameof(ScrollBarOpacity)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ShowArrowButtonsProperty,
-            new WPF.Data.Binding(nameof(ShowArrowButtons)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarTrackCornerRadiusProperty,
-            new WPF.Data.Binding(nameof(ScrollBarTrackCornerRadius)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarArrowBackgroundProperty,
-            new WPF.Data.Binding(nameof(ScrollBarArrowBackground)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarArrowHoverBackgroundProperty,
-            new WPF.Data.Binding(nameof(ScrollBarArrowHoverBackground)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarArrowForegroundProperty,
-            new WPF.Data.Binding(nameof(ScrollBarArrowForeground)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ItemsPresenter));
-
-        scroll.AppendChild(presenter);
-
-        // Texte quand la liste est vide (EmptyText) : un TextBlock centré
-        // par-dessus la liste, visible seulement quand il n'y a aucun
-        // élément et que le texte n'est pas vide. IsHitTestVisible=false
-        // pour ne pas bloquer les clics sur la liste.
-        FrameworkElementFactory emptyText = new(typeof(Controls.TextBlock));
-        emptyText.Name = "emptyText";
-        emptyText.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        emptyText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        emptyText.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        emptyText.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        emptyText.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(EmptyText)) { RelativeSource = templatedParent });
-        emptyText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.AppendChild(scroll);
-        grid.AppendChild(emptyText);
-        border.AppendChild(grid);
-
-        Controls.ControlTemplate template = new(typeof(ListBoxCustom));
-        template.VisualTree = border;
-
-        return template;
-    }
-
-    #endregion
+    // Le template de la liste vit en XAML (ListBoxCustom.xaml,
+    // v59 lot 4D) : bordure PART_ListBorder, grille
+    // PART_RootGrid, ScrollViewerCustom PART_Scroll (12
+    // TemplateBinding ScrollBar*), ItemsPresenter et texte vide
+    // PART_EmptyText — même structure et mêmes valeurs que
+    // l'ancien template construit en code.
+    //
+    // Le style des lignes ci-dessous reste en code, à dessein :
+    // ses liaisons ne sont pas des TemplateBinding purs du
+    // ListBoxItem — CornerRadius, couleurs de sélection et
+    // fond de survol lisent les propriétés du ListBoxCustom
+    // par FindAncestor (AncestorBinding), et le survol combine
+    // ItemHoverBackground avec une retombée gelée codée en dur
+    // (MultiBinding, Source = pinceau). Le convertir en XAML
+    // déplacerait en plus ItemContainerStyle d'une valeur
+    // locale (constructeur, précédence actuelle) vers un
+    // setter de style — un changement de précédence pour les
+    // styles consommateurs, sans bénéfice pour le
+    // comportement des pastilles d'item, qui doit rester
+    // strictement celui d'avant (précédent : Pagination,
+    // lot 2). Le template de ligne garde donc ses noms
+    // internes itemRoot / itemBorder, retrouvés en code par
+    // marche visuelle (TrouverItemRoot).
 
     #region Style des lignes (items)
 

@@ -1,9 +1,13 @@
 // CustomObjectWPF — DataHelper
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
-using System.Globalization;
+using System.Diagnostics;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
 using System.Windows;
 
 namespace CustomObjectWPF.Model;
@@ -41,39 +45,91 @@ public class DataChangedEventArgs : EventArgs
 ///   DataHelper.SetDataValue(monBouton, "priorite", "2");     // changer une valeur
 ///   DataHelper.FindByData(maFenetre, "groupe", "menu");      // tous les objets du groupe
 /// Les noms sont insensibles à la casse (Groupe = groupe), comme en
-/// HTML ; les valeurs, elles, sont sensibles à la casse. Un morceau
-/// sans « = » (ex. : "actif") devient une donnée avec une valeur vide.
-/// Format (v57) : les paires sont séparées par « ; », le nom et la
-/// valeur par le premier « = » non échappé. À l'écriture
-/// (SetDataValue / RemoveDataValue), les caractères spéciaux sont
-/// échappés avec « \ » pour qu'une valeur ou un nom qui contient
-/// « ; » ou « = » survive à l'aller-retour :
-///   \\ = antislash, \; = point-virgule, \= = égal,
-///   \n = saut de ligne, \r = retour chariot, \t = tabulation,
-///   \s = espace (seulement en début / fin de nom ou de valeur,
-///        là où un espace serait rogné), \uXXXX = autre espace
-///        Unicode en début / fin (ex. : \u00A0, espace insécable).
-/// Les espaces de mise en forme autour de « ; » et de « = » sont
-/// rognés à la lecture, comme avant ; les espaces échappés (\s)
-/// en début / fin de valeur sont préservés tels quels.
-/// Rétrocompatibilité : une ancienne chaîne sans séquence
-/// d'échappement reconnue se relit exactement comme avant
-/// (même découpage, mêmes espaces rognés) ; un « \ » suivi d'autre
-/// chose qu'une séquence reconnue reste littéral (ex. : "C:\path"
-/// garde son antislash). Seule exception : une ancienne valeur
-/// qui contenait littéralement une séquence reconnue (ex. :
-/// "C:\temp", où \t devient une tabulation) se relit autrement —
-/// la réécrire une fois avec SetDataValue la remet en forme.
-/// La recherche parcourt l'arbre logique à partir de la racine (les
-/// objets déclarés en XAML, même cachés ; les éléments générés par un
-/// DataTemplate ne sont pas trouvés).
+/// HTML ; les valeurs, elles, sont sensibles à la casse.
+///
+/// FORMAT D'ÉCRITURE (v59) : SetDataValue / RemoveDataValue écrivent
+/// du JSON compact, via System.Text.Json (écrivain manuel, aucune
+/// réflexion) :
+///   {"format":"CustomObjectWPF.Data;v1","data":{"groupe":"menu"}}
+/// Dictionnaire vide = null (propriété effacée), comme avant.
+/// LECTURE DOUBLE FORMAT : l'ancien format "nom=valeur;nom=valeur"
+/// (v46-v58) reste lu exactement comme avant — c'est le format
+/// qu'on écrit en XAML (voir l'exemple ci-dessus). Détection :
+/// après avoir sauté les espaces et BOM de tête, une chaîne qui
+/// commence par le marqueur {"format":"CustomObjectWPF.Data;v
+/// (casse ignorée pour le routage) part dans le lecteur JSON
+/// strict ; tout le reste part dans l'ancien parseur, inchangé.
+/// Le marqueur ne peut pas être confondu avec une sortie de
+/// l'ancien écrivain : il contient un « ; » avant tout « = », or
+/// l'ancien écrivain n'émet un « ; » non échappé qu'en séparateur
+/// de paires, donc toujours après le « = » de la première paire,
+/// et il échappe les « ; » / « = » des noms et valeurs — aucune
+/// ancienne sortie ne commence par le marqueur (prouvé par les
+/// tests console : différentiel + fuzz sur l'ancien écrivain).
+///
+/// LECTEUR JSON STRICT : marqueur au tout début (aucun préfixe
+/// espace/BOM), version exactement "CustomObjectWPF.Data;v1",
+/// propriétés racine exactement "format" et "data" (aucune autre,
+/// aucun doublon), "data" = objet dont toutes les valeurs sont
+/// des chaînes, aucun doublon exact de clé, profondeur max 8,
+/// ni virgule traînante ni commentaire. Clés rognées (Trim)
+/// comme l'ancien parseur, clés vides après rognage ignorées,
+/// dictionnaire insensible à la casse (collision de casse ou de
+/// rognage : le dernier gagne) ; valeurs exactes, jamais
+/// rognées — le JSON préserve les espaces de bord. JSON écrit à
+/// la main : le marqueur doit être compact et exact
+/// ({"format":"CustomObjectWPF.Data;v1",...} sans espaces) pour
+/// être reconnu ; une variante (casse, autre version, espaces
+/// dans le marqueur) échoue proprement au lieu d'être relue de
+/// travers par l'ancien parseur.
+///
+/// BORNES ET ÉCHEC PROPRE : une chaîne Data de plus de
+/// 1 000 000 caractères (les deux formats), un JSON invalide ou
+/// une forme invalide donnent un dictionnaire VIDE et un
+/// TraceWarning — jamais d'exception qui traverse, jamais de
+/// corruption silencieuse. Null / blanc = vide, comme avant.
+///
+/// SÉCURITÉ : ne jamais construire Data par concaténation
+/// ("nom=" + entréeUtilisateur) — l'entrée peut injecter des
+/// paires dans les deux formats (x;admin=1 en ancien format,
+/// JSON forgé en nouveau). Toujours SetDataValue, qui écrit du
+/// JSON échappé correctement. Réécrire les mêmes paires (ancien
+/// format -> JSON) ne déclenche pas DataChanged : la comparaison
+/// se fait sur les dictionnaires, pas sur les chaînes.
+///
+/// NUANCES : les noms passent par Trim (SetDataValue rogne le
+/// nom, la lecture rogne les clés dans les deux formats) — les
+/// espaces de bord d'une CLÉ ne survivent donc pas ; ceux d'une
+/// VALEUR survivent (JSON exact ; ancien format via \s). Un
+/// surrogate Unicode orphelin dans un nom ou une valeur est
+/// normalisé en U+FFFD à l'écriture JSON (System.Text.Json) ;
+/// l'ancien format le gardait en mémoire. Un dictionnaire dont
+/// la forme JSON dépasse 1 000 000 caractères est écrit (avec
+/// TraceWarning) mais relu vide : garder Data sous la borne.
+///
+/// ANCIEN FORMAT (lecture seulement, inchangé) : paires séparées
+/// par « ; », nom et valeur coupés sur le premier « = » non
+/// échappé, morceau sans « = » = valeur vide, espaces de mise
+/// en forme rognés, échappements v57 (\\ \; \= \n \r \t \s
+/// \uXXXX) décodés, un « \ » non reconnu reste littéral
+/// ("C:\path" garde son antislash ; exception connue : une
+/// ancienne valeur contenant littéralement une séquence reconnue,
+/// ex. "C:\temp" où \t devient tabulation — la réécrire une
+/// fois avec SetDataValue la remet en forme JSON).
+///
+/// La recherche parcourt l'arbre logique à partir de la racine
+/// (les objets déclarés en XAML, même cachés ; les éléments
+/// générés par un DataTemplate ne sont pas trouvés), en
+/// pré-ordre, racine incluse.
 /// </summary>
 public static class DataHelper
 {
     /// <summary>
-    /// Les paires nom=valeur de l'objet, en une chaîne
-    /// ("groupe=menu;priorite=1"). Propriété attachée : utilisable sur
-    /// n'importe quel DependencyObject, en XAML comme en code.
+    /// Les paires nom=valeur de l'objet, en une chaîne. En XAML on
+    /// écrit l'ancien format ("groupe=menu;priorite=1", toujours
+    /// lu) ; SetDataValue / RemoveDataValue écrivent du JSON v59.
+    /// Propriété attachée : utilisable sur n'importe quel
+    /// DependencyObject, en XAML comme en code.
     /// </summary>
     public static readonly DependencyProperty DataProperty =
         DependencyProperty.RegisterAttached(
@@ -99,6 +155,28 @@ public static class DataHelper
     /// seule a changé, Name = null quand le data complet a été remplacé).
     /// </summary>
     public static event EventHandler<DataChangedEventArgs>? DataChanged;
+
+    // Borne de lecture (les deux formats) : au-delà, échec propre
+    // (dictionnaire vide + TraceWarning). Une chaîne Data légitime
+    // fait quelques centaines de caractères ; 1 000 000 laisse une
+    // marge énorme tout en bornant le coût de parse (re-parse à
+    // chaque GetDataValue / FindByData).
+    private const int LongueurMaxData = 1000000;
+
+    // Préfixe de routage JSON (voir le commentaire de classe pour
+    // la preuve qu'aucune sortie de l'ancien écrivain ne commence
+    // par ce préfixe : « ; » avant tout « = »).
+    private const string PrefixeDetectionJson = "{\"format\":\"CustomObjectWPF.Data;v";
+
+    // Version de format écrite et seule acceptée en lecture.
+    private const string FormatJsonV1 = "CustomObjectWPF.Data;v1";
+
+    // Encodeur JSON : UnicodeRanges.All garde les accents lisibles
+    // dans la chaîne brute (Québec reste Québec) tout en échappant
+    // les caractères structurels et sensibles (" \ < > &,
+    // contrôles) ; les surrogates orphelins sont normalisés en
+    // U+FFFD par l'écrivain (jamais d'exception).
+    private static readonly JavaScriptEncoder EncodeurJson = JavaScriptEncoder.Create(UnicodeRanges.All);
 
     // Le data a changé : on compare l'ancien et le nouveau pour dire
     // quelle clé a changé (une seule = événement précis, plusieurs =
@@ -217,34 +295,172 @@ public static class DataHelper
         return trouves;
     }
 
-    // Parcours de l'arbre logique (récursif) : on teste l'élément,
-    // puis ses enfants logiques.
+    // Parcours de l'arbre logique en pré-ordre, itératif (pile
+    // explicite : un arbre hôte très profond, construit depuis des
+    // données, ne doit pas faire déborder la pile d'appels). On
+    // teste l'élément, puis ses enfants logiques dans l'ordre —
+    // même ordre de résultats que l'ancien parcours récursif
+    // (enfants empilés en ordre inverse).
     private static void Chercher(DependencyObject element, string nom, string? valeur, List<DependencyObject> trouves, bool comparerValeur)
     {
-        if (comparerValeur)
+        Stack<DependencyObject> pile = new();
+        pile.Push(element);
+        while (pile.Count > 0)
         {
-            if (string.Equals(GetDataValue(element, nom), valeur, StringComparison.Ordinal))
-                trouves.Add(element);
-        }
-        else if (HasDataValue(element, nom))
-        {
-            trouves.Add(element);
-        }
-        foreach (object enfant in LogicalTreeHelper.GetChildren(element))
-        {
-            if (enfant is DependencyObject dep)
-                Chercher(dep, nom, valeur, trouves, comparerValeur);
+            DependencyObject courant = pile.Pop();
+            if (comparerValeur)
+            {
+                if (string.Equals(GetDataValue(courant, nom), valeur, StringComparison.Ordinal))
+                    trouves.Add(courant);
+            }
+            else if (HasDataValue(courant, nom))
+            {
+                trouves.Add(courant);
+            }
+            List<DependencyObject> enfants = new();
+            foreach (object enfant in LogicalTreeHelper.GetChildren(courant))
+            {
+                if (enfant is DependencyObject dep) enfants.Add(dep);
+            }
+            for (int i = enfants.Count - 1; i >= 0; i--) pile.Push(enfants[i]);
         }
     }
 
-    // "groupe=menu;priorite=1" -> dictionnaire. On coupe sur les
-    // « ; » non échappés, puis sur le PREMIER « = » non échappé
-    // (la valeur peut en contenir), on rogne les espaces de mise
-    // en forme, on ignore les morceaux vides. Les noms sont
-    // insensibles à la casse. Échappement v57 : voir le commentaire
-    // de classe. Une ancienne chaîne sans séquence reconnue se
-    // relit exactement comme avant l'échappement.
+    // Chaîne Data -> dictionnaire : borne de longueur, puis
+    // routage JSON / ancien format (voir le commentaire de
+    // classe). Null / blanc = vide. Au-delà de la borne : échec
+    // propre (vide + TraceWarning), les deux formats.
     private static Dictionary<string, string> ParseData(string? data)
+    {
+        if (data == null) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (data.Length > LongueurMaxData)
+        {
+            Trace.TraceWarning("DataHelper : chaîne Data de {0} caractères rejetée (borne {1}) — dictionnaire vide.", data.Length, LongueurMaxData);
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+        if (string.IsNullOrWhiteSpace(data)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (CommenceParMarqueurJson(data)) return ParseDataJson(data);
+        return ParseDataLegacy(data);
+    }
+
+    // Routage : on saute les espaces et BOM de tête, puis on
+    // compare le préfixe marqueur sans tenir compte de la casse —
+    // une variante de casse doit échouer proprement dans le
+    // lecteur JSON, pas être relue de travers par l'ancien
+    // parseur. L'acceptation, elle, est stricte et sensible à la
+    // casse (ParseDataJson). Preuve qu'aucune sortie de l'ancien
+    // écrivain ne passe ici : voir le commentaire de classe.
+    private static bool CommenceParMarqueurJson(string data)
+    {
+        int debut = DebutApresPrefixes(data);
+        return data.AsSpan(debut).StartsWith(PrefixeDetectionJson, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Position du premier caractère qui n'est ni un espace Unicode
+    // ni un BOM (U+FEFF, que char.IsWhiteSpace ne couvre pas).
+    private static int DebutApresPrefixes(string data)
+    {
+        int i = 0;
+        while (i < data.Length && (char.IsWhiteSpace(data[i]) || data[i] == '\uFEFF')) i++;
+        return i;
+    }
+
+    // Échec propre du lecteur JSON : dictionnaire vide +
+    // TraceWarning documenté. Jamais d'exception, jamais de
+    // résultat partiel. La raison ne contient aucune donnée
+    // hostile brute (pas d'injection dans les journaux).
+    private static Dictionary<string, string> EchecJson(string raison)
+    {
+        Trace.TraceWarning("DataHelper : Data JSON rejetée ({0}) — dictionnaire vide.", raison);
+        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    // Lecteur JSON strict (voir le commentaire de classe) :
+    // marqueur au tout début, version v1 exacte, racine =
+    // exactement "format" + "data", valeurs toutes des chaînes,
+    // aucun doublon exact, profondeur max 8. Clés rognées,
+    // valeurs exactes.
+    private static Dictionary<string, string> ParseDataJson(string data)
+    {
+        if (DebutApresPrefixes(data) != 0) return EchecJson("préfixe avant le marqueur JSON");
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(data, new JsonDocumentOptions
+            {
+                MaxDepth = 8,
+                AllowTrailingCommas = false,
+                CommentHandling = JsonCommentHandling.Disallow
+            });
+        }
+        catch (JsonException ex)
+        {
+            return EchecJson("JSON invalide (" + ex.Message + ")");
+        }
+        try
+        {
+            using (document)
+            {
+            JsonElement racine = document.RootElement;
+            if (racine.ValueKind != JsonValueKind.Object) return EchecJson("racine non objet");
+            string? format = null;
+            JsonElement donnees = default;
+            bool vuFormat = false;
+            bool vuData = false;
+            foreach (JsonProperty propriete in racine.EnumerateObject())
+            {
+                if (propriete.NameEquals("format"))
+                {
+                    if (vuFormat) return EchecJson("propriété format en double");
+                    vuFormat = true;
+                    if (propriete.Value.ValueKind != JsonValueKind.String) return EchecJson("format non chaîne");
+                    format = propriete.Value.GetString();
+                }
+                else if (propriete.NameEquals("data"))
+                {
+                    if (vuData) return EchecJson("propriété data en double");
+                    vuData = true;
+                    donnees = propriete.Value;
+                }
+                else return EchecJson("propriété racine inattendue");
+            }
+            if (!vuFormat || !vuData) return EchecJson("propriété format ou data manquante");
+            if (!string.Equals(format, FormatJsonV1, StringComparison.Ordinal)) return EchecJson("version de format inconnue");
+            if (donnees.ValueKind != JsonValueKind.Object) return EchecJson("data non objet");
+            Dictionary<string, string> paires = new(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> nomsVus = new(StringComparer.Ordinal);
+            foreach (JsonProperty propriete in donnees.EnumerateObject())
+            {
+                if (!nomsVus.Add(propriete.Name)) return EchecJson("clé en double");
+                if (propriete.Value.ValueKind != JsonValueKind.String) return EchecJson("valeur non chaîne");
+                string cle = propriete.Name.Trim();
+                if (cle.Length == 0) continue;
+                paires[cle] = propriete.Value.GetString() ?? string.Empty;
+            }
+            return paires;
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // GetString()/Name matérialisent les chaînes paresseusement :
+            // un échappement \uD800 sans surrogate bas fait lever
+            // InvalidOperationException à la lecture. Échec propre,
+            // comme tout JSON invalide (notre écrivain normalise les
+            // surrogates orphelins en U+FFFD : il n'en émet jamais).
+            return EchecJson("chaîne JSON illisible (surrogate orphelin)");
+        }
+    }
+
+    // Ancien parseur (v46-v58), conservé tel quel : comportement
+    // bit-à-bit identique pour toute chaîne ancien format sous la
+    // borne de longueur. "groupe=menu;priorite=1" -> dictionnaire.
+    // On coupe sur les « ; » non échappés, puis sur le PREMIER
+    // « = » non échappé (la valeur peut en contenir), on rogne les
+    // espaces de mise en forme, on ignore les morceaux vides.
+    // Les noms sont insensibles à la casse. Échappement v57 : voir
+    // le commentaire de classe. Une ancienne chaîne sans séquence
+    // reconnue se relit exactement comme avant l'échappement.
+    private static Dictionary<string, string> ParseDataLegacy(string? data)
     {
         Dictionary<string, string> paires = new(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(data)) return paires;
@@ -385,55 +601,33 @@ public static class DataHelper
         return sb.ToString();
     }
 
-    // Échappe un nom ou une valeur pour l'écriture : \\ \; \=
-    // partout ; \n \r \t partout aussi (un vrai saut de ligne
-    // ou une tabulation dans un attribut XAML serait normalisé
-    // en espace par le parseur XML) ; les espaces en début /
-    // fin en \s (et les autres espaces Unicode en \uXXXX), là
-    // où la lecture rognerait un espace littéral. Les espaces
-    // internes restent littéraux : "a b" s'écrit "a b".
-    private static string EscapeData(string texte)
-    {
-        int debut = 0;
-        while (debut < texte.Length && char.IsWhiteSpace(texte[debut])) debut++;
-        int fin = texte.Length - 1;
-        while (fin >= debut && char.IsWhiteSpace(texte[fin])) fin--;
-        StringBuilder sb = new(texte.Length);
-        for (int i = 0; i < texte.Length; i++)
-        {
-            char c = texte[i];
-            bool bord = i < debut || i > fin;
-            switch (c)
-            {
-                case '\\': sb.Append("\\\\"); break;
-                case ';': sb.Append("\\;"); break;
-                case '=': sb.Append("\\="); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
-                case ' ' when bord: sb.Append("\\s"); break;
-                default:
-                    if (bord && char.IsWhiteSpace(c))
-                        sb.Append("\\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
-                    else
-                        sb.Append(c);
-                    break;
-            }
-        }
-        return sb.ToString();
-    }
-
-    // Dictionnaire -> "groupe=menu;priorite=1" (null si vide, ce qui
-    // efface la propriété attachée). Noms et valeurs échappés
-    // (EscapeData) : un « ; » ou un « = » dans un nom ou une
-    // valeur ne corrompt plus la relecture (correctif v57,
-    // C7 / C16).
+    // Dictionnaire -> JSON v59 (null si vide, ce qui efface la
+    // propriété attachée). Écrivain manuel Utf8JsonWriter : aucun
+    // sérialiseur par réflexion, les clés/valeurs passent par
+    // l'échappement JSON standard (guillemets, antislash,
+    // contrôles) — un « ; » ou un « = » dans un nom ou une valeur
+    // ne corrompt plus rien, et les espaces de bord des valeurs
+    // survivent tels quels. L'ancien écrivain (échappement \ \;
+    // \=) est retiré : son format reste lu par ParseDataLegacy.
     private static string? SerializeData(Dictionary<string, string> paires)
     {
         if (paires.Count == 0) return null;
-        List<string> morceaux = new();
-        foreach (KeyValuePair<string, string> paire in paires)
-            morceaux.Add(EscapeData(paire.Key) + "=" + EscapeData(paire.Value));
-        return string.Join(";", morceaux);
+        ArrayBufferWriter<byte> tampon = new();
+        using (Utf8JsonWriter ecrivain = new(tampon, new JsonWriterOptions { Encoder = EncodeurJson }))
+        {
+            ecrivain.WriteStartObject();
+            ecrivain.WriteString("format", FormatJsonV1);
+            ecrivain.WriteStartObject("data");
+            foreach (KeyValuePair<string, string> paire in paires)
+                ecrivain.WriteString(paire.Key, paire.Value);
+            ecrivain.WriteEndObject();
+            ecrivain.WriteEndObject();
+            ecrivain.Flush();
+        }
+        string resultat = Encoding.UTF8.GetString(tampon.WrittenSpan);
+        if (resultat.Length > LongueurMaxData)
+            Trace.TraceWarning("DataHelper : Data JSON de {0} caractères écrite au-delà de la borne de lecture ({1}) — elle sera relue vide.", resultat.Length, LongueurMaxData);
+        return resultat;
     }
+
 }

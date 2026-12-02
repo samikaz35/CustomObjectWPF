@@ -1,26 +1,26 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:1424 le 2026-12-02 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
-// Extrait de Common.cs:1465 le 2026-12-02 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
-// Extrait de Common.cs:1506 le 2026-12-02 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
-// Extrait de Common.cs:1547 le 2026-12-02 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
-// Extrait de Common.cs:1593 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1611 le 2026-12-02 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
-// Extrait de Common.cs:1621 le 2026-12-02 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
-// Extrait de Common.cs:1065 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1068 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1071 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1074 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1077 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1080 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1653 le 2026-12-02 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
+// Extrait de Common.cs:1694 le 2026-12-02 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
+// Extrait de Common.cs:1735 le 2026-12-02 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
+// Extrait de Common.cs:1776 le 2026-12-02 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
+// Extrait de Common.cs:1822 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1840 le 2026-12-02 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
+// Extrait de Common.cs:1850 le 2026-12-02 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
+// Extrait de Common.cs:1076 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1079 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1082 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1085 le 2026-12-02 — adaptations : verbatim sauf visibilité.
 // Extrait de Common.cs:1088 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1097 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1110 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1129 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1143 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1157 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1170 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1091 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1099 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1108 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1121 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1140 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1154 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1168 le 2026-12-02 — adaptations : verbatim sauf visibilité.
 // Extrait de Common.cs:1181 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1200 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1192 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1211 le 2026-12-02 — adaptations : verbatim sauf visibilité.
 
 #nullable enable
 

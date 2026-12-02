@@ -1515,12 +1515,12 @@ Click a block to edit it.</sys:String>
     <sys:String x:Key="t1512">Value = 150</sys:String>
     <sys:String x:Key="t1513">Value = NaN</sys:String>
     <sys:String x:Key="t1514">Value = 42</sys:String>
-    <sys:String x:Key="t1515">Value escaping (new in v57)</sys:String>
-    <sys:String x:Key="t1516">Verification card (v57): values containing ; or = now survive the round-trip (escaping \\ \; \= \n \r \t \s \uXXXX on write, backward-compatible reads for old strings). Leading and trailing spaces in a value are preserved. Click the button: the note “a;b=c”, the key “a=b” and the city “  Québec  ” are written, then read back.</sys:String>
+    <sys:String x:Key="t1515">JSON data (new in v59)</sys:String>
+    <sys:String x:Key="t1516">Verification card (v59): SetDataValue now writes JSON ({"format":"CustomObjectWPF.Data;v1",...}) — values containing ; or = and leading/trailing spaces survive the round-trip with no home-grown escaping. The old format written in XAML (groupe=menu;priorite=1, v57 escapes included) is still read exactly as before. Click the button: the note “a;b=c”, the key “a=b” and the city “  Québec  ” are written as JSON, then read back; the raw string shown is the JSON.</sys:String>
     <sys:String x:Key="t1517">Demo button</sys:String>
     <sys:String x:Key="t1518">Write, then read back</sys:String>
     <sys:String x:Key="t1519">Click “Write, then read back”.</sys:String>
-    <sys:String x:Key="t1520">note read back: “{0}” · key a=b read back: “{1}” · city read back: “{2}” · raw string: {3}</sys:String>
+    <sys:String x:Key="t1520">note read back: “{0}” · key a=b read back: “{1}” · city read back: “{2}” · raw string (JSON written by SetDataValue): {3}</sys:String>
     <sys:String x:Key="t1521">What changes when the mouse passes over a control, property by property.</sys:String>
     <sys:String x:Key="t1522">Scrollbar thumb, track and arrows: the same settings everywhere.</sys:String>
     <sys:String x:Key="t1523">Auto</sys:String>

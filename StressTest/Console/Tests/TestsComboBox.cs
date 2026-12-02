@@ -237,4 +237,323 @@ public static class TestsComboBox
             }
         }
     }
+
+    // -----------------------------------------------------------------
+    // Lot 4B (v59) : application incrémentale des CollectionChanged
+    // au cache stable. ChangerCollectionIncrementale rejoue les
+    // arguments de l'événement ; passer newSource = null prouve la
+    // voie incrémentale (un repli re-matérialiserait depuis null et
+    // viderait le cache).
+    // -----------------------------------------------------------------
+
+    private static System.Collections.ArrayList Args(params object?[] items)
+        => new(items);
+
+    private static void VerifierCache(ComboSyncSim sim, string attendu, string quoi)
+    {
+        string obtenu = string.Join(",", sim.ItemsCache.Select(i => i?.ToString() ?? "null"));
+        Cadre.VerifierEgal(attendu, obtenu, quoi);
+    }
+
+    public static void Test_Combo_IncrementalAjoutRetrait()
+    {
+        var sim = SimAvec("a", "b", "c");
+        sim.OnSelectedIndexChangedInternal(1);
+
+        // Ajout avant l'élément choisi : l'index suit l'élément.
+        sim.ChangerCollectionIncrementale(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Add,
+            Args("z"), null, 0, -1, null);
+        VerifierCache(sim, "z,a,b,c", "Add index 0 : cache incrémental");
+        Cadre.VerifierEgal("b", sim.SelectedItem, "Add avant : élément gardé");
+        Cadre.VerifierEgal(2, sim.SelectedIndex, "Add avant : SelectedIndex suit l'élément (1 -> 2)");
+
+        // Ajout en fin (append, index == ancien compte).
+        sim.ChangerCollectionIncrementale(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Add,
+            Args("d", "e"), null, 4, -1, null);
+        VerifierCache(sim, "z,a,b,c,d,e", "Add multi en fin : cache");
+        Cadre.VerifierEgal(2, sim.SelectedIndex, "Add après : index inchangé");
+
+        // Retrait de l'élément choisi : sélection effacée.
+        sim.ChangerCollectionIncrementale(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Remove,
+            null, Args("b"), -1, 2, null);
+        VerifierCache(sim, "z,a,c,d,e", "Remove choisi : cache");
+        Cadre.VerifierEgal(null, sim.SelectedItem, "Remove choisi : sélection effacée");
+        Cadre.VerifierEgal(-1, sim.SelectedIndex, "Remove choisi : index -1");
+
+        // Retrait multi avant un nouvel élément choisi.
+        sim.OnSelectedIndexChangedInternal(3);
+        sim.ChangerCollectionIncrementale(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Remove,
+            null, Args("z", "a"), -1, 0, null);
+        VerifierCache(sim, "c,d,e", "Remove multi : cache");
+        Cadre.VerifierEgal("d", sim.SelectedItem, "Remove multi avant : élément gardé");
+        Cadre.VerifierEgal(1, sim.SelectedIndex, "Remove multi avant : index suit (3 -> 1)");
+    }
+
+    public static void Test_Combo_IncrementalReplaceMove()
+    {
+        var sim = SimAvec("a", "b", "c", "d");
+        sim.OnSelectedIndexChangedInternal(2);
+
+        // Move de l'élément choisi vers le début : l'index suit.
+        sim.ChangerCollectionIncrementale(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Move,
+            Args("c"), Args("c"), 0, 2, null);
+        VerifierCache(sim, "c,a,b,d", "Move 2 -> 0 : cache");
+        Cadre.VerifierEgal(0, sim.SelectedIndex, "Move choisi : index suit (2 -> 0)");
+
+        // Move vers la fin (index final = Count - 1).
+        sim.ChangerCollectionIncrementale(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Move,
+            Args("c"), Args("c"), 3, 0, null);
+        VerifierCache(sim, "a,b,d,c", "Move 0 -> 3 : cache");
+        Cadre.VerifierEgal(3, sim.SelectedIndex, "Move choisi en fin : index 3");
+
+        // Move sans déplacement (même index) : appliqué, rien ne bouge.
+        sim.ChangerCollectionIncrementale(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Move,
+            Args("c"), Args("c"), 3, 3, null);
+        VerifierCache(sim, "a,b,d,c", "Move sur place : cache inchangé");
+        Cadre.VerifierEgal(3, sim.SelectedIndex, "Move sur place : index inchangé");
+
+        // Replace de l'élément choisi par un autre : effacée
+        // (l'ancien élément n'est plus dans la liste).
+        sim.ChangerCollectionIncrementale(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Replace,
+            Args("z"), Args("c"), 3, 3, null);
+        VerifierCache(sim, "a,b,d,z", "Replace choisi : cache");
+        Cadre.VerifierEgal(null, sim.SelectedItem, "Replace choisi : sélection effacée");
+
+        // Replace d'un élément non choisi : sélection intacte.
+        sim.OnSelectedIndexChangedInternal(0);
+        sim.ChangerCollectionIncrementale(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Replace,
+            Args("y"), Args("z"), 3, 3, null);
+        VerifierCache(sim, "a,b,d,y", "Replace autre : cache");
+        Cadre.VerifierEgal("a", sim.SelectedItem, "Replace autre : élément gardé");
+        Cadre.VerifierEgal(0, sim.SelectedIndex, "Replace autre : index inchangé");
+    }
+
+    public static void Test_Combo_IncrementalHostileRepli()
+    {
+        // Fonction pure : chaque argument hostile donne faux ET
+        // laisse le cache intact (validation avant mutation).
+        var cache = new List<object?> { "a", "b", "c" };
+        string avant = string.Join(",", cache);
+        void Hostile(string quoi, System.Collections.Specialized.NotifyCollectionChangedAction action,
+            System.Collections.IList? nouveaux, System.Collections.IList? anciens, int idxNouveau, int idxAncien)
+        {
+            bool applique = ComboSyncSim.AppliquerChangementIncremental(cache, action, nouveaux, anciens, idxNouveau, idxAncien);
+            Cadre.Verifier(!applique, $"Hostile {quoi} : appliqué à tort");
+            Cadre.VerifierEgal(avant, string.Join(",", cache), $"Hostile {quoi} : cache muté malgré le repli");
+        }
+
+        var A = System.Collections.Specialized.NotifyCollectionChangedAction.Add;
+        var R = System.Collections.Specialized.NotifyCollectionChangedAction.Remove;
+        var P = System.Collections.Specialized.NotifyCollectionChangedAction.Replace;
+        var M = System.Collections.Specialized.NotifyCollectionChangedAction.Move;
+        Hostile("Add index -1", A, Args("x"), null, -1, -1);
+        Hostile("Add index > Count", A, Args("x"), null, 99, -1);
+        Hostile("Add items null", A, null, null, 0, -1);
+        Hostile("Add items vide", A, Args(), null, 0, -1);
+        Hostile("Remove tranche mensongère", R, null, Args("zzz"), -1, 1);
+        Hostile("Remove index hors bornes", R, null, Args("a"), -1, 3);
+        Hostile("Remove tranche trop longue", R, null, Args("b", "c", "d"), -1, 1);
+        Hostile("Replace comptes différents", P, Args("x", "y"), Args("b"), 1, 1);
+        Hostile("Replace tranche mensongère", P, Args("x"), Args("zzz"), 1, 1);
+        Hostile("Move destination hors bornes", M, Args("a"), Args("a"), 3, 0);
+        Hostile("Move source mensongère", M, Args("zzz"), Args("zzz"), 0, 1);
+        Hostile("Reset", System.Collections.Specialized.NotifyCollectionChangedAction.Reset, null, null, -1, -1);
+
+        // Liste d'arguments hostile : Count lève -> repli, pas de crash.
+        bool appliqueHostile = ComboSyncSim.AppliquerChangementIncremental(
+            cache, A, new ListeHostile(), null, 0, -1);
+        Cadre.Verifier(!appliqueHostile, "Liste hostile (Count lève) : appliqué à tort");
+        Cadre.VerifierEgal(avant, string.Join(",", cache), "Liste hostile : cache muté");
+
+        // Au niveau simulateur : des arguments mensongers retombent
+        // sur la re-matérialisation depuis la source réelle et la
+        // sélection reste juste.
+        var sim = SimAvec("a", "b", "c");
+        sim.OnSelectedIndexChangedInternal(1);
+        var sourceReelle = new List<object?> { "a", "c" };
+        sim.ChangerCollectionIncrementale(R, null, Args("zzz"), -1, 1, sourceReelle);
+        VerifierCache(sim, "a,c", "Repli simulateur : cache re-matérialisé depuis la source");
+        Cadre.VerifierEgal(null, sim.SelectedItem, "Repli simulateur : b retiré de la source, sélection effacée");
+
+        // Filet de compte : un Add incrémental valide mais une
+        // source IList au compte incohérent (événement manqué)
+        // force aussi le repli.
+        var sim2 = SimAvec("a", "b");
+        var sourceDesync = new List<object?> { "a", "b", "c", "d" };
+        sim2.ChangerCollectionIncrementale(A, Args("x"), null, 2, -1, sourceDesync);
+        VerifierCache(sim2, "a,b,c,d", "Filet de compte : désync détectée, cache re-matérialisé");
+    }
+
+    private sealed class ListeHostile : System.Collections.IList
+    {
+        public int Count => throw new InvalidOperationException("Count hostile");
+        public bool IsFixedSize => false;
+        public bool IsReadOnly => false;
+        public bool IsSynchronized => false;
+        public object SyncRoot => this;
+        public object? this[int index] { get => throw new InvalidOperationException("indexeur hostile"); set => throw new InvalidOperationException(); }
+        public int Add(object? value) => throw new InvalidOperationException();
+        public void Clear() => throw new InvalidOperationException();
+        public bool Contains(object? value) => throw new InvalidOperationException();
+        public void CopyTo(Array array, int index) => throw new InvalidOperationException();
+        public System.Collections.IEnumerator GetEnumerator() => throw new InvalidOperationException();
+        public int IndexOf(object? value) => throw new InvalidOperationException();
+        public void Insert(int index, object? value) => throw new InvalidOperationException();
+        public void Remove(object? value) => throw new InvalidOperationException();
+        public void RemoveAt(int index) => throw new InvalidOperationException();
+    }
+
+    public static void Test_Combo_IncrementalFuzz()
+    {
+        // Fuzz : séquences aléatoires d'opérations (valides et
+        // hostiles) appliquées en incrémental à un simulateur,
+        // comparées à un témoin nourri par re-matérialisation
+        // (Reset) sur la même source de référence. État final
+        // (cache, sélection, événements) : 0 divergence attendue.
+        var rnd = new Random(59);
+        string[] pool = { "a", "b", "c", "a", "d", "e" };
+        int divergences = 0;
+        int replis = 0;
+        int operations = 0;
+
+        for (int sequence = 0; sequence < 120; sequence++)
+        {
+            var reference = new List<object?>();
+            var sim = new ComboSyncSim();
+            var temoin = new ComboSyncSim();
+            sim.RemplacerItems(reference);
+            temoin.RemplacerItems(reference);
+
+            for (int pas = 0; pas < 30; pas++)
+            {
+                operations++;
+                int choix = rnd.Next(10);
+                var A = System.Collections.Specialized.NotifyCollectionChangedAction.Add;
+                var R = System.Collections.Specialized.NotifyCollectionChangedAction.Remove;
+                var P = System.Collections.Specialized.NotifyCollectionChangedAction.Replace;
+                var M = System.Collections.Specialized.NotifyCollectionChangedAction.Move;
+                string contexte = $"séquence {sequence} pas {pas} choix {choix} ref=[{string.Join(",", reference)}]";
+
+                if (choix <= 2)
+                {
+                    // Add valide (1 ou 2 items, index quelconque).
+                    int index = rnd.Next(0, reference.Count + 1);
+                    var items = Args(pool[rnd.Next(pool.Length)]);
+                    if (rnd.Next(3) == 0) items.Add(pool[rnd.Next(pool.Length)]);
+                    reference.InsertRange(index, items.Cast<object?>());
+                    sim.ChangerCollectionIncrementale(A, items, null, index, -1, reference);
+                }
+                else if (choix == 3 && reference.Count > 0)
+                {
+                    int index = rnd.Next(reference.Count);
+                    int nombre = Math.Min(rnd.Next(1, 3), reference.Count - index);
+                    var anciens = Args(reference.Skip(index).Take(nombre).ToArray());
+                    reference.RemoveRange(index, nombre);
+                    sim.ChangerCollectionIncrementale(R, null, anciens, -1, index, reference);
+                }
+                else if (choix == 4 && reference.Count > 0)
+                {
+                    int index = rnd.Next(reference.Count);
+                    var anciens = Args(reference[index]);
+                    var nouveaux = Args(pool[rnd.Next(pool.Length)]);
+                    reference[index] = nouveaux[0];
+                    sim.ChangerCollectionIncrementale(P, nouveaux, anciens, index, index, reference);
+                }
+                else if (choix == 5 && reference.Count > 1)
+                {
+                    int ancienIndex = rnd.Next(reference.Count);
+                    int nouvelIndex = rnd.Next(reference.Count);
+                    var items = Args(reference[ancienIndex]);
+                    object? deplace = reference[ancienIndex];
+                    reference.RemoveAt(ancienIndex);
+                    reference.Insert(nouvelIndex, deplace);
+                    sim.ChangerCollectionIncrementale(M, items, items, nouvelIndex, ancienIndex, reference);
+                }
+                else if (choix == 6)
+                {
+                    // Hostile : arguments mensongers, source inchangée.
+                    // Le repli doit re-matérialiser la référence.
+                    replis++;
+                    sim.ChangerCollectionIncrementale(R, null, Args("mensonge"), -1, rnd.Next(0, 5), reference);
+                }
+                else if (choix == 7)
+                {
+                    // Sélection explicite des deux côtés.
+                    int index = rnd.Next(-1, reference.Count + 2);
+                    sim.OnSelectedIndexChangedInternal(index);
+                    temoin.OnSelectedIndexChangedInternal(index);
+                }
+                else if (choix == 8)
+                {
+                    object? item = pool[rnd.Next(pool.Length)];
+                    sim.OnSelectedItemChangedInternal(sim.SelectedItem, item);
+                    temoin.OnSelectedItemChangedInternal(temoin.SelectedItem, item);
+                }
+                else
+                {
+                    // Reset : nouvelle référence aléatoire.
+                    reference = Enumerable.Range(0, rnd.Next(0, 6))
+                        .Select(_ => (object?)pool[rnd.Next(pool.Length)]).ToList();
+                    sim.ChangerCollectionIncrementale(
+                        System.Collections.Specialized.NotifyCollectionChangedAction.Reset,
+                        null, null, -1, -1, reference);
+                }
+
+                if (choix != 7 && choix != 8)
+                    temoin.ChangerCollection(reference);
+
+                bool cacheEgal = sim.ItemsCache.Count == reference.Count
+                    && sim.ItemsCache.Zip(reference, (x, y) => Equals(x, y)).All(ok => ok);
+                bool etatEgal = Equals(sim.SelectedItem, temoin.SelectedItem)
+                    && sim.SelectedIndex == temoin.SelectedIndex
+                    && Equals(sim.SelectedValue, temoin.SelectedValue)
+                    && sim.NombreEvenementsSelection == temoin.NombreEvenementsSelection
+                    && sim.TypeDemandeEnAttente == temoin.TypeDemandeEnAttente;
+                if (!cacheEgal || !etatEgal)
+                {
+                    divergences++;
+                    Cadre.Verifier(false,
+                        $"Divergence incrémental vs re-matérialisation : {contexte} " +
+                        $"cache sim=[{string.Join(",", sim.ItemsCache)}] item {sim.SelectedItem}/{temoin.SelectedItem} " +
+                        $"index {sim.SelectedIndex}/{temoin.SelectedIndex} événements {sim.NombreEvenementsSelection}/{temoin.NombreEvenementsSelection}");
+                }
+            }
+        }
+
+        Cadre.VerifierEgal(0, divergences, "Fuzz incrémental : divergences d'état final");
+        Cadre.Verifier(replis > 100, $"Fuzz incrémental : {replis} replis hostiles exercés, attendu > 100 (couverture du repli)");
+        Cadre.Verifier(operations == 120 * 30, $"Fuzz incrémental : {operations} opérations, attendu 3600");
+    }
+
+    public static void Test_Combo_IncrementalPerf()
+    {
+        // 50 000 Add un par un en voie incrémentale pure : coût
+        // linéaire (InsertRange en fin), très loin du O(n²) de
+        // l'ancienne re-matérialisation. Seuil généreux : le but
+        // est d'attraper une explosion quadratique, pas de
+        // mesurer la machine.
+        var cache = new List<object?>();
+        var chrono = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 50000; i++)
+        {
+            bool ok = ComboSyncSim.AppliquerChangementIncremental(
+                cache, System.Collections.Specialized.NotifyCollectionChangedAction.Add,
+                Args("Item " + i), null, i, -1);
+            if (!ok) { Cadre.Verifier(false, $"Add {i} : repli inattendu en voie incrémentale"); break; }
+        }
+        chrono.Stop();
+        Cadre.VerifierEgal(50000, cache.Count, "Perf incrémentale : 50 000 items au cache");
+        Cadre.VerifierEgal("Item 49999", cache[49999], "Perf incrémentale : dernier item");
+        Cadre.Verifier(chrono.ElapsedMilliseconds < 5000,
+            $"Perf incrémentale : {chrono.ElapsedMilliseconds} ms pour 50 000 Add, attendu < 5000 ms (linéaire)");
+    }
 }

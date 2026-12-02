@@ -1234,7 +1234,7 @@ public sealed class ValComboSelection : ScenarioBase
         combo.SelectedValuePath = "Id";
         combo.DisplayMemberPath = "Inexistant";
         await ctx.PomperAsync();
-        TextBlock? affichage = ValAide.Partie<TextBlock>(combo, "displayText");
+        TextBlock? affichage = ValAide.Partie<TextBlock>(combo, "PART_DisplayText");
         ctx.Journal($"DisplayMemberPath=Inexistant → texte affiché « {affichage?.Text} »");
         Exiger(affichage != null && affichage.Text == string.Empty,
             $"DisplayMemberPath inexistant : texte affiché « {affichage?.Text} », attendu vide sans crash");
@@ -1401,7 +1401,7 @@ public sealed class ValComboItemsSource : ScenarioBase
             combo.IsDropDownOpen = true;
             await ctx.PomperAsync();
         });
-        ListBox? listeInterne = ValAide.Partie<ListBox>(combo, "listBox");
+        ListBox? listeInterne = ValAide.Partie<ListBox>(combo, "PART_ListBox");
         ctx.Journal($"Liste interne : {listeInterne?.Items.Count} items");
         Exiger(listeInterne != null && listeInterne.Items.Count == 50000,
             $"Dropdown 50000 : liste interne {listeInterne?.Items.Count} items, attendu 50000");
@@ -1711,7 +1711,7 @@ public sealed class ValAutoCompleteFrappe : ScenarioBase
         Exiger(!ac.IsDropDownOpen, $"Après choix : IsDropDownOpen relu {ac.IsDropDownOpen}, attendu fermé");
 
         // MaxSuggestions.
-        ListBox? liste = ValAide.Partie<ListBox>(ac, "listBox");
+        ListBox? liste = ValAide.Partie<ListBox>(ac, "PART_SuggestionListBox");
         ac.MaxSuggestions = 3;
         ac.Text = "Produit";
         await ctx.PomperAsync();
@@ -3459,7 +3459,7 @@ public sealed class ValTextBoxReDoS : ScenarioBase
         ctx.Journal($"Entrée dropdown fermée → Search levés {recherches}");
         Exiger(recherches == 1, $"Entrée SearchBox : Search levé {recherches} fois, attendu 1");
 
-        ListBox? listeSb = ValAide.Partie<ListBox>(sb, "suggestionListBox");
+        ListBox? listeSb = ValAide.Partie<ListBox>(sb, "PART_SuggestionListBox");
         sb.MaxSuggestions = 4;
         sb.Text = "Produit";
         await ctx.PomperAsync();
@@ -3983,7 +3983,7 @@ public sealed class ValCheminsPointesGetters : ScenarioBase
         await ctx.PomperAsync();
         ac.Focus();
         await ctx.PomperAsync();
-        ListBox? listeAc = ValAide.Partie<ListBox>(ac, "listBox");
+        ListBox? listeAc = ValAide.Partie<ListBox>(ac, "PART_SuggestionListBox");
 
         ac.Text = "roc";
         await ctx.PomperAsync();
@@ -4014,7 +4014,7 @@ public sealed class ValCheminsPointesGetters : ScenarioBase
         await ctx.PomperAsync();
         sb.Focus();
         await ctx.PomperAsync();
-        ListBox? listeSb = ValAide.Partie<ListBox>(sb, "suggestionListBox");
+        ListBox? listeSb = ValAide.Partie<ListBox>(sb, "PART_SuggestionListBox");
 
         sb.Text = "roc";
         await ctx.PomperAsync();
@@ -4094,7 +4094,7 @@ public sealed class ValComboDoublons : ScenarioBase
 
         // Chemin ListBox interne : sélectionner la 2e ligne (le
         // doublon) doit viser l'index 1, pas le premier égal.
-        ListBox? liste = ValAide.Partie<ListBox>(combo, "listBox");
+        ListBox? liste = ValAide.Partie<ListBox>(combo, "PART_ListBox");
         ctx.Verifier(liste != null, "ListBox interne « listBox » introuvable dans le template ComboBoxCustom");
         combo.SelectedIndex = 0;
         await ctx.PomperAsync();

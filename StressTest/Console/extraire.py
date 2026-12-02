@@ -670,17 +670,61 @@ travail("PasswordBox.g.cs", ["System"], [
 ])
 
 # ==================================================================
-# 5. DataHelper — ParseData / SerializeData / Get / Set / Remove
+# 5. DataHelper — ParseData (dispatch JSON/ancien) / SerializeData JSON
+#    (v59 lot 4A : l'ancien écrivain v57 est une référence figée)
 # ==================================================================
-travail("DataHelper.g.cs", ["System", "System.Collections.Generic", "System.Globalization", "System.Text"], [
+travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Generic", "System.Diagnostics", "System.Globalization", "System.Text", "System.Text.Encodings.Web", "System.Text.Json", "System.Text.Unicode"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class DataHelperExtrait\n{\n"),
+    ("extrait", "DataHelper.cs",
+     "private const int LongueurMaxData",
+     "private const int LongueurMaxData",
+     [("private const int", "public const int")], None,
+     "borne de lecture v59 (1 000 000 caractères, les deux formats), verbatim sauf visibilité.", 4),
+    ("extrait", "DataHelper.cs",
+     "private const string PrefixeDetectionJson",
+     "private const string PrefixeDetectionJson",
+     [("private const string", "public const string")], None,
+     "préfixe de routage JSON v59, verbatim sauf visibilité.", 4),
+    ("extrait", "DataHelper.cs",
+     "private const string FormatJsonV1",
+     "private const string FormatJsonV1",
+     [("private const string", "public const string")], None,
+     "version de format JSON v59, verbatim sauf visibilité.", 4),
+    ("extrait", "DataHelper.cs",
+     "private static readonly JavaScriptEncoder EncodeurJson",
+     "private static readonly JavaScriptEncoder EncodeurJson",
+     [("private static readonly", "public static readonly")], None,
+     "encodeur JSON v59 (UnicodeRanges.All), verbatim sauf visibilité.", 4),
     ("methode", "DataHelper.cs",
      "private static Dictionary<string, string> ParseData(string? data)",
      [("private static Dictionary<string, string> ParseData(string? data)",
        "public static Dictionary<string, string> ParseData(string? data)")],
      None,
-     "verbatim (visibilité public) ; SplitUnescaped/IndexOfUnescaped/"
+     "dispatch v59 : borne de longueur, routage JSON/ancien format ; verbatim sauf visibilité.", 4),
+    ("methode", "DataHelper.cs",
+     "private static bool CommenceParMarqueurJson(string data)",
+     [("private static bool CommenceParMarqueurJson", "public static bool CommenceParMarqueurJson")],
+     None, "routage JSON v59 (préfixe après espaces/BOM, casse ignorée), verbatim sauf visibilité.", 4),
+    ("methode", "DataHelper.cs",
+     "private static int DebutApresPrefixes(string data)",
+     [("private static int DebutApresPrefixes", "public static int DebutApresPrefixes")],
+     None, "verbatim sauf visibilité (espaces Unicode + BOM U+FEFF).", 4),
+    ("methode", "DataHelper.cs",
+     "private static Dictionary<string, string> EchecJson(string raison)",
+     [("private static Dictionary<string, string> EchecJson", "public static Dictionary<string, string> EchecJson")],
+     None, "échec propre v59 (vide + TraceWarning), verbatim sauf visibilité.", 4),
+    ("methode", "DataHelper.cs",
+     "private static Dictionary<string, string> ParseDataJson(string data)",
+     [("private static Dictionary<string, string> ParseDataJson", "public static Dictionary<string, string> ParseDataJson")],
+     None, "lecteur JSON strict v59 (System.Text.Json, MaxDepth 8), verbatim sauf visibilité.", 4),
+    ("methode", "DataHelper.cs",
+     "private static Dictionary<string, string> ParseDataLegacy(string? data)",
+     [("private static Dictionary<string, string> ParseDataLegacy(string? data)",
+       "public static Dictionary<string, string> ParseDataLegacy(string? data)")],
+     None,
+     "ancien parseur v46-v58 renommé ParseDataLegacy en v59 : corps bit-à-bit "
+     "identique à l'ancien ParseData ; SplitUnescaped/IndexOfUnescaped/"
      "UnescapeData sont extraits ci-dessous (v57).", 4),
     ("methode", "DataHelper.cs",
      "private static List<string> SplitUnescaped(string texte, char separateur)",
@@ -702,16 +746,56 @@ travail("DataHelper.g.cs", ["System", "System.Collections.Generic", "System.Glob
      None,
      "verbatim sauf visibilité (décodage v57 : un antislash non reconnu "
      "reste littéral, rétrocompatibilité).", 4),
-    ("methode", "DataHelper.cs", "private static string EscapeData(string texte)",
-     [("private static string EscapeData", "public static string EscapeData")],
-     None,
-     "verbatim sauf visibilité (encodage v57 : séparateurs et retours "
-     "échappés partout, espaces de bord en \\s / \\uXXXX).", 4),
+    ("texte",
+     "    // Référence ancien écrivain (v57), copie FIGÉE : la librairie\n"
+     "    // ne contient plus cet écrivain depuis v59 (SerializeData écrit\n"
+     "    // du JSON) ; ces deux méthodes servent aux tests différentiels\n"
+     "    // (générer des sorties de l'ancien écrivain et prouver qu'elles\n"
+     "    // ne sont jamais détectées JSON). Corps verbatim v57, seul le\n"
+     "    // nom SerializeDataLegacy distingue la référence.\n"
+     "    public static string EscapeData(string texte)\n"
+     "    {\n"
+     "        int debut = 0;\n"
+     "        while (debut < texte.Length && char.IsWhiteSpace(texte[debut])) debut++;\n"
+     "        int fin = texte.Length - 1;\n"
+     "        while (fin >= debut && char.IsWhiteSpace(texte[fin])) fin--;\n"
+     "        StringBuilder sb = new(texte.Length);\n"
+     "        for (int i = 0; i < texte.Length; i++)\n"
+     "        {\n"
+     "            char c = texte[i];\n"
+     "            bool bord = i < debut || i > fin;\n"
+     "            switch (c)\n"
+     "            {\n"
+     "                case '\\\\': sb.Append(\"\\\\\\\\\"); break;\n"
+     "                case ';': sb.Append(\"\\\\;\"); break;\n"
+     "                case '=': sb.Append(\"\\\\=\"); break;\n"
+     "                case '\\n': sb.Append(\"\\\\n\"); break;\n"
+     "                case '\\r': sb.Append(\"\\\\r\"); break;\n"
+     "                case '\\t': sb.Append(\"\\\\t\"); break;\n"
+     "                case ' ' when bord: sb.Append(\"\\\\s\"); break;\n"
+     "                default:\n"
+     "                    if (bord && char.IsWhiteSpace(c))\n"
+     "                        sb.Append(\"\\\\u\").Append(((int)c).ToString(\"X4\", CultureInfo.InvariantCulture));\n"
+     "                    else\n"
+     "                        sb.Append(c);\n"
+     "                    break;\n"
+     "            }\n"
+     "        }\n"
+     "        return sb.ToString();\n"
+     "    }\n"
+     "    public static string? SerializeDataLegacy(Dictionary<string, string> paires)\n"
+     "    {\n"
+     "        if (paires.Count == 0) return null;\n"
+     "        List<string> morceaux = new();\n"
+     "        foreach (KeyValuePair<string, string> paire in paires)\n"
+     "            morceaux.Add(EscapeData(paire.Key) + \"=\" + EscapeData(paire.Value));\n"
+     "        return string.Join(\";\", morceaux);\n"
+     "    }\n"),
     ("methode", "DataHelper.cs",
      "private static string? SerializeData(Dictionary<string, string> paires)",
      [("private static string? SerializeData(Dictionary<string, string> paires)",
        "public static string? SerializeData(Dictionary<string, string> paires)")],
-     None, "verbatim (visibilité public) ; EscapeData est extrait ci-dessus.", 4),
+     None, "écrivain JSON v59 (Utf8JsonWriter manuel), verbatim sauf visibilité.", 4),
     ("corps", "DataHelper.cs",
      "public static string? GetDataValue(DependencyObject element, string name)",
      "    public static string? GetDataValue(string? data, string name)",
@@ -813,10 +897,11 @@ travail("ColorPicker.g.cs", ["System", "System.Globalization"], [
 ])
 
 # ==================================================================
-# 7. AutoCompleteBoxCustom — GetDisplayText / MatchesFilter / filtre
+# 7. AutoCompleteBoxCustom — GetDisplayText / résolution de chemin,
+#    + SuggestionFilterHelper partagé (v59, Lot 4C, Common.cs)
 # ==================================================================
 travail("AutoComplete.g.cs",
-        ["System", "System.Collections.Generic", "System.Reflection"], [
+        ["System", "System.Collections.Generic", "System.Linq", "System.Reflection"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("methode", "AutoCompleteBoxCustom.cs", "public enum AutoCompleteFilterMode",
      None, None, "verbatim (énumération du mode de filtrage).", 0),
@@ -842,45 +927,42 @@ travail("AutoComplete.g.cs",
     ("methode", "AutoCompleteBoxCustom.cs",
      "private static object? ResolveIndexerValue(object current, string key)",
      [("BornesSecurite", "BornesExtrait")], None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
-    ("methode", "AutoCompleteBoxCustom.cs",
-     "private bool MatchesFilter(object item, string filtre)",
-     [("private bool MatchesFilter(object item, string filtre)",
-       "public static bool MatchesFilter(object item, string filtre, "
-       "AutoCompleteFilterMode filterMode, string? displayMemberPath)"),
-      ("string texte = GetDisplayText(item);",
-       "string texte = GetDisplayText(item, displayMemberPath);")],
-     [(r"\bFilterMode\b", "filterMode")],
-     "DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons "
-     "OrdinalIgnoreCase inchangées.", 4),
-    ("texte", "    public static List<object?> Filtrer(IEnumerable<object?>? itemsSource, "
-              "string filtre, int maxSuggestions, AutoCompleteFilterMode filterMode, "
-              "string? displayMemberPath)\n    {\n"),
-    ("extrait_equilibre", "AutoCompleteBoxCustom.cs", "_suggestions.Clear();",
-     [("_suggestions.Clear();", "var resultats = new List<object?>();"),
-      ("if (ItemsSource != null)", "if (itemsSource != null)"),
-      ("string filtre = Text ?? string.Empty;\n", ""),
-      ("int limite = MaxSuggestions <= 0 ? int.MaxValue : MaxSuggestions;",
-       "int limite = maxSuggestions <= 0 ? int.MaxValue : maxSuggestions;"),
-      ("foreach (object? item in MaterialiserSourceSure(ItemsSource))",
-       "foreach (object? item in MaterialiserSourceSure(itemsSource))"),
-      ("if (_suggestions.Count >= limite) break;",
-       "if (resultats.Count >= limite) break;"),
-      ("if (MatchesFilter(item, filtre)) _suggestions.Add(item);",
-       "if (MatchesFilter(item, filtre, filterMode, displayMemberPath)) resultats.Add(item);")],
+    ("texte", "    // Wrappers de compatibilité (v59, Lot 4C) : les anciens points\n"
+              "    // d'entrée des tests passent maintenant par le helper partagé\n"
+              "    // extrait ci-dessous — même sémantique (Correspond =\n"
+              "    // l'ancien corps de MatchesFilter, plafond effectif près).\n"
+              "    public static bool MatchesFilter(object item, string filtre, AutoCompleteFilterMode filterMode, string? displayMemberPath)\n"
+              "    {\n"
+              "        if (string.IsNullOrEmpty(filtre)) return true;\n"
+              "        return SuggestionFilterHelper.Correspond(GetDisplayText(item, displayMemberPath), filtre, filterMode);\n"
+              "    }\n"
+              "    public static List<object?> Filtrer(IEnumerable<object?>? itemsSource, string filtre, int maxSuggestions, AutoCompleteFilterMode filterMode, string? displayMemberPath)\n"
+              "    {\n"
+              "        var filtreur = new SuggestionFilterHelper();\n"
+              "        filtreur.DefinirSource(itemsSource);\n"
+              "        return filtreur.Filtrer(filtre, filterMode, maxSuggestions,\n"
+              "            item => GetDisplayText(item, displayMemberPath)).Cast<object?>().ToList();\n"
+              "    }\n"
+              "    public static List<object?> MaterialiserSourceSure(System.Collections.IEnumerable? source)\n"
+              "        => SuggestionFilterHelper.MaterialiserSourceSure(source);\n"
+              "}\n"),
+    ("extrait_equilibre", "Common.cs", "internal sealed class SuggestionFilterHelper",
+     [("internal sealed class SuggestionFilterHelper", "public sealed class SuggestionFilterHelper"),
+      ("    internal const int PlafondDefaut", "    public const int PlafondDefaut"),
+      ("    internal event Action? SourceChangee;", "    public event Action? SourceChangee;"),
+      ("    internal void DefinirSource", "    public void DefinirSource"),
+      ("    internal void InvaliderTextes", "    public void InvaliderTextes"),
+      ("    internal static int LimiteEffective", "    public static int LimiteEffective"),
+      ("    internal static bool Correspond", "    public static bool Correspond"),
+      ("    internal static bool EstProlongement", "    public static bool EstProlongement"),
+      ("    internal static List<object?> MaterialiserSourceSure", "    public static List<object?> MaterialiserSourceSure"),
+      ("    internal List<object> Filtrer", "    public List<object> Filtrer")],
      None,
-     "boucle de filtrage de RefreshSuggestions : _suggestions -> liste "
-     "retournée, Text -> paramètre filtre, DP -> paramètres. Les gardes UI "
-     "(_listBox == null, _isChoosing) et l'ouverture de la Popup, qui "
-     "encadrent la boucle dans l'original, sont hors extraction (affichage).", 8),
-    ("texte", "        return resultats;\n    }\n\n"),
-    ("methode", "AutoCompleteBoxCustom.cs",
-     "private static List<object?> MaterialiserSourceSure(System.Collections.IEnumerable? source)",
-     [("private static List<object?> MaterialiserSourceSure",
-       "public static List<object?> MaterialiserSourceSure")],
-     None,
-     "verbatim sauf visibilité (v58 : énumérateur qui lève -> "
-     "source vide, harmonisation W6/RA5.8).", 4),
-    ("texte", "}\n"),
+     "SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité "
+     "(internal -> public) ; caches de matérialisation/textes, filtrage "
+     "incrémental, plafond effectif 1000. Remplace les anciennes "
+     "extractions MatchesFilter/Filtrer/MaterialiserSourceSure "
+     "d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).", 0),
 ])
 
 travail("SearchBox.g.cs",
@@ -908,17 +990,16 @@ travail("SearchBox.g.cs",
     ("methode", "SearchBoxCustom.cs",
      "private static object? ResolveIndexerValue(object current, string key)",
      [("BornesSecurite", "BornesExtrait")], None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
-    ("methode", "SearchBoxCustom.cs",
-     "private bool MatchesSuggestionFilter(object item, string filtre)",
-     [("private bool MatchesSuggestionFilter(object item, string filtre)",
-       "public static bool MatchesSuggestionFilter(object item, string filtre, "
-       "AutoCompleteFilterMode filterMode, string? displayMemberPath)"),
-      ("string texte = GetSuggestionText(item);",
-       "string texte = GetSuggestionText(item, displayMemberPath);")],
-     [(r"\bFilterMode\b", "filterMode")],
-     "DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons "
-     "OrdinalIgnoreCase inchangées. AutoCompleteFilterMode vient de "
-     "AutoComplete.g.cs (même assembly d'extractions).", 4),
+    ("texte", "    // MatchesSuggestionFilter (v59, Lot 4C) : la comparaison vit\n"
+              "    // dans SuggestionFilterHelper.Correspond (Common.cs, extrait\n"
+              "    // dans AutoComplete.g.cs, même assembly d'extractions) ;\n"
+              "    // wrapper DP -> paramètres, comparaisons OrdinalIgnoreCase\n"
+              "    // inchangées.\n"
+              "    public static bool MatchesSuggestionFilter(object item, string filtre, AutoCompleteFilterMode filterMode, string? displayMemberPath)\n"
+              "    {\n"
+              "        if (string.IsNullOrEmpty(filtre)) return true;\n"
+              "        return SuggestionFilterHelper.Correspond(GetSuggestionText(item, displayMemberPath), filtre, filterMode);\n"
+              "    }\n"),
     ("texte", "}\n"),
 ])
 
@@ -1740,18 +1821,25 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
 # 13. ComboBoxCustom — machine à états de sélection (v56)
 # ==================================================================
 travail("ComboBox.g.cs",
-        ["System", "System.Collections.Generic", "System.Reflection"], [
+        ["System", "System.Collections.Generic", "System.Collections.Specialized", "System.Reflection"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "// Simulateur de la machine à états de sélection de ComboBoxCustom :\n"
               "// les trois DP SelectedItem/SelectedIndex/SelectedValue deviennent\n"
               "// des propriétés posées par SyncSelection, l'événement\n"
               "// SelectionChanged devient un compteur, RefreshDisplayText\n"
               "// (affichage) est hors extraction. Les méthodes extraites gardent\n"
-              "// leurs noms et leurs corps.\n"
+              "// leurs noms et leurs corps. Le cache est stable et\n"
+              "// l'application des CollectionChanged est incrémentale\n"
+              "// (v59, lot 4B) : ChangerCollectionIncrementale rejoue les\n"
+              "// arguments, ChangerCollection (Reset) garde la sémantique\n"
+              "// historique des tests.\n"
               "public sealed class ComboSyncSim\n{\n"
               "    private bool _isSyncingSelection;\n"
               "    private int _dernierIndexSynchronise = -1;\n"
-              "    private List<object?> _itemsCache = new();\n"
+              "    // Cache stable (v59, lot 4B) : jamais remplacé, muté en\n"
+              "    // place — la vue dédiée WPF (hors extraction) pointe\n"
+              "    // dessus dans le contrôle réel.\n"
+              "    private readonly List<object?> _itemsCache = new();\n"
               "    private SelectionRequestKind _pendingKind = SelectionRequestKind.None;\n"
               "    private object? _pendingItemOrValue;\n"
               "    private int _pendingIndex;\n\n"
@@ -1835,21 +1923,50 @@ travail("ComboBox.g.cs",
        "            observable.CollectionChanged += OnItemsCollectionChanged;\n"
        "        }\n",
        ""),
+      ("RafraichirVueDediee();", "// RafraichirVueDediee : vue WPF dédiée, hors extraction."),
       ("RefreshDisplayText();", "// RefreshDisplayText : affichage, hors extraction.")],
      None,
      "corps de OnItemsSourceChangedInternal : l'abonnement "
      "INotifyCollectionChanged est retiré (les tests appellent "
      "ChangerCollection explicitement pour simuler CollectionChanged) ; "
-     "oldSource (inutilisé dans le corps) est retiré de la signature."),
+     "oldSource (inutilisé dans le corps) est retiré de la signature ; "
+     "reconstruction du cache en place (Clear + AddRange, cache stable "
+     "lot 4B) ; RafraichirVueDediee retiré (vue WPF hors extraction)."),
     ("corps", "ComboBoxCustom.cs",
      "private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)",
-     "    public void ChangerCollection(System.Collections.IEnumerable? newSource)",
-     [("_itemsCache = MaterializeItems(ItemsSource);",
-       "_itemsCache = MaterializeItems(newSource);")],
+     "    public void ChangerCollectionIncrementale(NotifyCollectionChangedAction action, System.Collections.IList? newItems, System.Collections.IList? oldItems, int newStartingIndex, int oldStartingIndex, System.Collections.IEnumerable? newSource)",
+     [("_itemsCache, e.Action, e.NewItems, e.OldItems, e.NewStartingIndex, e.OldStartingIndex",
+       "_itemsCache, action, newItems, oldItems, newStartingIndex, oldStartingIndex"),
+      ("if (ItemsSource is System.Collections.IList listeSource",
+       "if (newSource is System.Collections.IList listeSource"),
+      ("MaterializeItems(ItemsSource)", "MaterializeItems(newSource)"),
+      ("RafraichirVueDediee();", "// RafraichirVueDediee : vue WPF dédiée, hors extraction.")],
      None,
-     "corps de OnItemsCollectionChanged : la source rematérialisée devient "
-     "le paramètre newSource (l'original relit ItemsSource, déjà à jour "
-     "quand CollectionChanged roule)."),
+     "corps de OnItemsCollectionChanged (v59, lot 4B) : les arguments de "
+     "l'événement deviennent des paramètres (action, listes, indices) ; "
+     "la source du repli et du filet de compte devient le paramètre "
+     "newSource (l'original relit ItemsSource, déjà à jour quand "
+     "CollectionChanged roule) ; RafraichirVueDediee (vue WPF) est "
+     "retiré. L'application incrémentale et les décisions de sélection "
+     "sont verbatim."),
+    ("texte", "    // Compatibilité tests historiques : un changement de\n"
+              "    // collection sans arguments détaillés = Reset, donc\n"
+              "    // re-matérialisation depuis newSource (sémantique\n"
+              "    // d'avant le lot 4B, gardée pour les tests qui\n"
+              "    // simulent « la collection vaut maintenant ceci »).\n"
+              "    public void ChangerCollection(System.Collections.IEnumerable? newSource)\n"
+              "        => ChangerCollectionIncrementale(NotifyCollectionChangedAction.Reset, null, null, -1, -1, newSource);\n"),
+    ("methode", "ComboBoxCustom.cs",
+     "private static bool AppliquerChangementIncremental(",
+     [("private static bool AppliquerChangementIncremental",
+       "public static bool AppliquerChangementIncremental")],
+     None, "verbatim sauf visibilité (application incrémentale du cache stable, v59 lot 4B : testée directement + fuzz contre re-matérialisation).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "private static bool TrancheValide(List<object?> cache, System.Collections.IList? items, int debut)",
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim.", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "private static List<object?> CopierItems(System.Collections.IList items)",
+     None, None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs", "private void ResolveOnReplacement()",
      None, None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs", "private void ResolveOnGrowth()",

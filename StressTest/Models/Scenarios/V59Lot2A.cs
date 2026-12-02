@@ -299,7 +299,7 @@ public sealed class L2A04Virtualisation : ScenarioBase
         await ctx.PomperAsync();
         await ctx.AttendreAsync(150);
 
-        ListBox? interne = ValAide.Partie<ListBox>(combo, "listBox");
+        ListBox? interne = ValAide.Partie<ListBox>(combo, "PART_ListBox");
         ctx.Verifier(interne != null, "ComboBox : ListBox interne introuvable");
         ctx.Verifier(VirtualizingStackPanel.GetIsVirtualizing(interne!),
             "ComboBox : IsVirtualizing non posé sur la liste interne");
@@ -351,7 +351,7 @@ public sealed class L2A05SuiviDeplacementRetrait : ScenarioBase
         await ctx.PomperAsync();
         await ctx.AttendreAsync(120);
 
-        Popup? popup = ValAide.Partie<Popup>(combo, "popup");
+        Popup? popup = ValAide.Partie<Popup>(combo, "PART_Popup");
         ctx.Verifier(popup?.Child is FrameworkElement, "ComboBox : contenu de Popup introuvable");
         var contenu = (FrameworkElement)popup!.Child!;
         Point avant = contenu.PointToScreen(new Point(0, 0));

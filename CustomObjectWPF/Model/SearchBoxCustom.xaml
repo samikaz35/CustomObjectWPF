@@ -1,0 +1,251 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- SearchBoxCustom — template par défaut (v59, Lot 4C).
+         Remplace l'ancien template construit en code
+         (FrameworkElementFactory) : même structure (grille racine :
+         bordure Néon + grille [loupe | texte | X] margée du Padding
+         + Popup de suggestions), mêmes liaisons, mêmes triggers
+         dans le même ordre (focus clavier, liste ouverte, champ
+         vide, désactivé).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans SearchBoxCustom.cs) :
+           PART_FieldGrid         : Grid racine (le badge y est
+                                    ajouté en code, en surimpression)
+           PART_GlowBorder        : Border fond/bordure (porte le
+                                    Néon ; bordure de focus par triggers)
+           PART_SearchButton      : Button loupe (clic, survol et
+                                    taille responsive en code)
+           PART_SearchImage       : Image de la loupe (teintée en code)
+           PART_Watermark         : TextBlock du texte d'aide
+           PART_ContentHost       : ScrollViewer du texte — partie
+                                    OBLIGATOIRE de TextBoxBase (ce nom
+                                    exact, sinon le champ reste vide)
+           PART_ClearButton       : Button X (visibilité, clic, survol
+                                    et taille responsive en code)
+           PART_ClearImage        : Image du X (teintée en code)
+           PART_SuggestionPopup   : Popup de la liste (PlacementTarget
+                                    posé en code)
+           PART_SuggestionListBox : ListBox des suggestions (ItemsSource,
+                                    template de liste et style des
+                                    lignes posés en code : leurs
+                                    liaisons portent Source = this et
+                                    la frontière du Popup bloque
+                                    FindAncestor — voir la doc de la
+                                    classe dans le .cs). La
+                                    virtualisation est posée ici, en
+                                    XAML (IsVirtualizing + Recycling,
+                                    mêmes valeurs que le code v59
+                                    Lot 2A).
+
+         Sous-templates des boutons (ressources ci-dessous) :
+         bordure transparente ronde (CornerRadius 1000) + contenu
+         centré ; le fond de survol et le CornerRadius réel sont
+         posés en code sur la bordure (searchButtonBorder /
+         clearButtonBorder, noms historiques retrouvés via le
+         template du bouton — ce sont des parties du sous-template
+         Button, pas du contrat PART_ de la SearchBox).
+
+         Coins du cadre du dropdown : MultiBinding sur
+         EffectiveCornerRadiusConverter (Common.cs) — premier
+         CornerRadius non nul (DropdownCornerRadius, sinon
+         CornerRadius du champ) ; remplace le convertisseur privé
+         imbriqué de l'ancien code, inaccessible au XAML. -->
+
+    <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+    <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
+
+    <!-- Sous-template du bouton loupe : bordure transparente ronde
+         (le fond de survol est posé en code par
+         RefreshSearchButtonBackground, pour qu'on puisse le changer
+         avec SearchIconHoverBackground) + le contenu (la loupe). -->
+    <ControlTemplate x:Key="SearchBoxSearchButtonTemplate" TargetType="Button">
+        <Border x:Name="searchButtonBorder" Background="Transparent" CornerRadius="1000">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+    </ControlTemplate>
+
+    <!-- Sous-template du bouton effacer : même principe (fond de
+         survol en code, ClearIconHoverBackground). -->
+    <ControlTemplate x:Key="SearchBoxClearButtonTemplate" TargetType="Button">
+        <Border x:Name="clearButtonBorder" Background="Transparent" CornerRadius="1000">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+    </ControlTemplate>
+
+    <Style TargetType="{x:Type local:SearchBoxCustom}" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:SearchBoxCustom}">
+                    <Grid x:Name="PART_FieldGrid">
+                        <Border x:Name="PART_GlowBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
+                        <!-- Grille de contenu : [loupe | texte | X].
+                             Marge = le Padding du contrôle (rien ne
+                             touche les coins arrondis). -->
+                        <Grid Margin="{TemplateBinding Padding}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <!-- Bouton loupe : vrai bouton rond, sans
+                                 focus (le focus reste dans le champ),
+                                 curseur main. Taille responsive posée
+                                 en code (RefreshIconButtonSizes :
+                                 hauteur du champ moins bordure et
+                                 Padding — 28 px fixes dépassaient du
+                                 champ de 32 px). L'image est son
+                                 contenu (teintée en code). -->
+                            <Button x:Name="PART_SearchButton" Grid.Column="0"
+                                    Focusable="False" VerticalAlignment="Center"
+                                    Margin="2,0,6,0" Cursor="Hand"
+                                    Template="{StaticResource SearchBoxSearchButtonTemplate}">
+                                <Image x:Name="PART_SearchImage" Width="16" Height="16"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Button>
+                            <!-- Texte d'aide : visible seulement quand le
+                                 champ est vide (trigger sur Text = "").
+                                 Ne capte pas les clics ; toujours un peu
+                                 transparent (0,6). Aligné avec le
+                                 curseur : Padding à gauche égal au
+                                 Padding du champ. -->
+                            <TextBlock x:Name="PART_Watermark" Grid.Column="1" VerticalAlignment="Center"
+                                       IsHitTestVisible="False" Visibility="Collapsed" Opacity="0.6"
+                                       Text="{TemplateBinding Watermark}"
+                                       Foreground="{TemplateBinding WatermarkColor}"
+                                       FontSize="{TemplateBinding FontSize}">
+                                <TextBlock.Padding>
+                                    <Binding Path="Padding.Left" RelativeSource="{RelativeSource TemplatedParent}"
+                                             Converter="{StaticResource DoubleToLeftMargin}"/>
+                                </TextBlock.Padding>
+                            </TextBlock>
+                            <ScrollViewer x:Name="PART_ContentHost" Grid.Column="1" Focusable="False"/>
+                            <!-- Bouton effacer : X sans focus ; visibilité
+                                 et taille responsive en code. L'image
+                                 est son contenu (teintée en code). -->
+                            <Button x:Name="PART_ClearButton" Grid.Column="2"
+                                    Focusable="False" VerticalAlignment="Center"
+                                    Template="{StaticResource SearchBoxClearButtonTemplate}">
+                                <Image x:Name="PART_ClearImage" Width="14" Height="14"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Button>
+                        </Grid>
+                        <!-- Liste de suggestions (v37) : Popup sous la
+                             barre, largeur de la barre. StaysOpen=False :
+                             un clic ailleurs la ferme (le binding
+                             TwoWay sur IsOpen remet IsDropDownOpen à
+                             faux). Sans ItemsSource, elle ne s'ouvre
+                             jamais. -->
+                        <Popup x:Name="PART_SuggestionPopup" Placement="Bottom" VerticalOffset="2"
+                               StaysOpen="False" AllowsTransparency="True">
+                            <Popup.Width>
+                                <Binding Path="ActualWidth">
+                                    <Binding.RelativeSource>
+                                        <RelativeSource Mode="TemplatedParent"/>
+                                    </Binding.RelativeSource>
+                                </Binding>
+                            </Popup.Width>
+                            <Popup.IsOpen>
+                                <Binding Path="IsDropDownOpen" Mode="TwoWay"
+                                         RelativeSource="{RelativeSource TemplatedParent}"/>
+                            </Popup.IsOpen>
+                            <!-- Cadre du dropdown (v38) : fond =
+                                 DropdownBackground sinon
+                                 SuggestionBackground ; bordure =
+                                 DropdownBorderBrush sinon BorderBrush
+                                 du champ ; coins =
+                                 DropdownCornerRadius sinon
+                                 CornerRadius du champ. -->
+                            <Border>
+                                <Border.Background>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="DropdownBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="SuggestionBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Border.Background>
+                                <Border.BorderBrush>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="DropdownBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Border.BorderBrush>
+                                <Border.BorderThickness>
+                                    <Binding Path="DropdownBorderThickness" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                </Border.BorderThickness>
+                                <Border.CornerRadius>
+                                    <MultiBinding Converter="{StaticResource EffectiveCornerRadius}">
+                                        <Binding Path="DropdownCornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="CornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Border.CornerRadius>
+                                <!-- Virtualisation explicite (v59, Lot 2A,
+                                     posée ici en XAML au Lot 4C) : pas
+                                     héritée du style ListBox de l'hôte.
+                                     Recycling : conteneurs réutilisés au
+                                     défilement. Template de liste et
+                                     style des lignes : posés en code
+                                     (voir l'en-tête). -->
+                                <ListBox x:Name="PART_SuggestionListBox" Background="Transparent"
+                                         BorderThickness="0"
+                                         Foreground="{TemplateBinding Foreground}"
+                                         FontSize="{TemplateBinding FontSize}"
+                                         DisplayMemberPath="{TemplateBinding DisplayMemberPath}"
+                                         MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                         VirtualizingStackPanel.IsVirtualizing="True"
+                                         VirtualizingStackPanel.VirtualizationMode="Recycling"/>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie. -->
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Liste de suggestions ouverte : on garde la
+                             bordure de focus tant qu'elle est ouverte
+                             (le focus est dans la Popup). -->
+                        <Trigger Property="IsDropDownOpen" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Champ vide : le texte d'aide apparaît. (Le X,
+                             lui, est géré en code par
+                             RefreshClearButtonVisibility.) -->
+                        <Trigger Property="Text" Value="">
+                            <Setter TargetName="PART_Watermark" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <!-- Désactivé : champ estompé. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

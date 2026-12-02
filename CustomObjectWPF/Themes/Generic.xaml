@@ -29,6 +29,10 @@
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/PasswordRevealCustom.xaml"/>
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/NumericUpDownCustom.xaml"/>
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/TagBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ComboBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ListBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/AutoCompleteBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/SearchBoxCustom.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
 </ResourceDictionary>

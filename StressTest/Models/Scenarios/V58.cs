@@ -298,7 +298,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
         combo.IsDropDownOpen = true;
         await ctx.PomperAsync();
         await ctx.AttendreAsync(80);
-        ListBox? listeCombo = ValAide.Partie<ListBox>(combo, "listBox");
+        ListBox? listeCombo = ValAide.Partie<ListBox>(combo, "PART_ListBox");
         ScrollViewer? scrollCombo = listeCombo != null ? ValAide.Trouver<ScrollViewer>(listeCombo) : null;
         if (listeCombo != null && scrollCombo != null)
         {
@@ -1741,7 +1741,7 @@ public sealed class Val42TextEvenements : ScenarioBase
         combo.IsDropDownOpen = true;
         await ctx.PomperAsync();
         await ctx.AttendreAsync(80);
-        ListBox? listeInterne = ValAide.Partie<ListBox>(combo, "listBox");
+        ListBox? listeInterne = ValAide.Partie<ListBox>(combo, "PART_ListBox");
         ctx.Journal($"Doublon ouverture : liste interne SelectedIndex {listeInterne?.SelectedIndex}");
         Exiger(listeInterne != null && listeInterne.SelectedIndex == 3,
             $"Doublon : surlignage interne {listeInterne?.SelectedIndex}, attendu 3 (2e occurrence, pas la 1re)");

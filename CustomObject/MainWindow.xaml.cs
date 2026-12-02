@@ -3790,6 +3790,12 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             };
         }
 
+        // Démo Data JSON (v59) : SetDataValue écrit du JSON
+        // ({"format":"CustomObjectWPF.Data;v1",...}) — les valeurs
+        // avec ; / = et les espaces de bord survivent sans
+        // échappement maison, et la chaîne brute affichée est le
+        // JSON. L'ancien format XAML (groupe=menu;...) reste lu
+        // partout ailleurs dans la vitrine.
         private void BtnDataEchap_Click(object sender, RoutedEventArgs e)
         {
             if (btnDataEchapDemo == null || txtDataEchap == null) return;

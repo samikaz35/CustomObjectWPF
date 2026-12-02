@@ -61,9 +61,51 @@ namespace CustomObjectWPF.Model;
 /// proche, parce qu'un segmented a toujours un segment actif
 /// quand il a des items. Les deux gardent leur précédent WPF ;
 /// la différence est voulue, pas un oubli d'harmonisation.
+///
+/// Template en XAML (Model/ComboBoxCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59 lot 4B) : les parties nommées
+/// PART_... sont le contrat du template (voir [TemplatePart]
+/// ci-dessous). Deux sous-templates restent en code, posés
+/// dans OnApplyTemplate et documentés dans le XAML : le
+/// template de la liste déroulée (BuildDropDownListTemplate,
+/// bindings Source = ce contrôle pour CornerRadius et les 12
+/// propriétés ScrollBar*, la liste vivant dans un Popup) et
+/// le style des lignes (BuildDropDownItemStyle, couleurs de
+/// sélection).
+///
+/// Vue dédiée (v59, lot 4B) : la liste déroulée affiche une
+/// ListCollectionView propre au contrôle, posée sur le cache
+/// stable des items — jamais la vue par défaut de la source
+/// de l'hôte. Le filtre du mode éditable ne touche donc ni
+/// les autres contrôles bindés sur la même collection ni un
+/// filtre posé par l'hôte sur sa vue par défaut. Conséquence
+/// assumée : l'ordre du dropdown suit l'ordre de la source ;
+/// le tri ou le filtre de la vue par défaut de l'hôte ne
+/// s'applique plus au dropdown (SelectedIndex reste un index
+/// dans la source, inchangé).
 /// </summary>
+[TemplatePart(Name = "PART_FieldGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_FieldButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_FieldButtonBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_DisplayText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_EditBox", Type = typeof(TextBox))]
+[TemplatePart(Name = "PART_EditWatermark", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_Popup", Type = typeof(Popup))]
+[TemplatePart(Name = "PART_ListBox", Type = typeof(ListBox))]
 public class ComboBoxCustom : Control
 {
+    // v59 : le template vit en XAML (Model/ComboBoxCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur ComboBoxCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static ComboBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ComboBoxCustom),
+            new FrameworkPropertyMetadata(typeof(ComboBoxCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -1003,7 +1045,24 @@ public class ComboBoxCustom : Control
     // SelectedIndex, le DP vaut déjà la nouvelle valeur quand
     // le callback roule, l'ancien index y est perdu.
     private int _dernierIndexSynchronise = -1;
-    private List<object?> _itemsCache = new();
+
+    // Cache STABLE (v59, lot 4B) : la liste n'est jamais
+    // remplacée, seulement mutée en place (reconstruction au
+    // remplacement de source, application incrémentale sur
+    // CollectionChanged) — la vue dédiée ci-dessous, créée une
+    // fois sur ce cache, reste valide toute la vie du contrôle.
+    private readonly List<object?> _itemsCache = new();
+
+    // Vue dédiée de la liste déroulée (v59, lot 4B) : posée sur
+    // le cache stable, reçue par la ListBox interne comme
+    // ItemsSource en code (OnApplyTemplate). Le filtre du mode
+    // éditable ne vit que sur cette vue : avant, il était posé
+    // sur la vue par défaut PARTAGÉE de la source hôte, ce qui
+    // filtrait les autres contrôles bindés sur la même
+    // collection et détruisait un filtre posé par l'hôte à la
+    // fermeture (corruption d'état hôte).
+    private readonly ListCollectionView _vueDediee;
+
     private INotifyCollectionChanged? _observedCollection;
 
     private enum SelectionRequestKind { None, Item, Index, Value }
@@ -1059,7 +1118,12 @@ public class ComboBoxCustom : Control
             () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
         _suiviPopup.Attacher();
 
-        Template = BuildTemplate();
+        // Vue dédiée sur le cache stable (v59, lot 4B) : créée
+        // une fois ; la ListBox interne la reçoit en code dans
+        // OnApplyTemplate (le template XAML ne lie plus
+        // ItemsSource directement à la source hôte).
+        _vueDediee = new ListCollectionView(_itemsCache);
+
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -1361,7 +1425,12 @@ public class ComboBoxCustom : Control
         }
 
         bool wasReady = _itemsCache.Count > 0;
-        _itemsCache = MaterializeItems(newSource);
+        // Reconstruction EN PLACE du cache stable (v59, lot 4B) :
+        // la vue dédiée pointe sur cette liste, la remplacer
+        // la laisserait sur un cache périmé.
+        _itemsCache.Clear();
+        _itemsCache.AddRange(MaterializeItems(newSource));
+        RafraichirVueDediee();
 
         if (_itemsCache.Count > 0)
         {
@@ -1385,8 +1454,49 @@ public class ComboBoxCustom : Control
 
     private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        List<object?> oldCache = _itemsCache;
-        _itemsCache = MaterializeItems(ItemsSource);
+        // Copie AVANT mutation (v59, lot 4B) : les décisions de
+        // sélection ci-dessous (ResolveOnGrowth,
+        // RevalidateCurrentSelection, TryResolvePendingLenient)
+        // comparent l'ancien et le nouveau cache — avant, la
+        // rematérialisation créait une nouvelle liste et
+        // l'ancienne référence servait de copie ; le cache
+        // stable impose une copie explicite.
+        List<object?> oldCache = new(_itemsCache);
+
+        // Application incrémentale (v59, lot 4B) : avant, chaque
+        // changement re-matérialisait toute la source — charger
+        // 10 000 items par Add un par un coûtait O(n²) copies.
+        // Les arguments de l'événement sont appliqués au cache
+        // stable après validation stricte (indices et tranche
+        // retirée vérifiés) ; tout argument incohérent, un
+        // Reset ou une source hostile retombe sur la
+        // re-matérialisation complète (comportement d'avant).
+        bool applique = AppliquerChangementIncremental(
+            _itemsCache, e.Action, e.NewItems, e.OldItems, e.NewStartingIndex, e.OldStartingIndex);
+        if (applique)
+        {
+            // Filet anti-désynchronisation : un Add ne porte
+            // aucune tranche vérifiable ; si la source est une
+            // IList, son compte doit égaler celui du cache après
+            // application, sinon les arguments mentaient (ou un
+            // événement a été manqué) et on re-matérialise.
+            try
+            {
+                if (ItemsSource is System.Collections.IList listeSource
+                    && listeSource.Count != _itemsCache.Count)
+                    applique = false;
+            }
+            catch
+            {
+                applique = false;
+            }
+        }
+        if (!applique)
+        {
+            _itemsCache.Clear();
+            _itemsCache.AddRange(MaterializeItems(ItemsSource));
+        }
+        RafraichirVueDediee();
 
         if (_itemsCache.Count == 0)
         {
@@ -1420,6 +1530,138 @@ public class ComboBoxCustom : Control
         }
 
         RevalidateCurrentSelection(oldCache);
+    }
+
+    // Rafraîchit la vue dédiée après une mutation du cache ou
+    // un changement de filtre (v59, lot 4B). Le Refresh est
+    // synchrone : la ListBox interne met sa sélection à jour
+    // pendant l'appel, et son SelectionChanged remonterait
+    // dans ListBox_SelectionChanged -> RequestExplicitItem
+    // avant que la résolution de sélection ait décidé (avec
+    // des doublons égaux, la ListBox retombe sur la première
+    // occurrence : l'index choisi serait écrasé). On rafraîchit
+    // donc sous garde _isSyncingSelection, comme
+    // SyncListBoxHighlight pose son surlignage : la résolution
+    // décide ensuite, puis RefreshDisplayText ->
+    // SyncListBoxHighlight recale le surlignage sur la vue
+    // fraîche. Aucune sélection d'utilisateur ne peut arriver
+    // pendant un Refresh synchrone : la garde ne supprime
+    // rien de légitime.
+    private void RafraichirVueDediee()
+    {
+        bool etaitEnSynchro = _isSyncingSelection;
+        _isSyncingSelection = true;
+        try
+        {
+            _vueDediee.Refresh();
+        }
+        finally
+        {
+            _isSyncingSelection = etaitEnSynchro;
+        }
+    }
+
+    // Application incrémentale d'un CollectionChanged au cache
+    // stable (v59, lot 4B) : vrai si les arguments ont été
+    // appliqués tels quels, faux si l'appelant doit retomber
+    // sur la re-matérialisation complète. Validation stricte
+    // avant toute mutation : indices dans les bornes, tranche
+    // retirée égale à celle du cache (EgalSur, élément par
+    // élément), comptes cohérents. Un Reset, une action
+    // inconnue, des arguments incohérents ou une liste
+    // d'arguments hostile (Count ou indexeur qui lève) donnent
+    // faux, sans mutation partielle : les copies sont faites
+    // avant d'écrire. La voie incrémentale fait confiance aux
+    // arguments validés, comme la CollectionView de WPF fait
+    // confiance à ceux qu'elle reçoit ; le filet de compte
+    // dans OnItemsCollectionChanged attrape une désync sur
+    // les sources IList.
+    private static bool AppliquerChangementIncremental(
+        List<object?> cache,
+        NotifyCollectionChangedAction action,
+        System.Collections.IList? newItems,
+        System.Collections.IList? oldItems,
+        int newStartingIndex,
+        int oldStartingIndex)
+    {
+        try
+        {
+            switch (action)
+            {
+                case NotifyCollectionChangedAction.Add:
+                {
+                    if (newItems == null || newItems.Count == 0) return false;
+                    if (newStartingIndex < 0 || newStartingIndex > cache.Count) return false;
+                    cache.InsertRange(newStartingIndex, CopierItems(newItems));
+                    return true;
+                }
+                case NotifyCollectionChangedAction.Remove:
+                {
+                    if (!TrancheValide(cache, oldItems, oldStartingIndex)) return false;
+                    cache.RemoveRange(oldStartingIndex, oldItems!.Count);
+                    return true;
+                }
+                case NotifyCollectionChangedAction.Replace:
+                {
+                    if (newItems == null || oldItems == null || newItems.Count != oldItems.Count) return false;
+                    if (!TrancheValide(cache, oldItems, oldStartingIndex)) return false;
+                    List<object?> remplacements = CopierItems(newItems);
+                    for (int i = 0; i < remplacements.Count; i++)
+                        cache[oldStartingIndex + i] = remplacements[i];
+                    return true;
+                }
+                case NotifyCollectionChangedAction.Move:
+                {
+                    if (newItems == null || oldItems == null || newItems.Count != oldItems.Count) return false;
+                    if (!TrancheValide(cache, oldItems, oldStartingIndex)) return false;
+                    int nombre = oldItems.Count;
+                    // Après retrait, l'insertion vise l'index final :
+                    // borne = Count - nombre (dernier index final
+                    // Count - 1 pour un seul élément).
+                    if (newStartingIndex < 0 || newStartingIndex > cache.Count - nombre) return false;
+                    if (newStartingIndex == oldStartingIndex) return true;
+                    List<object?> deplaces = cache.GetRange(oldStartingIndex, nombre);
+                    cache.RemoveRange(oldStartingIndex, nombre);
+                    cache.InsertRange(newStartingIndex, deplaces);
+                    return true;
+                }
+                default:
+                    // Reset et actions inconnues : repli.
+                    return false;
+            }
+        }
+        catch
+        {
+            // Arguments hostiles (une IList d'arguments qui lève) :
+            // repli sur la re-matérialisation gardée, comme
+            // MaterializeItems absorbe un énumérateur qui lève.
+            return false;
+        }
+    }
+
+    // La tranche [debut, debut + items.Count) du cache égale-t-elle
+    // items, élément par élément ? Faux si items est null/vide,
+    // si la tranche sort du cache ou si un élément diffère.
+    private static bool TrancheValide(List<object?> cache, System.Collections.IList? items, int debut)
+    {
+        if (items == null || items.Count == 0) return false;
+        if (debut < 0 || debut > cache.Count - items.Count) return false;
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (!BornesSecurite.EgalSur(cache[debut + i], items[i])) return false;
+        }
+        return true;
+    }
+
+    // Copie défensive d'une liste d'arguments : l'application
+    // incrémentale ne doit pas énumérer une liste hôte pendant
+    // qu'elle mute le cache (une énumération qui lève doit
+    // arriver avant la première écriture).
+    private static List<object?> CopierItems(System.Collections.IList items)
+    {
+        List<object?> copie = new(items.Count);
+        foreach (object? item in items) copie.Add(item);
+        return copie;
     }
 
     // Arrivée d'une nouvelle source non vide : résolution stricte.
@@ -1986,7 +2228,9 @@ public class ComboBoxCustom : Control
     }
 
     // Surlignage de la liste sur la BONNE occurrence de
-    // l'élément choisi (v58, item 5) : le Binding OneWay
+    // l'élément choisi (v58, item 5) : la liste lue est la vue
+    // dédiée (_listBox.Items, v59 lot 4B) — le comptage
+    // d'occurrences est inchangé. Le Binding OneWay
     // SelectedItem de la ListBox interne choisit le premier
     // élément égal (doublons ["a", "a", "b"] : choisir l'index
     // 1 surlignait la ligne 0). Ici, on pose l'index de la vue
@@ -2137,8 +2381,8 @@ public class ComboBoxCustom : Control
         }
     }
 
-    // Premier élément visible (après filtre) : celui qu'Entrée valide
-    // quand rien n'est surligné.
+    // Premier élément visible (après filtre, dans la vue
+    // dédiée) : celui qu'Entrée valide quand rien n'est surligné.
     private object? FirstVisibleItem()
     {
         if (_listBox == null) return null;
@@ -2159,19 +2403,20 @@ public class ComboBoxCustom : Control
         return GetDisplayText(item).IndexOf(texte, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
-    // Filtre la vue de la liste sur le texte tapé. Le filtre agit sur
-    // la vue par défaut de la collection : il est retiré à la fermeture
-    // (Popup_Closed) et quand on repasse en non éditable.
+    // Filtre la vue dédiée sur le texte tapé (v59, lot 4B :
+    // avant, le filtre était posé sur la vue par défaut
+    // partagée de la source hôte — voir _vueDediee). Le filtre
+    // est retiré à la fermeture (Popup_Closed) et quand on
+    // repasse en non éditable. Le Refresh passe par
+    // RafraichirVueDediee (garde de synchro) : taper ne doit
+    // jamais changer la sélection avant Entrée / clic.
     private void ApplyFilter()
     {
         if (_listBox == null) return;
-        System.ComponentModel.ICollectionView? vue =
-            WPF.Data.CollectionViewSource.GetDefaultView(_listBox.ItemsSource);
-        if (vue == null) return;
         string filtre = _editBox?.Text ?? string.Empty;
-        if (string.IsNullOrEmpty(filtre)) vue.Filter = null;
-        else vue.Filter = item => IsItemVisible(item);
-        vue.Refresh();
+        if (string.IsNullOrEmpty(filtre)) _vueDediee.Filter = null;
+        else _vueDediee.Filter = item => IsItemVisible(item);
+        RafraichirVueDediee();
         // La vue vient de changer : le surlignage doit viser la
         // bonne occurrence dans la vue filtrée (v58, item 5).
         SyncListBoxHighlight();
@@ -2180,11 +2425,8 @@ public class ComboBoxCustom : Control
     private void ClearFilter()
     {
         if (_listBox == null) return;
-        System.ComponentModel.ICollectionView? vue =
-            WPF.Data.CollectionViewSource.GetDefaultView(_listBox.ItemsSource);
-        if (vue == null) return;
-        vue.Filter = null;
-        vue.Refresh();
+        _vueDediee.Filter = null;
+        RafraichirVueDediee();
     }
 
     #endregion
@@ -2269,13 +2511,15 @@ public class ComboBoxCustom : Control
             _editBox.KeyDown -= EditBox_KeyDown;
         }
 
-        _fieldButton = Template.FindName("fieldButton", this) as Controls.Button;
-        _popup = Template.FindName("popup", this) as Popup;
-        _listBox = Template.FindName("listBox", this) as Controls.ListBox;
-        _displayText = Template.FindName("displayText", this) as Controls.TextBlock;
-        _editBox = Template.FindName("editBox", this) as Controls.TextBox;
-        _editWatermark = Template.FindName("editWatermark", this) as Controls.TextBlock;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
+        // Parties du template XAML (v59, lot 4B) : contrat
+        // PART_ déclaré par les [TemplatePart] de la classe.
+        _fieldButton = GetTemplateChild("PART_FieldButton") as Controls.Button;
+        _popup = GetTemplateChild("PART_Popup") as Popup;
+        _listBox = GetTemplateChild("PART_ListBox") as Controls.ListBox;
+        _displayText = GetTemplateChild("PART_DisplayText") as Controls.TextBlock;
+        _editBox = GetTemplateChild("PART_EditBox") as Controls.TextBox;
+        _editWatermark = GetTemplateChild("PART_EditWatermark") as Controls.TextBlock;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
 
         if (_editBox != null)
         {
@@ -2295,6 +2539,31 @@ public class ComboBoxCustom : Control
         }
         if (_listBox != null)
         {
+            // Vue dédiée (v59, lot 4B) : posée en code, le
+            // template XAML ne lie plus ItemsSource à la source
+            // hôte (sa vue par défaut partagée ne doit jamais
+            // porter notre filtre). Posée avant l'abonnement
+            // SelectionChanged : l'attache de la vue ne doit pas
+            // router un changement de sélection fabriqué.
+            _listBox.ItemsSource = _vueDediee;
+            // Template de la liste (scrollbar custom) : gardé en
+            // code (BuildDropDownListTemplate, bindings
+            // Source = ce contrôle — voir son résumé). Posé
+            // seulement si le template consommateur n'en a pas
+            // posé un lui-même (valeur locale ou du template
+            // parent) : avant la conversion, un template
+            // consommateur gardait son template de liste, seul
+            // le template par défaut imposait le nôtre — on ne
+            // casse pas cette liberté en silence.
+            BaseValueSource sourceTemplate = DependencyPropertyHelper
+                .GetValueSource(_listBox, Controls.Control.TemplateProperty).BaseValueSource;
+            if (sourceTemplate != BaseValueSource.Local
+                && sourceTemplate != BaseValueSource.ParentTemplate)
+                _listBox.Template = BuildDropDownListTemplate();
+            // Style des lignes : couleurs de sélection lisibles (voir
+            // BuildDropDownItemStyle) — posé ici, pas dans le template,
+            // parce que les bindings ont besoin de ce ComboBox-ci.
+            _listBox.ItemContainerStyle = BuildDropDownItemStyle();
             // La sélection de la ListBox interne (clic, flèches) est
             // routée vers la synchronisation centrale (v56) : voir
             // ListBox_SelectionChanged.
@@ -2305,10 +2574,6 @@ public class ComboBoxCustom : Control
             // DropDownList_PreviewMouseWheel.
             _listBox.AddHandler(UIElement.PreviewMouseWheelEvent,
                 new MouseWheelEventHandler(DropDownList_PreviewMouseWheel), true);
-            // Style des lignes : couleurs de sélection lisibles (voir
-            // BuildDropDownItemStyle) — posé ici, pas dans le template,
-            // parce que les bindings ont besoin de ce ComboBox-ci.
-            _listBox.ItemContainerStyle = BuildDropDownItemStyle();
         }
 
         RefreshDisplayText();
@@ -2321,7 +2586,7 @@ public class ComboBoxCustom : Control
         // détache de l'ancienne grille tout seul). La Popup de la
         // liste n'est pas concernée : la pastille reste sur le champ.
         if (_badge == null) _badge = BadgeHelper.CreateBadge();
-        Controls.Grid? grilleRacine = Template.FindName("fieldGrid", this) as Controls.Grid;
+        Controls.Grid? grilleRacine = GetTemplateChild("PART_FieldGrid") as Controls.Grid;
         if (grilleRacine != null && !grilleRacine.Children.Contains(_badge))
             grilleRacine.Children.Add(_badge);
         RefreshBadge();
@@ -2583,271 +2848,17 @@ public class ComboBoxCustom : Control
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : DEUX couches superposées.
-        // - "glowBorder" : le fond + la bordure du champ (c'est elle
-        //   qui porte la lueur néon).
-        // - "fieldButton" : le champ cliquable (texte + flèche),
-        //   SANS effet -> reste net et lisible.
-        // - "popup" : la liste déroulée (fenêtre flottante, ne prend
-        //   pas de place dans la mise en page).
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "fieldGrid";
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // Bouton du champ : transparent, il couvre tout le champ.
-        // (Le focus reste sur lui : c'est l'arrêt Tab du contrôle.)
-        FrameworkElementFactory fieldButton = new(typeof(Controls.Button));
-        fieldButton.Name = "fieldButton";
-        fieldButton.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        fieldButton.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        fieldButton.SetValue(Controls.Control.TemplateProperty, BuildFieldButtonTemplate());
-
-        // Contenu du bouton : [texte choisi | flèche ▼].
-        // Marge = le Padding du contrôle (rien ne touche les coins arrondis).
-        FrameworkElementFactory contentGrid = new(typeof(Controls.Grid));
-        contentGrid.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory colText = new(typeof(ColumnDefinition));
-        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colArrow = new(typeof(ColumnDefinition));
-        colArrow.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        contentGrid.AppendChild(colText);
-        contentGrid.AppendChild(colArrow);
-
-        // Le texte affiché est posé en code (RefreshDisplayText) :
-        // Placeholder ou texte de l'élément choisi.
-        FrameworkElementFactory displayText = new(typeof(Controls.TextBlock));
-        displayText.Name = "displayText";
-        displayText.SetValue(Controls.Grid.ColumnProperty, 0);
-        displayText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        displayText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory arrow = new(typeof(Controls.TextBlock));
-        arrow.SetValue(Controls.Grid.ColumnProperty, 1);
-        arrow.SetValue(Controls.TextBlock.TextProperty, "▼");
-        arrow.SetValue(Controls.TextBlock.FontSizeProperty, 10.0);
-        arrow.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        arrow.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 2, 0));
-        arrow.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-
-        contentGrid.AppendChild(displayText);
-        contentGrid.AppendChild(arrow);
-        fieldButton.AppendChild(contentGrid);
-
-        rootGrid.AppendChild(border);
-        rootGrid.AppendChild(fieldButton);
-
-        // Champ éditable (IsEditable) : un vrai TextBox posé PAR-DESSUS
-        // le bouton du champ, dans la zone du texte (il laisse la flèche
-        // visible à droite). Caché par défaut (Collapsed) : c'est
-        // RefreshEditable qui l'affiche quand IsEditable est vrai.
-        // Il est dans la grille racine (pas dans le bouton) pour que le
-        // clic et le clavier aillent vraiment au TextBox. La marge
-        // (Padding + 22 px à droite pour la flèche) est posée en code.
-        FrameworkElementFactory editBox = new(typeof(Controls.TextBox));
-        editBox.Name = "editBox";
-        editBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        editBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        editBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
-        // Taille fixe (v58) : en mode éditable, le texte défile
-        // horizontalement dans le champ interne au lieu
-        // d'élargir le contrôle (voir MeasureOverride) — pas de
-        // retour à la ligne, pas de barre de défilement visible,
-        // comme le champ révélé du PasswordRevealCustom.
-        editBox.SetValue(Controls.TextBox.TextWrappingProperty, TextWrapping.NoWrap);
-        editBox.SetValue(Controls.TextBox.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
-        editBox.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
-        editBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        editBox.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
-        editBox.SetValue(Controls.Control.VerticalContentAlignmentProperty, VerticalAlignment.Center);
-        editBox.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        editBox.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        editBox.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        // Watermark du mode éditable : le Placeholder s'affiche en gris
-        // dans le champ de frappe tant qu'il est vide (comme le Watermark
-        // du TextBoxCustom). Il est DERIÈRE le champ (ajouté avant) pour
-        // que le texte tapé passe toujours dessus, et il ne capte pas
-        // les clics : on clique « à travers » pour mettre le focus.
-        FrameworkElementFactory editWatermark = new(typeof(Controls.TextBlock));
-        editWatermark.Name = "editWatermark";
-        editWatermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        editWatermark.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
-        editWatermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        editWatermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        editWatermark.SetValue(UIElement.OpacityProperty, 0.6);
-        editWatermark.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Placeholder)) { RelativeSource = templatedParent });
-        editWatermark.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(PlaceholderColor)) { RelativeSource = templatedParent });
-        rootGrid.AppendChild(editWatermark);
-        rootGrid.AppendChild(editBox);
-
-        // La liste déroulée : une Popup (fenêtre flottante) avec un
-        // ListBox dedans. StaysOpen=false : un clic ailleurs la ferme.
-        // (Une Popup peut être enfant de la grille du template : elle
-        // ne prend pas de place dans la mise en page, elle s'affiche
-        // comme une fenêtre séparée.)
-        FrameworkElementFactory popup = new(typeof(Popup));
-        popup.Name = "popup";
-        popup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
-        popup.SetValue(Popup.VerticalOffsetProperty, 2.0);
-        popup.SetValue(Popup.StaysOpenProperty, false);
-        popup.SetValue(Popup.AllowsTransparencyProperty, true);
-        popup.SetBinding(
-            Popup.WidthProperty,
-            new WPF.Data.Binding(nameof(ActualWidth)) { RelativeSource = templatedParent });
-        popup.SetBinding(
-            Popup.IsOpenProperty,
-            new WPF.Data.Binding(nameof(IsDropDownOpen))
-            {
-                RelativeSource = templatedParent,
-                Mode = WPF.Data.BindingMode.TwoWay
-            });
-
-        FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
-        dropBorder.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.White);
-        dropBorder.SetValue(Controls.Border.BorderBrushProperty, PinceauHelper.Gele(
-            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
-        dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
-        dropBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory listBox = new(typeof(Controls.ListBox));
-        listBox.Name = "listBox";
-        listBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        listBox.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        listBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        listBox.SetBinding(
-            Controls.ItemsControl.ItemsSourceProperty,
-            new WPF.Data.Binding(nameof(ItemsSource)) { RelativeSource = templatedParent });
-        listBox.SetBinding(
-            Controls.ItemsControl.DisplayMemberPathProperty,
-            new WPF.Data.Binding(nameof(DisplayMemberPath)) { RelativeSource = templatedParent });
-        // OneWay (v56) : la sélection vit dans CE contrôle (synchro
-        // centrale) et descend vers la ListBox pour le surlignage. Les
-        // changements venus de la ListBox (clic, flèches) remontent
-        // par ListBox_SelectionChanged, pas par le Binding — sinon un
-        // effacement automatique de la ListBox (items remplacés)
-        // pousserait un null qui effacerait une sélection à garder.
-        listBox.SetBinding(
-            Selector.SelectedItemProperty,
-            new WPF.Data.Binding(nameof(SelectedItem))
-            {
-                RelativeSource = templatedParent,
-                Mode = WPF.Data.BindingMode.OneWay
-            });
-        listBox.SetBinding(
-            FrameworkElement.MaxHeightProperty,
-            new WPF.Data.Binding(nameof(MaxDropDownHeight)) { RelativeSource = templatedParent });
-        // Template de la liste (nouveau v37) : la ListBox WPF
-        // d'origine, mais avec un ScrollViewerCustom dedans
-        // (voir BuildDropDownListTemplate) au lieu de son
-        // ScrollViewer par défaut — c'est lui qui porte la
-        // scrollbar custom. Le reste (sélection, focus, clavier)
-        // ne change pas : le style des lignes est toujours posé
-        // en code dans OnApplyTemplate (BuildDropDownItemStyle).
-        // Virtualisation explicite (v59, Lot 2A) : posée ici, pas
-        // héritée du style ListBox de l'hôte — un style global sans
-        // virtualisation transformait silencieusement une liste de
-        // 100 000 items en gel. Recycling : les conteneurs sont
-        // réutilisés au défilement (templates de ligne sans état).
-        listBox.SetValue(Controls.VirtualizingStackPanel.IsVirtualizingProperty, true);
-        listBox.SetValue(Controls.VirtualizingStackPanel.VirtualizationModeProperty, Controls.VirtualizationMode.Recycling);
-        listBox.SetValue(Controls.Control.TemplateProperty, BuildDropDownListTemplate());
-
-        dropBorder.AppendChild(listBox);
-        popup.AppendChild(dropBorder);
-        rootGrid.AppendChild(popup);
-
-        Controls.ControlTemplate template = new(typeof(ComboBoxCustom));
-        template.VisualTree = rootGrid;
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
-        {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
-
-        // Liste déroulée : on garde la bordure de focus tant qu'elle
-        // est ouverte (le focus est dans la Popup, donc
-        // IsKeyboardFocusWithin ne le voit plus).
-        Trigger openTrigger = new()
-        {
-            Property = IsDropDownOpenProperty,
-            Value = true
-        };
-        MultiBinding openBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        openTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = openBinding
-        });
-        template.Triggers.Add(openTrigger);
-
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "fieldGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
+    // Template principal : en XAML (Model/ComboBoxCustom.xaml,
+    // v59 lot 4B) — grille PART_FieldGrid, bordure
+    // PART_GlowBorder, bouton PART_FieldButton (sous-template
+    // ressource ComboBoxFieldButtonTemplate), textes
+    // PART_DisplayText / PART_EditWatermark, champ
+    // PART_EditBox, PART_Popup + PART_ListBox. Restent en
+    // code, posés dans OnApplyTemplate : le template de la
+    // liste ci-dessous et le style des lignes
+    // (BuildDropDownItemStyle) — bindings Source = ce
+    // contrôle, intransposables en AncestorType à travers le
+    // Popup (précédent Pagination, lot 2).
 
     /// <summary>
     /// Template de la ListBox de la liste déroulée (nouveau v37) :
@@ -2859,8 +2870,20 @@ public class ComboBoxCustom : Control
     /// liste est dans un Popup, un FindAncestor ne traverserait pas
     /// sa frontière (même raison que les couleurs de sélection,
     /// voir BuildDropDownItemStyle). La bordure est invisible (fond
-    /// transparent, pas de bordure — posés dans BuildTemplate) :
-    /// le cadre visible de la liste reste dropBorder.
+    /// transparent, pas de bordure — posés sur PART_ListBox dans
+    /// le template XAML) : le cadre visible de la liste reste la
+    /// bordure du Popup (dropBorder du XAML).
+    ///
+    /// Gardé en code à la conversion XAML (v59, lot 4B,
+    /// précédent Pagination) : ses bindings mélangent deux
+    /// TemplatedParent — la ListBox (Background, BorderBrush,
+    /// BorderThickness, Padding, SnapsToDevicePixels) et ce
+    /// ComboBox-ci (CornerRadius + les 12 propriétés ScrollBar*,
+    /// Source = this). Une ressource XAML devrait relier le
+    /// second groupe par AncestorType, qui ne traverse pas la
+    /// frontière du Popup : la conversion fidèle est impossible
+    /// en déclaratif, le code reste la source. Posé sur
+    /// PART_ListBox dans OnApplyTemplate.
     ///
     /// Limites connues (documentées, pas des oublis) : le trigger
     /// IsGrouping du gabarit WPF d'origine n'est pas repris (une
@@ -2954,61 +2977,6 @@ public class ComboBoxCustom : Control
 
         Controls.ControlTemplate template = new(typeof(Controls.ListBox));
         template.VisualTree = border;
-
-        return template;
-    }
-
-    /// <summary>
-    /// Template du bouton du champ : fond transparent, léger voile
-    /// blanc au survol (comme le bouton œil). Le contenu (texte +
-    /// flèche) est affiché par le ContentPresenter.
-    /// </summary>
-    private Controls.ControlTemplate BuildFieldButtonTemplate()
-    {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "fieldButtonBorder";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-        // Coins arrondis (nouveau v38) : la bordure interne du champ
-        // suit le CornerRadius du contrôle — sinon le voile de survol
-        // (trigger ci-dessous) reste un rectangle aux coins vifs dans
-        // un champ arrondi. Source = this : le TemplatedParent de ce
-        // template est le Button du champ, qui n'a pas de CornerRadius.
-        // (Methode passee en instance pour ce binding.)
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { Source = this });
-
-        // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
-        // ComboBoxCustom n'a pas de propriété Content (c'est le Button,
-        // le TemplatedParent de ce template, qui l'a).
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding("Content")
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
-
-        border.AppendChild(presenter);
-
-        Controls.ControlTemplate template = new(typeof(Controls.Button));
-        template.VisualTree = border;
-
-        // Survol : léger voile gris (visible sur fond clair : le champ est blanc par défaut).
-        Trigger hoverTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        hoverTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "fieldButtonBorder",
-            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
-        });
-        template.Triggers.Add(hoverTrigger);
 
         return template;
     }

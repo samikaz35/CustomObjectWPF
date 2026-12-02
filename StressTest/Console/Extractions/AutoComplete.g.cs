@@ -1,18 +1,17 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de AutoCompleteBoxCustom.cs:26 le 2026-12-02 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:1000 le 2026-12-02 — adaptations : DP DisplayMemberPath -> paramètre ; la résolution passe par GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1043 le 2026-12-02 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1063 le 2026-12-02 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1080 le 2026-12-02 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1142 le 2026-12-02 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1242 le 2026-12-02 — adaptations : DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons OrdinalIgnoreCase inchangées.
-// Extrait de AutoCompleteBoxCustom.cs:1268 le 2026-12-02 — adaptations : boucle de filtrage de RefreshSuggestions : _suggestions -> liste retournée, Text -> paramètre filtre, DP -> paramètres. Les gardes UI (_listBox == null, _isChoosing) et l'ouverture de la Popup, qui encadrent la boucle dans l'original, sont hors extraction (affichage).
-// Extrait de AutoCompleteBoxCustom.cs:1227 le 2026-12-02 — adaptations : verbatim sauf visibilité (v58 : énumérateur qui lève -> source vide, harmonisation W6/RA5.8).
+// Extrait de AutoCompleteBoxCustom.cs:1057 le 2026-12-02 — adaptations : DP DisplayMemberPath -> paramètre ; la résolution passe par GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1100 le 2026-12-02 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de AutoCompleteBoxCustom.cs:1120 le 2026-12-02 — adaptations : verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1137 le 2026-12-02 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1199 le 2026-12-02 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de Common.cs:1270 le 2026-12-02 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
 
 #nullable enable
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 
 namespace StressConsole.Extractions;
@@ -228,29 +227,125 @@ public static class AutoCompleteExtrait
 
         return null;
     }
+    // Wrappers de compatibilité (v59, Lot 4C) : les anciens points
+    // d'entrée des tests passent maintenant par le helper partagé
+    // extrait ci-dessous — même sémantique (Correspond =
+    // l'ancien corps de MatchesFilter, plafond effectif près).
     public static bool MatchesFilter(object item, string filtre, AutoCompleteFilterMode filterMode, string? displayMemberPath)
     {
         if (string.IsNullOrEmpty(filtre)) return true;
-        string texte = GetDisplayText(item, displayMemberPath);
-        return filterMode == AutoCompleteFilterMode.StartsWith
-            ? texte.StartsWith(filtre, StringComparison.OrdinalIgnoreCase)
-            : texte.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) >= 0;
+        return SuggestionFilterHelper.Correspond(GetDisplayText(item, displayMemberPath), filtre, filterMode);
     }
     public static List<object?> Filtrer(IEnumerable<object?>? itemsSource, string filtre, int maxSuggestions, AutoCompleteFilterMode filterMode, string? displayMemberPath)
     {
-        var resultats = new List<object?>();
-        if (itemsSource != null)
-        {
-                        int limite = maxSuggestions <= 0 ? int.MaxValue : maxSuggestions;
-            foreach (object? item in MaterialiserSourceSure(itemsSource))
-            {
-                if (item == null) continue;
-                if (resultats.Count >= limite) break;
-                if (MatchesFilter(item, filtre, filterMode, displayMemberPath)) resultats.Add(item);
-            }
-        }
-        return resultats;
+        var filtreur = new SuggestionFilterHelper();
+        filtreur.DefinirSource(itemsSource);
+        return filtreur.Filtrer(filtre, filterMode, maxSuggestions,
+            item => GetDisplayText(item, displayMemberPath)).Cast<object?>().ToList();
     }
+    public static List<object?> MaterialiserSourceSure(System.Collections.IEnumerable? source)
+        => SuggestionFilterHelper.MaterialiserSourceSure(source);
+}
+public sealed class SuggestionFilterHelper
+{
+    /// <summary>
+    /// Plafond effectif de suggestions affichées quand
+    /// MaxSuggestions vaut 0 ou moins (avant : illimité).
+    /// Cohérent avec les plafonds du Lot 2 (propriété intacte,
+    /// borne effective).
+    /// </summary>
+    public const int PlafondDefaut = 1000;
+
+    private System.Collections.IEnumerable? _source;
+    private System.Collections.Specialized.INotifyCollectionChanged? _observable;
+    // Matérialisation cachée (null = à (re)faire).
+    private List<object?>? _items;
+    // Textes affichés cachés, par référence d'élément (null =
+    // à (re)faire ; rempli paresseusement pendant les balayages).
+    private Dictionary<object, string>? _textes;
+    // Toutes les correspondances du dernier filtre, avant
+    // plafond, dans l'ordre de la source (null = aucun filtrage
+    // réutilisable).
+    private List<object>? _candidats;
+    private string? _dernierFiltre;
+    private AutoCompleteFilterMode _dernierMode;
+
+    /// <summary>
+    /// Levée quand la source observable change : le contrôle
+    /// refiltre (les caches sont déjà invalidés).
+    /// </summary>
+    public event Action? SourceChangee;
+
+    /// <summary>
+    /// Pose la source (callback d'ItemsSource) : désabonne
+    /// l'ancienne collection observable, abonne la nouvelle,
+    /// invalide les caches.
+    /// </summary>
+    public void DefinirSource(System.Collections.IEnumerable? source)
+    {
+        if (_observable != null) _observable.CollectionChanged -= Source_CollectionChanged;
+        _source = source;
+        _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
+        if (_observable != null) _observable.CollectionChanged += Source_CollectionChanged;
+        InvaliderTout();
+    }
+
+    private void Source_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        InvaliderTout();
+        SourceChangee?.Invoke();
+    }
+
+    /// <summary>
+    /// Invalide les textes cachés et les candidats (changement de
+    /// DisplayMemberPath) : la matérialisation, elle, reste
+    /// valable (mêmes éléments, autres textes).
+    /// </summary>
+    public void InvaliderTextes()
+    {
+        _textes = null;
+        _candidats = null;
+        _dernierFiltre = null;
+    }
+
+    private void InvaliderTout()
+    {
+        _items = null;
+        InvaliderTextes();
+    }
+
+    /// <summary>Limite affichée effective : MaxSuggestions si positif, sinon PlafondDefaut.</summary>
+    public static int LimiteEffective(int maxSuggestions)
+        => maxSuggestions > 0 ? maxSuggestions : PlafondDefaut;
+
+    /// <summary>
+    /// Le texte correspond-il au filtre ? (Contains/StartsWith,
+    /// OrdinalIgnoreCase ; filtre vide = tout passe.) Même
+    /// comparaison que les anciens MatchesFilter /
+    /// MatchesSuggestionFilter des deux contrôles, factorisée ici.
+    /// </summary>
+    public static bool Correspond(string texte, string filtre, AutoCompleteFilterMode mode)
+    {
+        if (string.IsNullOrEmpty(filtre)) return true;
+        return mode == AutoCompleteFilterMode.StartsWith
+            ? texte.StartsWith(filtre, StringComparison.OrdinalIgnoreCase)
+            : texte.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    /// <summary>
+    /// Le nouveau filtre prolonge-t-il l'ancien ? (Préfixe
+    /// insensible à la casse : « po » prolonge « P » — les
+    /// correspondances restent un sous-ensemble, la comparaison
+    /// des textes étant elle aussi insensible à la casse.)
+    /// </summary>
+    public static bool EstProlongement(string nouveau, string? ancien)
+        => ancien != null && nouveau.StartsWith(ancien, StringComparison.OrdinalIgnoreCase);
+
+    // Matérialise la source sans planter (v58, W6/RA5.8 ; déplacé
+    // des deux contrôles vers ce helper au Lot 4C) : un
+    // énumérateur qui lève donne une source vide (aucune
+    // suggestion) au lieu de planter la frappe qui a déclenché
+    // le filtrage.
     public static List<object?> MaterialiserSourceSure(System.Collections.IEnumerable? source)
     {
         List<object?> items = new();
@@ -264,5 +359,56 @@ public static class AutoCompleteExtrait
             return new List<object?>();
         }
         return items;
+    }
+
+    /// <summary>
+    /// Suggestions affichées pour ce filtre : les premières
+    /// correspondances (ordre de la source, éléments null
+    /// ignorés), jusqu'à la limite effective. texteDe calcule le
+    /// texte affiché d'un élément (GetDisplayText du contrôle) ;
+    /// il n'est appelé qu'une fois par élément et par
+    /// invalidation, jamais pour un filtre vide.
+    /// </summary>
+    public List<object> Filtrer(string? filtre, AutoCompleteFilterMode mode, int maxSuggestions, Func<object?, string> texteDe)
+    {
+        string f = filtre ?? string.Empty;
+        _items ??= MaterialiserSourceSure(_source);
+        _textes ??= new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
+
+        List<object> candidats;
+        if (_candidats != null && _dernierMode == mode && EstProlongement(f, _dernierFiltre))
+        {
+            // Incrémental : refiltrer les candidats précédents
+            // (toutes les correspondances avant plafond).
+            candidats = new List<object>(_candidats.Count);
+            foreach (object item in _candidats)
+            {
+                if (f.Length == 0 || Correspond(TexteDe(item, texteDe), f, mode)) candidats.Add(item);
+            }
+        }
+        else
+        {
+            candidats = new List<object>();
+            foreach (object? item in _items)
+            {
+                if (item == null) continue;
+                if (f.Length == 0 || Correspond(TexteDe(item, texteDe), f, mode)) candidats.Add(item);
+            }
+        }
+
+        _candidats = candidats;
+        _dernierFiltre = f;
+        _dernierMode = mode;
+
+        int limite = LimiteEffective(maxSuggestions);
+        return candidats.Count <= limite ? new List<object>(candidats) : candidats.GetRange(0, limite);
+    }
+
+    private string TexteDe(object item, Func<object?, string> texteDe)
+    {
+        if (_textes!.TryGetValue(item, out string? texte)) return texte;
+        texte = texteDe(item) ?? string.Empty;
+        _textes[item] = texte;
+        return texte;
     }
 }
