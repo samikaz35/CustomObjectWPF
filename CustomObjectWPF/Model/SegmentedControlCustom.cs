@@ -191,8 +191,32 @@ public class SegmentedItem : DependencyObject
 }
 
 [ContentProperty(nameof(Items))]
+/// <summary>
+/// Contrôle segmenté (choix exclusif parmi des segments). Les
+/// segments sont générés en code dans PART_SegmentsPanel
+/// (RebuildSegments : leur nombre dépend des items) — patron
+/// panneau hôte, comme le RichTextBox du lot 1.
+/// Template en XAML (Model/SegmentedControlCustom.xaml,
+/// fusionné par Themes/Generic.xaml, v59) : les parties
+/// nommées PART_... sont le contrat du template (voir
+/// [TemplatePart] ci-dessous).
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GroupBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_SegmentsPanel", Type = typeof(Grid))]
 public class SegmentedControlCustom : Control
 {
+
+    // v59 : le template vit en XAML (Model/SegmentedControlCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur SegmentedControlCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static SegmentedControlCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(SegmentedControlCustom),
+            new FrameworkPropertyMetadata(typeof(SegmentedControlCustom)));
+    }
     #region Dependency Properties
 
     /// <summary>
@@ -699,7 +723,6 @@ public class SegmentedControlCustom : Control
 
     public SegmentedControlCustom()
     {
-        Template = BuildTemplate();
         // Clavier : le contrôle doit pouvoir prendre le focus pour que
         // les flèches marchent après un clic (le clic donne aussi le
         // focus, voir le handler). Assignation directe : c'est un
@@ -875,11 +898,37 @@ public class SegmentedControlCustom : Control
         _items.Clear();
         if (ItemsSource != null)
         {
-            foreach (object? item in ItemsSource) _items.Add(item);
+            // Matérialisation gardée (v59, sécurité §2.8/§2.9, alignée
+            // RA5.8 sur Combo/AutoComplete/Search) : un énumérateur
+            // qui lève est absorbé (source vide, comme
+            // MaterialiserSourceSure) au lieu de planter RebuildItems.
+            // Plafond 100 items affichés : un bouton par item sans
+            // plafond gelait l'UI sur une source venue de données ;
+            // l'énumération s'arrête au plafond (un énumérateur
+            // infini ne bloque plus le thread UI).
+            // CHANGEMENT DE COMPORTEMENT (v59) : au-delà de 100
+            // items, les suivants sont ignorés (sélection bornée
+            // aux 100 premiers, cohérente partout).
+            try
+            {
+                foreach (object? item in ItemsSource)
+                {
+                    if (_items.Count >= 100) break;
+                    _items.Add(item);
+                }
+            }
+            catch
+            {
+                _items.Clear();
+            }
         }
         else
         {
-            foreach (object item in Items) _items.Add(item);
+            foreach (object item in Items)
+            {
+                if (_items.Count >= 100) break;
+                _items.Add(item);
+            }
         }
 
         SynchroniserEnfantsLogiques();
@@ -1002,7 +1051,7 @@ public class SegmentedControlCustom : Control
 
     #region Néon (lueur sur le groupe, texte net)
 
-    // La lueur est appliquée sur la bordure de fond ("groupBorder"),
+    // La lueur est appliquée sur la bordure de fond ("PART_GroupBorder"),
     // PAS sur le contrôle entier (RA8.1 / RA8.2 : un effet sur le
     // contrôle entier désactive ClearType et floute le texte des
     // segments — la bordure est derrière les segments, le texte reste
@@ -1020,8 +1069,8 @@ public class SegmentedControlCustom : Control
     {
         base.OnApplyTemplate();
 
-        _groupBorder = Template.FindName("groupBorder", this) as Border;
-        _segmentsPanel = Template.FindName("segmentsPanel", this) as Grid;
+        _groupBorder = GetTemplateChild("PART_GroupBorder") as Border;
+        _segmentsPanel = GetTemplateChild("PART_SegmentsPanel") as Grid;
 
         RefreshNeon();
         // Badge (contrat v38) : la pastille est créée une seule fois
@@ -1031,7 +1080,7 @@ public class SegmentedControlCustom : Control
         // grille avant de l'ajouter à la nouvelle (un visuel n'a
         // qu'un seul parent). RebuildSegments ne touche pas à la
         // grille racine, donc la pastille survit aux reconstructions.
-        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
+        Grid? rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
         if (rootGrid != null)
         {
             if (_badge == null) _badge = BadgeHelper.CreateBadge();
@@ -1089,64 +1138,12 @@ public class SegmentedControlCustom : Control
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : fond Transparent (pas null) pour que toute sa
-        // surface reçoive les clics (RA7.1) — une grille sans fond ne
-        // capte pas la souris dans ses zones vides (les espacements
-        // entre segments, quand SegmentSpacing > 0).
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-        grid.SetValue(Controls.Grid.BackgroundProperty, Media.Brushes.Transparent);
-
-        // Bordure de fond du groupe : c'est elle qui peint le fond,
-        // la bordure extérieure et les coins — et c'est elle qui porte
-        // le Néon (derrière les segments, texte net, RA8.1).
-        FrameworkElementFactory groupBorder = new(typeof(Controls.Border));
-        groupBorder.Name = "groupBorder";
-        groupBorder.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        groupBorder.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        groupBorder.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        groupBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // Panneau des segments : rempli en code (RebuildSegments), pas
-        // en XAML — le nombre de segments dépend des items, qui changent.
-        FrameworkElementFactory segmentsPanel = new(typeof(Controls.Grid));
-        segmentsPanel.Name = "segmentsPanel";
-
-        grid.AppendChild(groupBorder);
-        grid.AppendChild(segmentsPanel);
-
-        Controls.ControlTemplate template = new(typeof(SegmentedControlCustom));
-        template.VisualTree = grid;
-
-        // Désactivé : contrôle estompé (comme RadioButtonCustom).
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
+    // Le template vit en XAML (Model/SegmentedControlCustom.xaml,
+    // v59) : grille PART_RootGrid (fond Transparent pour capter
+    // les clics dans les espacements, RA7.1), bordure de groupe
+    // PART_GroupBorder (porte le Néon), panneau hôte
+    // PART_SegmentsPanel rempli en code (RebuildSegments),
+    // désactivé estompé (trigger IsEnabled).
 
     #endregion
 
@@ -1193,12 +1190,28 @@ public class SegmentedControlCustom : Control
     private string GetDisplayText(object? item)
     {
         if (item == null) return string.Empty;
-        if (!string.IsNullOrEmpty(DisplayMemberPath))
+        // Résolveur gardé (v59, sécurité §2.9, aligné RA5.8 sur
+        // Combo/AutoComplete/Search) : Public|Instance seulement
+        // (avant : les propriétés statiques publiques étaient
+        // lisibles), getter / ToString qui lève ou propriété
+        // masquée par « new » (AmbiguousMatchException) absorbés —
+        // avant, ils plantaient RebuildSegments.
+        try
         {
-            object? value = item.GetType().GetProperty(DisplayMemberPath)?.GetValue(item);
-            return value?.ToString() ?? string.Empty;
+            if (!string.IsNullOrEmpty(DisplayMemberPath))
+            {
+                object? value = item.GetType()
+                    .GetProperty(DisplayMemberPath,
+                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                    ?.GetValue(item);
+                return value?.ToString() ?? string.Empty;
+            }
+            return item.ToString() ?? string.Empty;
         }
-        return item.ToString() ?? string.Empty;
+        catch
+        {
+            return string.Empty;
+        }
     }
 
     // Contenu d'un segment (v38) : image, texte, ou les deux.
@@ -1251,7 +1264,7 @@ public class SegmentedControlCustom : Control
 
     private Controls.Image BuildSegmentImage(ImageSource source)
     {
-        double taille = Math.Max(0.0, ImageSize);
+        double taille = double.IsFinite(ImageSize) ? Math.Max(0.0, ImageSize) : 20.0; // v59 : +Infini levait sur Width (sécurité §2.8) ; non fini -> défaut 20
         return new Controls.Image
         {
             Source = source,
@@ -1279,7 +1292,7 @@ public class SegmentedControlCustom : Control
     // visibilité suivent l'item en direct (null = image cachée).
     private Controls.Image BuildSegmentImage(SegmentedItem item)
     {
-        double taille = Math.Max(0.0, ImageSize);
+        double taille = double.IsFinite(ImageSize) ? Math.Max(0.0, ImageSize) : 20.0; // v59 : +Infini levait sur Width (sécurité §2.8) ; non fini -> défaut 20
         Controls.Image image = new()
         {
             Width = taille,
@@ -1417,7 +1430,7 @@ public class SegmentedControlCustom : Control
         if (count == 0) return;
 
         bool horizontal = Orientation == Orientation.Horizontal;
-        double espacement = Math.Max(0.0, SegmentSpacing);
+        double espacement = double.IsFinite(SegmentSpacing) ? Math.Max(0.0, SegmentSpacing) : 0.0; // v59 : NaN propagé levait sur les marges (même famille, §2.8)
 
         // Les segments se partagent la place à parts égales (colonnes
         // / lignes en étoiles) : « Jour / Semaine / Mois » fait trois

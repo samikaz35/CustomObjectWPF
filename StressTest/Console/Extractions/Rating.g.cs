@@ -1,9 +1,9 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RatingCustom.cs:597 le 2026-12-02 — adaptations : DP Maximum/AllowHalfIcons lus par la méthode -> paramètres primitifs ; visibilité public. Corps inchangé par ailleurs.
-// Extrait de RatingCustom.cs:625 le 2026-12-02 — adaptations : callback de coercition DP -> fonction pure int->int (le cast (int)baseValue devient le paramètre) ; corps inchangé.
-// Extrait de RatingCustom.cs:240 le 2026-12-02 — adaptations : coercition IconSize (v58, W8) : callback DP -> fonction pure ; corps inchangé (non fini -> défaut 24, sinon max(1, v)).
-// Extrait de RatingCustom.cs:246 le 2026-12-02 — adaptations : coercition IconSpacing (v58, W8) : callback DP -> fonction pure ; corps inchangé (non fini -> défaut 4, sinon max(0, v)).
-// Extrait de RatingCustom.cs:845 le 2026-12-02 — adaptations : résolution des couleurs (v58, IconColor) : Brush -> jetons string ; FirstNonNullBrushConverter (Common.cs : premier Brush non nul, sinon UnsetValue) -> premier jeton non nul. Les chaînes testées sont celles d'EffectiveFilledBrush / EffectiveHoverBrush / EffectiveEmptyBrush.
+// Extrait de RatingCustom.cs:620 le 2026-12-02 — adaptations : DP Maximum/AllowHalfIcons lus par la méthode -> paramètres primitifs ; visibilité public. Corps inchangé par ailleurs.
+// Extrait de RatingCustom.cs:654 le 2026-12-02 — adaptations : callback de coercition DP -> fonction pure int->int (le cast (int)baseValue devient le paramètre) ; corps inchangé.
+// Extrait de RatingCustom.cs:264 le 2026-12-02 — adaptations : coercition IconSize (v58, W8) : callback DP -> fonction pure ; corps inchangé (non fini -> défaut 24, sinon max(1, v)).
+// Extrait de RatingCustom.cs:270 le 2026-12-02 — adaptations : coercition IconSpacing (v58, W8) : callback DP -> fonction pure ; corps inchangé (non fini -> défaut 4, sinon max(0, v)).
+// Extrait de RatingCustom.cs:838 le 2026-12-02 — adaptations : résolution des couleurs (v58, IconColor) : Brush -> jetons string ; FirstNonNullBrushConverter (Common.cs : premier Brush non nul, sinon UnsetValue) -> premier jeton non nul. Les chaînes testées sont celles d'EffectiveFilledBrush / EffectiveHoverBrush / EffectiveEmptyBrush.
 
 #nullable enable
 
@@ -24,7 +24,7 @@ public static class RatingExtrait
     public static int CoerceMaximum(int baseValue)
     {
         int v = baseValue;
-        return v < 1 ? 1 : v;
+        return Math.Clamp(v, 1, 100);
     }
     public static double CoerceIconSize(double baseValue)
     {

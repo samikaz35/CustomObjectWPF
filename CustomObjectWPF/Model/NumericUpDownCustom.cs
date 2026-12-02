@@ -121,19 +121,43 @@ public class NumericUpDownCustom : Control
     /// "C2" pour un prix, "0' %'" pour un pourcentage). Null = nombre brut.
     /// C'est de l'affichage seulement : quand on tape, on tape le nombre
     /// brut (ex. : 9,99, pas 9,99 €). Un format invalide ne plante
-    /// pas : le champ retombe sur le nombre brut (v57, C5).
+    /// pas : le champ retombe sur le nombre brut (v57, C5). Plafond
+    /// de sécurité (v59, lot 2C) : la valeur effective est tronquée
+    /// à 256 caractères (la source d'un Binding garde sa valeur) ;
+    /// un format légitime tient en quelques dizaines de caractères.
     /// </summary>
     public static readonly DependencyProperty FormatProperty =
         DependencyProperty.Register(
             nameof(Format),
             typeof(string),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null, OnFormatChanged));
+            new PropertyMetadata(null, OnFormatChanged, CoerceFormat));
 
     private static void OnFormatChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is NumericUpDownCustom control) control.SyncTextFromValue();
     }
+
+    // Plafond du format (v59, lot 2C) : 256 caractères. Un format
+    // venu de données (Binding, JSON) de plusieurs mégaoctets serait
+    // évalué par double.ToString à chaque synchronisation du champ.
+    // La troncature garde le début du format (les formats légitimes
+    // sont courts) ; un format tronqué reste un format custom valide
+    // en pratique (.NET tolère même un littéral coupé : il l'émet
+    // tel quel, borné), et si un format invalide arrivait quand
+    // même, SyncTextFromValue retombe sur le nombre brut
+    // (v57, C5) — jamais de crash.
+    internal const int LongueurMaxFormat = 256;
+
+    // Plafonne un format (fonction pure, testée en console) : null
+    // reste null, un format de 256 caractères ou moins est inchangé.
+    internal static string? PlafonnerFormat(string? format) =>
+        format == null || format.Length <= LongueurMaxFormat
+            ? format
+            : format.Substring(0, LongueurMaxFormat);
+
+    private static object CoerceFormat(DependencyObject d, object baseValue) =>
+        PlafonnerFormat(baseValue as string)!;
 
     /// <summary>
     /// Texte affiché AVANT le nombre (ex. : "$", "≈"). Null (défaut) =

@@ -1,0 +1,61 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- CircularProgressBarCustom — template par défaut (v59,
+         lot 2). Remplace l'ancien BuildTemplate() en code : même
+         structure, aucun trigger (arc, rotation et pourcentage
+         sont calculés en code par RefreshRing / RefreshSpin, comme
+         avant : ils dépendent de ActualWidth / ActualHeight).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans CircularProgressBarCustom.cs) :
+           PART_RootGrid       : Grid racine (badge en
+                                 surimpression)
+           PART_FrameBorder    : cadre BorderBrush/Thickness
+                                 DERRIÈRE l'anneau, ne capte pas
+                                 les clics (Background non lié,
+                                 comme avant)
+           PART_TrackEllipse   : piste circulaire (porte le Néon ;
+                                 Stroke et taille carrée posés en
+                                 code)
+           PART_FillPath       : arc (géométrie et rotation en
+                                 code)
+           PART_PercentageText : pourcentage centré (texte et
+                                 visibilité en code) -->
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <Style TargetType="{x:Type local:CircularProgressBarCustom}" BasedOn="{StaticResource {x:Type Control}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:CircularProgressBarCustom}">
+                    <Grid x:Name="PART_RootGrid">
+                        <Border x:Name="PART_FrameBorder" IsHitTestVisible="False"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"/>
+                        <Ellipse x:Name="PART_TrackEllipse"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"
+                                 StrokeThickness="{TemplateBinding RingThickness}"
+                                 Fill="Transparent"/>
+                        <Path x:Name="PART_FillPath"
+                              StrokeThickness="{TemplateBinding RingThickness}"
+                              StrokeStartLineCap="Flat" StrokeEndLineCap="Flat"/>
+                        <TextBlock x:Name="PART_PercentageText"
+                                   FontSize="{TemplateBinding FontSize}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="Collapsed">
+                            <TextBlock.Foreground>
+                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                    <Binding Path="PercentageForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                </MultiBinding>
+                            </TextBlock.Foreground>
+                        </TextBlock>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

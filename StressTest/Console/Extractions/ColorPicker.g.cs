@@ -1,6 +1,6 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ColorPickerCustom.cs:1327 le 2026-12-02 — adaptations : Media.Color -> uint ARGB (0xAARRGGBB) : Colors.Black -> 0xFF000000, Color.FromArgb(a,r,g,b) -> la valeur uint parsée telle quelle (les décalages de l'original recomposent exactement valeur). Le reste (Trim, #, expansions 3/4 chiffres, préfixe FF des 6 chiffres, uint.TryParse HexNumber invariant — v58 W9 : #AARRGGBB accepté, alpha préservé) est inchangé.
-// Extrait de ColorPickerCustom.cs:1309 le 2026-12-02 — adaptations : Media.Color -> uint ARGB : .A/.R/.G/.B -> extractions par décalage. Alpha opaque -> #RRGGBB, sinon #AARRGGBB (v58 W9 : aller-retour hex sans perte d'alpha).
+// Extrait de ColorPickerCustom.cs:1309 le 2026-12-02 — adaptations : Media.Color -> uint ARGB (0xAARRGGBB) : Colors.Black -> 0xFF000000, Color.FromArgb(a,r,g,b) -> la valeur uint parsée telle quelle (les décalages de l'original recomposent exactement valeur). Le reste (Trim, #, expansions 3/4 chiffres, préfixe FF des 6 chiffres, uint.TryParse HexNumber invariant — v58 W9 : #AARRGGBB accepté, alpha préservé) est inchangé.
+// Extrait de ColorPickerCustom.cs:1291 le 2026-12-02 — adaptations : Media.Color -> uint ARGB : .A/.R/.G/.B -> extractions par décalage. Alpha opaque -> #RRGGBB, sinon #AARRGGBB (v58 W9 : aller-retour hex sans perte d'alpha).
 
 #nullable enable
 

@@ -1,14 +1,21 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de TextBoxCustom.cs:993 le 2026-12-02 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
-// Extrait de TextBoxCustom.cs:1017 le 2026-12-02 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
-// Extrait de PasswordBoxCustom.cs:545 le 2026-12-02 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms).
-// Extrait de PasswordBoxCustom.cs:567 le 2026-12-02 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés.
-// Extrait de PasswordRevealCustom.cs:1455 le 2026-12-02 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms).
-// Extrait de PasswordRevealCustom.cs:1477 le 2026-12-02 — adaptations : verbatim sauf visibilité et garde null sur Password (inatteignable à cet endroit : la branche IsNullOrEmpty précède).
+// Extrait de TextBoxCustom.cs:977 le 2026-12-02 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de TextBoxCustom.cs:998 le 2026-12-02 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
+// Extrait de TextBoxCustom.cs:1027 le 2026-12-02 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
+// Extrait de TextBoxCustom.cs:1045 le 2026-12-02 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
+// Extrait de PasswordBoxCustom.cs:555 le 2026-12-02 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de PasswordBoxCustom.cs:576 le 2026-12-02 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
+// Extrait de PasswordBoxCustom.cs:609 le 2026-12-02 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
+// Extrait de PasswordBoxCustom.cs:624 le 2026-12-02 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés.
+// Extrait de PasswordRevealCustom.cs:1484 le 2026-12-02 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de PasswordRevealCustom.cs:1505 le 2026-12-02 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
+// Extrait de PasswordRevealCustom.cs:1538 le 2026-12-02 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
+// Extrait de PasswordRevealCustom.cs:1553 le 2026-12-02 — adaptations : verbatim sauf visibilité et garde null sur Password (inatteignable à cet endroit : la branche IsNullOrEmpty précède).
 
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 
 namespace StressConsole.Extractions;
@@ -26,19 +33,42 @@ public sealed class MasqueTexteSim
     public string MessageErreur { get; private set; } = string.Empty;
     private Regex? _maskRegex;
     private bool _maskInvalid;
+    private static readonly Dictionary<string, Regex?> CacheMasques = new(StringComparer.Ordinal);
+    private static readonly object VerrouCacheMasques = new();
+    internal const int LongueurMaxPatternRegex = 4096;
+    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int RegexCacheMax = 32;
+    private static Regex? ObtenirRegexMasque(string pattern)
+    {
+        if (pattern.Length > LongueurMaxPatternRegex) return null;
+        lock (VerrouCacheMasques)
+        {
+            if (CacheMasques.TryGetValue(pattern, out Regex? enCache)) return enCache;
+        }
+        Regex? compile;
+        try
+        {
+            compile = new Regex("\\A(?:" + pattern + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+        }
+        catch (ArgumentException)
+        {
+            compile = null;
+        }
+        lock (VerrouCacheMasques)
+        {
+            if (CacheMasques.Count >= RegexCacheMax && !CacheMasques.ContainsKey(pattern))
+                CacheMasques.Clear();
+            CacheMasques[pattern] = compile;
+        }
+        return compile;
+    }
     public void CompileMask()
     {
         _maskInvalid = false;
         _maskRegex = null;
         if (string.IsNullOrEmpty(InputMask)) return;
-        try
-        {
-            _maskRegex = new Regex("\\A(?:" + InputMask + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
-        }
-        catch (ArgumentException)
-        {
-            _maskInvalid = true;
-        }
+        _maskRegex = ObtenirRegexMasque(InputMask);
+        _maskInvalid = _maskRegex == null;
     }
     public void ValidateText()
     {
@@ -58,6 +88,15 @@ public sealed class MasqueTexteSim
         {
             valid = true;
             message = string.Empty;
+        }
+        else if (Text.Length > LongueurMaxTexteRegex)
+        {
+            // Texte géant (v59, lot 2C) : invalide sans lancer le
+            // regex — 100 ms par frappe sur un texte hostile
+            // saturerait le thread UI en agrégat. Même verdict et
+            // même message qu'un non-match.
+            valid = false;
+            message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
         }
         else
         {
@@ -102,21 +141,45 @@ public sealed class RegexMotDePasseSim
     private Regex? _customRegex;
     private bool _customRegexInvalid;
     private string? _customRegexError;
+    private static readonly Dictionary<string, (Regex? Regex, string? Erreur)> CacheRegexCustom = new(StringComparer.Ordinal);
+    private static readonly object VerrouCacheRegexCustom = new();
+    internal const int LongueurMaxPatternRegex = 4096;
+    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int RegexCacheMax = 32;
+    private static (Regex? Regex, string? Erreur) ObtenirRegexCustom(string pattern)
+    {
+        if (pattern.Length > LongueurMaxPatternRegex)
+            return (null, "Pattern trop long (maximum 4096 caractères).");
+        lock (VerrouCacheRegexCustom)
+        {
+            if (CacheRegexCustom.TryGetValue(pattern, out (Regex? Regex, string? Erreur) enCache))
+                return enCache;
+        }
+        (Regex? Regex, string? Erreur) entree;
+        try
+        {
+            entree = (new Regex("\\A(?:" + pattern + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100)), null);
+        }
+        catch (ArgumentException ex)
+        {
+            entree = (null, ex.Message);
+        }
+        lock (VerrouCacheRegexCustom)
+        {
+            if (CacheRegexCustom.Count >= RegexCacheMax && !CacheRegexCustom.ContainsKey(pattern))
+                CacheRegexCustom.Clear();
+            CacheRegexCustom[pattern] = entree;
+        }
+        return entree;
+    }
     public void CompileCustomRegex()
     {
         _customRegexInvalid = false;
         _customRegex = null;
         _customRegexError = null;
         if (string.IsNullOrEmpty(CustomRegex)) return;
-        try
-        {
-            _customRegex = new Regex("\\A(?:" + CustomRegex + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
-        }
-        catch (ArgumentException ex)
-        {
-            _customRegexInvalid = true;
-            _customRegexError = ex.Message;
-        }
+        (_customRegex, _customRegexError) = ObtenirRegexCustom(CustomRegex);
+        _customRegexInvalid = _customRegex == null;
     }
     public void ValidateCustomRegex()
     {
@@ -135,6 +198,16 @@ public sealed class RegexMotDePasseSim
         else if (string.IsNullOrEmpty(Password))
         {
             IsValid = true;
+            IsRegexValid = true;
+            RegexError = null;
+        }
+        else if (Password.Length > LongueurMaxTexteRegex)
+        {
+            // Mot de passe géant (v59, lot 2C) : invalide sans
+            // lancer le regex (agrégat par frappe sur le thread
+            // UI). Le pattern reste valide : même verdict qu'un
+            // non-match.
+            IsValid = false;
             IsRegexValid = true;
             RegexError = null;
         }
@@ -182,21 +255,45 @@ public sealed class RegexMotDePasseRevealSim
     private Regex? _customRegex;
     private bool _customRegexInvalid;
     private string? _customRegexError;
+    private static readonly Dictionary<string, (Regex? Regex, string? Erreur)> CacheRegexCustom = new(StringComparer.Ordinal);
+    private static readonly object VerrouCacheRegexCustom = new();
+    internal const int LongueurMaxPatternRegex = 4096;
+    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int RegexCacheMax = 32;
+    private static (Regex? Regex, string? Erreur) ObtenirRegexCustom(string pattern)
+    {
+        if (pattern.Length > LongueurMaxPatternRegex)
+            return (null, "Pattern trop long (maximum 4096 caractères).");
+        lock (VerrouCacheRegexCustom)
+        {
+            if (CacheRegexCustom.TryGetValue(pattern, out (Regex? Regex, string? Erreur) enCache))
+                return enCache;
+        }
+        (Regex? Regex, string? Erreur) entree;
+        try
+        {
+            entree = (new Regex("\\A(?:" + pattern + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100)), null);
+        }
+        catch (ArgumentException ex)
+        {
+            entree = (null, ex.Message);
+        }
+        lock (VerrouCacheRegexCustom)
+        {
+            if (CacheRegexCustom.Count >= RegexCacheMax && !CacheRegexCustom.ContainsKey(pattern))
+                CacheRegexCustom.Clear();
+            CacheRegexCustom[pattern] = entree;
+        }
+        return entree;
+    }
     public void CompileCustomRegex()
     {
         _customRegexInvalid = false;
         _customRegex = null;
         _customRegexError = null;
         if (string.IsNullOrEmpty(CustomRegex)) return;
-        try
-        {
-            _customRegex = new Regex("\\A(?:" + CustomRegex + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
-        }
-        catch (ArgumentException ex)
-        {
-            _customRegexInvalid = true;
-            _customRegexError = ex.Message;
-        }
+        (_customRegex, _customRegexError) = ObtenirRegexCustom(CustomRegex);
+        _customRegexInvalid = _customRegex == null;
     }
     public void ValidateCustomRegex()
     {
@@ -215,6 +312,16 @@ public sealed class RegexMotDePasseRevealSim
         else if (string.IsNullOrEmpty(Password))
         {
             IsValid = true;
+            IsRegexValid = true;
+            RegexError = null;
+        }
+        else if (Password.Length > LongueurMaxTexteRegex)
+        {
+            // Mot de passe géant (v59, lot 2C) : invalide sans
+            // lancer le regex (agrégat par frappe sur le thread
+            // UI). Le pattern reste valide : même verdict qu'un
+            // non-match.
+            IsValid = false;
             IsRegexValid = true;
             RegexError = null;
         }

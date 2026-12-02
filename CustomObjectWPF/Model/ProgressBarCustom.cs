@@ -40,8 +40,37 @@ namespace CustomObjectWPF.Model;
 /// Le remplissage est recalculé à chaque changement de Value /
 /// Minimum / Maximum et à chaque redimensionnement (SizeChanged).
 /// </summary>
+/// <summary>
+/// Barre de progression horizontale (piste, remplissage,
+/// pourcentage, mode indéterminé animé). La largeur du
+/// remplissage et l'animation indéterminée sont calculées en
+/// code (RefreshFill / RefreshIndeterminateAnimation) : elles
+/// dépendent de ActualWidth, connu seulement après le layout.
+/// Template en XAML (Model/ProgressBarCustom.xaml, fusionné
+/// par Themes/Generic.xaml, v59) : les parties nommées
+/// PART_... sont le contrat du template (voir [TemplatePart]
+/// ci-dessous).
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_TrackBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_FillBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_IndeterminateClip", Type = typeof(Border))]
+[TemplatePart(Name = "PART_IndeterminateBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_FrameBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_PercentageText", Type = typeof(TextBlock))]
 public class ProgressBarCustom : Control
 {
+
+    // v59 : le template vit en XAML (Model/ProgressBarCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur ProgressBarCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static ProgressBarCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ProgressBarCustom),
+            new FrameworkPropertyMetadata(typeof(ProgressBarCustom)));
+    }
     #region Dependency Properties
 
     /// <summary>
@@ -487,7 +516,6 @@ public class ProgressBarCustom : Control
 
     public ProgressBarCustom()
     {
-        Template = BuildTemplate();
         // Fond blanc par défaut (cohérence avec les autres contrôles).
         // Le fond n'est pas visible (la piste le recouvre), mais il
         // garde le contrôle cohérent dans un Style sombre.
@@ -509,7 +537,7 @@ public class ProgressBarCustom : Control
 
     #region Néon (lueur sur la piste, texte net)
 
-    // La lueur est appliquée sur le Border de la piste ("trackBorder"),
+    // La lueur est appliquée sur le Border de la piste ("PART_TrackBorder"),
     // PAS sur le contrôle entier : le texte du pourcentage reste net
     // (sinon ClearType désactivé + flou). Le remplissage et le texte
     // sont des frères de la piste (rendus par-dessus) : la lueur ne
@@ -529,11 +557,11 @@ public class ProgressBarCustom : Control
     {
         base.OnApplyTemplate();
 
-        _trackBorder = Template.FindName("trackBorder", this) as Border;
-        _fillBorder = Template.FindName("fillBorder", this) as Border;
-        _indeterminateClip = Template.FindName("indeterminateClip", this) as Border;
-        _indeterminateBorder = Template.FindName("indeterminateBorder", this) as Border;
-        _percentageText = Template.FindName("percentageText", this) as TextBlock;
+        _trackBorder = GetTemplateChild("PART_TrackBorder") as Border;
+        _fillBorder = GetTemplateChild("PART_FillBorder") as Border;
+        _indeterminateClip = GetTemplateChild("PART_IndeterminateClip") as Border;
+        _indeterminateBorder = GetTemplateChild("PART_IndeterminateBorder") as Border;
+        _percentageText = GetTemplateChild("PART_PercentageText") as TextBlock;
         if (_indeterminateClip != null)
         {
             _indeterminateClipGeometry = new Media.RectangleGeometry();
@@ -560,7 +588,7 @@ public class ProgressBarCustom : Control
         // grille (un Border ne peut pas avoir deux parents).
         if (_badge == null)
             _badge = BadgeHelper.CreateBadge();
-        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
+        Grid? rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
         if (rootGrid != null && _badge.Parent != rootGrid)
         {
             if (_badge.Parent is Panel oldParent)
@@ -613,180 +641,14 @@ public class ProgressBarCustom : Control
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-
-        // Piste : le fond de la barre (c'est elle qui porte le néon).
-        FrameworkElementFactory track = new(typeof(Controls.Border));
-        track.Name = "trackBorder";
-        track.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(TrackBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        track.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        // La hauteur de la barre vient de BarHeight (18 par défaut).
-        track.SetBinding(
-            Controls.Border.HeightProperty,
-            new WPF.Data.Binding(nameof(BarHeight))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        track.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-
-        // Remplissage : mêmes hauteur et coins que la piste, collé à
-        // gauche. Sa largeur est calculée en code (RefreshFill), pas
-        // par un binding : elle dépend de ActualWidth, qui n'est connu
-        // qu'après le layout (au OnApplyTemplate et au SizeChanged).
-        FrameworkElementFactory fill = new(typeof(Controls.Border));
-        fill.Name = "fillBorder";
-        fill.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(FillBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        fill.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        fill.SetBinding(
-            Controls.Border.HeightProperty,
-            new WPF.Data.Binding(nameof(BarHeight))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        fill.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-
-        // Bloc indéterminé (v56) : un bloc de 30 % de la largeur qui
-        // glisse en boucle (animation en code, RefreshIndeterminateAnimation).
-        // Il vit dans un conteneur de la hauteur de la barre, découpé
-        // aux coins arrondis (Clip posé en code) : le bloc ne déborde
-        // jamais de la piste. Le conteneur est un frère de la piste :
-        // le néon (sur la piste) n'est pas découpé par ce Clip.
-        FrameworkElementFactory indeterminateClip = new(typeof(Controls.Border));
-        indeterminateClip.Name = "indeterminateClip";
-        indeterminateClip.SetBinding(
-            Controls.Border.HeightProperty,
-            new WPF.Data.Binding(nameof(BarHeight))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        indeterminateClip.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        indeterminateClip.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-
-        FrameworkElementFactory indeterminate = new(typeof(Controls.Border));
-        indeterminate.Name = "indeterminateBorder";
-        indeterminate.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(FillBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        indeterminate.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        indeterminate.SetBinding(
-            Controls.Border.HeightProperty,
-            new WPF.Data.Binding(nameof(BarHeight))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        indeterminate.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        indeterminate.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        indeterminateClip.AppendChild(indeterminate);
-
-        // Cadre (audit Bordure v58) : BorderBrush / BorderThickness
-        // héritées de Control encadrent la barre, comme le
-        // ProgressBar de WPF. Le cadre est PAR-DESSUS la piste, le
-        // remplissage et le bloc indéterminé (sinon le remplissage,
-        // de la même hauteur que la piste, recouvrirait le contour
-        // sur la partie remplie) et sous le pourcentage. Même
-        // hauteur (BarHeight) et mêmes coins (CornerRadius) que la
-        // piste. Défauts null / 0 = aucun cadre visible, comme
-        // avant. Il ne capte pas les clics.
-        FrameworkElementFactory frame = new(typeof(Controls.Border));
-        frame.Name = "frameBorder";
-        frame.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        frame.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        frame.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        frame.SetBinding(
-            Controls.Border.HeightProperty,
-            new WPF.Data.Binding(nameof(BarHeight))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        frame.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        frame.SetValue(UIElement.IsHitTestVisibleProperty, false);
-
-        // Pourcentage : centré sur la barre, caché tant que
-        // ShowPercentage est faux (RefreshFill gère le texte + la visibilité).
-        FrameworkElementFactory percentage = new(typeof(Controls.TextBlock));
-        percentage.Name = "percentageText";
-        // % : PercentageForeground si défini, sinon Foreground (qui suit
-        // le thème) — FirstNonNullBrushConverter, RA5.1.
-        MultiBinding percentageForegroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        percentageForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(PercentageForeground))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        percentageForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        percentage.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            percentageForegroundBinding);
-        percentage.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        percentage.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        percentage.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        percentage.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-
-        grid.AppendChild(track);
-        grid.AppendChild(fill);
-        grid.AppendChild(indeterminateClip);
-        grid.AppendChild(frame);
-        grid.AppendChild(percentage);
-
-        Controls.ControlTemplate template = new(typeof(ProgressBarCustom));
-        template.VisualTree = grid;
-
-        return template;
-    }
+    // Le template vit en XAML (Model/ProgressBarCustom.xaml, v59) :
+    // piste PART_TrackBorder, remplissage PART_FillBorder (largeur
+    // calculée en code), bloc indéterminé PART_IndeterminateClip /
+    // PART_IndeterminateBorder (Clip et animation en code), cadre
+    // PART_FrameBorder, pourcentage PART_PercentageText
+    // (FirstNonNullBrushConverter : PercentageForeground sinon
+    // Foreground). Aucun trigger : les états sont posés en code
+    // (RefreshFill), comme avant.
 
     // Garde géométrique : hauteur NaN -> défaut 18, négative -> 0
     // (une Height négative est refusée par WPF ; le Binding de

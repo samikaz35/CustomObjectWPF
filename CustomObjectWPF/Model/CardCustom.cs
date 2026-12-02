@@ -23,6 +23,10 @@ namespace CustomObjectWPF.Model;
 /// Panneau "carte" : conteneur arrondi avec titre optionnel.
 /// Utile pour structurer des sections (ex: panneau d'options).
 /// Néon disponible comme sur les autres contrôles.
+/// Le contenu suit le contrat ContentControl complet :
+/// ContentTemplate, ContentTemplateSelector et
+/// ContentStringFormat posés sur la carte sont transmis au
+/// présentateur du template (correctif lot 2 v59).
 /// Template en XAML (Model/CardCustom.xaml, fusionné par
 /// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
 /// le contrat du template (voir [TemplatePart] ci-dessous).

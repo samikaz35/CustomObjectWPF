@@ -125,7 +125,7 @@ public class DatePickerCustom : Control
             nameof(DateFormat),
             typeof(string),
             typeof(DatePickerCustom),
-            new PropertyMetadata("dd/MM/yyyy", OnDateFormatChanged));
+            new PropertyMetadata("dd/MM/yyyy", OnDateFormatChanged, CoerceDateFormat));
 
     /// <summary>
     /// Texte affiché quand le champ est vide (ex. "Choisir une date...").
@@ -524,6 +524,12 @@ public class DatePickerCustom : Control
     private Controls.TextBox? _dateTextBox;
     private Controls.Button? _calendarButton;
     private Popup? _calendarPopup;
+
+    // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
+    // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
+    // la fermeture au déchargement — avant, ce mécanisme était
+    // recopié dans chaque contrôle à popup.
+    private readonly PopupFollowHelper _suiviPopup;
     private Controls.Calendar? _calendar;
     private Controls.TextBlock? _watermark;
 
@@ -572,8 +578,10 @@ public class DatePickerCustom : Control
 
         // Retrait du parent calendrier ouvert (v58, VIE-02) : on
         // ferme proprement au déchargement (voir
-        // OnUnloadedFermerPopup).
-        Unloaded += OnUnloadedFermerPopup;
+        // PopupFollowHelper, mode fermeture seule).
+        _suiviPopup = new PopupFollowHelper(this, () => _calendarPopup,
+            () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); }, suivrePosition: false);
+        _suiviPopup.Attacher();
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -644,6 +652,17 @@ public class DatePickerCustom : Control
                     (bool)e.NewValue ? CalendarOpenedEvent : CalendarClosedEvent, c));
             }
         }
+    }
+
+    // Plafond de longueur du format (v59, Lot 2A) : au-delà de
+    // 256 caractères, le format par défaut gagne (coercition :
+    // la valeur effective change, un Binding n'est pas détruit).
+    // Les formats légitimes sont très loin sous la borne ;
+    // null/vide gardent leur sémantique (repli au site d'usage).
+    private static object CoerceDateFormat(DependencyObject d, object baseValue)
+    {
+        string? borne = BornesSecurite.FormatBorne(baseValue as string, "dd/MM/yyyy");
+        return borne ?? baseValue;
     }
 
     private static void OnDateFormatChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -895,20 +914,6 @@ public class DatePickerCustom : Control
         RefreshNeon();
         AttachBadge(fieldGrid);
         RefreshBadge();
-    }
-
-    // Retrait du parent pendant que le calendrier est ouvert
-    // (v58, VIE-02) : on ferme proprement — IsDropDownOpen à
-    // faux lève CalendarClosed comme une fermeture normale
-    // (callback du DP) et ferme la Popup (binding TwoWay).
-    // Sans ça, la Popup restait orpheline, accrochée à un
-    // champ déconnecté de l'arbre. Ré-ajouté au parent, le
-    // calendrier rouvre normalement. (Ce contrôle n'a pas de
-    // suivi LayoutUpdated/PointToScreen : rien d'autre à
-    // désabonner.)
-    private void OnUnloadedFermerPopup(object sender, RoutedEventArgs e)
-    {
-        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
     }
 
     private void DropBorder_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -1308,6 +1313,12 @@ public class DatePickerCustom : Control
         dateTextBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
         dateTextBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
         dateTextBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
+        // Plafond de frappe (v59, Lot 2A) : 64 caractères suffisent
+        // à toute date tapée ; un collage géant ne coûte plus un
+        // parse et un layout énormes au commit. (MaxLength borne la
+        // frappe et le collage, pas les poses programmatiques de
+        // SyncText.)
+        dateTextBox.SetValue(Controls.TextBox.MaxLengthProperty, 64);
         dateTextBox.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
         dateTextBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         dateTextBox.SetValue(Controls.Control.VerticalContentAlignmentProperty, VerticalAlignment.Center);

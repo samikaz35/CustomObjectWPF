@@ -219,7 +219,13 @@ public class TextBoxCustom : Controls.TextBox
     /// code postal canadien : @"[A-Za-z]\d[A-Za-z] \d[A-Za-z]\d".
     /// null ou vide (défaut) = pas de masque, le champ accepte tout et
     /// IsValid reste vrai. Un champ vide est toujours valide (pas d'erreur
-    /// avant d'avoir tapé). La saisie n'est jamais bloquée.
+    /// avant d'avoir tapé) : IsValid signifie « format correct ou
+    /// champ vide », pas « champ requis rempli » — une app qui exige
+    /// une valeur doit vérifier la présence séparément. La saisie
+    /// n'est jamais bloquée. Plafonds de sécurité (v59, lot 2C) :
+    /// un pattern de plus de 4096 caractères est traité comme un
+    /// masque invalide (jamais compilé) et un texte de plus de
+    /// 100 000 caractères est invalide sans lancer le regex.
     /// </summary>
     public static readonly DependencyProperty InputMaskProperty =
         DependencyProperty.Register(
@@ -240,7 +246,9 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Vrai quand le texte matche le masque (ou quand il n'y a pas de
     /// masque). Lecture seule : calculé à chaque changement de texte,
-    /// au chargement et quand InputMask / ErrorMessage change.
+    /// au chargement et quand InputMask / ErrorMessage change. Un
+    /// champ vide est toujours valide : IsValid signifie « format
+    /// correct ou vide », pas « champ requis rempli ».
     /// </summary>
     private static readonly DependencyPropertyKey IsValidPropertyKey =
         DependencyProperty.RegisterReadOnly(
@@ -701,35 +709,12 @@ public class TextBoxCustom : Controls.TextBox
 
     // Teinte une image : tous les pixels opaques prennent la couleur
     // donnée (l'alpha est conservé). Une image non bitmap s'affiche
-    // telle quelle, non teintée.
-    private static Media.ImageSource? TintedClearIcon(Media.ImageSource? source, Brush? brush)
-    {
-        if (source == null) return null;
-        if (source is not Media.Imaging.BitmapSource bitmap) return source;
-        if (brush is not SolidColorBrush solid) return bitmap;
-        Media.Imaging.FormatConvertedBitmap converted =
-            new(bitmap, Media.PixelFormats.Bgra32, null, 0);
-        int width = converted.PixelWidth;
-        int height = converted.PixelHeight;
-        int stride = width * 4;
-        byte[] pixels = new byte[height * stride];
-        converted.CopyPixels(pixels, stride, 0);
-        Media.Color tint = solid.Color;
-        for (int n = 0; n < pixels.Length; n += 4)
-        {
-            if (pixels[n + 3] > 0)
-            {
-                pixels[n] = tint.B;
-                pixels[n + 1] = tint.G;
-                pixels[n + 2] = tint.R;
-            }
-        }
-        Media.Imaging.BitmapSource tinted = Media.Imaging.BitmapSource.Create(
-            width, height, converted.DpiX, converted.DpiY,
-            Media.PixelFormats.Bgra32, null, pixels, stride);
-        tinted.Freeze();
-        return tinted;
-    }
+    // telle quelle, non teintée. Délégué à IconTintHelper (v59,
+    // lot 2C) : garde de dimensions, arithmétique sûre, échec =
+    // source non teintée, cache borné. Mêmes pixels que l'ancienne
+    // copie locale pour les images normales.
+    private static Media.ImageSource? TintedClearIcon(Media.ImageSource? source, Brush? brush) =>
+        IconTintHelper.Teinter(source, brush);
 
     // Voile gris par défaut derrière le X au survol (noir à 12 %).
     private static readonly Brush DefaultClearHoverBackground =
@@ -980,29 +965,72 @@ public class TextBoxCustom : Controls.TextBox
         ValidateText();
     }
 
+    // Plafonds regex (v59, lot 2C — rapport sécurité §2.4) : le
+    // timeout de 100 ms borne UN match, pas la compilation d'un
+    // pattern géant ni la somme des validations par frappe.
+    // LongueurMaxPatternRegex : au-delà, le pattern est invalide
+    // sans compilation (un pattern légitime tient en quelques
+    // centaines de caractères). LongueurMaxTexteRegex : au-delà,
+    // le texte est invalide sans lancer le regex. RegexCacheMax :
+    // nombre de patterns compilés gardés en cache (purge totale
+    // au-delà).
+    internal const int LongueurMaxPatternRegex = 4096;
+    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int RegexCacheMax = 32;
+
+    // Cache de compilation borné (v59, lot 2C) : un Binding qui
+    // pousse des patterns en boucle (ou OnApplyTemplate répété) ne
+    // recompile plus le même pattern. Les patterns au-delà du
+    // plafond n'y entrent jamais (leur clé géante resterait en
+    // mémoire). Regex est thread-safe en lecture (IsMatch) ; le
+    // verrou ne protège que le dictionnaire.
+    private static readonly Dictionary<string, Regex?> CacheMasques = new(StringComparer.Ordinal);
+    private static readonly object VerrouCacheMasques = new();
+
+    // Retourne le Regex compilé (ancré \A(?:...)\z, timeout
+    // 100 ms) pour un pattern, ou null si le pattern est mal formé
+    // ou trop long. Ne lève jamais. Même ancrage strict et même
+    // timeout qu'avant (v57, C9/C1) : le $ de .NET matcherait avant
+    // un \n final ("123\n" passerait [0-9]+), \z exige la vraie
+    // fin ; un masque catastrophique ((a+)+$...) ne gèle plus le
+    // thread UI (au timeout, ValidateText traite le texte comme
+    // invalide).
+    private static Regex? ObtenirRegexMasque(string pattern)
+    {
+        if (pattern.Length > LongueurMaxPatternRegex) return null;
+        lock (VerrouCacheMasques)
+        {
+            if (CacheMasques.TryGetValue(pattern, out Regex? enCache)) return enCache;
+        }
+        Regex? compile;
+        try
+        {
+            compile = new Regex("\\A(?:" + pattern + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+        }
+        catch (ArgumentException)
+        {
+            compile = null;
+        }
+        lock (VerrouCacheMasques)
+        {
+            if (CacheMasques.Count >= RegexCacheMax && !CacheMasques.ContainsKey(pattern))
+                CacheMasques.Clear();
+            CacheMasques[pattern] = compile;
+        }
+        return compile;
+    }
+
     // Compile le masque une fois (au lieu de le recompiler à chaque
-    // frappe). Le pattern est entouré de \A(?:...)\z : il doit matcher
-    // le texte EN ENTIER, pas juste un bout — ancrage strict (v57,
-    // C9) : le $ de .NET matcherait avant un \n final ("123\n"
-    // passerait [0-9]+), \z exige la vraie fin. Timeout de 100 ms
-    // (v57, C1) : un masque catastrophique ((a+)+$...) ne gèle plus
-    // le thread UI ; au timeout, ValidateText traite le texte comme
-    // invalide. Un pattern mal formé ne plante pas : _maskInvalid
-    // est vrai, et ValidateText met IsValid à faux avec le message
-    // "Masque invalide".
+    // frappe). Un pattern mal formé ou trop long ne plante pas :
+    // _maskInvalid est vrai, et ValidateText met IsValid à faux
+    // avec le message "Masque invalide".
     private void CompileMask()
     {
         _maskInvalid = false;
         _maskRegex = null;
         if (string.IsNullOrEmpty(InputMask)) return;
-        try
-        {
-            _maskRegex = new Regex("\\A(?:" + InputMask + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
-        }
-        catch (ArgumentException)
-        {
-            _maskInvalid = true;
-        }
+        _maskRegex = ObtenirRegexMasque(InputMask);
+        _maskInvalid = _maskRegex == null;
     }
 
     // Recalcule IsValid + le message d'erreur. Appelé à chaque
@@ -1032,6 +1060,15 @@ public class TextBoxCustom : Controls.TextBox
         {
             valid = true;
             message = string.Empty;
+        }
+        else if (Text.Length > LongueurMaxTexteRegex)
+        {
+            // Texte géant (v59, lot 2C) : invalide sans lancer le
+            // regex — 100 ms par frappe sur un texte hostile
+            // saturerait le thread UI en agrégat. Même verdict et
+            // même message qu'un non-match.
+            valid = false;
+            message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
         }
         else
         {

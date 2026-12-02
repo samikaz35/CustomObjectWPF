@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:265 le 2026-12-02 — adaptations : verbatim (enum pur, aucun type WPF) : les 4 coins du badge.
-// Extrait de Common.cs:114 le 2026-12-02 — adaptations : verbatim sauf visibilité (cran=120, haute résolution=1 cran min, réglage <=0 -> 3 lignes, garde int.MinValue v57 W1).
-// Extrait de Common.cs:136 le 2026-12-02 — adaptations : verbatim sauf visibilité (test de direction du relais).
-// Extrait de Common.cs:171 le 2026-12-02 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré).
-// Extrait de Common.cs:446 le 2026-12-02 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
-// Extrait de Common.cs:473 le 2026-12-02 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
+// Extrait de Common.cs:283 le 2026-12-02 — adaptations : verbatim (enum pur, aucun type WPF) : les 4 coins du badge.
+// Extrait de Common.cs:132 le 2026-12-02 — adaptations : verbatim sauf visibilité (cran=120, haute résolution=1 cran min, réglage <=0 -> 3 lignes, garde int.MinValue v57 W1).
+// Extrait de Common.cs:154 le 2026-12-02 — adaptations : verbatim sauf visibilité (test de direction du relais).
+// Extrait de Common.cs:189 le 2026-12-02 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré).
+// Extrait de Common.cs:464 le 2026-12-02 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
+// Extrait de Common.cs:491 le 2026-12-02 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
 // Extrait de ScrollViewerCustom.cs:602 le 2026-12-02 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
 // Extrait de ScrollViewerCustom.cs:632 le 2026-12-02 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
 

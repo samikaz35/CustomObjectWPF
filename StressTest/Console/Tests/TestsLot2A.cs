@@ -1,0 +1,205 @@
+using StressConsole.Extractions;
+
+namespace StressConsole.Tests;
+
+/// <summary>
+/// Lot 2A v59 : StringTable partagée (tables fusionnées
+/// RichTextBox/ColorPicker/FilePicker, replis) et BornesSecurite
+/// (gardes pures des surfaces durcies). Les extractions sont
+/// verbatim depuis Common.cs (voir extraire.py, section 12).
+/// </summary>
+public static class TestsLot2A
+{
+    // -----------------------------------------------------------------
+    // StringTable : résolution et replis
+    // -----------------------------------------------------------------
+
+    public static void Test_StringTable_LanguesEtRepliAnglais()
+    {
+        Cadre.VerifierEgal("Aucune couleur",
+            StringTableExtrait.Get("ColorPicker_NoColor", "No color", "fr-FR", null),
+            "fr-FR : texte français");
+        Cadre.VerifierEgal("Keine Farbe",
+            StringTableExtrait.Get("ColorPicker_NoColor", "No color", "de-DE", null),
+            "de-DE : texte allemand");
+        Cadre.VerifierEgal("Sin color",
+            StringTableExtrait.Get("ColorPicker_NoColor", "No color", "es-ES", null),
+            "es-ES : texte espagnol");
+        Cadre.VerifierEgal("No color",
+            StringTableExtrait.Get("ColorPicker_NoColor", "No color", "en-US", null),
+            "en-US : texte anglais de la table");
+        // Hors des 4 langues : repli anglais d'office (Samuel,
+        // 2026-12-01) — la table anglaise, pas le repli du site
+        // d'appel quand la clé existe.
+        Cadre.VerifierEgal("No color",
+            StringTableExtrait.Get("ColorPicker_NoColor", "REPLI-SITE", "it-IT", null),
+            "it-IT : table anglaise (pas le repli du site d'appel)");
+        // UiLanguage vide : la Language héritée décide.
+        Cadre.VerifierEgal("Parcourir…",
+            StringTableExtrait.Get("FilePicker_Button_Browse", "Browse…", "", "fr-CA"),
+            "UiLanguage vide, héritée fr-CA : français");
+        // UiLanguage posée gagne sur l'héritée.
+        Cadre.VerifierEgal("Durchsuchen…",
+            StringTableExtrait.Get("FilePicker_Button_Browse", "Browse…", "de", "fr-CA"),
+            "UiLanguage de sur héritée fr : allemand");
+        // Rien de posé : anglais.
+        Cadre.VerifierEgal("Browse…",
+            StringTableExtrait.Get("FilePicker_Button_Browse", "Browse…", null, null),
+            "Aucune langue : anglais");
+    }
+
+    public static void Test_StringTable_CleAbsenteRepliSiteAppel()
+    {
+        // Clé absente de la table choisie : le repli anglais du
+        // site d'appel gagne — la table anglaise n'est PAS
+        // consultée en second (sémantique d'avant la fusion).
+        Cadre.VerifierEgal("REPLI",
+            StringTableExtrait.Resolve("fr", "Cle_Inexistante", "REPLI"),
+            "Clé absente (fr) : repli du site d'appel");
+        Cadre.VerifierEgal("REPLI",
+            StringTableExtrait.Resolve("en", "Cle_Inexistante", "REPLI"),
+            "Clé absente (en) : repli du site d'appel");
+        Cadre.VerifierEgal("REPLI",
+            StringTableExtrait.Resolve("xx", "Cle_Inexistante", "REPLI"),
+            "Table inconnue + clé absente : repli du site d'appel");
+        // Table inconnue, clé présente : table anglaise.
+        Cadre.VerifierEgal("Bold",
+            StringTableExtrait.Resolve("xx", "RichTextBox_Toolbar_Bold", "REPLI"),
+            "Table inconnue : anglais");
+        Cadre.VerifierEgal("Gras",
+            StringTableExtrait.Resolve("fr", "RichTextBox_Toolbar_Bold", "REPLI"),
+            "Table fr : Gras");
+    }
+
+    public static void Test_StringTable_PariteDesTables()
+    {
+        // Les 4 tables fusionnées portent exactement les mêmes
+        // clés (37 : 27 RichTextBox + 6 ColorPicker + 4 FilePicker),
+        // aucun texte vide.
+        var fr = StringTableExtrait.Table("fr");
+        var en = StringTableExtrait.Table("en");
+        var de = StringTableExtrait.Table("de");
+        var es = StringTableExtrait.Table("es");
+        Cadre.VerifierEgal(37, fr.Count, "Table FR : 37 clés");
+        Cadre.VerifierEgal(37, en.Count, "Table EN : 37 clés");
+        Cadre.VerifierEgal(37, de.Count, "Table DE : 37 clés");
+        Cadre.VerifierEgal(37, es.Count, "Table ES : 37 clés");
+        foreach (string cle in fr.Keys)
+        {
+            Cadre.Verifier(en.ContainsKey(cle) && de.ContainsKey(cle) && es.ContainsKey(cle),
+                $"Clé {cle} présente dans les 4 tables");
+            Cadre.Verifier(fr[cle].Length > 0 && en[cle].Length > 0
+                && de[cle].Length > 0 && es[cle].Length > 0,
+                $"Clé {cle} : aucun texte vide");
+        }
+        // Échantillons caractère pour caractère (fusion v59 :
+        // mêmes textes que les tables v58 des trois contrôles).
+        Cadre.VerifierEgal("Police", fr["RichTextBox_Toolbar_Font"], "FR Font");
+        Cadre.VerifierEgal("Schriftart", de["RichTextBox_Toolbar_Font"], "DE Font");
+        Cadre.VerifierEgal("¡Copiado!", es["ColorPicker_Copied"], "ES Copied");
+        Cadre.VerifierEgal("Ningún archivo seleccionado", es["FilePicker_Watermark_NoFile"], "ES Watermark");
+        Cadre.VerifierEgal("{0} mots · {1} caractères", fr["RichTextBox_StatusBar"], "FR StatusBar");
+    }
+
+    // -----------------------------------------------------------------
+    // BornesSecurite : gardes pures
+    // -----------------------------------------------------------------
+
+    public static void Test_Bornes_Pastilles()
+    {
+        Cadre.VerifierPresque(24.0, BornesExtrait.TaillePastille(24.0), 0, "Taille 24 inchangée");
+        Cadre.VerifierPresque(8.0, BornesExtrait.TaillePastille(2.0), 0, "Taille trop petite -> 8");
+        Cadre.VerifierPresque(8.0, BornesExtrait.TaillePastille(-5.0), 0, "Taille négative -> 8");
+        Cadre.VerifierPresque(256.0, BornesExtrait.TaillePastille(10000.0), 0, "Taille énorme -> 256");
+        Cadre.VerifierPresque(24.0, BornesExtrait.TaillePastille(double.NaN), 0, "NaN -> défaut 24");
+        Cadre.VerifierPresque(24.0, BornesExtrait.TaillePastille(double.PositiveInfinity), 0,
+            "+Infini -> défaut 24 (avant : Width=+Infini levait)");
+        Cadre.VerifierPresque(24.0, BornesExtrait.TaillePastille(double.NegativeInfinity), 0, "-Infini -> défaut 24");
+        Cadre.VerifierPresque(2.0, BornesExtrait.EspacementPastille(2.0), 0, "Espacement 2 inchangé");
+        Cadre.VerifierPresque(0.0, BornesExtrait.EspacementPastille(-1.0), 0, "Espacement négatif -> 0");
+        Cadre.VerifierPresque(64.0, BornesExtrait.EspacementPastille(500.0), 0, "Espacement énorme -> 64");
+        Cadre.VerifierPresque(2.0, BornesExtrait.EspacementPastille(double.PositiveInfinity), 0, "+Infini -> défaut 2");
+        Cadre.VerifierPresque(2.0, BornesExtrait.EspacementPastille(double.NaN), 0, "NaN -> défaut 2");
+    }
+
+    public static void Test_Bornes_Chemins()
+    {
+        Cadre.Verifier(BornesExtrait.CheminValide(null), "Chemin null valide (élément lui-même)");
+        Cadre.Verifier(BornesExtrait.CheminValide(""), "Chemin vide valide");
+        Cadre.Verifier(BornesExtrait.CheminValide("Id"), "Chemin simple valide");
+        Cadre.Verifier(BornesExtrait.CheminValide("Genre.Nom"), "Chemin pointé valide");
+        Cadre.Verifier(BornesExtrait.CheminValide("Extra[note]"), "Chemin indexeur valide");
+        Cadre.Verifier(BornesExtrait.CheminValide(new string('a', 512)), "512 caractères : valide");
+        Cadre.Verifier(!BornesExtrait.CheminValide(new string('a', 513)), "513 caractères : invalide");
+        Cadre.Verifier(!BornesExtrait.CheminValide(new string('a', 100000)), "100 000 caractères : invalide");
+        string segments32 = string.Join(".", Enumerable.Repeat("a", 32));
+        string segments33 = string.Join(".", Enumerable.Repeat("a", 33));
+        Cadre.Verifier(BornesExtrait.CheminValide(segments32), "32 segments : valide");
+        Cadre.Verifier(!BornesExtrait.CheminValide(segments33), "33 segments : invalide");
+        string segments1000 = string.Join(".", Enumerable.Repeat("a", 1000));
+        Cadre.Verifier(!BornesExtrait.CheminValide(segments1000), "1000 segments : invalide");
+    }
+
+    public static void Test_Bornes_Formats()
+    {
+        Cadre.VerifierEgal("dd/MM/yyyy", BornesExtrait.FormatBorne("dd/MM/yyyy", "DEFAUT"), "Format légitime inchangé");
+        Cadre.VerifierEgal("", BornesExtrait.FormatBorne("", "DEFAUT"), "Format vide inchangé (repli au site d'usage)");
+        Cadre.VerifierEgal(null, BornesExtrait.FormatBorne(null, "DEFAUT"), "Format null inchangé");
+        Cadre.VerifierEgal(new string('d', 256), BornesExtrait.FormatBorne(new string('d', 256), "DEFAUT"), "256 caractères : inchangé");
+        Cadre.VerifierEgal("DEFAUT", BornesExtrait.FormatBorne(new string('d', 257), "DEFAUT"), "257 caractères : défaut");
+        Cadre.VerifierEgal("DEFAUT", BornesExtrait.FormatBorne(new string('d', 1000000), "DEFAUT"), "Format d'1 Mo : défaut");
+    }
+
+    public static void Test_Bornes_CheminsReseau()
+    {
+        Cadre.Verifier(BornesExtrait.EstCheminReseau(@"\\serveur\partage\fichier.txt"), "UNC \\serveur : réseau");
+        Cadre.Verifier(BornesExtrait.EstCheminReseau("//serveur/partage"), "//serveur : réseau");
+        Cadre.Verifier(BornesExtrait.EstCheminReseau(@"\\?\UNC\serveur\partage"), @"\\?\UNC : réseau");
+        Cadre.Verifier(BornesExtrait.EstCheminReseau(@"  \\serveur\partage"), "Espaces de tête tolérés");
+        Cadre.Verifier(!BornesExtrait.EstCheminReseau(@"C:\Users\sam\Documents"), "Chemin local : pas réseau");
+        Cadre.Verifier(!BornesExtrait.EstCheminReseau("Documents/rapport.txt"), "Chemin relatif : pas réseau");
+        Cadre.Verifier(!BornesExtrait.EstCheminReseau(null), "Null : pas réseau");
+        Cadre.Verifier(!BornesExtrait.EstCheminReseau(""), "Vide : pas réseau");
+        Cadre.Verifier(!BornesExtrait.EstCheminReseau(@"\"), "Un seul antislash : pas réseau");
+    }
+
+    public static void Test_Bornes_PileToastEtMarges()
+    {
+        Cadre.VerifierEgal(0, BornesExtrait.NombreAExpulser(3, 10), "3 toasts, plafond 10 : 0 expulsion");
+        Cadre.VerifierEgal(0, BornesExtrait.NombreAExpulser(10, 10), "10 toasts : 0 expulsion");
+        Cadre.VerifierEgal(1, BornesExtrait.NombreAExpulser(11, 10), "11 toasts : 1 expulsion (le plus ancien)");
+        Cadre.VerifierEgal(90, BornesExtrait.NombreAExpulser(100, 10), "100 toasts : 90 expulsions");
+        Cadre.VerifierEgal(0, BornesExtrait.NombreAExpulser(100, -1), "Plafond négatif : aucun plafond");
+        Cadre.VerifierPresque(12.0, BornesExtrait.MargeFinie(12.0), 0, "Marge finie inchangée");
+        Cadre.VerifierPresque(-4.0, BornesExtrait.MargeFinie(-4.0), 0, "Marge négative légitime inchangée");
+        Cadre.VerifierPresque(0.0, BornesExtrait.MargeFinie(double.NaN), 0, "NaN -> 0 (Thickness(NaN) levait)");
+        Cadre.VerifierPresque(0.0, BornesExtrait.MargeFinie(double.PositiveInfinity), 0, "+Infini -> 0");
+        Cadre.VerifierPresque(0.0, BornesExtrait.MargeFinie(double.NegativeInfinity), 0, "-Infini -> 0");
+    }
+
+    private sealed class EgaliteExplosive
+    {
+        public override bool Equals(object? obj) => throw new InvalidOperationException("Equals hostile");
+        public override int GetHashCode() => 0;
+    }
+
+    public static void Test_Bornes_EgalSurEtPurge()
+    {
+        Cadre.Verifier(BornesExtrait.EgalSur("a", "a"), "Égalité normale");
+        Cadre.Verifier(!BornesExtrait.EgalSur("a", "b"), "Inégalité normale");
+        Cadre.Verifier(BornesExtrait.EgalSur(null, null), "Null = null");
+        Cadre.Verifier(!BornesExtrait.EgalSur(null, "a"), "Null != a");
+        var hostile = new EgaliteExplosive();
+        Cadre.Verifier(!BornesExtrait.EgalSur(hostile, "a"),
+            "Equals qui lève : pas égal, pas de crash");
+        Cadre.Verifier(!BornesExtrait.EgalSur("a", hostile),
+            "Equals qui lève (sens inverse) : pas égal, pas de crash");
+
+        var cache = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        for (int i = 0; i < 10; i++) cache["k" + i] = i;
+        BornesExtrait.PurgerSiPlein(cache, 1024);
+        Cadre.VerifierEgal(10, cache.Count, "Sous le seuil : cache intact");
+        BornesExtrait.PurgerSiPlein(cache, 10);
+        Cadre.VerifierEgal(0, cache.Count, "Au seuil : cache purgé");
+    }
+}

@@ -475,9 +475,19 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
      "parsed) -> retour de parsed (l'appelant applique Clamp, comme CoerceValue le "
      "faisait) ; SyncTextFromValue() final (reformatage d'affichage) -> return false "
      "(texte invalide = valeur inchangée)."),
+    ("extrait", "NumericUpDownCustom.cs",
+     "internal const int LongueurMaxFormat",
+     "internal const int LongueurMaxFormat",
+     [("internal const int", "public const int")], None,
+     "plafond du format (v59, lot 2C : 256 caractères), verbatim sauf visibilité.", 4),
+    ("expression", "NumericUpDownCustom.cs",
+     "internal static string? PlafonnerFormat(string? format)",
+     [("internal static string? PlafonnerFormat", "public static string? PlafonnerFormat")],
+     None,
+     "plafonnement du format (v59, lot 2C), verbatim sauf visibilité.", 4),
     ("corps", "NumericUpDownCustom.cs", "private void SyncTextFromValue()",
      "    public static string Formater(double valeur, string? format, CultureInfo culture)",
-     [("if (_valueBox == null) return;\n", ""),
+     [("if (_valueBox == null) return;\n", "format = PlafonnerFormat(format);\n"),
       ("_valueBox.Text = Format != null\n"
        "                ? Value.ToString(Format, CultureInfo.CurrentCulture)\n"
        "                : Value.ToString(CultureInfo.CurrentCulture);",
@@ -489,7 +499,10 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
      None,
      "corps de SyncTextFromValue : affectations _valueBox.Text -> retours ; DP "
      "Value/Format et CurrentCulture -> paramètres ; le try/catch "
-     "FormatException v57 (C5, repli nombre brut) est conservé tel quel."),
+     "FormatException v57 (C5, repli nombre brut) est conservé tel quel ; "
+     "le paramètre format est plafonné en tête (v59, lot 2C : dans le "
+     "contrôle, c'est la coercition DP CoerceFormat qui plafonne la "
+     "valeur effective lue par SyncTextFromValue)."),
     ("methode", "NumericUpDownCustom.cs",
      "private static object CoerceMinimum(DependencyObject d, object baseValue)",
      [("private static object CoerceMinimum(DependencyObject d, object baseValue)",
@@ -572,8 +585,8 @@ travail("Pagination.g.cs", ["System", "System.Collections.Generic"], [
      "private static object CoerceMaxVisiblePages(DependencyObject d, object baseValue)",
      [("private static object CoerceMaxVisiblePages(DependencyObject d, object baseValue)",
        "public static int CoerceMaxVisiblePages(int baseValue)"),
-      ("return Math.Max(0, (int)baseValue);", "return Math.Max(0, baseValue);")],
-     None, "callback DP -> fonction pure ; corps inchangé.", 4),
+      ("return Math.Clamp((int)baseValue, 0, 100);", "return Math.Clamp(baseValue, 0, 100);")],
+     None, "callback DP -> fonction pure ; corps inchangé (plafond 100 v59).", 4),
     ("texte", "}\n"),
 ])
 
@@ -794,17 +807,17 @@ travail("AutoComplete.g.cs",
      "extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.", 4),
     ("methode", "AutoCompleteBoxCustom.cs",
      "private static object? GetPathValue(object? item, string? path)",
-     [("private static object? GetPathValue", "public static object? GetPathValue")],
+     [("BornesSecurite", "BornesExtrait"), ("private static object? GetPathValue", "public static object? GetPathValue")],
      None, "verbatim sauf visibilité (même résolution que ComboBoxCustom).", 4),
     ("methode", "AutoCompleteBoxCustom.cs",
      "private static object? ResolvePathSegment(object current, string segment)",
      None, None, "verbatim.", 4),
     ("methode", "AutoCompleteBoxCustom.cs",
      "private static object? ResolvePropertyValue(object current, string name)",
-     None, None, "verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).", 4),
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).", 4),
     ("methode", "AutoCompleteBoxCustom.cs",
      "private static object? ResolveIndexerValue(object current, string key)",
-     None, None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
     ("methode", "AutoCompleteBoxCustom.cs",
      "private bool MatchesFilter(object item, string filtre)",
      [("private bool MatchesFilter(object item, string filtre)",
@@ -860,17 +873,17 @@ travail("SearchBox.g.cs",
      "ci-dessous.", 4),
     ("methode", "SearchBoxCustom.cs",
      "private static object? GetPathValue(object? item, string? path)",
-     [("private static object? GetPathValue", "public static object? GetPathValue")],
+     [("BornesSecurite", "BornesExtrait"), ("private static object? GetPathValue", "public static object? GetPathValue")],
      None, "verbatim sauf visibilité (même résolution que ComboBoxCustom).", 4),
     ("methode", "SearchBoxCustom.cs",
      "private static object? ResolvePathSegment(object current, string segment)",
      None, None, "verbatim.", 4),
     ("methode", "SearchBoxCustom.cs",
      "private static object? ResolvePropertyValue(object current, string name)",
-     None, None, "verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).", 4),
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).", 4),
     ("methode", "SearchBoxCustom.cs",
      "private static object? ResolveIndexerValue(object current, string key)",
-     None, None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
     ("methode", "SearchBoxCustom.cs",
      "private bool MatchesSuggestionFilter(object item, string filtre)",
      [("private bool MatchesSuggestionFilter(object item, string filtre)",
@@ -890,7 +903,7 @@ travail("SearchBox.g.cs",
 #    + force du mot de passe (PasswordRevealCustom.ComputeStrength)
 # ==================================================================
 travail("RegexValidation.g.cs",
-        ["System", "System.Text.RegularExpressions"], [
+        ["System", "System.Collections.Generic", "System.Text.RegularExpressions"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "// Simulateur du couple CompileMask/ValidateText de TextBoxCustom :\n"
               "// les DP InputMask/Text/ErrorMessage deviennent des propriétés,\n"
@@ -903,13 +916,26 @@ travail("RegexValidation.g.cs",
               "    public bool IsValid { get; private set; } = true;\n"
               "    public string MessageErreur { get; private set; } = string.Empty;\n"
               "    private Regex? _maskRegex;\n"
-              "    private bool _maskInvalid;\n\n"),
+              "    private bool _maskInvalid;\n"
+              "    private static readonly Dictionary<string, Regex?> CacheMasques = new(StringComparer.Ordinal);\n"
+              "    private static readonly object VerrouCacheMasques = new();\n\n"),
+    ("extrait", "TextBoxCustom.cs",
+     "internal const int LongueurMaxPatternRegex",
+     "internal const int RegexCacheMax",
+     None, None,
+     "plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.", 4),
+    ("methode", "TextBoxCustom.cs",
+     "private static Regex? ObtenirRegexMasque(string pattern)",
+     None, None,
+     "cache de compilation borné (v59, lot 2C), verbatim : pattern trop "
+     "long -> null sans compilation, purge totale à 32 entrées.", 4),
     ("methode", "TextBoxCustom.cs", "private void CompileMask()",
      [("private void CompileMask()", "public void CompileMask()")],
      None,
      "verbatim sauf visibilité. Le Regex v57 est construit ancré strict "
-     "(\\A(?:...)\\z) avec timeout de 100 ms ; le catch "
-     "RegexMatchTimeoutException de ValidateText est dans le corps verbatim.", 4),
+     "(\\A(?:...)\\z) avec timeout de 100 ms (dans ObtenirRegexMasque, "
+     "v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText "
+     "est dans le corps verbatim.", 4),
     ("methode", "TextBoxCustom.cs", "private void ValidateText()",
      [("private void ValidateText()", "public void ValidateText()"),
       ("SetValue(IsValidPropertyKey, valid);", "IsValid = valid;"),
@@ -930,12 +956,24 @@ travail("RegexValidation.g.cs",
               "    public string? RegexError { get; private set; }\n"
               "    private Regex? _customRegex;\n"
               "    private bool _customRegexInvalid;\n"
-              "    private string? _customRegexError;\n\n"),
+              "    private string? _customRegexError;\n"
+              "    private static readonly Dictionary<string, (Regex? Regex, string? Erreur)> CacheRegexCustom = new(StringComparer.Ordinal);\n"
+              "    private static readonly object VerrouCacheRegexCustom = new();\n\n"),
+    ("extrait", "PasswordBoxCustom.cs",
+     "internal const int LongueurMaxPatternRegex",
+     "internal const int RegexCacheMax",
+     None, None,
+     "plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.", 4),
+    ("methode", "PasswordBoxCustom.cs",
+     "private static (Regex? Regex, string? Erreur) ObtenirRegexCustom(string pattern)",
+     None, None,
+     "cache de compilation borné (v59, lot 2C), verbatim : pattern trop "
+     "long -> erreur explicite sans compilation, purge totale à 32 entrées.", 4),
     ("methode", "PasswordBoxCustom.cs", "private void CompileCustomRegex()",
      [("private void CompileCustomRegex()", "public void CompileCustomRegex()")],
      None,
      "verbatim sauf visibilité (Regex v57 ancré strict \\A...\\z, timeout "
-     "100 ms).", 4),
+     "100 ms, dans ObtenirRegexCustom v59 lot 2C).", 4),
     ("methode", "PasswordBoxCustom.cs", "private void ValidateCustomRegex()",
      [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()")],
      None,
@@ -952,12 +990,24 @@ travail("RegexValidation.g.cs",
               "    public string? RegexError { get; private set; }\n"
               "    private Regex? _customRegex;\n"
               "    private bool _customRegexInvalid;\n"
-              "    private string? _customRegexError;\n\n"),
+              "    private string? _customRegexError;\n"
+              "    private static readonly Dictionary<string, (Regex? Regex, string? Erreur)> CacheRegexCustom = new(StringComparer.Ordinal);\n"
+              "    private static readonly object VerrouCacheRegexCustom = new();\n\n"),
+    ("extrait", "PasswordRevealCustom.cs",
+     "internal const int LongueurMaxPatternRegex",
+     "internal const int RegexCacheMax",
+     None, None,
+     "plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.", 4),
+    ("methode", "PasswordRevealCustom.cs",
+     "private static (Regex? Regex, string? Erreur) ObtenirRegexCustom(string pattern)",
+     None, None,
+     "cache de compilation borné (v59, lot 2C), verbatim : pattern trop "
+     "long -> erreur explicite sans compilation, purge totale à 32 entrées.", 4),
     ("methode", "PasswordRevealCustom.cs", "private void CompileCustomRegex()",
      [("private void CompileCustomRegex()", "public void CompileCustomRegex()")],
      None,
      "verbatim sauf visibilité (Regex v57 ancré strict \\A...\\z, timeout "
-     "100 ms).", 4),
+     "100 ms, dans ObtenirRegexCustom v59 lot 2C).", 4),
     ("methode", "PasswordRevealCustom.cs", "private void ValidateCustomRegex()",
      [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()"),
       ("_customRegex.IsMatch(Password)", "_customRegex.IsMatch(Password ?? string.Empty)")],
@@ -979,13 +1029,20 @@ travail("PasswordStrength.g.cs",
      None, None,
      "les 4 regex Unicode de types de caractères (v57, C21 : \\p{Ll} "
      "\\p{Lu} \\p{Nd}), verbatim.", 4),
+    ("extrait", "PasswordRevealCustom.cs",
+     "internal const int LongueurMaxTexteRegex",
+     "internal const int LongueurMaxTexteRegex",
+     None, None,
+     "plafond du balayage de force (v59, lot 2C : 100000 caractères), verbatim.", 4),
     ("methode", "PasswordRevealCustom.cs",
      "private static PasswordStrength ComputeStrength(string password)",
      [("private static PasswordStrength ComputeStrength(string password)",
        "public static PasswordStrength ComputeStrength(string password)")],
      None,
      "verbatim sauf visibilité (longueur en scalaires Unicode par "
-     "EnumerateRunes, v57 C22 — d'où le using System.Text).", 4),
+     "EnumerateRunes, v57 C22 — d'où le using System.Text ; balayage "
+     "borné v59 lot 2C : types cherchés dans les 100000 premiers "
+     "caractères, longueur comptée jusqu'à 12).", 4),
     ("texte", "}\n"),
 ])
 
@@ -1007,17 +1064,57 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic"], [
               "    private static readonly char[] SeparateursTags = { ',', ';', '\\t', '\\r', '\\n' };\n"
               "    private int _suspensionsRebuild;\n"
               "    private bool _rebuildEnAttente;\n"
+              "    private readonly Dictionary<string, int> _miroirTags = new(StringComparer.Ordinal);\n"
+              "    private int _miroirTotal;\n"
               "    private void RebuildTags() { if (_suspensionsRebuild > 0) { _rebuildEnAttente = true; return; } NombreRebuilds++; }\n\n"),
+    ("extrait", "TagBoxCustom.cs",
+     "internal const int LongueurMaxTag",
+     "internal const int PlafondTotalTags",
+     None, None,
+     "plafonds de sécurité (v59, lot 2C : tag 1024, lot 1000 ajouts / "
+     "10000 morceaux, total 5000), verbatim.", 4),
+    ("methode", "TagBoxCustom.cs", "private void ReconstruireMiroir()",
+     None, None, "verbatim (miroir de présence O(1), v59 lot 2C).", 4),
+    ("methode", "TagBoxCustom.cs", "private void MiroirAjouter(object? item)",
+     None, None, "verbatim.", 4),
+    ("methode", "TagBoxCustom.cs", "private void MiroirRetirer(object? item)",
+     None, None, "verbatim.", 4),
+    ("methode", "TagBoxCustom.cs", "private bool ContientTag(string tag)",
+     None, None, "verbatim (présence O(1) + filet de resynchronisation).", 4),
+    ("methode", "TagBoxCustom.cs",
+     "internal static string? NormaliserTag(string? texte)",
+     [("internal static string? NormaliserTag", "public static string? NormaliserTag")],
+     None, "verbatim sauf visibilité (Trim + longueur max, v59 lot 2C).", 4),
+    ("expression", "TagBoxCustom.cs",
+     "internal static int LimiteEffectiveTags(int maxTags)",
+     [("internal static int LimiteEffectiveTags", "public static int LimiteEffectiveTags")],
+     None, "verbatim sauf visibilité (MaxTags borné au plafond total).", 4),
+    ("methode", "TagBoxCustom.cs",
+     "internal static IEnumerable<string> DecouperEnMorceaux(string texte, int maxMorceaux)",
+     [("internal static IEnumerable<string> DecouperEnMorceaux",
+       "public static IEnumerable<string> DecouperEnMorceaux")],
+     None,
+     "verbatim sauf visibilité (découpage paresseux borné, v59 lot 2C : "
+     "même résultat que Split, sans le tableau complet).", 4),
+    ("expression", "TagBoxCustom.cs",
+     "internal static string TextePastille(string? tag)",
+     [("internal static string TextePastille", "public static string TextePastille")],
+     None, "verbatim sauf visibilité (texte de pastille plafonné).", 4),
     ("methode", "TagBoxCustom.cs", "public bool TryAddTag(string? texte)",
-     [("Tags.Add(tag);", "Tags.Add(tag); RebuildTags();")], None,
-     "verbatim + RebuildTags() après l'ajout : simule le "
-     "CollectionChanged réel (Tags_CollectionChanged -> RebuildTags, "
-     "suspendu pendant un lot v58).", 4),
+     [("Tags.Add(tag);", "Tags.Add(tag); MiroirAjouter(tag); RebuildTags();")], None,
+     "verbatim + MiroirAjouter(tag) et RebuildTags() après l'ajout : "
+     "simule le CollectionChanged réel (Tags_CollectionChanged met le "
+     "miroir à jour puis RebuildTags, suspendu pendant un lot v58).", 4),
     ("methode", "TagBoxCustom.cs", "public int AddTagsFromText(string? texte)",
      None, None, "verbatim (v58 : séparateurs , ; tabulation et retours, "
-     "rebuild regroupé en lot).", 4),
+     "rebuild regroupé en lot ; v59 lot 2C : plafonds par lot via "
+     "DecouperEnMorceaux).", 4),
     ("methode", "TagBoxCustom.cs", "public bool RemoveTag(string tag)",
-     None, None, "verbatim.", 4),
+     [("return Tags.Remove(tag);",
+       "bool retire = Tags.Remove(tag); if (retire) MiroirRetirer(tag); return retire;")],
+     None,
+     "verbatim + MiroirRetirer(tag) quand le retrait réussit : simule "
+     "le CollectionChanged réel (v59, lot 2C).", 4),
     ("methode", "TagBoxCustom.cs",
      "internal static double AssainirEspacement(double valeur)",
      [("internal static double AssainirEspacement", "public static double AssainirEspacement")],
@@ -1027,6 +1124,37 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic"], [
      [("internal static double CalculerLargeurSaisie", "public static double CalculerLargeurSaisie")],
      None, "verbatim sauf visibilité (largeur cible stable : reste - 1 px "
      "de jeu, v58 anti-oscillation).", 4),
+    ("texte", "}\n"),
+])
+
+# ==================================================================
+# 9b. IconTintHelper — logique pure de teinte (v59, lot 2C)
+# ==================================================================
+travail("IconTint.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "// Logique pure d'IconTintHelper (teinte d'icônes partagée,\n"
+              "// v59 lot 2C) : garde de dimensions, boucle de teinte Bgra32\n"
+              "// et scan monochrome. Le reste du helper (conversion WPF,\n"
+              "// cache) n'est pas extractible sans WPF : il est prouvé par\n"
+              "// les scénarios SEC du StressTest sous Windows.\n"
+              "public static class TeinteIconesExtrait\n{\n"),
+    ("extrait", "Common.cs",
+     "internal const long PixelsMax",
+     "internal const long PixelsMax",
+     [("internal const long", "public const long")], None,
+     "plafond de pixels teintés (v59, lot 2C : 4 Mpx), verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static bool DimensionsAcceptables(int largeur, int hauteur)",
+     [("internal static bool DimensionsAcceptables", "public static bool DimensionsAcceptables")],
+     None, "verbatim sauf visibilité (garde anti-bombe de décompression).", 4),
+    ("methode", "Common.cs",
+     "internal static void TeinterPixels(byte[] pixels, byte bleu, byte vert, byte rouge)",
+     [("internal static void TeinterPixels", "public static void TeinterPixels")],
+     None, "verbatim sauf visibilité (même boucle que les anciens sites).", 4),
+    ("methode", "Common.cs",
+     "internal static bool EstMonochromePixels(byte[] pixels)",
+     [("internal static bool EstMonochromePixels", "public static bool EstMonochromePixels")],
+     None, "verbatim sauf visibilité (même verdict que l'ancien scan Button).", 4),
     ("texte", "}\n"),
 ])
 
@@ -1144,6 +1272,33 @@ travail("Compteurs.g.cs", ["System", "System.Text"], [
 ])
 
 # ==================================================================
+# 10d. RichTextBoxCustom — politique de collage pure (v59, Lot 2E)
+# PastePolicy/PasteInput/PasteDecision/PasteAction sont imbriqués
+# dans RichTextBoxCustom mais sans aucun type WPF (formats et
+# tailles en primitives) : extraction verbatim sauf visibilité.
+# ==================================================================
+travail("PastePolicy.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"),
+    ("extrait_equilibre", "RichTextBoxCustom.cs", "internal enum PasteAction",
+     [("internal enum PasteAction", "public enum PasteAction")],
+     None, "verbatim sauf visibilité (actions de collage, v59 Lot 2E).", 0),
+    ("extrait_equilibre", "RichTextBoxCustom.cs", "internal readonly struct PasteInput",
+     [("internal readonly struct PasteInput", "public readonly struct PasteInput")],
+     None, "verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).", 0),
+    ("extrait_equilibre", "RichTextBoxCustom.cs", "internal readonly struct PasteDecision",
+     [("internal readonly struct PasteDecision", "public readonly struct PasteDecision")],
+     None, "verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).", 0),
+    ("extrait_equilibre", "RichTextBoxCustom.cs", "internal static class PastePolicy",
+     [("internal static class PastePolicy", "public static class PastePolicy"),
+      ("internal const", "public const"),
+      ("internal static PasteDecision Decide", "public static PasteDecision Decide"),
+      ("internal static string PreferredFormat", "public static string PreferredFormat")],
+     None,
+     "verbatim sauf visibilité (XAML refusé par défaut, plafonds "
+     "texte/RTF/image/XAML, repli RTF géant -> texte brut).", 0),
+])
+
+# ==================================================================
 # 11. Common.cs — LanguageResolver + SilentUpdate
 # ==================================================================
 travail("Langue.g.cs", ["System"], [
@@ -1194,6 +1349,118 @@ travail("Langue.g.cs", ["System"], [
      "La logique v57 (switch statement ; hors des 4, l'étiquette effective "
      "gagne — UiLanguage posée d'abord, C12 — avec repli héritée si "
      "l'étiquette est illisible) est dans le corps verbatim.", 4),
+    ("texte", "}\n"),
+])
+
+# ==================================================================
+# 12. Common.cs — StringTable + BornesSecurite (v59, Lot 2A)
+# ==================================================================
+travail("Lot2A.g.cs", ["System", "System.Collections.Concurrent", "System.Collections.Generic"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class StringTableExtrait\n{\n"),
+    ("extrait", "Common.cs",
+     "private static readonly Dictionary<string, string> Fr = new()",
+     "};",
+     [("private static readonly", "public static readonly")],
+     None, "verbatim sauf visibilité (table FR fusionnée v59).", 4),
+    ("extrait", "Common.cs",
+     "private static readonly Dictionary<string, string> En = new()",
+     "};",
+     [("private static readonly", "public static readonly")],
+     None, "verbatim sauf visibilité (table EN fusionnée v59).", 4),
+    ("extrait", "Common.cs",
+     "private static readonly Dictionary<string, string> De = new()",
+     "};",
+     [("private static readonly", "public static readonly")],
+     None, "verbatim sauf visibilité (table DE fusionnée v59).", 4),
+    ("extrait", "Common.cs",
+     "private static readonly Dictionary<string, string> Es = new()",
+     "};",
+     [("private static readonly", "public static readonly")],
+     None, "verbatim sauf visibilité (table ES fusionnée v59).", 4),
+    ("methode", "Common.cs",
+     "internal static IReadOnlyDictionary<string, string> Table(string tableKey)",
+     [("internal static IReadOnlyDictionary", "public static IReadOnlyDictionary")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static string Resolve(string tableKey, string cle, string repliAnglais)",
+     [("internal static string Resolve", "public static string Resolve")],
+     None, "verbatim sauf visibilité (clé absente -> repli du site d'appel).", 4),
+    ("methode", "Common.cs",
+     "internal static string Get(string cle, string repliAnglais, string? uiLanguage, string? inheritedTag)",
+     [("internal static string Get", "public static string Get"),
+      ("LanguageResolver.ResolveTableKey", "LangueExtrait.ResolveTableKey")],
+     None,
+     "verbatim sauf visibilité ; LanguageResolver -> LangueExtrait "
+     "(même extraction, Langue.g.cs).", 4),
+    ("texte", "}\n\n"
+              "public static class BornesExtrait\n{\n"),
+    ("extrait", "Common.cs",
+     "internal const int MaxPastillesAffichees",
+     "internal const int MaxPastillesAffichees",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité.", 4),
+    ("extrait", "Common.cs",
+     "internal const int MaxToastsParPile",
+     "internal const int MaxToastsParPile",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité.", 4),
+    ("extrait", "Common.cs",
+     "internal const int MaxLongueurChemin",
+     "internal const int MaxLongueurChemin",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité.", 4),
+    ("extrait", "Common.cs",
+     "internal const int MaxSegmentsChemin",
+     "internal const int MaxSegmentsChemin",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité.", 4),
+    ("extrait", "Common.cs",
+     "internal const int MaxLongueurFormat",
+     "internal const int MaxLongueurFormat",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité.", 4),
+    ("extrait", "Common.cs",
+     "internal const int SeuilPurgeCacheChemin",
+     "internal const int SeuilPurgeCacheChemin",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static double TaillePastille(double valeur)",
+     [("internal static double TaillePastille", "public static double TaillePastille")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static double EspacementPastille(double valeur)",
+     [("internal static double EspacementPastille", "public static double EspacementPastille")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static bool CheminValide(string? chemin)",
+     [("internal static bool CheminValide", "public static bool CheminValide")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static string? FormatBorne(string? format, string defaut)",
+     [("internal static string? FormatBorne", "public static string? FormatBorne")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static bool EstCheminReseau(string? chemin)",
+     [("internal static bool EstCheminReseau", "public static bool EstCheminReseau")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static int NombreAExpulser(int compte, int plafond)",
+     [("internal static int NombreAExpulser", "public static int NombreAExpulser")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static double MargeFinie(double valeur)",
+     [("internal static double MargeFinie", "public static double MargeFinie")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static bool EgalSur(object? a, object? b)",
+     [("internal static bool EgalSur", "public static bool EgalSur")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "Common.cs",
+     "internal static void PurgerSiPlein<TKey, TValue>(",
+     [("internal static void PurgerSiPlein", "public static void PurgerSiPlein")],
+     None, "verbatim sauf visibilité.", 4),
     ("texte", "}\n"),
 ])
 
@@ -1424,7 +1691,7 @@ travail("ComboBox.g.cs",
      None, None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs",
      "private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue, bool comparerIndex = false)",
-     [("SetCurrentValue(SelectedItemProperty, newItem);", "SelectedItem = newItem;"),
+     [("BornesSecurite", "BornesExtrait"), ("SetCurrentValue(SelectedItemProperty, newItem);", "SelectedItem = newItem;"),
       ("SetCurrentValue(SelectedIndexProperty, newIndex);", "SelectedIndex = newIndex;"),
       ("SetCurrentValue(SelectedValueProperty, newValue);", "SelectedValue = newValue;"),
       ("RefreshDisplayText();\n", ""),
@@ -1487,27 +1754,27 @@ travail("ComboBox.g.cs",
      "private static List<object?> MaterializeItems(System.Collections.IEnumerable? source)",
      None, None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs", "private int IndexOfItem(object? item)",
-     [("private int IndexOfItem", "public int IndexOfItem")],
+     [("BornesSecurite", "BornesExtrait"), ("private int IndexOfItem", "public int IndexOfItem")],
      None, "verbatim sauf visibilité (vérification d'invariants).", 4),
     ("methode", "ComboBoxCustom.cs", "private int IndexOfValue(object? value)",
-     [("private int IndexOfValue", "public int IndexOfValue")],
+     [("BornesSecurite", "BornesExtrait"), ("private int IndexOfValue", "public int IndexOfValue")],
      None, "verbatim sauf visibilité (vérification d'invariants).", 4),
     ("methode", "ComboBoxCustom.cs",
      "private static bool ContainsItem(List<object?> cache, object? item)",
-     None, None, "verbatim.", 4),
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs",
      "private static object? GetPathValue(object? item, string? path)",
-     [("private static object? GetPathValue", "public static object? GetPathValue")],
+     [("BornesSecurite", "BornesExtrait"), ("private static object? GetPathValue", "public static object? GetPathValue")],
      None, "verbatim sauf visibilité.", 4),
     ("methode", "ComboBoxCustom.cs",
      "private static object? ResolvePathSegment(object current, string segment)",
      None, None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs",
      "private static object? ResolvePropertyValue(object current, string name)",
-     None, None, "verbatim.", 4),
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs",
      "private static object? ResolveIndexerValue(object current, string key)",
-     None, None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
     ("methode", "ComboBoxCustom.cs", "private string GetDisplayText(object? item)",
      [("private string GetDisplayText(object? item)",
        "public static string GetDisplayText(object? item, string? displayMemberPath)")],

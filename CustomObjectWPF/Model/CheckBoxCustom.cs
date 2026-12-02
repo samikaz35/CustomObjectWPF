@@ -19,8 +19,33 @@ using WPF = System.Windows;
 
 namespace CustomObjectWPF.Model;
 
+/// <summary>
+/// Case à cocher personnalisable (taille, espacement, crochet,
+/// survol). Hérite de CheckBox : IsChecked, Checked/Unchecked,
+/// bindings TwoWay et clavier (Espace) fonctionnent sans code
+/// supplémentaire.
+/// Template en XAML (Model/CheckBoxCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_...
+/// sont le contrat du template (voir [TemplatePart] ci-dessous).
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_ContentPanel", Type = typeof(StackPanel))]
+[TemplatePart(Name = "PART_CheckBoxBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_OptionMark", Type = typeof(Path))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
 public class CheckBoxCustom : Controls.CheckBox
 {
+
+    // v59 : le template vit en XAML (Model/CheckBoxCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur CheckBoxCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static CheckBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(CheckBoxCustom),
+            new FrameworkPropertyMetadata(typeof(CheckBoxCustom)));
+    }
     #region Dependency Properties
 
     public static readonly DependencyProperty CornerRadiusProperty =
@@ -53,7 +78,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BoxSize),
             typeof(double),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(14.0));
+            new PropertyMetadata(14.0, null, CoerceBoxSize));
 
     /// <summary>
     /// Espacement horizontal (en px) entre la case et le libellé.
@@ -63,7 +88,27 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BoxSpacing),
             typeof(double),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(5.0));
+            new PropertyMetadata(5.0, null, CoerceBoxSpacing));
+
+    // Gardes géométriques (v59, sécurité §2.8) : une taille ou un
+    // espacement non fini (NaN / ±Infini, ex. : binding depuis des
+    // données) retombe sur le défaut, un négatif sur 0 — avant, le
+    // binding de template échouait en silence et le
+    // DoubleToLeftMarginConverter levait sur Thickness(NaN).
+    // CHANGEMENT DE COMPORTEMENT (v59) : BoxSize/BoxSpacing
+    // négatifs ou non finis sont bornés au lieu d'être ignorés
+    // par le moteur de binding (même motif que CoerceBarHeight).
+    private static object CoerceBoxSize(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 14.0;
+    }
+
+    private static object CoerceBoxSpacing(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 5.0;
+    }
 
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
@@ -248,7 +293,6 @@ public class CheckBoxCustom : Controls.CheckBox
 
     public CheckBoxCustom()
     {
-        Template = BuildTemplate();
         // V1 (v53) : le libellé suit le thème (blanc en sombre, noir
         // en clair). Cause trouvée : le style implicite WPF du CheckBox
         // pose Foreground = ControlTextBrush (noir) par un Setter, et
@@ -303,15 +347,15 @@ public class CheckBoxCustom : Controls.CheckBox
         }
     }
 
-    // Note : contrairement à l'ancienne version, CheckColor et BorderHover
-    // n'ont plus besoin de reconstruire le template à chaque changement :
-    // ce sont maintenant des bindings dynamiques (voir BuildTemplate).
+    // Note : CheckColor et BorderHover sont des bindings dynamiques
+    // dans le template XAML (Model/CheckBoxCustom.xaml) : aucun
+    // callback n'a besoin de reconstruire quoi que ce soit.
 
     #endregion
 
     #region Néon (lueur sur la case, libellé net)
 
-    // La lueur est appliquée sur la case ("checkBoxBorder"), pas sur le contrôle
+    // La lueur est appliquée sur la case ("PART_CheckBoxBorder"), pas sur le contrôle
     // entier : le libellé à côté reste net et lisible.
     private Border _glowBox;
 
@@ -322,9 +366,9 @@ public class CheckBoxCustom : Controls.CheckBox
         // d'utilisateur est là, le helper se retire ; sinon il pose
         // la référence au thème ou la retombée ancêtre (lot G).
         _themeForeground.Refresh();
-        _glowBox = Template.FindName("checkBoxBorder", this) as Border;
+        _glowBox = GetTemplateChild("PART_CheckBoxBorder") as Border;
         RefreshNeon();
-        AttachBadge(Template.FindName("contentPanel", this) as Controls.StackPanel);
+        AttachBadge(GetTemplateChild("PART_ContentPanel") as Controls.StackPanel);
     }
 
     private void RefreshNeon()
@@ -381,156 +425,11 @@ public class CheckBoxCustom : Controls.CheckBox
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        // Grille racine (v38, badge) : la pastille doit se poser EN
-        // SURIMPRESSION sur un coin du controle — impossible dans le
-        // StackPanel horizontal (elle se rangerait apres le libelle).
-        // La grille ne change rien au layout : le panneau garde sa
-        // place, centre verticalement comme avant.
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "rootGrid";
-
-        FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
-        panel.Name = "contentPanel";
-
-        panel.SetValue(Controls.StackPanel.OrientationProperty, Controls.Orientation.Horizontal);
-        panel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "checkBoxBorder";
-
-        // Taille de la case pilotée par BoxSize (binding dynamique)
-        border.SetBinding(
-            Controls.Border.WidthProperty,
-            new WPF.Data.Binding(nameof(BoxSize))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        border.SetBinding(
-            Controls.Border.HeightProperty,
-            new WPF.Data.Binding(nameof(BoxSize))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        // Crochet : binding dynamique sur CheckColor (pas de snapshot),
-        // et pas de taille fixe -> il grandit avec BoxSize (Stretch Uniform).
-        FrameworkElementFactory path = new(typeof(WPF.Shapes.Path));
-        path.Name = "optionMark";
-
-        path.SetValue(
-            WPF.Shapes.Path.DataProperty,
-            Geometry.Parse(
-                "F1 M 9.97498,1.22334L 4.6983,9.09834L 4.52164,9.09834L 0,5.19331L 1.27664,3.52165L 4.255,6.08833L 8.33331,1.52588e-005L 9.97498,1.22334 Z"));
-
-        path.SetBinding(
-            WPF.Shapes.Shape.FillProperty,
-            new WPF.Data.Binding(nameof(CheckColor))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        path.SetValue(FrameworkElement.MarginProperty, new Thickness(2));
-        path.SetValue(WPF.Shapes.Shape.StretchProperty, Stretch.Uniform);
-        path.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        path.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        path.SetValue(UIElement.OpacityProperty, 0.0);
-
-        border.AppendChild(path);
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding(nameof(Content))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        // Espacement case/libellé piloté par BoxSpacing (via converter)
-        presenter.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(BoxSpacing))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent),
-                Converter = new DoubleToLeftMarginConverter()
-            });
-
-        presenter.SetValue(
-            Controls.ContentPresenter.VerticalAlignmentProperty,
-            VerticalAlignment.Center);
-
-        panel.AppendChild(border);
-        panel.AppendChild(presenter);
-
-        rootGrid.AppendChild(panel);
-
-        Controls.ControlTemplate template = new(typeof(CheckBoxCustom));
-        template.VisualTree = rootGrid;
-
-        // Coché : affiche le crochet.
-        // (Le fond reste celui de Background, déjà implémenté par défaut sur CheckBox.)
-        Trigger checkedTrigger = new()
-        {
-            Property = ToggleButton.IsCheckedProperty,
-            Value = true
-        };
-        checkedTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            Value = 1.0,
-            TargetName = "optionMark"
-        });
-        template.Triggers.Add(checkedTrigger);
-
-        // Survol : bordure BorderHover (binding dynamique, pas de snapshot)
-        Trigger mouseTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        mouseTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "checkBoxBorder",
-            Value = new WPF.Data.Binding(nameof(BorderHover))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            }
-        });
-        template.Triggers.Add(mouseTrigger);
-
-        return template;
-    }
+    // Le template vit en XAML (Model/CheckBoxCustom.xaml, v59) :
+    // grille racine, panneau horizontal, case (PART_CheckBoxBorder)
+    // + crochet (PART_OptionMark, opacité pilotée par le trigger
+    // IsChecked), libellé (PART_ContentPresenter, marge BoxSpacing
+    // via DoubleToLeftMarginConverter), survol BorderHover.
 
     #endregion
 }

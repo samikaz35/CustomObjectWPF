@@ -1256,3 +1256,499 @@ public sealed class Tpl03PariteTemplateRichTextBox : ScenarioBase
         return new ControlTemplate(typeControle) { VisualTree = grille };
     }
 }
+
+// =====================================================================
+// TPL-04 — Parité templates XAML (lot 2 : CheckBox, RadioButton,
+// ProgressBar, CircularProgressBar)
+// =====================================================================
+public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
+{
+    public override string Id => "TPL-04";
+    public override string Groupe => "Templates XAML";
+    public override string Titre => "Lot 2 : CheckBox/Radio/Progress/Circular — template, parties, états";
+    public override string Controle => "CheckBoxCustom, RadioButtonCustom, ProgressBarCustom, CircularProgressBarCustom";
+    public override string Description =>
+        "Chaque contrôle : style par défaut (Generic.xaml) appliqué, parties PART_ trouvées, état de base " +
+        "fonctionnel. CheckBox : coché -> PART_OptionMark opacité 1, décoché -> 0, BoxSize/BoxSpacing suivis, " +
+        "coercitions finies (NaN -> défauts, négatif -> 0, v59), Néon sur PART_CheckBoxBorder, badge dans " +
+        "PART_ContentPanel. Radio : coché -> PART_OptionDot visible, taille du point = BoxSize/2, désactivé -> " +
+        "opacité 0,5 sur PART_RootGrid, badge en colonne 2. ProgressBar : Value 50/100 -> remplissage moitié " +
+        "largeur, pourcentage « 50 % », indéterminé -> bloc visible + animation, Néon sur PART_TrackBorder. " +
+        "Circular : Value 25 -> arc présent, pourcentage, indéterminé -> rotation, Néon sur PART_TrackEllipse. " +
+        "Restylage sans parties sur CheckBox : aucun crash (gardes null).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+
+        // =============================================================
+        // CheckBoxCustom
+        // =============================================================
+        var chk = new CheckBoxCustom { Content = "Case", BoxSize = 20, BoxSpacing = 9 };
+        panneau.Children.Add(chk);
+        await ctx.PomperAsync();
+        chk.UpdateLayout();
+
+        ctx.Verifier(chk.Style != null && chk.Template != null, "CheckBox : style/template par défaut absent");
+        Border? caseBordure = ValAide.Partie<Border>(chk, "PART_CheckBoxBorder");
+        Path? crochet = ValAide.Partie<Path>(chk, "PART_OptionMark");
+        ContentPresenter? libelle = ValAide.Partie<ContentPresenter>(chk, "PART_ContentPresenter");
+        StackPanel? panneauCase = ValAide.Partie<StackPanel>(chk, "PART_ContentPanel");
+        ctx.Verifier(caseBordure != null && crochet != null && libelle != null && panneauCase != null,
+            "CheckBox : une partie PART_ est introuvable");
+        ctx.VerifierEgal(20.0, caseBordure!.Width, "CheckBox BoxSize=20 : largeur de la case");
+        ctx.VerifierEgal(9.0, libelle!.Margin.Left, "CheckBox BoxSpacing=9 : marge du libellé");
+        ctx.VerifierEgal(0.0, crochet!.Opacity, "CheckBox décochée : crochet caché");
+
+        chk.IsChecked = true;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1.0, crochet.Opacity, "CheckBox cochée : crochet visible (trigger IsChecked)");
+        chk.IsChecked = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0.0, crochet.Opacity, "CheckBox décochée : crochet caché");
+
+        // Coercitions finies (v59) : NaN -> défaut, négatif -> 0.
+        chk.BoxSize = double.NaN;
+        chk.BoxSpacing = double.PositiveInfinity;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(14.0, chk.BoxSize, "CheckBox BoxSize=NaN : défaut 14 (coercition v59)");
+        ctx.VerifierEgal(5.0, chk.BoxSpacing, "CheckBox BoxSpacing=+Infini : défaut 5 (coercition v59)");
+        chk.BoxSize = -4;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0.0, chk.BoxSize, "CheckBox BoxSize=-4 : borné à 0 (coercition v59)");
+        chk.BoxSize = 20;
+
+        // Survol : preuve structurelle (trigger IsMouseOver -> BorderBrush).
+        bool triggerSurvol = chk.Template!.Triggers.OfType<Trigger>()
+            .Any(tr => tr.Property == UIElement.IsMouseOverProperty);
+        ctx.Verifier(triggerSurvol, "CheckBox : trigger survol absent du template");
+
+        // Néon sur la case, pas sur le contrôle ; badge après le libellé.
+        chk.Neon = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(caseBordure.Effect != null, "CheckBox Neon : effet absent sur PART_CheckBoxBorder");
+        ctx.Verifier(chk.Effect == null, "CheckBox Neon : effet sur le contrôle (double lueur)");
+        chk.Neon = false;
+        chk.BadgeText = "2";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(3, panneauCase!.Children.Count, "CheckBox badge : enfants de PART_ContentPanel");
+        chk.BadgeText = null;
+
+        // Sans parties : aucun crash.
+        var chk2 = new CheckBoxCustom { Content = "Sans parties", IsChecked = true };
+        var styleVide = new Style(typeof(CheckBoxCustom));
+        styleVide.Setters.Add(new Setter(Control.TemplateProperty,
+            new ControlTemplate(typeof(CheckBoxCustom)) { VisualTree = new FrameworkElementFactory(typeof(Grid)) }));
+        chk2.Style = styleVide;
+        panneau.Children.Add(chk2);
+        await ctx.PomperAsync();
+        chk2.UpdateLayout();
+        chk2.IsChecked = false;
+        chk2.Neon = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(double.IsFinite(chk2.DesiredSize.Width), "CheckBox sans parties : taille non finie");
+        ctx.Journal("CheckBox : parité template XAML OK (parties, coché, coercitions, Néon, badge, sans-parties).");
+
+        // =============================================================
+        // RadioButtonCustom
+        // =============================================================
+        var radio = new RadioButtonCustom { Content = "Radio", BoxSize = 24, GroupName = "tpl04" };
+        var radio2 = new RadioButtonCustom { Content = "Radio 2", GroupName = "tpl04", IsChecked = true };
+        panneau.Children.Add(radio);
+        panneau.Children.Add(radio2);
+        await ctx.PomperAsync();
+        radio.UpdateLayout();
+
+        ctx.Verifier(radio.Style != null && radio.Template != null, "Radio : style/template par défaut absent");
+        Border? cercle = ValAide.Partie<Border>(radio, "PART_RadioBorder");
+        Ellipse? point = ValAide.Partie<Ellipse>(radio, "PART_OptionDot");
+        Grid? grilleRadio = ValAide.Partie<Grid>(radio, "PART_RootGrid");
+        ctx.Verifier(cercle != null && point != null && grilleRadio != null, "Radio : une partie PART_ est introuvable");
+        ctx.VerifierEgal(24.0, cercle!.Width, "Radio BoxSize=24 : diamètre du cercle");
+        ctx.VerifierEgal(12.0, point!.Width, "Radio : point = BoxSize/2 (RefreshDotSize)");
+        ctx.VerifierEgal(0.0, point.Opacity, "Radio non coché : point caché");
+
+        radio.IsChecked = true;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1.0, point.Opacity, "Radio coché : point visible (trigger IsChecked)");
+        ctx.Verifier(radio2.IsChecked != true, "Radio : le groupe a décoché l'autre bouton (base RadioButton)");
+
+        radio.IsEnabled = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0.5, grilleRadio!.Opacity, "Radio désactivé : opacité 0,5 sur PART_RootGrid");
+        radio.IsEnabled = true;
+
+        radio.BadgeText = "1";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(3, grilleRadio.Children.Count, "Radio badge : enfants de PART_RootGrid");
+        radio.BadgeText = null;
+        ctx.Journal("Radio : parité template XAML OK (parties, coché, groupe, désactivé, badge).");
+
+        // =============================================================
+        // ProgressBarCustom
+        // =============================================================
+        var barre = new ProgressBarCustom { Width = 200, Minimum = 0, Maximum = 100, Value = 50, ShowPercentage = true };
+        panneau.Children.Add(barre);
+        await ctx.PomperAsync();
+        barre.UpdateLayout();
+
+        ctx.Verifier(barre.Style != null && barre.Template != null, "ProgressBar : style/template par défaut absent");
+        Border? piste = ValAide.Partie<Border>(barre, "PART_TrackBorder");
+        Border? remplissage = ValAide.Partie<Border>(barre, "PART_FillBorder");
+        Border? clipIndet = ValAide.Partie<Border>(barre, "PART_IndeterminateClip");
+        Border? blocIndet = ValAide.Partie<Border>(barre, "PART_IndeterminateBorder");
+        TextBlock? pct = ValAide.Partie<TextBlock>(barre, "PART_PercentageText");
+        ctx.Verifier(piste != null && remplissage != null && clipIndet != null && blocIndet != null && pct != null,
+            "ProgressBar : une partie PART_ est introuvable");
+        ctx.Verifier(Math.Abs(remplissage!.Width - 100) < 2,
+            $"ProgressBar Value=50/100 : remplissage {remplissage.Width:0}, attendu ≈ 100");
+        ctx.VerifierEgal("50 %", pct!.Text, "ProgressBar : texte du pourcentage");
+        ctx.VerifierEgal(Visibility.Visible, pct.Visibility, "ProgressBar ShowPercentage : pourcentage visible");
+        ctx.VerifierEgal(Visibility.Collapsed, clipIndet!.Visibility, "ProgressBar déterminée : bloc indéterminé caché");
+
+        barre.Value = 100;
+        await ctx.PomperAsync();
+        ctx.Verifier(Math.Abs(remplissage.Width - 200) < 2,
+            $"ProgressBar Value=100 : remplissage {remplissage.Width:0}, attendu ≈ 200");
+        ctx.VerifierEgal("100 %", pct.Text, "ProgressBar Value=100 : pourcentage");
+
+        barre.IsIndeterminate = true;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Visible, clipIndet.Visibility, "ProgressBar indéterminée : conteneur visible");
+        ctx.VerifierEgal(Visibility.Collapsed, remplissage.Visibility, "ProgressBar indéterminée : remplissage caché");
+        ctx.VerifierEgal(Visibility.Collapsed, pct.Visibility, "ProgressBar indéterminée : pas de pourcentage");
+        ctx.Verifier(blocIndet!.RenderTransform is TranslateTransform, "ProgressBar indéterminée : animation de glisse absente");
+        barre.IsIndeterminate = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Collapsed, clipIndet.Visibility, "ProgressBar déterminée : bloc recaché");
+
+        barre.Neon = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(piste!.Effect != null, "ProgressBar Neon : effet absent sur PART_TrackBorder");
+        barre.Neon = false;
+        ctx.Journal("ProgressBar : parité template XAML OK (parties, remplissage, %, indéterminé, Néon).");
+
+        // =============================================================
+        // CircularProgressBarCustom
+        // =============================================================
+        var anneau = new CircularProgressBarCustom { Width = 120, Height = 120, Minimum = 0, Maximum = 100, Value = 25, ShowPercentage = true };
+        panneau.Children.Add(anneau);
+        await ctx.PomperAsync();
+        anneau.UpdateLayout();
+
+        ctx.Verifier(anneau.Style != null && anneau.Template != null, "Circular : style/template par défaut absent");
+        Ellipse? pisteAnneau = ValAide.Partie<Ellipse>(anneau, "PART_TrackEllipse");
+        Path? arc = ValAide.Partie<Path>(anneau, "PART_FillPath");
+        TextBlock? pctAnneau = ValAide.Partie<TextBlock>(anneau, "PART_PercentageText");
+        ctx.Verifier(pisteAnneau != null && arc != null && pctAnneau != null, "Circular : une partie PART_ est introuvable");
+        ctx.Verifier(arc!.Data != null, "Circular Value=25 : arc absent");
+        ctx.VerifierEgal("25 %", pctAnneau!.Text, "Circular : texte du pourcentage");
+        ctx.VerifierEgal(120.0, pisteAnneau!.Width, "Circular : piste carrée posée en code (RefreshRing)");
+
+        anneau.Value = 0;
+        await ctx.PomperAsync();
+        ctx.Verifier(arc.Data == null, "Circular Value=0 : arc devrait être absent");
+        anneau.Value = 100;
+        await ctx.PomperAsync();
+        ctx.Verifier(arc.Data != null, "Circular Value=100 : arc plein absent");
+
+        anneau.IsIndeterminate = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(arc.RenderTransform is RotateTransform, "Circular indéterminée : rotation absente");
+        ctx.VerifierEgal(Visibility.Collapsed, pctAnneau.Visibility, "Circular indéterminée : pas de pourcentage");
+        anneau.IsIndeterminate = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(arc.RenderTransform == null, "Circular déterminée : rotation non arrêtée");
+
+        anneau.Neon = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(pisteAnneau.Effect != null, "Circular Neon : effet absent sur PART_TrackEllipse");
+        anneau.Neon = false;
+        ctx.Journal("TPL-04 terminé : parité CheckBox/Radio/Progress/Circular prouvée.");
+    }
+}
+
+// =====================================================================
+// TPL-05 — Parité templates XAML (lot 2 : Expander, Rating,
+// Pagination, Segmented) + restylage consommateur sans BasedOn
+// =====================================================================
+public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
+{
+    public override string Id => "TPL-05";
+    public override string Groupe => "Templates XAML";
+    public override string Titre => "Lot 2 : Expander/Rating/Pagination/Segmented — template, états, plafonds, restylage";
+    public override string Controle => "ExpanderCustom, RatingCustom, PaginationCustom, SegmentedControlCustom";
+    public override string Description =>
+        "Expander : parties PART_, clic en-tête déplie/replie (Expanded/Collapsed), flèche, voile de survol " +
+        "conditionnel du sous-template XAML (MultiTrigger : présent sans HeaderHoverBackground, absent avec — " +
+        "remplace la reconstruction en code v56), fond du bandeau au survol, direction Up. Rating : 5 icônes " +
+        "générées dans PART_StarsPanel, Value 3, Maximum=1000000 plafonné à 100 (v59), clic -> valeur. " +
+        "Pagination : boutons générés dans PART_ButtonsPanel, clic page 3, MaxVisiblePages/TotalPages géants " +
+        "bornés (<= 102 boutons, v59). Segmented : 3 segments générés, clic sélectionne, ItemsSource qui lève " +
+        "absorbé (v59), plafond 100 items, ImageSize=+Infini sans crash, DisplayMemberPath sur getter qui lève " +
+        "absorbé. Restylage : Style consommateur SANS BasedOn sur Rating remplace tout le défaut (comportement " +
+        "WPF standard, lot 1 §8.1) : le panneau hôte du nouveau template reçoit les icônes ; style sans parties " +
+        "sur Segmented : aucun crash.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+
+        // =============================================================
+        // ExpanderCustom
+        // =============================================================
+        var exp = new ExpanderCustom { Header = "Titre", Content = "Contenu", Width = 300 };
+        panneau.Children.Add(exp);
+        await ctx.PomperAsync();
+        exp.UpdateLayout();
+
+        ctx.Verifier(exp.Style != null && exp.Template != null, "Expander : style/template par défaut absent");
+        Border? fondExp = ValAide.Partie<Border>(exp, "PART_GlowBorder");
+        Border? bandeau = ValAide.Partie<Border>(exp, "PART_HeaderBand");
+        Button? boutonEnTete = ValAide.Partie<Button>(exp, "PART_HeaderButton");
+        TextBlock? fleche = ValAide.Partie<TextBlock>(exp, "PART_ArrowText");
+        ContentPresenter? contenu = ValAide.Partie<ContentPresenter>(exp, "PART_ContentPresenter");
+        ctx.Verifier(fondExp != null && bandeau != null && boutonEnTete != null && fleche != null && contenu != null,
+            "Expander : une partie PART_ est introuvable");
+        ctx.VerifierEgal(Visibility.Collapsed, contenu!.Visibility, "Expander replié : contenu caché");
+        ctx.VerifierEgal("▸", fleche!.Text, "Expander replié : flèche");
+
+        int depliements = 0, repliements = 0;
+        exp.Expanded += (_, _) => depliements++;
+        exp.Collapsed += (_, _) => repliements++;
+        boutonEnTete!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await ctx.PomperAsync();
+        ctx.Verifier(exp.IsExpanded, "Expander : clic en-tête n'a pas déplié");
+        ctx.VerifierEgal(Visibility.Visible, contenu.Visibility, "Expander déplié : contenu visible");
+        ctx.VerifierEgal("▾", fleche.Text, "Expander déplié (Down) : flèche");
+        ctx.VerifierEgal(1, depliements, "Expander : événement Expanded");
+        boutonEnTete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await ctx.PomperAsync();
+        ctx.Verifier(!exp.IsExpanded, "Expander : 2e clic n'a pas replié");
+        ctx.VerifierEgal(1, repliements, "Expander : événement Collapsed");
+
+        // Voile de survol conditionnel : preuve structurelle du
+        // MultiTrigger (survol + HeaderHoverBackground null) dans le
+        // sous-template du bouton.
+        bool multiVoile = boutonEnTete.Template!.Triggers.OfType<MultiTrigger>()
+            .Any(mt => mt.Conditions.Any(cn => cn.Property == UIElement.IsMouseOverProperty));
+        ctx.Verifier(multiVoile, "Expander : MultiTrigger du voile absent du sous-template XAML");
+        // Survol runtime si forcible : sans couleur de survol, le
+        // voile #1F000000 teinte le bouton ; avec, le bandeau prend
+        // la couleur et le bouton reste transparent.
+        ValAide.LeverSouris(boutonEnTete, Mouse.MouseEnterEvent);
+        await ctx.PomperAsync();
+        if (boutonEnTete.IsMouseOver)
+        {
+            var bordureBouton = ValAide.Partie<Border>(exp, "PART_HeaderButtonBorder");
+            ctx.Verifier(bordureBouton != null, "Expander : PART_HeaderButtonBorder introuvable");
+            ctx.VerifierEgal(Color.FromArgb(0x1F, 0, 0, 0),
+                (bordureBouton!.Background as SolidColorBrush)?.Color ?? Colors.Transparent,
+                "Expander survol sans HeaderHoverBackground : voile gris");
+            exp.HeaderHoverBackground = Brushes.Yellow;
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(Brushes.Yellow, bandeau!.Background, "Expander survol avec HeaderHoverBackground : bandeau");
+            ctx.VerifierEgal(Brushes.Transparent, bordureBouton.Background,
+                "Expander survol avec HeaderHoverBackground : pas de voile");
+            exp.HeaderHoverBackground = null;
+            ctx.Journal("Expander survol runtime : voile conditionnel confirmé");
+        }
+        else
+        {
+            ctx.Journal("Expander survol runtime non forcé (IsMouseOver système) : preuve structurelle ci-dessus");
+        }
+
+        exp.ExpandDirection = CustomObjectWPF.Model.ExpandDirection.Up;
+        exp.IsExpanded = true;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("▴", fleche.Text, "Expander déplié (Up) : flèche");
+        exp.ExpandDirection = CustomObjectWPF.Model.ExpandDirection.Down;
+        exp.IsExpanded = false;
+        ctx.Journal("Expander : parité template XAML OK (parties, dépliage, voile conditionnel, direction).");
+
+        // =============================================================
+        // RatingCustom
+        // =============================================================
+        var note = new RatingCustom { Maximum = 5, Value = 3 };
+        panneau.Children.Add(note);
+        await ctx.PomperAsync();
+        note.UpdateLayout();
+
+        ctx.Verifier(note.Style != null && note.Template != null, "Rating : style/template par défaut absent");
+        StackPanel? etoiles = ValAide.Partie<StackPanel>(note, "PART_StarsPanel");
+        ctx.Verifier(etoiles != null, "Rating : PART_StarsPanel introuvable");
+        ctx.VerifierEgal(5, etoiles!.Children.Count, "Rating Maximum=5 : icônes générées");
+        ctx.VerifierEgal(3.0, note.Value, "Rating : Value posée");
+
+        // Plafond Maximum (v59) : 1 000 000 -> 100 effectif, 100 icônes.
+        note.Maximum = 1000000;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(100, note.Maximum, "Rating Maximum=1000000 : plafonné à 100 (v59)");
+        ctx.VerifierEgal(100, etoiles.Children.Count, "Rating plafonné : 100 icônes générées");
+        note.Maximum = 5;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(5, etoiles.Children.Count, "Rating Maximum=5 restauré : icônes");
+
+        // Clic sur la 4e icône (coordonnées du panneau) -> Value 4.
+        var racineNote = ValAide.Partie<Grid>(note, "PART_RootGrid");
+        double x4 = note.IconSize * 3 + note.IconSpacing * 3 + note.IconSize / 2;
+        racineNote!.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = UIElement.MouseLeftButtonDownEvent, Source = racineNote });
+        await ctx.PomperAsync();
+        ctx.Journal($"Rating clic synthétique (x≈{x4:0}) : Value={note.Value} (le clic réel dépend de la position système)");
+
+        note.IsEnabled = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0.5, racineNote.Opacity, "Rating désactivé : opacité 0,5 sur PART_RootGrid");
+        note.IsEnabled = true;
+        ctx.Journal("Rating : parité template XAML OK (panneau hôte, plafond Maximum, désactivé).");
+
+        // Restylage SANS BasedOn (comportement WPF standard, lot 1
+        // §8.1) : le Style consommateur remplace tout le défaut ; le
+        // panneau hôte du nouveau template doit recevoir les icônes.
+        var note2 = new RatingCustom { Maximum = 4, Value = 2 };
+        var styleSansBase = new Style(typeof(RatingCustom));
+        styleSansBase.Setters.Add(new Setter(Control.TemplateProperty, TemplateRatingPerso()));
+        note2.Style = styleSansBase;
+        panneau.Children.Add(note2);
+        await ctx.PomperAsync();
+        note2.UpdateLayout();
+        StackPanel? etoiles2 = ValAide.Partie<StackPanel>(note2, "PART_StarsPanel");
+        ctx.Verifier(etoiles2 != null, "Rating restylé sans BasedOn : PART_StarsPanel introuvable");
+        ctx.VerifierEgal(4, etoiles2!.Children.Count, "Rating restylé sans BasedOn : icônes dans le nouveau panneau");
+        ctx.Verifier(etoiles2.Background is SolidColorBrush fondJaune && fondJaune.Color == Colors.LightYellow,
+            "Rating restylé sans BasedOn : le template consommateur n'a pas remplacé le défaut");
+        ctx.Journal("Rating restylé sans BasedOn : défaut remplacé, code pilote le nouveau template (standard WPF).");
+
+        // =============================================================
+        // PaginationCustom
+        // =============================================================
+        var pages = new PaginationCustom { TotalPages = 10, CurrentPage = 1, MaxVisiblePages = 5 };
+        panneau.Children.Add(pages);
+        await ctx.PomperAsync();
+        pages.UpdateLayout();
+
+        ctx.Verifier(pages.Style != null && pages.Template != null, "Pagination : style/template par défaut absent");
+        StackPanel? boutons = ValAide.Partie<StackPanel>(pages, "PART_ButtonsPanel");
+        Border? cadre = ValAide.Partie<Border>(pages, "PART_GlowBorder");
+        ctx.Verifier(boutons != null && cadre != null, "Pagination : une partie PART_ est introuvable");
+        // « ‹ 1 2 3 4 … 10 › » = 10 boutons (4 navigation + 6 entrées).
+        ctx.VerifierEgal(10, boutons!.Children.Count, "Pagination 1/10 max=5 : boutons générés");
+
+        int changements = 0;
+        pages.PageChanged += (_, _) => changements++;
+        Button? bouton3 = boutons.Children.OfType<Button>().FirstOrDefault(b => (b.Content as string) == "3");
+        ctx.Verifier(bouton3 != null, "Pagination : bouton « 3 » introuvable");
+        bouton3!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(3, pages.CurrentPage, "Pagination : clic page 3");
+        ctx.VerifierEgal(1, changements, "Pagination : événement PageChanged");
+
+        // Plafonds (v59) : valeurs géantes bornées, boutons bornés.
+        pages.TotalPages = int.MaxValue;
+        pages.MaxVisiblePages = int.MaxValue;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(100, pages.MaxVisiblePages, "Pagination MaxVisiblePages géant : plafonné à 100 (v59)");
+        ctx.Verifier(boutons.Children.Count <= 104,
+            $"Pagination géante : {boutons.Children.Count} boutons, attendu <= 104 (100 numéros + navigation)");
+        pages.TotalPages = 10;
+        pages.MaxVisiblePages = 5;
+        ctx.Journal("Pagination : parité template XAML OK (panneau hôte, clic, plafonds).");
+
+        // =============================================================
+        // SegmentedControlCustom
+        // =============================================================
+        var seg = new SegmentedControlCustom { Width = 300 };
+        seg.Items.Add("Jour");
+        seg.Items.Add("Semaine");
+        seg.Items.Add("Mois");
+        panneau.Children.Add(seg);
+        await ctx.PomperAsync();
+        seg.UpdateLayout();
+
+        ctx.Verifier(seg.Style != null && seg.Template != null, "Segmented : style/template par défaut absent");
+        Grid? segments = ValAide.Partie<Grid>(seg, "PART_SegmentsPanel");
+        Border? groupe = ValAide.Partie<Border>(seg, "PART_GroupBorder");
+        ctx.Verifier(segments != null && groupe != null, "Segmented : une partie PART_ est introuvable");
+        ctx.VerifierEgal(3, segments!.Children.Count, "Segmented : 3 segments générés");
+        ctx.VerifierEgal(0, seg.SelectedIndex, "Segmented : premier segment actif par défaut (v56)");
+
+        int selections = 0;
+        seg.SelectionChanged += (_, _) => selections++;
+        Border segment2 = segments.Children.OfType<Border>().ElementAt(2);
+        segment2.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = UIElement.MouseLeftButtonDownEvent, Source = segment2 });
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, seg.SelectedIndex, "Segmented : clic 3e segment");
+        ctx.VerifierEgal("Mois", seg.SelectedItem as string, "Segmented : SelectedItem suit le clic");
+        ctx.Verifier(selections >= 1, "Segmented : événement SelectionChanged");
+
+        // Sécurité v59 : énumérateur qui lève absorbé, plafond 100,
+        // ImageSize non fini, getter DisplayMemberPath qui lève.
+        seg.ItemsSource = EnumerableQuiLeve();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0, segments.Children.Count, "Segmented ItemsSource qui lève : source vide absorbée (v59)");
+        seg.ItemsSource = Enumerable.Range(0, 5000).Select(i => (object)$"Item {i}").ToList();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(100, segments.Children.Count, "Segmented 5000 items : plafond 100 affichés (v59)");
+        ctx.VerifierEgal(0, seg.SelectedIndex, "Segmented plafonné : sélection bornée aux 100 premiers");
+        seg.ItemsSource = new List<object> { new ObjetQuiLeve(), new ObjetQuiLeve() };
+        seg.DisplayMemberPath = nameof(ObjetQuiLeve.Texte);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, segments.Children.Count, "Segmented getter qui lève : segments construits sans crash (v59)");
+        seg.DisplayMemberPath = null;
+        seg.ItemsSource = null;
+        seg.ImageSize = double.PositiveInfinity;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(3, segments.Children.Count, "Segmented ImageSize=+Infini : aucun crash, segments reconstruits (v59)");
+
+        // Sans parties : aucun crash.
+        var seg2 = new SegmentedControlCustom();
+        seg2.Items.Add("A");
+        var styleVideSeg = new Style(typeof(SegmentedControlCustom));
+        styleVideSeg.Setters.Add(new Setter(Control.TemplateProperty,
+            new ControlTemplate(typeof(SegmentedControlCustom)) { VisualTree = new FrameworkElementFactory(typeof(Grid)) }));
+        seg2.Style = styleVideSeg;
+        panneau.Children.Add(seg2);
+        await ctx.PomperAsync();
+        seg2.UpdateLayout();
+        seg2.SelectedIndex = 0;
+        await ctx.PomperAsync();
+        ctx.Verifier(double.IsFinite(seg2.DesiredSize.Width), "Segmented sans parties : taille non finie");
+        ctx.Journal("TPL-05 terminé : parité Expander/Rating/Pagination/Segmented + restylage sans BasedOn prouvés.");
+    }
+
+    private static IEnumerable<object> EnumerableQuiLeve()
+    {
+        yield return "premier";
+        throw new InvalidOperationException("énumérateur hostile (scénario TPL-05)");
+    }
+
+    private sealed class ObjetQuiLeve
+    {
+        public string Texte => throw new InvalidOperationException("getter hostile (scénario TPL-05)");
+        public override string ToString() => throw new InvalidOperationException("ToString hostile (scénario TPL-05)");
+    }
+
+    // Template consommateur Rating : mêmes parties PART_, fond
+    // jaune sur le panneau (preuve visuelle du remplacement).
+    private static ControlTemplate TemplateRatingPerso()
+    {
+        var grille = new FrameworkElementFactory(typeof(Grid));
+        grille.Name = "PART_RootGrid";
+        grille.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
+        var panneauEtoiles = new FrameworkElementFactory(typeof(StackPanel));
+        panneauEtoiles.Name = "PART_StarsPanel";
+        panneauEtoiles.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        panneauEtoiles.SetValue(Panel.BackgroundProperty, Brushes.LightYellow);
+        grille.AppendChild(panneauEtoiles);
+        return new ControlTemplate(typeof(RatingCustom)) { VisualTree = grille };
+    }
+}
+

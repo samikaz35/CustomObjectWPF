@@ -53,8 +53,34 @@ namespace CustomObjectWPF.Model;
 /// NOTE — pas de Watermark (RA4.5) : un texte d'aide n'a pas de sens
 /// sur un indicateur de progression (ce n'est pas un champ de saisie).
 /// </summary>
+/// <summary>
+/// Barre de progression circulaire (anneau, arc, pourcentage,
+/// mode indéterminé en rotation). La géométrie de l'arc et la
+/// rotation sont calculées en code (RefreshRing / RefreshSpin) :
+/// elles dépendent de ActualWidth / ActualHeight.
+/// Template en XAML (Model/CircularProgressBarCustom.xaml,
+/// fusionné par Themes/Generic.xaml, v59) : les parties
+/// nommées PART_... sont le contrat du template (voir
+/// [TemplatePart] ci-dessous).
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_FrameBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_TrackEllipse", Type = typeof(Ellipse))]
+[TemplatePart(Name = "PART_FillPath", Type = typeof(Path))]
+[TemplatePart(Name = "PART_PercentageText", Type = typeof(TextBlock))]
 public class CircularProgressBarCustom : Control
 {
+
+    // v59 : le template vit en XAML (Model/CircularProgressBarCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur CircularProgressBarCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static CircularProgressBarCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(CircularProgressBarCustom),
+            new FrameworkPropertyMetadata(typeof(CircularProgressBarCustom)));
+    }
     #region Dependency Properties
 
     /// <summary>
@@ -511,7 +537,6 @@ public class CircularProgressBarCustom : Control
 
     public CircularProgressBarCustom()
     {
-        Template = BuildTemplate();
         // Taille par défaut 120x120, en SetCurrentValue (RA5.3) : un
         // attribut Width / Height en XAML ou un Setter de Style
         // reprend le dessus (une assignation directe créerait une
@@ -540,12 +565,12 @@ public class CircularProgressBarCustom : Control
 
     #region Néon (lueur sur la piste, texte net)
 
-    // La lueur est appliquée sur l'Ellipse de la piste ("trackEllipse"),
+    // La lueur est appliquée sur l'Ellipse de la piste ("PART_TrackEllipse"),
     // PAS sur le contrôle entier : le texte du pourcentage reste net
     // (sinon ClearType désactivé + flou). L'arc et le texte sont des
     // frères de la piste (rendus par-dessus) : la lueur ne se voit
     // qu'en halo autour de l'anneau, c'est ce qu'on veut.
-    // Les 3 parties nommées du template (retrouvées au OnApplyTemplate).
+    // Les parties nommées du template (retrouvées au OnApplyTemplate).
     private Ellipse? _trackEllipse;
     private Path? _fillPath;
     private TextBlock? _percentageText;
@@ -560,10 +585,10 @@ public class CircularProgressBarCustom : Control
     {
         base.OnApplyTemplate();
 
-        _trackEllipse = Template.FindName("trackEllipse", this) as Ellipse;
-        _fillPath = Template.FindName("fillPath", this) as Path;
-        _percentageText = Template.FindName("percentageText", this) as TextBlock;
-        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
+        _trackEllipse = GetTemplateChild("PART_TrackEllipse") as Ellipse;
+        _fillPath = GetTemplateChild("PART_FillPath") as Path;
+        _percentageText = GetTemplateChild("PART_PercentageText") as TextBlock;
+        Grid? rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
 
         // On se désabonne d'abord (sécurité si le template est réappliqué, RA6.3).
         SizeChanged -= OnSizeChanged;
@@ -639,111 +664,12 @@ public class CircularProgressBarCustom : Control
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-
-        // Cadre (audit Bordure v58) : BorderBrush / BorderThickness
-        // héritées de Control dessinent le cadre du contrôle, comme
-        // le WPF standard. Défauts null / 0 = aucun cadre visible,
-        // comme avant ; posées (XAML ou Style), elles encadrent
-        // l'anneau. Le cadre est DERRIÈRE l'anneau (premier enfant
-        // de la grille) et ne capte pas les clics : la géométrie de
-        // l'anneau (RefreshRing, basée sur ActualWidth /
-        // ActualHeight) ne change pas. Background n'est
-        // volontairement pas lié : le fond reste transparent comme
-        // avant (le fond blanc du constructeur n'a jamais été
-        // dessiné).
-        FrameworkElementFactory frame = new(typeof(Controls.Border));
-        frame.Name = "frameBorder";
-        frame.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        frame.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        frame.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        // Piste : le cercle complet, en fond (c'est elle qui porte le
-        // néon). Son Stroke est posé en code (RefreshRing) : la
-        // retombée null -> gris passe par FirstNonNullBrushConverter.
-        FrameworkElementFactory track = new(typeof(Ellipse));
-        track.Name = "trackEllipse";
-        // V9 (v53) : l'ellipse est centrée — sa taille carrée est posée
-        // en code (RefreshRing : plus petit côté), pour que l'anneau
-        // reste un cercle même si Width != Height.
-        track.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        track.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        track.SetBinding(
-            Shape.StrokeThicknessProperty,
-            new WPF.Data.Binding(nameof(RingThickness))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        track.SetValue(Shape.FillProperty, Media.Brushes.Transparent);
-
-        // Arc de remplissage : un Path dont la géométrie est calculée
-        // en code (RefreshRing) — elle dépend de ActualWidth /
-        // ActualHeight, connus seulement après le layout. Caps plates
-        // (Flat) : aux extrémités, l'arc ne dépasse pas de son angle.
-        FrameworkElementFactory fill = new(typeof(Path));
-        fill.Name = "fillPath";
-        fill.SetBinding(
-            Shape.StrokeThicknessProperty,
-            new WPF.Data.Binding(nameof(RingThickness))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        fill.SetValue(Shape.StrokeStartLineCapProperty, PenLineCap.Flat);
-        fill.SetValue(Shape.StrokeEndLineCapProperty, PenLineCap.Flat);
-
-        // Pourcentage : centré dans l'anneau, caché tant que
-        // ShowPercentage est faux (RefreshRing gère le texte + la visibilité).
-        // Sa taille suit FontSize (hérité) : pour un gros anneau, mettre
-        // FontSize="24" par exemple.
-        FrameworkElementFactory percentage = new(typeof(Controls.TextBlock));
-        percentage.Name = "percentageText";
-        // % : PercentageForeground si défini, sinon Foreground (qui suit
-        // le thème) — FirstNonNullBrushConverter, RA5.1.
-        MultiBinding percentageForegroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        percentageForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(PercentageForeground))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        percentageForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        percentage.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            percentageForegroundBinding);
-        percentage.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        percentage.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        percentage.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        percentage.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-
-        grid.AppendChild(frame);
-        grid.AppendChild(track);
-        grid.AppendChild(fill);
-        grid.AppendChild(percentage);
-
-        Controls.ControlTemplate template = new(typeof(CircularProgressBarCustom));
-        template.VisualTree = grid;
-
-        return template;
-    }
+    // Le template vit en XAML (Model/CircularProgressBarCustom.xaml,
+    // v59) : cadre PART_FrameBorder (derrière l'anneau, ne capte
+    // pas les clics), piste PART_TrackEllipse (Stroke posé en code
+    // par RefreshRing, taille carrée en code), arc PART_FillPath
+    // (géométrie en code), pourcentage PART_PercentageText
+    // (FirstNonNullBrushConverter). Aucun trigger, comme avant.
 
     // La taille a changé : l'arc (en px) doit suivre. La rotation,
     // elle, ne dépend pas de la taille (RenderTransformOrigin 0,5) :

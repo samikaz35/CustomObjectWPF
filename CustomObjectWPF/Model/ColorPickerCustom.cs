@@ -789,8 +789,11 @@ public class ColorPickerCustom : Control
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
 
-    // Dernière position du contrôle à l'écran (pour faire suivre la Popup).
-    private Point _dernierePosition;
+    // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
+    // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
+    // la fermeture au déchargement — avant, ce mécanisme était
+    // recopié dans chaque contrôle à popup.
+    private readonly PopupFollowHelper _suiviPopup;
 
     // Drapeau de réentrance : pendant qu'on recopie SelectedColor
     // vers les curseurs / le champ Hex, on ne doit pas relire ces
@@ -862,8 +865,10 @@ public class ColorPickerCustom : Control
         Loaded += (_, _) => RefreshLangueUi();
 
         // Retrait du parent Popup ouverte (v58, VIE-02) : on ferme
-        // proprement au déchargement (voir OnUnloadedFermerPopup).
-        Unloaded += OnUnloadedFermerPopup;
+        // proprement au déchargement (PopupFollowHelper, Common.cs).
+        _suiviPopup = new PopupFollowHelper(this, () => _popup,
+            () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
+        _suiviPopup.Attacher();
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -1011,50 +1016,15 @@ public class ColorPickerCustom : Control
     // retombent en anglais (Samuel, 2026-12-01, décision v55
     // étendue à ColorPicker en v57). Même mécanisme que
     // RichTextBoxCustom (v55) et FilePickerCustom (v56) :
-    // résolution partagée LanguageResolver (Common.cs), tables
-    // ici, textes posés en code sur les parties du template
+    // résolution partagée LanguageResolver (Common.cs), textes
+    // dans la table partagée StringTable (Common.cs, v59),
+    // textes posés en code sur les parties du template
     // (RefreshLangueUi) — les littéraux du template ne sont
     // que l'état d'avant OnApplyTemplate.
 
-    private static readonly Dictionary<string, string> TextesFr = new()
-    {
-        { "ColorPicker_NoColor", "Aucune couleur" },
-        { "ColorPicker_Copy", "Copier" },
-        { "ColorPicker_Copied", "Copié !" },
-        { "ColorPicker_Channel_Red", "R" },
-        { "ColorPicker_Channel_Green", "V" },
-        { "ColorPicker_Channel_Blue", "B" },
-    };
 
-    private static readonly Dictionary<string, string> TextesEn = new()
-    {
-        { "ColorPicker_NoColor", "No color" },
-        { "ColorPicker_Copy", "Copy" },
-        { "ColorPicker_Copied", "Copied!" },
-        { "ColorPicker_Channel_Red", "R" },
-        { "ColorPicker_Channel_Green", "G" },
-        { "ColorPicker_Channel_Blue", "B" },
-    };
 
-    private static readonly Dictionary<string, string> TextesDe = new()
-    {
-        { "ColorPicker_NoColor", "Keine Farbe" },
-        { "ColorPicker_Copy", "Kopieren" },
-        { "ColorPicker_Copied", "Kopiert!" },
-        { "ColorPicker_Channel_Red", "R" },
-        { "ColorPicker_Channel_Green", "G" },
-        { "ColorPicker_Channel_Blue", "B" },
-    };
 
-    private static readonly Dictionary<string, string> TextesEs = new()
-    {
-        { "ColorPicker_NoColor", "Sin color" },
-        { "ColorPicker_Copy", "Copiar" },
-        { "ColorPicker_Copied", "¡Copiado!" },
-        { "ColorPicker_Channel_Red", "R" },
-        { "ColorPicker_Channel_Green", "V" },
-        { "ColorPicker_Channel_Blue", "A" },
-    };
 
     // Texte d'interface dans la langue effective : table
     // embarquée choisie par LanguageResolver (UiLanguage, sinon
@@ -1062,15 +1032,10 @@ public class ColorPickerCustom : Control
     // repli anglais du site d'appel si la clé est absente.
     private string TexteLangue(string cle, string repliAnglais)
     {
-        Dictionary<string, string> table =
-            LanguageResolver.ResolveTableKey(UiLanguage, Language.IetfLanguageTag) switch
-            {
-                "fr" => TextesFr,
-                "de" => TextesDe,
-                "es" => TextesEs,
-                _ => TextesEn,
-            };
-        return table.TryGetValue(cle, out string? valeur) ? valeur : repliAnglais;
+        // Table partagée (v59, Lot 2A) : StringTable (Common.cs)
+        // porte les textes FR/EN/DE/ES des trois contrôles à
+        // textes embarqués ; résolution et replis inchangés.
+        return StringTable.Get(cle, repliAnglais, UiLanguage, Language.IetfLanguageTag);
     }
 
     // Rafraîchit les textes affichés dans la langue effective :
@@ -1162,10 +1127,29 @@ public class ColorPickerCustom : Control
         // v53, P28), bornés pour rester cliquables et ne pas planter
         // (une valeur NaN / négative / trop petite est ramenée dans
         // l'intervalle, sans toucher à la propriété elle-même).
-        double taille = double.IsNaN(PresetSwatchSize) ? 24.0 : Math.Max(8.0, PresetSwatchSize);
-        double espacement = double.IsNaN(PresetSwatchSpacing) ? 2.0 : Math.Max(0.0, PresetSwatchSpacing);
+        // Bornes finies (v59, Lot 2A) : avant, +Infini traversait
+        // Math.Max jusqu'à Width = +Infini et levait ici ; taille
+        // bornée à [8, 256], espacement à [0, 64], non fini -> défaut.
+        double taille = BornesSecurite.TaillePastille(PresetSwatchSize);
+        double espacement = BornesSecurite.EspacementPastille(PresetSwatchSpacing);
+        // Template partagé + affichage plafonné (v59, Lot 2A) : un
+        // seul ControlTemplate pour toutes les pastilles (coins et
+        // bordure de survol sont constants pendant la reconstruction ;
+        // avant : un template neuf par pastille), et au plus 512
+        // pastilles affichées — une palette de 100 000 couleurs
+        // venue de données gelait l'interface (100 000 Button +
+        // templates, reconstructions O(n²) aux ajouts un par un).
+        // Au-delà du plafond, les premières couleurs s'affichent ;
+        // la sélection par code (SelectedColor) reste possible
+        // pour les autres.
+        Controls.ControlTemplate templatePastille = BuildPresetButtonTemplate(
+            PresetSwatchCornerRadius,
+            PresetSwatchHoverBorderBrush ?? Media.Brushes.Black);
+        int affichees = 0;
         foreach (Media.Color couleur in PresetColors)
         {
+            if (affichees >= BornesSecurite.MaxPastillesAffichees) break;
+            affichees++;
             Controls.Button pastille = new()
             {
                 Tag = couleur,
@@ -1177,9 +1161,7 @@ public class ColorPickerCustom : Control
                 Background = PinceauHelper.Gele(couleur),
                 BorderBrush = PresetSwatchBorderBrush ?? DefaultPresetSwatchBorderBrush,
                 BorderThickness = new Thickness(1),
-                Template = BuildPresetButtonTemplate(
-                    PresetSwatchCornerRadius,
-                    PresetSwatchHoverBorderBrush ?? Media.Brushes.Black)
+                Template = templatePastille
             };
             pastille.Click += PresetButton_Click;
             _presetGrid.Children.Add(pastille);
@@ -1545,60 +1527,19 @@ public class ColorPickerCustom : Control
     {
         _hexBox?.Focus();
 
-        // La Popup doit suivre le champ quand on défile (un Popup ne
-        // le fait pas tout seul : c'est une fenêtre à part). On
-        // surveille la position tant que la Popup est ouverte.
-        // Garde VIE-02 (v58) : sans PresentationSource (contrôle
-        // déconnecté de l'arbre), PointToScreen lèverait
-        // InvalidOperationException — on ne démarre pas le suivi.
-        if (PresentationSource.FromVisual(this) == null) return;
-        _dernierePosition = PointToScreen(new Point(0, 0));
-        LayoutUpdated -= SuivreCible;
-        LayoutUpdated += SuivreCible;
+        // La Popup doit suivre le champ quand on défile :
+        // PopupFollowHelper (Common.cs) tient le suivi et la
+        // garde VIE-02.
+        _suiviPopup.DemarrerSuivi();
     }
 
     private void Popup_Closed(object? sender, EventArgs e)
     {
-        LayoutUpdated -= SuivreCible;
+        _suiviPopup.ArreterSuivi();
         // La Popup se referme : une frappe hex non validée est
         // annulée, le champ reprend la couleur courante.
         if (_hexBox != null && !_hexBox.IsFocused)
             _hexBox.Text = ToHex(SelectedColor);
-    }
-
-    // Retrait du parent pendant que la Popup est ouverte (v58,
-    // VIE-02) : on ferme proprement — IsDropDownOpen à faux lève
-    // DropDownClosed (et ColorConfirmed si un choix était en
-    // cours) comme une fermeture normale, via le callback du
-    // DP, et ferme la Popup (binding TwoWay), qui se désabonne
-    // de LayoutUpdated dans Popup_Closed. Sans ça, le suivi
-    // appelait PointToScreen sur un visuel déconnecté et
-    // plantait, et la Popup restait orpheline. Ré-ajouté au
-    // parent, le contrôle rouvre normalement.
-    private void OnUnloadedFermerPopup(object sender, RoutedEventArgs e)
-    {
-        LayoutUpdated -= SuivreCible;
-        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
-    }
-
-    private void SuivreCible(object? sender, EventArgs e)
-    {
-        if (_popup == null || !_popup.IsOpen) return;
-        // Garde VIE-02 (v58) : déconnecté de l'arbre (retrait du
-        // parent en cours), PointToScreen lèverait — on laisse
-        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
-        if (PresentationSource.FromVisual(this) == null) return;
-
-        Point position = PointToScreen(new Point(0, 0));
-        if (position != _dernierePosition)
-        {
-            _dernierePosition = position;
-            // Force le Popup à se repositionner sous son champ : on
-            // bouge le décalage de 1 px puis on le remet (sans clignotement).
-            double decalage = _popup.HorizontalOffset;
-            _popup.HorizontalOffset = decalage + 1;
-            _popup.HorizontalOffset = decalage;
-        }
     }
 
     // Échap dans la Popup (nouveau v56) : annulation complète.

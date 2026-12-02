@@ -48,8 +48,44 @@ public enum ExpandDirection
 /// Entrée et Espace déplient / replient, comme l'Expander de WPF.
 /// HeaderHoverBackground colore le bandeau au survol de la souris.
 /// </summary>
+/// <summary>
+/// Panneau dépliant (en-tête cliquable + contenu repliable),
+/// comme l'Expander de WPF : IsExpanded, Expanded/Collapsed,
+/// ExpandDirection. L'état déplié, la flèche, la bordure de
+/// focus clavier et les rangées (direction) sont pilotés en
+/// code (RefreshExpanded / RefreshDirection).
+/// Template en XAML (Model/ExpanderCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_...
+/// sont le contrat du template (voir [TemplatePart]
+/// ci-dessous). Le sous-template du bouton d'en-tête est une
+/// ressource XAML du même dictionnaire : son voile de survol
+/// est un MultiTrigger (survol + HeaderHoverBackground null),
+/// qui remplace l'ancienne reconstruction conditionnelle en
+/// code (BuildHeaderButtonTemplate, v56) — même résultat
+/// observable, sans reconstruction.
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_HeaderBand", Type = typeof(Border))]
+[TemplatePart(Name = "PART_HeaderButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_HeaderPresenter", Type = typeof(ContentPresenter))]
+[TemplatePart(Name = "PART_ArrowText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_HeaderFocusBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_ContentHost", Type = typeof(Border))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
 public class ExpanderCustom : ContentControl
 {
+
+    // v59 : le template vit en XAML (Model/ExpanderCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur ExpanderCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static ExpanderCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ExpanderCustom),
+            new FrameworkPropertyMetadata(typeof(ExpanderCustom)));
+    }
     #region Dependency Properties
 
     /// <summary>
@@ -88,7 +124,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderHoverBackground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnHeaderHoverBackgroundChanged));
+            new PropertyMetadata(null));
 
     /// <summary>
     /// Couleur de la bordure de focus de l'en-tête (nouveau v56,
@@ -277,20 +313,13 @@ public class ExpanderCustom : ContentControl
         }
     }
 
-    // HeaderHoverBackground posé / retiré (nouveau v56) : le
-    // voile gris de survol du bouton d'en-tête ne doit exister que
-    // quand aucune couleur de survol n'est demandée, sinon il
-    // teinterait la couleur posée. On reconstruit le template du
-    // bouton avec ou sans voile (même principe que le template
-    // reconstruit du TimePickerCustom quand TimeFormat change).
-    private static void OnHeaderHoverBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is ExpanderCustom expander && expander._headerButton != null)
-        {
-            expander._headerButton.Template =
-                BuildHeaderButtonTemplate(expander.HeaderHoverBackground == null);
-        }
-    }
+    // HeaderHoverBackground (v56) : le voile gris de survol du
+    // bouton d'en-tête ne doit exister que quand aucune couleur de
+    // survol n'est demandée, sinon il teinterait la couleur posée.
+    // Depuis la v59, c'est un MultiTrigger du sous-template XAML
+    // (survol + HeaderHoverBackground null) qui porte cette
+    // condition : plus de reconstruction en code, donc plus de
+    // callback (même résultat observable, en direct).
 
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -505,7 +534,6 @@ public class ExpanderCustom : ContentControl
 
     public ExpanderCustom()
     {
-        Template = BuildTemplate();
         // Fond blanc + texte noir par défaut (comme CardCustom) : sans ça,
         // le contenu hériterait la couleur claire de la fenêtre — illisible
         // sur fond blanc. Background n'est pas hérité : SetCurrentValue
@@ -536,7 +564,7 @@ public class ExpanderCustom : ContentControl
 
     #region Néon (lueur derrière le contenu)
 
-    // La lueur est appliquée sur le Border externe ("glowBorder"), PAS sur le
+    // La lueur est appliquée sur le Border externe ("PART_GlowBorder"), PAS sur le
     // contrôle entier : le titre et le contenu restent nets (sinon ClearType
     // désactivé + flou).
     private Border? _glowBorder;
@@ -559,23 +587,22 @@ public class ExpanderCustom : ContentControl
             _headerButton.LostKeyboardFocus -= OnHeaderLostKeyboardFocus;
         }
 
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _headerBand = Template.FindName("headerBand", this) as Controls.Border;
-        _headerFocusBorder = Template.FindName("headerFocusBorder", this) as Controls.Border;
-        _headerButton = Template.FindName("headerButton", this) as Controls.Button;
-        _contentHost = Template.FindName("contentHost", this) as Controls.Border;
-        _contentPresenter = Template.FindName("contentPresenter", this) as Controls.ContentPresenter;
-        _arrowText = Template.FindName("arrowText", this) as Controls.TextBlock;
-        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _headerBand = GetTemplateChild("PART_HeaderBand") as Controls.Border;
+        _headerFocusBorder = GetTemplateChild("PART_HeaderFocusBorder") as Controls.Border;
+        _headerButton = GetTemplateChild("PART_HeaderButton") as Controls.Button;
+        _contentHost = GetTemplateChild("PART_ContentHost") as Controls.Border;
+        _contentPresenter = GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter;
+        _arrowText = GetTemplateChild("PART_ArrowText") as Controls.TextBlock;
+        Grid? rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
 
         if (_headerButton != null)
         {
             _headerButton.Click += OnHeaderClick;
             _headerButton.GotKeyboardFocus += OnHeaderGotKeyboardFocus;
             _headerButton.LostKeyboardFocus += OnHeaderLostKeyboardFocus;
-            // Voile de survol seulement si aucune couleur de survol
-            // n'est posée (voir OnHeaderHoverBackgroundChanged).
-            _headerButton.Template = BuildHeaderButtonTemplate(HeaderHoverBackground == null);
+            // Le sous-template du bouton (voile de survol conditionnel)
+            // vient du template XAML : rien à poser ici (v59).
         }
 
         RefreshNeon();
@@ -640,246 +667,18 @@ public class ExpanderCustom : ContentControl
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : DEUX couches superposées.
-        // - "glowBorder" : le fond + la bordure (c'est elle qui porte la
-        //   lueur néon, sur les 2 rangées).
-        // - le reste : l'en-tête + le contenu, SANS effet -> reste net
-        //   et lisible.
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "rootGrid";
-
-        FrameworkElementFactory row0 = new(typeof(RowDefinition));
-        row0.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
-        FrameworkElementFactory row1 = new(typeof(RowDefinition));
-        row1.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
-        rootGrid.AppendChild(row0);
-        rootGrid.AppendChild(row1);
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetValue(Controls.Grid.RowSpanProperty, 2);
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // Bandeau de l'en-tête : sa couleur est HeaderBackground (null =
-        // transparent, invisible). Il suit les coins arrondis du contrôle
-        // (comme CardCustom).
-        FrameworkElementFactory headerBand = new(typeof(Controls.Border));
-        headerBand.Name = "headerBand";
-        headerBand.SetValue(Controls.Grid.RowProperty, 0);
-        // Fond du bandeau (nouveau v56) : HeaderHoverBackground au
-        // survol du bouton d'en-tête, sinon HeaderBackground. Le
-        // convertisseur retombe sur HeaderBackground quand
-        // HeaderHoverBackground est null : aucun changement par
-        // défaut (le voile gris du bouton reste le survol d'avant).
-        MultiBinding headerBackgroundBinding = new() { Converter = new HeaderHoverBrushConverter() };
-        headerBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(HeaderHoverBackground)) { RelativeSource = templatedParent });
-        headerBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(HeaderBackground)) { RelativeSource = templatedParent });
-        headerBackgroundBinding.Bindings.Add(new WPF.Data.Binding("IsMouseOver") { ElementName = "headerButton" });
-        headerBand.SetBinding(
-            Controls.Border.BackgroundProperty, headerBackgroundBinding);
-        headerBand.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // Le bouton de l'en-tête : transparent, il couvre tout le bandeau
-        // et c'est lui qui capte le clic (toute la largeur, pas juste le
-        // titre). Focusable au clavier (nouveau v56) : c'est l'arrêt
-        // Tab de l'en-tête, et la classe de base Button gère déjà
-        // Entrée / Espace -> Click (RA4.3 : on ne répète pas le
-        // clavier de la base, sinon double bascule). Le visuel de
-        // focus est notre bordure (headerFocusBorder), donc on
-        // éteint celui du thème (FocusVisualStyle = null, comme les
-        // pastilles du ColorPickerCustom).
-        FrameworkElementFactory headerButton = new(typeof(Controls.Button));
-        headerButton.Name = "headerButton";
-        headerButton.SetValue(FrameworkElement.FocusableProperty, true);
-        headerButton.SetValue(Controls.Control.IsTabStopProperty, true);
-        headerButton.SetValue(Controls.Control.FocusVisualStyleProperty, null);
-        headerButton.SetValue(FrameworkElement.CursorProperty, System.Windows.Input.Cursors.Hand);
-        headerButton.SetValue(Controls.Control.TemplateProperty, BuildHeaderButtonTemplate(true));
-        // La police du titre est posée sur le bouton : elle est héritée
-        // par le TextBlock généré pour un Header en texte (un
-        // ContentPresenter n'a pas de propriétés de police).
-        headerButton.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(HeaderFontSize)) { RelativeSource = templatedParent });
-        headerButton.SetBinding(
-            Controls.Control.FontWeightProperty,
-            new WPF.Data.Binding(nameof(HeaderFontWeight)) { RelativeSource = templatedParent });
-        headerButton.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(HeaderForeground)) { RelativeSource = templatedParent });
-
-        // Grille de l'en-tête : [titre | flèche]. Marge 12 px sur les
-        // côtés (comme le contenu, pour aligner titre et contenu).
-        FrameworkElementFactory headerGrid = new(typeof(Controls.Grid));
-        headerGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 8, 12, 8));
-        FrameworkElementFactory colTitle = new(typeof(ColumnDefinition));
-        colTitle.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colArrow = new(typeof(ColumnDefinition));
-        colArrow.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        headerGrid.AppendChild(colTitle);
-        headerGrid.AppendChild(colArrow);
-
-        FrameworkElementFactory headerPresenter = new(typeof(Controls.ContentPresenter));
-        headerPresenter.Name = "headerPresenter";
-        headerPresenter.SetValue(Controls.Grid.ColumnProperty, 0);
-        headerPresenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        headerPresenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding(nameof(Header)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory arrowText = new(typeof(Controls.TextBlock));
-        arrowText.Name = "arrowText";
-        arrowText.SetValue(Controls.Grid.ColumnProperty, 1);
-        arrowText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        arrowText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
-        arrowText.SetValue(Controls.TextBlock.TextProperty, "▸"); // état initial : replié (RefreshExpanded corrige au chargement)
-        arrowText.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(HeaderFontSize)) { RelativeSource = templatedParent });
-        arrowText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(ArrowColor)) { RelativeSource = templatedParent });
-
-        headerGrid.AppendChild(headerPresenter);
-        headerGrid.AppendChild(arrowText);
-        headerButton.AppendChild(headerGrid);
-
-        // Bordure de focus clavier (nouveau v56) : par-dessus
-        // l'en-tête, invisible tant que le bouton d'en-tête n'a
-        // pas le focus clavier (voir OnHeaderGotKeyboardFocus).
-        // Elle ne capte
-        // pas les clics. Couleur : FocusedBorderBrush, sinon
-        // BorderBrush, sinon HeaderForeground (toujours visible).
-        FrameworkElementFactory headerFocusBorder = new(typeof(Controls.Border));
-        headerFocusBorder.Name = "headerFocusBorder";
-        headerFocusBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(2));
-        headerFocusBorder.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        headerFocusBorder.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        headerFocusBorder.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
-        headerFocusBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        MultiBinding focusBorderBrushBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBorderBrushBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBorderBrushBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusBorderBrushBinding.Bindings.Add(new WPF.Data.Binding(nameof(HeaderForeground)) { RelativeSource = templatedParent });
-        headerFocusBorder.SetBinding(
-            Controls.Border.BorderBrushProperty, focusBorderBrushBinding);
-
-        FrameworkElementFactory headerHost = new(typeof(Controls.Grid));
-        headerHost.AppendChild(headerButton);
-        headerHost.AppendChild(headerFocusBorder);
-        headerBand.AppendChild(headerHost);
-
-        // Hôte du contenu : il porte les marges latérales (12 px, pour
-        // aligner le contenu avec le titre) et l'espace extérieur du côté
-        // opposé à l'en-tête ; le presenter porte ContentPadding. Ses
-        // marges verticales sont ajustées en code par RefreshDirection
-        // (le sens change quel côté est dehors).
-        FrameworkElementFactory contentHost = new(typeof(Controls.Border));
-        contentHost.Name = "contentHost";
-        contentHost.SetValue(Controls.Grid.RowProperty, 1);
-        contentHost.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 0, 12, 12));
-
-        FrameworkElementFactory contentPresenter = new(typeof(Controls.ContentPresenter));
-        contentPresenter.Name = "contentPresenter";
-        contentPresenter.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed); // état initial : replié (RefreshExpanded corrige au chargement)
-        contentPresenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding(nameof(Content)) { RelativeSource = templatedParent });
-        contentPresenter.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(ContentPadding)) { RelativeSource = templatedParent });
-
-        contentHost.AppendChild(contentPresenter);
-
-        rootGrid.AppendChild(border);
-        rootGrid.AppendChild(headerBand);
-        rootGrid.AppendChild(contentHost);
-
-        Controls.ControlTemplate template = new(typeof(ExpanderCustom));
-        template.VisualTree = rootGrid;
-
-        // La bordure de focus clavier (headerFocusBorder) est
-        // montrée / cachée en code (OnHeaderGotKeyboardFocus) :
-        // un trigger sur IsKeyboardFocused l'afficherait aussi
-        // après un clic souris, ce que le FocusVisualStyle de WPF
-        // ne fait pas.
-
-        return template;
-    }
-
-    // Bouton transparent de l'en-tête (comme le bouton du champ du
-    // ComboBox) : un Border transparent + le contenu étiré, avec un
-    // léger voile gris au survol (l'en-tête est cliquable).
-    // avecVoile : vrai = le léger voile gris de survol d'avant
-    // (HeaderHoverBackground null) ; faux = pas de voile, la
-    // couleur de survol posée s'affiche telle quelle sur le
-    // bandeau (nouveau v56).
-    private static Controls.ControlTemplate BuildHeaderButtonTemplate(bool avecVoile)
-    {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "headerButtonBorder";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-
-        // NOTE : "Content" en chaîne, pas nameof(Content) : le
-        // TemplatedParent de ce template est le Button (headerButton),
-        // pas l'ExpanderCustom.
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding("Content")
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
-
-        border.AppendChild(presenter);
-
-        Controls.ControlTemplate template = new(typeof(Controls.Button));
-        template.VisualTree = border;
-
-        // Survol : léger voile gris (visible sur fond clair : l'en-tête
-        // est blanc par défaut, et sur un HeaderBackground coloré).
-        // Seulement quand aucune HeaderHoverBackground n'est posée :
-        // sinon le bandeau porte déjà la couleur de survol exacte.
-        if (avecVoile)
-        {
-            Trigger hoverTrigger = new()
-            {
-                Property = UIElement.IsMouseOverProperty,
-                Value = true
-            };
-            hoverTrigger.Setters.Add(new Setter
-            {
-                Property = Controls.Border.BackgroundProperty,
-                TargetName = "headerButtonBorder",
-                Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
-            });
-            template.Triggers.Add(hoverTrigger);
-        }
-
-        return template;
-    }
+    // Le template vit en XAML (Model/ExpanderCustom.xaml, v59) :
+    // grille 2 rangées, fond PART_GlowBorder (RowSpan 2), bandeau
+    // PART_HeaderBand (fond = HeaderHoverBrushConverter :
+    // HeaderHoverBackground au survol du bouton, sinon
+    // HeaderBackground — binding ElementName sur PART_HeaderButton),
+    // bouton PART_HeaderButton (focusable, Cursor Hand, police du
+    // titre ; sous-template ressource XAML avec voile de survol
+    // conditionnel), titre PART_HeaderPresenter, flèche
+    // PART_ArrowText, bordure de focus PART_HeaderFocusBorder
+    // (FirstNonNullBrushConverter, montrée en code), contenu
+    // PART_ContentHost / PART_ContentPresenter (marge ContentPadding).
+    // Aucun trigger dans le template principal, comme avant.
 
     // Focus clavier sur l'en-tête (nouveau v56) : la bordure de
     // focus ne s'affiche que si le focus vient du clavier (Tab),
@@ -952,24 +751,31 @@ public class ExpanderCustom : ContentControl
 
     #endregion
 
-    // Convertisseur du fond du bandeau (nouveau v56) : valeurs =
-    // [HeaderHoverBackground, HeaderBackground, IsMouseOver du
-    // bouton d'en-tête]. Au survol avec une couleur de survol
-    // posée, c'est elle ; sinon HeaderBackground (null accepté :
-    // bandeau transparent, comme avant).
-    private sealed class HeaderHoverBrushConverter : IMultiValueConverter
-    {
-        public object? Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            bool survol = values.Length > 2 && values[2] is true;
-            if (survol && values.Length > 0 && values[0] is Brush survolBrush)
-                return survolBrush;
-            return values.Length > 1 && values[1] is Brush fond ? fond : null;
-        }
+}
 
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
-        }
+/// <summary>
+/// Convertisseur du fond du bandeau de l'ExpanderCustom (v56,
+/// rendu public top-level en v59 pour être instanciable depuis le
+/// template XAML — il était une classe privée imbriquée quand le
+/// template était construit en code). Valeurs =
+/// [HeaderHoverBackground, HeaderBackground, IsMouseOver du bouton
+/// d'en-tête]. Au survol avec une couleur de survol posée, c'est
+/// elle ; sinon HeaderBackground (null accepté : bandeau
+/// transparent, comme avant). API additive (v59) : aucun membre
+/// existant n'est modifié.
+/// </summary>
+public sealed class HeaderHoverBrushConverter : IMultiValueConverter
+{
+    public object? Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        bool survol = values.Length > 2 && values[2] is true;
+        if (survol && values.Length > 0 && values[0] is Brush survolBrush)
+            return survolBrush;
+        return values.Length > 1 && values[1] is Brush fond ? fond : null;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
     }
 }

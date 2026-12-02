@@ -1,0 +1,661 @@
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using CustomObjectWPF.Model;
+using Controls = System.Windows.Controls;
+
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
+
+// =====================================================================
+// Scénarios v59 Lot 2E — sécurité du collage/dépôt RichTextBox
+// (AllowXamlPaste faux par défaut, politique PastePolicy).
+//
+// Correspondance avec le plan du lot : SEC-22 = collage XAML
+// refusé, SEC-23 = texte/RTF/image acceptés, SEC-24 =
+// AllowXamlPaste=true, SEC-25 = plafonds de taille, SEC-26 =
+// dépôt. Les Id SEC-01..SEC-21 existent déjà (Securite.cs,
+// V59Lot2A.cs) : la numérotation continue à SEC-22.
+//
+// Presse-papiers réel du processus harnais (Clipboard.SetDataObject
+// + RichTextBox.Paste, le chemin TextEditor complet), restauré
+// après chaque scénario. Le dépôt est simulé par événements
+// routés DragDrop réels (PreviewDragOver/PreviewDrop/Drop) : le
+// Drop levé à la main traverse le class handler du TextEditor,
+// qui appelle _DoPaste(isDragDrop: true) puis DataObject.Pasting,
+// exactement comme un dépôt OLE. Seul le geste souris OLE
+// lui-même n'est pas simulé (à confirmer au run Windows manuel).
+// =====================================================================
+
+/// <summary>Aides des scénarios Lot 2E (presse-papiers, fragments, dépôt simulé).</summary>
+internal static class SecEAide
+{
+    // Fragment XAML hostile : un élément d'interface (Button)
+    // instancié si le lecteur XAML le charge, plus un Run marqueur.
+    // Si le collage n'était pas bloqué, le document contiendrait
+    // « XAML-SECRET » et un Button Content="pwn".
+    public const string XamlHostile =
+        "<Section xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+        "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">" +
+        "<Paragraph><Run Text=\"XAML-SECRET\"/>" +
+        "<InlineUIContainer><Button Content=\"pwn\"/></InlineUIContainer>" +
+        "</Paragraph></Section>";
+
+    // Fragment XAML bénin : un Run gras (preuve d'acceptation
+    // quand AllowXamlPaste est vrai).
+    public const string XamlGras =
+        "<Section xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+        "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">" +
+        "<Paragraph><Run FontWeight=\"Bold\" Text=\"GRAS-XAML\"/></Paragraph></Section>";
+
+    /// <summary>Copie le presse-papiers actuel (formats natifs) pour restauration.</summary>
+    public static (bool Vide, DataObject? Copie) SauvegarderPressePapiers()
+    {
+        try
+        {
+            IDataObject? actuel = Clipboard.GetDataObject();
+            if (actuel == null) return (true, null);
+            string[] formats = actuel.GetFormats(false);
+            if (formats.Length == 0) return (true, null);
+            var copie = new DataObject();
+            foreach (string format in formats)
+            {
+                try
+                {
+                    object? donnee = actuel.GetData(format, false);
+                    if (donnee != null) copie.SetData(format, donnee);
+                }
+                catch { /* format non copiable : restauration partielle */ }
+            }
+            return (false, copie);
+        }
+        catch
+        {
+            return (true, null);
+        }
+    }
+
+    public static void RestaurerPressePapiers((bool Vide, DataObject? Copie) sauvegarde)
+    {
+        try
+        {
+            if (sauvegarde.Vide || sauvegarde.Copie == null) Clipboard.Clear();
+            else Clipboard.SetDataObject(sauvegarde.Copie);
+        }
+        catch { /* restauration best effort : ne masque pas le verdict */ }
+    }
+
+    /// <summary>Pose un objet au presse-papiers (quelques essais si occupé).</summary>
+    public static async Task PoserPressePapiersAsync(ContexteScenario ctx, DataObject donnees)
+    {
+        for (int essai = 0; essai < 5; essai++)
+        {
+            try
+            {
+                Clipboard.SetDataObject(donnees);
+                return;
+            }
+            catch (ExternalException)
+            {
+                await ctx.AttendreAsync(50);
+            }
+        }
+        Clipboard.SetDataObject(donnees);
+    }
+
+    /// <summary>Crée un RichTextBoxCustom chargé, texte posé, curseur à la fin.</summary>
+    public static async Task<(RichTextBoxCustom Rtb, Controls.RichTextBox Interne)> CreerAsync(
+        ContexteScenario ctx, string texte)
+    {
+        var rtb = new RichTextBoxCustom { Width = 460, Height = 180 };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        rtb.Text = texte;
+        await ctx.PomperAsync();
+        Controls.RichTextBox? interne = TxtAide.BoiteInterne(rtb);
+        ctx.Verifier(interne != null, "RichTextBox interne introuvable (template non appliqué).");
+        interne!.Focus();
+        interne.CaretPosition = interne.Document.ContentEnd;
+        await ctx.PomperAsync();
+        return (rtb, interne);
+    }
+
+    /// <summary>Texte du document interne, retours normalisés, sans blancs de bord.</summary>
+    public static string TexteNormalise(RichTextBoxCustom rtb)
+        => TxtAide.TexteDocument(TxtAide.BoiteInterne(rtb)?.Document)
+            .Replace("\r\n", "\n").Trim();
+
+    /// <summary>Vrai si un Button Content="pwn" (fragment hostile instancié) vit dans la zone.</summary>
+    public static bool ContientBoutonPwn(ContexteScenario ctx)
+        => SecAide.TousEnfants<Controls.Button>(ctx.Zone)
+            .Any(b => b.Content as string == "pwn");
+
+    /// <summary>Textes des Run gras du document (preuve de mise en forme conservée).</summary>
+    public static List<string> RunsGras(FlowDocument? document)
+    {
+        var textes = new List<string>();
+        if (document == null) return textes;
+        foreach (Block bloc in document.Blocks) CollecterRuns(bloc, textes);
+        return textes;
+    }
+
+    private static void CollecterRuns(TextElement element, List<string> textes)
+    {
+        if (element is Run run && run.FontWeight == FontWeights.Bold)
+            textes.Add(run.Text);
+        IEnumerable<TextElement> enfants = element switch
+        {
+            Paragraph p => p.Inlines.Cast<TextElement>(),
+            Span s => s.Inlines.Cast<TextElement>(),
+            List l => l.ListItems.Cast<TextElement>(),
+            ListItem li => li.Blocks.Cast<TextElement>(),
+            Section sec => sec.Blocks.Cast<TextElement>(),
+            Table t => t.RowGroups.Cast<TextElement>(),
+            TableRowGroup g => g.Rows.Cast<TextElement>(),
+            TableRow r => r.Cells.Cast<TextElement>(),
+            TableCell c => c.Blocks.Cast<TextElement>(),
+            _ => Enumerable.Empty<TextElement>()
+        };
+        foreach (TextElement enfant in enfants) CollecterRuns(enfant, textes);
+    }
+
+    /// <summary>Vrai si le document contient une image collée (InlineUIContainer/Image).</summary>
+    public static bool ContientImage(FlowDocument? document)
+    {
+        if (document == null) return false;
+        foreach (Block bloc in document.Blocks)
+            if (ChercherImage(bloc)) return true;
+        return false;
+    }
+
+    private static bool ChercherImage(TextElement element)
+    {
+        if (element is InlineUIContainer conteneur && conteneur.Child is Controls.Image)
+            return true;
+        IEnumerable<TextElement> enfants = element switch
+        {
+            Paragraph p => p.Inlines.Cast<TextElement>(),
+            Span s => s.Inlines.Cast<TextElement>(),
+            List l => l.ListItems.Cast<TextElement>(),
+            ListItem li => li.Blocks.Cast<TextElement>(),
+            Section sec => sec.Blocks.Cast<TextElement>(),
+            _ => Enumerable.Empty<TextElement>()
+        };
+        return enfants.Any(ChercherImage);
+    }
+
+    /// <summary>RTF réel produit par WPF depuis un document (Run gras « gras-rtf »).</summary>
+    public static string RtfGras(string texte)
+    {
+        var doc = new FlowDocument(new Paragraph(
+            new Run(texte) { FontWeight = FontWeights.Bold }));
+        var plage = new TextRange(doc.ContentStart, doc.ContentEnd);
+        using var flux = new MemoryStream();
+        plage.Save(flux, DataFormats.Rtf);
+        return Encoding.Latin1.GetString(flux.ToArray());
+    }
+
+    /// <summary>XamlPackage réel produit par WPF depuis un document (Run gras).</summary>
+    public static MemoryStream PaquetGras(string texte)
+    {
+        var doc = new FlowDocument(new Paragraph(
+            new Run(texte) { FontWeight = FontWeights.Bold }));
+        var plage = new TextRange(doc.ContentStart, doc.ContentEnd);
+        var flux = new MemoryStream();
+        plage.Save(flux, DataFormats.XamlPackage);
+        flux.Position = 0;
+        return flux;
+    }
+
+    /// <summary>
+    /// DragEventArgs par le constructeur interne de WPF (le même
+    /// que le système OLE utilise) : point relatif à la cible.
+    /// </summary>
+    public static DragEventArgs CreerDragEventArgs(
+        IDataObject donnees, DependencyObject cible, Point point, DragDropEffects effets)
+    {
+        ConstructorInfo? ctor = typeof(DragEventArgs).GetConstructor(
+            BindingFlags.NonPublic | BindingFlags.Instance, null,
+            new[]
+            {
+                typeof(IDataObject), typeof(DragDropKeyStates),
+                typeof(DragDropEffects), typeof(DependencyObject), typeof(Point)
+            }, null);
+        if (ctor == null)
+            throw new AnomalieException(
+                "Constructeur interne DragEventArgs introuvable : dépôt non simulable sur ce runtime.");
+        return (DragEventArgs)ctor.Invoke(new object[]
+        {
+            donnees, DragDropKeyStates.LeftMouseButton, effets, cible, point
+        });
+    }
+
+    /// <summary>Lève un événement de dépôt routé sur l'éditeur interne.</summary>
+    public static DragEventArgs LeverDepot(
+        Controls.RichTextBox interne, RoutedEvent evenement,
+        IDataObject donnees, Point point,
+        DragDropEffects effets = DragDropEffects.Copy | DragDropEffects.Move)
+    {
+        DragEventArgs args = CreerDragEventArgs(donnees, interne, point, effets);
+        args.RoutedEvent = evenement;
+        interne.RaiseEvent(args);
+        return args;
+    }
+}
+
+// =====================================================================
+// SEC-22 — Collage XAML refusé par défaut (+ aperçu et bloc bornés)
+// =====================================================================
+public sealed class Sec22CollageXamlRefuse : ScenarioBase
+{
+    public override string Id => "SEC-22";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Collage XAML refusé par défaut (AllowXamlPaste=false)";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Presse-papiers réel : fragment XAML avec Button (instanciation si parsé) seul -> document inchangé ; " +
+        "XAML + texte sûr -> seul le texte colle ; XamlPackage réel seul -> refusé ; Annuler/Rétablir ne " +
+        "ramènent aucun XAML. Aperçu Markdown : collage refusé ; éditeur de bloc : texte seul, géant refusé.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var sauvegarde = SecEAide.SauvegarderPressePapiers();
+        try
+        {
+            (RichTextBoxCustom rtb, Controls.RichTextBox interne) =
+                await SecEAide.CreerAsync(ctx, "DEBUT");
+            ctx.Verifier(!rtb.AllowXamlPaste, "AllowXamlPaste doit valoir faux par défaut.");
+            string avant = SecEAide.TexteNormalise(rtb);
+
+            // 1. XAML seul : refus complet, document inchangé.
+            var xamlSeul = new DataObject();
+            xamlSeul.SetData(DataFormats.Xaml, SecEAide.XamlHostile);
+            await SecEAide.PoserPressePapiersAsync(ctx, xamlSeul);
+            interne.Paste();
+            await ctx.PomperAsync();
+            ctx.Journal($"XAML seul : texte [{SecEAide.TexteNormalise(rtb)}], bouton pwn : {SecEAide.ContientBoutonPwn(ctx)}");
+            ctx.VerifierEgal(avant, SecEAide.TexteNormalise(rtb), "XAML seul : document inchangé");
+            ctx.Verifier(!SecEAide.ContientBoutonPwn(ctx),
+                "XAML seul : un Button pwn a été instancié (XAML parsé !)");
+
+            // 2. XAML + texte sûr : seul le texte colle.
+            var mixte = new DataObject();
+            mixte.SetData(DataFormats.Xaml, SecEAide.XamlHostile);
+            mixte.SetData(DataFormats.UnicodeText, "texte-sûr");
+            await SecEAide.PoserPressePapiersAsync(ctx, mixte);
+            interne.Paste();
+            await ctx.PomperAsync();
+            string apresMixte = SecEAide.TexteNormalise(rtb);
+            ctx.Journal($"XAML + texte : texte [{apresMixte}]");
+            ctx.Verifier(apresMixte.Contains("texte-sûr"),
+                "XAML + texte : le texte sûr doit coller.");
+            ctx.Verifier(!apresMixte.Contains("XAML-SECRET") && !SecEAide.ContientBoutonPwn(ctx),
+                "XAML + texte : le XAML ne doit pas entrer (ni Run, ni Button).");
+
+            // 3. XamlPackage réel seul : refusé (aucun repli texte).
+            var paquet = new DataObject();
+            paquet.SetData(DataFormats.XamlPackage, SecEAide.PaquetGras("PAQUET-SECRET"));
+            await SecEAide.PoserPressePapiersAsync(ctx, paquet);
+            interne.Paste();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(apresMixte, SecEAide.TexteNormalise(rtb),
+                "XamlPackage seul : document inchangé");
+            ctx.Verifier(!SecEAide.TexteNormalise(rtb).Contains("PAQUET-SECRET"),
+                "XamlPackage seul : le contenu du paquet ne doit pas entrer.");
+
+            // 4. Annuler/Rétablir : le cycle ne contient que du texte.
+            interne.Undo();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(avant, SecEAide.TexteNormalise(rtb),
+                "Annuler : retour au texte d'avant le collage assaini");
+            interne.Redo();
+            await ctx.PomperAsync();
+            string apresRedo = SecEAide.TexteNormalise(rtb);
+            ctx.Verifier(apresRedo.Contains("texte-sûr") && !SecEAide.ContientBoutonPwn(ctx)
+                && !apresRedo.Contains("XAML-SECRET"),
+                "Rétablir : seul le texte revient, aucun XAML re-désérialisé.");
+
+            // 5. Aperçu Markdown : aucun collage possible.
+            rtb.Text = "Paragraphe source";
+            rtb.MarkdownPreview = true;
+            await ctx.PomperAsync();
+            Controls.RichTextBox? apercu = TxtAide.BoiteApercu(rtb);
+            ctx.Verifier(apercu != null && apercu.IsReadOnly,
+                "Aperçu : RichTextBox d'aperçu absent ou non lecture seule.");
+            string apercuAvant = TxtAide.TexteDocument(apercu!.Document);
+            await SecEAide.PoserPressePapiersAsync(ctx, mixte);
+            apercu.Focus();
+            apercu.Paste();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(apercuAvant, TxtAide.TexteDocument(apercu.Document),
+                "Aperçu : le collage ne doit rien changer");
+            ctx.Verifier(!SecEAide.ContientBoutonPwn(ctx), "Aperçu : Button pwn instancié !");
+
+            // 6. Éditeur de bloc : XAML+texte -> texte seul ; géant refusé.
+            Controls.TextBox? editeur = await TxtAide.CommencerEditionAsync(rtb, ctx);
+            ctx.Verifier(editeur != null, "Éditeur de bloc non ouvert (F2).");
+            editeur!.SelectAll();
+            await SecEAide.PoserPressePapiersAsync(ctx, mixte);
+            editeur.Paste();
+            await ctx.PomperAsync();
+            ctx.Journal($"Éditeur de bloc après collage mixte : [{editeur.Text}]");
+            ctx.Verifier(editeur.Text.Contains("texte-sûr")
+                && !editeur.Text.Contains("XAML-SECRET"),
+                "Éditeur de bloc : seul le texte brut doit coller.");
+            string blocAvant = editeur.Text;
+            var geant = new DataObject();
+            geant.SetData(DataFormats.UnicodeText, new string('g', 10_000_001));
+            await SecEAide.PoserPressePapiersAsync(ctx, geant);
+            editeur.SelectAll();
+            editeur.Paste();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(blocAvant, editeur.Text,
+                "Éditeur de bloc : collage géant (> 10M) refusé, texte inchangé");
+            TxtAide.LeverTouche(editeur, Key.Escape, preview: true);
+            await ctx.PomperAsync();
+        }
+        finally
+        {
+            SecEAide.RestaurerPressePapiers(sauvegarde);
+        }
+    }
+}
+
+// =====================================================================
+// SEC-23 — Texte, RTF et image collent toujours (fonctionnalité)
+// =====================================================================
+public sealed class Sec23CollageLegitime : ScenarioBase
+{
+    public override string Id => "SEC-23";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Collage légitime : texte, RTF gras et image acceptés";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Contrepartie fonctionnelle de SEC-22 : texte Unicode collé tel quel, RTF réel (Run gras) collé " +
+        "avec sa mise en forme, image 8x8 collée en InlineUIContainer. La sécurité ne casse pas le collage normal.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var sauvegarde = SecEAide.SauvegarderPressePapiers();
+        try
+        {
+            (RichTextBoxCustom rtb, Controls.RichTextBox interne) =
+                await SecEAide.CreerAsync(ctx, "DEBUT");
+
+            var texte = new DataObject();
+            texte.SetData(DataFormats.UnicodeText, "bonjour-texte");
+            await SecEAide.PoserPressePapiersAsync(ctx, texte);
+            interne.Paste();
+            await ctx.PomperAsync();
+            ctx.Verifier(SecEAide.TexteNormalise(rtb).Contains("bonjour-texte"),
+                "Texte Unicode : doit coller.");
+
+            var rtf = new DataObject();
+            rtf.SetData(DataFormats.Rtf, SecEAide.RtfGras("gras-rtf"));
+            rtf.SetData(DataFormats.UnicodeText, "gras-rtf");
+            await SecEAide.PoserPressePapiersAsync(ctx, rtf);
+            interne.Paste();
+            await ctx.PomperAsync();
+            List<string> gras = SecEAide.RunsGras(interne.Document);
+            ctx.Journal($"Runs gras après collage RTF : [{string.Join(", ", gras)}]");
+            ctx.Verifier(SecEAide.TexteNormalise(rtb).Contains("gras-rtf"),
+                "RTF : le texte doit coller.");
+            ctx.Verifier(gras.Any(g => g.Contains("gras-rtf")),
+                "RTF : la mise en forme (gras) doit être conservée.");
+
+            var image = new WriteableBitmap(8, 8, 96, 96, PixelFormats.Bgra32, null);
+            var pixels = new byte[8 * 8 * 4];
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                pixels[i] = 0; pixels[i + 1] = 0; pixels[i + 2] = 255; pixels[i + 3] = 255;
+            }
+            image.WritePixels(new Int32Rect(0, 0, 8, 8), pixels, 8 * 4, 0);
+            image.Freeze();
+            var bitmap = new DataObject();
+            bitmap.SetData(DataFormats.Bitmap, image);
+            await SecEAide.PoserPressePapiersAsync(ctx, bitmap);
+            interne.Paste();
+            await ctx.PomperAsync();
+            ctx.Verifier(SecEAide.ContientImage(interne.Document),
+                "Image 8x8 : doit coller en InlineUIContainer/Image.");
+        }
+        finally
+        {
+            SecEAide.RestaurerPressePapiers(sauvegarde);
+        }
+    }
+}
+
+// =====================================================================
+// SEC-24 — AllowXamlPaste=true restaure le collage XAML
+// =====================================================================
+public sealed class Sec24AllowXamlPaste : ScenarioBase
+{
+    public override string Id => "SEC-24";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "AllowXamlPaste=true : le XAML colle (base restaurée)";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "AllowXamlPaste=true : fragment XAML gras collé avec sa mise en forme, XamlPackage réel collé ; " +
+        "retour à faux : le même fragment est de nouveau refusé.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var sauvegarde = SecEAide.SauvegarderPressePapiers();
+        try
+        {
+            (RichTextBoxCustom rtb, Controls.RichTextBox interne) =
+                await SecEAide.CreerAsync(ctx, "DEBUT");
+            rtb.AllowXamlPaste = true;
+
+            var xaml = new DataObject();
+            xaml.SetData(DataFormats.Xaml, SecEAide.XamlGras);
+            await SecEAide.PoserPressePapiersAsync(ctx, xaml);
+            interne.Paste();
+            await ctx.PomperAsync();
+            List<string> gras = SecEAide.RunsGras(interne.Document);
+            ctx.Journal($"Runs gras après collage XAML autorisé : [{string.Join(", ", gras)}]");
+            ctx.Verifier(SecEAide.TexteNormalise(rtb).Contains("GRAS-XAML"),
+                "AllowXamlPaste : le texte XAML doit coller.");
+            ctx.Verifier(gras.Any(g => g.Contains("GRAS-XAML")),
+                "AllowXamlPaste : le Run gras XAML doit être présent.");
+
+            var paquet = new DataObject();
+            paquet.SetData(DataFormats.XamlPackage, SecEAide.PaquetGras("PAQUET-GRAS"));
+            await SecEAide.PoserPressePapiersAsync(ctx, paquet);
+            interne.Paste();
+            await ctx.PomperAsync();
+            ctx.Verifier(SecEAide.TexteNormalise(rtb).Contains("PAQUET-GRAS"),
+                "AllowXamlPaste : le XamlPackage doit coller.");
+
+            rtb.AllowXamlPaste = false;
+            string avant = SecEAide.TexteNormalise(rtb);
+            await SecEAide.PoserPressePapiersAsync(ctx, xaml);
+            interne.Paste();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(avant, SecEAide.TexteNormalise(rtb),
+                "Retour à AllowXamlPaste=false : le XAML est de nouveau refusé");
+        }
+        finally
+        {
+            SecEAide.RestaurerPressePapiers(sauvegarde);
+        }
+    }
+}
+
+// =====================================================================
+// SEC-25 — Plafonds de taille : géants refusés, 1M accepté
+// =====================================================================
+public sealed class Sec25PlafondsCollage : ScenarioBase
+{
+    public override string Id => "SEC-25";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Plafonds de collage : texte/RTF géants refusés sans gel";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Texte de 10 000 001 caractères (plafond + 1) : refusé vite, document borné. RTF de 20 000 001 " +
+        "caractères + texte : repli texte brut. Texte de 1 000 000 caractères : accepté (borne exacte " +
+        "prouvée en console, TestsPastePolicy).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    public override long SeuilLentMs => 60000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var sauvegarde = SecEAide.SauvegarderPressePapiers();
+        try
+        {
+            (RichTextBoxCustom rtb, Controls.RichTextBox interne) =
+                await SecEAide.CreerAsync(ctx, "DEBUT");
+            string avant = SecEAide.TexteNormalise(rtb);
+
+            var geant = new DataObject();
+            geant.SetData(DataFormats.UnicodeText, new string('a', 10_000_001));
+            await SecEAide.PoserPressePapiersAsync(ctx, geant);
+            long duree = ctx.Chronometrer("Collage texte 10M+1 (refus attendu)",
+                () => interne.Paste());
+            await ctx.PomperAsync();
+            ctx.Journal($"Texte géant : refus en {duree} ms, longueur document {SecEAide.TexteNormalise(rtb).Length}");
+            ctx.VerifierEgal(avant, SecEAide.TexteNormalise(rtb),
+                "Texte géant : document borné, rien collé");
+            ctx.Verifier(duree < 10000,
+                $"Texte géant : refus trop lent ({duree} ms), gel suspect.");
+
+            var rtfGeant = new DataObject();
+            rtfGeant.SetData(DataFormats.Rtf,
+                "{\\rtf1\\ansi " + new string('b', 20_000_001) + "}");
+            rtfGeant.SetData(DataFormats.UnicodeText, "repli-texte");
+            await SecEAide.PoserPressePapiersAsync(ctx, rtfGeant);
+            interne.Paste();
+            await ctx.PomperAsync();
+            string apresRtf = SecEAide.TexteNormalise(rtb);
+            ctx.Journal($"RTF géant : longueur document {apresRtf.Length}, repli présent : {apresRtf.Contains("repli-texte")}");
+            ctx.Verifier(apresRtf.Contains("repli-texte"),
+                "RTF géant : repli sur le texte brut attendu.");
+            ctx.Verifier(!apresRtf.Contains("bbbb"),
+                "RTF géant : le contenu RTF ne doit pas entrer.");
+            ctx.Verifier(apresRtf.Length < avant.Length + 100,
+                "RTF géant : document borné.");
+
+            int longueurAvant = rtb.Text.Length;
+            var mega = new DataObject();
+            mega.SetData(DataFormats.UnicodeText, new string('c', 1_000_000));
+            await SecEAide.PoserPressePapiersAsync(ctx, mega);
+            long dureeMega = await ctx.ChronometrerAsync("Collage texte 1M (accepté)",
+                async () =>
+                {
+                    interne.Paste();
+                    await ctx.PomperAsync();
+                });
+            ctx.Journal($"1M accepté : Text {rtb.Text.Length} caractères (+{rtb.Text.Length - longueurAvant}), {dureeMega} ms");
+            ctx.VerifierEgal(longueurAvant + 1_000_000, rtb.Text.Length,
+                "Texte 1M : doit coller intégralement");
+        }
+        finally
+        {
+            SecEAide.RestaurerPressePapiers(sauvegarde);
+        }
+    }
+}
+
+// =====================================================================
+// SEC-26 — Dépôt : XAML refusé/réduit, RTF de base, sélection protégée
+// =====================================================================
+public sealed class Sec26DepotXaml : ScenarioBase
+{
+    public override string Id => "SEC-26";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Dépôt : XAML refusé ou réduit au sûr, RTF de base";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Événements DragDrop routés réels : XAML seul refusé dès PreviewDragOver (Effects=None) ; " +
+        "XAML + texte déposé au point de dépôt en texte pur (aucun Button) ; RTF sans XAML déposé " +
+        "avec son gras (base) ; dépôt géant refusé en PreviewDrop sans perdre la sélection source.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        (RichTextBoxCustom rtb, Controls.RichTextBox interne) =
+            await SecEAide.CreerAsync(ctx, "DEBUT-FIN");
+        string avant = SecEAide.TexteNormalise(rtb);
+        var pointDebut = new Point(4, 4);
+
+        // A. XAML seul : refusé dès le survol.
+        var xamlSeul = new DataObject();
+        xamlSeul.SetData(DataFormats.Xaml, SecEAide.XamlHostile);
+        DragEventArgs survol = SecEAide.LeverDepot(
+            interne, DragDrop.PreviewDragOverEvent, xamlSeul, pointDebut);
+        ctx.Journal($"XAML seul PreviewDragOver : Handled={survol.Handled}, Effects={survol.Effects}");
+        ctx.Verifier(survol.Handled && survol.Effects == DragDropEffects.None,
+            "Dépôt XAML seul : PreviewDragOver doit refuser (Effects=None).");
+        DragEventArgs depotRefuse = SecEAide.LeverDepot(
+            interne, DragDrop.PreviewDropEvent, xamlSeul, pointDebut);
+        ctx.Verifier(depotRefuse.Handled && depotRefuse.Effects == DragDropEffects.None,
+            "Dépôt XAML seul : PreviewDrop doit refuser.");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(avant, SecEAide.TexteNormalise(rtb),
+            "Dépôt XAML seul : document inchangé");
+        ctx.Verifier(!SecEAide.ContientBoutonPwn(ctx),
+            "Dépôt XAML seul : Button pwn instancié !");
+
+        // B. XAML + texte : déposé en texte pur au point de dépôt.
+        var mixte = new DataObject();
+        mixte.SetData(DataFormats.Xaml, SecEAide.XamlHostile);
+        mixte.SetData(DataFormats.UnicodeText, "déposé-sûr");
+        DragEventArgs survolMixte = SecEAide.LeverDepot(
+            interne, DragDrop.PreviewDragOverEvent, mixte, pointDebut);
+        ctx.Verifier(!survolMixte.Handled,
+            "Dépôt mixte : la garde Preview laisse le TextEditor décider (assainissement au Pasting).");
+        DragEventArgs avantDepot = SecEAide.LeverDepot(
+            interne, DragDrop.PreviewDropEvent, mixte, pointDebut);
+        ctx.Verifier(!avantDepot.Handled, "Dépôt mixte : PreviewDrop laisse passer.");
+        SecEAide.LeverDepot(interne, DragDrop.DropEvent, mixte, pointDebut);
+        await ctx.PomperAsync();
+        string apresMixte = SecEAide.TexteNormalise(rtb);
+        ctx.Journal($"Dépôt mixte : texte [{apresMixte}]");
+        ctx.Verifier(apresMixte.Contains("déposé-sûr"),
+            "Dépôt mixte : le texte sûr doit être déposé.");
+        ctx.Verifier(apresMixte.IndexOf("déposé-sûr", StringComparison.Ordinal)
+            < apresMixte.IndexOf("DEBUT", StringComparison.Ordinal),
+            "Dépôt mixte : insertion au point de dépôt (début du document).");
+        ctx.Verifier(!apresMixte.Contains("XAML-SECRET") && !SecEAide.ContientBoutonPwn(ctx),
+            "Dépôt mixte : aucun XAML ne doit entrer.");
+
+        // C. RTF sans XAML : comportement de base (gras conservé).
+        var rtf = new DataObject();
+        rtf.SetData(DataFormats.Rtf, SecEAide.RtfGras("déposé-gras"));
+        rtf.SetData(DataFormats.UnicodeText, "déposé-gras");
+        SecEAide.LeverDepot(interne, DragDrop.DropEvent, rtf, pointDebut);
+        await ctx.PomperAsync();
+        List<string> gras = SecEAide.RunsGras(interne.Document);
+        ctx.Journal($"Dépôt RTF : Runs gras [{string.Join(", ", gras)}]");
+        ctx.Verifier(SecEAide.TexteNormalise(rtb).Contains("déposé-gras"),
+            "Dépôt RTF : le texte doit être déposé.");
+        ctx.Verifier(gras.Any(g => g.Contains("déposé-gras")),
+            "Dépôt RTF sans XAML : mise en forme de base conservée.");
+
+        // D. Dépôt géant refusé : la sélection source survit
+        // (le TextEditor efface la source avant _DoPaste ; la
+        // garde PreviewDrop empêche cette perte).
+        string avantGeant = SecEAide.TexteNormalise(rtb);
+        interne.Selection.Select(
+            interne.Document.ContentStart, interne.Document.ContentEnd);
+        var geant = new DataObject();
+        geant.SetData(DataFormats.UnicodeText, new string('g', 10_000_001));
+        DragEventArgs depotGeant = SecEAide.LeverDepot(
+            interne, DragDrop.PreviewDropEvent, geant, pointDebut,
+            DragDropEffects.Move);
+        ctx.Verifier(depotGeant.Handled && depotGeant.Effects == DragDropEffects.None,
+            "Dépôt géant : PreviewDrop doit refuser.");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(avantGeant, SecEAide.TexteNormalise(rtb),
+            "Dépôt géant refusé : sélection source intacte (aucune perte)");
+    }
+}

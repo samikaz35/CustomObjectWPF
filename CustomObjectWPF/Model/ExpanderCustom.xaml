@@ -1,0 +1,144 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- ExpanderCustom — template par défaut (v59, lot 2).
+         Remplace l'ancien BuildTemplate() en code : même structure
+         (grille 2 rangées, fond + bandeau + contenu), aucun trigger
+         dans le template principal (état déplié, flèche, direction
+         et bordure de focus sont pilotés en code, comme avant).
+
+         Sous-template du bouton d'en-tête (ressource ci-dessous) :
+         avant, BuildHeaderButtonTemplate(avecVoile) reconstruisait
+         le template en code quand HeaderHoverBackground changeait
+         (voile gris de survol seulement si aucune couleur de
+         survol n'est posée). Ici, un seul template et un
+         MultiTrigger (IsMouseOver + HeaderHoverBackground null) :
+         même résultat observable, en direct, sans reconstruction.
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans ExpanderCustom.cs) :
+           PART_RootGrid          : Grid racine (badge en
+                                    surimpression)
+           PART_GlowBorder        : fond + bordure (porte le Néon,
+                                    RowSpan 2)
+           PART_HeaderBand        : bandeau d'en-tête (fond =
+                                    HeaderHoverBrushConverter)
+           PART_HeaderButton      : bouton d'en-tête (clic, focus
+                                    clavier, Cursor Hand)
+           PART_HeaderPresenter   : titre (Header)
+           PART_ArrowText         : flèche (texte posé en code)
+           PART_HeaderFocusBorder : bordure de focus clavier
+                                    (visibilité en code)
+           PART_ContentHost       : hôte du contenu (marges et
+                                    rangée en code selon la
+                                    direction)
+           PART_ContentPresenter  : contenu (marge ContentPadding)
+
+         Le présentateur de contenu transmet Content,
+         ContentTemplate, ContentTemplateSelector et
+         ContentStringFormat (contrat ContentControl standard ;
+         harmonisation v59 lot 2, même correctif que Card). Le
+         présentateur d'en-tête lie Header explicitement :
+         ExpanderCustom n'a pas de HeaderTemplate (décision
+         séparée). -->
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+    <local:HeaderHoverBrushConverter x:Key="HeaderHoverBrush"/>
+
+    <!-- Sous-template du bouton d'en-tête : Border transparent +
+         contenu étiré. Le voile gris de survol (#1F000000) ne
+         s'applique que si HeaderHoverBackground est null (sinon le
+         bandeau porte déjà la couleur de survol exacte). -->
+    <ControlTemplate x:Key="ExpanderHeaderButtonTemplate" TargetType="Button">
+        <Border x:Name="PART_HeaderButtonBorder" Background="Transparent">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+        </Border>
+        <ControlTemplate.Triggers>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True"/>
+                    <Condition Binding="{Binding HeaderHoverBackground, RelativeSource={RelativeSource AncestorType={x:Type local:ExpanderCustom}}}" Value="{x:Null}"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="PART_HeaderButtonBorder" Property="Background" Value="#1F000000"/>
+            </MultiTrigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style TargetType="{x:Type local:ExpanderCustom}" BasedOn="{StaticResource {x:Type ContentControl}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:ExpanderCustom}">
+                    <Grid x:Name="PART_RootGrid">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Border x:Name="PART_GlowBorder" Grid.RowSpan="2"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
+                        <Border x:Name="PART_HeaderBand" Grid.Row="0"
+                                CornerRadius="{TemplateBinding CornerRadius}">
+                            <Border.Background>
+                                <MultiBinding Converter="{StaticResource HeaderHoverBrush}">
+                                    <Binding Path="HeaderHoverBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    <Binding Path="HeaderBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    <Binding Path="IsMouseOver" ElementName="PART_HeaderButton"/>
+                                </MultiBinding>
+                            </Border.Background>
+                            <Grid>
+                                <Button x:Name="PART_HeaderButton"
+                                        Focusable="True" IsTabStop="True"
+                                        FocusVisualStyle="{x:Null}" Cursor="Hand"
+                                        Template="{StaticResource ExpanderHeaderButtonTemplate}"
+                                        FontSize="{TemplateBinding HeaderFontSize}"
+                                        FontWeight="{TemplateBinding HeaderFontWeight}"
+                                        Foreground="{TemplateBinding HeaderForeground}">
+                                    <Grid Margin="12,8,12,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ContentPresenter x:Name="PART_HeaderPresenter" Grid.Column="0"
+                                                          VerticalAlignment="Center"
+                                                          Content="{TemplateBinding Header}"/>
+                                        <TextBlock x:Name="PART_ArrowText" Grid.Column="1"
+                                                   VerticalAlignment="Center" Margin="8,0,0,0"
+                                                   Text="▸"
+                                                   FontSize="{TemplateBinding HeaderFontSize}"
+                                                   Foreground="{TemplateBinding ArrowColor}"/>
+                                    </Grid>
+                                </Button>
+                                <Border x:Name="PART_HeaderFocusBorder"
+                                        BorderThickness="2" Visibility="Collapsed"
+                                        IsHitTestVisible="False" SnapsToDevicePixels="True"
+                                        CornerRadius="{TemplateBinding CornerRadius}">
+                                    <Border.BorderBrush>
+                                        <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                            <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            <Binding Path="HeaderForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        </MultiBinding>
+                                    </Border.BorderBrush>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <Border x:Name="PART_ContentHost" Grid.Row="1" Margin="12,0,12,12">
+                            <ContentPresenter x:Name="PART_ContentPresenter"
+                                              Visibility="Collapsed"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                              ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                                              Margin="{TemplateBinding ContentPadding}"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

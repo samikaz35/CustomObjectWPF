@@ -748,63 +748,20 @@ public class ButtonCustom : Controls.Button
     }
 
     // Vrai si tous les pixels opaques ont la même couleur (RVB).
-    // Les pixels transparents sont ignorés.
-    private static bool IsMonochromeImage(Media.Imaging.BitmapSource bitmap)
-    {
-        Media.Imaging.FormatConvertedBitmap converted =
-            new(bitmap, Media.PixelFormats.Bgra32, null, 0);
-        int width = converted.PixelWidth;
-        int height = converted.PixelHeight;
-        int stride = width * 4;
-        byte[] pixels = new byte[height * stride];
-        converted.CopyPixels(pixels, stride, 0);
-        byte? r0 = null, g0 = null, b0 = null;
-        for (int n = 0; n < pixels.Length; n += 4)
-        {
-            if (pixels[n + 3] == 0) continue;
-            if (r0 == null)
-            {
-                b0 = pixels[n]; g0 = pixels[n + 1]; r0 = pixels[n + 2];
-            }
-            else if (pixels[n] != b0 || pixels[n + 1] != g0 || pixels[n + 2] != r0)
-            {
-                return false;
-            }
-        }
-        return true;
-    }
+    // Les pixels transparents sont ignorés. Délégué à
+    // IconTintHelper (v59, lot 2C) : garde de dimensions (un bitmap
+    // géant n'est plus lu en entier pour répondre) et verdict mis
+    // en cache pour les sources gelées.
+    private static bool IsMonochromeImage(Media.Imaging.BitmapSource bitmap) =>
+        IconTintHelper.EstMonochrome(bitmap);
 
     // Teinte une image : tous les pixels opaques prennent la couleur
-    // donnée (l'alpha est conservé). Même logique que la teinte de
-    // l'œil / de la loupe dans les autres contrôles.
-    private static Media.ImageSource? TintedButtonIcon(Media.ImageSource? source, Brush? brush)
-    {
-        if (source == null) return null;
-        if (source is not Media.Imaging.BitmapSource bitmap) return source;
-        if (brush is not SolidColorBrush solid) return bitmap;
-        Media.Imaging.FormatConvertedBitmap converted =
-            new(bitmap, Media.PixelFormats.Bgra32, null, 0);
-        int width = converted.PixelWidth;
-        int height = converted.PixelHeight;
-        int stride = width * 4;
-        byte[] pixels = new byte[height * stride];
-        converted.CopyPixels(pixels, stride, 0);
-        Media.Color tint = solid.Color;
-        for (int n = 0; n < pixels.Length; n += 4)
-        {
-            if (pixels[n + 3] > 0)
-            {
-                pixels[n] = tint.B;
-                pixels[n + 1] = tint.G;
-                pixels[n + 2] = tint.R;
-            }
-        }
-        Media.Imaging.BitmapSource tinted = Media.Imaging.BitmapSource.Create(
-            width, height, converted.DpiX, converted.DpiY,
-            Media.PixelFormats.Bgra32, null, pixels, stride);
-        tinted.Freeze();
-        return tinted;
-    }
+    // donnée (l'alpha est conservé). Délégué à IconTintHelper
+    // (v59, lot 2C) : garde de dimensions, arithmétique sûre,
+    // échec = source non teintée, cache borné. Mêmes pixels que
+    // l'ancienne copie locale pour les images normales.
+    private static Media.ImageSource? TintedButtonIcon(Media.ImageSource? source, Brush? brush) =>
+        IconTintHelper.Teinter(source, brush);
 
     // Chargement : le contenu (icône + texte) est caché, l'arc tourne
     // au centre. Quand c'est fini, on remet le contenu et on arrête

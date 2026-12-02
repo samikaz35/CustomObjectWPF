@@ -116,7 +116,7 @@ public class TimePickerCustom : Control
             nameof(TimeFormat),
             typeof(string),
             typeof(TimePickerCustom),
-            new PropertyMetadata("HH:mm", OnTimeFormatChanged));
+            new PropertyMetadata("HH:mm", OnTimeFormatChanged, CoerceTimeFormat));
 
     /// <summary>
     /// Texte affiché quand le champ est vide (ex. "Choisir une heure...").
@@ -622,7 +622,11 @@ public class TimePickerCustom : Control
     // Dernière position du contrôle à l'écran (pour faire suivre la
     // Popup quand on défile, nouveau v53, P21 — même principe que
     // ComboBoxCustom).
-    private Point _dernierePosition;
+    // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
+    // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
+    // la fermeture au déchargement — avant, ce mécanisme était
+    // recopié dans chaque contrôle à popup.
+    private readonly PopupFollowHelper _suiviPopup;
 
     #endregion
 
@@ -654,9 +658,11 @@ public class TimePickerCustom : Control
 
         // Retrait du parent sélecteur ouvert (v58, VIE-02) : on
         // ferme proprement au déchargement (voir
-        // OnUnloadedFermerPopup). Branché ici, une fois : le
+        // PopupFollowHelper). Branché ici, une fois : le
         // template reconstruit (TimeFormat) ne le débranche pas.
-        Unloaded += OnUnloadedFermerPopup;
+        _suiviPopup = new PopupFollowHelper(this, () => _timePopup,
+            () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
+        _suiviPopup.Attacher();
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -696,6 +702,17 @@ public class TimePickerCustom : Control
                     (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, c));
             }
         }
+    }
+
+    // Plafond de longueur du format (v59, Lot 2A) : au-delà de
+    // 256 caractères, le format par défaut gagne (coercition :
+    // la valeur effective change, un Binding n'est pas détruit).
+    // Les formats légitimes sont très loin sous la borne ;
+    // null/vide gardent leur sémantique (repli au site d'usage).
+    private static object CoerceTimeFormat(DependencyObject d, object baseValue)
+    {
+        string? borne = BornesSecurite.FormatBorne(baseValue as string, "HH:mm");
+        return borne ?? baseValue;
     }
 
     private static void OnTimeFormatChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1164,56 +1181,16 @@ public class TimePickerCustom : Control
 
     // La Popup doit suivre le TimePicker quand on défile (nouveau
     // v53, P21 : un Popup ne le fait pas tout seul, c'est une fenêtre
-    // à part — même principe que SuivreCible du ComboBoxCustom).
+    // à part — mécanisme partagé : PopupFollowHelper, Common.cs).
     // On surveille la position tant que le sélecteur est ouvert.
     private void Popup_Opened(object? sender, EventArgs e)
     {
-        // Garde VIE-02 (v58) : sans PresentationSource (contrôle
-        // déconnecté de l'arbre), PointToScreen lèverait
-        // InvalidOperationException — on ne démarre pas le suivi.
-        if (PresentationSource.FromVisual(this) == null) return;
-        _dernierePosition = PointToScreen(new Point(0, 0));
-        LayoutUpdated -= SuivreCible;
-        LayoutUpdated += SuivreCible;
+        _suiviPopup.DemarrerSuivi();
     }
 
     private void Popup_Closed(object? sender, EventArgs e)
     {
-        LayoutUpdated -= SuivreCible;
-    }
-
-    // Retrait du parent pendant que le sélecteur est ouvert
-    // (v58, VIE-02) : on ferme proprement — IsDropDownOpen à
-    // faux lève DropDownClosed comme une fermeture normale
-    // (callback du DP) et ferme la Popup (binding TwoWay), qui
-    // se désabonne de LayoutUpdated dans Popup_Closed. Sans ça,
-    // le suivi appelait PointToScreen sur un visuel déconnecté
-    // et plantait, et la Popup restait orpheline. Ré-ajouté au
-    // parent, le contrôle rouvre normalement.
-    private void OnUnloadedFermerPopup(object sender, RoutedEventArgs e)
-    {
-        LayoutUpdated -= SuivreCible;
-        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
-    }
-
-    private void SuivreCible(object? sender, EventArgs e)
-    {
-        if (_timePopup == null || !_timePopup.IsOpen) return;
-        // Garde VIE-02 (v58) : déconnecté de l'arbre (retrait du
-        // parent en cours), PointToScreen lèverait — on laisse
-        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
-        if (PresentationSource.FromVisual(this) == null) return;
-
-        Point position = PointToScreen(new Point(0, 0));
-        if (position != _dernierePosition)
-        {
-            _dernierePosition = position;
-            // Force le Popup à se repositionner sous son champ : on
-            // bouge le décalage de 1 px puis on le remet (sans clignotement).
-            double decalage = _timePopup.HorizontalOffset;
-            _timePopup.HorizontalOffset = decalage + 1;
-            _timePopup.HorizontalOffset = decalage;
-        }
+        _suiviPopup.ArreterSuivi();
     }
 
     private void OnHourUpClick(object sender, RoutedEventArgs e)
@@ -1632,6 +1609,12 @@ public class TimePickerCustom : Control
         timeTextBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
         timeTextBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
         timeTextBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
+        // Plafond de frappe (v59, Lot 2A) : 64 caractères suffisent
+        // à toute heure tapée ; un collage géant ne coûte plus un
+        // parse et un layout énormes au commit. (MaxLength borne la
+        // frappe et le collage, pas les poses programmatiques de
+        // SyncText.)
+        timeTextBox.SetValue(Controls.TextBox.MaxLengthProperty, 64);
         timeTextBox.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
         timeTextBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         timeTextBox.SetValue(Controls.Control.VerticalContentAlignmentProperty, VerticalAlignment.Center);

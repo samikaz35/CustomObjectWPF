@@ -985,7 +985,11 @@ public class SearchBoxCustom : Controls.TextBox
     private bool _isChoosingSuggestion;
 
     // Dernière position du contrôle à l'écran (pour faire suivre la liste).
-    private Point _dernierePositionSuggestion;
+    // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
+    // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
+    // la fermeture au déchargement — avant, ce mécanisme était
+    // recopié dans chaque contrôle à popup.
+    private readonly PopupFollowHelper _suiviPopup;
 
     #endregion
 
@@ -1177,8 +1181,10 @@ public class SearchBoxCustom : Controls.TextBox
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
         // Retrait du parent liste ouverte (v58, VIE-02) : on ferme
-        // proprement au déchargement (voir OnUnloadedFermerPopup).
-        Unloaded += OnUnloadedFermerPopup;
+        // proprement au déchargement (PopupFollowHelper, Common.cs).
+        _suiviPopup = new PopupFollowHelper(this, () => _suggestionPopup,
+            () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
+        _suiviPopup.Attacher();
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -1310,39 +1316,13 @@ public class SearchBoxCustom : Controls.TextBox
     /// (SolidColorBrush) ; sinon l'image d'origine est gardée.
     /// Une image qui n'est pas un bitmap (ex. DrawingImage) est
     /// affichée telle quelle (non teintée).
-    /// (Même principe que l'œil teinté dans PasswordRevealCustom.)
+    /// Délégué à IconTintHelper (Common.cs, v59) : garde de
+    /// dimensions (4 Mpx), arithmétique sûre, échec = source non
+    /// teintée, cache borné — la même politique que les autres
+    /// teintes de la librairie.
     /// </summary>
-    private static Media.ImageSource? TintedIconImage(Media.ImageSource? source, Brush? brush)
-    {
-        if (source == null) return null;
-        if (source is not Media.Imaging.BitmapSource bitmap) return source;
-        if (brush is not SolidColorBrush solid) return bitmap;
-
-        Media.Imaging.FormatConvertedBitmap converted =
-            new(bitmap, Media.PixelFormats.Bgra32, null, 0);
-        int width = converted.PixelWidth;
-        int height = converted.PixelHeight;
-        int stride = width * 4;
-        byte[] pixels = new byte[height * stride];
-        converted.CopyPixels(pixels, stride, 0);
-
-        Media.Color tint = solid.Color;
-        for (int n = 0; n < pixels.Length; n += 4)
-        {
-            if (pixels[n + 3] > 0)
-            {
-                pixels[n] = tint.B;
-                pixels[n + 1] = tint.G;
-                pixels[n + 2] = tint.R;
-            }
-        }
-
-        Media.Imaging.BitmapSource tinted = Media.Imaging.BitmapSource.Create(
-            width, height, converted.DpiX, converted.DpiY,
-            Media.PixelFormats.Bgra32, null, pixels, stride);
-        tinted.Freeze();
-        return tinted;
-    }
+    private static Media.ImageSource? TintedIconImage(Media.ImageSource? source, Brush? brush) =>
+        IconTintHelper.Teinter(source, brush);
 
     /// <summary>
     /// Loupe : l'image (intégrée par défaut, ou ton image via
@@ -1791,8 +1771,14 @@ public class SearchBoxCustom : Controls.TextBox
     {
         if (item == null) return null;
         if (string.IsNullOrEmpty(path)) return item;
+        // Bornes de chemin (v59, Lot 2A) : au-delà de 512
+        // caractères ou 32 segments, le chemin est invalide et la
+        // résolution rend null — un chemin géant venu de données
+        // ne doit pas coûter un split + une réflexion par élément.
+        if (!BornesSecurite.CheminValide(path)) return null;
 
         object? current = item;
+        BornesSecurite.PurgerSiPlein(_cacheSegmentsChemin, BornesSecurite.SeuilPurgeCacheChemin);
         foreach (string segment in _cacheSegmentsChemin.GetOrAdd(path, static p => p.Split('.')))
         {
             if (current == null) return null;
@@ -1821,12 +1807,26 @@ public class SearchBoxCustom : Controls.TextBox
     private static object? ResolvePropertyValue(object current, string name)
     {
         if (current is System.Collections.IDictionary dictionary)
-            return dictionary.Contains(name) ? dictionary[name] : null;
+        {
+            // Garde dictionnaire (v59, Lot 2A) : un IDictionary
+            // hôte qui lève (Contains/indexeur) donne null, comme
+            // les getters déjà gardés — avant, l'exception
+            // traversait les chemins SelectedValue et plantait.
+            try
+            {
+                return dictionary.Contains(name) ? dictionary[name] : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         // Recherche cachée par (type, nom) (v58, W7) : GetProperty
         // et le repli AmbiguousMatch ne roulent qu'une fois par
         // couple ; une propriété inutilisable (absente, non
         // lisible, indexeur) est cachée comme null.
+        BornesSecurite.PurgerSiPlein(_cacheProprietesChemin, BornesSecurite.SeuilPurgeCacheChemin);
         PropertyInfo? property = _cacheProprietesChemin.GetOrAdd(
             (current.GetType(), name),
             static cle =>
@@ -1869,11 +1869,23 @@ public class SearchBoxCustom : Controls.TextBox
     private static object? ResolveIndexerValue(object current, string key)
     {
         if (current is System.Collections.IDictionary dictionary)
-            return dictionary.Contains(key) ? dictionary[key] : null;
+        {
+            // Garde dictionnaire (v59, Lot 2A) : même garde que
+            // ResolvePropertyValue.
+            try
+            {
+                return dictionary.Contains(key) ? dictionary[key] : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         // Indexeurs cachés par type (v58, W7) : les deux GetProperty
         // ("Item" string / int) ne roulent qu'une fois par type ;
         // un indexeur absent ou ambigu est caché comme null.
+        BornesSecurite.PurgerSiPlein(_cacheIndexeursChemin, BornesSecurite.SeuilPurgeCacheChemin);
         (PropertyInfo? stringIndexer, PropertyInfo? intIndexer, bool chaineAmbigue) = _cacheIndexeursChemin.GetOrAdd(
             current.GetType(),
             static type =>
@@ -2094,54 +2106,15 @@ public class SearchBoxCustom : Controls.TextBox
     // La liste doit suivre la barre quand on défile (un Popup ne le
     // fait pas tout seul : c'est une fenêtre à part). On surveille
     // la position tant que la liste est ouverte.
-    // (Même principe que SuivreCible du ComboBoxCustom.)
+    // (Mécanisme partagé : PopupFollowHelper, Common.cs.)
     private void SuggestionPopup_Opened(object? sender, EventArgs e)
     {
-        // Garde VIE-02 (v58) : sans PresentationSource (contrôle
-        // déconnecté de l'arbre), PointToScreen lèverait
-        // InvalidOperationException — on ne démarre pas le suivi.
-        if (PresentationSource.FromVisual(this) == null) return;
-        _dernierePositionSuggestion = PointToScreen(new Point(0, 0));
-        LayoutUpdated -= SuivreCibleSuggestion;
-        LayoutUpdated += SuivreCibleSuggestion;
+        _suiviPopup.DemarrerSuivi();
     }
 
     private void SuggestionPopup_Closed(object? sender, EventArgs e)
     {
-        LayoutUpdated -= SuivreCibleSuggestion;
-    }
-
-    // Retrait du parent pendant que la liste est ouverte (v58,
-    // VIE-02) : on ferme proprement — IsDropDownOpen à faux
-    // ferme la Popup (binding TwoWay), qui se désabonne de
-    // LayoutUpdated dans SuggestionPopup_Closed. Sans ça, le
-    // suivi appelait PointToScreen sur un visuel déconnecté et
-    // plantait, et la Popup restait orpheline. Ré-ajoutée au
-    // parent, la barre rouvre normalement.
-    private void OnUnloadedFermerPopup(object sender, RoutedEventArgs e)
-    {
-        LayoutUpdated -= SuivreCibleSuggestion;
-        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
-    }
-
-    private void SuivreCibleSuggestion(object? sender, EventArgs e)
-    {
-        if (_suggestionPopup == null || !_suggestionPopup.IsOpen) return;
-        // Garde VIE-02 (v58) : déconnectée de l'arbre (retrait du
-        // parent en cours), PointToScreen lèverait — on laisse
-        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
-        if (PresentationSource.FromVisual(this) == null) return;
-
-        Point position = PointToScreen(new Point(0, 0));
-        if (position != _dernierePositionSuggestion)
-        {
-            _dernierePositionSuggestion = position;
-            // Force le Popup à se repositionner sous la barre : on
-            // bouge le décalage de 1 px puis on le remet (sans clignotement).
-            double decalage = _suggestionPopup.HorizontalOffset;
-            _suggestionPopup.HorizontalOffset = decalage + 1;
-            _suggestionPopup.HorizontalOffset = decalage;
-        }
+        _suiviPopup.ArreterSuivi();
     }
 
     // Style des lignes de suggestions : même principe que la liste du
@@ -2598,6 +2571,13 @@ public class SearchBoxCustom : Controls.TextBox
         // scrollbar custom. Le reste (sélection, focus, clavier)
         // ne change pas : le style des lignes est toujours posé
         // en code dans OnApplyTemplate (BuildSuggestionItemStyle).
+        // Virtualisation explicite (v59, Lot 2A) : posée ici, pas
+        // héritée du style ListBox de l'hôte — un style global sans
+        // virtualisation transformait silencieusement une liste de
+        // 100 000 items en gel. Recycling : les conteneurs sont
+        // réutilisés au défilement (templates de ligne sans état).
+        suggestionListBox.SetValue(Controls.VirtualizingStackPanel.IsVirtualizingProperty, true);
+        suggestionListBox.SetValue(Controls.VirtualizingStackPanel.VirtualizationModeProperty, Controls.VirtualizationMode.Recycling);
         suggestionListBox.SetValue(Controls.Control.TemplateProperty, BuildDropDownListTemplate());
 
         suggestionDropBorder.AppendChild(suggestionListBox);

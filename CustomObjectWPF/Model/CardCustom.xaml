@@ -18,11 +18,15 @@
            PART_HeaderBand : Border du bandeau derrière le titre
            PART_Title      : TextBlock du titre
 
-         Le ContentPresenter ne lie que Content, comme l'ancien
-         template en code : ContentTemplate et ContentStringFormat
-         ne sont pas transmis (comportement actuel conservé tel
-         quel ; les transmettre serait un changement de
-         comportement à valider séparément).
+         Le ContentPresenter transmet Content, ContentTemplate,
+         ContentTemplateSelector et ContentStringFormat
+         (TemplateBinding, comme le template par défaut d'un
+         ContentControl) : un consommateur qui pose un
+         ContentTemplate (ou un sélecteur, ou un format) sur la
+         carte le voit appliqué au contenu. Correctif du lot 2
+         v59 (au lot 1, seul Content était lié — parité avec
+         l'ancien template en code — et les trois autres
+         propriétés restaient sans effet).
 
          Trigger titre vide : seul PART_Title est masqué, le bandeau
          reste (12 px de padding + 8 px de marge) — comportement
@@ -50,7 +54,10 @@
                                            FontWeight="{TemplateBinding TitleFontWeight}"
                                            Margin="0"/>
                             </Border>
-                            <ContentPresenter Content="{TemplateBinding Content}"/>
+                            <ContentPresenter Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                              ContentStringFormat="{TemplateBinding ContentStringFormat}"/>
                         </StackPanel>
                     </Grid>
                     <ControlTemplate.Triggers>

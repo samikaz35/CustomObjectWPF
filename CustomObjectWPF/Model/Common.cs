@@ -1,10 +1,12 @@
 // CustomObjectWPF — Common — helpers et converters partagés
 
 using Microsoft.Win32;
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -87,13 +89,29 @@ public static class WheelScrollHelper
         // (FlowDocument, Run...) — une racine non visuelle n'a
         // aucun ScrollViewer visuel sous elle.
         if (racine is not Visual && racine is not Media.Media3D.Visual3D) return null;
-        int enfants = VisualTreeHelper.GetChildrenCount(racine);
-        for (int i = 0; i < enfants; i++)
+        // Parcours itératif (v59, Lot 2A) : même ordre DFS
+        // pré-ordre que l'ancienne récursion (enfants poussés en
+        // ordre inverse, premier ScrollViewer rencontré gagné,
+        // la racine elle-même jamais retournée), mais pile
+        // explicite bornée — un arbre visuel hostile profond ne
+        // peut plus partir en StackOverflowException, et 100 000
+        // visites bornent le coût (les templates réels sont très
+        // loin sous cette borne ; au-delà, null comme « pas
+        // trouvé »).
+        var pile = new Stack<DependencyObject>();
+        int racineEnfants = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = racineEnfants - 1; i >= 0; i--)
+            pile.Push(VisualTreeHelper.GetChild(racine, i));
+        int visites = 0;
+        while (pile.Count > 0)
         {
-            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
-            if (enfant is ScrollViewer scroll) return scroll;
-            ScrollViewer? trouve = FindInnerScrollViewer(enfant);
-            if (trouve != null) return trouve;
+            DependencyObject courant = pile.Pop();
+            if (++visites > 100_000) return null;
+            if (courant is ScrollViewer scroll) return scroll;
+            if (courant is not Visual && courant is not Media.Media3D.Visual3D) continue;
+            int enfants = VisualTreeHelper.GetChildrenCount(courant);
+            for (int i = enfants - 1; i >= 0; i--)
+                pile.Push(VisualTreeHelper.GetChild(courant, i));
         }
         return null;
     }
@@ -652,7 +670,7 @@ public class DoubleToLeftMarginConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        double d = value is double v ? v : 0;
+        double d = value is double v ? BornesSecurite.MargeFinie(v) : 0;
         return new Thickness(d, 0, 0, 0);
     }
 
@@ -670,7 +688,7 @@ public class DoubleToRightMarginConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        double d = value is double v ? v : 0;
+        double d = value is double v ? BornesSecurite.MargeFinie(v) : 0;
         return new Thickness(0, 0, d, 0);
     }
 
@@ -1023,5 +1041,857 @@ internal static class LanguageResolver
             // d'appel RichTextBoxCustom, v57 lot D).
             return inherited ?? XmlLanguage.GetLanguage(FallbackTag);
         }
+    }
+}
+
+/// <summary>
+/// Bornes de sécurité partagées (nouveau v59, Lot 2A) : les
+/// plafonds et gardes pures des surfaces durcies du Lot 2A
+/// (presets ColorPicker, chemins Combo/AutoComplete/Search,
+/// formats Date/Time, chemins réseau FilePicker, pile Toast,
+/// marges des convertisseurs ; la teinte d'icônes SearchBox est
+/// déléguée à IconTintHelper, même politique 4 Mpx). Fonctions
+/// pures sans état, extraites pour les tests console : les
+/// contrôles les appellent, la console les prouve. Chaque borne
+/// est large devant tout usage légitime ; elle ne mord que sur
+/// des valeurs venues de données hostiles ou d'un binding fou
+/// (modèle de menace v59 : la librairie sera publique).
+/// </summary>
+internal static class BornesSecurite
+{
+    /// <summary>Pastilles de preset affichées au maximum (ColorPicker).</summary>
+    internal const int MaxPastillesAffichees = 512;
+
+    /// <summary>Toasts Show simultanés au maximum par pile (Panel + coin).</summary>
+    internal const int MaxToastsParPile = 10;
+
+    /// <summary>Longueur maximale d'un chemin de propriété (DisplayMemberPath/SelectedValuePath).</summary>
+    internal const int MaxLongueurChemin = 512;
+
+    /// <summary>Segments pointés maximaux d'un chemin de propriété.</summary>
+    internal const int MaxSegmentsChemin = 32;
+
+    /// <summary>Longueur maximale d'un format de date/heure (DateFormat/TimeFormat).</summary>
+    internal const int MaxLongueurFormat = 256;
+
+    /// <summary>Seuil de purge des caches de chemins (entrées).</summary>
+    internal const int SeuilPurgeCacheChemin = 1024;
+
+    /// <summary>
+    /// Taille de pastille sûre : finie bornée à [8, 256], non
+    /// finie (NaN, infinis) -> 24 (le défaut). Avant le Lot 2A,
+    /// +Infini traversait Math.Max jusqu'à Width = +Infini et
+    /// levait dans RefreshPresets.
+    /// </summary>
+    internal static double TaillePastille(double valeur)
+    {
+        return double.IsFinite(valeur) ? Math.Clamp(valeur, 8.0, 256.0) : 24.0;
+    }
+
+    /// <summary>
+    /// Espacement de pastille sûr : fini borné à [0, 64], non
+    /// fini -> 2 (le défaut). Même famille que TaillePastille.
+    /// </summary>
+    internal static double EspacementPastille(double valeur)
+    {
+        return double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 64.0) : 2.0;
+    }
+
+    /// <summary>
+    /// Un chemin de propriété est-il dans les bornes ? Vide/null
+    /// = l'élément lui-même (valide, sémantique établie). Au-delà
+    /// de 512 caractères ou 32 segments pointés : invalide, la
+    /// résolution rend null au lieu de splitter et réfléchir sur
+    /// un chemin géant par élément. Comptage prudent par points :
+    /// un point dans une clé d'indexeur compte comme segment.
+    /// </summary>
+    internal static bool CheminValide(string? chemin)
+    {
+        if (string.IsNullOrEmpty(chemin)) return true;
+        if (chemin.Length > MaxLongueurChemin) return false;
+        int segments = 1;
+        foreach (char c in chemin)
+        {
+            if (c == '.') segments++;
+        }
+        return segments <= MaxSegmentsChemin;
+    }
+
+    /// <summary>
+    /// Format de date/heure borné : au-delà de 256 caractères,
+    /// le format par défaut du contrôle gagne (coercition) ;
+    /// null et les formats légitimes passent inchangés. Un format
+    /// d'un mégaoctet venu de données produisait des sorties
+    /// géantes à chaque synchronisation.
+    /// </summary>
+    internal static string? FormatBorne(string? format, string defaut)
+    {
+        return format != null && format.Length > MaxLongueurFormat ? defaut : format;
+    }
+
+    /// <summary>
+    /// Chemin réseau (UNC \\serveur\partage ou //serveur) ?
+    /// Un Directory.Exists synchrone sur un tel chemin déclenche
+    /// une connexion SMB sur le thread d'interface (gel, fuite
+    /// d'authentification possible) : on ne sonde jamais un
+    /// chemin réseau dérivé des données. Les formes \\?\...
+    /// comptent comme réseau (prudence : le dialogue retombe sur
+    /// le dossier sûr choisi par Windows).
+    /// </summary>
+    internal static bool EstCheminReseau(string? chemin)
+    {
+        if (string.IsNullOrWhiteSpace(chemin)) return false;
+        string c = chemin.TrimStart();
+        return c.StartsWith("\\\\", StringComparison.Ordinal)
+            || c.StartsWith("//", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Nombre d'éléments à expulser d'une pile plafonnée :
+    /// compte - plafond, jamais négatif. Plafond négatif = aucun
+    /// plafond (0 expulsion) — les appelants passent un plafond
+    /// positif ; la fonction reste honnête sur ses entrées.
+    /// </summary>
+    internal static int NombreAExpulser(int compte, int plafond)
+    {
+        if (plafond < 0) return 0;
+        return Math.Max(0, compte - plafond);
+    }
+
+    /// <summary>
+    /// Marge finie pour les convertisseurs Thickness : NaN et
+    /// infinis -> 0 (new Thickness(NaN) lève ; le moteur de
+    /// binding absorbait, l'API publique ne doit pas lever).
+    /// Les valeurs finies, négatives comprises (marges négatives
+    /// légitimes en WPF), passent inchangées.
+    /// </summary>
+    internal static double MargeFinie(double valeur)
+    {
+        return double.IsFinite(valeur) ? valeur : 0.0;
+    }
+
+    /// <summary>
+    /// Égalité gardée pour les boucles de recherche d'index : un
+    /// Equals hôte qui lève (item venu de données) vaut « pas
+    /// égal » au lieu de planter la recherche. La sémantique
+    /// normale (Equals statique, nulls gérés) est inchangée.
+    /// </summary>
+    internal static bool EgalSur(object? a, object? b)
+    {
+        try
+        {
+            return Equals(a, b);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Purge un cache de chemins quand il atteint le seuil : les
+    /// caches statiques de résolution (segments, propriétés,
+    /// indexeurs) retenaient chaque chaîne distincte pour la vie
+    /// du processus. Purger ne change aucun résultat (un cache
+    /// vide se reconstruit), seulement la mémoire.
+    /// </summary>
+    internal static void PurgerSiPlein<TKey, TValue>(
+        ConcurrentDictionary<TKey, TValue> cache, int seuil)
+        where TKey : notnull
+    {
+        if (cache.Count >= seuil) cache.Clear();
+    }
+}
+
+/// <summary>
+/// Suivi de cible partagé des popups (nouveau v59, Lot 2A) :
+/// l'extraction du mécanisme SuivreCible + garde VIE-02 +
+/// fermeture au déchargement, recopié dans sept contrôles
+/// (AutoComplete, ColorPicker, ComboBox, SearchBox, TimePicker,
+/// DatePicker, Toast). Un Popup ne suit pas son champ quand la
+/// page défile (c'est une fenêtre à part) : tant qu'il est
+/// ouvert, LayoutUpdated surveille la position écran du contrôle
+/// et force le repositionnement (décalage +1/-1 px, sans
+/// clignotement). Garde VIE-02 (v58) : sans PresentationSource
+/// (contrôle déconnecté de l'arbre, retrait du parent en cours),
+/// PointToScreen lèverait — on ne démarre pas le suivi et on
+/// laisse passer le LayoutUpdated ; au Unloaded, on désabonne et
+/// on ferme proprement via le callback du contrôle (IsDropDownOpen
+/// à faux : l'événement de fermeture part comme une fermeture
+/// normale, pas de popup orphelin).
+///
+/// Variantes, sans changement de comportement :
+/// - Popup suivi (AutoComplete, ColorPicker, ComboBox,
+///   SearchBox, TimePicker) : constructeur (owner, getPopup,
+///   fermer). Les effets de bord d'ouverture/fermeture propres
+///   à chaque contrôle (focus, surlignage, filtre, hex) restent
+///   dans leurs handlers Opened/Closed, dans le même ordre
+///   qu'avant : DemarrerSuivi/ArreterSuivi remplacent seulement
+///   le bloc garde + abonnement.
+/// - Fermeture seule (DatePicker) : suivrePosition = false. Ce
+///   contrôle n'a jamais eu de suivi LayoutUpdated (voir son
+///   commentaire v58) ; le helper ne fait que fermer au Unloaded.
+/// - Hôte suivi (Toast) : constructeur (owner, repositionner,
+///   suiviAutorise, auDechargement). Pas de Popup : le toast se
+///   déplace par RenderTransform vers le coin de son hôte ; le
+///   helper tient l'abonnement LayoutUpdated et appelle le
+///   repositionnement du contrôle (qui garde ses gardes
+///   PresentationSource/try-catch). DemarrerSuivi repositionne
+///   tout de suite, comme le faisait DemarrerSuiviHote.
+/// </summary>
+internal sealed class PopupFollowHelper
+{
+    private readonly FrameworkElement _owner;
+    private readonly Func<Popup?>? _getPopup;
+    private readonly Action? _fermerAuDechargement;
+    private readonly Action? _repositionner;
+    private readonly Func<bool>? _suiviAutorise;
+    private readonly bool _suivrePosition;
+    private Point _dernierePosition;
+    private bool _suiviActif;
+    private bool _attache;
+
+    /// <summary>Mode Popup : suivi de position + fermeture au déchargement.</summary>
+    internal PopupFollowHelper(
+        FrameworkElement owner,
+        Func<Popup?> getPopup,
+        Action fermerAuDechargement,
+        bool suivrePosition = true)
+    {
+        _owner = owner;
+        _getPopup = getPopup;
+        _fermerAuDechargement = fermerAuDechargement;
+        _suivrePosition = suivrePosition;
+    }
+
+    /// <summary>Mode hôte (Toast) : repositionnement personnalisé sur LayoutUpdated.</summary>
+    internal PopupFollowHelper(
+        FrameworkElement owner,
+        Action repositionner,
+        Func<bool> suiviAutorise,
+        Action auDechargement)
+    {
+        _owner = owner;
+        _repositionner = repositionner;
+        _suiviAutorise = suiviAutorise;
+        _fermerAuDechargement = auDechargement;
+        _suivrePosition = true;
+    }
+
+    /// <summary>Le suivi LayoutUpdated est-il actif ?</summary>
+    internal bool SuiviActif => _suiviActif;
+
+    /// <summary>
+    /// Branche la fermeture au déchargement (une fois, depuis le
+    /// constructeur du contrôle). Le helper vit aussi longtemps
+    /// que le contrôle : rien à désabonner.
+    /// </summary>
+    internal void Attacher()
+    {
+        if (_attache) return;
+        _attache = true;
+        _owner.Unloaded += OnUnloaded;
+    }
+
+    /// <summary>
+    /// Démarre le suivi (Popup ouvert / hôte à suivre). Mode
+    /// Popup : garde VIE-02, capture de la position, abonnement
+    /// unique (ré-ouvert sans fermeture : position recapturée,
+    /// comme le -= / += d'avant). Mode hôte : abonnement puis
+    /// repositionnement immédiat.
+    /// </summary>
+    internal void DemarrerSuivi()
+    {
+        if (!_suivrePosition) return;
+        if (_repositionner != null)
+        {
+            if (_suiviActif) return;
+            if (_suiviAutorise != null && !_suiviAutorise()) return;
+            _suiviActif = true;
+            _owner.LayoutUpdated += SuivreCible;
+            _repositionner();
+            return;
+        }
+        if (PresentationSource.FromVisual(_owner) == null) return;
+        _dernierePosition = _owner.PointToScreen(new Point(0, 0));
+        if (!_suiviActif)
+        {
+            _suiviActif = true;
+            _owner.LayoutUpdated += SuivreCible;
+        }
+    }
+
+    /// <summary>
+    /// Arrête le suivi (Popup fermé / hôte abandonné). Retourne
+    /// vrai si le suivi était actif. Idempotent.
+    /// </summary>
+    internal bool ArreterSuivi()
+    {
+        if (!_suiviActif) return false;
+        _suiviActif = false;
+        _owner.LayoutUpdated -= SuivreCible;
+        return true;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        ArreterSuivi();
+        _fermerAuDechargement?.Invoke();
+    }
+
+    private void SuivreCible(object? sender, EventArgs e)
+    {
+        if (_repositionner != null)
+        {
+            _repositionner();
+            return;
+        }
+        Popup? popup = _getPopup?.Invoke();
+        if (popup == null || !popup.IsOpen) return;
+        // Garde VIE-02 (v58) : déconnecté de l'arbre (retrait du
+        // parent en cours), PointToScreen lèverait — on laisse
+        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
+        if (PresentationSource.FromVisual(_owner) == null) return;
+
+        Point position = _owner.PointToScreen(new Point(0, 0));
+        if (position != _dernierePosition)
+        {
+            _dernierePosition = position;
+            // Force le Popup à se repositionner sous son champ : on
+            // bouge le décalage de 1 px puis on le remet (sans clignotement).
+            double decalage = popup.HorizontalOffset;
+            popup.HorizontalOffset = decalage + 1;
+            popup.HorizontalOffset = decalage;
+        }
+    }
+}
+
+/// <summary>
+/// Ancrage de popup partagé (nouveau v59, Lot 2A) : la
+/// généralisation de CiblePopup du RichTextBox (v57/v58). Le
+/// bouton préféré n'est utilisable comme PlacementTarget que
+/// s'il vit encore dans son conteneur visible : un bouton
+/// relégué dans le menu hamburger (popup de débordement fermée)
+/// n'a pas de source de présentation, et une popup ancrée sur
+/// lui s'ouvrait hors de portée. Sinon, le premier repli non
+/// nul gagne (le hamburger, toujours dans l'arbre principal
+/// quand un débordement existe). Les autres popups de la
+/// librairie (Combo, AutoComplete, Search, ColorPicker, Time,
+/// Date) s'ancrent sur le contrôle lui-même, qui ne déménage
+/// jamais dans un autre conteneur : ce helper n'y changerait
+/// rien et n'y est pas appliqué (voir le rapport Lot 2A).
+/// </summary>
+internal static class PopupAnchorHelper
+{
+    /// <summary>
+    /// Cible d'ancrage : preferee si elle est enfant directe de
+    /// conteneur (donc dans l'arbre principal visible), sinon le
+    /// premier repli non nul, sinon null (l'appelant retombe sur
+    /// lui-même).
+    /// </summary>
+    internal static FrameworkElement? ChoisirCible(
+        FrameworkElement? preferee, Panel? conteneur, params FrameworkElement?[] replis)
+    {
+        if (preferee != null && conteneur != null && conteneur.Children.Contains(preferee))
+            return preferee;
+        foreach (FrameworkElement? repli in replis)
+        {
+            if (repli != null) return repli;
+        }
+        return null;
+    }
+}
+
+/// <summary>
+/// Table de chaînes partagée (nouveau v59, Lot 2A) : les textes
+/// embarqués FR/EN/DE/ES de RichTextBoxCustom, ColorPickerCustom
+/// et FilePickerCustom, fusionnés en un seul registre clé -> texte
+/// (les clés sont déjà préfixées par contrôle : RichTextBox_*,
+/// ColorPicker_*, FilePicker_*). Avant, chaque contrôle portait
+/// ses quatre dictionnaires et sa copie de TexteLangue ; la
+/// résolution (quelle table) vivait déjà dans LanguageResolver.
+/// Ici on décide aussi QUEL texte : même table choisie, même
+/// repli (clé absente -> le repli anglais du site d'appel, jamais
+/// la table anglaise en douce), textes caractère pour caractère
+/// identiques aux tables v58 (prouvé par script contre la
+/// baseline). Hors fr/de/es, la table anglaise gagne (repli
+/// anglais d'office, Samuel 2026-12-01).
+/// </summary>
+internal static class StringTable
+{
+    private static readonly Dictionary<string, string> Fr = new()
+    {
+        { "RichTextBox_Toolbar_Font", "Police" },
+        { "RichTextBox_Toolbar_Size", "Taille" },
+        { "RichTextBox_Toolbar_Bold", "Gras" },
+        { "RichTextBox_Toolbar_Italic", "Italique" },
+        { "RichTextBox_Toolbar_Underline", "Souligné" },
+        { "RichTextBox_Toolbar_Strikethrough", "Barré" },
+        { "RichTextBox_Toolbar_TextColor", "Couleur du texte" },
+        { "RichTextBox_Toolbar_Highlight", "Surligneur" },
+        { "RichTextBox_Toolbar_AlignLeft", "Aligner à gauche" },
+        { "RichTextBox_Toolbar_AlignCenter", "Centrer" },
+        { "RichTextBox_Toolbar_AlignRight", "Aligner à droite" },
+        { "RichTextBox_Toolbar_Justify", "Justifier" },
+        { "RichTextBox_Toolbar_Bullets", "Puces" },
+        { "RichTextBox_Toolbar_Numbering", "Numérotation" },
+        { "RichTextBox_Toolbar_Undo", "Annuler" },
+        { "RichTextBox_Toolbar_Redo", "Rétablir" },
+        { "RichTextBox_Toolbar_ClearFormatting", "Effacer la mise en forme" },
+        { "RichTextBox_Toolbar_MoreTools", "Plus d'outils" },
+        { "RichTextBox_Toolbar_Search", "Rechercher" },
+        { "RichTextBox_Toolbar_Markdown", "Source ⇄ Aperçu" },
+        { "RichTextBox_Toolbar_MarkdownTooltip", "Basculer entre la source et l'aperçu" },
+        { "RichTextBox_Search_Title", "Rechercher dans le texte" },
+        { "RichTextBox_Search_Next", "Suivant" },
+        { "RichTextBox_Search_Previous", "Précédent" },
+        { "RichTextBox_Search_NotFound", "Introuvable" },
+        { "RichTextBox_StatusBar", "{0} mots · {1} caractères" },
+        { "RichTextBox_BlockEdit_Tooltip", "Source Markdown — Échap annule, Ctrl+Entrée confirme" },
+        { "ColorPicker_NoColor", "Aucune couleur" },
+        { "ColorPicker_Copy", "Copier" },
+        { "ColorPicker_Copied", "Copié !" },
+        { "ColorPicker_Channel_Red", "R" },
+        { "ColorPicker_Channel_Green", "V" },
+        { "ColorPicker_Channel_Blue", "B" },
+        { "FilePicker_Button_Browse", "Parcourir…" },
+        { "FilePicker_Dialog_Title", "Choisir un fichier" },
+        { "FilePicker_Dialog_FilterAllFiles", "Tous les fichiers" },
+        { "FilePicker_Watermark_NoFile", "Aucun fichier choisi" },
+    };
+
+    private static readonly Dictionary<string, string> En = new()
+    {
+        { "RichTextBox_Toolbar_Font", "Font" },
+        { "RichTextBox_Toolbar_Size", "Size" },
+        { "RichTextBox_Toolbar_Bold", "Bold" },
+        { "RichTextBox_Toolbar_Italic", "Italic" },
+        { "RichTextBox_Toolbar_Underline", "Underline" },
+        { "RichTextBox_Toolbar_Strikethrough", "Strikethrough" },
+        { "RichTextBox_Toolbar_TextColor", "Text color" },
+        { "RichTextBox_Toolbar_Highlight", "Highlight" },
+        { "RichTextBox_Toolbar_AlignLeft", "Align left" },
+        { "RichTextBox_Toolbar_AlignCenter", "Align center" },
+        { "RichTextBox_Toolbar_AlignRight", "Align right" },
+        { "RichTextBox_Toolbar_Justify", "Justify" },
+        { "RichTextBox_Toolbar_Bullets", "Bullets" },
+        { "RichTextBox_Toolbar_Numbering", "Numbering" },
+        { "RichTextBox_Toolbar_Undo", "Undo" },
+        { "RichTextBox_Toolbar_Redo", "Redo" },
+        { "RichTextBox_Toolbar_ClearFormatting", "Clear formatting" },
+        { "RichTextBox_Toolbar_MoreTools", "More tools" },
+        { "RichTextBox_Toolbar_Search", "Search" },
+        { "RichTextBox_Toolbar_Markdown", "Source ⇄ Preview" },
+        { "RichTextBox_Toolbar_MarkdownTooltip", "Switch between source and preview" },
+        { "RichTextBox_Search_Title", "Search in the text" },
+        { "RichTextBox_Search_Next", "Next" },
+        { "RichTextBox_Search_Previous", "Previous" },
+        { "RichTextBox_Search_NotFound", "Not found" },
+        { "RichTextBox_StatusBar", "{0} words · {1} characters" },
+        { "RichTextBox_BlockEdit_Tooltip", "Markdown source — Esc cancels, Ctrl+Enter confirms" },
+        { "ColorPicker_NoColor", "No color" },
+        { "ColorPicker_Copy", "Copy" },
+        { "ColorPicker_Copied", "Copied!" },
+        { "ColorPicker_Channel_Red", "R" },
+        { "ColorPicker_Channel_Green", "G" },
+        { "ColorPicker_Channel_Blue", "B" },
+        { "FilePicker_Button_Browse", "Browse…" },
+        { "FilePicker_Dialog_Title", "Choose a file" },
+        { "FilePicker_Dialog_FilterAllFiles", "All files" },
+        { "FilePicker_Watermark_NoFile", "No file selected" },
+    };
+
+    private static readonly Dictionary<string, string> De = new()
+    {
+        { "RichTextBox_Toolbar_Font", "Schriftart" },
+        { "RichTextBox_Toolbar_Size", "Größe" },
+        { "RichTextBox_Toolbar_Bold", "Fett" },
+        { "RichTextBox_Toolbar_Italic", "Kursiv" },
+        { "RichTextBox_Toolbar_Underline", "Unterstrichen" },
+        { "RichTextBox_Toolbar_Strikethrough", "Durchgestrichen" },
+        { "RichTextBox_Toolbar_TextColor", "Textfarbe" },
+        { "RichTextBox_Toolbar_Highlight", "Hervorheben" },
+        { "RichTextBox_Toolbar_AlignLeft", "Linksbündig" },
+        { "RichTextBox_Toolbar_AlignCenter", "Zentriert" },
+        { "RichTextBox_Toolbar_AlignRight", "Rechtsbündig" },
+        { "RichTextBox_Toolbar_Justify", "Blocksatz" },
+        { "RichTextBox_Toolbar_Bullets", "Aufzählungszeichen" },
+        { "RichTextBox_Toolbar_Numbering", "Nummerierung" },
+        { "RichTextBox_Toolbar_Undo", "Rückgängig" },
+        { "RichTextBox_Toolbar_Redo", "Wiederholen" },
+        { "RichTextBox_Toolbar_ClearFormatting", "Formatierung löschen" },
+        { "RichTextBox_Toolbar_MoreTools", "Weitere Werkzeuge" },
+        { "RichTextBox_Toolbar_Search", "Suchen" },
+        { "RichTextBox_Toolbar_Markdown", "Quelle ⇄ Vorschau" },
+        { "RichTextBox_Toolbar_MarkdownTooltip", "Zwischen Quelle und Vorschau wechseln" },
+        { "RichTextBox_Search_Title", "Im Text suchen" },
+        { "RichTextBox_Search_Next", "Weiter" },
+        { "RichTextBox_Search_Previous", "Zurück" },
+        { "RichTextBox_Search_NotFound", "Nicht gefunden" },
+        { "RichTextBox_StatusBar", "{0} Wörter · {1} Zeichen" },
+        { "RichTextBox_BlockEdit_Tooltip", "Markdown-Quelle — Esc bricht ab, Strg+Eingabe bestätigt" },
+        { "ColorPicker_NoColor", "Keine Farbe" },
+        { "ColorPicker_Copy", "Kopieren" },
+        { "ColorPicker_Copied", "Kopiert!" },
+        { "ColorPicker_Channel_Red", "R" },
+        { "ColorPicker_Channel_Green", "G" },
+        { "ColorPicker_Channel_Blue", "B" },
+        { "FilePicker_Button_Browse", "Durchsuchen…" },
+        { "FilePicker_Dialog_Title", "Datei auswählen" },
+        { "FilePicker_Dialog_FilterAllFiles", "Alle Dateien" },
+        { "FilePicker_Watermark_NoFile", "Keine Datei ausgewählt" },
+    };
+
+    private static readonly Dictionary<string, string> Es = new()
+    {
+        { "RichTextBox_Toolbar_Font", "Fuente" },
+        { "RichTextBox_Toolbar_Size", "Tamaño" },
+        { "RichTextBox_Toolbar_Bold", "Negrita" },
+        { "RichTextBox_Toolbar_Italic", "Cursiva" },
+        { "RichTextBox_Toolbar_Underline", "Subrayado" },
+        { "RichTextBox_Toolbar_Strikethrough", "Tachado" },
+        { "RichTextBox_Toolbar_TextColor", "Color del texto" },
+        { "RichTextBox_Toolbar_Highlight", "Resaltar" },
+        { "RichTextBox_Toolbar_AlignLeft", "Alinear a la izquierda" },
+        { "RichTextBox_Toolbar_AlignCenter", "Centrar" },
+        { "RichTextBox_Toolbar_AlignRight", "Alinear a la derecha" },
+        { "RichTextBox_Toolbar_Justify", "Justificar" },
+        { "RichTextBox_Toolbar_Bullets", "Viñetas" },
+        { "RichTextBox_Toolbar_Numbering", "Numeración" },
+        { "RichTextBox_Toolbar_Undo", "Deshacer" },
+        { "RichTextBox_Toolbar_Redo", "Rehacer" },
+        { "RichTextBox_Toolbar_ClearFormatting", "Borrar formato" },
+        { "RichTextBox_Toolbar_MoreTools", "Más herramientas" },
+        { "RichTextBox_Toolbar_Search", "Buscar" },
+        { "RichTextBox_Toolbar_Markdown", "Fuente ⇄ Vista previa" },
+        { "RichTextBox_Toolbar_MarkdownTooltip", "Cambiar entre fuente y vista previa" },
+        { "RichTextBox_Search_Title", "Buscar en el texto" },
+        { "RichTextBox_Search_Next", "Siguiente" },
+        { "RichTextBox_Search_Previous", "Anterior" },
+        { "RichTextBox_Search_NotFound", "No encontrado" },
+        { "RichTextBox_StatusBar", "{0} palabras · {1} caracteres" },
+        { "RichTextBox_BlockEdit_Tooltip", "Fuente Markdown — Esc cancela, Ctrl+Enter confirma" },
+        { "ColorPicker_NoColor", "Sin color" },
+        { "ColorPicker_Copy", "Copiar" },
+        { "ColorPicker_Copied", "¡Copiado!" },
+        { "ColorPicker_Channel_Red", "R" },
+        { "ColorPicker_Channel_Green", "V" },
+        { "ColorPicker_Channel_Blue", "A" },
+        { "FilePicker_Button_Browse", "Examinar…" },
+        { "FilePicker_Dialog_Title", "Elegir un archivo" },
+        { "FilePicker_Dialog_FilterAllFiles", "Todos los archivos" },
+        { "FilePicker_Watermark_NoFile", "Ningún archivo seleccionado" },
+    };
+
+    /// <summary>
+    /// Table des textes pour une clé de table ("fr"/"de"/"es",
+    /// tout le reste -> anglais). La table retournée est partagée :
+    /// ne pas la modifier.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> Table(string tableKey)
+    {
+        return tableKey switch
+        {
+            "fr" => Fr,
+            "de" => De,
+            "es" => Es,
+            _ => En,
+        };
+    }
+
+    /// <summary>
+    /// Texte d'une clé dans la table demandée ; clé absente ->
+    /// repliAnglais (le texte anglais du site d'appel, comme
+    /// avant la fusion : la table anglaise n'est PAS consultée en
+    /// second, un texte manquant dans une langue reste visible
+    /// comme repli explicite plutôt que masqué).
+    /// </summary>
+    internal static string Resolve(string tableKey, string cle, string repliAnglais)
+    {
+        return Table(tableKey).TryGetValue(cle, out string? valeur) ? valeur : repliAnglais;
+    }
+
+    /// <summary>
+    /// Texte d'une clé dans la langue effective (UiLanguage,
+    /// sinon Language héritée) : LanguageResolver choisit la
+    /// table, Resolve choisit le texte.
+    /// </summary>
+    internal static string Get(string cle, string repliAnglais, string? uiLanguage, string? inheritedTag)
+    {
+        return Resolve(LanguageResolver.ResolveTableKey(uiLanguage, inheritedTag), cle, repliAnglais);
+    }
+}
+
+/// <summary>
+/// Teinte d'icônes partagée (v59, lot 2C — sécurité) : recolore les
+/// pixels opaques d'un bitmap avec une couleur unie, alpha conservé.
+/// Remplace les copies identiques qui vivaient dans ButtonCustom,
+/// TextBoxCustom, PasswordRevealCustom et SearchBoxCustom (les
+/// quatre sites délèguent ici ; helper créé au lot 2C puis replié
+/// dans Common.cs à l'intégration du lot 2).
+///
+/// Durcissement (rapport sécurité lot 1, §2.8) : l'ancien code
+/// calculait « int stride = width * 4; new byte[height * stride] »
+/// sans garde — un bitmap géant (bombe de décompression : un PNG de
+/// quelques Ko peut annoncer 50 000 × 50 000) débordait
+/// l'arithmétique int ou allouait des gigaoctets dans un simple
+/// rafraîchissement d'icône (changement de propriété, survol). Ici :
+/// garde de dimensions avant toute allocation (au-delà de
+/// PixelsMax, la source est retournée non teintée), arithmétique
+/// long/checked, échec quelconque = source non teintée (un
+/// rafraîchissement visuel ne doit jamais planter), et cache borné
+/// des teintes déjà calculées (survols et bascules d'état ne
+/// re-teintent plus). Pour les images normales, les pixels produits
+/// sont identiques à l'ancien code (même conversion Bgra32, même
+/// boucle, mêmes DPI).
+/// </summary>
+internal static class IconTintHelper
+{
+    /// <summary>
+    /// Plafond de pixels teintés (v59, lot 2C) : 4 000 000 de
+    /// pixels (environ 4 Mpx, 16 Mio en Bgra32). Très au-dessus de
+    /// toute icône réelle (les icônes intégrées font quelques
+    /// dizaines de pixels, une icône haute résolution reste sous
+    /// 1 Mpx) ; au-delà, l'image est affichée non teintée plutôt
+    /// que d'allouer un tampon géant. Changement de comportement
+    /// documenté : une image de plus de 4 Mpx n'est plus teintée.
+    /// </summary>
+    internal const long PixelsMax = 4_000_000;
+
+    // Nombre de couleurs gardées par source dans le cache : un
+    // survol alterne 2 couleurs, une sélection 2 ou 3 ; 8 couvre
+    // les usages réels. Au-delà, le cache de la source est purgé
+    // (repart à zéro) plutôt que de grandir sans borne si une app
+    // cycle les couleurs sur la même icône.
+    private const int CouleursMaxParSource = 8;
+
+    private sealed class EntreeCache
+    {
+        public readonly Dictionary<Color, Media.Imaging.BitmapSource> Teintes = new();
+        public bool? Monochrome;
+    }
+
+    // Cache (source -> teintes par couleur + verdict monochrome).
+    // ConditionalWeakTable : l'entrée meurt avec la source, donc
+    // aucune fuite même si l'app crée des icônes en boucle. Seules
+    // les sources gelées sont cachées : une source mutable
+    // (WriteableBitmap) peut changer de pixels entre deux appels et
+    // la teinte cachée serait périmée — elle est re-teintée à
+    // chaque appel (gardes quand même appliquées). Le verrou ne
+    // protège que le dictionnaire (les appels viennent du thread
+    // UI en pratique, le cache reste correct hors UI).
+    private static readonly ConditionalWeakTable<Media.Imaging.BitmapSource, EntreeCache> Cache = new();
+    private static readonly object VerrouCache = new();
+
+    /// <summary>
+    /// Garde de dimensions (fonction pure, testée en console) :
+    /// vrai si un bitmap de ces dimensions peut être teinté sans
+    /// risque — dimensions strictement positives et produit sous
+    /// PixelsMax. Le produit est calculé en long : 50 000 × 50 000
+    /// ne déborde pas (en int, il déborderait).
+    /// </summary>
+    internal static bool DimensionsAcceptables(int largeur, int hauteur)
+    {
+        if (largeur <= 0 || hauteur <= 0) return false;
+        return (long)largeur * hauteur <= PixelsMax;
+    }
+
+    /// <summary>
+    /// Teinte les pixels Bgra32 en place (fonction pure, testée en
+    /// console) : chaque pixel dont l'alpha est supérieur à 0 prend
+    /// la couleur (B, G, R), l'alpha est conservé ; les pixels
+    /// transparents sont inchangés. C'est exactement la boucle des
+    /// anciens sites de teinte (la garde n + 3 ne change rien pour
+    /// un tampon réel, dont la longueur est un multiple de 4).
+    /// </summary>
+    internal static void TeinterPixels(byte[] pixels, byte bleu, byte vert, byte rouge)
+    {
+        for (int n = 0; n + 3 < pixels.Length; n += 4)
+        {
+            if (pixels[n + 3] > 0)
+            {
+                pixels[n] = bleu;
+                pixels[n + 1] = vert;
+                pixels[n + 2] = rouge;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Vrai si tous les pixels opaques du tampon Bgra32 ont la même
+    /// couleur RVB (fonction pure, testée en console). Les pixels
+    /// transparents sont ignorés ; un tampon entièrement transparent
+    /// est « monochrome » (le teinter ne change rien de visible) —
+    /// même verdict que l'ancien scan de ButtonCustom.
+    /// </summary>
+    internal static bool EstMonochromePixels(byte[] pixels)
+    {
+        byte? r0 = null, g0 = null, b0 = null;
+        for (int n = 0; n + 3 < pixels.Length; n += 4)
+        {
+            if (pixels[n + 3] == 0) continue;
+            if (r0 == null)
+            {
+                b0 = pixels[n]; g0 = pixels[n + 1]; r0 = pixels[n + 2];
+            }
+            else if (pixels[n] != b0 || pixels[n + 1] != g0 || pixels[n + 2] != r0)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Lit les pixels Bgra32 d'un bitmap, gardes appliquées : null
+    // si les dimensions dépassent le plafond (vérifiées sur la
+    // source avant la conversion, puis sur le converti par
+    // prudence). Le tampon fait exactement hauteur * (largeur * 4)
+    // octets, sans débordement possible : plafond vérifié en long
+    // avant, stride et taille en checked ensuite.
+    private static byte[]? LirePixels(
+        Media.Imaging.BitmapSource bitmap,
+        out int largeur, out int hauteur, out int stride,
+        out double dpiX, out double dpiY)
+    {
+        largeur = 0; hauteur = 0; stride = 0; dpiX = 96; dpiY = 96;
+        if (!DimensionsAcceptables(bitmap.PixelWidth, bitmap.PixelHeight)) return null;
+        Media.Imaging.FormatConvertedBitmap converted =
+            new(bitmap, Media.PixelFormats.Bgra32, null, 0);
+        largeur = converted.PixelWidth;
+        hauteur = converted.PixelHeight;
+        if (!DimensionsAcceptables(largeur, hauteur)) return null;
+        stride = checked(largeur * 4);
+        int octets = checked(hauteur * stride);
+        byte[] pixels = new byte[octets];
+        converted.CopyPixels(pixels, stride, 0);
+        dpiX = converted.DpiX;
+        dpiY = converted.DpiY;
+        return pixels;
+    }
+
+    /// <summary>
+    /// Teinte une image avec une couleur unie. Source non bitmap ou
+    /// trop grande (voir PixelsMax) : retournée telle quelle. Tout
+    /// échec de conversion ou de lecture : source telle quelle.
+    /// Le résultat est gelé et, pour une source gelée, mis en cache
+    /// par (source, couleur).
+    /// </summary>
+    internal static ImageSource Teinter(ImageSource source, Color couleur)
+    {
+        if (source is not Media.Imaging.BitmapSource bitmap) return source;
+
+        try
+        {
+            // Garde avant tout le reste (même la lecture des
+            // dimensions d'une source exotique est sous try : un
+            // échec quelconque retombe sur la source non teintée).
+            if (!DimensionsAcceptables(bitmap.PixelWidth, bitmap.PixelHeight)) return source;
+
+            bool cacheable = bitmap.IsFrozen;
+            if (cacheable)
+            {
+                lock (VerrouCache)
+                {
+                    if (Cache.TryGetValue(bitmap, out EntreeCache? entree)
+                        && entree.Teintes.TryGetValue(couleur, out Media.Imaging.BitmapSource? deja))
+                        return deja;
+                }
+            }
+
+            byte[]? pixels = LirePixels(bitmap,
+                out int largeur, out int hauteur, out int stride,
+                out double dpiX, out double dpiY);
+            if (pixels == null) return source;
+            TeinterPixels(pixels, couleur.B, couleur.G, couleur.R);
+            Media.Imaging.BitmapSource teinte = Media.Imaging.BitmapSource.Create(
+                largeur, hauteur, dpiX, dpiY,
+                Media.PixelFormats.Bgra32, null, pixels, stride);
+            teinte.Freeze();
+            if (cacheable)
+            {
+                lock (VerrouCache)
+                {
+                    EntreeCache entree = Cache.GetValue(bitmap, static _ => new EntreeCache());
+                    if (entree.Teintes.Count >= CouleursMaxParSource
+                        && !entree.Teintes.ContainsKey(couleur))
+                        entree.Teintes.Clear();
+                    entree.Teintes[couleur] = teinte;
+                }
+            }
+            return teinte;
+        }
+        catch (Exception)
+        {
+            // Conversion ou lecture impossible (bitmap exotique,
+            // mémoire insuffisante...) : on affiche l'originale
+            // plutôt que de planter un rafraîchissement d'icône.
+            return source;
+        }
+    }
+
+    /// <summary>
+    /// Teinte une image avec un pinceau (sites Button et TextBox) :
+    /// null retourne null ; pinceau non uni (dégradé, image...) :
+    /// source telle quelle (on ne peut pas teinter avec un
+    /// dégradé) ; sinon Teinter(source, couleur).
+    /// </summary>
+    internal static ImageSource? Teinter(ImageSource? source, Brush? pinceau)
+    {
+        if (source == null) return null;
+        if (pinceau is not SolidColorBrush uni) return source;
+        return Teinter(source, uni.Color);
+    }
+
+    /// <summary>
+    /// Vrai si tous les pixels opaques du bitmap ont la même
+    /// couleur (icône monochrome, teintable sans la détruire).
+    /// Bitmap trop grand ou illisible : faux (l'image s'affiche
+    /// telle quelle, comme une image en couleurs) — jamais de
+    /// crash. Le verdict est mis en cache pour les sources gelées
+    /// (un bitmap gelé ne change pas de pixels : un échec de
+    /// lecture se répéterait, le faux caché est le côté sûr).
+    /// </summary>
+    internal static bool EstMonochrome(Media.Imaging.BitmapSource bitmap)
+    {
+        bool cacheable;
+        try
+        {
+            if (!DimensionsAcceptables(bitmap.PixelWidth, bitmap.PixelHeight)) return false;
+            cacheable = bitmap.IsFrozen;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        if (cacheable)
+        {
+            lock (VerrouCache)
+            {
+                if (Cache.TryGetValue(bitmap, out EntreeCache? entree)
+                    && entree.Monochrome.HasValue)
+                    return entree.Monochrome.Value;
+            }
+        }
+
+        bool resultat;
+        try
+        {
+            byte[]? pixels = LirePixels(bitmap, out _, out _, out _, out _, out _);
+            resultat = pixels != null && EstMonochromePixels(pixels);
+        }
+        catch (Exception)
+        {
+            resultat = false;
+        }
+
+        if (cacheable)
+        {
+            lock (VerrouCache)
+            {
+                Cache.GetValue(bitmap, static _ => new EntreeCache()).Monochrome = resultat;
+            }
+        }
+        return resultat;
     }
 }

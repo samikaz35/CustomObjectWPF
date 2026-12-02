@@ -1231,16 +1231,33 @@ public class PasswordRevealCustom : Control
     private static PasswordStrength ComputeStrength(string password)
     {
         if (string.IsNullOrEmpty(password)) return PasswordStrength.Weak;
+        // Balayage borné (v59, lot 2C) : les 4 regex de types sont
+        // linéaires et sortent au premier match, mais sur un mot de
+        // passe géant collé (MaxLength 0 par défaut) chaque frappe
+        // coûtait 4 scans complets plus un comptage complet des
+        // scalaires. Les types sont cherchés dans les
+        // LongueurMaxTexteRegex premiers caractères (plafond
+        // documenté : un type présent seulement au-delà ne compte
+        // pas) et la longueur n'est comptée que jusqu'à 12, le plus
+        // haut seuil (au-delà, le verdict ne change plus : les
+        // comparaisons >= 8 / >= 10 / >= 12 sont inchangées).
+        string balaye = password.Length > LongueurMaxTexteRegex
+            ? password.Substring(0, LongueurMaxTexteRegex)
+            : password;
         int types = 0;
-        if (LowerRegex.IsMatch(password)) types++;
-        if (UpperRegex.IsMatch(password)) types++;
-        if (DigitRegex.IsMatch(password)) types++;
-        if (SpecialRegex.IsMatch(password)) types++;
+        if (LowerRegex.IsMatch(balaye)) types++;
+        if (UpperRegex.IsMatch(balaye)) types++;
+        if (DigitRegex.IsMatch(balaye)) types++;
+        if (SpecialRegex.IsMatch(balaye)) types++;
         // Longueur en scalaires Unicode (v57, C22) : un emoji compte
         // pour 1 caractère, pas 2 (password.Length compte les unités
         // UTF-16, un emoji hors BMP en vaut 2).
         int longueur = 0;
-        foreach (var _ in password.EnumerateRunes()) longueur++;
+        foreach (var _ in password.EnumerateRunes())
+        {
+            longueur++;
+            if (longueur >= 12) break;
+        }
         if (longueur >= 12 && types == 4) return PasswordStrength.Strong;
         if (longueur >= 10 && types >= 3) return PasswordStrength.Good;
         if (longueur >= 8 && types >= 2) return PasswordStrength.Fair;
@@ -1348,13 +1365,22 @@ public class PasswordRevealCustom : Control
         private set => SetValue(IsStrongEnoughPropertyKey, value);
     }
 
-    // Regex personnalisé (nouveau v46) : ta propre règle, vérifiée
-    // INDÉPENDAMMENT de la force (Strength / MinimumStrength).
-    // Le pattern est entouré de ^(?:...)$ en interne : il doit matcher
-    // le mot de passe EN ENTIER, pas juste un bout (comme InputMask
-    // sur TextBoxCustom). null ou vide (défaut) = pas de règle custom,
-    // IsValid reste vrai. Un mot de passe vide est toujours valide.
-    // La saisie n'est jamais bloquée.
+    /// <summary>
+    /// Regex personnalisé (nouveau v46) : ta propre règle, vérifiée
+    /// INDÉPENDAMMENT de la force (Strength / MinimumStrength).
+    /// Le pattern est entouré de ^(?:...)$ en interne : il doit matcher
+    /// le mot de passe EN ENTIER, pas juste un bout (comme InputMask
+    /// sur TextBoxCustom). null ou vide (défaut) = pas de règle custom,
+    /// IsValid reste vrai. Un mot de passe vide est toujours valide :
+    /// IsValid signifie « format correct ou vide », pas « champ
+    /// requis rempli » — une app qui exige un mot de passe doit
+    /// vérifier la présence séparément. La saisie n'est jamais
+    /// bloquée. Plafonds de sécurité (v59, lot 2C) : un pattern de
+    /// plus de 4096 caractères est invalide sans compilation
+    /// (IsRegexValid faux, RegexError explique) et un mot de passe
+    /// de plus de 100 000 caractères est invalide sans lancer le
+    /// regex.
+    /// </summary>
     public static readonly DependencyProperty CustomRegexProperty =
         DependencyProperty.Register(
             nameof(CustomRegex),
@@ -1377,10 +1403,14 @@ public class PasswordRevealCustom : Control
         }
     }
 
-    // Vrai quand le mot de passe matche CustomRegex (ou quand il n'y
-    // a pas de regex custom). Lecture seule : calculé à chaque frappe
-    // et quand CustomRegex change. Faux aussi quand le regex lui-même
-    // est mal formé (voir IsRegexValid / RegexError).
+    /// <summary>
+    /// Vrai quand le mot de passe matche CustomRegex (ou quand il n'y
+    /// a pas de regex custom). Lecture seule : calculé à chaque frappe
+    /// et quand CustomRegex change. Faux aussi quand le regex lui-même
+    /// est mal formé (voir IsRegexValid / RegexError). Un mot de
+    /// passe vide est toujours valide : IsValid signifie « format
+    /// correct ou vide », pas « champ requis rempli ».
+    /// </summary>
     private static readonly DependencyPropertyKey IsValidPropertyKey =
         DependencyProperty.RegisterReadOnly(
             nameof(IsValid),
@@ -1441,32 +1471,78 @@ public class PasswordRevealCustom : Control
     private bool _customRegexInvalid;
     private string? _customRegexError;
 
+    // Plafonds regex (v59, lot 2C — rapport sécurité §2.4) : le
+    // timeout de 100 ms borne UN match, pas la compilation d'un
+    // pattern géant ni la somme des validations par frappe.
+    // LongueurMaxPatternRegex : au-delà, le pattern est invalide
+    // sans compilation. LongueurMaxTexteRegex : au-delà, le mot de
+    // passe est invalide sans lancer le regex (et le balayage de
+    // force de ComputeStrength est borné à la même longueur).
+    // RegexCacheMax : nombre de patterns compilés gardés en cache
+    // (purge totale au-delà). Mêmes valeurs que TextBoxCustom et
+    // PasswordBoxCustom (RA5.8).
+    internal const int LongueurMaxPatternRegex = 4096;
+    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int RegexCacheMax = 32;
+
+    // Cache de compilation borné (v59, lot 2C) : un Binding qui
+    // pousse des patterns en boucle ne recompile plus le même
+    // pattern. Les patterns au-delà du plafond n'y entrent jamais
+    // (leur clé géante resterait en mémoire). Regex est
+    // thread-safe en lecture (IsMatch) ; le verrou ne protège que
+    // le dictionnaire.
+    private static readonly Dictionary<string, (Regex? Regex, string? Erreur)> CacheRegexCustom = new(StringComparer.Ordinal);
+    private static readonly object VerrouCacheRegexCustom = new();
+
+    // Retourne le Regex compilé (ancré \A(?:...)\z, timeout
+    // 100 ms) et son erreur éventuelle pour un pattern. Ne lève
+    // jamais : pattern mal formé ou trop long = Regex null et
+    // Erreur remplie. Même ancrage strict et même timeout qu'avant
+    // (v57, C9/C2) : le $ de .NET matcherait avant un \n final,
+    // \z exige la vraie fin ; un regex catastrophique
+    // ((x+x+)+y...) ne gèle plus le thread UI (au timeout,
+    // ValidateCustomRegex traite le mot de passe comme invalide).
+    private static (Regex? Regex, string? Erreur) ObtenirRegexCustom(string pattern)
+    {
+        if (pattern.Length > LongueurMaxPatternRegex)
+            return (null, "Pattern trop long (maximum 4096 caractères).");
+        lock (VerrouCacheRegexCustom)
+        {
+            if (CacheRegexCustom.TryGetValue(pattern, out (Regex? Regex, string? Erreur) enCache))
+                return enCache;
+        }
+        (Regex? Regex, string? Erreur) entree;
+        try
+        {
+            entree = (new Regex("\\A(?:" + pattern + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100)), null);
+        }
+        catch (ArgumentException ex)
+        {
+            entree = (null, ex.Message);
+        }
+        lock (VerrouCacheRegexCustom)
+        {
+            if (CacheRegexCustom.Count >= RegexCacheMax && !CacheRegexCustom.ContainsKey(pattern))
+                CacheRegexCustom.Clear();
+            CacheRegexCustom[pattern] = entree;
+        }
+        return entree;
+    }
+
     // Compile le regex custom une fois (au lieu de le recompiler à
-    // chaque frappe). Le pattern est entouré de \A(?:...)\z : il doit
-    // matcher le mot de passe EN ENTIER — ancrage strict (v57, C9) :
-    // le $ de .NET matcherait avant un \n final, \z exige la vraie
-    // fin. Timeout de 100 ms (v57, C2) : un regex catastrophique
-    // ((x+x+)+y...) ne gèle plus le thread UI ; au timeout,
-    // ValidateCustomRegex traite le mot de passe comme invalide. Un
-    // pattern mal formé ne plante pas : _customRegexInvalid est vrai,
-    // le message est gardé dans _customRegexError, et
-    // ValidateCustomRegex met IsValid à faux avec IsRegexValid à
-    // faux — le regex n'est jamais exécuté.
+    // chaque frappe). Un pattern mal formé ou trop long ne plante
+    // pas : _customRegexInvalid est vrai, le message est gardé
+    // dans _customRegexError, et ValidateCustomRegex met IsValid à
+    // faux avec IsRegexValid à faux — le regex n'est jamais
+    // exécuté.
     private void CompileCustomRegex()
     {
         _customRegexInvalid = false;
         _customRegex = null;
         _customRegexError = null;
         if (string.IsNullOrEmpty(CustomRegex)) return;
-        try
-        {
-            _customRegex = new Regex("\\A(?:" + CustomRegex + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
-        }
-        catch (ArgumentException ex)
-        {
-            _customRegexInvalid = true;
-            _customRegexError = ex.Message;
-        }
+        (_customRegex, _customRegexError) = ObtenirRegexCustom(CustomRegex);
+        _customRegexInvalid = _customRegex == null;
     }
 
     // Recalcule IsValid + IsRegexValid + RegexError. Appelé à chaque
@@ -1491,6 +1567,16 @@ public class PasswordRevealCustom : Control
         else if (string.IsNullOrEmpty(Password))
         {
             IsValid = true;
+            IsRegexValid = true;
+            RegexError = null;
+        }
+        else if (Password.Length > LongueurMaxTexteRegex)
+        {
+            // Mot de passe géant (v59, lot 2C) : invalide sans
+            // lancer le regex (agrégat par frappe sur le thread
+            // UI). Le pattern reste valide : même verdict qu'un
+            // non-match.
+            IsValid = false;
             IsRegexValid = true;
             RegexError = null;
         }
@@ -1717,35 +1803,13 @@ public class PasswordRevealCustom : Control
     /// couleur unie : chaque pixel opaque prend la couleur, l'alpha
     /// (donc la forme et les bords adoucis) est gardé tel quel.
     /// L'image retournée a exactement la même taille que l'originale.
+    /// Délégué à IconTintHelper (v59, lot 2C) : garde de
+    /// dimensions, arithmétique sûre, échec = source non teintée,
+    /// cache borné. Mêmes pixels que l'ancienne copie locale pour
+    /// les images normales.
     /// </summary>
-    private static ImageSource TintedEyeImage(ImageSource source, Media.Color color)
-    {
-        if (source is not Media.Imaging.BitmapSource bitmap) return source;
-
-        // Bgra32 : on manipule les pixels (B, G, R, A) directement.
-        Media.Imaging.FormatConvertedBitmap converted = new(bitmap, Media.PixelFormats.Bgra32, null, 0);
-        int width = converted.PixelWidth;
-        int height = converted.PixelHeight;
-        int stride = width * 4;
-        byte[] pixels = new byte[height * stride];
-        converted.CopyPixels(pixels, stride, 0);
-
-        for (int i = 0; i < pixels.Length; i += 4)
-        {
-            if (pixels[i + 3] > 0) // pixel visible : on le teinte, alpha gardé
-            {
-                pixels[i] = color.B;
-                pixels[i + 1] = color.G;
-                pixels[i + 2] = color.R;
-            }
-        }
-
-        Media.Imaging.BitmapSource tinted = Media.Imaging.BitmapSource.Create(
-            width, height, converted.DpiX, converted.DpiY,
-            Media.PixelFormats.Bgra32, null, pixels, stride);
-        tinted.Freeze();
-        return tinted;
-    }
+    private static ImageSource TintedEyeImage(ImageSource source, Media.Color color) =>
+        IconTintHelper.Teinter(source, color);
 
     /// <summary>
     /// Donne le focus au champ actuellement visible (le TextBox si

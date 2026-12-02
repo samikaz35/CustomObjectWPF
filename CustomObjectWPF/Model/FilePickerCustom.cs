@@ -944,39 +944,12 @@ public class FilePickerCustom : Control
     // valeur explicite (locale, Style ou Binding) gagne
     // toujours. La résolution de la langue (quelle table) est
     // partagée : LanguageResolver (Common.cs, v56) — même
-    // logique que RichTextBoxCustom, les tables restent ici.
+    // logique que RichTextBoxCustom ; les textes vivent dans la
+    // table partagée StringTable (Common.cs, v59).
 
-    private static readonly Dictionary<string, string> TextesFr = new()
-    {
-        { "FilePicker_Button_Browse", "Parcourir…" },
-        { "FilePicker_Dialog_Title", "Choisir un fichier" },
-        { "FilePicker_Dialog_FilterAllFiles", "Tous les fichiers" },
-        { "FilePicker_Watermark_NoFile", "Aucun fichier choisi" },
-    };
 
-    private static readonly Dictionary<string, string> TextesEn = new()
-    {
-        { "FilePicker_Button_Browse", "Browse…" },
-        { "FilePicker_Dialog_Title", "Choose a file" },
-        { "FilePicker_Dialog_FilterAllFiles", "All files" },
-        { "FilePicker_Watermark_NoFile", "No file selected" },
-    };
 
-    private static readonly Dictionary<string, string> TextesDe = new()
-    {
-        { "FilePicker_Button_Browse", "Durchsuchen…" },
-        { "FilePicker_Dialog_Title", "Datei auswählen" },
-        { "FilePicker_Dialog_FilterAllFiles", "Alle Dateien" },
-        { "FilePicker_Watermark_NoFile", "Keine Datei ausgewählt" },
-    };
 
-    private static readonly Dictionary<string, string> TextesEs = new()
-    {
-        { "FilePicker_Button_Browse", "Examinar…" },
-        { "FilePicker_Dialog_Title", "Elegir un archivo" },
-        { "FilePicker_Dialog_FilterAllFiles", "Todos los archivos" },
-        { "FilePicker_Watermark_NoFile", "Ningún archivo seleccionado" },
-    };
 
     // Texte d'interface dans la langue effective : table
     // embarquée choisie par LanguageResolver (UiLanguage, sinon
@@ -984,15 +957,10 @@ public class FilePickerCustom : Control
     // repli anglais du site d'appel si la clé est absente.
     private string TexteLangue(string cle, string repliAnglais)
     {
-        Dictionary<string, string> table =
-            LanguageResolver.ResolveTableKey(UiLanguage, Language.IetfLanguageTag) switch
-            {
-                "fr" => TextesFr,
-                "de" => TextesDe,
-                "es" => TextesEs,
-                _ => TextesEn,
-            };
-        return table.TryGetValue(cle, out string? valeur) ? valeur : repliAnglais;
+        // Table partagée (v59, Lot 2A) : StringTable (Common.cs)
+        // porte les textes FR/EN/DE/ES des trois contrôles à
+        // textes embarqués ; résolution et replis inchangés.
+        return StringTable.Get(cle, repliAnglais, UiLanguage, Language.IetfLanguageTag);
     }
 
     // Rafraîchit tout ce qui dépend de la langue et qui est
@@ -1183,13 +1151,22 @@ public class FilePickerCustom : Control
         {
             dialog.Filter = TexteLangue("FilePicker_Dialog_FilterAllFiles", "All files") + "|*.*";
         }
-        dialog.Title = TitreEffectif();
+        // Setters du dialogue gardés (v59, Lot 2A ; cohérence
+        // RA5.8 avec le Filter ci-dessus) : un titre, une extension
+        // ou un dossier venus de données hostiles ne doivent pas
+        // empêcher l'ouverture — chaque pose qui lève est ignorée,
+        // le dialogue garde ses défauts.
+        try { dialog.Title = TitreEffectif(); } catch (Exception) { }
         // Extension par défaut (Save surtout) : si l'utilisateur tape
         // un nom sans extension, Windows ajoute celle-ci (si
         // AddExtension est vrai). Sans le point : « json », pas « .json ».
-        if (!string.IsNullOrEmpty(DefaultExt))
-            dialog.DefaultExt = DefaultExt.TrimStart('.');
-        dialog.AddExtension = AddExtension;
+        try
+        {
+            if (!string.IsNullOrEmpty(DefaultExt))
+                dialog.DefaultExt = DefaultExt.TrimStart('.');
+            dialog.AddExtension = AddExtension;
+        }
+        catch (Exception) { }
 
         // Dossier de départ : InitialDirectory si défini, sinon le
         // dossier du fichier déjà choisi (pour rester à côté).
@@ -1200,7 +1177,17 @@ public class FilePickerCustom : Control
             try
             {
                 string? dossier = System.IO.Path.GetDirectoryName(SelectedFilePath);
-                if (!string.IsNullOrEmpty(dossier) && System.IO.Directory.Exists(dossier))
+                // Pas de sonde réseau synchrone (v59, Lot 2A) :
+                // Directory.Exists sur un dossier UNC dérivé des
+                // données déclencherait une connexion SMB sur le
+                // thread d'interface (gel, fuite d'authentification
+                // possible). Chemin réseau : on laisse Windows
+                // choisir le dossier sûr. Un InitialDirectory
+                // explicite de l'hôte, lui, reste honoré tel quel
+                // (choix de l'application, pas une sonde).
+                if (!string.IsNullOrEmpty(dossier)
+                    && !BornesSecurite.EstCheminReseau(dossier)
+                    && System.IO.Directory.Exists(dossier))
                 {
                     dossierInitial = dossier;
                 }
@@ -1210,17 +1197,27 @@ public class FilePickerCustom : Control
                 // Chemin invalide : on laisse Windows choisir.
             }
         }
-        if (!string.IsNullOrWhiteSpace(dossierInitial))
+        try
         {
-            dialog.InitialDirectory = dossierInitial;
+            if (!string.IsNullOrWhiteSpace(dossierInitial))
+            {
+                dialog.InitialDirectory = dossierInitial;
+            }
         }
+        catch (Exception) { }
 
         // Nom proposé : celui du fichier déjà choisi (utile en Save :
-        // « Enregistrer sous... » propose le même nom).
-        if (!string.IsNullOrEmpty(SelectedFilePath))
+        // « Enregistrer sous... » propose le même nom). Gardé
+        // (v59, Lot 2A) : un chemin hostile (caractères invalides,
+        // très long) ne doit pas faire échouer l'ouverture.
+        try
         {
-            dialog.FileName = System.IO.Path.GetFileName(SelectedFilePath);
+            if (!string.IsNullOrEmpty(SelectedFilePath))
+            {
+                dialog.FileName = System.IO.Path.GetFileName(SelectedFilePath);
+            }
         }
+        catch (Exception) { }
 
         bool? resultat = dialog.ShowDialog();
         if (resultat == true && !string.IsNullOrEmpty(dialog.FileName))

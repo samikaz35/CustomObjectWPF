@@ -909,7 +909,11 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     private bool _isChoosing;
 
     // Dernière position du contrôle à l'écran (pour faire suivre la liste).
-    private Point _dernierePosition;
+    // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
+    // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
+    // la fermeture au déchargement — avant, ce mécanisme était
+    // recopié dans chaque contrôle à popup.
+    private readonly PopupFollowHelper _suiviPopup;
 
     #endregion
 
@@ -937,8 +941,10 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
         // Retrait du parent liste ouverte (v58, VIE-02) : on ferme
-        // proprement au déchargement (voir OnUnloadedFermerPopup).
-        Unloaded += OnUnloadedFermerPopup;
+        // proprement au déchargement (PopupFollowHelper, Common.cs).
+        _suiviPopup = new PopupFollowHelper(this, () => _popup,
+            () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
+        _suiviPopup.Attacher();
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -1038,8 +1044,14 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     {
         if (item == null) return null;
         if (string.IsNullOrEmpty(path)) return item;
+        // Bornes de chemin (v59, Lot 2A) : au-delà de 512
+        // caractères ou 32 segments, le chemin est invalide et la
+        // résolution rend null — un chemin géant venu de données
+        // ne doit pas coûter un split + une réflexion par élément.
+        if (!BornesSecurite.CheminValide(path)) return null;
 
         object? current = item;
+        BornesSecurite.PurgerSiPlein(_cacheSegmentsChemin, BornesSecurite.SeuilPurgeCacheChemin);
         foreach (string segment in _cacheSegmentsChemin.GetOrAdd(path, static p => p.Split('.')))
         {
             if (current == null) return null;
@@ -1068,12 +1080,26 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     private static object? ResolvePropertyValue(object current, string name)
     {
         if (current is System.Collections.IDictionary dictionary)
-            return dictionary.Contains(name) ? dictionary[name] : null;
+        {
+            // Garde dictionnaire (v59, Lot 2A) : un IDictionary
+            // hôte qui lève (Contains/indexeur) donne null, comme
+            // les getters déjà gardés — avant, l'exception
+            // traversait les chemins SelectedValue et plantait.
+            try
+            {
+                return dictionary.Contains(name) ? dictionary[name] : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         // Recherche cachée par (type, nom) (v58, W7) : GetProperty
         // et le repli AmbiguousMatch ne roulent qu'une fois par
         // couple ; une propriété inutilisable (absente, non
         // lisible, indexeur) est cachée comme null.
+        BornesSecurite.PurgerSiPlein(_cacheProprietesChemin, BornesSecurite.SeuilPurgeCacheChemin);
         PropertyInfo? property = _cacheProprietesChemin.GetOrAdd(
             (current.GetType(), name),
             static cle =>
@@ -1116,11 +1142,23 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     private static object? ResolveIndexerValue(object current, string key)
     {
         if (current is System.Collections.IDictionary dictionary)
-            return dictionary.Contains(key) ? dictionary[key] : null;
+        {
+            // Garde dictionnaire (v59, Lot 2A) : même garde que
+            // ResolvePropertyValue.
+            try
+            {
+                return dictionary.Contains(key) ? dictionary[key] : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         // Indexeurs cachés par type (v58, W7) : les deux GetProperty
         // ("Item" string / int) ne roulent qu'une fois par type ;
         // un indexeur absent ou ambigu est caché comme null.
+        BornesSecurite.PurgerSiPlein(_cacheIndexeursChemin, BornesSecurite.SeuilPurgeCacheChemin);
         (PropertyInfo? stringIndexer, PropertyInfo? intIndexer, bool chaineAmbigue) = _cacheIndexeursChemin.GetOrAdd(
             current.GetType(),
             static type =>
@@ -1524,55 +1562,15 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     // La liste doit suivre le champ quand on défile (un Popup ne le
     // fait pas tout seul : c'est une fenêtre à part). On surveille
     // la position tant que la liste est ouverte.
-    // (Même principe que SuivreCible du ComboBoxCustom.)
+    // (Mécanisme partagé : PopupFollowHelper, Common.cs.)
     private void Popup_Opened(object? sender, EventArgs e)
     {
-        // Garde VIE-02 (v58) : sans PresentationSource (contrôle
-        // déconnecté de l'arbre), PointToScreen lèverait
-        // InvalidOperationException — on ne démarre pas le suivi.
-        if (PresentationSource.FromVisual(this) == null) return;
-        _dernierePosition = PointToScreen(new Point(0, 0));
-        LayoutUpdated -= SuivreCible;
-        LayoutUpdated += SuivreCible;
+        _suiviPopup.DemarrerSuivi();
     }
 
     private void Popup_Closed(object? sender, EventArgs e)
     {
-        LayoutUpdated -= SuivreCible;
-    }
-
-    // Retrait du parent pendant que la liste est ouverte (v58,
-    // VIE-02) : on ferme proprement — IsDropDownOpen à faux lève
-    // DropDownClosed comme une fermeture normale (callback du
-    // DP, nouveau v58) et ferme la Popup (binding TwoWay), qui
-    // se désabonne de LayoutUpdated dans Popup_Closed. Sans ça,
-    // le suivi appelait PointToScreen sur un visuel déconnecté
-    // et plantait, et la Popup restait orpheline. Ré-ajouté au
-    // parent, le contrôle rouvre normalement.
-    private void OnUnloadedFermerPopup(object sender, RoutedEventArgs e)
-    {
-        LayoutUpdated -= SuivreCible;
-        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
-    }
-
-    private void SuivreCible(object? sender, EventArgs e)
-    {
-        if (_popup == null || !_popup.IsOpen) return;
-        // Garde VIE-02 (v58) : déconnecté de l'arbre (retrait du
-        // parent en cours), PointToScreen lèverait — on laisse
-        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
-        if (PresentationSource.FromVisual(this) == null) return;
-
-        Point position = PointToScreen(new Point(0, 0));
-        if (position != _dernierePosition)
-        {
-            _dernierePosition = position;
-            // Force le Popup à se repositionner sous son champ : on
-            // bouge le décalage de 1 px puis on le remet (sans clignotement).
-            double decalage = _popup.HorizontalOffset;
-            _popup.HorizontalOffset = decalage + 1;
-            _popup.HorizontalOffset = decalage;
-        }
+        _suiviPopup.ArreterSuivi();
     }
 
     // Style des lignes de suggestions : même principe que la liste du
@@ -1993,6 +1991,13 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         // scrollbar custom. Le reste (sélection, focus, clavier)
         // ne change pas : le style des lignes est toujours posé
         // en code dans OnApplyTemplate (BuildSuggestionItemStyle).
+        // Virtualisation explicite (v59, Lot 2A) : posée ici, pas
+        // héritée du style ListBox de l'hôte — un style global sans
+        // virtualisation transformait silencieusement une liste de
+        // 100 000 items en gel. Recycling : les conteneurs sont
+        // réutilisés au défilement (templates de ligne sans état).
+        listBox.SetValue(Controls.VirtualizingStackPanel.IsVirtualizingProperty, true);
+        listBox.SetValue(Controls.VirtualizingStackPanel.VirtualizationModeProperty, Controls.VirtualizationMode.Recycling);
         listBox.SetValue(Controls.Control.TemplateProperty, BuildDropDownListTemplate());
 
         dropBorder.AppendChild(listBox);

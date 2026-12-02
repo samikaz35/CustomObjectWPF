@@ -1,0 +1,431 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using CustomObjectWPF.Model;
+
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
+
+// =====================================================================
+// Scénarios v59 lot 2C — sécurité rapide (plafonds anti-DoS).
+// SEC-18 : TagBox (collage massif borné, plafond total, rendu borné).
+// SEC-19 : teintes d'icônes (image géante simulée sans crash,
+//          teinte normale inchangée, cache).
+// SEC-20 : regex (pattern géant refusé, texte géant borné, vide =
+//          valide documenté).
+// SEC-21 : NumericUpDown Format géant plafonné en coercition.
+// Le harnais ne s'exécute que sous Windows : prouvé ici par
+// compilation + relecture ; le run de Samuel est la preuve
+// d'exécution. La logique pure correspondante est prouvée en
+// console (TestsTagBoxPlafonds, TestsTeinteIcones,
+// TestsRegexPlafonds, TestsNumericFormatPlafond).
+// =====================================================================
+
+// =====================================================================
+// SEC-18 — TagBox : collage massif borné
+// =====================================================================
+public sealed class Sec18TagBoxPlafonds : ScenarioBase
+{
+    public override string Id => "SEC-18";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "TagBox : collage massif borné (1000/lot, 5000 total, rendu borné)";
+    public override string Controle => "TagBoxCustom";
+    public override string Description =>
+        "Collage presse-papiers de 50000 tags : 1000 ajouts seulement, durée bornée, champ " +
+        "sans résidu géant. Collage de 50000 doublons : 1 tag, refusés remis dans le champ " +
+        "bornés. Lots répétés : arrêt au plafond total de 5000. Tag de 1025 caractères " +
+        "refusé, 1024 accepté. Collection de 6000 tags posée par Binding : données " +
+        "intactes mais 5000 pastilles au plus dessinées (pas de gel de layout).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var tb = new TagBoxCustom { Width = 500 };
+        ctx.Zone.Children.Add(tb);
+        await ctx.PomperAsync();
+        TextBox? saisie = ValAide.Trouver<TextBox>(tb);
+        ctx.Verifier(saisie != null, "Champ de saisie TagBox introuvable");
+        saisie!.Focus();
+        await ctx.PomperAsync();
+
+        // Collage massif : 50000 tags distincts -> 1000 ajouts.
+        Clipboard.SetText(string.Join("\t", Enumerable.Range(0, 50000).Select(i => "t" + i)));
+        long duree = await ctx.ChronometrerAsync("Collage 50000 tags", async () =>
+        {
+            saisie.Paste();
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"Collage 50000 : {tb.Tags!.Count} tags en {duree} ms, champ relu {saisie.Text.Length} caractères");
+        Exiger(tb.Tags.Count == 1000,
+            $"Collage 50000 : {tb.Tags.Count} tags, attendu 1000 (plafond par lot)");
+        Exiger(duree < 5000, $"Collage 50000 : {duree} ms, attendu < 5000 ms");
+        Exiger(saisie.Text.Length < 1000,
+            $"Collage 50000 : champ relu {saisie.Text.Length} caractères, attendu < 1000 (pas de résidu géant)");
+
+        // Collage de doublons : 1 tag, refusés bornés dans le champ.
+        tb.Tags = new ObservableCollection<string>();
+        await ctx.PomperAsync();
+        Clipboard.SetText(string.Join(",", Enumerable.Repeat("a", 50000)));
+        saisie.Paste();
+        await ctx.PomperAsync();
+        ctx.Journal($"Collage doublons : {tb.Tags.Count} tag(s), champ relu {saisie.Text.Length} caractères");
+        Exiger(tb.Tags.Count == 1, $"Collage doublons : {tb.Tags.Count} tags, attendu 1");
+        Exiger(saisie.Text.Length < 10000,
+            $"Collage doublons : champ relu {saisie.Text.Length} caractères, attendu < 10000 (refusés bornés)");
+
+        // Plafond total : lots de 1000 jusqu'à 5000, puis refus.
+        tb.Tags = new ObservableCollection<string>();
+        await ctx.PomperAsync();
+        for (int lot = 0; lot < 6; lot++)
+        {
+            tb.AddTagsFromText(string.Join(",", Enumerable.Range(lot * 1000, 1000).Select(i => "u" + i)));
+            await ctx.PomperAsync();
+        }
+        Exiger(tb.Tags.Count == 5000,
+            $"6 lots de 1000 : {tb.Tags.Count} tags, attendu 5000 (plafond total)");
+        Exiger(!tb.TryAddTag("encore"), "TryAddTag au plafond total : accepté, attendu refusé");
+
+        // Longueur de tag : 1024 accepté, 1025 refusé.
+        tb.Tags = new ObservableCollection<string>();
+        await ctx.PomperAsync();
+        Exiger(tb.TryAddTag(new string('x', 1024)), "Tag de 1024 caractères : refusé, attendu accepté");
+        Exiger(!tb.TryAddTag(new string('y', 1025)), "Tag de 1025 caractères : accepté, attendu refusé");
+        Exiger(!tb.TryAddTag(new string('x', 1024)), "Doublon exact du tag de 1024 caractères : accepté, attendu refusé");
+        tb.Tags.Add("direct");
+        Exiger(!tb.TryAddTag("direct"), "Tag ajouté en direct puis TryAddTag : accepté, attendu refusé (miroir)");
+
+        // Collection hostile par Binding : 6000 tags, rendu borné.
+        var hostile = new ObservableCollection<string>(
+            Enumerable.Range(0, 6000).Select(i => "h" + i));
+        long dureeRendu = await ctx.ChronometrerAsync("Binding 6000 tags", async () =>
+        {
+            tb.Tags = hostile;
+            await ctx.PomperAsync();
+            tb.UpdateLayout();
+        });
+        WrapPanel? panneau = ValAide.Trouver<WrapPanel>(tb);
+        int pastilles = panneau == null ? -1 : panneau.Children.Count - 1; // -1 : le champ de saisie
+        ctx.Journal($"Binding 6000 : {tb.Tags.Count} tags, {pastilles} pastilles dessinées en {dureeRendu} ms");
+        Exiger(tb.Tags.Count == 6000, $"Binding hostile : {tb.Tags.Count} tags, attendu 6000 (données intactes)");
+        Exiger(pastilles == 5000, $"Binding hostile : {pastilles} pastilles, attendu 5000 (rendu borné)");
+        Exiger(double.IsFinite(tb.DesiredSize.Width) && double.IsFinite(tb.DesiredSize.Height),
+            "Binding hostile : DesiredSize non finie");
+
+        // Tag géant ajouté en direct : pastille bornée, pas de gel.
+        tb.Tags = new ObservableCollection<string> { new string('z', 100000) };
+        await ctx.PomperAsync();
+        tb.UpdateLayout();
+        int plusLongLibelle = ValAide.TrouverTous<TextBlock>(tb)
+            .Select(b => b.Text?.Length ?? 0).DefaultIfEmpty(-1).Max();
+        Exiger(plusLongLibelle == 1025,
+            $"Tag direct de 100000 caractères : plus long libellé relu {plusLongLibelle} caractères, attendu 1025 (1024 + « … »)");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// SEC-19 — Teintes d'icônes : image géante simulée
+// =====================================================================
+public sealed class Sec19TeinteImageGeante : ScenarioBase
+{
+    public override string Id => "SEC-19";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Teintes d'icônes : bitmap géant simulé sans crash, teinte normale inchangée";
+    public override string Controle => "ButtonCustom, TextBoxCustom, PasswordRevealCustom";
+    public override string Description =>
+        "Un faux BitmapSource annonce 100000x100000 pixels et lève si on lit ses pixels : " +
+        "posé comme icône de bouton, X de TextBox et œil de PasswordReveal avec une " +
+        "couleur de teinte, il doit s'afficher non teinté sans crash ni allocation géante " +
+        "(garde de dimensions). Une petite icône monochrome se teinte comme avant " +
+        "(pixels vérifiés, alpha gardé), la deuxième teinte de même couleur vient du " +
+        "cache (même instance). Frontière : 2000x2000 teinté, 2001x2000 non teinté.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+
+    // BitmapSource factice : dimensions extrêmes, lecture interdite.
+    // Si la garde de dimensions ne court-circuite pas avant
+    // CopyPixels, le scénario crashe — c'est la preuve cherchée.
+    private sealed class FauxBitmapGeant : BitmapSource
+    {
+        public override int PixelWidth => 100000;
+        public override int PixelHeight => 100000;
+        public override double DpiX => 96;
+        public override double DpiY => 96;
+        public override PixelFormat Format => PixelFormats.Bgra32;
+        public override BitmapPalette? Palette => null;
+        public override void CopyPixels(Array pixels, int stride, int offset) =>
+            throw new InvalidOperationException("CopyPixels appelé sur le faux bitmap géant : la garde n'a pas court-circuité.");
+        public override void CopyPixels(Int32Rect sourceRect, Array pixels, int stride, int offset) =>
+            throw new InvalidOperationException("CopyPixels appelé sur le faux bitmap géant : la garde n'a pas court-circuité.");
+        public override void CopyPixels(Int32Rect sourceRect, IntPtr buffer, int bufferSize, int stride) =>
+            throw new InvalidOperationException("CopyPixels appelé sur le faux bitmap géant : la garde n'a pas court-circuité.");
+        protected override Freezable CreateInstanceCore() => new FauxBitmapGeant();
+    }
+
+    private static BitmapSource PetitBitmap()
+    {
+        // 2 pixels : noir opaque, coloré transparent.
+        var bmp = BitmapSource.Create(2, 1, 96, 96, PixelFormats.Bgra32, null,
+            new byte[] { 0, 0, 0, 255, 10, 20, 30, 0 }, 8);
+        bmp.Freeze();
+        return bmp;
+    }
+
+    private static byte[] LirePixels(BitmapSource bmp)
+    {
+        int stride = bmp.PixelWidth * 4;
+        byte[] pixels = new byte[bmp.PixelHeight * stride];
+        bmp.CopyPixels(pixels, stride, 0);
+        return pixels;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var faux = new FauxBitmapGeant();
+        faux.Freeze();
+
+        // Bouton : icône géante + couleur -> affichée telle quelle.
+        var bouton = new ButtonCustom { Width = 160, Height = 40, Content = "Test", Icon = faux, IconColor = Brushes.Red };
+        ctx.Zone.Children.Add(bouton);
+        await ctx.PomperAsync();
+        bouton.UpdateLayout();
+        Image? imgBouton = ValAide.Trouver<Image>(bouton);
+        Exiger(imgBouton != null && ReferenceEquals(imgBouton.Source, faux),
+            "Bouton icône géante : source teintée ou absente, attendu le faux bitmap tel quel");
+        ctx.Journal("Bouton : icône 100000x100000 affichée non teintée, aucun crash");
+
+        // Bouton : petite icône monochrome teintée comme avant + cache.
+        BitmapSource petit = PetitBitmap();
+        bouton.Icon = petit;
+        await ctx.PomperAsync();
+        ImageSource? teinte1 = imgBouton?.Source;
+        Exiger(teinte1 is BitmapSource, "Bouton petite icône : pas de bitmap teinté");
+        if (teinte1 is BitmapSource tb1)
+        {
+            byte[] px = LirePixels(tb1);
+            Exiger(px.SequenceEqual(new byte[] { 0, 0, 255, 255, 10, 20, 30, 0 }),
+                $"Bouton teinte rouge : pixels [{string.Join(",", px)}], attendu [0,0,255,255, 10,20,30,0] (opaque teinté, transparent intact)");
+        }
+        bouton.IconColor = Brushes.Blue;
+        await ctx.PomperAsync();
+        bouton.IconColor = Brushes.Red;
+        await ctx.PomperAsync();
+        Exiger(ReferenceEquals(imgBouton?.Source, teinte1),
+            "Bouton teinte rouge répétée : nouvelle instance, attendu le cache (même instance)");
+
+        // Frontière 4 Mpx : 2000x2000 teinté, 2001x2000 non teinté.
+        var limite = BitmapSource.Create(2000, 2000, 96, 96, PixelFormats.Bgra32, null,
+            new byte[2000 * 2000 * 4], 2000 * 4);
+        limite.Freeze();
+        bouton.Icon = limite;
+        await ctx.PomperAsync();
+        Exiger(imgBouton?.Source is BitmapSource s1 && !ReferenceEquals(s1, limite) && s1.PixelWidth == 2000,
+            "Bouton 2000x2000 (4 Mpx) : non teinté, attendu teinté (frontière incluse)");
+        var auDela = BitmapSource.Create(2001, 2000, 96, 96, PixelFormats.Bgra32, null,
+            new byte[2001 * 2000 * 4], 2001 * 4);
+        auDela.Freeze();
+        bouton.Icon = auDela;
+        await ctx.PomperAsync();
+        Exiger(ReferenceEquals(imgBouton?.Source, auDela),
+            "Bouton 2001x2000 (> 4 Mpx) : teinté, attendu tel quel (plafond)");
+
+        // TextBox : X géant + couleur -> tel quel ; petit X teinté.
+        var tb = new TextBoxCustom { Width = 220, Text = "abc", ClearIcon = faux, ClearIconColor = Brushes.Red };
+        ctx.Zone.Children.Add(tb);
+        await ctx.PomperAsync();
+        Image? imgX = ValAide.Partie<Image>(tb, "PART_ClearImage");
+        Exiger(imgX != null && ReferenceEquals(imgX.Source, faux),
+            "TextBox X géant : source teintée ou absente, attendu le faux bitmap tel quel");
+        tb.ClearIcon = PetitBitmap();
+        await ctx.PomperAsync();
+        Exiger(imgX?.Source is BitmapSource sx && LirePixels(sx).SequenceEqual(new byte[] { 0, 0, 255, 255, 10, 20, 30, 0 }),
+            "TextBox X petit : pixels teintés différents de l'attendu");
+
+        // PasswordReveal : œil géant + couleur -> tel quel.
+        var reveal = new PasswordRevealCustom { Width = 220, Password = "secret", HideImage = faux, EyeColor = Brushes.Blue };
+        ctx.Zone.Children.Add(reveal);
+        await ctx.PomperAsync();
+        reveal.UpdateLayout();
+        bool oeilTelQuel = ValAide.TrouverTous<Image>(reveal).Any(i => ReferenceEquals(i.Source, faux));
+        Exiger(oeilTelQuel, "PasswordReveal œil géant : aucune image ne montre le faux bitmap tel quel");
+        reveal.HideImage = PetitBitmap();
+        await ctx.PomperAsync();
+        bool oeilTeinte = ValAide.TrouverTous<Image>(reveal)
+            .Select(i => i.Source as BitmapSource)
+            .Any(b => b != null && b.PixelWidth == 2 && LirePixels(b).SequenceEqual(new byte[] { 255, 0, 0, 255, 10, 20, 30, 0 }));
+        Exiger(oeilTeinte, "PasswordReveal œil petit : teinte bleue introuvable (pixels [255,0,0,255, 10,20,30,0])");
+        ctx.Journal("TextBox et PasswordReveal : géant non teinté, petit teinté comme avant");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// SEC-20 — Regex : plafonds d'agrégat
+// =====================================================================
+public sealed class Sec20RegexPlafonds : ScenarioBase
+{
+    public override string Id => "SEC-20";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Regex : pattern géant refusé, texte géant borné, vide = valide";
+    public override string Controle => "TextBoxCustom, PasswordBoxCustom, PasswordRevealCustom";
+    public override string Description =>
+        "Pattern de 100000 caractères : invalide proprement (Masque invalide / RegexError " +
+        "explicite), sans compilation. Pattern de 4096 caractères : fonctionne. Texte de " +
+        "100001 caractères qui matcherait : invalide sans lancer le regex ; 100000 : " +
+        "valide. Champ vide avec masque : valide (sémantique documentée, inchangée). " +
+        "Pattern catastrophique : toujours borné par le timeout de 100 ms.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var tb = new TextBoxCustom { Width = 260 };
+        ctx.Zone.Children.Add(tb);
+        await ctx.PomperAsync();
+
+        long duree = ctx.Chronometrer("Pattern géant", () => tb.InputMask = new string('a', 100000));
+        await ctx.PomperAsync();
+        TextBlock? erreur = ValAide.Partie<TextBlock>(tb, "PART_ErrorText");
+        ctx.Journal($"Pattern 100000 : IsValid={tb.IsValid}, message « {erreur?.Text} » en {duree} ms");
+        Exiger(!tb.IsValid, "Pattern géant : IsValid vrai, attendu faux");
+        Exiger(erreur?.Text == "Masque invalide",
+            $"Pattern géant : message « {erreur?.Text} », attendu « Masque invalide »");
+        Exiger(duree < 2000, $"Pattern géant : {duree} ms, attendu < 2000 ms (pas de compilation)");
+
+        tb.InputMask = new string('a', 4096);
+        tb.Text = new string('a', 4096);
+        await ctx.PomperAsync();
+        Exiger(tb.IsValid, "Pattern de 4096 caractères : 4096 'a' invalides, attendu valides (frontière)");
+
+        tb.InputMask = "[a-z]+";
+        tb.Text = new string('a', 100001);
+        await ctx.PomperAsync();
+        Exiger(!tb.IsValid, "Texte de 100001 caractères qui matche : valide, attendu invalide (plafond texte)");
+        tb.Text = new string('a', 100000);
+        await ctx.PomperAsync();
+        Exiger(tb.IsValid, "Texte de 100000 caractères qui matche : invalide, attendu valide (frontière)");
+        tb.Text = string.Empty;
+        await ctx.PomperAsync();
+        Exiger(tb.IsValid, "Champ vide avec masque : invalide, attendu valide (vide = valide, documenté)");
+
+        tb.InputMask = "(a+)+$";
+        long dureeCat = ctx.Chronometrer("Pattern catastrophique", () => tb.Text = new string('a', 26) + "b");
+        await ctx.PomperAsync();
+        Exiger(!tb.IsValid, "Pattern catastrophique : valide, attendu invalide (timeout 100 ms)");
+        Exiger(dureeCat < 3000, $"Pattern catastrophique : {dureeCat} ms, attendu < 3000 ms");
+
+        var pwd = new PasswordBoxCustom { Width = 260 };
+        ctx.Zone.Children.Add(pwd);
+        await ctx.PomperAsync();
+        pwd.CustomRegex = new string('a', 5000);
+        await ctx.PomperAsync();
+        ctx.Journal($"PasswordBox pattern 5000 : IsValid={pwd.IsValid}, IsRegexValid={pwd.IsRegexValid}, RegexError « {pwd.RegexError} »");
+        Exiger(!pwd.IsValid && !pwd.IsRegexValid, "PasswordBox pattern trop long : attendu IsValid et IsRegexValid faux");
+        Exiger(pwd.RegexError != null && pwd.RegexError.Contains("4096"),
+            $"PasswordBox RegexError « {pwd.RegexError} », attendu une mention du plafond 4096");
+        pwd.CustomRegex = "[a-z]+";
+        pwd.Password = new string('a', 100001);
+        await ctx.PomperAsync();
+        Exiger(!pwd.IsValid && pwd.IsRegexValid,
+            "PasswordBox mot de passe de 100001 caractères : attendu invalide, pattern valide");
+        pwd.Password = string.Empty;
+        await ctx.PomperAsync();
+        Exiger(pwd.IsValid, "PasswordBox mot de passe vide : invalide, attendu valide (vide = valide)");
+
+        var reveal = new PasswordRevealCustom { Width = 260 };
+        ctx.Zone.Children.Add(reveal);
+        await ctx.PomperAsync();
+        reveal.CustomRegex = new string('a', 5000);
+        await ctx.PomperAsync();
+        Exiger(!reveal.IsValid && !reveal.IsRegexValid && reveal.RegexError != null && reveal.RegexError.Contains("4096"),
+            $"PasswordReveal pattern trop long : IsValid={reveal.IsValid}, IsRegexValid={reveal.IsRegexValid}, RegexError « {reveal.RegexError} »");
+        reveal.CustomRegex = null;
+        reveal.Password = new string('a', 200000);
+        await ctx.PomperAsync();
+        Exiger(reveal.Strength == PasswordStrength.Weak,
+            $"PasswordReveal force sur 200000 'a' : {reveal.Strength}, attendu Weak (balayage borné, 1 type)");
+        reveal.Password = "aA1!aaaaaaaa";
+        await ctx.PomperAsync();
+        Exiger(reveal.Strength == PasswordStrength.Strong,
+            $"PasswordReveal force normale : {reveal.Strength}, attendu Strong");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// SEC-21 — NumericUpDown : Format géant plafonné
+// =====================================================================
+public sealed class Sec21FormatPlafond : ScenarioBase
+{
+    public override string Id => "SEC-21";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "NumericUpDown : Format géant plafonné à 256 en coercition";
+    public override string Controle => "NumericUpDownCustom";
+    public override string Description =>
+        "Format de 300 caractères : valeur effective tronquée à 256, affichage égal au " +
+        "format tronqué. Format légitime « 0.00 » inchangé. Littéral coupé par la " +
+        "troncature : émis borné sans crash (.NET le tolère) ; format invalide « x » : " +
+        "repli sur le nombre brut.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var num = new NumericUpDownCustom { Width = 220, Value = 1.5 };
+        ctx.Zone.Children.Add(num);
+        await ctx.PomperAsync();
+        TextBox? champ = ValAide.Trouver<TextBox>(num);
+        ctx.Verifier(champ != null, "Champ de valeur NumericUpDown introuvable");
+
+        num.Format = new string('0', 300);
+        await ctx.PomperAsync();
+        string attendu = 1.5.ToString(new string('0', 256), CultureInfo.CurrentCulture);
+        ctx.Journal($"Format 300 zéros : Format relu {num.Format?.Length} caractères, champ {champ!.Text.Length} caractères");
+        Exiger(num.Format?.Length == 256,
+            $"Format géant : relu {num.Format?.Length} caractères, attendu 256 (coercition)");
+        Exiger(champ.Text == attendu,
+            $"Format géant : champ « {champ.Text[..Math.Min(40, champ.Text.Length)]}... », attendu le format tronqué à 256");
+
+        num.Format = "0.00";
+        await ctx.PomperAsync();
+        Exiger(champ.Text == 1.5.ToString("0.00", CultureInfo.CurrentCulture),
+            $"Format légitime : champ « {champ.Text} », attendu « {1.5.ToString("0.00", CultureInfo.CurrentCulture)} »");
+
+        num.Format = "'" + new string('a', 300);
+        await ctx.PomperAsync();
+        Exiger(champ.Text == new string('a', 255),
+            $"Littéral coupé : champ {champ.Text.Length} caractères, attendu 255 (littéral borné, .NET le tolère)");
+
+        num.Format = "x";
+        await ctx.PomperAsync();
+        Exiger(champ.Text == 1.5.ToString(CultureInfo.CurrentCulture),
+            $"Format invalide « x » : champ « {champ.Text} », attendu le nombre brut (repli v57)");
+
+        num.Format = null;
+        await ctx.PomperAsync();
+        Exiger(champ.Text == 1.5.ToString(CultureInfo.CurrentCulture),
+            $"Format null : champ « {champ.Text} », attendu le nombre brut");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}

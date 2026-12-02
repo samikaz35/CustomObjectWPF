@@ -72,8 +72,32 @@ public enum RatingShape
 ///   <custom:RatingCustom Value="4" IsReadOnly="True" />
 /// En code : maNote.Value = 4; double note = maNote.Value;
 /// </summary>
+/// <summary>
+/// Note par icônes (étoiles, cœurs...) : Value bornée et
+/// arrondie par coercition, demi-icônes, survol, clavier. Les
+/// icônes sont générées en code dans PART_StarsPanel
+/// (RebuildIcons : leur nombre dépend de Maximum) — patron
+/// panneau hôte, comme le RichTextBox du lot 1.
+/// Template en XAML (Model/RatingCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_...
+/// sont le contrat du template (voir [TemplatePart]
+/// ci-dessous).
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_StarsPanel", Type = typeof(StackPanel))]
 public class RatingCustom : Control
 {
+
+    // v59 : le template vit en XAML (Model/RatingCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur RatingCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static RatingCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(RatingCustom),
+            new FrameworkPropertyMetadata(typeof(RatingCustom)));
+    }
     #region Dependency Properties
 
     /// <summary>
@@ -570,7 +594,6 @@ public class RatingCustom : Control
 
     public RatingCustom()
     {
-        Template = BuildTemplate();
         // Clavier : le contrôle doit pouvoir prendre le focus pour que
         // les flèches marchent après un clic (le clic donne aussi le
         // focus, voir le handler). Assignation directe : c'est un
@@ -622,10 +645,16 @@ public class RatingCustom : Control
 
     // Maximum < 1 : ramené à 1 en valeur effective (avant : réécrit
     // via SetValue, même destruction de Binding que Value).
+    // Plafond 100 (v59, sécurité §2.8) : RebuildIcons crée une
+    // cellule + 2 Path + un clip par icône ; un Maximum venu de
+    // données (binding JSON, base) à 1 000 000 000 gelait l'UI.
+    // CHANGEMENT DE COMPORTEMENT (v59) : Maximum effectif borné à
+    // [1, 100] ; au-delà de 100 icônes, une note n'est plus lisible
+    // de toute façon (même plafond que Pagination, RA5.8).
     private static object CoerceMaximum(DependencyObject d, object baseValue)
     {
         int v = (int)baseValue;
-        return v < 1 ? 1 : v;
+        return Math.Clamp(v, 1, 100);
     }
 
     private void OnValueChangedInternal(double oldValue, double newValue)
@@ -658,7 +687,7 @@ public class RatingCustom : Control
     // La lueur est appliquée sur la cellule de CHAQUE icône (la
     // couche interne de l'icône, qui contient ses deux Path : vide +
     // rempli), PAS sur le panneau entier ni sur le contrôle (RA8.1 /
-    // RA8.2, v54 : avant, l'effet était sur le panneau "starsPanel"
+    // RA8.2, v54 : avant, l'effet était sur le panneau "PART_StarsPanel"
     // au complet — la lueur suit maintenant chaque icône). Les Path
     // sont des formes, pas du texte : rien à flouter, pas de
     // ClearType à protéger. La lueur d'une cellule suit l'union de
@@ -681,8 +710,8 @@ public class RatingCustom : Control
             _rootGrid.MouseLeave -= RootGrid_MouseLeave;
         }
 
-        _rootGrid = Template.FindName("rootGrid", this) as Grid;
-        _starsPanel = Template.FindName("starsPanel", this) as StackPanel;
+        _rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
+        _starsPanel = GetTemplateChild("PART_StarsPanel") as StackPanel;
 
         if (_rootGrid != null)
         {
@@ -776,46 +805,10 @@ public class RatingCustom : Control
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        // Grille racine : fond Transparent (pas null) pour que toute
-        // sa surface reçoive les clics (RA7.1) — une grille sans fond
-        // ne capte pas la souris dans ses zones vides.
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-        grid.SetValue(Controls.Grid.BackgroundProperty, Media.Brushes.Transparent);
-        grid.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        grid.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-
-        // Panneau des étoiles : rempli en code (RebuildIcons), pas en
-        // XAML — le nombre d'étoiles dépend de Maximum, qui change.
-        FrameworkElementFactory starsPanel = new(typeof(Controls.StackPanel));
-        starsPanel.Name = "starsPanel";
-        starsPanel.SetValue(Controls.StackPanel.OrientationProperty, Orientation.Horizontal);
-        starsPanel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        starsPanel.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-
-        grid.AppendChild(starsPanel);
-
-        Controls.ControlTemplate template = new(typeof(RatingCustom));
-        template.VisualTree = grid;
-
-        // Désactivé : contrôle estompé (comme RadioButtonCustom).
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
+    // Le template vit en XAML (Model/RatingCustom.xaml, v59) :
+    // grille PART_RootGrid (fond Transparent pour capter les clics
+    // partout, RA7.1) + panneau hôte PART_StarsPanel rempli en
+    // code (RebuildIcons), désactivé estompé (trigger IsEnabled).
 
     #endregion
 

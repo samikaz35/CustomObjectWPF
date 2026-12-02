@@ -733,7 +733,13 @@ public class ToastCustom : Control
         // puis ré-ajouté gardait une translation calculée pour son
         // ancienne place jusqu'au prochain LayoutUpdated.
         Loaded += (_, _) => { if (IsOpen) DemarrerSuiviHote(); };
-        Unloaded += (_, _) => ArreterSuiviHote();
+        // Suivi d'hôte partagé (v59, Lot 2A) : PopupFollowHelper
+        // (Common.cs, mode hôte) tient l'abonnement LayoutUpdated
+        // et l'arrêt au déchargement ; le repositionnement
+        // (translation vers le coin de l'hôte) reste ici.
+        _suiviHote = new PopupFollowHelper(this, MettreAJourPositionHote,
+            () => Host != null && !ReferenceEquals(Host, this), ArreterSuiviHote);
+        _suiviHote.Attacher();
         ApplyPosition();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -903,7 +909,10 @@ public class ToastCustom : Control
     /// suivants redescendent vers le coin. L'empilement ne
     /// concerne que les toasts créés par Show, regroupés par
     /// Panel hôte et par coin (Position) ; un ToastCustom déclaré
-    /// en XAML garde sa place, sans empilement.
+    /// en XAML garde sa place, sans empilement. Une pile compte au
+    /// plus 10 toasts simultanés (v59) : au-delà, les plus anciens
+    /// sont fermés (événement Closed levé) pour borner le coût
+    /// d'une rafale de Show.
     /// Si aucun Panel n'est trouvé au-dessus de host (host pas
     /// encore dans l'arbre visuel, ou null), Show ne fait RIEN —
     /// pas d'exception : un message de confirmation ne doit pas
@@ -1018,6 +1027,7 @@ public class ToastCustom : Control
 
     private static void AjouterALaPile(ToastCustom toast, Panel panneau)
     {
+        List<ToastCustom>? expulses = null;
         lock (VerrouPiles)
         {
             var cle = (panneau, toast.Position);
@@ -1030,9 +1040,32 @@ public class ToastCustom : Control
             toast._dansPileShow = true;
             toast._panneauPile = panneau;
             toast._coinPile = toast.Position;
+            // Plafond de pile (v59, Lot 2A) : au plus 10 toasts
+            // Show simultanés par (Panel, coin). Au-delà, les plus
+            // anciens sont fermés (voir ci-dessous, hors verrou) —
+            // avant, une app pilotée par les données qui appelait
+            // Show en boucle saturait l'interface (un minuteur à
+            // 16 ms et un ré-empilement O(n) par toast).
+            int aExpulser = BornesSecurite.NombreAExpulser(
+                file.Count, BornesSecurite.MaxToastsParPile);
+            for (int i = 0; i < aExpulser; i++)
+            {
+                (expulses ??= new List<ToastCustom>()).Add(file[0]);
+                file.RemoveAt(0);
+            }
         }
         toast.SizeChanged += toast.ToastPile_SizeChanged;
         toast.Unloaded += toast.ToastPile_Unloaded;
+        if (expulses != null)
+        {
+            // Fermeture hors verrou : IsOpen à faux lève Closed
+            // (fermeture normale, le handler de Show retire le
+            // toast de l'arbre) et sort le toast de la file via
+            // OnIsOpenChangedInternal — la sortie de file déjà
+            // faite ci-dessus y est idempotente.
+            foreach (ToastCustom vieux in expulses)
+                vieux.SetCurrentValue(IsOpenProperty, false);
+        }
         Reempiler(panneau, toast.Position);
     }
 
@@ -1294,10 +1327,12 @@ public class ToastCustom : Control
     // RenderTransform tant que le suivi est actif.
     private readonly TranslateTransform _hoteTransform = new();
 
-    // Le suivi est-il actif (toast ouvert ET hôte défini) ? Évite
-    // de brancher LayoutUpdated deux fois et de rendre une
+    // Suivi d'hôte partagé (v59, Lot 2A) : PopupFollowHelper tient
+    // l'état actif et l'abonnement LayoutUpdated (avant : le
+    // booléen _suiviHoteActif + SuivreHote recopiés ici). Évite de
+    // brancher LayoutUpdated deux fois et de rendre une
     // transformation qu'on n'a pas posée.
-    private bool _suiviHoteActif;
+    private readonly PopupFollowHelper _suiviHote;
 
     // L'hôte a changé : si le toast est ouvert, on (re)démarre le
     // suivi vers le nouvel hôte ; sinon, rien ne se passe pour
@@ -1317,11 +1352,12 @@ public class ToastCustom : Control
     private void DemarrerSuiviHote()
     {
         if (Host == null || ReferenceEquals(Host, this)) return;
-        if (_suiviHoteActif) return;
-        _suiviHoteActif = true;
+        if (_suiviHote.SuiviActif) return;
         RenderTransform = _hoteTransform;
-        LayoutUpdated += SuivreHote;
-        MettreAJourPositionHote();
+        // Le helper abonne LayoutUpdated puis repositionne tout de
+        // suite (même ordre qu'avant : abonnement, puis premier
+        // calcul — SuiviActif est vrai quand le calcul roule).
+        _suiviHote.DemarrerSuivi();
     }
 
     // Arrête le suivi : on se désabonne et on rend la transformation
@@ -1330,15 +1366,14 @@ public class ToastCustom : Control
     // alors à rien).
     private void ArreterSuiviHote()
     {
-        if (!_suiviHoteActif) return;
-        _suiviHoteActif = false;
-        LayoutUpdated -= SuivreHote;
+        _suiviHote.ArreterSuivi();
+        // Rendre la transformation seulement si c'est encore la
+        // nôtre (quelqu'un d'autre a pu poser la sienne entre-temps).
+        // Sans garde « actif » : si le suivi était déjà arrêté, la
+        // transformation a déjà été rendue, le test ReferenceEquals
+        // suffit (au Unloaded, le helper arrête le suivi avant
+        // d'appeler cette méthode).
         if (ReferenceEquals(RenderTransform, _hoteTransform)) RenderTransform = null;
-    }
-
-    private void SuivreHote(object? sender, EventArgs e)
-    {
-        MettreAJourPositionHote();
     }
 
     /// <summary>
@@ -1354,7 +1389,7 @@ public class ToastCustom : Control
     /// </summary>
     private void MettreAJourPositionHote()
     {
-        if (Host == null || !IsOpen || !_suiviHoteActif) return;
+        if (Host == null || !IsOpen || !_suiviHote.SuiviActif) return;
         if (ReferenceEquals(Host, this)) return;
         try
         {

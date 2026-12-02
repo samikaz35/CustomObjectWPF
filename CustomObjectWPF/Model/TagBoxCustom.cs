@@ -141,6 +141,10 @@ public class TagBoxCustom : Control
     /// que PresetColors du ColorPickerCustom).
     /// En XAML, on la remplit par élément (voir l'exemple en tête de
     /// ce fichier) ou on la laisse vide et l'utilisateur tape.
+    /// Rendu borné (v59, lot 2C) : au plus 5000 pastilles sont
+    /// dessinées ; une collection plus grande (Binding ou
+    /// Tags.Add direct) garde toutes ses données, seuls les tags
+    /// au-delà de 5000 ne sont pas dessinés.
     /// </summary>
     public static readonly DependencyProperty TagsProperty =
         DependencyProperty.Register(
@@ -287,6 +291,9 @@ public class TagBoxCustom : Control
     /// texte reste dans le champ). La comparaison est exacte
     /// (sensible à la casse : "C#" et "c#" sont deux tags
     /// différents) — c'est le choix le plus simple, voir API.md.
+    /// Le test de présence est en O(1) (v59, lot 2C : miroir
+    /// interne synchronisé avec la collection, même sémantique
+    /// ordinale qu'avant).
     /// </summary>
     public static readonly DependencyProperty AllowDuplicatesProperty =
         DependencyProperty.Register(
@@ -301,6 +308,10 @@ public class TagBoxCustom : Control
     /// reste dans le champ). La limite n'est appliquée que par
     /// TryAddTag (clavier) : un Tags.Add direct en code la contourne
     /// — on ne peut pas intercepter l'ajout dans la collection.
+    /// Plafond de sécurité (v59, lot 2C) : la limite effective de
+    /// TryAddTag ne dépasse jamais 5000 tags, même avec MaxTags = 0
+    /// ou un MaxTags plus grand — un collage ou un Binding hostile
+    /// ne peut plus créer des dizaines de milliers de pastilles.
     /// </summary>
     public static readonly DependencyProperty MaxTagsProperty =
         DependencyProperty.Register(
@@ -894,6 +905,149 @@ public class TagBoxCustom : Control
     // d'avant pour remplir RemovedTags de TagsChanged.
     private List<string> _contenuPrecedent = new();
 
+    // Plafonds de sécurité (v59, lot 2C — rapport sécurité §2.8) :
+    // un collage ou un Binding hostile ne doit ni geler l'UI
+    // (comparaisons quadratiques, milliers de pastilles) ni
+    // allouer sans borne. Ce sont des changements de comportement
+    // documentés : au-delà des plafonds, TryAddTag refuse (retourne
+    // faux, le texte reste dans le champ) comme pour un doublon.
+    // Un Tags.Add direct en code contourne toujours les plafonds
+    // d'ajout (on ne peut pas intercepter l'ajout dans la
+    // collection, comme MaxTags) — mais le rendu reste borné
+    // (RebuildTags) et le texte des pastilles plafonné
+    // (TextePastille), donc même une collection hostile remplie
+    // par Binding ne gèle plus le contrôle.
+    // LongueurMaxTag : un tag est un mot ou une courte expression ;
+    // 1024 caractères est très au-delà de tout usage réel et borne
+    // la mesure de la pastille et de son info-bulle.
+    // PlafondAjoutsParLot : borne le travail d'un seul collage (le
+    // scénario VAL-36 colle 1000 tags : il reste entier) ; un
+    // deuxième collage peut ajouter les 1000 suivants.
+    // PlafondMorceauxParLot : borne le balayage d'un lot même si
+    // presque tout est doublon ou vide (100 x 100 cellules Excel).
+    // PlafondTotalTags : borne le nombre de pastilles (layout du
+    // WrapPanel) à 5 fois le plus gros collage testé.
+    internal const int LongueurMaxTag = 1024;
+    internal const int PlafondAjoutsParLot = 1000;
+    internal const int PlafondMorceauxParLot = 10000;
+    internal const int PlafondTotalTags = 5000;
+
+    // Miroir de présence des tags (v59, lot 2C) : comptes par tag,
+    // comparaison ordinale (sensible à la casse) — exactement la
+    // sémantique du Tags.Contains d'avant (List.Contains utilise
+    // l'égalité ordinale par défaut : « C# » et « c# » restent
+    // deux tags différents, comme documenté sur AllowDuplicates).
+    // Le test de doublon passe de O(n) à O(1) : un collage de n
+    // tags coûtait O(n²) comparaisons. Les comptes (et pas un
+    // simple ensemble) tolèrent les doublons présents dans la
+    // collection (AllowDuplicates, Tags.Add direct) : retirer une
+    // copie ne fait pas « disparaître » l'autre. _miroirTotal
+    // compte toutes les entrées (null inclus, possible par
+    // Tags.Add(null) en code hostile) et doit toujours égaler
+    // Tags.Count ; sinon le miroir est reconstruit avant de
+    // répondre (filet anti-désync, une comparaison en régime
+    // normal). Le miroir est tenu à jour aux deux seuls points de
+    // passage des changements : OnTagsChangedInternal
+    // (remplacement de collection) et Tags_CollectionChanged.
+    private readonly Dictionary<string, int> _miroirTags = new(StringComparer.Ordinal);
+    private int _miroirTotal;
+
+    private void ReconstruireMiroir()
+    {
+        _miroirTags.Clear();
+        _miroirTotal = 0;
+        if (Tags == null) return;
+        foreach (string? tag in Tags)
+        {
+            _miroirTotal++;
+            if (tag == null) continue;
+            _miroirTags[tag] = _miroirTags.TryGetValue(tag, out int n) ? n + 1 : 1;
+        }
+    }
+
+    private void MiroirAjouter(object? item)
+    {
+        _miroirTotal++;
+        if (item is string tag)
+            _miroirTags[tag] = _miroirTags.TryGetValue(tag, out int n) ? n + 1 : 1;
+    }
+
+    private void MiroirRetirer(object? item)
+    {
+        _miroirTotal--;
+        if (item is string tag && _miroirTags.TryGetValue(tag, out int n))
+        {
+            if (n <= 1) _miroirTags.Remove(tag);
+            else _miroirTags[tag] = n - 1;
+        }
+    }
+
+    // Présence en O(1), avec le filet de resynchronisation décrit
+    // sur _miroirTags.
+    private bool ContientTag(string tag)
+    {
+        if (Tags == null) return false;
+        if (_miroirTotal != Tags.Count) ReconstruireMiroir();
+        return _miroirTags.ContainsKey(tag);
+    }
+
+    // Normalise un candidat tag (fonction pure, testée en
+    // console) : Trim, puis null si vide ou plus long que
+    // LongueurMaxTag (refusé, jamais tronqué : tronquer changerait
+    // le tag en silence et pourrait créer un doublon).
+    internal static string? NormaliserTag(string? texte)
+    {
+        string tag = (texte ?? string.Empty).Trim();
+        if (tag.Length == 0 || tag.Length > LongueurMaxTag) return null;
+        return tag;
+    }
+
+    // Limite effective du nombre de tags (fonction pure, testée en
+    // console) : MaxTags quand il est positif, jamais au-dessus du
+    // plafond de sécurité ; MaxTags négatif ou 0 (illimité
+    // documenté) donne le plafond.
+    internal static int LimiteEffectiveTags(int maxTags) =>
+        maxTags > 0 ? Math.Min(maxTags, PlafondTotalTags) : PlafondTotalTags;
+
+    // Découpe un texte en morceaux sur les séparateurs,
+    // paresseusement (fonction pure, testée en console) : même
+    // découpage que string.Split(SeparateursTags) — mêmes
+    // morceaux, même ordre, morceaux vides inclus — mais sans
+    // allouer le tableau complet : au plus maxMorceaux morceaux
+    // sont produits et le reste du texte n'est même pas balayé. Un
+    // collage de plusieurs mégaoctets ne coûte donc que le
+    // balayage des premiers morceaux.
+    internal static IEnumerable<string> DecouperEnMorceaux(string texte, int maxMorceaux)
+    {
+        int debut = 0;
+        int produits = 0;
+        while (produits < maxMorceaux)
+        {
+            int sep = texte.IndexOfAny(SeparateursTags, debut);
+            if (sep < 0)
+            {
+                yield return texte.Substring(debut);
+                yield break;
+            }
+            yield return texte.Substring(debut, sep - debut);
+            produits++;
+            debut = sep + 1;
+        }
+    }
+
+    // Texte affiché sur une pastille (fonction pure, testée en
+    // console) : le tag tel quel jusqu'à LongueurMaxTag ; au-delà
+    // (possible seulement par Tags.Add direct, TryAddTag refuse),
+    // les premiers LongueurMaxTag caractères suivis de « … » : la
+    // mesure d'un TextBlock de plusieurs mégaoctets gèlerait le
+    // layout. Le tag complet reste dans Tags et dans le Tag du
+    // bouton X (le retrait enlève le vrai tag). null (Tags.Add
+    // hostile) donne un texte vide, comme avant.
+    internal static string TextePastille(string? tag) =>
+        tag == null ? string.Empty
+        : tag.Length <= LongueurMaxTag ? tag
+        : tag.Substring(0, LongueurMaxTag) + "…";
+
     private void OnTagsChangedInternal(
         ObservableCollection<string>? ancienne,
         ObservableCollection<string>? nouvelle)
@@ -902,6 +1056,7 @@ public class TagBoxCustom : Control
             ancienne.CollectionChanged -= Tags_CollectionChanged;
         if (nouvelle != null)
             nouvelle.CollectionChanged += Tags_CollectionChanged;
+        ReconstruireMiroir();
         RebuildTags();
         RefreshWatermark();
 
@@ -930,6 +1085,24 @@ public class TagBoxCustom : Control
     // TryAddTag -> Tags.Add -> ici, donc un seul événement par tag.
     private void Tags_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        // Miroir de présence (v59, lot 2C), mis à jour AVANT de
+        // lever les événements : un handler TagAdded qui appelle
+        // TryAddTag en réentrance voit déjà le tag ajouté (comme
+        // avec l'ancien Tags.Contains). Move ne change pas le
+        // contenu (retrait + ajout du même item = net zéro) ;
+        // Reset (Clear) ne dit pas ce qui part : reconstruction.
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            ReconstruireMiroir();
+        }
+        else
+        {
+            if (e.OldItems != null)
+                foreach (object? item in e.OldItems) MiroirRetirer(item);
+            if (e.NewItems != null)
+                foreach (object? item in e.NewItems) MiroirAjouter(item);
+        }
+
         if (e.NewItems != null)
         {
             foreach (object? item in e.NewItems)
@@ -981,17 +1154,19 @@ public class TagBoxCustom : Control
 
     /// <summary>
     /// Essaie d'ajouter un tag. Retourne vrai si le tag a été ajouté,
-    /// faux s'il est refusé : texte vide (après Trim), doublon quand
-    /// AllowDuplicates est faux, ou limite MaxTags atteinte.
-    /// Le tag est rogné (espaces aux bouts enlevés).
+    /// faux s'il est refusé : texte vide (après Trim), tag de plus
+    /// de 1024 caractères (v59, lot 2C), doublon quand
+    /// AllowDuplicates est faux, ou limite atteinte (MaxTags, jamais
+    /// au-dessus du plafond de sécurité de 5000 tags — v59,
+    /// lot 2C). Le tag est rogné (espaces aux bouts enlevés).
     /// </summary>
     public bool TryAddTag(string? texte)
     {
         if (Tags == null) return false;
-        string tag = (texte ?? string.Empty).Trim();
-        if (tag.Length == 0) return false;
-        if (!AllowDuplicates && Tags.Contains(tag)) return false;
-        if (MaxTags > 0 && Tags.Count >= MaxTags) return false;
+        string? tag = NormaliserTag(texte);
+        if (tag == null) return false;
+        if (!AllowDuplicates && ContientTag(tag)) return false;
+        if (Tags.Count >= LimiteEffectiveTags(MaxTags)) return false;
         Tags.Add(tag);
         return true;
     }
@@ -1021,6 +1196,9 @@ public class TagBoxCustom : Control
     /// Retourne le nombre de tags vraiment ajoutés (les doublons
     /// et les refusés ne comptent pas). L'ajout en lot reconstruit
     /// les pastilles une seule fois, à la fin.
+    /// Plafonds de sécurité (v59, lot 2C) : au plus 1000 ajouts et
+    /// 10000 morceaux examinés par appel — au-delà, les morceaux
+    /// restants sont ignorés (un deuxième appel peut continuer).
     /// </summary>
     public int AddTagsFromText(string? texte)
     {
@@ -1029,8 +1207,9 @@ public class TagBoxCustom : Control
         _suspensionsRebuild++;
         try
         {
-            foreach (string morceau in texte.Split(SeparateursTags))
+            foreach (string morceau in DecouperEnMorceaux(texte, PlafondMorceauxParLot))
             {
+                if (ajoutes >= PlafondAjoutsParLot) break;
                 if (TryAddTag(morceau)) ajoutes++;
             }
         }
@@ -1463,9 +1642,17 @@ public class TagBoxCustom : Control
 
         if (Tags != null)
         {
-            foreach (string tag in Tags)
+            // Plafond de rendu (v59, lot 2C) : au plus
+            // PlafondTotalTags pastilles sont construites.
+            // TryAddTag refuse déjà au-delà, mais une collection
+            // remplie par Binding ou Tags.Add direct peut dépasser :
+            // les tags excédentaires restent dans Tags (données
+            // intactes, événements inchangés) sans être dessinés —
+            // construire 50 000 pastilles gèlerait le layout.
+            int aDessiner = Math.Min(Tags.Count, PlafondTotalTags);
+            for (int i = 0; i < aDessiner; i++)
             {
-                _tagsPanel.Children.Add(BuildTagPill(tag, fond, texte, espacement));
+                _tagsPanel.Children.Add(BuildTagPill(Tags[i], fond, texte, espacement));
             }
         }
 
@@ -1501,7 +1688,10 @@ public class TagBoxCustom : Control
 
         Controls.TextBlock libelle = new()
         {
-            Text = tag,
+            // Texte plafonné (v59, lot 2C, voir TextePastille) : un
+            // tag géant ajouté en direct ne doit pas geler la
+            // mesure de la pastille. Le bouton X garde le vrai tag.
+            Text = TextePastille(tag),
             Foreground = texte,
             VerticalAlignment = VerticalAlignment.Center
         };
@@ -1528,7 +1718,7 @@ public class TagBoxCustom : Control
             Focusable = false,
             Cursor = Cursors.Hand,
             Tag = tag,
-            ToolTip = "Enlever « " + tag + " »",
+            ToolTip = "Enlever « " + TextePastille(tag) + " »",
             Template = BuildRemoveButtonTemplate(),
             Content = croix
         };
@@ -1606,7 +1796,7 @@ public class TagBoxCustom : Control
         RefreshWatermark();
     }
 
-    // Collage (v58, W8) : si le texte qui résulterait du collage
+    // Collage (v58, W8 ; borné v59, lot 2C) : si le texte qui résulterait du collage
     // contient un séparateur (virgule, point-virgule, tabulation,
     // retour de ligne — le cas Excel), on le convertit tout de
     // suite en tags au lieu de le laisser entrer tel quel : un
@@ -1634,11 +1824,30 @@ public class TagBoxCustom : Control
         _suspensionsRebuild++;
         try
         {
-            foreach (string morceau in candidat.Split(SeparateursTags))
+            // Plafonds du lot (v59, lot 2C) : au plus
+            // PlafondAjoutsParLot ajouts, PlafondMorceauxParLot
+            // morceaux examinés, et les refusés remis dans le champ
+            // sont bornés eux aussi (1000 morceaux, 100 000
+            // caractères au total) — au-delà, le reste du collage
+            // est ignoré plutôt que de remplir le champ d'un texte
+            // géant ou de construire des milliers de pastilles.
+            int ajoutes = 0;
+            int caracteresRefuses = 0;
+            foreach (string morceau in DecouperEnMorceaux(candidat, PlafondMorceauxParLot))
             {
+                if (ajoutes >= PlafondAjoutsParLot || refuses.Count >= PlafondAjoutsParLot) break;
                 string propre = morceau.Trim();
                 if (propre.Length == 0) continue;
-                if (!TryAddTag(propre)) refuses.Add(propre);
+                if (TryAddTag(propre))
+                {
+                    ajoutes++;
+                }
+                else
+                {
+                    if (caracteresRefuses + propre.Length > 100000) break;
+                    refuses.Add(propre);
+                    caracteresRefuses += propre.Length;
+                }
             }
         }
         finally

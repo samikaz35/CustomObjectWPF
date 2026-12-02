@@ -1,13 +1,13 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de AutoCompleteBoxCustom.cs:26 le 2026-12-02 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:994 le 2026-12-02 — adaptations : DP DisplayMemberPath -> paramètre ; la résolution passe par GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1037 le 2026-12-02 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1051 le 2026-12-02 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1068 le 2026-12-02 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1116 le 2026-12-02 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1204 le 2026-12-02 — adaptations : DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons OrdinalIgnoreCase inchangées.
-// Extrait de AutoCompleteBoxCustom.cs:1230 le 2026-12-02 — adaptations : boucle de filtrage de RefreshSuggestions : _suggestions -> liste retournée, Text -> paramètre filtre, DP -> paramètres. Les gardes UI (_listBox == null, _isChoosing) et l'ouverture de la Popup, qui encadrent la boucle dans l'original, sont hors extraction (affichage).
-// Extrait de AutoCompleteBoxCustom.cs:1189 le 2026-12-02 — adaptations : verbatim sauf visibilité (v58 : énumérateur qui lève -> source vide, harmonisation W6/RA5.8).
+// Extrait de AutoCompleteBoxCustom.cs:1000 le 2026-12-02 — adaptations : DP DisplayMemberPath -> paramètre ; la résolution passe par GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1043 le 2026-12-02 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de AutoCompleteBoxCustom.cs:1063 le 2026-12-02 — adaptations : verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1080 le 2026-12-02 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1142 le 2026-12-02 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1242 le 2026-12-02 — adaptations : DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons OrdinalIgnoreCase inchangées.
+// Extrait de AutoCompleteBoxCustom.cs:1268 le 2026-12-02 — adaptations : boucle de filtrage de RefreshSuggestions : _suggestions -> liste retournée, Text -> paramètre filtre, DP -> paramètres. Les gardes UI (_listBox == null, _isChoosing) et l'ouverture de la Popup, qui encadrent la boucle dans l'original, sont hors extraction (affichage).
+// Extrait de AutoCompleteBoxCustom.cs:1227 le 2026-12-02 — adaptations : verbatim sauf visibilité (v58 : énumérateur qui lève -> source vide, harmonisation W6/RA5.8).
 
 #nullable enable
 
@@ -57,8 +57,14 @@ public static class AutoCompleteExtrait
     {
         if (item == null) return null;
         if (string.IsNullOrEmpty(path)) return item;
+        // Bornes de chemin (v59, Lot 2A) : au-delà de 512
+        // caractères ou 32 segments, le chemin est invalide et la
+        // résolution rend null — un chemin géant venu de données
+        // ne doit pas coûter un split + une réflexion par élément.
+        if (!BornesExtrait.CheminValide(path)) return null;
 
         object? current = item;
+        BornesExtrait.PurgerSiPlein(_cacheSegmentsChemin, BornesExtrait.SeuilPurgeCacheChemin);
         foreach (string segment in _cacheSegmentsChemin.GetOrAdd(path, static p => p.Split('.')))
         {
             if (current == null) return null;
@@ -85,12 +91,26 @@ public static class AutoCompleteExtrait
     private static object? ResolvePropertyValue(object current, string name)
     {
         if (current is System.Collections.IDictionary dictionary)
-            return dictionary.Contains(name) ? dictionary[name] : null;
+        {
+            // Garde dictionnaire (v59, Lot 2A) : un IDictionary
+            // hôte qui lève (Contains/indexeur) donne null, comme
+            // les getters déjà gardés — avant, l'exception
+            // traversait les chemins SelectedValue et plantait.
+            try
+            {
+                return dictionary.Contains(name) ? dictionary[name] : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         // Recherche cachée par (type, nom) (v58, W7) : GetProperty
         // et le repli AmbiguousMatch ne roulent qu'une fois par
         // couple ; une propriété inutilisable (absente, non
         // lisible, indexeur) est cachée comme null.
+        BornesExtrait.PurgerSiPlein(_cacheProprietesChemin, BornesExtrait.SeuilPurgeCacheChemin);
         PropertyInfo? property = _cacheProprietesChemin.GetOrAdd(
             (current.GetType(), name),
             static cle =>
@@ -132,11 +152,23 @@ public static class AutoCompleteExtrait
     private static object? ResolveIndexerValue(object current, string key)
     {
         if (current is System.Collections.IDictionary dictionary)
-            return dictionary.Contains(key) ? dictionary[key] : null;
+        {
+            // Garde dictionnaire (v59, Lot 2A) : même garde que
+            // ResolvePropertyValue.
+            try
+            {
+                return dictionary.Contains(key) ? dictionary[key] : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         // Indexeurs cachés par type (v58, W7) : les deux GetProperty
         // ("Item" string / int) ne roulent qu'une fois par type ;
         // un indexeur absent ou ambigu est caché comme null.
+        BornesExtrait.PurgerSiPlein(_cacheIndexeursChemin, BornesExtrait.SeuilPurgeCacheChemin);
         (PropertyInfo? stringIndexer, PropertyInfo? intIndexer, bool chaineAmbigue) = _cacheIndexeursChemin.GetOrAdd(
             current.GetType(),
             static type =>

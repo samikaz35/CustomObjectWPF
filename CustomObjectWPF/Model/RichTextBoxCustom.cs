@@ -45,6 +45,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -267,6 +268,32 @@ public class RichTextBoxCustom : Control
             typeof(bool),
             typeof(RichTextBoxCustom),
             new PropertyMetadata(false, OnSpellCheckChanged));
+
+    /// <summary>
+    /// Autorise le collage et le dépôt des formats XAML
+    /// (Xaml / XamlPackage) du presse-papiers. Faux par défaut :
+    /// ces formats sont refusés, car le lecteur XAML de WPF
+    /// instancie les types nommés dans le markup collé (éléments
+    /// d'interface, ObjectDataProvider — famille CVE-2026-50646) ;
+    /// un presse-papiers piégé pourrait faire exécuter du code
+    /// dans l'application hôte. Le texte, le RTF et les images
+    /// continuent de coller, bornés en taille (texte :
+    /// 10 000 000 caractères ; RTF : 20 000 000 ; image :
+    /// 16 000 000 pixels ; au-delà, le format est refusé, avec
+    /// repli du RTF vers le texte brut). Vrai restaure le
+    /// comportement du RichTextBox de base (collage XAML accepté,
+    /// mise en forme WPF parfaite entre RichTextBox), plafonds de
+    /// taille toujours appliqués : à n'activer que si la source
+    /// du presse-papiers est de confiance. Ne concerne pas la
+    /// propriété Document, qui reste du contenu de confiance
+    /// construit par l'hôte.
+    /// </summary>
+    public static readonly DependencyProperty AllowXamlPasteProperty =
+        DependencyProperty.Register(
+            nameof(AllowXamlPaste),
+            typeof(bool),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(false));
 
     /// <summary>
     /// Langue des textes du contrôle (infobulles de la barre
@@ -599,6 +626,17 @@ public class RichTextBoxCustom : Control
         set => SetValue(SpellCheckEnabledProperty, value);
     }
 
+    /// <summary>
+    /// Autorise le collage/dépôt XAML (faux par défaut : le XAML
+    /// collé instancierait des types arbitraires, voir
+    /// AllowXamlPasteProperty).
+    /// </summary>
+    public bool AllowXamlPaste
+    {
+        get => (bool)GetValue(AllowXamlPasteProperty);
+        set => SetValue(AllowXamlPasteProperty, value);
+    }
+
     public string UiLanguage
     {
         get => (string)GetValue(UiLanguageProperty);
@@ -803,6 +841,14 @@ public class RichTextBoxCustom : Control
 
     private Controls.RichTextBox? _innerBox;
     private Controls.RichTextBox? _previewBox;
+
+    // Cache de décision de dépôt (v59, Lot 2E) : PreviewDragOver
+    // se répète à chaque mouvement de souris ; la décision est
+    // calculée une fois par objet de données glissé (voir
+    // DecisionDepot).
+    private IDataObject? _depotObjetCache;
+    private PasteDecision _depotDecisionCache;
+    private bool _depotAutoriseCache;
     private Controls.Grid? _editorGrid;
     private Controls.Border? _toolbarBorder;
     private Controls.StackPanel? _toolbarPanel;
@@ -2038,6 +2084,11 @@ public class RichTextBoxCustom : Control
         // (v54, lot J) : branche apres la pose du Text initial,
         // donc pas de recalcul parasite a la creation.
         editeur.TextChanged += EditeurBloc_TextChanged;
+        // Collage/dépôt bornés (v59, Lot 2E) : le TextBox ne lit
+        // que du texte, mais un collage géant gèlerait l'aperçu.
+        DataObject.AddPastingHandler(editeur, EditeurBloc_Pasting);
+        editeur.PreviewDragOver += EditeurBloc_PreviewDragOver;
+        editeur.PreviewDrop += EditeurBloc_PreviewDrop;
         return editeur;
     }
 
@@ -2132,6 +2183,9 @@ public class RichTextBoxCustom : Control
             editeur.TextChanged -= EditeurBloc_TextChanged;
             editeur.PreviewKeyDown -= EditeurBloc_PreviewKeyDown;
             editeur.LostKeyboardFocus -= EditeurBloc_LostKeyboardFocus;
+            DataObject.RemovePastingHandler(editeur, EditeurBloc_Pasting);
+            editeur.PreviewDragOver -= EditeurBloc_PreviewDragOver;
+            editeur.PreviewDrop -= EditeurBloc_PreviewDrop;
         }
 
         // Le champ rend \r\n ; la source confirmée reprend le style
@@ -2542,6 +2596,11 @@ public class RichTextBoxCustom : Control
             _innerBox.SelectionChanged -= InnerBox_SelectionChanged;
             _innerBox.PreviewMouseWheel -= Editeur_PreviewMouseWheel;
             _innerBox.PreviewMouseLeftButtonDown -= Editeur_PreviewMouseLeftButtonDown;
+            DataObject.RemovePastingHandler(_innerBox, InnerBox_Pasting);
+            _innerBox.PreviewDragOver -= Editeur_PreviewDragOver;
+            _innerBox.PreviewDrop -= Editeur_PreviewDrop;
+            _innerBox.PreviewDragLeave -= Editeur_PreviewDragLeave;
+            _depotObjetCache = null;
         }
         if (_previewBox != null)
         {
@@ -2553,6 +2612,9 @@ public class RichTextBoxCustom : Control
                 new MouseButtonEventHandler(PreviewBox_PreviewMouseLeftButtonUp));
             _previewBox.RemoveHandler(Keyboard.PreviewKeyDownEvent,
                 new KeyEventHandler(PreviewBox_PreviewKeyDown));
+            DataObject.RemovePastingHandler(_previewBox, Apercu_Pasting);
+            _previewBox.PreviewDragOver -= Apercu_PreviewDragOver;
+            _previewBox.PreviewDrop -= Apercu_PreviewDrop;
         }
         if (_hamburgerBtn != null) _hamburgerBtn.Click -= HamburgerBtn_Click;
 
@@ -2578,6 +2640,15 @@ public class RichTextBoxCustom : Control
             // de couleur (v53, P10).
             _innerBox.PreviewMouseWheel += Editeur_PreviewMouseWheel;
             _innerBox.PreviewMouseLeftButtonDown += Editeur_PreviewMouseLeftButtonDown;
+            // Collage sécurisé (v59, Lot 2E) : Pasting assainit
+            // collage et dépôt (le TextEditor lève Pasting pour les
+            // deux) ; PreviewDragOver/PreviewDrop refusent tôt ce
+            // que la politique rejette (voir la région Collage
+            // sécurisé).
+            DataObject.AddPastingHandler(_innerBox, InnerBox_Pasting);
+            _innerBox.PreviewDragOver += Editeur_PreviewDragOver;
+            _innerBox.PreviewDrop += Editeur_PreviewDrop;
+            _innerBox.PreviewDragLeave += Editeur_PreviewDragLeave;
             _innerBox.IsReadOnly = IsReadOnly;
             _innerBox.Language = LangueCorrecteur();
             SpellCheck.SetIsEnabled(_innerBox, SpellCheckEnabled);
@@ -2603,6 +2674,13 @@ public class RichTextBoxCustom : Control
                 new MouseButtonEventHandler(PreviewBox_PreviewMouseLeftButtonUp), true);
             _previewBox.AddHandler(Keyboard.PreviewKeyDownEvent,
                 new KeyEventHandler(PreviewBox_PreviewKeyDown), true);
+            // Aperçu en lecture seule (v59, Lot 2E) : garde
+            // explicite contre tout collage/dépôt, même si un
+            // consommateur restyle la partie ; seul le champ
+            // d'édition de bloc reçoit du texte (borné).
+            DataObject.AddPastingHandler(_previewBox, Apercu_Pasting);
+            _previewBox.PreviewDragOver += Apercu_PreviewDragOver;
+            _previewBox.PreviewDrop += Apercu_PreviewDrop;
             _previewBox.Language = LangueCorrecteur();
         }
         // Template (ré)appliqué : aucun bloc en édition, la
@@ -2674,6 +2752,701 @@ public class RichTextBoxCustom : Control
         return size;
     }
 
+
+    #endregion
+
+    #region Collage sécurisé (v59, Lot 2E)
+
+    // -----------------------------------------------------------------
+    // Politique de collage / dépôt (sécurité, v59 Lot 2E).
+    //
+    // Le RichTextBox de base accepte les formats presse-papiers Xaml
+    // et XamlPackage : son TextEditor charge le fragment avec le
+    // lecteur XAML de WPF, qui instancie les types nommés dans le
+    // markup (éléments d'interface, ObjectDataProvider -> invocation
+    // de méthode ; chemins presse-papiers et annulation visés par
+    // CVE-2026-50646 sur les runtimes non corrigés). Une librairie
+    // publique ne contrôle pas le runtime de ses consommateurs :
+    // AllowXamlPaste vaut faux par défaut et les formats XAML sont
+    // retirés avant tout collage ou dépôt. Le chemin Annuler est
+    // fermé par construction : aucun XAML n'entre dans le document,
+    // donc aucune unité d'annulation ne peut le re-désérialiser.
+    //
+    // Le dépôt passe par le même point d'entrée : le TextEditor
+    // appelle _DoPaste(isDragDrop: true) au Drop, qui lève
+    // DataObject.Pasting comme un collage clavier. Un seul handler
+    // (InnerBox_Pasting) assainit donc les deux chemins, avec la
+    // sémantique de déplacement et les unités d'annulation du
+    // TextEditor. PreviewDragOver/PreviewDrop ne servent qu'à
+    // refuser tôt (curseur honnête) et à protéger la sélection
+    // source d'un déplacement interne refusé : le TextEditor
+    // efface la source avant _DoPaste, donc un refus décidé
+    // seulement au Pasting perdrait le texte déplacé.
+    //
+    // Plafonds par format source, appliqués aussi quand
+    // AllowXamlPaste est vrai :
+    // - texte : 10 000 000 caractères (~20 Mo en UTF-16, environ
+    //   2 000 pages) — borne l'insertion et l'historique Undo ;
+    // - RTF : 20 000 000 caractères source (le balisage RTF gonfle
+    //   le texte de 2 à 5 fois) — borne le travail du parseur ;
+    //   au-delà, repli sur le texte brut s'il est présent ;
+    // - image : 16 000 000 pixels (4 000 x 4 000, ~64 Mo décodés
+    //   en BGRA) — au-delà, l'image est refusée, le texte reste ;
+    // - XAML (seulement si AllowXamlPaste) : 20 000 000
+    //   caractères/octets — borne le lecteur XAML même en mode
+    //   relâché.
+    // Une taille inconnue (lecture impossible) vaut refus du
+    // format (échec fermé), jamais acceptation aveugle. La frappe
+    // au clavier n'est pas plafonnée (pas de MaxLength : la parité
+    // API du Lot 2E n'ajoute que AllowXamlPaste) ; seuls le
+    // collage et le dépôt, entrées non fiables, sont bornés.
+    // -----------------------------------------------------------------
+
+    /// <summary>Action décidée par PastePolicy pour un collage ou un dépôt.</summary>
+    internal enum PasteAction
+    {
+        /// <summary>Coller l'objet d'origine tel quel (comportement de base).</summary>
+        PasteAsIs,
+
+        /// <summary>Coller un objet reconstruit ne contenant que les formats retenus.</summary>
+        PasteSanitized,
+
+        /// <summary>Refuser le collage (CancelCommand) : rien de sûr ne reste.</summary>
+        Reject
+    }
+
+    /// <summary>
+    /// Entrée pure de la politique de collage : formats présents et
+    /// tailles estimées (-1 = taille inconnue). Aucun type WPF :
+    /// la politique se teste en console (TestsPastePolicy).
+    /// </summary>
+    internal readonly struct PasteInput
+    {
+        public PasteInput(
+            bool hasUnicodeText, long unicodeTextChars,
+            bool hasText, long textChars,
+            bool hasRtf, long rtfChars,
+            bool hasBitmap, long bitmapPixels,
+            bool hasXaml, long xamlChars,
+            bool hasXamlPackage, long xamlPackageBytes,
+            bool hasOtherFormats)
+        {
+            HasUnicodeText = hasUnicodeText;
+            UnicodeTextChars = unicodeTextChars;
+            HasText = hasText;
+            TextChars = textChars;
+            HasRtf = hasRtf;
+            RtfChars = rtfChars;
+            HasBitmap = hasBitmap;
+            BitmapPixels = bitmapPixels;
+            HasXaml = hasXaml;
+            XamlChars = xamlChars;
+            HasXamlPackage = hasXamlPackage;
+            XamlPackageBytes = xamlPackageBytes;
+            HasOtherFormats = hasOtherFormats;
+        }
+
+        public bool HasUnicodeText { get; }
+        public long UnicodeTextChars { get; }
+        public bool HasText { get; }
+        public long TextChars { get; }
+        public bool HasRtf { get; }
+        public long RtfChars { get; }
+        public bool HasBitmap { get; }
+        public long BitmapPixels { get; }
+        public bool HasXaml { get; }
+        public long XamlChars { get; }
+        public bool HasXamlPackage { get; }
+        public long XamlPackageBytes { get; }
+
+        /// <summary>Formats présents hors de l'ensemble connu (HTML, FileDrop, formats applicatifs...).</summary>
+        public bool HasOtherFormats { get; }
+    }
+
+    /// <summary>Décision pure : action, formats retenus et raisons de refus.</summary>
+    internal readonly struct PasteDecision
+    {
+        public PasteDecision(
+            PasteAction action,
+            bool keepUnicodeText, bool keepText, bool keepRtf,
+            bool keepBitmap, bool keepXaml, bool keepXamlPackage,
+            bool xamlRefused, bool textRefusedTooLarge,
+            bool rtfRefusedTooLarge, bool bitmapRefused)
+        {
+            Action = action;
+            KeepUnicodeText = keepUnicodeText;
+            KeepText = keepText;
+            KeepRtf = keepRtf;
+            KeepBitmap = keepBitmap;
+            KeepXaml = keepXaml;
+            KeepXamlPackage = keepXamlPackage;
+            XamlRefused = xamlRefused;
+            TextRefusedTooLarge = textRefusedTooLarge;
+            RtfRefusedTooLarge = rtfRefusedTooLarge;
+            BitmapRefused = bitmapRefused;
+        }
+
+        public PasteAction Action { get; }
+        public bool KeepUnicodeText { get; }
+        public bool KeepText { get; }
+        public bool KeepRtf { get; }
+        public bool KeepBitmap { get; }
+        public bool KeepXaml { get; }
+        public bool KeepXamlPackage { get; }
+
+        /// <summary>Un format XAML présent n'est pas retenu (interdit ou trop gros).</summary>
+        public bool XamlRefused { get; }
+
+        /// <summary>Texte présent mais au-delà du plafond (ou taille inconnue).</summary>
+        public bool TextRefusedTooLarge { get; }
+
+        /// <summary>RTF présent mais au-delà du plafond (ou taille inconnue).</summary>
+        public bool RtfRefusedTooLarge { get; }
+
+        /// <summary>Image présente mais au-delà du plafond ou de taille inconnue.</summary>
+        public bool BitmapRefused { get; }
+    }
+
+    /// <summary>
+    /// Politique pure de collage/dépôt : décide quels formats
+    /// survivent. Sans AllowXamlPaste, Xaml/XamlPackage ne sont
+    /// jamais retenus et tout format inconnu force une
+    /// reconstruction (l'objet assaini ne contient que des formats
+    /// explicitement copiés : aucun alias XAML ne peut passer).
+    /// Avec AllowXamlPaste, le comportement de base revient, mais
+    /// les plafonds de taille restent appliqués.
+    /// </summary>
+    internal static class PastePolicy
+    {
+        internal const int MaxTextChars = 10_000_000;
+        internal const int MaxRtfChars = 20_000_000;
+        internal const long MaxImagePixels = 16_000_000;
+        internal const int MaxXamlChars = 20_000_000;
+
+        internal static PasteDecision Decide(PasteInput input, bool allowXamlPaste)
+        {
+            // Texte : UnicodeText prime sur Text quand les deux
+            // sont présents (même contenu, encodage le plus riche).
+            bool textPresent = input.HasUnicodeText || input.HasText;
+            long textChars = input.HasUnicodeText
+                ? input.UnicodeTextChars
+                : input.TextChars;
+            bool textRefused = textPresent
+                && (textChars < 0 || textChars > MaxTextChars);
+            bool keepUnicode = input.HasUnicodeText && !textRefused;
+            bool keepText = input.HasText && !textRefused;
+
+            bool rtfRefused = input.HasRtf
+                && (input.RtfChars < 0 || input.RtfChars > MaxRtfChars);
+            bool keepRtf = input.HasRtf && !rtfRefused;
+
+            bool bitmapRefused = input.HasBitmap
+                && (input.BitmapPixels < 0 || input.BitmapPixels > MaxImagePixels);
+            bool keepBitmap = input.HasBitmap && !bitmapRefused;
+
+            bool keepXaml = allowXamlPaste && input.HasXaml
+                && input.XamlChars >= 0 && input.XamlChars <= MaxXamlChars;
+            bool keepXamlPackage = allowXamlPaste && input.HasXamlPackage
+                && input.XamlPackageBytes >= 0
+                && input.XamlPackageBytes <= MaxXamlChars;
+            bool xamlRefused = (input.HasXaml && !keepXaml)
+                || (input.HasXamlPackage && !keepXamlPackage);
+
+            bool anyKept = keepUnicode || keepText || keepRtf
+                || keepBitmap || keepXaml || keepXamlPackage;
+            if (!anyKept)
+            {
+                return new PasteDecision(
+                    PasteAction.Reject,
+                    false, false, false, false, false, false,
+                    xamlRefused, textRefused, rtfRefused, bitmapRefused);
+            }
+
+            // Reconstruction dès qu'un format présent est écarté.
+            // Sans AllowXamlPaste, un format inconnu force aussi la
+            // reconstruction : l'objet d'origine ne passe jamais
+            // tel quel avec un format non examiné. Avec
+            // AllowXamlPaste et aucun dépassement, l'objet passe
+            // tel quel (comportement de base restauré).
+            bool dropped = textRefused || rtfRefused || bitmapRefused
+                || xamlRefused
+                || (input.HasOtherFormats && !allowXamlPaste);
+            return new PasteDecision(
+                dropped ? PasteAction.PasteSanitized : PasteAction.PasteAsIs,
+                keepUnicode, keepText, keepRtf,
+                keepBitmap, keepXaml, keepXamlPackage,
+                xamlRefused, textRefused, rtfRefused, bitmapRefused);
+        }
+
+        /// <summary>
+        /// Format à appliquer dans l'objet assaini, dans l'ordre de
+        /// préférence du TextEditor de base (XamlPackage, Xaml,
+        /// RTF, image, texte Unicode, texte). Les littéraux
+        /// miroirent DataFormats (mêmes chaînes) pour garder la
+        /// politique sans dépendance WPF.
+        /// </summary>
+        internal static string PreferredFormat(PasteDecision decision)
+        {
+            if (decision.KeepXamlPackage) return "XamlPackage";
+            if (decision.KeepXaml) return "Xaml";
+            if (decision.KeepRtf) return "Rich Text Format";
+            if (decision.KeepBitmap) return "Bitmap";
+            if (decision.KeepUnicodeText) return "UnicodeText";
+            return "Text";
+        }
+    }
+
+    // Contenu lu d'un objet de collage/dépôt : les valeurs sont
+    // réutilisées pour reconstruire l'objet assaini sans relire
+    // la source (un presse-papiers géant n'est matérialisé qu'une
+    // fois, et le XAML refusé n'est jamais matérialisé).
+    private sealed class PastePayload
+    {
+        public string? UnicodeText;
+        public string? Text;
+        public string? Rtf;
+        public BitmapSource? Bitmap;
+        public string? Xaml;
+        public byte[]? XamlPackage;
+    }
+
+    // Point d'assainissement unique : collage clavier/menu et
+    // dépôt (le TextEditor lève Pasting pour les deux, avec
+    // IsDragDrop pour le dépôt). Le Pasting est un événement
+    // routé bouillonnant : un collage dans un TextBoxBase
+    // imbriqué d'un Document externe le traverse aussi, et
+    // l'objet assaini contient le texte qu'il attend.
+    private void InnerBox_Pasting(object sender, DataObjectPastingEventArgs e)
+    {
+        // Pasting bouillonne : un collage dans un TextBoxBase
+        // imbriqué (contrôle d'un Document externe) traverse ce
+        // handler. Son TextEditor ne lit que du texte (aucun
+        // XAML instanciable) : on n'y applique que le plafond de
+        // texte, sans toucher à son objet ni à son format.
+        if (e.Source is TextBoxBase boite && boite != _innerBox)
+        {
+            string? texte = LireTexteBrut(e.DataObject);
+            if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+            {
+                e.CancelCommand();
+            }
+            return;
+        }
+        try
+        {
+            PasteInput input = LireCollage(
+                e.DataObject, AllowXamlPaste, out PastePayload payload);
+            PasteDecision decision = PastePolicy.Decide(input, AllowXamlPaste);
+            if (decision.Action == PasteAction.Reject)
+            {
+                e.CancelCommand();
+            }
+            else if (decision.Action == PasteAction.PasteSanitized)
+            {
+                e.DataObject = ConstruireAssaini(payload, decision);
+                e.FormatToApply = PastePolicy.PreferredFormat(decision);
+            }
+            // PasteAsIs : objet et format d'origine inchangés
+            // (comportement de base, aucun XAML présent ou
+            // AllowXamlPaste sans dépassement).
+        }
+        catch (Exception)
+        {
+            // Échec fermé : un collage qui n'a pas pu être examiné
+            // ne passe jamais (le document reste inchangé).
+            e.CancelCommand();
+        }
+    }
+
+    private void Editeur_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (_innerBox == null || sender != _innerBox) return;
+        if (CibleTexteImbriquee(e.OriginalSource, _innerBox)) return;
+        if (_innerBox.IsReadOnly
+            || DecisionDepot(e.Data).Action == PasteAction.Reject)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        }
+        // Sinon, le TextEditor pose Copy/Move et le dépôt est
+        // assaini par InnerBox_Pasting (même politique) : la mise
+        // en forme RTF et le déplacement interne survivent, seul
+        // le XAML est retiré.
+    }
+
+    private void Editeur_PreviewDrop(object sender, DragEventArgs e)
+    {
+        if (_innerBox == null || sender != _innerBox) return;
+        if (CibleTexteImbriquee(e.OriginalSource, _innerBox)) return;
+        if (_innerBox.IsReadOnly
+            || DecisionDepot(e.Data).Action == PasteAction.Reject)
+        {
+            // Refus avant le Drop du TextEditor : il efface la
+            // sélection source d'un déplacement interne avant
+            // _DoPaste, donc un refus décidé seulement au Pasting
+            // perdrait le texte déplacé.
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        }
+        _depotObjetCache = null;
+    }
+
+    private void Editeur_PreviewDragLeave(object sender, DragEventArgs e)
+        => _depotObjetCache = null;
+
+    // Décision de dépôt mise en cache par objet glissé :
+    // PreviewDragOver se répète à chaque mouvement de souris et
+    // relire les données (rendu différé OLE) à chaque fois
+    // coûterait cher sur un contenu géant.
+    private PasteDecision DecisionDepot(IDataObject? donnees)
+    {
+        if (donnees == null)
+        {
+            return PastePolicy.Decide(default, AllowXamlPaste);
+        }
+        if (ReferenceEquals(donnees, _depotObjetCache)
+            && _depotAutoriseCache == AllowXamlPaste)
+        {
+            return _depotDecisionCache;
+        }
+        PasteDecision decision;
+        try
+        {
+            PasteInput input = LireCollage(donnees, AllowXamlPaste, out _);
+            decision = PastePolicy.Decide(input, AllowXamlPaste);
+        }
+        catch (Exception)
+        {
+            // Échec fermé : dépôt refusé (curseur « interdit »).
+            decision = PastePolicy.Decide(default, AllowXamlPaste);
+        }
+        _depotObjetCache = donnees;
+        _depotAutoriseCache = AllowXamlPaste;
+        _depotDecisionCache = decision;
+        return decision;
+    }
+
+    // Aperçu Markdown : lecture seule (IsReadOnly dans le
+    // template), le TextEditor y refuse déjà collage et dépôt.
+    // Garde explicite en défense en profondeur : même restylé par
+    // un consommateur, l'aperçu ne colle jamais ; seul le champ
+    // d'édition de bloc (TextBox) reçoit du texte, borné par
+    // EditeurBloc_Pasting.
+    private void Apercu_Pasting(object sender, DataObjectPastingEventArgs e)
+    {
+        // Pasting bouillonne depuis le champ d'édition de bloc
+        // (TextBox imbriqué) : son propre handler
+        // (EditeurBloc_Pasting) borne le texte, on ne l'annule
+        // pas ici.
+        if (e.Source is TextBoxBase boite && boite != _previewBox) return;
+        e.CancelCommand();
+    }
+
+    private void Apercu_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (_previewBox == null || sender != _previewBox) return;
+        if (CibleTexteImbriquee(e.OriginalSource, _previewBox)) return;
+        e.Effects = DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Apercu_PreviewDrop(object sender, DragEventArgs e)
+    {
+        if (_previewBox == null || sender != _previewBox) return;
+        if (CibleTexteImbriquee(e.OriginalSource, _previewBox)) return;
+        e.Effects = DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    // Champ d'édition de bloc (TextBox) : il ne lit que les
+    // formats texte (aucun XAML ne peut y être instancié), mais un
+    // collage ou un dépôt géant y gèlerait l'aperçu : même
+    // plafond de texte que l'éditeur principal.
+    private void EditeurBloc_Pasting(object sender, DataObjectPastingEventArgs e)
+    {
+        string? texte = LireTexteBrut(e.DataObject);
+        if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+        {
+            e.CancelCommand();
+        }
+    }
+
+    private void EditeurBloc_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        string? texte = LireTexteBrut(e.Data);
+        if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        }
+    }
+
+    private void EditeurBloc_PreviewDrop(object sender, DragEventArgs e)
+    {
+        string? texte = LireTexteBrut(e.Data);
+        if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        }
+    }
+
+    private static string? LireTexteBrut(IDataObject? source)
+    {
+        if (source == null) return null;
+        try
+        {
+            if (source.GetDataPresent(DataFormats.UnicodeText)
+                && source.GetData(DataFormats.UnicodeText) is string unicode)
+            {
+                return unicode;
+            }
+            if (source.GetDataPresent(DataFormats.Text)
+                && source.GetData(DataFormats.Text) is string texte)
+            {
+                return texte;
+            }
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        return null;
+    }
+
+    // Vrai si le dépôt vise un TextBoxBase imbriqué (champ
+    // d'édition de bloc dans l'aperçu, contrôle d'un Document
+    // externe) : son propre TextEditor gère le dépôt, nos gardes
+    // Preview ne doivent pas le court-circuiter.
+    private static bool CibleTexteImbriquee(object? source, TextBoxBase editeur)
+    {
+        DependencyObject? courant = source as DependencyObject;
+        while (courant != null)
+        {
+            if (courant is TextBoxBase boite) return boite != editeur;
+            courant = courant is Visual || courant is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return false;
+    }
+
+    // Lit un objet de collage/dépôt : présence des formats, puis
+    // valeurs (une seule matérialisation par format, réutilisée
+    // par ConstruireAssaini). Le XAML n'est lu que si l'hôte
+    // l'autorise : refusé par défaut, son contenu n'est même pas
+    // matérialisé. Toute lecture en échec laisse la taille à -1,
+    // que la politique traite en refus du format.
+    private static PasteInput LireCollage(
+        IDataObject source, bool allowXamlPaste, out PastePayload payload)
+    {
+        payload = new PastePayload();
+
+        bool hasUnicode = EstPresent(source, DataFormats.UnicodeText);
+        bool hasText = EstPresent(source, DataFormats.Text);
+        bool hasRtf = EstPresent(source, DataFormats.Rtf);
+        bool hasBitmap = EstPresent(source, DataFormats.Bitmap);
+        bool hasXaml = EstPresent(source, DataFormats.Xaml);
+        bool hasXamlPackage = EstPresent(source, DataFormats.XamlPackage);
+        bool hasOther = AFormatsInconnus(source);
+
+        long unicodeChars = -1;
+        if (hasUnicode)
+        {
+            payload.UnicodeText = LireDonnee(source, DataFormats.UnicodeText) as string;
+            if (payload.UnicodeText != null) unicodeChars = payload.UnicodeText.Length;
+        }
+        long textChars = -1;
+        if (hasText)
+        {
+            payload.Text = LireDonnee(source, DataFormats.Text) as string;
+            if (payload.Text != null) textChars = payload.Text.Length;
+        }
+        long rtfChars = -1;
+        if (hasRtf)
+        {
+            payload.Rtf = LireRtf(LireDonnee(source, DataFormats.Rtf));
+            if (payload.Rtf != null) rtfChars = payload.Rtf.Length;
+        }
+        long bitmapPixels = -1;
+        if (hasBitmap)
+        {
+            payload.Bitmap = LireDonnee(source, DataFormats.Bitmap) as BitmapSource;
+            if (payload.Bitmap != null)
+            {
+                bitmapPixels = (long)payload.Bitmap.PixelWidth
+                    * payload.Bitmap.PixelHeight;
+            }
+        }
+        long xamlChars = -1;
+        if (hasXaml && allowXamlPaste)
+        {
+            payload.Xaml = LireDonnee(source, DataFormats.Xaml) as string;
+            if (payload.Xaml != null) xamlChars = payload.Xaml.Length;
+        }
+        long xamlPackageBytes = -1;
+        if (hasXamlPackage && allowXamlPaste)
+        {
+            payload.XamlPackage = LireXamlPackage(
+                LireDonnee(source, DataFormats.XamlPackage), out xamlPackageBytes);
+        }
+
+        return new PasteInput(
+            hasUnicode, unicodeChars,
+            hasText, textChars,
+            hasRtf, rtfChars,
+            hasBitmap, bitmapPixels,
+            hasXaml, xamlChars,
+            hasXamlPackage, xamlPackageBytes,
+            hasOther);
+    }
+
+    private static bool EstPresent(IDataObject source, string format)
+    {
+        try
+        {
+            return source.GetDataPresent(format);
+        }
+        catch (Exception)
+        {
+            // Échec fermé : format supposé présent, sa taille
+            // restera inconnue et la politique le refusera.
+            return true;
+        }
+    }
+
+    private static object? LireDonnee(IDataObject source, string format)
+    {
+        try
+        {
+            return source.GetData(format);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static bool AFormatsInconnus(IDataObject source)
+    {
+        try
+        {
+            foreach (string format in source.GetFormats(false))
+            {
+                if (!EstFormatConnu(format)) return true;
+            }
+            return false;
+        }
+        catch (Exception)
+        {
+            // Échec fermé : reconstruction forcée.
+            return true;
+        }
+    }
+
+    private static bool EstFormatConnu(string format)
+        => string.Equals(format, DataFormats.UnicodeText, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(format, DataFormats.Text, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(format, DataFormats.Rtf, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(format, DataFormats.Bitmap, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(format, DataFormats.Xaml, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(format, DataFormats.XamlPackage, StringComparison.OrdinalIgnoreCase);
+
+    // RTF lu en chaîne : le presse-papiers WPF le livre en
+    // chaîne ; un flux ou des octets sont décodés en Latin1
+    // (bijection octet <-> caractère : le RTF échappe tout
+    // non-ASCII en \'xx ou \u, aucun octet ne se perd).
+    private static string? LireRtf(object? donnee)
+    {
+        if (donnee is string texte) return texte;
+        if (donnee is byte[] octets) return Encoding.Latin1.GetString(octets);
+        if (donnee is System.IO.Stream flux)
+        {
+            byte[]? lu = LireFluxBorne(flux, PastePolicy.MaxRtfChars + 1);
+            return lu == null ? null : Encoding.Latin1.GetString(lu);
+        }
+        return null;
+    }
+
+    private static byte[]? LireXamlPackage(object? donnee, out long octets)
+    {
+        octets = -1;
+        if (donnee is byte[] tableau)
+        {
+            octets = tableau.Length;
+            return tableau.Length <= PastePolicy.MaxXamlChars ? tableau : null;
+        }
+        if (donnee is System.IO.Stream flux)
+        {
+            if (flux.CanSeek && flux.Length > PastePolicy.MaxXamlChars)
+            {
+                octets = flux.Length;
+                return null;
+            }
+            byte[]? lu = LireFluxBorne(flux, PastePolicy.MaxXamlChars + 1);
+            if (lu == null) return null;
+            octets = lu.Length;
+            return lu.Length <= PastePolicy.MaxXamlChars ? lu : null;
+        }
+        return null;
+    }
+
+    // Lit au plus maxOctets d'un flux (plafond + 1 suffit à
+    // prouver le dépassement sans matérialiser un flux géant).
+    private static byte[]? LireFluxBorne(System.IO.Stream flux, int maxOctets)
+    {
+        try
+        {
+            using var memoire = new System.IO.MemoryStream();
+            byte[] tampon = new byte[81920];
+            int lu;
+            while (memoire.Length < maxOctets
+                && (lu = flux.Read(
+                    tampon, 0,
+                    (int)Math.Min(tampon.Length, maxOctets - memoire.Length))) > 0)
+            {
+                memoire.Write(tampon, 0, lu);
+            }
+            return memoire.ToArray();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    // Objet assaini : seuls les formats retenus sont copiés, rien
+    // d'autre ne transite (c'est ce qui ferme les alias XAML et
+    // les formats applicatifs inconnus).
+    private static DataObject ConstruireAssaini(PastePayload payload, PasteDecision decision)
+    {
+        var data = new DataObject();
+        if (decision.KeepXamlPackage && payload.XamlPackage != null)
+        {
+            data.SetData(DataFormats.XamlPackage, new System.IO.MemoryStream(payload.XamlPackage));
+        }
+        if (decision.KeepXaml && payload.Xaml != null)
+        {
+            data.SetData(DataFormats.Xaml, payload.Xaml);
+        }
+        if (decision.KeepRtf && payload.Rtf != null)
+        {
+            data.SetData(DataFormats.Rtf, payload.Rtf);
+        }
+        if (decision.KeepBitmap && payload.Bitmap != null)
+        {
+            data.SetData(DataFormats.Bitmap, payload.Bitmap);
+        }
+        if (decision.KeepUnicodeText && payload.UnicodeText != null)
+        {
+            data.SetData(DataFormats.UnicodeText, payload.UnicodeText);
+        }
+        if (decision.KeepText && payload.Text != null)
+        {
+            data.SetData(DataFormats.Text, payload.Text);
+        }
+        return data;
+    }
 
     #endregion
 
@@ -3106,12 +3879,15 @@ public class RichTextBoxCustom : Control
     // hors de portée (coin de l'écran) ou pas du tout. Ancrée sur
     // le hamburger (toujours dans l'arbre principal quand un
     // débordement existe), la popup s'ouvre sous la barre, visible.
+    // Ancrage partagé (v59, Lot 2A) : PopupAnchorHelper
+    // (Common.cs) généralise l'ancienne CiblePopup — bouton
+    // préféré seulement s'il vit encore dans le panneau de la
+    // barre, sinon le hamburger, sinon le cadre, sinon ce
+    // contrôle. Même décision, un seul endroit.
     private FrameworkElement CiblePopup(FrameworkElement? bouton)
     {
-        if (bouton != null && _toolbarPanel != null
-            && _toolbarPanel.Children.Contains(bouton))
-            return bouton;
-        return _hamburgerBtn ?? (FrameworkElement?)_toolbarBorder ?? this;
+        return PopupAnchorHelper.ChoisirCible(
+            bouton, _toolbarPanel, _hamburgerBtn, _toolbarBorder) ?? this;
     }
 
     // Capture la sélection à colorier (v58) : appelée à l'ouverture
@@ -3828,134 +4604,15 @@ public class RichTextBoxCustom : Control
     // effective (UiLanguage, sinon Language héritée), clé de
     // table, langue du correcteur — vit dans LanguageResolver
     // (Common.cs, v56), partagée avec les contrôles qui auront
-    // leurs propres textes ; les tables ci-dessous restent ici.
+    // leurs propres textes ; les textes vivent dans la table
+    // partagée StringTable (Common.cs, v59, Lot 2A).
     // Hors des 4 langues, les textes retombent en anglais et le
     // correcteur garde la Language héritée telle quelle
     // (Samuel, 2026-12-01).
 
-    private static readonly Dictionary<string, string> TextesFr = new()
-    {
-        { "RichTextBox_Toolbar_Font", "Police" },
-        { "RichTextBox_Toolbar_Size", "Taille" },
-        { "RichTextBox_Toolbar_Bold", "Gras" },
-        { "RichTextBox_Toolbar_Italic", "Italique" },
-        { "RichTextBox_Toolbar_Underline", "Souligné" },
-        { "RichTextBox_Toolbar_Strikethrough", "Barré" },
-        { "RichTextBox_Toolbar_TextColor", "Couleur du texte" },
-        { "RichTextBox_Toolbar_Highlight", "Surligneur" },
-        { "RichTextBox_Toolbar_AlignLeft", "Aligner à gauche" },
-        { "RichTextBox_Toolbar_AlignCenter", "Centrer" },
-        { "RichTextBox_Toolbar_AlignRight", "Aligner à droite" },
-        { "RichTextBox_Toolbar_Justify", "Justifier" },
-        { "RichTextBox_Toolbar_Bullets", "Puces" },
-        { "RichTextBox_Toolbar_Numbering", "Numérotation" },
-        { "RichTextBox_Toolbar_Undo", "Annuler" },
-        { "RichTextBox_Toolbar_Redo", "Rétablir" },
-        { "RichTextBox_Toolbar_ClearFormatting", "Effacer la mise en forme" },
-        { "RichTextBox_Toolbar_MoreTools", "Plus d'outils" },
-        { "RichTextBox_Toolbar_Search", "Rechercher" },
-        { "RichTextBox_Toolbar_Markdown", "Source ⇄ Aperçu" },
-        { "RichTextBox_Toolbar_MarkdownTooltip", "Basculer entre la source et l'aperçu" },
-        { "RichTextBox_Search_Title", "Rechercher dans le texte" },
-        { "RichTextBox_Search_Next", "Suivant" },
-        { "RichTextBox_Search_Previous", "Précédent" },
-        { "RichTextBox_Search_NotFound", "Introuvable" },
-        { "RichTextBox_StatusBar", "{0} mots · {1} caractères" },
-        { "RichTextBox_BlockEdit_Tooltip", "Source Markdown — Échap annule, Ctrl+Entrée confirme" },
-    };
 
-    private static readonly Dictionary<string, string> TextesEn = new()
-    {
-        { "RichTextBox_Toolbar_Font", "Font" },
-        { "RichTextBox_Toolbar_Size", "Size" },
-        { "RichTextBox_Toolbar_Bold", "Bold" },
-        { "RichTextBox_Toolbar_Italic", "Italic" },
-        { "RichTextBox_Toolbar_Underline", "Underline" },
-        { "RichTextBox_Toolbar_Strikethrough", "Strikethrough" },
-        { "RichTextBox_Toolbar_TextColor", "Text color" },
-        { "RichTextBox_Toolbar_Highlight", "Highlight" },
-        { "RichTextBox_Toolbar_AlignLeft", "Align left" },
-        { "RichTextBox_Toolbar_AlignCenter", "Align center" },
-        { "RichTextBox_Toolbar_AlignRight", "Align right" },
-        { "RichTextBox_Toolbar_Justify", "Justify" },
-        { "RichTextBox_Toolbar_Bullets", "Bullets" },
-        { "RichTextBox_Toolbar_Numbering", "Numbering" },
-        { "RichTextBox_Toolbar_Undo", "Undo" },
-        { "RichTextBox_Toolbar_Redo", "Redo" },
-        { "RichTextBox_Toolbar_ClearFormatting", "Clear formatting" },
-        { "RichTextBox_Toolbar_MoreTools", "More tools" },
-        { "RichTextBox_Toolbar_Search", "Search" },
-        { "RichTextBox_Toolbar_Markdown", "Source ⇄ Preview" },
-        { "RichTextBox_Toolbar_MarkdownTooltip", "Switch between source and preview" },
-        { "RichTextBox_Search_Title", "Search in the text" },
-        { "RichTextBox_Search_Next", "Next" },
-        { "RichTextBox_Search_Previous", "Previous" },
-        { "RichTextBox_Search_NotFound", "Not found" },
-        { "RichTextBox_StatusBar", "{0} words · {1} characters" },
-        { "RichTextBox_BlockEdit_Tooltip", "Markdown source — Esc cancels, Ctrl+Enter confirms" },
-    };
 
-    private static readonly Dictionary<string, string> TextesDe = new()
-    {
-        { "RichTextBox_Toolbar_Font", "Schriftart" },
-        { "RichTextBox_Toolbar_Size", "Größe" },
-        { "RichTextBox_Toolbar_Bold", "Fett" },
-        { "RichTextBox_Toolbar_Italic", "Kursiv" },
-        { "RichTextBox_Toolbar_Underline", "Unterstrichen" },
-        { "RichTextBox_Toolbar_Strikethrough", "Durchgestrichen" },
-        { "RichTextBox_Toolbar_TextColor", "Textfarbe" },
-        { "RichTextBox_Toolbar_Highlight", "Hervorheben" },
-        { "RichTextBox_Toolbar_AlignLeft", "Linksbündig" },
-        { "RichTextBox_Toolbar_AlignCenter", "Zentriert" },
-        { "RichTextBox_Toolbar_AlignRight", "Rechtsbündig" },
-        { "RichTextBox_Toolbar_Justify", "Blocksatz" },
-        { "RichTextBox_Toolbar_Bullets", "Aufzählungszeichen" },
-        { "RichTextBox_Toolbar_Numbering", "Nummerierung" },
-        { "RichTextBox_Toolbar_Undo", "Rückgängig" },
-        { "RichTextBox_Toolbar_Redo", "Wiederholen" },
-        { "RichTextBox_Toolbar_ClearFormatting", "Formatierung löschen" },
-        { "RichTextBox_Toolbar_MoreTools", "Weitere Werkzeuge" },
-        { "RichTextBox_Toolbar_Search", "Suchen" },
-        { "RichTextBox_Toolbar_Markdown", "Quelle ⇄ Vorschau" },
-        { "RichTextBox_Toolbar_MarkdownTooltip", "Zwischen Quelle und Vorschau wechseln" },
-        { "RichTextBox_Search_Title", "Im Text suchen" },
-        { "RichTextBox_Search_Next", "Weiter" },
-        { "RichTextBox_Search_Previous", "Zurück" },
-        { "RichTextBox_Search_NotFound", "Nicht gefunden" },
-        { "RichTextBox_StatusBar", "{0} Wörter · {1} Zeichen" },
-        { "RichTextBox_BlockEdit_Tooltip", "Markdown-Quelle — Esc bricht ab, Strg+Eingabe bestätigt" },
-    };
 
-    private static readonly Dictionary<string, string> TextesEs = new()
-    {
-        { "RichTextBox_Toolbar_Font", "Fuente" },
-        { "RichTextBox_Toolbar_Size", "Tamaño" },
-        { "RichTextBox_Toolbar_Bold", "Negrita" },
-        { "RichTextBox_Toolbar_Italic", "Cursiva" },
-        { "RichTextBox_Toolbar_Underline", "Subrayado" },
-        { "RichTextBox_Toolbar_Strikethrough", "Tachado" },
-        { "RichTextBox_Toolbar_TextColor", "Color del texto" },
-        { "RichTextBox_Toolbar_Highlight", "Resaltar" },
-        { "RichTextBox_Toolbar_AlignLeft", "Alinear a la izquierda" },
-        { "RichTextBox_Toolbar_AlignCenter", "Centrar" },
-        { "RichTextBox_Toolbar_AlignRight", "Alinear a la derecha" },
-        { "RichTextBox_Toolbar_Justify", "Justificar" },
-        { "RichTextBox_Toolbar_Bullets", "Viñetas" },
-        { "RichTextBox_Toolbar_Numbering", "Numeración" },
-        { "RichTextBox_Toolbar_Undo", "Deshacer" },
-        { "RichTextBox_Toolbar_Redo", "Rehacer" },
-        { "RichTextBox_Toolbar_ClearFormatting", "Borrar formato" },
-        { "RichTextBox_Toolbar_MoreTools", "Más herramientas" },
-        { "RichTextBox_Toolbar_Search", "Buscar" },
-        { "RichTextBox_Toolbar_Markdown", "Fuente ⇄ Vista previa" },
-        { "RichTextBox_Toolbar_MarkdownTooltip", "Cambiar entre fuente y vista previa" },
-        { "RichTextBox_Search_Title", "Buscar en el texto" },
-        { "RichTextBox_Search_Next", "Siguiente" },
-        { "RichTextBox_Search_Previous", "Anterior" },
-        { "RichTextBox_Search_NotFound", "No encontrado" },
-        { "RichTextBox_StatusBar", "{0} palabras · {1} caracteres" },
-        { "RichTextBox_BlockEdit_Tooltip", "Fuente Markdown — Esc cancela, Ctrl+Enter confirma" },
-    };
 
     // Texte d'interface dans la langue effective : table
     // embarquée choisie par LanguageResolver (UiLanguage, sinon
@@ -3963,15 +4620,10 @@ public class RichTextBoxCustom : Control
     // repli anglais du site d'appel si la clé est absente.
     private string TexteLangue(string cle, string repliAnglais)
     {
-        Dictionary<string, string> table =
-            LanguageResolver.ResolveTableKey(UiLanguage, Language.IetfLanguageTag) switch
-            {
-                "fr" => TextesFr,
-                "de" => TextesDe,
-                "es" => TextesEs,
-                _ => TextesEn,
-            };
-        return table.TryGetValue(cle, out string? valeur) ? valeur : repliAnglais;
+        // Table partagée (v59, Lot 2A) : StringTable (Common.cs)
+        // porte les textes FR/EN/DE/ES des trois contrôles à
+        // textes embarqués ; résolution et replis inchangés.
+        return StringTable.Get(cle, repliAnglais, UiLanguage, Language.IetfLanguageTag);
     }
 
     // Rafraîchit tout ce qui dépend de la langue : infobulles,

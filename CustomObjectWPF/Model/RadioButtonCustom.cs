@@ -23,8 +23,33 @@ namespace CustomObjectWPF.Model;
 // possible dans un groupe : les RadioButtonCustom qui partagent le
 // même GroupName (propriété héritée de RadioButton) se décochent
 // entre eux automatiquement, sans code.
+/// <summary>
+/// Bouton radio personnalisable (cercle, point intérieur,
+/// survol). Hérite de RadioButton : IsChecked, groupes,
+/// bindings TwoWay et clavier fonctionnent sans code
+/// supplémentaire.
+/// Template en XAML (Model/RadioButtonCustom.xaml, fusionné
+/// par Themes/Generic.xaml, v59) : les parties nommées
+/// PART_... sont le contrat du template (voir [TemplatePart]
+/// ci-dessous).
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_RadioBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_OptionDot", Type = typeof(Ellipse))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
 public class RadioButtonCustom : Controls.RadioButton
 {
+
+    // v59 : le template vit en XAML (Model/RadioButtonCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur RadioButtonCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static RadioButtonCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(RadioButtonCustom),
+            new FrameworkPropertyMetadata(typeof(RadioButtonCustom)));
+    }
     #region Dependency Properties
 
     public static readonly DependencyProperty BorderHoverProperty =
@@ -66,7 +91,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BoxSize),
             typeof(double),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(16.0, OnBoxSizeChanged));
+            new PropertyMetadata(16.0, OnBoxSizeChanged, CoerceBoxSize));
 
     /// <summary>
     /// Espacement horizontal (en px) entre le cercle et le libellé.
@@ -76,7 +101,27 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BoxSpacing),
             typeof(double),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(5.0));
+            new PropertyMetadata(5.0, null, CoerceBoxSpacing));
+
+    // Gardes géométriques (v59, sécurité §2.8, alignées sur
+    // CheckBoxCustom — RA5.8) : une taille ou un espacement non
+    // fini (NaN / ±Infini, ex. : binding depuis des données)
+    // retombe sur le défaut, un négatif sur 0 — avant, BoxSize
+    // NaN posait Width=NaN en code (absorbé en Auto par WPF) et
+    // BoxSpacing NaN faisait lever le convertisseur de marge.
+    // CHANGEMENT DE COMPORTEMENT (v59) : BoxSize/BoxSpacing
+    // négatifs ou non finis sont bornés.
+    private static object CoerceBoxSize(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 16.0;
+    }
+
+    private static object CoerceBoxSpacing(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 5.0;
+    }
 
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
@@ -266,7 +311,6 @@ public class RadioButtonCustom : Controls.RadioButton
 
     public RadioButtonCustom()
     {
-        Template = BuildTemplate();
         // V1 (v54, rapport v52 B6) : le libellé suit le thème (blanc
         // en sombre, noir en clair) — même correctif que
         // CheckBoxCustom (v53). Cause : le style implicite WPF du
@@ -340,15 +384,15 @@ public class RadioButtonCustom : Controls.RadioButton
         _dot.Height = taille;
     }
 
-    // Note : CheckColor et BorderHover n'ont pas besoin de reconstruire
-    // le template à chaque changement : ce sont des bindings dynamiques
-    // (voir BuildTemplate).
+    // Note : CheckColor et BorderHover sont des bindings dynamiques
+    // dans le template XAML (Model/RadioButtonCustom.xaml) : aucun
+    // callback n'a besoin de reconstruire quoi que ce soit.
 
     #endregion
 
     #region Néon (lueur sur le cercle, libellé net)
 
-    // La lueur est appliquée sur le cercle ("radioBorder"), pas sur le
+    // La lueur est appliquée sur le cercle ("PART_RadioBorder"), pas sur le
     // contrôle entier : le libellé à côté reste net et lisible.
     private Border _glowCircle;
     private WPF.Shapes.Ellipse? _dot;
@@ -360,9 +404,9 @@ public class RadioButtonCustom : Controls.RadioButton
         // d'utilisateur est là, le helper se retire ; sinon il pose
         // la référence au thème ou la retombée ancêtre (lot G/H).
         _themeForeground.Refresh();
-        _glowCircle = Template.FindName("radioBorder", this) as Border;
-        _dot = Template.FindName("optionDot", this) as WPF.Shapes.Ellipse;
-        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
+        _glowCircle = GetTemplateChild("PART_RadioBorder") as Border;
+        _dot = GetTemplateChild("PART_OptionDot") as WPF.Shapes.Ellipse;
+        Grid? rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
         // La visibilité du point est gérée par le trigger IsChecked
         // (Opacité, comme CheckBoxCustom) : on ne la pose PAS ici en
         // code, sinon la valeur locale bloquerait le trigger et le
@@ -428,169 +472,12 @@ public class RadioButtonCustom : Controls.RadioButton
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : 3 colonnes, le cercle (Auto) + le libellé
-        // (Auto) + la pastille badge (Auto). Le libellé est en Auto
-        // (pas Star) pour que la pastille colle au texte : en Star,
-        // la colonne prendrait tout l'espace restant et pousserait
-        // la pastille à l'autre bout du contrôle.
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-        grid.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        FrameworkElementFactory colCircle = new(typeof(ColumnDefinition));
-        colCircle.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        FrameworkElementFactory colContent = new(typeof(ColumnDefinition));
-        colContent.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        FrameworkElementFactory colBadge = new(typeof(ColumnDefinition));
-        colBadge.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        grid.AppendChild(colCircle);
-        grid.AppendChild(colContent);
-        grid.AppendChild(colBadge);
-
-        // Cercle : toujours rond (CornerRadius 1000), taille pilotée
-        // par BoxSize (binding dynamique).
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "radioBorder";
-
-        border.SetBinding(
-            Controls.Border.WidthProperty,
-            new WPF.Data.Binding(nameof(BoxSize)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.HeightProperty,
-            new WPF.Data.Binding(nameof(BoxSize)) { RelativeSource = templatedParent });
-
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-
-        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(1000));
-        border.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        // Point intérieur : couleur CheckColor (binding dynamique),
-        // taille = BoxSize / 2 (RefreshDotSize), caché tant que le bouton
-        // n'est pas coché (trigger IsChecked -> Opacité 1).
-        FrameworkElementFactory dot = new(typeof(WPF.Shapes.Ellipse));
-        dot.Name = "optionDot";
-        // Taille de départ (8 px pour BoxSize 16) : RefreshDotSize
-        // la recalcule (BoxSize / 2) au chargement et à chaque changement.
-        dot.SetValue(FrameworkElement.WidthProperty, 8.0);
-        dot.SetValue(FrameworkElement.HeightProperty, 8.0);
-        dot.SetBinding(
-            WPF.Shapes.Shape.FillProperty,
-            new WPF.Data.Binding(nameof(CheckColor)) { RelativeSource = templatedParent });
-        dot.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        dot.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        // Caché par défaut (Opacité 0, comme la coche de CheckBox) :
-        // le trigger IsChecked le rend visible (Opacité 1). Pas de
-        // Visibility ici : une valeur locale bloquerait le trigger.
-        dot.SetValue(UIElement.OpacityProperty, 0.0);
-
-        border.AppendChild(dot);
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetValue(Controls.Grid.ColumnProperty, 1);
-
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding(nameof(Content)) { RelativeSource = templatedParent });
-
-        // Espacement cercle/libellé piloté par BoxSpacing (via converter)
-        presenter.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(BoxSpacing))
-            {
-                RelativeSource = templatedParent,
-                Converter = new DoubleToLeftMarginConverter()
-            });
-
-        presenter.SetValue(
-            Controls.ContentPresenter.VerticalAlignmentProperty,
-            VerticalAlignment.Center);
-
-        grid.AppendChild(border);
-        grid.AppendChild(presenter);
-
-        Controls.ControlTemplate template = new(typeof(RadioButtonCustom));
-        template.VisualTree = grid;
-
-        // Coché : affiche le point intérieur.
-        Trigger checkedTrigger = new()
-        {
-            Property = ToggleButton.IsCheckedProperty,
-            Value = true
-        };
-        checkedTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            Value = 1.0,
-            TargetName = "optionDot"
-        });
-        template.Triggers.Add(checkedTrigger);
-
-        // Survol : bordure BorderHover (binding dynamique, pas de snapshot)
-        // + fond HoverBackground, ou Background si non défini
-        // (FirstNonNullBrushConverter : premier Brush non nul — même
-        // pattern que le survol du ButtonCustom).
-        Trigger mouseTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        mouseTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "radioBorder",
-            Value = new WPF.Data.Binding(nameof(BorderHover))
-            {
-                RelativeSource = templatedParent
-            }
-        });
-        MultiBinding hoverBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        hoverBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBackground))
-        {
-            RelativeSource = templatedParent
-        });
-        hoverBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background))
-        {
-            RelativeSource = templatedParent
-        });
-        mouseTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "radioBorder",
-            Value = hoverBinding
-        });
-        template.Triggers.Add(mouseTrigger);
-
-        // Désactivé : contrôle estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
+    // Le template vit en XAML (Model/RadioButtonCustom.xaml, v59) :
+    // grille 3 colonnes (cercle, libellé, badge), cercle
+    // PART_RadioBorder + point PART_OptionDot (opacité pilotée par
+    // le trigger IsChecked, taille posée en code par
+    // RefreshDotSize), survol BorderHover + HoverBackground
+    // (FirstNonNullBrushConverter), désactivé estompé.
 
     #endregion
 }

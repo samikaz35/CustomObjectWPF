@@ -74,8 +74,35 @@ namespace CustomObjectWPF.Model;
 ///   <custom:PaginationCustom CurrentPage="5" TotalPages="10" MaxVisiblePages="5" PageChanged="MaPagination_PageChanged" />
 /// En code : maPagination.CurrentPage = 3; int page = maPagination.CurrentPage;
 /// </summary>
+/// <summary>
+/// Pagination (numéros de page + navigation « ‹ › »). Les
+/// boutons sont générés en code dans PART_ButtonsPanel
+/// (RebuildButtons : leur nombre dépend de TotalPages et
+/// MaxVisiblePages) — patron panneau hôte, comme le
+/// RichTextBox du lot 1. Le sous-template d'un bouton de page
+/// reste construit en code (PageButtonTemplate, partagé) :
+/// les boutons n'existent pas dans le template du contrôle.
+/// Template en XAML (Model/PaginationCustom.xaml, fusionné
+/// par Themes/Generic.xaml, v59) : les parties nommées
+/// PART_... sont le contrat du template (voir [TemplatePart]
+/// ci-dessous).
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_ButtonsPanel", Type = typeof(StackPanel))]
 public class PaginationCustom : Control
 {
+
+    // v59 : le template vit en XAML (Model/PaginationCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur PaginationCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static PaginationCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(PaginationCustom),
+            new FrameworkPropertyMetadata(typeof(PaginationCustom)));
+    }
     #region Dependency Properties
 
     /// <summary>
@@ -577,7 +604,6 @@ public class PaginationCustom : Control
         // seuls au clic / au Tab.
         Focusable = true;
 
-        Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -616,9 +642,16 @@ public class PaginationCustom : Control
     // numéro). 0, 1 et 2 sont des usages légitimes respectés
     // (voir ComputeVisiblePages) ; avant la v54, tout ce qui était
     // sous 3 était ramené à 3.
+    // Plafond 100 (v59, sécurité §2.8) : ComputeVisiblePages
+    // remplit une liste de MaxVisiblePages entrées et
+    // RebuildButtons crée un bouton par numéro ; avec TotalPages
+    // et MaxVisiblePages proches de int.MaxValue (données), la
+    // liste faisait ~2,1 milliards d'entrées.
+    // CHANGEMENT DE COMPORTEMENT (v59) : MaxVisiblePages effectif
+    // borné à [0, 100] (même plafond que Rating, RA5.8).
     private static object CoerceMaxVisiblePages(DependencyObject d, object baseValue)
     {
-        return Math.Max(0, (int)baseValue);
+        return Math.Clamp((int)baseValue, 0, 100);
     }
 
     private void OnCurrentPageChangedInternal(int oldValue, int newValue)
@@ -650,7 +683,7 @@ public class PaginationCustom : Control
 
     #region Néon (lueur sur la barre, pas de texte à flouter)
 
-    // La lueur est appliquée sur le Border interne ("glowBorder"),
+    // La lueur est appliquée sur le Border interne ("PART_GlowBorder"),
     // PAS sur le contrôle entier (RA8.1 / RA8.2 : un effet sur le
     // contrôle entier désactive ClearType et floute le texte des
     // numéros — ici le texte, ce sont les numéros de page).
@@ -670,9 +703,9 @@ public class PaginationCustom : Control
         // (RA6.3 : le template peut être réappliqué).
         if (_buttonsPanel != null) _buttonsPanel.SizeChanged -= ButtonsPanel_SizeChanged;
 
-        _rootGrid = Template.FindName("rootGrid", this) as Grid;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _buttonsPanel = Template.FindName("buttonsPanel", this) as StackPanel;
+        _rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _buttonsPanel = GetTemplateChild("PART_ButtonsPanel") as StackPanel;
 
         if (_buttonsPanel != null) _buttonsPanel.SizeChanged += ButtonsPanel_SizeChanged;
 
@@ -784,71 +817,12 @@ public class PaginationCustom : Control
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        // Grille racine : fond Transparent (pas null) pour que toute
-        // sa surface existe visuellement (RA7.1 — ici les clics sont
-        // sur les boutons, mais une grille sans fond ne se mesure pas
-        // pareil dans certains parents).
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-        grid.SetValue(Controls.Grid.BackgroundProperty, Media.Brushes.Transparent);
-        grid.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        grid.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-
-        // Border interne : cadre de la barre (fond = Background du
-        // contrôle, coins = CornerRadius). C'est aussi la couche qui
-        // porte le néon (RA8.1) : une couche VIDE derrière les
-        // boutons, jamais leur parent (voir BuildTemplate, v53).
-        FrameworkElementFactory glowBorder = new(typeof(Controls.Border));
-        glowBorder.Name = "glowBorder";
-        glowBorder.SetValue(Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = RelativeSource.TemplatedParent });
-        glowBorder.SetValue(Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = RelativeSource.TemplatedParent });
-        glowBorder.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        glowBorder.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-
-        // Panneau des boutons : rempli en code (RebuildButtons), pas
-        // en XAML — le nombre de boutons dépend de TotalPages et de
-        // MaxVisiblePages, qui changent.
-        FrameworkElementFactory buttonsPanel = new(typeof(Controls.StackPanel));
-        buttonsPanel.Name = "buttonsPanel";
-        buttonsPanel.SetValue(Controls.StackPanel.OrientationProperty, Orientation.Horizontal);
-        buttonsPanel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        buttonsPanel.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        buttonsPanel.SetValue(FrameworkElement.MarginProperty, new Thickness(4));
-
-        // Le panneau des boutons est FRÈRE du Border néon, pas son
-        // enfant (v53, V9 — RA8.1) : en v52 il était dedans, donc le
-        // DropShadowEffect du néon floutait les numéros. Le Border
-        // est une couche vide derrière (sa taille est recopiée sur
-        // celle du panneau par SyncGlowSize) ; les boutons passent
-        // devant, hors de l'arbre de l'effet. Même disposition
-        // qu'avant : le panneau garde sa marge de 4 px, le cadre
-        // fait panneau + 8 px. Même patron que ToastCustom.
-        grid.AppendChild(glowBorder);
-        grid.AppendChild(buttonsPanel);
-
-        Controls.ControlTemplate template = new(typeof(PaginationCustom));
-        template.VisualTree = grid;
-
-        // Désactivé : contrôle estompé (comme RadioButtonCustom).
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
+    // Le template vit en XAML (Model/PaginationCustom.xaml, v59) :
+    // grille PART_RootGrid (fond Transparent), cadre PART_GlowBorder
+    // (couche vide derrière les boutons, porte le Néon, taille
+    // recopiée par SyncGlowSize), panneau hôte PART_ButtonsPanel
+    // rempli en code (RebuildButtons), désactivé estompé (trigger
+    // IsEnabled).
 
     // Template d'un bouton de page : un Border (fond / bordure /
     // coins du bouton) + le contenu centré. Les coins reprennent le
@@ -954,7 +928,12 @@ public class PaginationCustom : Control
         int total = TotalPages;
         if (total < 1) return pages;
 
-        int max = MaxVisiblePages;
+        // Ceinture (v59) : la coercition borne déjà MaxVisiblePages
+        // à 100, mais le calcul reste O(plafond) même si la valeur
+        // effective contournait la coercition — avec le plafond,
+        // la branche total <= max ne remplit jamais plus de 100
+        // entrées et la fenêtre reste bornée.
+        int max = Math.Min(MaxVisiblePages, 100);
         // 0 : aucun numéro (les boutons de navigation restent).
         if (max <= 0) return pages;
         if (total <= max)

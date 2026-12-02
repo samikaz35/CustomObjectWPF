@@ -16,6 +16,14 @@
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/ButtonCustom.xaml"/>
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/SliderCustom.xaml"/>
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/RichTextBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/CheckBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/RadioButtonCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ProgressBarCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/CircularProgressBarCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ExpanderCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/RatingCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/PaginationCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/SegmentedControlCustom.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
 </ResourceDictionary>

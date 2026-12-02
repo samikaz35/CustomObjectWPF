@@ -1,11 +1,13 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de NumericUpDownCustom.cs:673 le 2026-12-02 — adaptations : DP Minimum/Maximum -> paramètres ; corps inchangé.
-// Extrait de NumericUpDownCustom.cs:711 le 2026-12-02 — adaptations : corps de CommitText (v57, C17 : AllowThousands ajouté) : _valueBox.Text -> paramètre texte ; CurrentCulture -> paramètre culture (valeur au moment de l'appel) ; SetCurrentValue(ValueProperty, parsed) -> retour de parsed (l'appelant applique Clamp, comme CoerceValue le faisait) ; SyncTextFromValue() final (reformatage d'affichage) -> return false (texte invalide = valeur inchangée).
-// Extrait de NumericUpDownCustom.cs:686 le 2026-12-02 — adaptations : corps de SyncTextFromValue : affectations _valueBox.Text -> retours ; DP Value/Format et CurrentCulture -> paramètres ; le try/catch FormatException v57 (C5, repli nombre brut) est conservé tel quel.
-// Extrait de NumericUpDownCustom.cs:608 le 2026-12-02 — adaptations : coercition Minimum (v58, W4) : callback DP -> fonction pure, DP Maximum -> paramètre maximum ; corps inchangé (NaN -> 0, +infini -> Maximum).
-// Extrait de NumericUpDownCustom.cs:623 le 2026-12-02 — adaptations : coercition Maximum (v58, W4) : callback DP -> fonction pure, DP Minimum -> paramètre minimum ; corps inchangé (NaN -> 100, sous Minimum fini -> Minimum).
-// Extrait de NumericUpDownCustom.cs:636 le 2026-12-02 — adaptations : coercition Increment (v58, W4) : callback DP -> fonction pure ; corps inchangé (non fini -> défaut 1, négatif et 0 respectés).
-// Extrait de NumericUpDownCustom.cs:888 le 2026-12-02 — adaptations : pose du bouton + / flèche haut (SetCurrentValue(Value + Increment), suivie dans l'original des coercitions CoerceIncrement (v58, W4 : Increment lu est la valeur effective) et Clamp) -> retour de Clamp(valeur + CoerceIncrement(increment)). Le pas négatif (Value - Increment) est le même appel avec un increment négatif.
+// Extrait de NumericUpDownCustom.cs:697 le 2026-12-02 — adaptations : DP Minimum/Maximum -> paramètres ; corps inchangé.
+// Extrait de NumericUpDownCustom.cs:735 le 2026-12-02 — adaptations : corps de CommitText (v57, C17 : AllowThousands ajouté) : _valueBox.Text -> paramètre texte ; CurrentCulture -> paramètre culture (valeur au moment de l'appel) ; SetCurrentValue(ValueProperty, parsed) -> retour de parsed (l'appelant applique Clamp, comme CoerceValue le faisait) ; SyncTextFromValue() final (reformatage d'affichage) -> return false (texte invalide = valeur inchangée).
+// Extrait de NumericUpDownCustom.cs:150 le 2026-12-02 — adaptations : plafond du format (v59, lot 2C : 256 caractères), verbatim sauf visibilité.
+// Extrait de NumericUpDownCustom.cs:154 le 2026-12-02 — adaptations : plafonnement du format (v59, lot 2C), verbatim sauf visibilité.
+// Extrait de NumericUpDownCustom.cs:710 le 2026-12-02 — adaptations : corps de SyncTextFromValue : affectations _valueBox.Text -> retours ; DP Value/Format et CurrentCulture -> paramètres ; le try/catch FormatException v57 (C5, repli nombre brut) est conservé tel quel ; le paramètre format est plafonné en tête (v59, lot 2C : dans le contrôle, c'est la coercition DP CoerceFormat qui plafonne la valeur effective lue par SyncTextFromValue).
+// Extrait de NumericUpDownCustom.cs:632 le 2026-12-02 — adaptations : coercition Minimum (v58, W4) : callback DP -> fonction pure, DP Maximum -> paramètre maximum ; corps inchangé (NaN -> 0, +infini -> Maximum).
+// Extrait de NumericUpDownCustom.cs:647 le 2026-12-02 — adaptations : coercition Maximum (v58, W4) : callback DP -> fonction pure, DP Minimum -> paramètre minimum ; corps inchangé (NaN -> 100, sous Minimum fini -> Minimum).
+// Extrait de NumericUpDownCustom.cs:660 le 2026-12-02 — adaptations : coercition Increment (v58, W4) : callback DP -> fonction pure ; corps inchangé (non fini -> défaut 1, négatif et 0 respectés).
+// Extrait de NumericUpDownCustom.cs:912 le 2026-12-02 — adaptations : pose du bouton + / flèche haut (SetCurrentValue(Value + Increment), suivie dans l'original des coercitions CoerceIncrement (v58, W4 : Increment lu est la valeur effective) et Clamp) -> retour de Clamp(valeur + CoerceIncrement(increment)). Le pas négatif (Value - Increment) est le même appel avec un increment négatif.
 
 #nullable enable
 
@@ -43,9 +45,15 @@ public static class NumericExtrait
         }
         return false;
         }
+    public const int LongueurMaxFormat = 256;
+    public static string? PlafonnerFormat(string? format) =>
+        format == null || format.Length <= LongueurMaxFormat
+            ? format
+            : format.Substring(0, LongueurMaxFormat);
     public static string Formater(double valeur, string? format, CultureInfo culture)
     {
-                // Format invalide (ex. : Format="x" en XAML) : repli sur le
+        format = PlafonnerFormat(format);
+        // Format invalide (ex. : Format="x" en XAML) : repli sur le
         // nombre brut au lieu de planter au premier affichage
         // (v57, C5 — même garde que TimePickerCustom, RA5.8).
         try

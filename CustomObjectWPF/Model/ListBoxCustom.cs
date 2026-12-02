@@ -653,6 +653,17 @@ public class ListBoxCustom : Controls.ListBox
         // en XAML, le tien remplace celui-ci (posé après le constructeur).
         ItemContainerStyle = BuildItemContainerStyle();
 
+        // Virtualisation explicite (v59, Lot 2A) : posée ici en
+        // valeur locale, pas héritée du style ListBox de l'hôte —
+        // un style global sans virtualisation transformait
+        // silencieusement une liste de 100 000 items en gel. Un
+        // attribut XAML explicite (posé après le constructeur)
+        // peut toujours la désactiver. Recycling : les conteneurs
+        // sont réutilisés au défilement ; Prepare/ClearContainer
+        // ci-dessous relient déjà les pastilles d'item au recyclage.
+        SetValue(Controls.VirtualizingStackPanel.IsVirtualizingProperty, true);
+        SetValue(Controls.VirtualizingStackPanel.VirtualizationModeProperty, Controls.VirtualizationMode.Recycling);
+
         // Molette (nouveau v38) : handledEventsToo = true, voir
         // ListBox_PreviewMouseWheel — un ancêtre (le ScrollViewer
         // de la page dans la vitrine) peut déjà avoir avalé
