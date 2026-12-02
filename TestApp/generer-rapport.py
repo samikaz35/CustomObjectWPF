@@ -123,7 +123,23 @@ def _repeter_en_tete(ligne):
     trPr.append(tblHeader)
 
 
-def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5, couleur=None):
+def _couleur_ligne_mf(texte, section_titre):
+    # Surlignage (demande de Samuel, 2026-12-02) : orange = à
+    # revoir (constat v57), jaune = nouveau v58, bleu =
+    # potentiellement affecté (chemin modifié en v58).
+    tx = texte.lower()
+    if "aucune couleur" in tx:
+        return "FCE4D6"
+    if "v58" in section_titre:
+        return "FFF2CC"
+    if any(m in tx for m in ("molette", "calendrier de la date", "s'empilent",
+                             "thème sombre", "theme sombre", "couleur d'accent",
+                             "empilement")):
+        return "DDEBF7"
+    return None
+
+
+def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5, couleur=None, couleurs=None):
     """Tableau à en-tête ombragé répété sur chaque page.
 
     en_tetes : liste de chaînes. lignes : liste de listes de chaînes.
@@ -145,11 +161,12 @@ def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5, couleur=None):
         r.font.size = Pt(taille)
         p.paragraph_format.space_after = Pt(1)
         p.paragraph_format.space_before = Pt(1)
-    for ligne in lignes:
+    for idx_ligne, ligne in enumerate(lignes):
         cellules = t.add_row().cells
-        if couleur:
+        _coul = couleurs[idx_ligne] if couleurs else couleur
+        if _coul:
             for _c in cellules:
-                _ombrer(_c, couleur)
+                _ombrer(_c, _coul)
         for i, texte in enumerate(ligne):
             cellules[i].text = ""
             p = cellules[i].paragraphs[0]
@@ -321,8 +338,10 @@ def construire(chemin_sortie):
     puce(doc, "décris ce que tu as vu (ce qui diffère de l'attendu). Les captures "
               "d'écran sont bienvenues : colle-les dans la section « Problèmes détaillés ».",
          "Notes : ")
-    puce(doc, "surlignage : jaune = lignes des nouveautés v58 (section 8) ; "
-              "le reste n'a pas changé.", "Surlignage : ")
+    puce(doc, "surlignage : jaune = nouveautés v58 (section 8) ; orange = à "
+              "revoir (constat v57) ; bleu = potentiellement affecté (molette, "
+              "calendrier, toasts, thèmes, accent — chemins modifiés en v58).",
+         "Surlignage : ")
     puce(doc, "à la fin, remplis le tableau récapitulatif (compte les OK et les Problèmes "
               "de chaque section).", "Récapitulatif : ")
     paragraphe(doc, REGLE_PERMANENTE, italique=True, taille=9.5)
@@ -338,10 +357,12 @@ def construire(chemin_sortie):
                            "☐ OK\n☐ Problème", ""])
         comptes.append((section["titre"], len(section["lignes"])))
         # Surlignage (demande de Samuel, 2026-12-02) : jaune =
-        # lignes des nouveautés de la version (section v58).
+        # nouveau v58, orange = à revoir, bleu = potentiellement
+        # affecté (chemin modifié en v58).
         tableau(doc, ["N°", "À tester", "Résultat attendu", "Verdict", "Notes"],
                 lignes, largeurs_cm=[0.9, 6.2, 6.2, 2.3, 2.8],
-                couleur="FFF2CC" if "v58" in section["titre"] else None)
+                couleurs=[_couleur_ligne_mf(l["a_tester"], section["titre"])
+                          for l in section["lignes"]])
 
     doc.add_heading("Couverture des 31 contrôles", level=1)
     paragraphe(doc, "Chaque contrôle de la librairie apparaît dans MesFilms. "

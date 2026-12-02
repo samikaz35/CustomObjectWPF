@@ -692,10 +692,11 @@ silencieux) :
 22. Règle proposée (11.9, accord Samuel requis,
     RA1.4.1) : à chaque version, le gabarit et
     les rapports de test surlignent en jaune le
-    nouveau et en orange l'à-revoir (constats du
-    rapport rempli précédent), avec légende —
-    demandé par Samuel le 2026-12-02, déjà
-    appliqué en v58.
+    nouveau, en orange l'à-revoir (constats du
+    rapport rempli précédent) et en bleu le
+    potentiellement affecté (chemins partagés
+    modifiés), avec légende — demandé par Samuel
+    le 2026-12-02, déjà appliqué en v58.
 
 ------------------------------------
 8. CHECKLIST §17 (17.1 à 17.13)
@@ -745,6 +746,20 @@ silencieux) :
   avec compteurs. Même surlignage dans les
   rapports StressTest (scénarios v58 jaunes, W/C
   orange) et MesFilms (section nouveautés jaune).
+  Bleu « potentiellement affecté » ajouté le
+  2026-12-02 (2e demande de Samuel : « si jamais
+  tu corrige de quoi pour une propriété, mais une
+  autre passe par ce chemin aussi, elle serais
+  affecté elle aussi ») : analyse d'impact par
+  chemin partagé — BadgePosition (28 contrôles,
+  helper corrigé), IsDropDownOpen (6 popups,
+  garde v58), ItemsSource (garde W6), MaxLength
+  (W14), bornes W4/W5/W8, réglages fins primés
+  par CornerRadius, sélection ComboBox (surlignage
+  par index), barre d'outils RichTextBox, lignes
+  UI molette/thèmes/générateur, et nouvelle
+  sous-section 1.12 (12 zones à surveiller).
+  Priorité : orange > jaune > bleu.
   Mécanisme régénéré à chaque version depuis le
   rapport rempli précédent (règle proposée à
   Samuel, §7 point 22).

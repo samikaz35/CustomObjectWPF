@@ -133,6 +133,12 @@ def _repeter_en_tete(ligne):
     trPr.append(tblHeader)
 
 
+MOTS_AFFECTES_V58 = (
+    "molette", "popup", "badge", "bordure", "thème", "theme",
+    "maxlength", "itemssource", "survol", "hover", "empil",
+    "calendrier", "calendar", "gelé", "freeze", "défilement",
+)
+
 IDS_NOUVEAUX_V58 = {
     "VAL-34", "VAL-35", "VAL-36", "VAL-37", "VAL-38", "VAL-39", "VAL-40",
     "VAL-41", "VAL-42", "VAL-43", "TXT-15", "TXT-16", "TXT-17", "TXT-18",
@@ -171,10 +177,15 @@ def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5):
         _couleur = None
         if _id0 in IDS_NOUVEAUX_V58:
             _couleur = "FFF2CC"
-        elif _id0.startswith("W") and _id0[1:].isdigit():
+        elif _id0 == "VIE-02" or (_id0.startswith("W") and _id0[1:].isdigit()):
             _couleur = "FCE4D6"
         elif _id0.startswith("C") and _id0[1:].isdigit():
             _couleur = "FCE4D6"
+        elif any(m in " ".join(str(x) for x in ligne).lower() for m in MOTS_AFFECTES_V58):
+            # Bleu : scénario existant qui exerce un mécanisme
+            # modifié en v58 (molette, popups, badges, bordures,
+            # thèmes, ItemsSource...) sans être nouveau.
+            _couleur = "DDEBF7"
         if _couleur:
             for _c in cellules:
                 _ombrer(_c, _couleur)
@@ -1206,7 +1217,9 @@ def construire(scenarios, chemin_sortie):
               "Aucun scénario n'ouvre de dialogue bloquant, ne crée de fichier hors des "
               "dossiers temporaires, ni n'active de lien dangereux.", "Sécurité : ")
     puce(doc, "surlignage : jaune = scénario nouveau v58 ; orange = à revoir "
-              "(confirmations W1–W17 et retests C1–C27, jamais validés sous Windows).",
+              "(VIE-02, confirmations W1–W17 et retests C1–C27, jamais validés sous "
+              "Windows) ; bleu = scénario existant qui exerce un mécanisme modifié "
+              "en v58 (potentiellement affecté).",
          "Surlignage : ")
     paragraphe(doc, REGLE_PERMANENTE, italique=True, taille=9.5)
 
