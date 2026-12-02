@@ -22,6 +22,9 @@
 
             <TextBlock Text="{DynamicResource login_motdepasse}" Margin="0,0,0,4"
                        Foreground="{DynamicResource ThemeForeground}" />
+            <!-- Frappe longue (v58) : un mot de passe très long
+                 défile dans le champ sans élargir le contrôle ;
+                 les segments de force restent alignés. -->
             <custom:PasswordRevealCustom x:Name="txtMotDePasse" KeyDown="Champ_Entree" Height="38" Margin="0,0,0,14"
                                          Watermark="{DynamicResource login_motdepasse}"
                                          Foreground="{DynamicResource ThemeForeground}"

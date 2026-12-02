@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de SearchBoxCustom.cs:1727 le 2026-12-01 — adaptations : DP DisplayMemberPath -> paramètre ; résolution par GetPathValue (v57, C18 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous.
-// Extrait de SearchBoxCustom.cs:1755 le 2026-12-01 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de SearchBoxCustom.cs:1769 le 2026-12-01 — adaptations : verbatim.
-// Extrait de SearchBoxCustom.cs:1786 le 2026-12-01 — adaptations : verbatim (getter gardé par try/catch dans l'original).
-// Extrait de SearchBoxCustom.cs:1822 le 2026-12-01 — adaptations : verbatim.
-// Extrait de SearchBoxCustom.cs:1877 le 2026-12-01 — adaptations : DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons OrdinalIgnoreCase inchangées. AutoCompleteFilterMode vient de AutoComplete.g.cs (même assembly d'extractions).
+// Extrait de SearchBoxCustom.cs:1746 le 2026-12-02 — adaptations : DP DisplayMemberPath -> paramètre ; résolution par GetPathValue (v57, C18 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous.
+// Extrait de SearchBoxCustom.cs:1790 le 2026-12-02 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de SearchBoxCustom.cs:1804 le 2026-12-02 — adaptations : verbatim.
+// Extrait de SearchBoxCustom.cs:1821 le 2026-12-02 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de SearchBoxCustom.cs:1869 le 2026-12-02 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de SearchBoxCustom.cs:1957 le 2026-12-02 — adaptations : DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons OrdinalIgnoreCase inchangées. AutoCompleteFilterMode vient de AutoComplete.g.cs (même assembly d'extractions).
 
 #nullable enable
 
@@ -15,6 +15,16 @@ namespace StressConsole.Extractions;
 
 public static class SearchBoxExtrait
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();
+
+    // Compteurs des caches (v58, W7) : surface de test seulement,
+    // pour prouver que la recherche PropertyInfo est cachée
+    // (le compte ne bouge plus après la première résolution).
+    public static int NombreEntreesCacheProprietes => _cacheProprietesChemin.Count;
+    public static int NombreEntreesCacheIndexeurs => _cacheIndexeursChemin.Count;
+    public static int NombreEntreesCacheSegments => _cacheSegmentsChemin.Count;
     public static string GetSuggestionText(object? item, string? displayMemberPath)
     {
         if (item == null) return string.Empty;
@@ -38,7 +48,7 @@ public static class SearchBoxExtrait
         if (string.IsNullOrEmpty(path)) return item;
 
         object? current = item;
-        foreach (string segment in path.Split('.'))
+        foreach (string segment in _cacheSegmentsChemin.GetOrAdd(path, static p => p.Split('.')))
         {
             if (current == null) return null;
             current = ResolvePathSegment(current, segment);
@@ -66,26 +76,38 @@ public static class SearchBoxExtrait
         if (current is System.Collections.IDictionary dictionary)
             return dictionary.Contains(name) ? dictionary[name] : null;
 
-        PropertyInfo? property;
-        try
-        {
-            property = current.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-        }
-        catch (AmbiguousMatchException)
-        {
-            property = null;
-            foreach (PropertyInfo candidate in current.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        // Recherche cachée par (type, nom) (v58, W7) : GetProperty
+        // et le repli AmbiguousMatch ne roulent qu'une fois par
+        // couple ; une propriété inutilisable (absente, non
+        // lisible, indexeur) est cachée comme null.
+        PropertyInfo? property = _cacheProprietesChemin.GetOrAdd(
+            (current.GetType(), name),
+            static cle =>
             {
-                if (candidate.Name == name && candidate.GetIndexParameters().Length == 0)
+                PropertyInfo? candidate;
+                try
                 {
-                    property = candidate;
-                    break;
+                    candidate = cle.Type.GetProperty(cle.Nom, BindingFlags.Public | BindingFlags.Instance);
                 }
-            }
-        }
+                catch (AmbiguousMatchException)
+                {
+                    candidate = null;
+                    foreach (PropertyInfo autre in cle.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                    {
+                        if (autre.Name == cle.Nom && autre.GetIndexParameters().Length == 0)
+                        {
+                            candidate = autre;
+                            break;
+                        }
+                    }
+                }
 
-        if (property == null || !property.CanRead || property.GetIndexParameters().Length != 0)
-            return null;
+                if (candidate == null || !candidate.CanRead || candidate.GetIndexParameters().Length != 0)
+                    return null;
+                return candidate;
+            });
+
+        if (property == null) return null;
 
         try
         {
@@ -101,17 +123,42 @@ public static class SearchBoxExtrait
         if (current is System.Collections.IDictionary dictionary)
             return dictionary.Contains(key) ? dictionary[key] : null;
 
-        Type type = current.GetType();
+        // Indexeurs cachés par type (v58, W7) : les deux GetProperty
+        // ("Item" string / int) ne roulent qu'une fois par type ;
+        // un indexeur absent ou ambigu est caché comme null.
+        (PropertyInfo? stringIndexer, PropertyInfo? intIndexer, bool chaineAmbigue) = _cacheIndexeursChemin.GetOrAdd(
+            current.GetType(),
+            static type =>
+            {
+                PropertyInfo? parChaine;
+                bool ambigue = false;
+                try
+                {
+                    parChaine = type.GetProperty("Item", new[] { typeof(string) });
+                }
+                catch (AmbiguousMatchException)
+                {
+                    parChaine = null;
+                    ambigue = true;
+                }
 
-        PropertyInfo? stringIndexer;
-        try
-        {
-            stringIndexer = type.GetProperty("Item", new[] { typeof(string) });
-        }
-        catch (AmbiguousMatchException)
-        {
-            return null;
-        }
+                PropertyInfo? parEntier;
+                try
+                {
+                    parEntier = type.GetProperty("Item", new[] { typeof(int) });
+                }
+                catch (AmbiguousMatchException)
+                {
+                    parEntier = null;
+                }
+
+                return (parChaine, parEntier, ambigue);
+            });
+
+        // Indexeur string ambigu : null sans repli sur l'indexeur
+        // int, comme avant le cache (comportement établi).
+        if (chaineAmbigue) return null;
+
         if (stringIndexer != null)
         {
             try
@@ -124,27 +171,15 @@ public static class SearchBoxExtrait
             }
         }
 
-        if (int.TryParse(key, out int index))
+        if (int.TryParse(key, out int index) && intIndexer != null)
         {
-            PropertyInfo? intIndexer;
             try
             {
-                intIndexer = type.GetProperty("Item", new[] { typeof(int) });
+                return intIndexer.GetValue(current, new object[] { index });
             }
-            catch (AmbiguousMatchException)
+            catch
             {
                 return null;
-            }
-            if (intIndexer != null)
-            {
-                try
-                {
-                    return intIndexer.GetValue(current, new object[] { index });
-                }
-                catch
-                {
-                    return null;
-                }
             }
         }
 

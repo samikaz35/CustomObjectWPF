@@ -508,12 +508,21 @@ public class ExpanderCustom : ContentControl
         Template = BuildTemplate();
         // Fond blanc + texte noir par défaut (comme CardCustom) : sans ça,
         // le contenu hériterait la couleur claire de la fenêtre — illisible
-        // sur fond blanc. Posés avec SetValue (valeur locale) : l'héritage
-        // du Foreground clair de la fenêtre écraserait un SetCurrentValue
-        // (voir v21). Un attribut en XAML reprend le dessus ; un Setter de
-        // Style, non — pour Background comme pour Foreground.
-        SetValue(BackgroundProperty, Media.Brushes.White);
+        // sur fond blanc. Background n'est pas hérité : SetCurrentValue
+        // (RA5.3, un Style ou un attribut XAML reprend le dessus).
+        // Foreground EST hérité : SetValue (RA5.4, un attribut XAML
+        // reprend le dessus, un Setter de Style non — l'héritage du
+        // Foreground clair de la fenêtre écraserait un SetCurrentValue).
+        SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         SetValue(ForegroundProperty, Media.Brushes.Black);
+        // Bordure par défaut (audit Bordure v58) : gris #FFABADB3,
+        // épaisseur 1 (RA5.7, comme les autres contrôles). Avant,
+        // aucun défaut n'était posé (BorderBrush null, épaisseur
+        // 0) : aucune bordure visible tant que l'application n'en
+        // posait pas une, alors que l'Expander de WPF montre sa
+        // bordure par défaut. Posés en SetCurrentValue (RA5.3).
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
+        SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         // L'arrêt Tab, c'est l'en-tête (le bouton interne), pas le
         // contrôle entier (nouveau v56, comme l'Expander de WPF :
         // son en-tête est un ToggleButton focusable). Assignation
@@ -864,7 +873,7 @@ public class ExpanderCustom : ContentControl
             {
                 Property = Controls.Border.BackgroundProperty,
                 TargetName = "headerButtonBorder",
-                Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+                Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
             });
             template.Triggers.Add(hoverTrigger);
         }

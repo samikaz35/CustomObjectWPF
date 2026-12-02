@@ -50,6 +50,14 @@ public enum RatingShape
 /// Le clavier (flèches, Début, Fin) est géré ici : la base Control
 /// ne touche pas aux flèches, donc pas de double déplacement (RA4.3).
 ///
+/// Couleur des icônes : IconColor (v58) teinte la partie remplie
+/// (FilledBrush, plus spécifique, prime si elle est posée) ;
+/// EmptyBrush colore les icônes vides. BorderBrush /
+/// BorderThickness (héritées de Control) dessinent le CONTOUR des
+/// icônes, comme le WPF standard : null / 0 = pas de contour,
+/// épaisseur = BorderThickness.Left (le contour d'une forme est
+/// uniforme, les autres côtés ne s'appliquent pas).
+///
 /// NOTE — pas de CornerRadius (RA4.5.a) : ce contrôle n'a pas de
 /// rectangle à arrondir (que des étoiles), c'est volontaire, pas un
 /// oubli. Pas de Watermark non plus (RA4.5) : il n'y a pas de texte
@@ -163,24 +171,30 @@ public class RatingCustom : Control
 
     /// <summary>
     /// La taille d'une icône, en px (largeur = hauteur). Défaut : 24.
+    /// NaN / infini : ramené au défaut 24 en valeur effective
+    /// (v58, W8 — Math.Max(1, NaN) vaut NaN : la géométrie et les
+    /// marges devenaient NaN) ; sous 1 : ramené à 1.
     /// </summary>
     public static readonly DependencyProperty IconSizeProperty =
         DependencyProperty.Register(
             nameof(IconSize),
             typeof(double),
             typeof(RatingCustom),
-            new PropertyMetadata(24.0, OnLayoutChanged));
+            new PropertyMetadata(24.0, OnLayoutChanged, CoerceIconSize));
 
     /// <summary>
     /// L'espacement horizontal entre deux icônes, en px. Défaut : 4.
-    /// (Pas d'espacement après la dernière icône.)
+    /// (Pas d'espacement après la dernière icône.) NaN / infini :
+    /// ramené au défaut 4 en valeur effective (v58, W8 — avant,
+    /// Math.Max(0, NaN) valait NaN et la marge de la cellule
+    /// devenait NaN) ; négatif : ramené à 0.
     /// </summary>
     public static readonly DependencyProperty IconSpacingProperty =
         DependencyProperty.Register(
             nameof(IconSpacing),
             typeof(double),
             typeof(RatingCustom),
-            new PropertyMetadata(4.0, OnLayoutChanged));
+            new PropertyMetadata(4.0, OnLayoutChanged, CoerceIconSpacing));
 
     /// <summary>
     /// Forme des icônes (Star par défaut). Changer la forme reconstruit
@@ -192,6 +206,48 @@ public class RatingCustom : Control
             typeof(RatingShape),
             typeof(RatingCustom),
             new PropertyMetadata(RatingShape.Star, OnLayoutChanged));
+
+    /// <summary>
+    /// Couleur des icônes (nouveau v58, demande de Samuel : « une
+    /// propriété d'ajout de couleur sur les icônes »). Même
+    /// convention que ButtonCustom.IconColor (RA4.4 / RA5.8) :
+    /// un Brush, null par défaut = comportement actuel préservé
+    /// (RA5.1, défaut neutre — un Style peut toujours la poser).
+    /// Les icônes du Rating sont dessinées (Path), pas des images :
+    /// IconColor teinte la partie REMPLIE des icônes. La partie
+    /// vide garde EmptyBrush (gris clair par défaut) : une icône
+    /// partielle montre donc IconColor sur sa fraction remplie et
+    /// EmptyBrush sur le reste, comme avec FilledBrush. Précédence
+    /// (le spécifique prime sur le général, comme
+    /// DropdownCornerRadius / CornerRadius) : FilledBrush, sinon
+    /// IconColor, sinon or. Au survol : HoverBrush, sinon
+    /// FilledBrush, sinon IconColor, sinon or. Pour colorer aussi
+    /// les icônes vides, pose EmptyBrush.
+    /// </summary>
+    public static readonly DependencyProperty IconColorProperty =
+        DependencyProperty.Register(
+            nameof(IconColor),
+            typeof(Brush),
+            typeof(RatingCustom),
+            new PropertyMetadata(null, OnBrushChanged));
+
+    // Gardes géométriques (v58, W8, même patron que
+    // SliderCustom.CoerceThumbSize) : une taille / un espacement
+    // NaN ou infini donnait une géométrie et des marges NaN
+    // (Math.Max ne borne pas NaN). NaN / infini retombe sur le
+    // défaut de la propriété, en valeur effective : un Binding
+    // sur IconSize / IconSpacing survit.
+    private static object CoerceIconSize(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(1.0, v) : 24.0;
+    }
+
+    private static object CoerceIconSpacing(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0.0, v) : 4.0;
+    }
 
     private static void OnLayoutChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -418,6 +474,16 @@ public class RatingCustom : Control
     {
         get => (RatingShape)GetValue(IconShapeProperty);
         set => SetValue(IconShapeProperty, value);
+    }
+
+    /// <summary>
+    /// Couleur des icônes (partie remplie). null (défaut) = or,
+    /// sauf si FilledBrush est posée (elle prime). Voir la DP.
+    /// </summary>
+    public Brush? IconColor
+    {
+        get => (Brush?)GetValue(IconColorProperty);
+        set => SetValue(IconColorProperty, value);
     }
 
     public Brush? FilledBrush
@@ -784,14 +850,19 @@ public class RatingCustom : Control
         return Media.Brushes.Gray; // ne doit pas arriver (chaque chaîne finit par un pinceau)
     }
 
+    // Précédence des couleurs (v58) : le spécifique prime sur le
+    // général. Rempli : FilledBrush, sinon IconColor, sinon or.
+    // Survol : HoverBrush, sinon FilledBrush, sinon IconColor,
+    // sinon or. Vide : EmptyBrush, sinon gris clair (IconColor ne
+    // teinte pas les vides — voir la DP IconColor).
     private Brush EffectiveFilledBrush() =>
-        ResolveBrush(FilledBrush, Media.Brushes.Gold);
+        ResolveBrush(FilledBrush, IconColor, Media.Brushes.Gold);
 
     private Brush EffectiveEmptyBrush() =>
         ResolveBrush(EmptyBrush, Media.Brushes.LightGray);
 
     private Brush EffectiveHoverBrush() =>
-        ResolveBrush(HoverBrush, FilledBrush, Media.Brushes.Gold);
+        ResolveBrush(HoverBrush, FilledBrush, IconColor, Media.Brushes.Gold);
 
     // Géométrie d'une étoile à 5 branches dans un carré size × size :
     // 10 sommets, angles tous les 36° en partant du haut (-90°),
@@ -1040,12 +1111,21 @@ public class RatingCustom : Control
         Brush hoverBrush = EffectiveHoverBrush();
         double size = Math.Max(1.0, IconSize);
         bool preview = _isHovering && _hoverValue.HasValue;
-        // Contour des icônes : BorderBrush (null par défaut = pas de
-        // contour), épaisseur = BorderThickness.Left (1 si BorderBrush
-        // posée mais épaisseur à 0).
+        // Contour des icônes : BorderBrush / BorderThickness
+        // héritées de Control, comme le WPF standard (audit Bordure
+        // v58) : BorderBrush null (défaut) = pas de contour, et
+        // l'épaisseur est BorderThickness.Left TELLE QUELLE —
+        // 0 = pas de contour même si BorderBrush est posée, comme
+        // un Border WPF (avant v58, une épaisseur à 0 était
+        // remplacée par 1 en silence). Le contour d'un Path est
+        // uniforme : seul Left compte, les autres côtés sont
+        // ignorés (documenté dans le résumé de classe). Une
+        // épaisseur non finie ou négative vaut 0.
         Brush? contour = BorderBrush;
-        double epaisseurContour = contour == null ? 0
-            : (BorderThickness.Left > 0 ? BorderThickness.Left : 1.0);
+        double epaisseurContour = contour == null
+            || !double.IsFinite(BorderThickness.Left)
+            ? 0
+            : Math.Max(0, BorderThickness.Left);
 
         for (int i = 0; i < _filledPaths.Count; i++)
         {

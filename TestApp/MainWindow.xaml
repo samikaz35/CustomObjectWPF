@@ -43,10 +43,14 @@
                 <!-- ItemBadgeTextPath (v56) : la pastille du nombre de
                      films vus est le badge par item de la ListBox —
                      elle lit NbVus sur le DataContext de chaque item
-                     (ElementNav, posé dans MainWindow.xaml.cs). -->
+                     (ElementNav, posé dans MainWindow.xaml.cs).
+                     ItemHoverBackground (v58) : le survol des lignes
+                     prend la couleur de fond du thème (avant : un
+                     bleu clair codé en dur dans la librairie). -->
                 <custom:ListBoxCustom x:Name="nav" BorderThickness="0"
                                       Background="{DynamicResource ThemeSurface}"
                                       Foreground="{DynamicResource ThemeForeground}"
+                                      ItemHoverBackground="{DynamicResource ThemeBackground}"
                                       ItemBadgeTextPath="NbVus"
                                       BadgeBackground="{DynamicResource ThemeAccent}"
                                       BadgeForeground="{DynamicResource ThemeAccentForeground}"
@@ -71,8 +75,12 @@
             </DockPanel>
         </Border>
 
-        <!-- Contenu : une page visible à la fois -->
-        <custom:ScrollViewerCustom Grid.Column="1" VerticalScrollBarVisibility="Auto">
+        <!-- Contenu : une page visible à la fois. CornerRadius
+             (v58) : le contenu est détouré aux coins arrondis en
+             défilant ; bordure fine du thème. -->
+        <custom:ScrollViewerCustom Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                                   CornerRadius="12" BorderThickness="1"
+                                   BorderBrush="{DynamicResource ThemeBorder}">
             <Grid Margin="18">
                 <pages:PageFilms x:Name="pageFilms" />
                 <pages:PageFicheFilm x:Name="pageFicheFilm" Visibility="Collapsed" />

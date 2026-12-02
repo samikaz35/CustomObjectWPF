@@ -717,7 +717,7 @@ public class SegmentedControlCustom : Control
         // BorderThickness = 0 par défaut sur Control). Posés avec
         // SetCurrentValue pour qu'un Style ou un attribut en XAML
         // reprenne le dessus.
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         // Marge intérieure de chaque segment (le Padding hérité sert
@@ -1180,7 +1180,7 @@ public class SegmentedControlCustom : Control
 
     private Brush EffectiveSelectedBackground() =>
         ResolveBrush(SelectedBackground,
-            new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
+            PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
 
     private Brush EffectiveSelectedForeground() =>
         ResolveBrush(SelectedForeground, Media.Brushes.Black);

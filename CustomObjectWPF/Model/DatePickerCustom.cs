@@ -145,7 +145,7 @@ public class DatePickerCustom : Control
             nameof(WatermarkColor),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
     /// <summary>
@@ -157,7 +157,15 @@ public class DatePickerCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(DatePickerCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), OnCornerRadiusChanged));
+
+    // Le rayon change : le clip arrondi du cadre du calendrier
+    // suit (v58, item 2). Gardé null : le callback peut rouler
+    // avant OnApplyTemplate (RA6.1).
+    private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is DatePickerCustom c) c.RefreshDropBorderClip();
+    }
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -519,6 +527,10 @@ public class DatePickerCustom : Control
     private Controls.Calendar? _calendar;
     private Controls.TextBlock? _watermark;
 
+    // Cadre de la Popup du calendrier : il porte le clip arrondi
+    // qui rogne les coins carrés du Calendar (v58, item 2).
+    private Border? _dropBorder;
+
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
 
@@ -542,7 +554,7 @@ public class DatePickerCustom : Control
         // bordure grise, taille de base). Posés avec SetCurrentValue :
         // un Style ou une valeur en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 160.0);
@@ -557,6 +569,11 @@ public class DatePickerCustom : Control
         // XAML pour le corriger. Un attribut en XAML reprend le dessus
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
+
+        // Retrait du parent calendrier ouvert (v58, VIE-02) : on
+        // ferme proprement au déchargement (voir
+        // OnUnloadedFermerPopup).
+        Unloaded += OnUnloadedFermerPopup;
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -844,6 +861,7 @@ public class DatePickerCustom : Control
         // On se désabonne d'abord (sécurité si le template est réappliqué).
         if (_calendarButton != null) _calendarButton.Click -= OnButtonClick;
         if (_calendar != null) _calendar.SelectedDatesChanged -= OnCalendarSelected;
+        if (_dropBorder != null) _dropBorder.SizeChanged -= DropBorder_SizeChanged;
         if (_dateTextBox != null)
         {
             _dateTextBox.LostFocus -= OnTextBoxLostFocus;
@@ -857,6 +875,7 @@ public class DatePickerCustom : Control
         _calendar = Template.FindName("calendar", this) as Controls.Calendar;
         _watermark = Template.FindName("watermark", this) as Controls.TextBlock;
         _glowBorder = Template.FindName("glowBorder", this) as Border;
+        _dropBorder = Template.FindName("dropBorder", this) as Border;
         Grid? fieldGrid = Template.FindName("fieldGrid", this) as Grid;
 
         if (_calendarButton != null) _calendarButton.Click += OnButtonClick;
@@ -868,12 +887,84 @@ public class DatePickerCustom : Control
             _dateTextBox.TextChanged += OnTextBoxTextChanged;
         }
         if (_calendarPopup != null) _calendarPopup.PlacementTarget = this;
+        if (_dropBorder != null) _dropBorder.SizeChanged += DropBorder_SizeChanged;
 
         SyncText();
+        RefreshDropBorderClip();
         RefreshCalendar();
         RefreshNeon();
         AttachBadge(fieldGrid);
         RefreshBadge();
+    }
+
+    // Retrait du parent pendant que le calendrier est ouvert
+    // (v58, VIE-02) : on ferme proprement — IsDropDownOpen à
+    // faux lève CalendarClosed comme une fermeture normale
+    // (callback du DP) et ferme la Popup (binding TwoWay).
+    // Sans ça, la Popup restait orpheline, accrochée à un
+    // champ déconnecté de l'arbre. Ré-ajouté au parent, le
+    // calendrier rouvre normalement. (Ce contrôle n'a pas de
+    // suivi LayoutUpdated/PointToScreen : rien d'autre à
+    // désabonner.)
+    private void OnUnloadedFermerPopup(object sender, RoutedEventArgs e)
+    {
+        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
+    private void DropBorder_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        RefreshDropBorderClip();
+    }
+
+    // Clip arrondi du cadre du calendrier (v58, item 2 : « le
+    // carré de la v52 est toujours là »). Cause racine : le
+    // Calendar peint son fond (CalendarBackground) en rectangle
+    // plein, coins vifs, PAR-DESSUS le cadre arrondi — un Border
+    // WPF ne rogne pas ses enfants à son CornerRadius. Dès que
+    // CalendarBackground n'est pas transparent, les coins carrés
+    // du Calendar dépassaient donc la courbe du cadre. Le clip
+    // ci-dessous rogne tout le contenu du cadre (fond du
+    // Calendar compris) au rectangle arrondi du CornerRadius,
+    // coin par coin. Recalculé à chaque SizeChanged et à chaque
+    // changement de CornerRadius ; taille nulle = pas de clip
+    // (le prochain SizeChanged le posera).
+    private void RefreshDropBorderClip()
+    {
+        if (_dropBorder == null) return;
+        double largeur = _dropBorder.ActualWidth;
+        double hauteur = _dropBorder.ActualHeight;
+        if (largeur <= 0 || hauteur <= 0)
+        {
+            _dropBorder.Clip = null;
+            return;
+        }
+
+        CornerRadius rayon = CornerRadius;
+        double max = Math.Min(largeur, hauteur) / 2;
+        double tl = Math.Clamp(rayon.TopLeft, 0, max);
+        double tr = Math.Clamp(rayon.TopRight, 0, max);
+        double br = Math.Clamp(rayon.BottomRight, 0, max);
+        double bl = Math.Clamp(rayon.BottomLeft, 0, max);
+
+        StreamGeometry geometrie = new();
+        using (StreamGeometryContext ctx = geometrie.Open())
+        {
+            ctx.BeginFigure(new Point(tl, 0), true, true);
+            ctx.LineTo(new Point(largeur - tr, 0), true, false);
+            if (tr > 0) ctx.ArcTo(new Point(largeur, tr), new Size(tr, tr), 0, false, SweepDirection.Clockwise, true, false);
+            else ctx.LineTo(new Point(largeur, 0), true, false);
+            ctx.LineTo(new Point(largeur, hauteur - br), true, false);
+            if (br > 0) ctx.ArcTo(new Point(largeur - br, hauteur), new Size(br, br), 0, false, SweepDirection.Clockwise, true, false);
+            else ctx.LineTo(new Point(largeur, hauteur), true, false);
+            ctx.LineTo(new Point(bl, hauteur), true, false);
+            if (bl > 0) ctx.ArcTo(new Point(0, hauteur - bl), new Size(bl, bl), 0, false, SweepDirection.Clockwise, true, false);
+            else ctx.LineTo(new Point(0, hauteur), true, false);
+            ctx.LineTo(new Point(0, tl), true, false);
+            if (tl > 0) ctx.ArcTo(new Point(tl, 0), new Size(tl, tl), 0, false, SweepDirection.Clockwise, true, false);
+            else ctx.LineTo(new Point(0, 0), true, false);
+        }
+        geometrie.Freeze();
+        _dropBorder.Clip = geometrie;
     }
 
     private void OnButtonClick(object sender, RoutedEventArgs e)
@@ -1102,7 +1193,7 @@ public class DatePickerCustom : Control
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "calendarButtonBorder",
-            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
         });
         template.Triggers.Add(hoverTrigger);
 
@@ -1275,6 +1366,7 @@ public class DatePickerCustom : Control
             });
 
         FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
+        dropBorder.Name = "dropBorder";
         // Fond du calendrier : CalendarBackground, ou blanc si non
         // définie (TargetNullValue). Accepte un ImageBrush pour une
         // image en fond de la Popup (comme Background pour le champ).
@@ -1285,7 +1377,7 @@ public class DatePickerCustom : Control
                 RelativeSource = templatedParent,
                 TargetNullValue = Media.Brushes.White
             });
-        dropBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
+        dropBorder.SetValue(Controls.Border.BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
         dropBorder.SetBinding(
@@ -1319,6 +1411,48 @@ public class DatePickerCustom : Control
                 TargetNullValue = Media.Brushes.Transparent
             });
         calendar.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
+
+        // Lignes blanches sur le fond coloré (précision de Samuel
+        // le 2026-12-01 : « dans le background ya des ligne
+        // blanche sur le background color » — ce n'étaient pas
+        // les coins, le clip arrondi plus haut est gardé quand
+        // même). Cause : sans style explicite, les cellules de
+        // jour du Calendar WPF peignent avec le style du thème
+        // Windows (fond et bordure blancs) : dès que
+        // CalendarBackground est une couleur, la grille des
+        // jours dessine des lignes blanches par-dessus. On
+        // impose donc des cellules transparentes, sans bordure :
+        // seul CalendarBackground se voit. Les surlignages
+        // (survol, sélection, jour actuel) vivent dans les
+        // triggers du template par défaut et ne sont pas
+        // touchés (aucun Template dans ces styles).
+        Style styleJour = new(typeof(CalendarDayButton));
+        styleJour.Setters.Add(new Setter(
+            Controls.Control.BackgroundProperty, Media.Brushes.Transparent));
+        styleJour.Setters.Add(new Setter(
+            Controls.Control.BorderBrushProperty, Media.Brushes.Transparent));
+        styleJour.Setters.Add(new Setter(
+            Controls.Control.BorderThicknessProperty, new Thickness(0)));
+        calendar.SetValue(Controls.Calendar.CalendarDayButtonStyleProperty, styleJour);
+
+        // Même traitement pour les boutons mois/année (vue
+        // année) et pour le fond interne du CalendarItem : rien
+        // ne doit repeindre du blanc par-dessus
+        // CalendarBackground.
+        Style styleBouton = new(typeof(CalendarButton));
+        styleBouton.Setters.Add(new Setter(
+            Controls.Control.BackgroundProperty, Media.Brushes.Transparent));
+        styleBouton.Setters.Add(new Setter(
+            Controls.Control.BorderBrushProperty, Media.Brushes.Transparent));
+        styleBouton.Setters.Add(new Setter(
+            Controls.Control.BorderThicknessProperty, new Thickness(0)));
+        calendar.SetValue(Controls.Calendar.CalendarButtonStyleProperty, styleBouton);
+
+        Style styleItem = new(typeof(CalendarItem));
+        styleItem.Setters.Add(new Setter(
+            Controls.Control.BackgroundProperty, Media.Brushes.Transparent));
+        calendar.SetValue(Controls.Calendar.CalendarItemStyleProperty, styleItem);
+
         calendar.SetBinding(
             Controls.Calendar.SelectedDateProperty,
             new WPF.Data.Binding(nameof(SelectedDate))

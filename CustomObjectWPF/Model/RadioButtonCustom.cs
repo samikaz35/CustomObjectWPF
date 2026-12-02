@@ -32,7 +32,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BorderHover),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF2997DE"))));
 
     public static readonly DependencyProperty CheckColorProperty =
@@ -298,7 +298,7 @@ public class RadioButtonCustom : Controls.RadioButton
         // serait invisible (BorderBrush = null et BorderThickness = 0
         // par défaut sur Control). Posés avec SetCurrentValue pour
         // qu'un Style ou un attribut en XAML reprenne le dessus.
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FF808080")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon();

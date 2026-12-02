@@ -121,8 +121,8 @@ public sealed class VieRetraitPopup : ScenarioBase
 {
     public override string Id => "VIE-02";
     public override string Groupe => "Cycle de vie";
-    public override string Titre => "Retrait du parent pendant que le popup est ouvert (5 contrôles)";
-    public override string Controle => "ComboBoxCustom, DatePickerCustom, ColorPickerCustom, TimePickerCustom, AutoCompleteBoxCustom";
+    public override string Titre => "Retrait du parent pendant que le popup est ouvert (6 contrôles)";
+    public override string Controle => "ComboBoxCustom, DatePickerCustom, ColorPickerCustom, TimePickerCustom, AutoCompleteBoxCustom, SearchBoxCustom";
     public override string Description =>
         "Pour chaque contrôle à popup : ouvrir le dropdown, retirer le contrôle de son parent, pomper, vérifier " +
         "qu'aucun popup orphelin ne survit (IsDropDownOpen retombé, événement de fermeture levé, contrôle déchargé), " +
@@ -179,14 +179,44 @@ public sealed class VieRetraitPopup : ScenarioBase
             Width = 320,
             ItemsSource = new List<string> { "Élément 1", "Élément 2", "Élément 3", "Autre" }
         };
+        // v58 (W16) : DropDownOpened/DropDownClosed publics — on
+        // vérifie la vraie fermeture au retrait, plus le repli -1.
+        int fermeturesAuto = 0, ouverturesAuto = 0;
+        auto.DropDownClosed += (_, _) => fermeturesAuto++;
+        auto.DropDownOpened += (_, _) => ouverturesAuto++;
         ouverturesConfirmees += await TesterRetraitAsync(ctx, "AutoCompleteBoxCustom", auto,
             ouvrir: () => { auto.Text = "Élément"; auto.IsDropDownOpen = true; },
             fermer: () => auto.IsDropDownOpen = false,
             estOuvert: () => auto.IsDropDownOpen,
-            fermetures: () => -1); // pas d'événement de fermeture public : on s'appuie sur IsDropDownOpen
+            fermetures: () => fermeturesAuto);
+        ctx.Verifier(ouverturesAuto >= 1,
+            $"AutoCompleteBoxCustom : DropDownOpened levé {ouverturesAuto} fois, attendu ≥ 1 (ouverture + réouverture)");
 
-        ctx.Journal($"Ouvertures de popup confirmées : {ouverturesConfirmees} / 5");
-        if (ouverturesConfirmees < 5)
+        var recherche = new SearchBoxCustom
+        {
+            Width = 320,
+            ItemsSource = new List<string> { "Élément 1", "Élément 2", "Élément 3", "Autre" }
+        };
+        // SearchBox n'a pas d'événement DropDownClosed public :
+        // on compte les retombées IsDropDownOpen via le descripteur
+        // de la DP (fermeture réelle, pas un repli).
+        int fermeturesRecherche = 0;
+        bool rechercheEtaitOuverte = false;
+        System.ComponentModel.DependencyPropertyDescriptor
+            .FromProperty(SearchBoxCustom.IsDropDownOpenProperty, typeof(SearchBoxCustom))
+            .AddValueChanged(recherche, (_, _) =>
+            {
+                if (rechercheEtaitOuverte && !recherche.IsDropDownOpen) fermeturesRecherche++;
+                rechercheEtaitOuverte = recherche.IsDropDownOpen;
+            });
+        ouverturesConfirmees += await TesterRetraitAsync(ctx, "SearchBoxCustom", recherche,
+            ouvrir: () => { recherche.Text = "Élément"; recherche.IsDropDownOpen = true; },
+            fermer: () => recherche.IsDropDownOpen = false,
+            estOuvert: () => recherche.IsDropDownOpen,
+            fermetures: () => fermeturesRecherche);
+
+        ctx.Journal($"Ouvertures de popup confirmées : {ouverturesConfirmees} / 6");
+        if (ouverturesConfirmees < 6)
             ctx.Journal("⚠ Un ou plusieurs popups ne se sont pas ouverts par pose de propriété (constat potentiel : vérifier visuellement si un clic réel les ouvre).");
     }
 

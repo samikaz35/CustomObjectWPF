@@ -79,17 +79,20 @@ public enum DividerLineStyle
 ///
 /// NOTE — pas de Néon (RA4.5.a, volontaire) : un trait de 1 px n'a
 /// pas besoin de lueur, et un DropShadowEffect sur le trait
-/// flouterait le texte (RA8.1 / RA8.2). Pas de CornerRadius sur le
-/// contrôle (RA4.5.a, volontaire) : il n'y a pas de rectangle à
-/// arrondir, qu'un trait et une pastille de texte — les coins de la
-/// pastille, eux, se règlent avec TextCornerRadius (v38, 0 par
-/// défaut). Pas de Watermark (RA4.5) : il n'y a pas
+/// flouterait le texte (RA8.1 / RA8.2). CornerRadius (v58)
+/// arrondit la pastille de texte, comme TextCornerRadius (v38,
+/// 0 par défaut) : CornerRadius posée prime sur TextCornerRadius
+/// — il n'y a pas d'autre rectangle à arrondir sur un séparateur.
+/// Pas de Watermark (RA4.5) : il n'y a pas
 /// de texte à saisir. Pas de FocusedBorderBrush ni de propriétés de
 /// survol : le contrôle ne prend pas le focus et ne réagit à aucune
 /// entrée (c'est la base Separator qui le garantit). BorderBrush /
-/// BorderThickness (hérités de Control) sont SANS EFFET ici : le
-/// trait, c'est LineBrush + Thickness, pas une bordure autour du
-/// contrôle — ne pas les utiliser pour colorer le trait.
+/// BorderThickness (hérités de Control) suivent le WPF standard
+/// (v58, audit Bordure) : ce sont les retombées du trait — couleur
+/// = LineBrush, sinon BorderBrush, sinon gris #FFABADB3 ;
+/// épaisseur = Thickness quand elle est posée, sinon
+/// BorderThickness (côté du trait), sinon 1. Comme le Separator
+/// WPF, dont la bordure EST le trait.
 /// Pas de Badge ici (v53, P5, rapport v52 : « ne sert à rien »
 /// sur un séparateur) : les 6 DPs Badge* ont été retirés, il n'y a
 /// plus de pastille sur ce contrôle. Les autres contrôles gardent
@@ -226,8 +229,12 @@ public class DividerCustom : Separator
 
     /// <summary>
     /// Le texte affiché au milieu du trait (ex. : « ou » entre deux
-    /// boutons). Défaut : null = pas de texte, juste le trait. Un
-    /// texte vide ("") vaut aussi « pas de texte ».
+    /// boutons). Défaut : null = pas de texte, juste le trait —
+    /// un DividerCustom neuf est une simple ligne (v58, demande
+    /// de Samuel, vérifié : le défaut librairie a toujours été
+    /// null ; le texte vu dans les démos venait des exemples de
+    /// la vitrine, pas du contrôle). Un texte vide ("") vaut
+    /// aussi « pas de texte ».
     /// </summary>
     public static readonly DependencyProperty TextProperty =
         DependencyProperty.Register(
@@ -284,20 +291,66 @@ public class DividerCustom : Separator
     /// Coins arrondis de la pastille de texte. Défaut : 0 (pastille
     /// rectangulaire, comme avant — la pastille n'avait pas de coins
     /// arrondis). 1000 = pilule. Sans effet quand Text est vide
-    /// (pas de pastille affichée).
+    /// (pas de pastille affichée). Si CornerRadius (v58) est
+    /// posée, c'est elle qui pilote la pastille.
     /// </summary>
     public static readonly DependencyProperty TextCornerRadiusProperty =
         DependencyProperty.Register(
             nameof(TextCornerRadius),
             typeof(CornerRadius),
             typeof(DividerCustom),
-            new PropertyMetadata(new CornerRadius(0), OnVisualPropertyChanged));
+            new PropertyMetadata(new CornerRadius(0), OnVisualPropertyChanged, CoerceCornerRadius));
 
     public CornerRadius TextCornerRadius
     {
         get => (CornerRadius)GetValue(TextCornerRadiusProperty);
         set => SetValue(TextCornerRadiusProperty, value);
     }
+
+    /// <summary>
+    /// Coins arrondis de la zone de texte (nouveau v58, demande de
+    /// Samuel : « ça devrait arrondir la zone de texte ») : pilote
+    /// la pastille de texte, comme le CornerRadius des autres
+    /// contrôles. Null par défaut (RA5.1, défaut neutre) =
+    /// TextCornerRadius pilote, comportement d'avant la v58
+    /// inchangé. Posée, elle PRIME sur TextCornerRadius (même
+    /// précédent que LinePattern sur LineStyle). Sans effet quand
+    /// Text est vide (pas de pastille : juste le trait).
+    /// </summary>
+    public static readonly DependencyProperty CornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(CornerRadius),
+            typeof(CornerRadius?),
+            typeof(DividerCustom),
+            new PropertyMetadata(null, OnVisualPropertyChanged, CoerceCornerRadius));
+
+    public CornerRadius? CornerRadius
+    {
+        get => (CornerRadius?)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
+    }
+
+    // Coin effectif de la pastille (v58) : CornerRadius posée
+    // prime sur TextCornerRadius.
+    // Garde géométrique des rayons (v58, W8 — même garde que
+    // ScrollViewerCustom.CoerceCornerRadius, RA5.8) : chaque coin
+    // non fini ou négatif devient 0, pour que la Border ne
+    // reçoive jamais un rayon illisible (NaN = géométrie NaN).
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+    {
+        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+    }
+
+    private CornerRadius EffectiveTextCornerRadius() =>
+        CornerRadius ?? TextCornerRadius;
 
     /// <summary>
     /// Fond de la pastille de texte. Défaut : null = Background du
@@ -418,7 +471,7 @@ public class DividerCustom : Separator
     // Une seule instance partagée : le trait ne change jamais de
     // couleur tout seul.
     private static readonly Brush DefaultLineBrush =
-        new SolidColorBrush(Color.FromRgb(0xAB, 0xAD, 0xB3));
+        PinceauHelper.Gele(Color.FromRgb(0xAB, 0xAD, 0xB3));
 
     // Tirets (4 px de trait, 2 px de vide) et pointillés (tiret de
     // longueur 0 + capuchon rond = des points de diamètre égal à
@@ -492,7 +545,9 @@ public class DividerCustom : Separator
     {
         base.OnPropertyChanged(e);
         if (e.Property == ForegroundProperty
-            || e.Property == BackgroundProperty)
+            || e.Property == BackgroundProperty
+            || e.Property == BorderBrushProperty
+            || e.Property == BorderThicknessProperty)
         {
             RefreshVisual();
         }
@@ -510,15 +565,36 @@ public class DividerCustom : Separator
         if (_rootGrid == null || _linePart == null || _linePart2 == null || _textBorder == null || _textPart == null)
             return;
 
+        bool horizontal = Orientation == Controls.Orientation.Horizontal;
+
         // Marge autour du séparateur (Spacing) : sur la grille
         // racine, pour que le Margin du contrôle reste libre pour
-        // l'utilisateur.
-        _rootGrid.Margin = Spacing;
+        // l'utilisateur. Une composante non finie (NaN / infini,
+        // v58 W8) retombe sur 8, le défaut : une marge NaN casse
+        // la mesure. Les marges négatives finies restent permises,
+        // comme en WPF.
+        _rootGrid.Margin = new WPF.Thickness(
+            ComposanteMarge(Spacing.Left), ComposanteMarge(Spacing.Top),
+            ComposanteMarge(Spacing.Right), ComposanteMarge(Spacing.Bottom));
 
-        // Épaisseur du trait : NaN -> 1 (le défaut), négatif -> 0
-        // (trait invisible, pas de crash).
-        double epaisseur = double.IsNaN(Thickness) ? 1.0 : Math.Max(0, Thickness);
-        bool horizontal = Orientation == Controls.Orientation.Horizontal;
+        // Épaisseur du trait (v58, audit Bordure + W8) : Thickness
+        // quand elle est posée (XAML, Style ou Binding — source
+        // non par défaut), sinon BorderThickness côté trait
+        // (Top en horizontal, Left en vertical) quand elle est
+        // posée, sinon 1. Non fini -> 1, négatif -> 0 (trait
+        // invisible, pas de crash) : avant, +infini passait
+        // Math.Max et donnait un StrokeThickness infini.
+        double epaisseur;
+        if (DependencyPropertyHelper.GetValueSource(this, ThicknessProperty).BaseValueSource
+            != BaseValueSource.Default)
+        {
+            epaisseur = double.IsFinite(Thickness) ? Math.Max(0, Thickness) : 1.0;
+        }
+        else
+        {
+            double bordure = horizontal ? BorderThickness.Top : BorderThickness.Left;
+            epaisseur = double.IsFinite(bordure) && bordure > 0 ? bordure : 1.0;
+        }
 
         // --- Le trait ---
         // Coordonnées posées en code, sans Stretch : la Line est
@@ -535,7 +611,9 @@ public class DividerCustom : Separator
         DoubleCollection? motifPerso = TryParseLinePattern(LinePattern);
         foreach (Line seg in new[] { _linePart, _linePart2 })
         {
-            seg.Stroke = LineBrush ?? DefaultLineBrush;
+            // Couleur du trait (v58, audit Bordure) : LineBrush,
+            // sinon BorderBrush héritée, sinon le gris standard.
+            seg.Stroke = LineBrush ?? BorderBrush ?? DefaultLineBrush;
             seg.StrokeThickness = epaisseur;
             if (motifPerso != null)
             {
@@ -566,7 +644,7 @@ public class DividerCustom : Separator
 
         // Jour entre la pastille et le trait (TextLineGap) : 0 par
         // défaut (trait d'un seul tenant, comme avant), négatif = 0.
-        double gap = double.IsNaN(TextLineGap) ? 0 : Math.Max(0, TextLineGap);
+        double gap = double.IsFinite(TextLineGap) ? Math.Max(0, TextLineGap) : 0;
         bool hasText = !string.IsNullOrEmpty(Text);
 
         if (horizontal)
@@ -644,10 +722,16 @@ public class DividerCustom : Separator
             // par défaut, posé dans le constructeur). null + null
             // = transparent : le trait passerait derrière le texte.
             _textBorder.Background = TextBackground ?? Background;
-            _textBorder.CornerRadius = TextCornerRadius;
+            _textBorder.CornerRadius = EffectiveTextCornerRadius();
             _textBorder.Padding = EffectiveTextPadding(horizontal);
         }
     }
+
+    // Composante de marge assainie (v58, W8) : non finie -> 8,
+    // le défaut de Spacing. Une marge NaN / infinie casse la
+    // mesure WPF.
+    private static double ComposanteMarge(double valeur) =>
+        double.IsFinite(valeur) ? valeur : 8.0;
 
     // Marge intérieure effective de la pastille (v53, P4 :
     // TextPadding supprimé, la marge est maintenant toujours
@@ -663,7 +747,10 @@ public class DividerCustom : Separator
         double top = horizontal ? 2 : 8;
         double right = horizontal ? 8 : 2;
         double bottom = horizontal ? 2 : 8;
-        if (!double.IsNaN(TextSpacing))
+        // TextSpacing non fini (NaN = automatique par conception,
+        // ±infini = garde v58 W8) : marge automatique 8/2. Avant,
+        // +infini passait Math.Max et donnait un Padding infini.
+        if (double.IsFinite(TextSpacing))
         {
             double spacing = Math.Max(0, TextSpacing);
             if (horizontal)
@@ -689,7 +776,8 @@ public class DividerCustom : Separator
     // Retourne null quand rien n'est renseigné ou que rien n'est
     // lisible : c'est LineStyle qui s'applique alors. Les valeurs
     // négatives sont ramenées à 0 (un DashArray négatif planterait)
-    // et les NaN ignorés.
+    // et les non-finies ignorées (v58, W8 : « 1e999 » se lit
+    // +infini en .NET et donnait un DashArray infini).
     private static DoubleCollection? TryParseLinePattern(string? pattern)
     {
         if (string.IsNullOrWhiteSpace(pattern)) return null;
@@ -699,7 +787,7 @@ public class DividerCustom : Separator
         foreach (string morceau in morceaux)
         {
             if (double.TryParse(morceau, NumberStyles.Float, CultureInfo.InvariantCulture, out double valeur)
-                && !double.IsNaN(valeur))
+                && double.IsFinite(valeur))
             {
                 motif.Add(Math.Max(0, valeur));
             }

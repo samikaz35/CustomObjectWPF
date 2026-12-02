@@ -879,11 +879,13 @@ public sealed class Perso11ThemeExtreme : ScenarioBase
 {
     public override string Id => "PERSO-11";
     public override string Groupe => "Personnalisation extrême";
-    public override string Titre => "ThemeManager : thème invisible, doublons, clone, désinscription de l'actif";
+    public override string Titre => "ThemeManager : thème invisible, doublons, clone, retrait de l'actif (W15)";
     public override string Controle => "ThemeManager";
     public override string Description =>
         "Thème avec tous les pinceaux identiques, accent transparent, RegisterTheme nom vide/doublon, " +
-        "ApplyTheme inexistant, CloneTheme muté (original intact), UnregisterTheme du thème actif et des thèmes fournis. Thème d'origine restauré.";
+        "ApplyTheme inexistant, CloneTheme muté (original intact), thèmes fournis protégés, et W15 (v58) : " +
+        "retrait du thème actif → retour immédiat à DefaultTheme (Light) + ThemeChanged, ré-enregistrement " +
+        "du nom actif appliqué tout de suite, même thème sous deux noms sans événement. Thème d'origine restauré.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -964,17 +966,71 @@ public sealed class Perso11ThemeExtreme : ScenarioBase
             ctx.Verifier(!retireLight && ThemeManager.Themes.ContainsKey("Light"),
                 "Les thèmes fournis ne doivent pas pouvoir être désinscrits.");
 
-            // Désinscription du thème ACTIF.
-            ThemeManager.ApplyTheme("StressDup");
-            await ctx.PomperAsync();
-            bool retireActif = ThemeManager.UnregisterTheme("StressDup");
-            await ctx.PomperAsync();
-            ctx.Journal($"UnregisterTheme(actif StressDup) → {retireActif} ; CurrentName=[{ThemeManager.CurrentName}], " +
-                $"Current toujours le thème retiré : {ThemeManager.Current?.Name == "StressDup"}, " +
-                $"ressource accent toujours posée : {Application.Current?.Resources[ThemeManager.AccentKey] != null}.");
-            ctx.Verifier(retireActif, "UnregisterTheme du thème actif personnalisé doit réussir.");
-            ctx.Verifier(temoin.IsVisible, "Le témoin doit survivre à la désinscription du thème actif.");
-            ctx.Journal("Constat : après désinscription de l'actif, Current et les ressources restent sur le thème retiré jusqu'au prochain ApplyTheme.");
+            // W15 (v58) : DefaultTheme est le thème de retombée.
+            ctx.Verifier(ReferenceEquals(ThemeManager.DefaultTheme, ThemeManager.Light),
+                "DefaultTheme doit être Light (thème de retombée W15).");
+
+            // Même thème sous deux noms : retirer le nom actif ne
+            // change pas le thème — CurrentName prend l'autre nom,
+            // aucun ThemeChanged.
+            int changementsTheme = 0;
+            EventHandler<ThemeChangedEventArgs> compteurTheme = (_, _) => changementsTheme++;
+            ThemeManager.ThemeChanged += compteurTheme;
+            try
+            {
+                var partage = new Theme { Name = "StressPartage", Accent = Brushes.Purple };
+                ThemeManager.RegisterTheme("StressNomA", partage);
+                ThemeManager.RegisterTheme("StressNomB", partage);
+                ThemeManager.ApplyTheme("StressNomA");
+                await ctx.PomperAsync();
+                changementsTheme = 0;
+                bool retireNomA = ThemeManager.UnregisterTheme("StressNomA");
+                await ctx.PomperAsync();
+                ctx.Journal($"W15 deux noms : retrait StressNomA → {retireNomA}, CurrentName=[{ThemeManager.CurrentName}], ThemeChanged levés {changementsTheme}.");
+                ctx.Verifier(retireNomA && ThemeManager.CurrentName == "StressNomB",
+                    $"W15 : après retrait du nom actif, CurrentName relu [{ThemeManager.CurrentName}], attendu StressNomB (même thème)");
+                ctx.Verifier(changementsTheme == 0,
+                    $"W15 : ThemeChanged levé {changementsTheme} fois, attendu 0 (le thème ne change pas)");
+                ThemeManager.UnregisterTheme("StressNomB");
+                await ctx.PomperAsync();
+                ctx.Verifier(ThemeManager.CurrentName == "Light",
+                    $"W15 : après retrait des deux noms, CurrentName relu [{ThemeManager.CurrentName}], attendu Light (retombée)");
+
+                // Désinscription du thème ACTIF (W15) : retour
+                // immédiat à Light, ThemeChanged levé, ressources
+                // Light appliquées — jamais d'état orphelin.
+                ThemeManager.ApplyTheme("StressDup");
+                await ctx.PomperAsync();
+                changementsTheme = 0;
+                bool retireActif = ThemeManager.UnregisterTheme("StressDup");
+                await ctx.PomperAsync();
+                ctx.Journal($"UnregisterTheme(actif StressDup) → {retireActif} ; CurrentName=[{ThemeManager.CurrentName}], " +
+                    $"ThemeChanged levés {changementsTheme}, accent ressource={Application.Current?.Resources[ThemeManager.AccentKey]}, accent Light={ThemeManager.Light.Accent}.");
+                ctx.Verifier(retireActif, "UnregisterTheme du thème actif personnalisé doit réussir.");
+                ctx.Verifier(ThemeManager.CurrentName == "Light" && ReferenceEquals(ThemeManager.Current, ThemeManager.Light),
+                    $"W15 : après retrait de l'actif, CurrentName relu [{ThemeManager.CurrentName}], attendu Light appliqué immédiatement");
+                ctx.Verifier(changementsTheme >= 1,
+                    $"W15 : ThemeChanged levé {changementsTheme} fois, attendu ≥ 1 (retombée Light)");
+                ctx.Verifier(Equals(Application.Current?.Resources[ThemeManager.AccentKey], ThemeManager.Light.Accent),
+                    "W15 : la ressource accent doit être celle de Light après retombée (pas l'orpheline StressDup).");
+                ctx.Verifier(temoin.IsVisible, "Le témoin doit survivre à la désinscription du thème actif.");
+
+                // Ré-enregistrement sous le nom actif (W15) : le
+                // nouveau thème est appliqué tout de suite.
+                ThemeManager.RegisterTheme("StressRe", new Theme { Name = "StressRe", Accent = Brushes.Red });
+                ThemeManager.ApplyTheme("StressRe");
+                await ctx.PomperAsync();
+                changementsTheme = 0;
+                ThemeManager.RegisterTheme("StressRe", new Theme { Name = "StressRe", Accent = Brushes.Green });
+                await ctx.PomperAsync();
+                ctx.Journal($"W15 ré-enregistrement actif : accent ressource={Application.Current?.Resources[ThemeManager.AccentKey]}, ThemeChanged {changementsTheme}.");
+                ctx.Verifier(Equals(Application.Current?.Resources[ThemeManager.AccentKey], Brushes.Green),
+                    "W15 : ré-enregistrer le nom actif doit appliquer le nouveau thème immédiatement (accent vert).");
+                ctx.Verifier(changementsTheme >= 1,
+                    $"W15 ré-enregistrement : ThemeChanged levé {changementsTheme} fois, attendu ≥ 1");
+                ThemeManager.UnregisterTheme("StressRe");
+            }
+            finally { ThemeManager.ThemeChanged -= compteurTheme; }
         }
         finally
         {

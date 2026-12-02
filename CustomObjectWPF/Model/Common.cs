@@ -80,7 +80,13 @@ public static class WheelScrollHelper
     /// </summary>
     public static ScrollViewer? FindInnerScrollViewer(DependencyObject? racine)
     {
-        if (racine == null) return null;
+        // Garde non-Visual (v58, lot B1 ; harmonisation RA5.8 avec
+        // RichTextBoxCustom.TrouverScrollViewerInterne) :
+        // VisualTreeHelper.GetChildrenCount lève
+        // InvalidOperationException sur un élément de texte
+        // (FlowDocument, Run...) — une racine non visuelle n'a
+        // aucun ScrollViewer visuel sous elle.
+        if (racine is not Visual && racine is not Media.Media3D.Visual3D) return null;
         int enfants = VisualTreeHelper.GetChildrenCount(racine);
         for (int i = 0; i < enfants; i++)
         {
@@ -90,6 +96,91 @@ public static class WheelScrollHelper
             if (trouve != null) return trouve;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Lignes à défiler pour un Delta de molette (fonction pure,
+    /// extraite pour les tests console — v58, lot B1) : un cran
+    /// vaut 120, une molette haute résolution (Delta sous 120)
+    /// vaut un cran minimum, et un réglage Windows lignesParCran
+    /// &lt;= 0 (réglage « une page à la fois », -1) retombe sur 3
+    /// lignes — même règle que RichTextBoxCustom.LignesPourMolette
+    /// (RA5.8). Delta = 0 : 0 ligne (les appelants retournent
+    /// avant ; la fonction reste honnête). Delta = int.MinValue :
+    /// même garde que v57 W1 (Math.Abs lèverait
+    /// OverflowException). Calcul en long : aucun débordement,
+    /// même avec un Delta ou un réglage Windows extrêmes.
+    /// </summary>
+    internal static long LignesPourDelta(int delta, int lignesParCran)
+    {
+        if (delta == 0) return 0;
+        int abs = delta == int.MinValue ? int.MaxValue : Math.Abs(delta);
+        long crans = abs / 120;
+        if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
+        long lignes = crans * lignesParCran;
+        return lignes <= 0 ? 3 : lignes;
+    }
+
+    /// <summary>
+    /// Un défilement peut-il avancer dans le sens de la molette ?
+    /// (fonction pure, extraite pour les tests console — v58,
+    /// lot B1). Delta &gt; 0 (molette vers le haut) : il faut
+    /// offset &gt; 0 ; Delta &lt; 0 (vers le bas) : il faut
+    /// offset &lt; scrollableHeight. Delta = 0, offset ou
+    /// scrollableHeight non finis (NaN, infinis) : faux — on ne
+    /// défile pas sur des bornes illisibles, le relais reste
+    /// ouvert. C'est LE test d'arbitrage du relais : un contrôle
+    /// imbriqué qui répond faux laisse la molette à son ancêtre
+    /// (leçon durable : jamais de retour systématique).
+    /// </summary>
+    internal static bool PeutDefiler(double offset, double scrollableHeight, int delta)
+    {
+        if (delta == 0) return false;
+        if (!double.IsFinite(offset) || !double.IsFinite(scrollableHeight)) return false;
+        if (delta > 0) return offset > 0;
+        return offset < scrollableHeight;
+    }
+
+    /// <summary>
+    /// Même test que PeutDefiler(double, double, int), lu sur un
+    /// ScrollViewer vivant. scroll null : faux.
+    /// </summary>
+    internal static bool PeutDefiler(ScrollViewer scroll, int delta)
+    {
+        if (scroll == null) return false;
+        return PeutDefiler(scroll.VerticalOffset, scroll.ScrollableHeight, delta);
+    }
+
+    /// <summary>
+    /// Offset cible après un cran de molette défilé par lignes
+    /// (fonction pure, extraite pour les tests console — v58,
+    /// lot B1) : le modèle exact de la boucle LineUp/LineDown de
+    /// ScrollInnerList. pasLigne = déplacement d'une ligne (1 en
+    /// défilement logique par item ; en physique, le pas de
+    /// ligne que WPF applique dans LineDown). L'offset de départ
+    /// et la cible sont bornés à [0, scrollableHeight] ; des
+    /// entrées non finies retombent sur des bornes sûres (offset
+    /// illisible -> 0, hauteur illisible ou négative -> 0, pas
+    /// illisible ou &lt;= 0 -> 1). Quand PeutDefiler répond
+    /// faux (au bout, Delta = 0, bornes illisibles), la cible
+    /// est l'offset de départ borné, sans déplacement.
+    /// La production roule la boucle LineUp/LineDown
+    /// (WPF définit le pas réel, IScrollInfo compris) ; cette
+    /// fonction prouve l'arbitrage et les magnitudes en console.
+    /// </summary>
+    internal static double OffsetCible(double offset, double scrollableHeight, int delta, int lignesParCran, double pasLigne)
+    {
+        double max = double.IsFinite(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
+        double depart = double.IsFinite(offset) ? Math.Clamp(offset, 0, max) : 0;
+        // Même garde que la boucle de production : si le
+        // défilement ne peut pas avancer dans ce sens (au bout,
+        // Delta 0, bornes illisibles), la cible est le départ
+        // borné — aucun déplacement fantôme.
+        if (!PeutDefiler(offset, scrollableHeight, delta)) return depart;
+        double pas = double.IsFinite(pasLigne) && pasLigne > 0 ? pasLigne : 1;
+        double deplacement = LignesPourDelta(delta, lignesParCran) * pas;
+        double cible = delta < 0 ? depart + deplacement : depart - deplacement;
+        return Math.Clamp(cible, 0, max);
     }
 
     /// <summary>
@@ -104,23 +195,18 @@ public static class WheelScrollHelper
     /// OverflowException (même garde que RichTextBoxCustom,
     /// RA5.8), et la boucle s'arrête dès que l'offset ne bouge
     /// plus — un Delta énorme ne lance plus des centaines de
-    /// milliers de LineDown() à vide.
+    /// milliers de LineDown() à vide. v58 (lot B1) : le calcul
+    /// des lignes et le test de direction vivent dans les
+    /// fonctions pures LignesPourDelta / PeutDefiler ci-dessus
+    /// (même comportement, prouvé en console) ; scroll ou e null
+    /// : ne fait rien.
     /// </summary>
     public static void ScrollInnerList(ScrollViewer scroll, MouseWheelEventArgs e)
     {
-        if (e.Delta == 0) return;
-        if (e.Delta > 0 && scroll.VerticalOffset <= 0) return;
-        if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return;
+        if (scroll == null || e == null) return;
+        if (!PeutDefiler(scroll.VerticalOffset, scroll.ScrollableHeight, e.Delta)) return;
 
-        // Math.Abs(int.MinValue) lève OverflowException : même
-        // garde que RichTextBoxCustom.LignesPourMolette (v57, W1).
-        int abs = e.Delta == int.MinValue ? int.MaxValue : Math.Abs(e.Delta);
-        long crans = abs / 120;
-        if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
-        // long : crans * WheelScrollLines ne déborde pas, même
-        // avec un Delta extrême et un réglage Windows extrême.
-        long lignes = crans * SystemParameters.WheelScrollLines;
-        if (lignes <= 0) lignes = 3;
+        long lignes = LignesPourDelta(e.Delta, SystemParameters.WheelScrollLines);
         double offsetInitial = scroll.VerticalOffset;
         for (long i = 0; i < lignes; i++)
         {
@@ -136,6 +222,35 @@ public static class WheelScrollHelper
         // Handled seulement si on a vraiment défilé : sinon le
         // relais vers la page reste ouvert.
         if (scroll.VerticalOffset != offsetInitial) e.Handled = true;
+    }
+}
+
+/// <summary>
+/// Fabrique de pinceaux gelés (Freeze, §14 du cahier, v58).
+/// Un SolidColorBrush gelé est immuable : il peut être partagé
+/// par tous les contrôles et tous les threads sans risque, et
+/// WPF le rend plus vite (pas de surveillance de changements).
+/// À utiliser pour tout pinceau créé par la librairie qui ne
+/// sera jamais modifié après sa création (défauts de DP,
+/// retombées, valeurs de template) : la librairie remplace
+/// toujours un pinceau au lieu de changer sa couleur en place.
+/// Exception documentée : les pinceaux des thèmes
+/// (ThemeManager) restent non gelés, parce que Theme.Clone()
+/// promet qu'on peut changer la couleur d'un pinceau de la
+/// copie en place sans toucher à l'original.
+/// </summary>
+internal static class PinceauHelper
+{
+    internal static SolidColorBrush Gele(Color couleur)
+    {
+        SolidColorBrush pinceau = new(couleur);
+        pinceau.Freeze();
+        return pinceau;
+    }
+
+    internal static SolidColorBrush Gele(string hex)
+    {
+        return Gele((Color)ColorConverter.ConvertFromString(hex));
     }
 }
 
@@ -167,8 +282,9 @@ public enum BadgePosition
 /// pastille une fois (CreateBadge), la place dans son template,
 /// puis appelle UpdateBadge et PositionBadge quand ses
 /// propriétés changent.
-/// NOTE : les pinceaux par défaut ne sont pas gelés (Freeze),
-/// comme partout ailleurs dans ce fichier (cf. §14 du cahier).
+/// NOTE : les pinceaux par défaut sont gelés (PinceauHelper,
+/// §14 du cahier réglé en v58) : ils sont partagés et ne sont
+/// jamais modifiés en place, UpdateBadge les remplace.
 /// </summary>
 public static class BadgeHelper
 {
@@ -207,7 +323,7 @@ public static class BadgeHelper
             Child = textBlock,
             CornerRadius = new CornerRadius(1000),
             Padding = new Thickness(6, 2, 6, 2),
-            Background = new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)),
+            Background = PinceauHelper.Gele(Color.FromRgb(0xE5, 0x39, 0x35)),
             BorderBrush = Media.Brushes.White,
             BorderThickness = new Thickness(2),
             MinWidth = TextModeMinSize,
@@ -245,7 +361,7 @@ public static class BadgeHelper
         }
 
         badge.Visibility = Visibility.Visible;
-        badge.Background = background ?? new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35));
+        badge.Background = background ?? PinceauHelper.Gele(Color.FromRgb(0xE5, 0x39, 0x35));
         badge.BorderBrush = borderBrush ?? Media.Brushes.White;
         // Garde géométrique (audit v54, lot G) : Border.BorderThickness
         // refuse les composantes négatives (ArgumentException) — une
@@ -314,40 +430,102 @@ public static class BadgeHelper
     }
 
     /// <summary>
-    /// Place la pastille sur le coin choisi. La pastille est
-    /// centrée sur le coin : elle dépasse de 10 px (la moitié
-    /// d'une pastille standard d'environ 20 px de haut), via une
-    /// marge négative — une Grid ne rogne pas ses enfants, donc
-    /// rien n'est coupé. extraOffset (défaut 0) éloigne la pastille
-    /// du coin de quelques px de plus (ex. : Rating). badge null :
-    /// ne fait rien.
+    /// Placement d'un coin, en valeurs pures (fonction extraite
+    /// pour les tests console — v58, lot B1) : côté horizontal
+    /// (ADroite), côté vertical (EnBas) et les quatre marges. La
+    /// pastille est centrée sur le coin : elle dépasse de 10 px
+    /// (la moitié d'une pastille standard d'environ 20 px de
+    /// haut), via une marge négative du côté du coin — une Grid
+    /// ne rogne pas ses enfants, donc rien n'est coupé.
+    /// extraOffset éloigne la pastille du coin de quelques px de
+    /// plus (ex. : Rating, 4) ; un extraOffset non fini (NaN,
+    /// infini) retombe sur 0 au lieu de produire une marge NaN.
+    /// Position inconnue (valeur d'enum hors des 4 coins) :
+    /// TopRight, comme avant.
+    /// </summary>
+    internal static (bool ADroite, bool EnBas, double MargeGauche, double MargeHaut, double MargeDroite, double MargeBas) PlacementCoin(BadgePosition position, double extraOffset)
+    {
+        double extra = double.IsFinite(extraOffset) ? extraOffset : 0;
+        double depasse = 10 + extra;
+        return position switch
+        {
+            BadgePosition.TopLeft => (false, false, -depasse, -depasse, 0, 0),
+            BadgePosition.BottomRight => (true, true, 0, 0, -depasse, -depasse),
+            BadgePosition.BottomLeft => (false, true, -depasse, 0, 0, -depasse),
+            _ => (true, false, 0, -depasse, -depasse, 0),
+        };
+    }
+
+    /// <summary>
+    /// Coin haut-gauche de la pastille dans sa cellule (fonction
+    /// pure, extraite pour les tests console — v58, lot B1) :
+    /// l'arrangement que la Grid fait du PlacementCoin — côté
+    /// gauche/haut : la marge ; côté droite/bas : la taille de
+    /// la cellule moins celle de la pastille moins la marge.
+    /// La CELLULE est le point du correctif v58 : avec le span
+    /// complet posé par PositionBadge, la cellule = toute la
+    /// grille racine (donc tout le contrôle) et Bottom* tombe
+    /// sur le vrai bas ; sans span, la cellule = la seule
+    /// rangée 0 et Bottom* tombait au bas de cette rangée (en
+    /// haut du contrôle). Tailles non finies ou négatives :
+    /// bornées à 0.
+    /// </summary>
+    internal static (double X, double Y) PositionCoin(double celluleLargeur, double celluleHauteur, double badgeLargeur, double badgeHauteur, BadgePosition position, double extraOffset)
+    {
+        double celluleL = double.IsFinite(celluleLargeur) ? Math.Max(0, celluleLargeur) : 0;
+        double celluleH = double.IsFinite(celluleHauteur) ? Math.Max(0, celluleHauteur) : 0;
+        double badgeL = double.IsFinite(badgeLargeur) ? Math.Max(0, badgeLargeur) : 0;
+        double badgeH = double.IsFinite(badgeHauteur) ? Math.Max(0, badgeHauteur) : 0;
+        var (aDroite, enBas, margeGauche, margeHaut, margeDroite, margeBas) = PlacementCoin(position, extraOffset);
+        double x = aDroite ? celluleL - badgeL - margeDroite : margeGauche;
+        double y = enBas ? celluleH - badgeH - margeBas : margeHaut;
+        return (x, y);
+    }
+
+    /// <summary>
+    /// Place la pastille sur le coin choisi (alignements et
+    /// marges de PlacementCoin). Correctif v58 (lot B1) : la
+    /// pastille couvre TOUTE la grille racine (rangée 0,
+    /// colonne 0, span complet) avant d'être alignée. Sans ce
+    /// span, la pastille restait dans la rangée 0 / colonne 0 de
+    /// la grille du template : sur les contrôles à grille
+    /// multi-rangées (ex. : RichTextBoxCustom — barre d'outils,
+    /// éditeur, statut), BottomRight s'alignait au bas de la
+    /// rangée 0, donc en haut du contrôle (rapport v57 :
+    /// « Position=BottomRight, badge affiché en haut »). Les
+    /// hôtes qui posaient déjà le span eux-mêmes (Expander,
+    /// DatePicker, ColorPicker, FilePicker, Rating,
+    /// CircularProgressBar) gardent le même rendu : le span est
+    /// reposé à l'identique, un seul endroit le décide (RA5.8).
+    /// Pastille pas encore parentée (ou parent non-Grid) : span
+    /// 99, sans effet hors Grid, correct dès l'ajout à une
+    /// grille. badge null : ne fait rien.
     /// </summary>
     public static void PositionBadge(Controls.Border badge, BadgePosition position, double extraOffset = 0)
     {
         if (badge == null) return;
 
-        switch (position)
+        var (aDroite, enBas, margeGauche, margeHaut, margeDroite, margeBas) = PlacementCoin(position, extraOffset);
+        badge.HorizontalAlignment = aDroite ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+        badge.VerticalAlignment = enBas ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        badge.Margin = new Thickness(margeGauche, margeHaut, margeDroite, margeBas);
+
+        // La cellule de la pastille = toute la grille racine :
+        // Bottom* doit viser le bas du contrôle, pas le bas de
+        // sa première rangée (v58, lot B1).
+        if (badge.Parent is Controls.Grid grille)
         {
-            case BadgePosition.TopLeft:
-                badge.HorizontalAlignment = HorizontalAlignment.Left;
-                badge.VerticalAlignment = VerticalAlignment.Top;
-                badge.Margin = new Thickness(-10 - extraOffset, -10 - extraOffset, 0, 0);
-                break;
-            case BadgePosition.BottomRight:
-                badge.HorizontalAlignment = HorizontalAlignment.Right;
-                badge.VerticalAlignment = VerticalAlignment.Bottom;
-                badge.Margin = new Thickness(0, 0, -10 - extraOffset, -10 - extraOffset);
-                break;
-            case BadgePosition.BottomLeft:
-                badge.HorizontalAlignment = HorizontalAlignment.Left;
-                badge.VerticalAlignment = VerticalAlignment.Bottom;
-                badge.Margin = new Thickness(-10 - extraOffset, 0, 0, -10 - extraOffset);
-                break;
-            default: // TopRight
-                badge.HorizontalAlignment = HorizontalAlignment.Right;
-                badge.VerticalAlignment = VerticalAlignment.Top;
-                badge.Margin = new Thickness(0, -10 - extraOffset, -10 - extraOffset, 0);
-                break;
+            Controls.Grid.SetRow(badge, 0);
+            Controls.Grid.SetColumn(badge, 0);
+            Controls.Grid.SetRowSpan(badge, Math.Max(1, grille.RowDefinitions.Count));
+            Controls.Grid.SetColumnSpan(badge, Math.Max(1, grille.ColumnDefinitions.Count));
+        }
+        else
+        {
+            Controls.Grid.SetRow(badge, 0);
+            Controls.Grid.SetColumn(badge, 0);
+            Controls.Grid.SetRowSpan(badge, 99);
+            Controls.Grid.SetColumnSpan(badge, 99);
         }
     }
 }

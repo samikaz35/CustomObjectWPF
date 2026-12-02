@@ -10,10 +10,13 @@
         <TextBlock Text="{DynamicResource stats_titre}" FontSize="22" FontWeight="Bold"
                    Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,12" />
 
+        <!-- TabBackground retiré (v58) : la barre d'onglets est
+             transparente par défaut et laisse voir le fond de la
+             page ; CornerRadius général des onglets. -->
         <custom:TabControlCustom Foreground="{DynamicResource ThemeForeground}"
                                  Background="{DynamicResource ThemeBackground}"
                                  BorderBrush="{DynamicResource ThemeBorder}"
-                                 TabBackground="{DynamicResource ThemeSurface}"
+                                 CornerRadius="12"
                                  SelectedTabBackground="{DynamicResource ThemeAccent}"
                                  SelectedTabForeground="{DynamicResource ThemeAccentForeground}"
                                  UnselectedTabBackground="{DynamicResource ThemeSurface}"
@@ -79,7 +82,7 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <custom:DividerCustom Text="{DynamicResource stats_apercu}" Margin="0,0,0,12"
+                    <custom:DividerCustom Text="{DynamicResource stats_apercu}" CornerRadius="14" Margin="0,0,0,12"
                                           TextForeground="{DynamicResource ThemeForeground}"
                                           TextBackground="{DynamicResource ThemeBackground}"
                                           LineBrush="{DynamicResource ThemeBorder}" />
@@ -87,7 +90,7 @@
                     <!-- Aperçu de taille de police -->
                     <TextBlock Text="{DynamicResource stats_taille_police}" FontSize="14" FontWeight="SemiBold"
                                Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,6" />
-                    <custom:SliderCustom x:Name="sldPolice" Minimum="10" Maximum="28" Width="340"
+                    <custom:SliderCustom x:Name="sldPolice" Minimum="10" Maximum="28" Width="340" CornerRadius="6"
                                          HorizontalAlignment="Left"
                                          TickFrequency="1" IsSnapToTickEnabled="True"
                                          Foreground="{DynamicResource ThemeForeground}"

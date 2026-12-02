@@ -171,6 +171,51 @@ public class ComboBoxCustom : Control
             new PropertyMetadata(string.Empty, OnSelectedValuePathChanged));
 
     /// <summary>
+    /// Le texte du champ (nouveau v58, W16 : symétrie avec le
+    /// ComboBox de WPF, qui expose Text). Bindable dans les deux
+    /// sens par défaut (comme SelectedItem / SelectedIndex /
+    /// SelectedValue, précédent v56). Lecture : en mode éditable,
+    /// le texte tapé dans le champ (ou celui de l'élément choisi
+    /// quand on ne tape pas) ; en mode non éditable, le texte
+    /// affiché de l'élément choisi ("" si rien n'est choisi — le
+    /// Placeholder n'en fait pas partie). Écriture : en mode
+    /// éditable, le texte est écrit dans le champ comme une
+    /// frappe (le filtre suit si la liste est ouverte, la liste
+    /// ne s'ouvre pas toute seule et la sélection ne change pas
+    /// avant Entrée / clic, comme la frappe) ; en mode non
+    /// éditable, le premier élément dont le texte affiché égale
+    /// le texte posé (insensible à la casse) devient le choix,
+    /// "" efface la sélection, et sans correspondance la
+    /// sélection ne bouge pas (Text reprend alors le texte de
+    /// l'élément choisi). Poser null donne "" (coercition).
+    /// En XAML : IsEditable="True" Text="{Binding Recherche}".
+    /// En code : combo.Text = "Rock"; // filtre / choix selon le mode
+    /// </summary>
+    public static readonly DependencyProperty TextProperty =
+        DependencyProperty.Register(
+            nameof(Text),
+            typeof(string),
+            typeof(ComboBoxCustom),
+            new FrameworkPropertyMetadata(
+                string.Empty,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnTextChanged,
+                CoerceText));
+
+    private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ComboBoxCustom c) c.OnTextChangedInternal((string?)e.NewValue ?? string.Empty);
+    }
+
+    // Null devient "" : Text ne vaut jamais null (comme le Text
+    // du ComboBox de WPF), le champ affiche alors rien (ou le
+    // Placeholder, qui est un autre texte).
+    private static object CoerceText(DependencyObject d, object baseValue)
+    {
+        return baseValue as string ?? string.Empty;
+    }
+
+    /// <summary>
     /// Couleur de fond de l'élément choisi dans la liste déroulante.
     /// Défaut : cyan (comme ListBoxCustom), lisible sur fond blanc.
     /// </summary>
@@ -179,7 +224,7 @@ public class ComboBoxCustom : Control
             nameof(SelectedItemBackground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
@@ -202,7 +247,7 @@ public class ComboBoxCustom : Control
             nameof(SelectedItemBorderBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
@@ -269,7 +314,7 @@ public class ComboBoxCustom : Control
             nameof(PlaceholderColor),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
     /// <summary>
@@ -712,6 +757,20 @@ public class ComboBoxCustom : Control
         set => SetValue(SelectedValuePathProperty, value);
     }
 
+    /// <summary>
+    /// Le texte du champ (nouveau v58) : le texte tapé en mode
+    /// éditable, le texte de l'élément choisi sinon ("" si rien
+    /// n'est choisi). Bindable dans les deux sens par défaut.
+    /// Exemple XAML :
+    /// &lt;custom:ComboBoxCustom IsEditable="True"
+    ///     Text="{Binding Recherche}" /&gt;
+    /// </summary>
+    public string Text
+    {
+        get => (string)GetValue(TextProperty);
+        set => SetValue(TextProperty, value);
+    }
+
     public Brush SelectedItemBackground
     {
         get => (Brush)GetValue(SelectedItemBackgroundProperty);
@@ -922,6 +981,11 @@ public class ComboBoxCustom : Control
     private Controls.TextBlock? _editWatermark;
     private bool _isUpdatingEditBox;
 
+    // Vrai pendant que le contrôle pose lui-même Text (nouveau
+    // v58) : le callback de Text ne doit pas relire cette pose
+    // comme une demande de l'application (boucle).
+    private bool _isSyncingText;
+
     // Synchronisation de la sélection (nouveau v56) : un seul cœur
     // (SyncSelection) met à jour SelectedItem / SelectedIndex /
     // SelectedValue ensemble. _isSyncingSelection empêche les
@@ -968,7 +1032,7 @@ public class ComboBoxCustom : Control
         // bordure grise, taille de base). Posés avec SetCurrentValue :
         // un Style ou une valeur en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
@@ -984,6 +1048,10 @@ public class ComboBoxCustom : Control
         // pour le corriger. Un attribut en XAML reprend le dessus
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
+
+        // Retrait du parent popup ouvert (v58, VIE-02) : on ferme
+        // proprement au déchargement (voir OnUnloadedFermerPopup).
+        Unloaded += OnUnloadedFermerPopup;
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -1481,17 +1549,32 @@ public class ComboBoxCustom : Control
         }
     }
 
+    // Matérialise ItemsSource dans le cache. Une énumération qui
+    // lève (énumérateur ou indexeur hostile, nouveau v58 W6)
+    // donne une liste VIDE, pas l'ancien cache : avant, l'exception
+    // empêchait l'affectation de _itemsCache et un élément absent
+    // de ItemsSource restait sélectionnable (cache périmé). La
+    // source est alors traitée comme vide (la sélection suit les
+    // règles d'une liste vidée), sans planter le chargement ni le
+    // CollectionChanged qui a déclenché la rematérialisation.
     private static List<object?> MaterializeItems(System.Collections.IEnumerable? source)
     {
         List<object?> items = new();
         if (source == null) return items;
-        if (source is System.Collections.IList list)
+        try
         {
-            for (int i = 0; i < list.Count; i++) items.Add(list[i]);
+            if (source is System.Collections.IList list)
+            {
+                for (int i = 0; i < list.Count; i++) items.Add(list[i]);
+            }
+            else
+            {
+                foreach (object? item in source) items.Add(item);
+            }
         }
-        else
+        catch
         {
-            foreach (object? item in source) items.Add(item);
+            return new List<object?>();
         }
         return items;
     }
@@ -1523,12 +1606,28 @@ public class ComboBoxCustom : Control
         return false;
     }
 
+    // Caches de résolution de chemin (nouveau v58, W7) : la
+    // recherche PropertyInfo par réflexion (segments du chemin,
+    // propriété par (type, nom), indexeurs par type) est faite
+    // UNE fois par couple, pas à chaque élément à chaque frappe
+    // (GetDisplayText roule sur toute la liste au filtrage).
+    // Les absences sont cachées aussi (null) : un chemin
+    // introuvable ne relance pas GetProperty à chaque élément.
+    // Caches statiques partagés par tous les ComboBoxCustom :
+    // un type ne change pas de propriétés en cours de route.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();
+
     /// <summary>
     /// Valeur d'un chemin sur un élément : chemin vide = l'élément
     /// lui-même ; sinon segments pointés ("Genre.Id"), chaque segment
     /// une propriété publique ou un indexeur ("Extra[note]", "[note]").
     /// Null-safe : un maillon null, introuvable ou qui lève donne null.
-    /// Sert à SelectedValue et à DisplayMemberPath.
+    /// Sert à SelectedValue et à DisplayMemberPath. La résolution
+    /// par segments passe par les caches ci-dessus (v58, W7) :
+    /// "Nom.Length" se résout segment par segment (Nom, puis
+    /// Length sur la chaîne), comme "Genre.Nom".
     /// </summary>
     private static object? GetPathValue(object? item, string? path)
     {
@@ -1536,7 +1635,7 @@ public class ComboBoxCustom : Control
         if (string.IsNullOrEmpty(path)) return item;
 
         object? current = item;
-        foreach (string segment in path.Split('.'))
+        foreach (string segment in _cacheSegmentsChemin.GetOrAdd(path, static p => p.Split('.')))
         {
             if (current == null) return null;
             current = ResolvePathSegment(current, segment);
@@ -1566,26 +1665,38 @@ public class ComboBoxCustom : Control
         if (current is System.Collections.IDictionary dictionary)
             return dictionary.Contains(name) ? dictionary[name] : null;
 
-        PropertyInfo? property;
-        try
-        {
-            property = current.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-        }
-        catch (AmbiguousMatchException)
-        {
-            property = null;
-            foreach (PropertyInfo candidate in current.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        // Recherche cachée par (type, nom) (v58, W7) : GetProperty
+        // et le repli AmbiguousMatch ne roulent qu'une fois par
+        // couple ; une propriété inutilisable (absente, non
+        // lisible, indexeur) est cachée comme null.
+        PropertyInfo? property = _cacheProprietesChemin.GetOrAdd(
+            (current.GetType(), name),
+            static cle =>
             {
-                if (candidate.Name == name && candidate.GetIndexParameters().Length == 0)
+                PropertyInfo? candidate;
+                try
                 {
-                    property = candidate;
-                    break;
+                    candidate = cle.Type.GetProperty(cle.Nom, BindingFlags.Public | BindingFlags.Instance);
                 }
-            }
-        }
+                catch (AmbiguousMatchException)
+                {
+                    candidate = null;
+                    foreach (PropertyInfo autre in cle.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                    {
+                        if (autre.Name == cle.Nom && autre.GetIndexParameters().Length == 0)
+                        {
+                            candidate = autre;
+                            break;
+                        }
+                    }
+                }
 
-        if (property == null || !property.CanRead || property.GetIndexParameters().Length != 0)
-            return null;
+                if (candidate == null || !candidate.CanRead || candidate.GetIndexParameters().Length != 0)
+                    return null;
+                return candidate;
+            });
+
+        if (property == null) return null;
 
         try
         {
@@ -1602,17 +1713,42 @@ public class ComboBoxCustom : Control
         if (current is System.Collections.IDictionary dictionary)
             return dictionary.Contains(key) ? dictionary[key] : null;
 
-        Type type = current.GetType();
+        // Indexeurs cachés par type (v58, W7) : les deux GetProperty
+        // ("Item" string / int) ne roulent qu'une fois par type ;
+        // un indexeur absent ou ambigu est caché comme null.
+        (PropertyInfo? stringIndexer, PropertyInfo? intIndexer, bool chaineAmbigue) = _cacheIndexeursChemin.GetOrAdd(
+            current.GetType(),
+            static type =>
+            {
+                PropertyInfo? parChaine;
+                bool ambigue = false;
+                try
+                {
+                    parChaine = type.GetProperty("Item", new[] { typeof(string) });
+                }
+                catch (AmbiguousMatchException)
+                {
+                    parChaine = null;
+                    ambigue = true;
+                }
 
-        PropertyInfo? stringIndexer;
-        try
-        {
-            stringIndexer = type.GetProperty("Item", new[] { typeof(string) });
-        }
-        catch (AmbiguousMatchException)
-        {
-            return null;
-        }
+                PropertyInfo? parEntier;
+                try
+                {
+                    parEntier = type.GetProperty("Item", new[] { typeof(int) });
+                }
+                catch (AmbiguousMatchException)
+                {
+                    parEntier = null;
+                }
+
+                return (parChaine, parEntier, ambigue);
+            });
+
+        // Indexeur string ambigu : null sans repli sur l'indexeur
+        // int, comme avant le cache (comportement établi).
+        if (chaineAmbigue) return null;
+
         if (stringIndexer != null)
         {
             try
@@ -1625,27 +1761,15 @@ public class ComboBoxCustom : Control
             }
         }
 
-        if (int.TryParse(key, out int index))
+        if (int.TryParse(key, out int index) && intIndexer != null)
         {
-            PropertyInfo? intIndexer;
             try
             {
-                intIndexer = type.GetProperty("Item", new[] { typeof(int) });
+                return intIndexer.GetValue(current, new object[] { index });
             }
-            catch (AmbiguousMatchException)
+            catch
             {
                 return null;
-            }
-            if (intIndexer != null)
-            {
-                try
-                {
-                    return intIndexer.GetValue(current, new object[] { index });
-                }
-                catch
-                {
-                    return null;
-                }
             }
         }
 
@@ -1750,7 +1874,135 @@ public class ComboBoxCustom : Control
             _editBox.Text = SelectedItem == null ? string.Empty : _displayText.Text;
             _isUpdatingEditBox = false;
         }
+        // Text (nouveau v58) suit la sélection, sauf pendant la
+        // frappe : pendant qu'on tape, Text vaut le texte tapé
+        // (posé par EditBox_TextChanged), pas celui de la
+        // sélection. Rien de choisi = "" (le Placeholder est un
+        // affichage, pas le texte du champ).
+        if (!(IsEditable && _editBox != null && _editBox.IsFocused))
+            SetTextInternal(SelectedItem == null ? string.Empty : _displayText.Text);
         RefreshEditWatermark();
+        SyncListBoxHighlight();
+    }
+
+    // Pose Text depuis le contrôle (sélection, frappe) sans que
+    // le callback le relise comme une demande de l'application.
+    // SetCurrentValue : la source d'un Binding TwoWay sur Text
+    // est mise à jour au lieu d'être détruite (RA2.5).
+    private void SetTextInternal(string texte)
+    {
+        if (Text == texte) return;
+        _isSyncingText = true;
+        try
+        {
+            SetCurrentValue(TextProperty, texte);
+        }
+        finally
+        {
+            _isSyncingText = false;
+        }
+    }
+
+    // Text posé par l'application (code ou Binding, nouveau
+    // v58) : en mode éditable, il s'écrit dans le champ comme
+    // une frappe (filtre si la liste est ouverte, pas
+    // d'ouverture forcée, pas de changement de sélection avant
+    // Entrée / clic) ; en mode non éditable, le premier élément
+    // dont le texte affiché égale le texte posé (insensible à
+    // la casse) devient le choix, "" efface, et sans
+    // correspondance la sélection ne bouge pas (Text reprend
+    // le texte de l'élément choisi via RefreshDisplayText).
+    private void OnTextChangedInternal(string nouveauTexte)
+    {
+        if (_isSyncingText) return;
+
+        if (IsEditable)
+        {
+            if (_editBox != null)
+            {
+                _isUpdatingEditBox = true;
+                _editBox.Text = nouveauTexte;
+                _isUpdatingEditBox = false;
+            }
+            if (IsDropDownOpen) ApplyFilter();
+            RefreshEditWatermark();
+            return;
+        }
+
+        if (string.IsNullOrEmpty(nouveauTexte))
+        {
+            RequestIndex(-1);
+            return;
+        }
+
+        for (int i = 0; i < _itemsCache.Count; i++)
+        {
+            if (string.Equals(GetDisplayText(_itemsCache[i]), nouveauTexte, StringComparison.OrdinalIgnoreCase))
+            {
+                RequestIndex(i);
+                return;
+            }
+        }
+
+        RefreshDisplayText();
+    }
+
+    // Surlignage de la liste sur la BONNE occurrence de
+    // l'élément choisi (v58, item 5) : le Binding OneWay
+    // SelectedItem de la ListBox interne choisit le premier
+    // élément égal (doublons ["a", "a", "b"] : choisir l'index
+    // 1 surlignait la ligne 0). Ici, on pose l'index de la vue
+    // qui correspond à SelectedIndex (même occurrence comptée
+    // dans la vue filtrée), sous garde _isSyncingSelection pour
+    // ne pas relancer SelectionChanged : la sélection ne change
+    // pas, seul le surlignage se corrige. Élément filtré hors
+    // de la vue : on ne touche à rien (la ListBox gère son
+    // effacement, ignoré par ListBox_SelectionChanged).
+    private void SyncListBoxHighlight(bool defiler = false)
+    {
+        if (_listBox == null) return;
+        object? item = SelectedItem;
+        int index = SelectedIndex;
+        if (item == null || index < 0 || index >= _itemsCache.Count) return;
+
+        int occurrence = 0;
+        for (int i = 0; i <= index; i++)
+        {
+            if (Equals(_itemsCache[i], item)) occurrence++;
+        }
+        if (occurrence == 0) return;
+
+        int compte = 0;
+        int positionVue = -1;
+        for (int i = 0; i < _listBox.Items.Count; i++)
+        {
+            if (Equals(_listBox.Items[i], item))
+            {
+                compte++;
+                if (compte == occurrence)
+                {
+                    positionVue = i;
+                    break;
+                }
+            }
+        }
+        if (positionVue < 0) return;
+
+        if (_listBox.SelectedIndex != positionVue)
+        {
+            bool etaitEnSynchro = _isSyncingSelection;
+            _isSyncingSelection = true;
+            try
+            {
+                _listBox.SelectedIndex = positionVue;
+            }
+            finally
+            {
+                _isSyncingSelection = etaitEnSynchro;
+            }
+        }
+
+        if (defiler) _listBox.ScrollIntoView(_listBox.Items[positionVue]);
     }
 
     // Bascule affichage / frappe selon IsEditable. La marge du champ
@@ -1778,7 +2030,10 @@ public class ComboBoxCustom : Control
             _displayText.Visibility = Visibility.Collapsed;
             _editBox.Visibility = Visibility.Visible;
             _isUpdatingEditBox = true;
-            _editBox.Text = SelectedItem == null ? string.Empty : GetDisplayText(SelectedItem);
+            // Rien de choisi : le champ garde le Text posé par
+            // l'application (nouveau v58, ex. Text="abc" en XAML
+            // avant le chargement) au lieu d'être vidé.
+            _editBox.Text = SelectedItem == null ? Text : GetDisplayText(SelectedItem);
             _isUpdatingEditBox = false;
         }
         else
@@ -1801,6 +2056,8 @@ public class ComboBoxCustom : Control
     private void EditBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
     {
         if (!IsEditable || _isUpdatingEditBox) return;
+        // Text (nouveau v58) vaut le texte tapé pendant la frappe.
+        SetTextInternal(_editBox?.Text ?? string.Empty);
         SetCurrentValue(IsDropDownOpenProperty, true);
         ApplyFilter();
         RefreshEditWatermark();
@@ -1830,6 +2087,7 @@ public class ComboBoxCustom : Control
             _isUpdatingEditBox = true;
             _editBox.Text = SelectedItem == null ? string.Empty : GetDisplayText(SelectedItem);
             _isUpdatingEditBox = false;
+            SetTextInternal(_editBox.Text);
             SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
             e.Handled = true;
@@ -1876,6 +2134,9 @@ public class ComboBoxCustom : Control
         if (string.IsNullOrEmpty(filtre)) vue.Filter = null;
         else vue.Filter = item => IsItemVisible(item);
         vue.Refresh();
+        // La vue vient de changer : le surlignage doit viser la
+        // bonne occurrence dans la vue filtrée (v58, item 5).
+        SyncListBoxHighlight();
     }
 
     private void ClearFilter()
@@ -2042,10 +2303,20 @@ public class ComboBoxCustom : Control
         // pour naviguer aux flèches tout de suite.
         if (!IsEditable) _listBox?.Focus();
 
+        // Surlignage sur la bonne occurrence + défilement jusqu'à
+        // elle (v58, item 5 : les doublons égaux surlignaient la
+        // première ligne au lieu de celle de SelectedIndex).
+        SyncListBoxHighlight(defiler: true);
+
         // La liste doit suivre le champ quand on défile (un Popup ne le
         // fait pas tout seul : c'est une fenêtre à part). On surveille
-        // la position tant que la liste est ouverte.
+        // la position tant que la liste est ouverte. Garde VIE-02
+        // (v58) : sans PresentationSource (contrôle déconnecté de
+        // l'arbre), PointToScreen lèverait InvalidOperationException
+        // — on ne démarre pas le suivi.
+        if (PresentationSource.FromVisual(this) == null) return;
         _dernierePosition = PointToScreen(new Point(0, 0));
+        LayoutUpdated -= SuivreCible;
         LayoutUpdated += SuivreCible;
     }
 
@@ -2057,9 +2328,28 @@ public class ComboBoxCustom : Control
         ClearFilter();
     }
 
+    // Retrait du parent pendant que la liste est ouverte (v58,
+    // VIE-02) : on ferme proprement — IsDropDownOpen à faux lève
+    // DropDownClosed comme une fermeture normale (callback du
+    // DP) et ferme le Popup (binding TwoWay), qui se désabonne
+    // de LayoutUpdated dans Popup_Closed. Sans ça, le suivi
+    // appelait PointToScreen sur un visuel déconnecté et
+    // plantait, et le Popup restait orphelin. Ré-ajouté au
+    // parent, le contrôle rouvre normalement (le suivi repart
+    // de Popup_Opened).
+    private void OnUnloadedFermerPopup(object sender, RoutedEventArgs e)
+    {
+        LayoutUpdated -= SuivreCible;
+        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
     private void SuivreCible(object? sender, EventArgs e)
     {
         if (_popup == null || !_popup.IsOpen) return;
+        // Garde VIE-02 (v58) : déconnecté de l'arbre (retrait du
+        // parent en cours), PointToScreen lèverait — on laisse
+        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
+        if (PresentationSource.FromVisual(this) == null) return;
 
         Point position = PointToScreen(new Point(0, 0));
         if (position != _dernierePosition)
@@ -2178,7 +2468,7 @@ public class ComboBoxCustom : Control
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "itemBorder",
-            Value = new SolidColorBrush(
+            Value = PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FFE5F1FB"))
         });
         hoverTrigger.Setters.Add(new Setter
@@ -2259,21 +2549,37 @@ public class ComboBoxCustom : Control
     }
 
     /// <summary>
-    /// Largeur désirée : si le conteneur ne donne pas de largeur
-    /// (Canvas, colonne Auto, StackPanel...), la largeur désirée
-    /// serait celle du texte choisi et le champ grandirait avec.
-    /// On plafonne à MinWidth (200 par défaut) : le champ garde sa
-    /// taille, comme un ComboBox classique dans une grille.
+    /// Largeur désirée fixe (v58, harmonisation RA5.8 — même
+    /// principe que PasswordRevealCustom, demande de Samuel :
+    /// « même principe pour toutes les zones de texte »). Avant,
+    /// le plafond MinWidth ne s'appliquait que si le conteneur
+    /// donnait une largeur infinie ; avec une largeur finie
+    /// (StackPanel, colonne Auto mesurée finie...), la largeur
+    /// désirée suivait le texte choisi ou tapé et le champ grandissait.
+    /// Maintenant, quand Width est Auto, la largeur désirée est
+    /// MinWidth (200 par défaut, RA5.7), quelle que soit la
+    /// contrainte : le contenu ne pilote plus jamais la
+    /// largeur, en mode éditable le texte défile dans le champ interne (editBox, NoWrap + défilement sans barre, posé dans le template) ; en mode fermé le texte affiché est tronqué par sa colonne, comme avant à largeur égale. Width explicite : inchangé (le
+    /// système de layout l'applique). Parent qui étire
+    /// (Stretch) : inchangé (l'arrangement impose la largeur
+    /// du parent, fixe elle aussi). Hauteur : inchangée.
     /// </summary>
     protected override Size MeasureOverride(Size availableSize)
     {
         Size size = base.MeasureOverride(availableSize);
-
-        if (double.IsInfinity(availableSize.Width))
-        {
-            size.Width = MinWidth;
-        }
+        size.Width = LargeurDesireeFixe(Width, MinWidth, size.Width);
         return size;
+    }
+
+    // Largeur désirée quand Width est Auto : MinWidth sain,
+    // sinon la taille de base 200 (RA5.7). Width explicite :
+    // largeur de base inchangée (le layout applique Width).
+    // Même mécanisme que PasswordRevealCustom (RA5.8).
+    internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
+    {
+        if (!double.IsNaN(width)) return largeurBase;
+        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
+        return minWidth;
     }
 
     #endregion
@@ -2371,6 +2677,13 @@ public class ComboBoxCustom : Control
         editBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
         editBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
         editBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
+        // Taille fixe (v58) : en mode éditable, le texte défile
+        // horizontalement dans le champ interne au lieu
+        // d'élargir le contrôle (voir MeasureOverride) — pas de
+        // retour à la ligne, pas de barre de défilement visible,
+        // comme le champ révélé du PasswordRevealCustom.
+        editBox.SetValue(Controls.TextBox.TextWrappingProperty, TextWrapping.NoWrap);
+        editBox.SetValue(Controls.TextBox.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
         editBox.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
         editBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         editBox.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
@@ -2427,7 +2740,7 @@ public class ComboBoxCustom : Control
 
         FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
         dropBorder.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.White);
-        dropBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
+        dropBorder.SetValue(Controls.Border.BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
         dropBorder.SetBinding(
@@ -2689,7 +3002,7 @@ public class ComboBoxCustom : Control
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "fieldButtonBorder",
-            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
         });
         template.Triggers.Add(hoverTrigger);
 

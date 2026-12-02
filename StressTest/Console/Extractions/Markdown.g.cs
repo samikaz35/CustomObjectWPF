@@ -1,14 +1,14 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RichTextBoxCustom.cs:4388 le 2026-12-01 — adaptations : verbatim sauf visibilité.
-// Extrait de RichTextBoxCustom.cs:4398 le 2026-12-01 — adaptations : verbatim sauf visibilité.
-// Extrait de RichTextBoxCustom.cs:4409 le 2026-12-01 — adaptations : verbatim sauf visibilité (la segmentation est déjà pure dans l'original : aucun type WPF entre les marqueurs DEBUT/FIN SEGMENTATION PURE) ; EstNombreAscii (v57, C24) est extrait ci-dessous.
-// Extrait de RichTextBoxCustom.cs:4642 le 2026-12-01 — adaptations : verbatim sauf visibilité (marqueur de liste numérotée : 1 à 9 chiffres ASCII seulement, v57 C24).
-// Extrait de RichTextBoxCustom.cs:4854 le 2026-12-01 — adaptations : verbatim sauf visibilité (liste blanche http/https/mailto, v57 C3 ; Uri est un type System, aucun type WPF).
-// Extrait de RichTextBoxCustom.cs:1342 le 2026-12-01 — adaptations : verbatim sauf visibilité (séparateurs v57 W11 : espace, tabulation, retours, U+00A0, U+202F).
-// Extrait de RichTextBoxCustom.cs:1175 le 2026-12-01 — adaptations : verbatim sauf visibilité (comparaison à retours près de la pose externe identique, v57 W10).
-// Extrait de RichTextBoxCustom.cs:4321 le 2026-12-01 — adaptations : corps de ParseAvecCorrespondance sans la construction FlowDocument : le switch de création de blocs WPF et doc.Blocks.Add sont retirés, BlocSource(bloc, ...) devient un tuple (Debut, Longueur, Source, Genre) avec le même Substring(segment.Debut, segment.Longueur).
-// Extrait de RichTextBoxCustom.cs:4715 le 2026-12-01 — adaptations : InlineCollection -> List<MorceauInline> aplatie : Run -> MorceauInline avec les drapeaux gras/italique des Span englobants (la récursion transmet gras:true / italique:true au lieu de créer un Span), Hyperlink -> MorceauInline avec Url = uri.AbsoluteUri (le clic OuvrirLien n'est pas extrait) ; un schéma refusé par EstSchemaAutorise (extrait ci-dessus) tombe dans le texte brut, comme l'original. Le balayage v57 (positions prochainFermant/prochainParen mémorisées, linéaire — C13) est dans le corps verbatim.
-// Extrait de RichTextBoxCustom.cs:4838 le 2026-12-01 — adaptations : verbatim.
+// Extrait de RichTextBoxCustom.cs:4929 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de RichTextBoxCustom.cs:4939 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de RichTextBoxCustom.cs:4950 le 2026-12-02 — adaptations : verbatim sauf visibilité (la segmentation est déjà pure dans l'original : aucun type WPF entre les marqueurs DEBUT/FIN SEGMENTATION PURE) ; EstNombreAscii (v57, C24) est extrait ci-dessous.
+// Extrait de RichTextBoxCustom.cs:5183 le 2026-12-02 — adaptations : verbatim sauf visibilité (marqueur de liste numérotée : 1 à 9 chiffres ASCII seulement, v57 C24).
+// Extrait de RichTextBoxCustom.cs:5395 le 2026-12-02 — adaptations : verbatim sauf visibilité (liste blanche http/https/mailto, v57 C3 ; Uri est un type System, aucun type WPF).
+// Extrait de RichTextBoxCustom.cs:1510 le 2026-12-02 — adaptations : verbatim sauf visibilité (séparateurs v57 W11 : espace, tabulation, retours, U+00A0, U+202F).
+// Extrait de RichTextBoxCustom.cs:1232 le 2026-12-02 — adaptations : verbatim sauf visibilité (comparaison à retours près de la pose externe identique, v57 W10).
+// Extrait de RichTextBoxCustom.cs:4862 le 2026-12-02 — adaptations : corps de ParseAvecCorrespondance sans la construction FlowDocument : le switch de création de blocs WPF et doc.Blocks.Add sont retirés, BlocSource(bloc, ...) devient un tuple (Debut, Longueur, Source, Genre) avec le même Substring(segment.Debut, segment.Longueur).
+// Extrait de RichTextBoxCustom.cs:5256 le 2026-12-02 — adaptations : InlineCollection -> List<MorceauInline> aplatie : Run -> MorceauInline avec les drapeaux gras/italique des Span englobants (la récursion transmet gras:true / italique:true au lieu de créer un Span), Hyperlink -> MorceauInline avec Url = uri.AbsoluteUri (le clic OuvrirLien n'est pas extrait) ; un schéma refusé par EstSchemaAutorise (extrait ci-dessus) tombe dans le texte brut, comme l'original. Le balayage v57 (positions prochainFermant/prochainParen mémorisées, linéaire — C13) est dans le corps verbatim.
+// Extrait de RichTextBoxCustom.cs:5379 le 2026-12-02 — adaptations : verbatim.
 
 #nullable enable
 

@@ -1,0 +1,59 @@
+// Fichier généré par extraire.py — ne pas modifier à la main.
+// Extrait de DividerCustom.cs:781 le 2026-12-02 — adaptations : motif de trait (v58, W8) : DoubleCollection (WPF) -> List<double> ; corps inchangé (non-finies ignorées, négatifs -> 0, rien de lisible -> null).
+// Extrait de DividerCustom.cs:744 le 2026-12-02 — adaptations : marge de pastille (v58, W8) : Thickness (WPF) -> tuple, DP TextSpacing -> paramètre ; corps inchangé (non fini -> automatique 8/2).
+// Extrait de DividerCustom.cs:733 le 2026-12-02 — adaptations : composante de marge (v58, W8) : visibilité public ; corps inchangé (non finie -> 8).
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace StressConsole.Extractions;
+
+public static class DividerExtrait
+{
+    public static List<double>? TryParseLinePattern(string? pattern)
+    {
+        if (string.IsNullOrWhiteSpace(pattern)) return null;
+        string[] morceaux = pattern.Split(
+            new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        List<double> motif = new();
+        foreach (string morceau in morceaux)
+        {
+            if (double.TryParse(morceau, NumberStyles.Float, CultureInfo.InvariantCulture, out double valeur)
+                && double.IsFinite(valeur))
+            {
+                motif.Add(Math.Max(0, valeur));
+            }
+        }
+        return motif.Count > 0 ? motif : null;
+    }
+    public static (double Left, double Top, double Right, double Bottom) EffectiveTextPadding(double textSpacing, bool horizontal)
+    {
+        double left = horizontal ? 8 : 2;
+        double top = horizontal ? 2 : 8;
+        double right = horizontal ? 8 : 2;
+        double bottom = horizontal ? 2 : 8;
+        // textSpacing non fini (NaN = automatique par conception,
+        // ±infini = garde v58 W8) : marge automatique 8/2. Avant,
+        // +infini passait Math.Max et donnait un Padding infini.
+        if (double.IsFinite(textSpacing))
+        {
+            double spacing = Math.Max(0, textSpacing);
+            if (horizontal)
+            {
+                left = spacing;
+                right = spacing;
+            }
+            else
+            {
+                top = spacing;
+                bottom = spacing;
+            }
+        }
+        return (Math.Max(0, left), Math.Max(0, top), Math.Max(0, right), Math.Max(0, bottom));
+    }
+    public static double ComposanteMarge(double valeur) =>
+        double.IsFinite(valeur) ? valeur : 8.0;
+}

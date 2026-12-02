@@ -21,7 +21,10 @@ namespace CustomObjectWPF.Model;
 
 /// <summary>
 /// Slider custom : glisser de la pastille, clic sur la piste pour sauter,
-/// flèches du clavier. Value/Minimum/Maximum/Ticks hérités de Slider
+/// flèches du clavier. CornerRadius (v58) pilote piste + pastille
+/// d'un coup (null = TrackCornerRadius / ThumbCornerRadius) ;
+/// BorderBrush / BorderThickness héritées encadrent piste et
+/// pastille. Value/Minimum/Maximum/Ticks hérités de Slider
 /// (Value est donc déjà bindable dans les deux sens par défaut,
 /// comme tout RangeBase). DragCompleted (nouveau v56) signale le
 /// relâchement de la pastille, une seule fois à la fin du geste.
@@ -39,7 +42,7 @@ public class SliderCustom : Slider
             nameof(TrackBrush),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF555555"))));
 
     /// <summary>
@@ -50,7 +53,7 @@ public class SliderCustom : Slider
             nameof(ThumbBrush),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
@@ -76,24 +79,47 @@ public class SliderCustom : Slider
     /// <summary>
     /// Forme de la piste : 0 = rectangle aux coins vifs,
     /// petite valeur = coins légèrement arrondis,
-    /// grande valeur = pilule (défaut).
+    /// grande valeur = pilule (défaut). Si CornerRadius (v58) est
+    /// posée, c'est elle qui pilote la piste (voir CornerRadius).
     /// </summary>
     public static readonly DependencyProperty TrackCornerRadiusProperty =
         DependencyProperty.Register(
             nameof(TrackCornerRadius),
             typeof(CornerRadius),
             typeof(SliderCustom),
-            new PropertyMetadata(new CornerRadius(1000)));
+            new PropertyMetadata(new CornerRadius(1000), null, CoerceCornerRadius));
 
     /// <summary>
     /// Forme de la pastille : 0 = carré, grande valeur = rond (défaut).
+    /// Si CornerRadius (v58) est posée, c'est elle qui pilote la
+    /// pastille (voir CornerRadius).
     /// </summary>
     public static readonly DependencyProperty ThumbCornerRadiusProperty =
         DependencyProperty.Register(
             nameof(ThumbCornerRadius),
             typeof(CornerRadius),
             typeof(SliderCustom),
-            new PropertyMetadata(new CornerRadius(1000)));
+            new PropertyMetadata(new CornerRadius(1000), null, CoerceCornerRadius));
+
+    /// <summary>
+    /// Coins arrondis du slider entier (nouveau v58) : pilote la
+    /// piste ET la pastille d'un coup, comme le CornerRadius des
+    /// autres contrôles (et comme RangeSliderCustom.CornerRadius,
+    /// RA5.8). Null par défaut (RA5.1, défaut neutre) = les
+    /// réglages fins TrackCornerRadius / ThumbCornerRadius
+    /// pilotent, comportement d'avant la v58 inchangé. Posée, elle
+    /// PRIME sur les deux réglages fins (même précédent que
+    /// DividerCustom.LinePattern sur LineStyle) : remets-la à
+    /// null pour revenir aux réglages fins. Ex. : CornerRadius="0"
+    /// = piste et pastille carrées ; CornerRadius="6" = coins
+    /// légèrement arrondis partout.
+    /// </summary>
+    public static readonly DependencyProperty CornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(CornerRadius),
+            typeof(CornerRadius?),
+            typeof(SliderCustom),
+            new PropertyMetadata(null, null, CoerceCornerRadius));
 
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
@@ -194,7 +220,7 @@ public class SliderCustom : Slider
             nameof(ValueTooltipBackground),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF333333"))));
 
     /// <summary>
@@ -282,6 +308,16 @@ public class SliderCustom : Slider
     {
         get => (CornerRadius)GetValue(ThumbCornerRadiusProperty);
         set => SetValue(ThumbCornerRadiusProperty, value);
+    }
+
+    /// <summary>
+    /// Coins du slider entier (piste + pastille). Null (défaut) =
+    /// TrackCornerRadius / ThumbCornerRadius pilotent. Voir la DP.
+    /// </summary>
+    public CornerRadius? CornerRadius
+    {
+        get => (CornerRadius?)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
     }
 
     public bool Neon
@@ -582,6 +618,44 @@ public class SliderCustom : Slider
     {
         double v = (double)baseValue;
         return double.IsFinite(v) ? Math.Max(0, v) : 6.0;
+    }
+
+    // Coin effectif (v58) : CornerRadius (général, nullable) prime
+    // sur le réglage fin quand il est posé. Entrées :
+    // [0] CornerRadius (CornerRadius?), [1] TrackCornerRadius ou
+    // ThumbCornerRadius (CornerRadius). Un CornerRadius ne peut
+    // pas contenir de NaN (son constructeur le refuse) : rien à
+    // assainir ici.
+    // Garde géométrique des rayons (v58, W8 — même garde que
+    // ScrollViewerCustom.CoerceCornerRadius, RA5.8) : chaque coin
+    // non fini ou négatif devient 0, pour que la Border ne
+    // reçoive jamais un rayon illisible (NaN = géométrie NaN).
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+    {
+        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+    }
+
+    private class EffectiveCornerRadiusConverter : IMultiValueConverter
+    {
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (values.Length > 0 && values[0] is CornerRadius general) return general;
+            if (values.Length > 1 && values[1] is CornerRadius fin) return fin;
+            return new CornerRadius(1000);
+        }
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
     }
 
     /// <summary>
@@ -895,13 +969,28 @@ public class SliderCustom : Slider
         // Piste
         FrameworkElementFactory track = new(typeof(Border));
         track.Name = "trackBorder";
-        // Forme pilotée par TrackCornerRadius (binding dynamique)
+        // Forme pilotée par CornerRadius si elle est posée, sinon
+        // TrackCornerRadius (v58, EffectiveCornerRadiusConverter).
+        MultiBinding trackCornerBinding = new() { Converter = new EffectiveCornerRadiusConverter() };
+        trackCornerBinding.Bindings.Add(new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+        trackCornerBinding.Bindings.Add(new WPF.Data.Binding(nameof(TrackCornerRadius)) { RelativeSource = templatedParent });
         track.SetBinding(
             Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(TrackCornerRadius)) { RelativeSource = templatedParent });
+            trackCornerBinding);
         track.SetBinding(
             Border.BackgroundProperty,
             new WPF.Data.Binding(nameof(TrackBrush)) { RelativeSource = templatedParent });
+        // Bordure (audit Bordure v58) : BorderBrush /
+        // BorderThickness héritées de Control encadrent la piste,
+        // comme le WPF standard. Défauts null / 0 = aucune bordure
+        // visible, comme avant ; posées (XAML ou Style), elles
+        // dessinent le contour de la piste.
+        track.SetBinding(
+            Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        track.SetBinding(
+            Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
 
         if (vertical)
         {
@@ -923,13 +1012,25 @@ public class SliderCustom : Slider
         // Pastille : template avec bindings vers le SliderCustom
         Controls.ControlTemplate thumbTemplate = new(typeof(Thumb));
         FrameworkElementFactory thumbBorder = new(typeof(Border));
-        // Forme pilotée par ThumbCornerRadius (binding dynamique)
+        // Forme pilotée par CornerRadius si elle est posée, sinon
+        // ThumbCornerRadius (v58, EffectiveCornerRadiusConverter).
+        MultiBinding thumbCornerBinding = new() { Converter = new EffectiveCornerRadiusConverter() };
+        thumbCornerBinding.Bindings.Add(new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = ancestor });
+        thumbCornerBinding.Bindings.Add(new WPF.Data.Binding(nameof(ThumbCornerRadius)) { RelativeSource = ancestor });
         thumbBorder.SetBinding(
             Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(ThumbCornerRadius)) { RelativeSource = ancestor });
+            thumbCornerBinding);
         thumbBorder.SetBinding(
             Border.BackgroundProperty,
             new WPF.Data.Binding(nameof(ThumbBrush)) { RelativeSource = ancestor });
+        // Bordure (audit Bordure v58) : même contour hérité que la
+        // piste, autour de la pastille.
+        thumbBorder.SetBinding(
+            Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = ancestor });
+        thumbBorder.SetBinding(
+            Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = ancestor });
         thumbBorder.SetBinding(
             Border.WidthProperty,
             new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });

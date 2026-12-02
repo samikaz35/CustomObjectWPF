@@ -1,6 +1,6 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ProgressBarCustom.cs:129 le 2026-12-01 — adaptations : callback de coercition DP -> fonction pure (v57, W3) : le cast du contrôle est retiré, Minimum/Maximum deviennent des paramètres ; corps inchangé (lo = NaN ? 0 : Minimum, hi = NaN ? lo : Maximum, hi < lo -> hi = lo, NaN ou sous lo -> lo, au-dessus de hi -> hi).
-// Extrait de CircularProgressBarCustom.cs:142 le 2026-12-01 — adaptations : même coercition côté anneau (RA5.8 : un même défaut partout) ; les tests vérifient que barre et anneau donnent le même résultat.
+// Extrait de ProgressBarCustom.cs:129 le 2026-12-02 — adaptations : callback de coercition DP -> fonction pure (v57, W3) : le cast du contrôle est retiré, Minimum/Maximum deviennent des paramètres ; corps inchangé (lo = NaN ? 0 : Minimum, hi = NaN ? lo : Maximum, hi < lo -> hi = lo, NaN ou sous lo -> lo, au-dessus de hi -> hi).
+// Extrait de CircularProgressBarCustom.cs:142 le 2026-12-02 — adaptations : même coercition côté anneau (RA5.8 : un même défaut partout) ; les tests vérifient que barre et anneau donnent le même résultat.
 
 #nullable enable
 

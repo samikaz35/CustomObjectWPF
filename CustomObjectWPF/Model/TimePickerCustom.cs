@@ -136,7 +136,7 @@ public class TimePickerCustom : Control
             nameof(WatermarkColor),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
     /// <summary>
@@ -636,7 +636,7 @@ public class TimePickerCustom : Control
         // MinWidth 120 (et non 160 comme le DatePicker) : une heure
         // ("14:30") est plus courte qu'une date ("18/11/2026").
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 120.0);
@@ -651,6 +651,12 @@ public class TimePickerCustom : Control
         // XAML pour le corriger. Un attribut en XAML reprend le dessus
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
+
+        // Retrait du parent sélecteur ouvert (v58, VIE-02) : on
+        // ferme proprement au déchargement (voir
+        // OnUnloadedFermerPopup). Branché ici, une fois : le
+        // template reconstruit (TimeFormat) ne le débranche pas.
+        Unloaded += OnUnloadedFermerPopup;
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -1162,7 +1168,12 @@ public class TimePickerCustom : Control
     // On surveille la position tant que le sélecteur est ouvert.
     private void Popup_Opened(object? sender, EventArgs e)
     {
+        // Garde VIE-02 (v58) : sans PresentationSource (contrôle
+        // déconnecté de l'arbre), PointToScreen lèverait
+        // InvalidOperationException — on ne démarre pas le suivi.
+        if (PresentationSource.FromVisual(this) == null) return;
         _dernierePosition = PointToScreen(new Point(0, 0));
+        LayoutUpdated -= SuivreCible;
         LayoutUpdated += SuivreCible;
     }
 
@@ -1171,9 +1182,27 @@ public class TimePickerCustom : Control
         LayoutUpdated -= SuivreCible;
     }
 
+    // Retrait du parent pendant que le sélecteur est ouvert
+    // (v58, VIE-02) : on ferme proprement — IsDropDownOpen à
+    // faux lève DropDownClosed comme une fermeture normale
+    // (callback du DP) et ferme la Popup (binding TwoWay), qui
+    // se désabonne de LayoutUpdated dans Popup_Closed. Sans ça,
+    // le suivi appelait PointToScreen sur un visuel déconnecté
+    // et plantait, et la Popup restait orpheline. Ré-ajouté au
+    // parent, le contrôle rouvre normalement.
+    private void OnUnloadedFermerPopup(object sender, RoutedEventArgs e)
+    {
+        LayoutUpdated -= SuivreCible;
+        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
     private void SuivreCible(object? sender, EventArgs e)
     {
         if (_timePopup == null || !_timePopup.IsOpen) return;
+        // Garde VIE-02 (v58) : déconnecté de l'arbre (retrait du
+        // parent en cours), PointToScreen lèverait — on laisse
+        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
+        if (PresentationSource.FromVisual(this) == null) return;
 
         Point position = PointToScreen(new Point(0, 0));
         if (position != _dernierePosition)
@@ -1430,7 +1459,7 @@ public class TimePickerCustom : Control
     // même voile gris qu'avant (12 % noir), pour ne pas changer le
     // look par défaut (RA5.1 / RA3.6.c).
     private static readonly Brush DefaultClockButtonHoverBackground =
-        new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
+        PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
 
     /// <summary>
     /// Template des boutons du contrôle (bouton horloge + flèches
@@ -1669,7 +1698,7 @@ public class TimePickerCustom : Control
                 RelativeSource = templatedParent,
                 TargetNullValue = Media.Brushes.White
             });
-        dropBorder.SetValue(Controls.Border.BorderBrushProperty, new SolidColorBrush(
+        dropBorder.SetValue(Controls.Border.BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
         dropBorder.SetBinding(

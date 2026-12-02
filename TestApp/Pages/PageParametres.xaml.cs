@@ -45,6 +45,13 @@ public partial class PageParametres : UserControl
         cboLangue.ItemsSource = _langues;
         Langues.LangueChangee += Rafraichir;
         Rafraichir();
+
+        // Démo W14 (v58) : MaxLength=8 en XAML, mot de passe de
+        // 20 caractères posé en code — précédent WPF : la valeur
+        // est conservée et affichée en entier (20 points), la
+        // frappe ne peut plus ajouter, l'effacement reste
+        // possible. Voir NOTES-TEST.md section 9.
+        txtMotDePasse.Password = "mot-de-passe-20-car!";
     }
 
     /// <summary>Recharge tous les contrôles depuis les paramètres.</summary>

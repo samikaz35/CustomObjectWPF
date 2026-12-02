@@ -130,6 +130,13 @@ internal sealed class ValCategorie
     public override string ToString() => Nom;
 }
 
+/// <summary>Item dont le getter Nom lève (sémantique C8 : texte vide, pas de crash).</summary>
+internal sealed class ValGetterPiege
+{
+    public string Nom => throw new InvalidOperationException("boom stress : getter piégé");
+    public override string ToString() => "Piégé";
+}
+
 // =====================================================================
 // VAL-01 — SliderCustom : bornes, NaN, pas, ticks, clavier
 // =====================================================================
@@ -498,8 +505,8 @@ public sealed class ValNumericBornes : ScenarioBase
     public override string Titre => "NumericUpDown : bornes NaN/inversées, Increment NaN, Format invalide";
     public override string Controle => "NumericUpDownCustom";
     public override string Description =>
-        "Value NaN/infinie/très hors bornes, Minimum > Maximum et Minimum NaN (le Clamp " +
-        "renonce alors à borner — W4 ouvert), Increment 0/négatif/NaN/infini aux flèches et à la " +
+        "Value NaN/infinie/très hors bornes, Minimum > Maximum et bornes NaN (corrigés " +
+        "v58, W4 : Maximum remonte à Minimum, NaN → 0/100, Increment non fini → 1), Increment 0/négatif/NaN/infini aux flèches et à la " +
         "molette, saisies « 1e999 », « NaN », « abc », « 1 000 » (séparateurs de milliers v57), " +
         "Format « Q » et guillemet non fermé (repli nombre brut depuis la v57, C5).";
 
@@ -526,13 +533,26 @@ public sealed class ValNumericBornes : ScenarioBase
             Exiger(n.Value == attendu, $"Value={pose} : relu {n.Value}, attendu {attendu}");
         }
 
-        // Minimum > Maximum : Clamp renonce (Minimum <= Maximum faux) → plus aucun bornage.
+        // Minimum > Maximum (W4 corrigé v58) : Maximum remonte à
+        // Minimum (précédent RangeSlider), le bornage tient.
         n.Minimum = 200;
+        await ctx.PomperAsync();
+        ctx.Journal($"Minimum=200>Maximum=100 → Maximum relu {n.Maximum}");
+        Exiger(n.Maximum == 200,
+            $"Bornes inversées : Maximum relu {n.Maximum}, attendu 200 (remonté à Minimum, W4)");
         n.Value = 1e12;
         await ctx.PomperAsync();
-        ctx.Journal($"Minimum=200>Maximum=100, Value=1e12 → relu {n.Value}");
-        Exiger(ValAide.Fini(n.Value) && n.Value >= 100 && n.Value <= 200,
-            $"Minimum>Maximum : Value relu {n.Value}, attendu borné dans [100, 200] (aucun bornage appliqué)");
+        ctx.Journal($"Minimum=200, Maximum remonté, Value=1e12 → relu {n.Value}");
+        Exiger(n.Value == 200,
+            $"Bornes inversées : Value relu {n.Value}, attendu 200 borné");
+        // Cas lot D : Minimum=100, Maximum=0 posé ensuite.
+        n.Minimum = 0; n.Maximum = 100; n.Value = 50;
+        n.Minimum = 100; n.Maximum = 0;
+        await ctx.PomperAsync();
+        ctx.Journal($"Minimum=100 puis Maximum=0 → Maximum relu {n.Maximum}, Value relu {n.Value}");
+        Exiger(n.Maximum == 100 && n.Value == 100,
+            $"Minimum=100/Maximum=0 : Maximum relu {n.Maximum}, Value relu {n.Value}, attendus 100/100");
+        n.Minimum = 0; n.Maximum = 100; n.Value = 50;
         n.Minimum = double.NaN;
         n.Value = 500;
         await ctx.PomperAsync();
@@ -560,16 +580,20 @@ public sealed class ValNumericBornes : ScenarioBase
         ValAide.LeverTouche(boite!, Key.Up);
         await ctx.PomperAsync();
         Exiger(n.Value == 50, $"Increment=-5 + flèche haut : Value {n.Value}, attendu 50 (sens inversé)");
+        // Increment non fini (W4 corrigé v58) : coercé à 1 (défaut),
+        // la flèche avance d'un pas — ni téléportation à 0, ni gel.
         n.Increment = double.NaN;
+        Exiger(n.Increment == 1, $"Increment=NaN : relu {n.Increment}, attendu 1 (coercé, W4)");
         ValAide.LeverTouche(boite!, Key.Up);
         await ctx.PomperAsync();
-        ctx.Journal($"Increment=NaN + flèche haut : Value 50 → {n.Value}");
-        Exiger(n.Value == 50,
-            $"Increment=NaN + flèche haut : Value relu {n.Value}, attendu 50 inchangé (pas invalide ignoré, pas téléportation)");
+        ctx.Journal($"Increment=NaN (coercé 1) + flèche haut : Value 50 → {n.Value}");
+        Exiger(n.Value == 51,
+            $"Increment=NaN + flèche haut : Value relu {n.Value}, attendu 51 (pas de 1)");
         n.Increment = double.PositiveInfinity;
+        Exiger(n.Increment == 1, $"Increment=+Infini : relu {n.Increment}, attendu 1 (coercé, W4)");
         ValAide.LeverTouche(boite!, Key.Up);
         await ctx.PomperAsync();
-        Exiger(n.Value == 100, $"Increment=+Infini + flèche haut : Value {n.Value}, attendu 100 (borné)");
+        Exiger(n.Value == 52, $"Increment=+Infini + flèche haut : Value {n.Value}, attendu 52 (pas de 1)");
         n.Increment = 2; n.Value = 50;
         ValAide.LeverMolette(n, 120);
         await ctx.PomperAsync();
@@ -657,8 +681,8 @@ public sealed class ValRatingArrondis : ScenarioBase
     public override string Description =>
         "Arrondi entier et demi-icône aux frontières (4.24/4.25/4.5/4.75), Maximum qui " +
         "descend sous Value, Maximum 0 et négatif, bascule AllowHalfIcons avec valeur " +
-        "fractionnaire, IconSize/IconSpacing NaN et négatifs (Math.Max(0, NaN) = NaN " +
-        "dans RebuildIcons : Thickness NaN lève).";
+        "fractionnaire, IconSize/IconSpacing NaN et négatifs (corrigés v58, W8 : " +
+        "coercitions DP — non fini → défaut 24/4, lecture = valeur effective).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -748,19 +772,29 @@ public sealed class ValRatingArrondis : ScenarioBase
                 $"IconSize=NaN : DesiredSize {r.DesiredSize} contient NaN");
         }
         catch (Exception ex) { fautes.Add($"IconSize=NaN : exception {ex.GetType().Name} : {ex.Message}"); }
+        // Coercitions W8 (v58) : la lecture retourne la valeur
+        // effective (non fini → défaut, négatif → borne).
+        Exiger(r.IconSize == 24, $"IconSize=NaN : relu {r.IconSize}, attendu 24 (défaut coercé, W8)");
+        r.IconSize = -5;
+        Exiger(r.IconSize == 1, $"IconSize=-5 : relu {r.IconSize}, attendu 1 (borne basse)");
+        r.IconSize = double.PositiveInfinity;
+        Exiger(r.IconSize == 24, $"IconSize=+Infini : relu {r.IconSize}, attendu 24");
         r.IconSize = 24;
         try
         {
             r.IconSpacing = double.NaN;
             await ctx.PomperAsync();
-            ctx.Journal($"IconSpacing=NaN : survécu, DesiredSize {r.DesiredSize}");
+            ctx.Journal($"IconSpacing=NaN : relu {r.IconSpacing}, DesiredSize {r.DesiredSize}");
+            Exiger(r.IconSpacing == 4, $"IconSpacing=NaN : relu {r.IconSpacing}, attendu 4 (défaut coercé, W8)");
+            Exiger(!double.IsNaN(r.DesiredSize.Width), $"IconSpacing=NaN : DesiredSize {r.DesiredSize} contient NaN");
         }
         catch (Exception ex) { fautes.Add($"IconSpacing=NaN : exception {ex.GetType().Name} : {ex.Message}"); }
         try
         {
             r.IconSpacing = -100;
             await ctx.PomperAsync();
-            ctx.Journal($"IconSpacing=-100 : survécu, DesiredSize {r.DesiredSize}");
+            ctx.Journal($"IconSpacing=-100 : relu {r.IconSpacing}, DesiredSize {r.DesiredSize}");
+            Exiger(r.IconSpacing == 0, $"IconSpacing=-100 : relu {r.IconSpacing}, attendu 0 (borne basse)");
         }
         catch (Exception ex) { fautes.Add($"IconSpacing=-100 : exception {ex.GetType().Name} : {ex.Message}"); }
         r.IconSpacing = 4;
@@ -1038,6 +1072,11 @@ public sealed class ValPaginationBornes : ScenarioBase
         await ctx.PomperAsync();
         ctx.Journal($"TotalPages=10 de retour → CurrentPage relu {pg.CurrentPage}");
         Bornes(pg, "TotalPages=10 de retour");
+        // W5 (v58) : la page coercée à 1 pendant TotalPages=0 est
+        // la valeur persistée — au retour, CurrentPage vaut 1,
+        // pas l'ancien 99999 ressuscité.
+        Exiger(pg.CurrentPage == 1,
+            $"Retour TotalPages=10 : CurrentPage relu {pg.CurrentPage}, attendu 1 (coercition W5 persistée)");
 
         pg.TotalPages = -3;
         Exiger(pg.TotalPages == 0, $"TotalPages=-3 : relu {pg.TotalPages}, attendu 0");
@@ -1291,8 +1330,8 @@ public sealed class ValComboItemsSource : ScenarioBase
     public override string Description =>
         "ItemsSource null/vide/50 000 items, demandes en attente (SelectedIndex/Value " +
         "posés avant les items, croissance ObservableCollection), remplacement pendant " +
-        "dropdown ouvert, énumérateur qui lève en plein milieu (le cache garde-t-il " +
-        "les anciens items ?), ItemsSource = chaîne (IEnumerable<char>).";
+        "dropdown ouvert, énumérateur qui lève en plein milieu (corrigé v58, W6 : " +
+        "cache vidé, sélection effacée, aucune exception propagée), ItemsSource = chaîne (IEnumerable<char>).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
     public override long SeuilLentMs => 10000;
@@ -1409,15 +1448,20 @@ public sealed class ValComboItemsSource : ScenarioBase
         {
             fautes.Add($"Énumérateur qui lève : exception inattendue {ex.GetType().Name} : {ex.Message}");
         }
-        ctx.Journal($"Après énumérateur défaillant (levé={leve}) : Index {combo.SelectedIndex}, Item {combo.SelectedItem}");
-        if (leve)
-        {
-            combo.SelectedIndex = 0;
-            await ctx.PomperAsync();
-            ctx.Journal($"Pose SelectedIndex=0 après échec → Item relu {combo.SelectedItem}");
-            Exiger(combo.SelectedItem == null && combo.SelectedIndex == -1,
-                $"Énumérateur qui lève : SelectedIndex=0 sélectionne « {combo.SelectedItem} » issu de l'ancien cache alors que ItemsSource est l'énumérateur défaillant (état incohérent)");
-        }
+        ctx.Journal($"Après énumérateur défaillant (levé={leve}) : Index {combo.SelectedIndex}, Item {combo.SelectedItem}, liste interne {listeInterne?.Items.Count}");
+        // W6 corrigé (v58) : l'énumération qui lève donne une
+        // source vide — pas d'exception propagée, pas d'ancien
+        // cache, sélection effacée.
+        Exiger(!leve, "Énumérateur qui lève : exception propagée à la pose, attendu source vide sans crash (W6)");
+        Exiger(combo.SelectedIndex == -1 && combo.SelectedItem == null,
+            $"Énumérateur qui lève : Index relu {combo.SelectedIndex}/Item {combo.SelectedItem}, attendu -1/null (sélection effacée, W6)");
+        Exiger(listeInterne != null && listeInterne.Items.Count == 0,
+            $"Énumérateur qui lève : liste interne {listeInterne?.Items.Count} items, attendu 0 (cache vidé, W6)");
+        combo.SelectedIndex = 0;
+        await ctx.PomperAsync();
+        ctx.Journal($"Pose SelectedIndex=0 après échec → Index relu {combo.SelectedIndex}, Item relu {combo.SelectedItem}");
+        Exiger(combo.SelectedItem == null && combo.SelectedIndex == -1,
+            $"Énumérateur qui lève : SelectedIndex=0 sélectionne « {combo.SelectedItem} » issu de l'ancien cache (état incohérent, W6)");
 
         // ItemsSource = chaîne : IEnumerable<char>.
         combo.ItemsSource = "abc";
@@ -1570,8 +1614,8 @@ public sealed class ValAutoCompleteFrappe : ScenarioBase
     public override string Titre => "AutoComplete : frappe rapide 20 000 items, DisplayMemberPath invalide";
     public override string Controle => "AutoCompleteBoxCustom";
     public override string Description =>
-        "50 changements de texte sur 20 000 objets avec DisplayMemberPath (GetProperty " +
-        "par réflexion à chaque item à chaque frappe, sans cache), DisplayMemberPath " +
+        "50 changements de texte sur 20 000 objets avec DisplayMemberPath (cache " +
+        "PropertyInfo v58, W7 : sémantique de résolution inchangée), DisplayMemberPath " +
         "inexistant et imbriqué, choix au clavier (flèche + Entrée), MaxSuggestions " +
         "3 et -1, ItemsSource null et remplacée pendant l'ouverture.";
 
@@ -1682,6 +1726,22 @@ public sealed class ValAutoCompleteFrappe : ScenarioBase
         Exiger(liste != null && liste.Items.Count > 3,
             $"MaxSuggestions=-1 : {liste?.Items.Count} suggestions, attendu > 3 (illimité)");
         ac.MaxSuggestions = 0;
+
+        // Getter qui lève (sémantique C8 préservée par le cache
+        // W7) : texte vide pour l'item piégé, aucune suggestion
+        // pour lui, pas de crash ; l'item sain reste trouvable.
+        ac.DisplayMemberPath = "Nom";
+        ac.ItemsSource = new List<object> { new ValGetterPiege(), new ValCategorie { Id = 7, Nom = "Pomme saine" } };
+        ac.Text = "Pomme";
+        await ctx.PomperAsync();
+        ctx.Journal($"Getter piégé + item sain, texte « Pomme » → ouvert {ac.IsDropDownOpen}, suggestions {liste?.Items.Count}");
+        Exiger(ac.IsDropDownOpen && liste != null && liste.Items.Count == 1,
+            $"Getter piégé : {liste?.Items.Count} suggestions, attendu 1 (seul l'item sain, sans crash)");
+        ac.Text = "Piégé";
+        await ctx.PomperAsync();
+        Exiger(!ac.IsDropDownOpen,
+            $"Getter piégé : IsDropDownOpen relu {ac.IsDropDownOpen}, attendu fermé (texte vide, aucun match)");
+        ac.ItemsSource = items;
 
         // ItemsSource null et remplacement pendant ouverture.
         ac.ItemsSource = null!;
@@ -2121,9 +2181,8 @@ public sealed class ValTagBoxContrat : ScenarioBase
     public override string Controle => "TagBoxCustom";
     public override string Description =>
         "TryAddTag (trim, vide, doublon, MaxTags), AddTagsFromText avec virgules, " +
-        "retours ligne, point-virgules et tabulations (séparateur virgule seulement : " +
-        "les collages Excel/Word donnent des tags avec caractères de contrôle " +
-        "embarqués), Tags.Add direct (contournement documenté), Tags null, événements.";
+        "retours ligne, point-virgules et tabulations (séparateurs Excel v58, W8 : " +
+        ", ; tabulations et retours découpent), Tags.Add direct (contournement documenté), Tags null, événements.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -2161,16 +2220,25 @@ public sealed class ValTagBoxContrat : ScenarioBase
         Exiger(retour == 2, $"AddTagsFromText : retour {retour}, attendu 2 (C#, XAML ; WPF et C# doublons refusés)");
         Exiger(tb.Tags.Count == 3, $"Après collage virgules : {tb.Tags.Count} tags, attendu 3");
 
-        // Collage multiligne / Excel : retours ligne, point-virgules, tabulations.
+        // Collage multiligne / Excel (W8 v58) : chaque séparateur
+        // découpe — comptes exacts, aucun caractère embarqué.
         retour = tb.AddTagsFromText("un\ndeux;trois\tquatre");
         await ctx.PomperAsync();
         ctx.Journal($"Collage multiligne → retour {retour}, Tags [{string.Join(" | ", tb.Tags.Select(t => t.Replace("\n", "\\n").Replace("\t", "\\t")))}]");
+        Exiger(retour == 4,
+            $"Collage multiligne : retour {retour}, attendu 4 (un, deux, trois, quatre — séparateurs W8)");
         Exiger(!tb.Tags.Any(t => t.Contains('\n') || t.Contains('\t') || t.Contains(';')),
-            $"Collage multiligne : tags [{string.Join(" | ", tb.Tags)}] contiennent retours ligne/tabulations/point-virgules embarqués (séparateur virgule seulement)");
+            $"Collage multiligne : tags [{string.Join(" | ", tb.Tags)}] contiennent retours ligne/tabulations/point-virgules embarqués");
         retour = tb.AddTagsFromText("cinq\r\nsix");
         await ctx.PomperAsync();
+        Exiger(retour == 2, $"Collage CRLF : retour {retour}, attendu 2 (cinq, six)");
         Exiger(!tb.Tags.Any(t => t.Contains('\r') || t.Contains('\n')),
             $"Collage CRLF : un tag contient un retour de ligne embarqué [{string.Join(" | ", tb.Tags)}]");
+        // Grille Excel 3×3 via l'API (le collage presse-papiers
+        // réel est couvert par VAL-36).
+        retour = tb.AddTagsFromText("g1\tg2\tg3\r\ng4\tg5\tg6\r\ng7\tg8\tg9");
+        await ctx.PomperAsync();
+        Exiger(retour == 9, $"Grille Excel 3×3 : retour {retour}, attendu 9 tags");
 
         // MaxTags et contournement direct documenté.
         tb.Tags = new ObservableCollection<string>();
@@ -2226,20 +2294,23 @@ public sealed class ValTagBoxContrat : ScenarioBase
         await ctx.PomperAsync();
         Exiger(changements == 5, $"Tags.Clear : TagsChanged {changements}, attendu 5 (Reset compté)");
 
-        // Espacement NaN : Math.Max(0, NaN) = NaN → Thickness NaN ?
+        // Espacement assaini (W8 v58) : NaN/négatif coercés à 0,
+        // lecture = valeur effective.
         tb.Tags = new ObservableCollection<string> { "a", "b" };
         try
         {
             tb.TagSpacing = double.NaN;
             await ctx.PomperAsync();
-            ctx.Journal("TagSpacing=NaN : survécu");
+            ctx.Journal($"TagSpacing=NaN : relu {tb.TagSpacing}");
+            Exiger(tb.TagSpacing == 0, $"TagSpacing=NaN : relu {tb.TagSpacing}, attendu 0 (coercé, W8)");
         }
         catch (Exception ex) { fautes.Add($"TagSpacing=NaN : exception {ex.GetType().Name} : {ex.Message}"); }
         try
         {
             tb.TagSpacing = -5;
             await ctx.PomperAsync();
-            ctx.Journal("TagSpacing=-5 : survécu");
+            ctx.Journal($"TagSpacing=-5 : relu {tb.TagSpacing}");
+            Exiger(tb.TagSpacing == 0, $"TagSpacing=-5 : relu {tb.TagSpacing}, attendu 0 (coercé, W8)");
         }
         catch (Exception ex) { fautes.Add($"TagSpacing=-5 : exception {ex.GetType().Name} : {ex.Message}"); }
 
@@ -2257,9 +2328,9 @@ public sealed class ValTagBoxPerf : ScenarioBase
     public override string Titre => "TagBox : 1000 tags, ajout et retrait en rafale";
     public override string Controle => "TagBoxCustom";
     public override string Description =>
-        "Pose de 1000 tags d'un coup, 1000 TryAddTag puis 1000 RemoveTag en rafale : " +
-        "chaque changement reconstruit toutes les pastilles (RebuildTags), le retrait " +
-        "complet est donc en O(n²). Durées et comptes d'événements vérifiés.";
+        "Pose de 1000 tags d'un coup, 1000 TryAddTag puis 1000 RemoveTag en rafale, " +
+        "et AddTagsFromText de 1000 tags (v58, W8 : un seul RebuildTags pour le lot, " +
+        "événements toujours un par un). Durées et comptes d'événements vérifiés.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
     public override long SeuilLentMs => 8000;
@@ -2320,7 +2391,32 @@ public sealed class ValTagBoxPerf : ScenarioBase
         Exiger(tb.Tags.Count == 1000, $"Ajout rafale : {tb.Tags.Count} tags, attendu 1000");
         Exiger(changements == 1000, $"Ajout rafale : TagsChanged {changements} levées, attendu 1000");
         Exiger(dureeAjout < 8000,
-            $"Ajout de 1000 tags : {dureeAjout} ms, attendu < 8000 ms (RebuildTags complet à chaque ajout = O(n²))");
+            $"Ajout de 1000 tags : {dureeAjout} ms, attendu < 8000 ms (TryAddTag un par un : un rebuild par ajout)");
+
+        // Lot AddTagsFromText (W8 v58) : 1000 tags en un appel =
+        // un seul RebuildTags (suspension pendant le lot), mais
+        // TagsChanged part toujours un par un. Le lot doit être
+        // nettement plus rapide que les 1000 TryAddTag ci-dessus.
+        tb.Tags = new ObservableCollection<string>();
+        await ctx.PomperAsync();
+        changements = 0;
+        string lotTexte = string.Join(",", Enumerable.Range(0, 1000).Select(i => $"lot{i}"));
+        int retourLot = 0;
+        long dureeLot = await ctx.ChronometrerAsync("AddTagsFromText 1000 tags (lot)", async () =>
+        {
+            retourLot = tb.AddTagsFromText(lotTexte);
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"Lot 1000 : retour {retourLot}, {dureeLot} ms, TagsChanged {changements}, total {tb.Tags.Count} (TryAddTag un par un : {dureeAjout} ms)");
+        Exiger(retourLot == 1000 && tb.Tags.Count == 1000,
+            $"Lot 1000 : retour {retourLot}/total {tb.Tags.Count}, attendu 1000/1000");
+        Exiger(changements == 1000,
+            $"Lot 1000 : TagsChanged {changements} levées, attendu 1000 (événements un par un malgré le rebuild unique)");
+        Exiger(dureeLot < 3000,
+            $"Lot 1000 tags : {dureeLot} ms, attendu < 3000 ms (un seul RebuildTags, W8)");
+        if (panneau != null)
+            Exiger(panneau.Children.Count == 1001,
+                $"Rendu lot 1000 : {panneau.Children.Count} enfants, attendu 1001");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
@@ -2333,13 +2429,13 @@ public sealed class ValColorPickerHex : ScenarioBase
 {
     public override string Id => "VAL-15";
     public override string Groupe => "Valeurs extrêmes";
-    public override string Titre => "ColorPicker : hex invalides, alpha perdu, #AARRGGBB refusé";
+    public override string Titre => "ColorPicker : hex invalides, alpha conservé, #AARRGGBB et #ARGB acceptés";
     public override string Controle => "ColorPickerCustom";
     public override string Description =>
-        "TryParseHex sur « #GGGGGG », « #12 », « rouge », vide, formes courtes et " +
-        "#AARRGGBB (8 chiffres, accepté par ColorConverter WPF mais refusé ici), " +
-        "validation du champ Hex à Entrée, alpha 0/128 perdu au round-trip hex et " +
-        "aux curseurs RGB (FromRgb), PresetColors null et 500 préréglages.";
+        "TryParseHex sur « #GGGGGG », « #12 », « rouge », vide, formes courtes, " +
+        "#AARRGGBB (8 chiffres) et #ARGB (4 chiffres, v58 W9), round-trip ToHex " +
+        "exact avec alpha, validation du champ Hex à Entrée (9 caractères), alpha " +
+        "0/128 conservé au round-trip hex et aux curseurs RGB, PresetColors null et 500 préréglages.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -2362,6 +2458,8 @@ public sealed class ValColorPickerHex : ScenarioBase
             (null, false, default),
             ("#80FF0000", true, Color.FromArgb(0x80, 0xFF, 0x00, 0x00)),
             ("#FFFF0000", true, Colors.Red),
+            ("#1234", true, Color.FromArgb(0x11, 0x22, 0x33, 0x44)),
+            ("#00FF0000", true, Color.FromArgb(0x00, 0xFF, 0x00, 0x00)),
         };
         foreach ((string? texte, bool attendu, Color couleur) in cas)
         {
@@ -2371,7 +2469,18 @@ public sealed class ValColorPickerHex : ScenarioBase
             if (ok && attendu)
                 Exiger(relu == couleur, $"TryParseHex « {texte} » : couleur {relu}, attendu {couleur}");
         }
-        ctx.Journal($"ToHex(alpha 128, rouge) → {ColorPickerCustom.ToHex(Color.FromArgb(128, 255, 0, 0))} (alpha absent du format)");
+        // Round-trip ToHex exact (W9 v58) : alpha < 255 émet
+        // #AARRGGBB, opaque émet #RRGGBB, et TryParseHex relit
+        // la même couleur bit à bit.
+        foreach (Color c in new[] { Colors.Red, Color.FromArgb(128, 255, 0, 0), Color.FromArgb(0, 255, 0, 0), Color.FromArgb(0x11, 0x22, 0x33, 0x44), Color.FromArgb(254, 1, 2, 3) })
+        {
+            string hex = ColorPickerCustom.ToHex(c);
+            bool reluOk = ColorPickerCustom.TryParseHex(hex, out Color relu);
+            ctx.Journal($"Round-trip {c} → « {hex} » → {relu} (ok={reluOk})");
+            Exiger(reluOk && relu == c, $"Round-trip hex : {c} → « {hex} » → {relu}, attendu identique");
+            Exiger(hex.Length == (c.A == 255 ? 7 : 9),
+                $"ToHex({c}) : « {hex} » fait {hex.Length} caractères, attendu {(c.A == 255 ? 7 : 9)}");
+        }
 
         var picker = new ColorPickerCustom { SelectedColor = Colors.Red, Width = 250 };
         ctx.Zone.Children.Add(picker);
@@ -2402,6 +2511,24 @@ public sealed class ValColorPickerHex : ScenarioBase
             Exiger(hex != null && hex.Text == ColorPickerCustom.ToHex(avant),
                 $"Hex invalide « {invalide} » : champ relu « {hex?.Text} », attendu restauré « {ColorPickerCustom.ToHex(avant)} »");
         }
+        // Champ hex : 9 caractères acceptés (W9), alpha posé par
+        // le champ et confirmé.
+        {
+            TextBox? hexNeuf = null;
+            picker.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            hexNeuf = ValAide.Partie<TextBox>(picker, "hexBox");
+            Exiger(hexNeuf != null && hexNeuf.MaxLength == 9,
+                $"Champ hex : MaxLength relu {hexNeuf?.MaxLength}, attendu 9 (W9)");
+            picker.IsDropDownOpen = false;
+            await ctx.PomperAsync();
+        }
+        confirmes = 0;
+        await ValiderHex("#80FF0000");
+        ctx.Journal($"Hex « #80FF0000 » → SelectedColor {picker.SelectedColor}, confirmés {confirmes}");
+        Exiger(picker.SelectedColor == Color.FromArgb(0x80, 0xFF, 0x00, 0x00),
+            $"Hex alpha : SelectedColor relu {picker.SelectedColor}, attendu #80FF0000");
+        Exiger(confirmes == 1, $"Hex alpha + Entrée : ColorConfirmed levé {confirmes} fois, attendu 1");
         confirmes = 0;
         await ValiderHex("#00FF00");
         ctx.Journal($"Hex « #00FF00 » → SelectedColor {picker.SelectedColor}, confirmés {confirmes}");
@@ -2566,6 +2693,24 @@ public sealed class ValColorPickerCycles : ScenarioBase
         await ctx.PomperAsync();
         ctx.Journal($"Échap après IsEmpty=true → IsEmpty relu {picker.IsEmpty}, ouvert {picker.IsDropDownOpen}");
         Exiger(!picker.IsEmpty, $"Échap après IsEmpty : IsEmpty relu {picker.IsEmpty}, attendu restauré False");
+
+        // Alpha restauré à l'Échap (W9 v58) : ouvrir sur une
+        // couleur translucide, changer pendant la Popup, Échap
+        // restaure la couleur d'ouverture alpha compris.
+        picker.AllowEmpty = false;
+        picker.SelectedColor = Color.FromArgb(0x80, 0x10, 0x20, 0x30);
+        await ctx.PomperAsync();
+        confirmes = 0;
+        picker.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        picker.SelectedColor = Color.FromArgb(0x40, 0xFF, 0x00, 0x00);
+        await ctx.PomperAsync();
+        ValAide.LeverTouche(picker, Key.Escape);
+        await ctx.PomperAsync();
+        ctx.Journal($"Échap alpha → SelectedColor relu {picker.SelectedColor} (A={picker.SelectedColor.A}), confirmés {confirmes}");
+        Exiger(picker.SelectedColor == Color.FromArgb(0x80, 0x10, 0x20, 0x30),
+            $"Échap alpha : SelectedColor relu {picker.SelectedColor}, attendu #80102030 restauré");
+        Exiger(confirmes == 0, $"Échap alpha : ColorConfirmed {confirmes}, attendu 0");
 
         // Pose hors Popup : ColorChanged sans ColorConfirmed.
         confirmes = 0; changements = 0;
@@ -3018,8 +3163,8 @@ public sealed class ValCardDividerExtremes : ScenarioBase
     public override string Description =>
         "Card : Content/Title null, titre de 100 000 caractères, 50 cartes imbriquées, " +
         "TitleFontSize NaN/négatif. Divider : LinePattern « abc », « 0,0 », « 1e999 » " +
-        "(TryParse donne Infini → DashArray infini), 10 000 nombres, Thickness " +
-        "NaN/-5/+Infini, TextSpacing NaN (Math.Max(0, NaN) = NaN), Spacing négatif.";
+        "(corrigé v58, W8 : non fini ignoré, aucun DashArray infini), 10 000 nombres, Thickness " +
+        "NaN/-5/+Infini, TextSpacing NaN/+Infini (marge automatique), Spacing négatif.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -3132,7 +3277,9 @@ public sealed class ValCardDividerExtremes : ScenarioBase
             ("Thickness=NaN", () => div.Thickness = double.NaN),
             ("Thickness=-5", () => div.Thickness = -5),
             ("Thickness=1e9", () => div.Thickness = 1e9),
+            ("Thickness=+Infini", () => div.Thickness = double.PositiveInfinity),
             ("TextSpacing=NaN", () => div.TextSpacing = double.NaN),
+            ("TextSpacing=+Infini", () => div.TextSpacing = double.PositiveInfinity),
             ("TextSpacing=-10", () => div.TextSpacing = -10),
             ("TextLineGap=NaN", () => div.TextLineGap = double.NaN),
             ("TextLineGap=+Infini", () => div.TextLineGap = double.PositiveInfinity),
@@ -3191,6 +3338,12 @@ public sealed class ValTextBoxReDoS : ScenarioBase
         "SearchBox : 100 frappes sur 20 000 suggestions, Entrée = Search.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    private static IEnumerable<object> EnumerateurPiegeSearchBox()
+    {
+        yield return "Produit piège";
+        throw new InvalidOperationException("boom stress : énumérateur SearchBox défaillant");
+    }
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -3313,6 +3466,15 @@ public sealed class ValTextBoxReDoS : ScenarioBase
         ctx.Journal($"SearchBox MaxSuggestions=4 → {listeSb?.Items.Count} suggestions");
         Exiger(listeSb != null && listeSb.Items.Count == 4,
             $"SearchBox MaxSuggestions=4 : {listeSb?.Items.Count} suggestions, attendu 4");
+        // Source piégée (W6 harmonisé v58) : énumérateur qui lève
+        // → aucune suggestion, pas de crash, dropdown fermé.
+        sb.ItemsSource = EnumerateurPiegeSearchBox();
+        sb.Text = "Produit";
+        await ctx.PomperAsync();
+        ctx.Journal($"SearchBox source piégée → ouvert {sb.IsDropDownOpen}, suggestions {listeSb?.Items.Count}");
+        Exiger(!sb.IsDropDownOpen && listeSb != null && listeSb.Items.Count == 0,
+            $"SearchBox source piégée : ouvert {sb.IsDropDownOpen}/{listeSb?.Items.Count} suggestions, attendu fermé/0 (W6)");
+        sb.ItemsSource = suggestions;
         sb.Text = "Pomme";
         await ctx.PomperAsync();
         ValAide.LeverTouche(sb, Key.Down, preview: true);

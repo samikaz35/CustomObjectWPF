@@ -68,6 +68,51 @@ public static class TestsRating
             "ClampAndSnap direct Maximum=0 -> 0 (Math.Max(0, Maximum))");
     }
 
+    public static void Test_Rating_IconColorResolution()
+    {
+        // Chaînes d'EffectiveFilledBrush / EffectiveHoverBrush /
+        // EffectiveEmptyBrush (v58) : le spécifique prime sur le
+        // général, IconColor teinte le rempli, pas le vide.
+        Cadre.VerifierEgal("Or", RatingExtrait.ResolveBrush(null, null, "Or"),
+            "Rempli : FilledBrush null, IconColor null -> or (défaut inchangé)");
+        Cadre.VerifierEgal("Rouge", RatingExtrait.ResolveBrush(null, "Rouge", "Or"),
+            "Rempli : IconColor Rouge -> rouge");
+        Cadre.VerifierEgal("Bleu", RatingExtrait.ResolveBrush("Bleu", "Rouge", "Or"),
+            "Rempli : FilledBrush Bleu prime sur IconColor Rouge (spécifique > général)");
+        Cadre.VerifierEgal("Rouge", RatingExtrait.ResolveBrush(null, null, "Rouge", "Or"),
+            "Survol : HoverBrush/FilledBrush null, IconColor Rouge -> rouge");
+        Cadre.VerifierEgal("Vert", RatingExtrait.ResolveBrush("Vert", "Bleu", "Rouge", "Or"),
+            "Survol : HoverBrush Vert prime sur tout");
+        Cadre.VerifierEgal("Bleu", RatingExtrait.ResolveBrush(null, "Bleu", "Rouge", "Or"),
+            "Survol : FilledBrush Bleu prime sur IconColor");
+        Cadre.VerifierEgal("GrisClair", RatingExtrait.ResolveBrush(null, "GrisClair"),
+            "Vide : EmptyBrush null -> gris clair (IconColor ne teinte pas les vides)");
+        Cadre.VerifierEgal("Noir", RatingExtrait.ResolveBrush("Noir", "GrisClair"),
+            "Vide : EmptyBrush Noir -> noir");
+    }
+
+    public static void Test_Rating_IconSizeSpacingCoercions()
+    {
+        // v58 (W8) : NaN / infini -> défaut, sinon borné.
+        Cadre.VerifierEgal(24.0, RatingExtrait.CoerceIconSize(double.NaN), "IconSize NaN -> 24");
+        Cadre.VerifierEgal(24.0, RatingExtrait.CoerceIconSize(double.PositiveInfinity), "IconSize +Infini -> 24");
+        Cadre.VerifierEgal(1.0, RatingExtrait.CoerceIconSize(0), "IconSize 0 -> 1");
+        Cadre.VerifierEgal(1.0, RatingExtrait.CoerceIconSize(-5), "IconSize -5 -> 1");
+        Cadre.VerifierEgal(32.0, RatingExtrait.CoerceIconSize(32), "IconSize 32 respecté");
+        Cadre.VerifierEgal(4.0, RatingExtrait.CoerceIconSpacing(double.NaN), "IconSpacing NaN -> 4 (plus de marge NaN)");
+        Cadre.VerifierEgal(4.0, RatingExtrait.CoerceIconSpacing(double.PositiveInfinity), "IconSpacing +Infini -> 4");
+        Cadre.VerifierEgal(0.0, RatingExtrait.CoerceIconSpacing(-3), "IconSpacing -3 -> 0");
+        Cadre.VerifierEgal(0.0, RatingExtrait.CoerceIconSpacing(0), "IconSpacing 0 respecté");
+        Cadre.VerifierEgal(8.0, RatingExtrait.CoerceIconSpacing(8), "IconSpacing 8 respecté");
+        foreach (double v in Cadre.FuzzDoubles(58, 2000))
+        {
+            double s = RatingExtrait.CoerceIconSize(v);
+            Cadre.Verifier(double.IsFinite(s) && s >= 1, $"CoerceIconSize({N(v)}) -> {N(s)} : fini >= 1 attendu");
+            double e = RatingExtrait.CoerceIconSpacing(v);
+            Cadre.Verifier(double.IsFinite(e) && e >= 0, $"CoerceIconSpacing({N(v)}) -> {N(e)} : fini >= 0 attendu");
+        }
+    }
+
     public static void Test_Rating_Monotone()
     {
         var valeurs = Cadre.FuzzDoubles(21, 3000).Where(v => !double.IsNaN(v)).OrderBy(v => v).ToList();

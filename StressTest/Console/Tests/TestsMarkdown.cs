@@ -184,25 +184,66 @@ public static class TestsMarkdown
 
     public static void Test_Markdown_InlineQuadratiqueCrochets()
     {
-        _ = Inline(new string('[', 100000));
-        long Mesurer(int n)
+        // Robustesse timing (v58) : l'ancienne mesure (min de 3, en
+        // millisecondes entières, un seul passage par mesure) échouait
+        // sous charge même sur base pristine — quantification à 1 ms
+        // sur des durées courtes + bruit d'ordonnancement gonflaient
+        // le ratio. La preuve visée ne change pas (scanner linéaire :
+        // ~2× par doublement, contre ~4× pour du quadratique où
+        // chaque '[' relance IndexOf(']') jusqu'à la fin) ; seule la
+        // métrologie change :
+        //  - chaque mesure répète le scan jusqu'à ~80 ms cumulées
+        //    (durée par passage = total / répétitions, en ticks) ;
+        //  - 5 rondes entrelacées, médiane par taille (pas le min :
+        //    la médiane rejette les pics de charge des deux côtés) ;
+        //  - trois tailles (100k/200k/400k) : le ratio 400k/100k
+        //    sépare nettement linéaire (~4) et quadratique (~16).
+        // Seuils : 3,0 par doublement et 7,0 pour ×4 — entre les
+        // deux régimes (milieux géométriques ~2,83 et ~8), donc un
+        // scanner redevenu quadratique échoue toujours franchement.
+        string s100 = new string('[', 100000);
+        string s200 = new string('[', 200000);
+        string s400 = new string('[', 400000);
+        _ = Inline(s100); _ = Inline(s200); _ = Inline(s400); // échauffement JIT/GC des 3 tailles
+
+        double Mesurer(string texte)
         {
             GC.Collect();
             GC.WaitForPendingFinalizers();
-            var (_, d) = Cadre.Chronometrer(() => Inline(new string('[', n)).Count);
-            return d;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int repetitions = 0;
+            do
+            {
+                _ = Inline(texte).Count;
+                repetitions++;
+            } while (sw.ElapsedMilliseconds < 80 && repetitions < 50);
+            sw.Stop();
+            return sw.Elapsed.TotalMilliseconds / repetitions;
         }
-        long t100 = long.MaxValue, t200 = long.MaxValue;
-        for (int i = 0; i < 3; i++)
+
+        var mesures100 = new List<double>();
+        var mesures200 = new List<double>();
+        var mesures400 = new List<double>();
+        for (int i = 0; i < 5; i++)
         {
-            t100 = Math.Min(t100, Mesurer(100000));
-            t200 = Math.Min(t200, Mesurer(200000));
+            mesures100.Add(Mesurer(s100));
+            mesures200.Add(Mesurer(s200));
+            mesures400.Add(Mesurer(s400));
         }
-        double ratio = t200 / (double)Math.Max(1, t100);
-        Cadre.Verifier(ratio <= 2.5,
-            $"Complexité du scanner inline sur '[' répétés (min de 3 mesures entrelacées) : 100000 en {t100} ms, 200000 en {t200} ms, " +
-            $"ratio {ratio.ToString("0.0", CultureInfo.InvariantCulture)} (attendu ~2 pour du linéaire, ~4 pour du quadratique : " +
-            "chaque '[' relance IndexOf(']') jusqu'à la fin)");
+        static double Mediane(List<double> valeurs)
+        {
+            var triees = valeurs.OrderBy(v => v).ToList();
+            return triees[triees.Count / 2];
+        }
+        double t100 = Mediane(mesures100), t200 = Mediane(mesures200), t400 = Mediane(mesures400);
+        double ratio200 = t200 / t100, ratio400 = t400 / t100;
+        string F(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+        Cadre.Verifier(ratio200 <= 3.0 && ratio400 <= 7.0,
+            $"Complexité du scanner inline sur '[' répétés (médianes de 5 mesures entrelacées, lots ≥ 80 ms) : " +
+            $"100000 en {F(t100)} ms/passage, 200000 en {F(t200)} ms (ratio {F(ratio200)}, seuil 3,0), " +
+            $"400000 en {F(t400)} ms (ratio {F(ratio400)}, seuil 7,0) — attendu ~2/~4 pour du linéaire, ~4/~16 pour du quadratique");
+        Cadre.Verifier(t400 < 5000,
+            $"Scanner inline 400000 '[' : {F(t400)} ms/passage, attendu < 5000 ms (filet absolu anti-gel)");
     }
 
     public static void Test_Markdown_EmphaseImbriqueeProfondeur()

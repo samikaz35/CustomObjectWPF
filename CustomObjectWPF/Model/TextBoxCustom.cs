@@ -77,7 +77,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(WatermarkColor),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
     /// <summary>
     /// Affiche le bouton X (effacer) à droite du champ. Faux par défaut
@@ -532,6 +532,14 @@ public class TextBoxCustom : Controls.TextBox
         SetCurrentValue(MinHeightProperty, 32.0);
         SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
         SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
+        // Bordure par défaut (audit Bordure v58) : gris #FFABADB3,
+        // épaisseur 1 (RA5.7) — les mêmes valeurs que le thème WPF
+        // du TextBox fournissait déjà : aucun changement visuel,
+        // mais le défaut est maintenant posé par la librairie
+        // (SetCurrentValue, RA5.3) comme les autres champs
+        // (SearchBox, PasswordBox...).
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
+        SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         // Texte noir par défaut : le fond du champ est blanc par défaut,
         // donc le texte (et le curseur, et les points du mot de passe)
         // doit être sombre, sinon il est invisible dans une fenêtre
@@ -704,7 +712,7 @@ public class TextBoxCustom : Controls.TextBox
 
     // Voile gris par défaut derrière le X au survol (noir à 12 %).
     private static readonly Brush DefaultClearHoverBackground =
-        new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
+        PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
 
     #endregion
 
@@ -770,6 +778,44 @@ public class TextBoxCustom : Controls.TextBox
             // Template pas encore appliqué (constructeur) : fallback temporaire
             NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
         }
+    }
+
+    #endregion
+
+    #region Largeur fixe (v58)
+
+    /// <summary>
+    /// Largeur désirée fixe (v58, harmonisation RA5.8 — même
+    /// principe que PasswordRevealCustom, demande de Samuel :
+    /// « même principe pour toutes les zones de texte »). Avant,
+    /// le plafond MinWidth ne s'appliquait que si le conteneur
+    /// donnait une largeur infinie ; avec une largeur finie
+    /// (StackPanel, colonne Auto mesurée finie...), la largeur
+    /// désirée suivait le texte tapé et le champ grandissait.
+    /// Maintenant, quand Width est Auto, la largeur désirée est
+    /// MinWidth (200 par défaut, RA5.7), quelle que soit la
+    /// contrainte : le contenu ne pilote plus jamais la
+    /// largeur, le texte défile dans le champ interne (PART_ContentHost, défilement natif du TextBox de base ; la barre suit HorizontalScrollBarVisibility de l'application, inchangée). En multiligne avec retour à la ligne (TextWrapping Wrap), la largeur reste fixe et c'est la hauteur qui suit les lignes. Width explicite : inchangé (le
+    /// système de layout l'applique). Parent qui étire
+    /// (Stretch) : inchangé (l'arrangement impose la largeur
+    /// du parent, fixe elle aussi). Hauteur : inchangée.
+    /// </summary>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        Size size = base.MeasureOverride(availableSize);
+        size.Width = LargeurDesireeFixe(Width, MinWidth, size.Width);
+        return size;
+    }
+
+    // Largeur désirée quand Width est Auto : MinWidth sain,
+    // sinon la taille de base 200 (RA5.7). Width explicite :
+    // largeur de base inchangée (le layout applique Width).
+    // Même mécanisme que PasswordRevealCustom (RA5.8).
+    internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
+    {
+        if (!double.IsNaN(width)) return largeurBase;
+        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
+        return minWidth;
     }
 
     #endregion

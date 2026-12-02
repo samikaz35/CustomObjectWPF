@@ -7,7 +7,7 @@
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v57" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v58" Width="1020" Height="860"
         Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -122,7 +122,7 @@
                 <custom:SearchBoxCustom Grid.Row="2" x:Name="navSearch" Watermark="{DynamicResource t0002}" CornerRadius="8" Height="38" FontSize="14" Margin="0,14,0,10" />
                 <custom:ScrollViewerCustom Grid.Row="3" x:Name="sidebarScroll" VerticalScrollBarVisibility="Auto" ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeBorder}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False">
                     <StackPanel Margin="0,0,8,0">
-                        <Border x:Name="navAccueil" CornerRadius="6" Padding="8,6" Margin="0,4,0,0" MouseLeftButtonUp="NavAccueil_Click">
+                        <Border x:Name="navAccueil" CornerRadius="6" Padding="8,6" Margin="0,4,0,0" Cursor="Hand" MouseLeftButtonUp="NavAccueil_Click">
                             <TextBlock x:Name="navAccueilTexte" Text="{DynamicResource nav_home}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" />
                         </Border>
                         <!-- Groupes de navigation repliables (v54, lot I) : un
@@ -139,7 +139,7 @@
                                                 HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
                                                 HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,8,0,0">
                             <custom:ListBoxCustom x:Name="navControles" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="#FFBBDEFB"
                                                    CornerRadius="8" ItemCornerRadius="6"
                                                    ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
                         </custom:ExpanderCustom>
@@ -148,7 +148,7 @@
                                                 HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
                                                 HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,4,0,0">
                             <custom:ListBoxCustom x:Name="navSystemes" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="#FFBBDEFB"
                                                    CornerRadius="8" ItemCornerRadius="6"
                                                    ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
                         </custom:ExpanderCustom>
@@ -157,7 +157,7 @@
                                                 HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
                                                 HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,4,0,0">
                             <custom:ListBoxCustom x:Name="navPartages" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="#FFBBDEFB"
                                                    CornerRadius="8" ItemCornerRadius="6"
                                                    ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
                         </custom:ExpanderCustom>
@@ -166,7 +166,7 @@
                                                 HeaderForeground="{DynamicResource ThemeForegroundSecondary}" ArrowColor="{DynamicResource ThemeForegroundSecondary}"
                                                 HeaderFontSize="12" HeaderFontWeight="Bold" CornerRadius="6" ContentPadding="0,4,0,0" Margin="0,4,0,0">
                             <custom:ListBoxCustom x:Name="navGenerateur" Background="Transparent" BorderThickness="0" FontSize="14" Foreground="{DynamicResource ThemeForeground}"
-                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="Black"
+                                                   SelectedItemBackground="{DynamicResource ThemeAccent}" SelectedItemForeground="{DynamicResource ThemeAccentForeground}" ItemHoverBackground="#FFBBDEFB"
                                                    CornerRadius="8" ItemCornerRadius="6"
                                                    ScrollBarThumbBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarTrackBrush="{DynamicResource ThemeSurface}" ScrollBarHoverBrush="{DynamicResource ThemeAccent}" ScrollBarPressedBrush="{DynamicResource ThemeForegroundSecondary}" ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarOpacity="1" ShowArrowButtons="False" />
                         </custom:ExpanderCustom>
@@ -440,6 +440,18 @@
                                 <TextBlock Text="{DynamicResource t0046}" Style="{StaticResource DescriptionCarteAccueil}" />
                             </StackPanel>
                         </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="Hover" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource nav_hover}" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="{DynamicResource t1521}" Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
+<Border Style="{StaticResource CarteAccueil}" Tag="Scrollbar" MouseLeftButtonUp="HomeCard_Click">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource nav_scrollbar}" Style="{StaticResource TitreCarteAccueil}" />
+                                <TextBlock Text="{DynamicResource t1522}" Style="{StaticResource DescriptionCarteAccueil}" />
+                            </StackPanel>
+                        </Border>
                     </UniformGrid>
                     <TextBlock Text="{DynamicResource nav_generator}" Style="{StaticResource TitreSectionAccueil}" />
                     <UniformGrid Columns="2">
@@ -461,7 +473,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_ButtonCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -593,7 +605,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_CheckBoxCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -663,7 +675,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_ToggleSwitchCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -682,11 +694,11 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="InvertOnOff (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="InvertOnOff (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1356}" Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal">
-                                <custom:ToggleSwitchCustom FontSize="16" IsChecked="True" InvertOnOff="True" />
-                                <custom:ToggleSwitchCustom FontSize="16" IsChecked="True" Margin="16,0,0,0" />
+                                <custom:ToggleSwitchCustom FontSize="16" IsChecked="True" InvertOnOff="True" OnContent="{DynamicResource t0130}" OffContent="{DynamicResource t0079}" />
+                                <custom:ToggleSwitchCustom FontSize="16" IsChecked="True" Margin="16,0,0,0" OnContent="{DynamicResource t0130}" OffContent="{DynamicResource t0079}" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -764,7 +776,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_CardCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -858,7 +870,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_SliderCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -919,7 +931,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TrackCornerRadius" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TrackCornerRadius (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0164}" Style="{StaticResource Description}" />
                             <custom:SliderCustom x:Name="sliderTrackCornerRadius" Value="60" TrackCornerRadius="0" Width="320" Height="42" />
                             <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,0" Text="{Binding Value, ElementName=sliderTrackCornerRadius, StringFormat='{}{0}'}" />
@@ -927,10 +939,17 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ThumbCornerRadius" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ThumbCornerRadius (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0165}" Style="{StaticResource Description}" />
                             <custom:SliderCustom x:Name="sliderThumbCornerRadius" Value="60" ThumbCornerRadius="0" Width="320" Height="42" />
                             <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,0" Text="{Binding Value, ElementName=sliderThumbCornerRadius, StringFormat='{}{0}'}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="CornerRadius (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1560}" Style="{StaticResource Description}" />
+                            <custom:SliderCustom Value="60" CornerRadius="6" Width="320" Height="42" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1006,7 +1025,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_ListBoxCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1113,12 +1132,26 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ItemBadgeTextPath (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ItemBadgeTextPath (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1475}" Style="{StaticResource Description}" />
                             <custom:ListBoxCustom x:Name="lstBadgeDemo" ItemBadgeTextPath="TexteBadge" DisplayMemberPath="Nom" Width="320" Height="140" FontSize="14" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource CarteExemple}">
+                                        <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ItemHoverBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1554}" Style="{StaticResource Description}" />
+                            <custom:ListBoxCustom Width="320" Height="140" FontSize="14" ItemHoverBackground="#FFBBDEFB">
+                                <ListBoxItem Content="Documents" />
+                                <ListBoxItem Content="Images" />
+                                <ListBoxItem Content="Code" />
+                                <ListBoxItem Content="Notes" />
+                                <ListBoxItem Content="Photos" />
+                                <ListBoxItem Content="Music" />
+                            </custom:ListBoxCustom>
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
@@ -1143,7 +1176,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_TextBoxCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1211,80 +1244,80 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="InputMask" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="InputMask (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0223}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IsValid" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsValid (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0224}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom x:Name="textIsValidDemo" Text="abc" InputMask="\d{3}-\d{3}-\d{4}" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom x:Name="textIsValidDemo" Text="abc" InputMask="\d{3}-\d{3}-\d{4}" Width="320" MinHeight="42" FontSize="16" />
                             <TextBlock Text="{Binding IsValid, ElementName=textIsValidDemo, StringFormat='IsValid = {0}'}" Margin="0,8,0,0" FontWeight="Bold" Foreground="#FF00D1FF" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ErrorMessage" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ErrorMessage (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0226}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Il faut 10 chiffres, comme 514-555-1234" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Il faut 10 chiffres, comme 514-555-1234" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ErrorBorderBrush" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ErrorBorderBrush (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0227}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorBorderBrush="Purple" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorBorderBrush="Purple" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ErrorBorderThickness (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ErrorBorderThickness (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1355}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorBorderThickness="3" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorBorderThickness="3" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ErrorForeground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ErrorForeground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0228}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorForeground="DarkOrange" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ErrorForeground="DarkOrange" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowErrorMessage" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowErrorMessage (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0229}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ShowErrorMessage="False" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Text="abc" InputMask="\d{3}-\d{3}-\d{4}" ShowErrorMessage="False" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0230}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0231}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom Watermark="514-555-1234" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Watermark="514-555-1234" InputMask="\d{3}-\d{3}-\d{4}" ErrorMessage="Format : 514-555-1234" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0232}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0233}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom Watermark="H2X 1Y4" InputMask="[A-Za-z]\d[A-Za-z] \d[A-Za-z]\d" ErrorMessage="Format : A1A 1A1" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Watermark="H2X 1Y4" InputMask="[A-Za-z]\d[A-Za-z] \d[A-Za-z]\d" ErrorMessage="Format : A1A 1A1" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0235}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0236}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom Watermark="{DynamicResource t0237}" InputMask="\d{2}/\d{2}/\d{4}" ErrorMessage="Format : JJ/MM/AAAA" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Watermark="{DynamicResource t0237}" InputMask="\d{2}/\d{2}/\d{4}" ErrorMessage="Format : JJ/MM/AAAA" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0238}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0239}" Style="{StaticResource Description}" />
-                            <custom:TextBoxCustom Watermark="jean@email.com" InputMask="[^@\s]+@[^@\s]+\.[^@\s]+" ErrorMessage="Ce courriel n'a pas l'air valide" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Watermark="jean@email.com" InputMask="[^@\s]+@[^@\s]+\.[^@\s]+" ErrorMessage="Ce courriel n'a pas l'air valide" Width="320" MinHeight="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1312,7 +1345,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_PasswordBoxCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1331,7 +1364,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="{DynamicResource t0247}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="MaxLength (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0248}" Style="{StaticResource Description}" />
                             <custom:PasswordBoxCustom Password="1234" MaxLength="4" Watermark="{DynamicResource t0249}" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
@@ -1370,7 +1403,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_PasswordRevealCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1432,7 +1465,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="{DynamicResource t0247}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="MaxLength (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0248}" Style="{StaticResource Description}" />
                             <custom:PasswordRevealCustom Password="1234" MaxLength="4" Watermark="{DynamicResource t0249}" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
@@ -1512,7 +1545,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_SearchBoxCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1751,7 +1784,14 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_NumericUpDownCustom" FontSize="13" Margin="0,0,0,8" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t0051}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1567}" Style="{StaticResource Description}" />
+                            <custom:NumericUpDownCustom Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1826,58 +1866,58 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Symbols = PlusMinus" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Symbols = PlusMinus (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0331}" Style="{StaticResource Description}" />
-                            <custom:NumericUpDownCustom Value="5" Width="200" Height="42" FontSize="16" Symbols="PlusMinus" />
+                            <custom:NumericUpDownCustom Value="5" Width="320" Height="42" FontSize="16" Symbols="PlusMinus" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Symbols = Chevrons" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Symbols = Chevrons (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0333}" Style="{StaticResource Description}" />
-                            <custom:NumericUpDownCustom Value="5" Width="200" Height="42" FontSize="16" Symbols="Chevrons" />
+                            <custom:NumericUpDownCustom Value="5" Width="320" Height="42" FontSize="16" Symbols="Chevrons" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Symbols = Arrows" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Symbols = Arrows (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0335}" Style="{StaticResource Description}" />
-                            <custom:NumericUpDownCustom Value="5" Width="200" Height="42" FontSize="16" Symbols="Arrows" />
+                            <custom:NumericUpDownCustom Value="5" Width="320" Height="42" FontSize="16" Symbols="Arrows" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowUpDownButtons = False" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowUpDownButtons = False (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0337}" Style="{StaticResource Description}" />
-                            <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="100" ShowUpDownButtons="False" Width="200" Height="42" FontSize="16" />
+                            <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="100" ShowUpDownButtons="False" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IsMouseWheelEnabled = False" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IsMouseWheelEnabled = False (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0339}" Style="{StaticResource Description}" />
-                            <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="100" IsMouseWheelEnabled="False" Width="200" Height="42" FontSize="16" />
+                            <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="100" IsMouseWheelEnabled="False" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowButtonsOnHover" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowButtonsOnHover (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0340}" Style="{StaticResource Description}" />
-                            <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="100" ShowButtonsOnHover="True" Width="200" Height="42" FontSize="16" />
+                            <custom:NumericUpDownCustom Value="5" Minimum="0" Maximum="100" ShowButtonsOnHover="True" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Prefix" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Prefix (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0341}" Style="{StaticResource Description}" />
-                            <custom:NumericUpDownCustom Value="50" Prefix="$" Width="160" />
+                            <custom:NumericUpDownCustom Value="50" Prefix="$" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Suffix" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Suffix (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0342}" Style="{StaticResource Description}" />
-                            <custom:NumericUpDownCustom Value="25" Suffix="kg" Width="160" />
+                            <custom:NumericUpDownCustom Value="25" Suffix="kg" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1905,7 +1945,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_ComboBoxCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2019,7 +2059,23 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
+                                        <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Text (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1556}" Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboTextDemo" IsEditable="True" Width="320" Height="42" FontSize="16" />
+                            <custom:TextBoxCustom Text="{Binding Text, ElementName=comboTextDemo, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="320" Height="42" FontSize="16" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t1557}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1558}" Style="{StaticResource Description}" />
+                            <custom:ComboBoxCustom x:Name="comboDoublonsDemo" Width="320" Height="42" FontSize="16" />
+                            <Button Content="{DynamicResource t1587}" Tag="comboDoublonsDemo" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
@@ -2044,7 +2100,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_RadioButtonCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2134,7 +2190,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_ProgressBarCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2231,7 +2287,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_CircularProgressBarCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2350,7 +2406,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_DatePickerCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2411,9 +2467,9 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="CalendarBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="CalendarBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0422}" Style="{StaticResource Description}" />
-                            <custom:DatePickerCustom Width="220" CalendarBackground="LightBlue" />
+                            <custom:DatePickerCustom Width="220" CalendarBackground="LightBlue" CornerRadius="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2474,7 +2530,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_TabControlCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2549,9 +2605,19 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TabBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TabBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0444}" Style="{StaticResource Description}" />
+                            <TextBlock Text="{DynamicResource t1576}" Style="{StaticResource Description}" />
                             <custom:TabControlCustom Width="400" Height="150" TabBackground="#FF404040">
+                                <TabItem Header="Home">
+                                    <TextBlock Text="{DynamicResource t0434}" Margin="10" />
+                                </TabItem>
+                                <TabItem Header="{DynamicResource t0435}">
+                                    <TextBlock Text="{DynamicResource t0436}" Margin="10" />
+                                </TabItem>
+                            </custom:TabControlCustom>
+                            <TextBlock Text="{DynamicResource t1577}" Style="{StaticResource Description}" Margin="0,10,0,0" />
+                            <custom:TabControlCustom Width="400" Height="150">
                                 <TabItem Header="Home">
                                     <TextBlock Text="{DynamicResource t0434}" Margin="10" />
                                 </TabItem>
@@ -2633,9 +2699,23 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TabCornerRadius" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TabCornerRadius (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0452}" Style="{StaticResource Description}" />
                             <custom:TabControlCustom Width="400" Height="150" TabCornerRadius="16">
+                                <TabItem Header="Home">
+                                    <TextBlock Text="{DynamicResource t0434}" Margin="10" />
+                                </TabItem>
+                                <TabItem Header="{DynamicResource t0435}">
+                                    <TextBlock Text="{DynamicResource t0436}" Margin="10" />
+                                </TabItem>
+                            </custom:TabControlCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="CornerRadius (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1561}" Style="{StaticResource Description}" />
+                            <custom:TabControlCustom Width="400" Height="150" CornerRadius="16">
                                 <TabItem Header="Home">
                                     <TextBlock Text="{DynamicResource t0434}" Margin="10" />
                                 </TabItem>
@@ -2717,7 +2797,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ContentBorderBrush" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ContentBorderBrush (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0458}" Style="{StaticResource Description}" />
                             <custom:TabControlCustom Width="400" Height="150" ContentBorderBrush="Red">
                                 <TabItem Header="Home">
@@ -2782,7 +2862,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_ExpanderCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2908,7 +2988,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_RatingCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -2997,6 +3077,17 @@
                             <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,0" Text="{Binding Value, ElementName=ratingVerifAvec, StringFormat='Value : {0}'}" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="IconColor (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1553}" Style="{StaticResource Description}" />
+                            <StackPanel>
+                                <custom:RatingCustom Value="3" IconColor="Red" />
+                                <custom:RatingCustom Value="4" IconColor="Green" Margin="0,8,0,0" />
+                                <custom:RatingCustom Value="3.5" AllowHalfIcons="True" IconColor="Red" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
@@ -3022,7 +3113,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_FilePickerCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -3162,7 +3253,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_ColorPickerCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -3315,7 +3406,16 @@
                             <custom:ColorPickerCustom x:Name="colorLangueDemo" AllowEmpty="True" UiLanguage="fr-FR" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource CarteExemple}">
+                                        <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SelectedColor — alpha (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1563}" Style="{StaticResource Description}" />
+                            <custom:ColorPickerCustom x:Name="colorAlphaDemo" Width="220" Height="42" FontSize="16" SelectedColor="#80FF0000" />
+                            <Button Content="{DynamicResource t1586}" Tag="colorAlphaDemo" Click="OuvrirListe_Click" Width="200" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding SelectedColor, ElementName=colorAlphaDemo}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
@@ -3340,7 +3440,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_TimePickerCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -3486,7 +3586,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_TagBoxCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -3647,7 +3747,15 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource CarteExemple}">
+                                        <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t1564}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1565}" Style="{StaticResource Description}" />
+                            <TextBox Text="{DynamicResource t1566}" IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas" FontSize="12" Width="320" HorizontalAlignment="Left" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" />
+                            <custom:TagBoxCustom x:Name="tagCollageDemo" Width="320" Height="100" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
@@ -3672,7 +3780,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_ToastCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -3844,7 +3952,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Show (nouveau v57)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Show (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1509}" Style="{StaticResource Description}" />
                             <Grid x:Name="grilleToastPile" Height="340">
                                 <TextBlock Text="{DynamicResource t1474}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" VerticalAlignment="Top" HorizontalAlignment="Left" />
@@ -3877,7 +3985,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_AutoCompleteBoxCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4093,7 +4201,16 @@
                             <TextBlock x:Name="txtAutoLangages" Text="{DynamicResource t0688}" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,10,0,0" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource CarteExemple}">
+                                        <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="DropDownOpened / DropDownClosed (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1555}" Style="{StaticResource Description}" />
+                            <custom:AutoCompleteBoxCustom x:Name="autoJournalDemo" Width="320" Height="42" FontSize="16" DropDownOpened="AutoJournalDemo_DropDownOpened" DropDownClosed="AutoJournalDemo_DropDownClosed" />
+                            <Button Content="{DynamicResource t1587}" Tag="autoJournalDemo" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock x:Name="txtAutoJournal" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
@@ -4118,7 +4235,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_SegmentedControlCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4352,7 +4469,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_ScrollViewerCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4401,7 +4518,29 @@
                             </custom:ScrollViewerCustom>
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource CarteExemple}">
+                                        <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="CornerRadius (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1559}" Style="{StaticResource Description}" />
+                            <custom:ScrollViewerCustom Height="180" CornerRadius="16" BorderBrush="#FF555555" BorderThickness="1" Background="#FFF2F2F2" Padding="12">
+                                <StackPanel>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 1" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 2" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 3" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 4" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 5" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 6" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 7" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 8" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 9" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 10" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 11" /></TextBlock>
+                                <TextBlock Foreground="Black"><Run Text="{DynamicResource t1588}" /><Run Text=" 12" /></TextBlock>
+                                </StackPanel>
+                            </custom:ScrollViewerCustom>
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
@@ -4426,7 +4565,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_RangeSliderCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4590,7 +4729,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_PaginationCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4732,7 +4871,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_DividerCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4780,28 +4919,28 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="{DynamicResource r0073}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Text (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0793}" Style="{StaticResource Description}" />
-                            <custom:DividerCustom Text="or" />
+                            <custom:DividerCustom Text="{DynamicResource div_ou}" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="TextForeground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0794}" Style="{StaticResource Description}" />
-                            <custom:DividerCustom Text="or" TextForeground="Red" />
+                            <custom:DividerCustom Text="{DynamicResource div_ou}" TextForeground="Red" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="TextSpacing" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0795}" Style="{StaticResource Description}" />
-                            <custom:DividerCustom Text="or" TextSpacing="24" />
+                            <custom:DividerCustom Text="{DynamicResource div_ou}" TextSpacing="24" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TextCornerRadius" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TextCornerRadius (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0796}" Style="{StaticResource Description}" />
                             <custom:DividerCustom Text="{DynamicResource r0066}" TextCornerRadius="1000" TextBackground="#FF42A227" TextForeground="White" />
                         </StackPanel>
@@ -4810,7 +4949,7 @@
                         <StackPanel>
                             <TextBlock Text="TextBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0797}" Style="{StaticResource Description}" />
-                            <custom:DividerCustom Text="or" TextBackground="#FFFFF9C4" />
+                            <custom:DividerCustom Text="{DynamicResource div_ou}" TextBackground="#FFFFF9C4" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4840,7 +4979,7 @@
                             <TextBlock Text="{DynamicResource t0802}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0803}" Style="{StaticResource Description}" />
                             <Border Background="#FF1E1E1E" Padding="12" CornerRadius="8">
-                                <custom:DividerCustom Text="or" Background="#FF1E1E1E" TextForeground="White" />
+                                <custom:DividerCustom Text="{DynamicResource div_ou}" Background="#FF1E1E1E" TextForeground="White" />
                             </Border>
                         </StackPanel>
                     </Border>
@@ -4848,10 +4987,17 @@
                         <StackPanel>
                             <TextBlock Text="TextLineGap" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0805}" Style="{StaticResource Description}" />
-                            <custom:DividerCustom Text="or" TextLineGap="12" />
+                            <custom:DividerCustom Text="{DynamicResource div_ou}" TextLineGap="12" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource CarteExemple}">
+                                        <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="CornerRadius (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1562}" Style="{StaticResource Description}" />
+                            <custom:DividerCustom Text="{DynamicResource div_ou}" CornerRadius="14" TextBackground="#FF42A227" TextForeground="White" />
+                        </StackPanel>
+                    </Border>
+<Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0096}" Style="{StaticResource Description}" />
@@ -4876,7 +5022,7 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0005}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0050}" Style="{StaticResource Description}" />
-                            <TextBlock FontSize="14" Foreground="{DynamicResource ThemeForeground}" TextWrapping="Wrap"><Hyperlink Click="LienPage_Click" Tag="Neon"><Run Text="{DynamicResource h0001}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Rounded corners"><Run Text="{DynamicResource h0002}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Badge"><Run Text="{DynamicResource h0003}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Border"><Run Text="{DynamicResource h0004}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Watermark"><Run Text="{DynamicResource h0006}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Data"><Run Text="{DynamicResource h0005}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Hover"><Run Text="{DynamicResource t1373}" /></Hyperlink><Run Text="  ·  " /><Hyperlink Click="LienPage_Click" Tag="Scrollbar"><Run Text="{DynamicResource t1374}" /></Hyperlink></TextBlock>
+                            <TextBlock x:Name="liens_RichTextBoxCustom" FontSize="13" Margin="0,0,0,8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -4908,14 +5054,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowToolbar (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowToolbar (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1401}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" Text="Select this text, then click Bold in the toolbar." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="MarkdownPreview (nouveau v54)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="MarkdownPreview (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1402}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="# My note&#10;&#10;Some **bold** text and a list:&#10;&#10;- first&#10;- second" Width="400" Height="160" />
                         </StackPanel>
@@ -4985,49 +5131,49 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToolbarBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToolbarBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1410}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarBackground="LightBlue" Text="Blue toolbar." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToolbarButtonBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToolbarButtonBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1411}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonBackground="#FFDDDDDD" Text="Grey buttons." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToolbarButtonHoverBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToolbarButtonHoverBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1412}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonHoverBackground="LightGreen" Text="Hover a button: light green." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToolbarButtonPressedBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToolbarButtonPressedBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1413}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonPressedBackground="Orange" Text="Press and hold a button: orange." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToolbarButtonActiveBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToolbarButtonActiveBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1414}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonActiveBackground="LightPink" Text="Select this text and click Bold: the button turns pink." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToolbarButtonForeground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToolbarButtonForeground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1415}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonForeground="DarkBlue" Text="Blue icons." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToolbarButtonCornerRadius" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToolbarButtonCornerRadius (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1416}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarButtonCornerRadius="12" Text="Round buttons." Width="400" Height="120" />
                         </StackPanel>
@@ -5041,21 +5187,21 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToolbarDropDownBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToolbarDropDownBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1418}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarDropDownBackground="LightYellow" Text="Open the font list: yellow background." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToolbarDropDownForeground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToolbarDropDownForeground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1419}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarDropDownForeground="DarkBlue" Text="Open the font list: dark blue text." Width="400" Height="120" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ToolbarDropDownBorderBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ToolbarDropDownBorderBrush (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1420}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom ShowToolbar="True" ToolbarDropDownBorderBrush="Red" Text="Open the font list: red border." Width="400" Height="120" />
                         </StackPanel>
@@ -5076,6 +5222,27 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="{DynamicResource t1568}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1569}" Style="{StaticResource Description}" />
+                            <custom:RichTextBoxCustom ShowToolbar="True" ShowStatusBar="True" Text="{DynamicResource t1531}" Width="200" Height="140" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t1570}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1571}" Style="{StaticResource Description}" />
+                            <custom:RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="{DynamicResource t1503}" Width="260" Height="170" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t1572}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1573}" Style="{StaticResource Description}" />
+                            <custom:RichTextBoxCustom ShowToolbar="True" Text="{DynamicResource t1531}" Height="140" HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="SilentUpdate (nouveau v56)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1456}" Style="{StaticResource Description}" />
                             <custom:RichTextBoxCustom x:Name="richSilencieux" ShowToolbar="True" Width="400" Height="110" />
@@ -5088,7 +5255,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="MarkdownBlockEditingEnabled (nouveau v57)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="MarkdownBlockEditingEnabled (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1501}" Style="{StaticResource Description}" />
                             <custom:CheckBoxCustom x:Name="chkBlocDemo" Content="{DynamicResource t1502}" IsChecked="True" FontSize="14" Margin="0,0,0,8" />
                             <custom:RichTextBoxCustom x:Name="richBlocDemo" ShowToolbar="True" MarkdownPreview="True" MarkdownBlockEditingEnabled="{Binding IsChecked, ElementName=chkBlocDemo}" Text="{DynamicResource t1503}" Width="400" Height="170" />
@@ -5137,6 +5304,22 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="{DynamicResource t1539}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1540}" Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_ThemesAppliquer" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="{DynamicResource t1390}" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ThemesAppliquer" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t1542}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1543}" Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_ThemesConsommer" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="{DynamicResource t1390}" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ThemesConsommer" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="{DynamicResource t1381}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1382}" Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -5156,11 +5339,13 @@
                                 <custom:ColorPickerCustom x:Name="themePersoAccent" Width="220" Height="36" SelectedColor="#FF42A227" ColorChanged="ThemePerso_Changed" />
                             </StackPanel>
                             <Border x:Name="themePersoApercu" Background="#FFE4F2E4" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0">
-                                <StackPanel>
-                                    <TextBlock x:Name="themePersoApercuTitre" Text="{DynamicResource t0916}" Foreground="#FF0B3D0B" FontWeight="Bold" FontSize="16" />
-                                    <TextBlock x:Name="themePersoApercuSecondaire" Text="{DynamicResource t0813}" Foreground="#FF0B3D0B" Style="{StaticResource Description}" Margin="0,4,0,8" />
-                                    <custom:ButtonCustom x:Name="themePersoApercuBouton" Content="{DynamicResource c0023}" Background="#FF42A227" Foreground="White" Width="140" Height="42" HorizontalAlignment="Left" />
-                                </StackPanel>
+                                <Border x:Name="themePersoApercuSurface" Background="#FFCDE8CD" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="6" Padding="12">
+                                    <StackPanel>
+                                        <TextBlock x:Name="themePersoApercuTitre" Text="{DynamicResource t0916}" Foreground="#FF0B3D0B" FontWeight="Bold" FontSize="16" />
+                                        <TextBlock x:Name="themePersoApercuSecondaire" Text="{DynamicResource t0813}" Foreground="#FF0B3D0B" Style="{StaticResource Description}" Margin="0,4,0,8" />
+                                        <custom:ButtonCustom x:Name="themePersoApercuBouton" Content="{DynamicResource c0023}" Background="#FF42A227" Foreground="White" Width="140" Height="42" HorizontalAlignment="Left" />
+                                    </StackPanel>
+                                </Border>
                             </Border>
                             <Button Content="{DynamicResource t1387}" Width="180" Height="40" Margin="0,12,0,0" Click="AppliquerThemePerso_Click" />
                         </StackPanel>
@@ -5185,14 +5370,44 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="CloneTheme (nouveau v56)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="CloneTheme (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1496}" Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <TextBlock Text="{DynamicResource t1384}" Width="90" VerticalAlignment="Center" />
-                                <custom:ColorPickerCustom x:Name="cloneAccent" Width="220" Height="36" SelectedColor="#FFFF8C42" />
+                                <custom:ColorPickerCustom x:Name="cloneAccent" Width="220" Height="36" SelectedColor="#FFFF8C42" ColorChanged="CloneAccent_Changed" />
                             </StackPanel>
-                            <Border Width="320" Height="42" CornerRadius="8" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" HorizontalAlignment="Left" Margin="0,10,0,0" Background="{Binding SelectedColor, ElementName=cloneAccent, Converter={StaticResource CouleurVersPinceau}}" />
+                            <Border Background="#FF212121" CornerRadius="8" Padding="12" Margin="0,10,0,0">
+                                <Border Background="#FF2D2D2D" CornerRadius="6" Padding="12">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource t0916}" FontSize="16" FontWeight="Bold" Foreground="White" />
+                                        <TextBlock Text="{DynamicResource t0813}" FontSize="13" Foreground="#FFB0B0B0" Margin="0,4,0,0" />
+                                        <Button x:Name="cloneApercuBouton" Content="{DynamicResource c0023}" Width="140" Height="34" HorizontalAlignment="Left" Margin="0,10,0,0" BorderThickness="0" Background="{Binding SelectedColor, ElementName=cloneAccent, Converter={StaticResource CouleurVersPinceau}}" />
+                                    </StackPanel>
+                                </Border>
+                            </Border>
                             <Button Content="{DynamicResource t1497}" Width="240" Height="40" HorizontalAlignment="Left" Margin="0,12,0,0" Click="BtnCloneTheme_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t1545}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1546}" Style="{StaticResource Description}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t1547}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1548}" Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_ThemesAppXaml" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="{DynamicResource t1390}" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ThemesAppXaml" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t1550}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1551}" Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_ThemesChanged" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="{DynamicResource t1390}" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_ThemesChanged" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -5463,6 +5678,7 @@
                             <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
                                 <ContentControl x:Name="coinsDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
+                            <TextBlock x:Name="coinsNoteFixe" Text="{DynamicResource t1532}" Style="{StaticResource Description}" Visibility="Collapsed" />
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                 <TextBlock Text="{DynamicResource r0072}" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
                                 <custom:NumericUpDownCustom x:Name="coinsRayon" Width="120" Height="36" Minimum="0" Maximum="50" Value="8" />
@@ -5612,6 +5828,7 @@
                             <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
                                 <ContentControl x:Name="bordureDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
+                            <TextBlock Text="{DynamicResource t1534}" Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                 <TextBlock Text="{DynamicResource r0067}" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
                                 <custom:ColorPickerCustom x:Name="bordureCouleur" Width="240" Height="36" SelectedColor="#FF555555" ColorChanged="BordureReglage_Changed" />
@@ -5676,6 +5893,7 @@
                             <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="24" MinHeight="140">
                                 <ContentControl x:Name="watermarkDemo" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
+                            <TextBlock x:Name="watermarkNoteHex" Text="{DynamicResource t1533}" Style="{StaticResource Description}" Visibility="Collapsed" />
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                 <TextBlock Text="{DynamicResource r0073}" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Width="130" />
                                 <custom:TextBoxCustom x:Name="watermarkTexte" Width="220" Height="36" Text="{DynamicResource t0912}" TextChanged="WatermarkReglage_Changed" />
@@ -5715,6 +5933,15 @@
                     <TextBlock Text="{DynamicResource t1371}" Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="{DynamicResource t1537}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1538}" Style="{StaticResource Description}" />
+                            <TextBlock FontSize="13">
+                                <Hyperlink Click="LienPage_Click" Tag="ButtonCustom">ButtonCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="ListBoxCustom">ListBoxCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="CheckBoxCustom">CheckBoxCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="RadioButtonCustom">RadioButtonCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="ExpanderCustom">ExpanderCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="RatingCustom">RatingCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="NumericUpDownCustom">NumericUpDownCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="PasswordRevealCustom">PasswordRevealCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="ColorPickerCustom">ColorPickerCustom</Hyperlink>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="HoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0055}" Style="{StaticResource Description}" />
                             <custom:ButtonCustom Content="{DynamicResource t0056}" Width="140" Height="42" FontSize="16" HoverBackground="DarkBlue" />
@@ -5722,9 +5949,9 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="HoverBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="HoverBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0513}" Style="{StaticResource Description}" />
-                            <custom:FilePickerCustom Watermark="{DynamicResource t1439}" HoverBackground="#FFE8F4FF" Width="320" Height="42" FontSize="16" />
+                            <custom:FilePickerCustom Watermark="{DynamicResource t1439}" HoverBackground="#FFBBDEFB" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -5743,9 +5970,9 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="HoverBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="HoverBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0704}" Style="{StaticResource Description}" />
-                            <custom:SegmentedControlCustom HoverBackground="#FFE8E8E8">
+                            <custom:SegmentedControlCustom HoverBackground="#FFBBDEFB">
                                 <custom:SegmentedItem Text="{DynamicResource seg_jour}" />
                                 <custom:SegmentedItem Text="{DynamicResource c0030}" />
                                 <custom:SegmentedItem Text="{DynamicResource seg_mois}" />
@@ -5766,12 +5993,98 @@
                             <custom:TimePickerCustom Width="320" Height="42" FontSize="16" HoverBorderBrush="Green" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ItemHoverBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1578}" Style="{StaticResource Description}" />
+                            <custom:ListBoxCustom Width="320" Height="140" FontSize="14" ItemHoverBackground="#FFBBDEFB">
+                                <ListBoxItem Content="Documents" />
+                                <ListBoxItem Content="Images" />
+                                <ListBoxItem Content="Code" />
+                                <ListBoxItem Content="Notes" />
+                                <ListBoxItem Content="Photos" />
+                                <ListBoxItem Content="Music" />
+                            </custom:ListBoxCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="BorderHover (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1579}" Style="{StaticResource Description}" />
+                            <custom:CheckBoxCustom Content="{DynamicResource t1431}" BorderHover="Orange" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="HoverBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1580}" Style="{StaticResource Description}" />
+                            <StackPanel>
+                                <custom:RadioButtonCustom Content="{DynamicResource t1432}" GroupName="hoverDemo" HoverBackground="#FFBBDEFB" />
+                                <custom:RadioButtonCustom Content="{DynamicResource t1433}" GroupName="hoverDemo" HoverBackground="#FFBBDEFB" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="HeaderHoverBackground (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1581}" Style="{StaticResource Description}" />
+                            <custom:ExpanderCustom Header="{DynamicResource t0709}" Width="320" HeaderHoverBackground="#FFBBDEFB">
+                                <TextBlock Text="{DynamicResource t0710}" />
+                            </custom:ExpanderCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="HoverBrush (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1582}" Style="{StaticResource Description}" />
+                            <custom:RatingCustom Value="2" HoverBrush="Orange" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ShowButtonsOnHover (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1583}" Style="{StaticResource Description}" />
+                            <custom:NumericUpDownCustom Width="320" Height="42" FontSize="16" Value="5" ShowButtonsOnHover="True" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="RevealOnHover (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1584}" Style="{StaticResource Description}" />
+                            <custom:PasswordRevealCustom Width="320" Height="42" FontSize="16" Password="soleil123" RevealOnHover="True" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="PresetSwatchHoverBorderBrush (nouveau v58)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1585}" Style="{StaticResource Description}" />
+                            <custom:ColorPickerCustom x:Name="colorHoverDemo" Width="220" Height="42" FontSize="16" PresetSwatchHoverBorderBrush="Green" />
+                            <Button Content="{DynamicResource t1586}" Width="200" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="OuvrirListe_Click" Tag="colorHoverDemo" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1575}" Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_Hover" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="{DynamicResource t1390}" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_Hover" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
                 <!-- ===== Barres de défilement ===== -->
                 <StackPanel x:Name="page_Scrollbar" Visibility="Collapsed">
                     <TextBlock Text="{DynamicResource nav_scrollbar}" Style="{StaticResource TitrePage}" />
                     <TextBlock Text="{DynamicResource t1372}" Style="{StaticResource DescriptionPage}" />
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource t1535}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1536}" Style="{StaticResource Description}" />
+                            <TextBlock FontSize="13">
+                                <Hyperlink Click="LienPage_Click" Tag="ListBoxCustom">ListBoxCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="ScrollViewerCustom">ScrollViewerCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="ComboBoxCustom">ComboBoxCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="SearchBoxCustom">SearchBoxCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="AutoCompleteBoxCustom">AutoCompleteBoxCustom</Hyperlink><Run Text=" · " /><Hyperlink Click="LienPage_Click" Tag="TagBoxCustom">TagBoxCustom</Hyperlink>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="ScrollBarThumbBrush" Style="{StaticResource TitrePropriete}" />
@@ -6014,773 +6327,13 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ScrollBarThumbBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0190}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarThumbBrush="Cyan">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
+                            <TextBlock Text="{DynamicResource t0095}" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="{DynamicResource t1574}" Style="{StaticResource Description}" />
+                            <TextBox x:Name="code_Scrollbar" IsReadOnly="True" FontFamily="Consolas" FontSize="12" AcceptsReturn="True" TextWrapping="Wrap" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="10" />
+                            <Button Content="{DynamicResource t1390}" Width="120" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" Click="CopierCode_Click" Tag="code_Scrollbar" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarTrackBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0192}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarTrackBrush="#FFD6F5D6">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarHoverBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0193}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarHoverBrush="Orange">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarPressedBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0194}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarPressedBrush="Red">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarWidth (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0195}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarWidth="20">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0196}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarCornerRadius="0">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarOpacity (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0197}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarOpacity="0.5">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ShowArrowButtons (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0198}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ShowArrowButtons="True">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarTrackCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1375}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarTrackCornerRadius="0">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarArrowBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1376}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarArrowBackground="Orange">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarArrowHoverBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1377}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarArrowHoverBackground="Red">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarArrowForeground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1378}" Style="{StaticResource Description}" />
-                            <custom:AutoCompleteBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarArrowForeground="DarkBlue">
-                                <custom:AutoCompleteBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:AutoCompleteBoxCustom.ItemsSource>
-                            </custom:AutoCompleteBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarThumbBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0190}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarThumbBrush="Cyan">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarTrackBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0192}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarTrackBrush="#FFD6F5D6">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarHoverBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0193}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarHoverBrush="Orange">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarPressedBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0194}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarPressedBrush="Red">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarWidth (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0195}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarWidth="20">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0196}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarCornerRadius="0">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarOpacity (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0197}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarOpacity="0.5">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ShowArrowButtons (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0198}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ShowArrowButtons="True">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarTrackCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1375}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarTrackCornerRadius="0">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarArrowBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1376}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarArrowBackground="Orange">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarArrowHoverBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1377}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarArrowHoverBackground="Red">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarArrowForeground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1378}" Style="{StaticResource Description}" />
-                            <custom:SearchBoxCustom Watermark="{DynamicResource t0649}" Width="320" Height="42" FontSize="16" MaxDropDownHeight="100" ScrollBarArrowForeground="DarkBlue">
-                                <custom:SearchBoxCustom.ItemsSource>
-                                <x:Array Type="sys:String">
-                                    <sys:String>Documents</sys:String>
-                                    <sys:String>Images</sys:String>
-                                    <sys:String>Code</sys:String>
-                                    <sys:String>Notes</sys:String>
-                                    <sys:String>Photos</sys:String>
-                                    <sys:String>Videos</sys:String>
-                                    <sys:String>Music</sys:String>
-                                    <sys:String>Archives</sys:String>
-                                    <sys:String>Projects</sys:String>
-                                    <sys:String>Misc</sys:String>
-                                </x:Array>
-                                </custom:SearchBoxCustom.ItemsSource>
-                            </custom:SearchBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarThumbBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0190}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarThumbBrush="Cyan">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarTrackBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0192}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarTrackBrush="#FFD6F5D6">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarHoverBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0193}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarHoverBrush="Orange">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarPressedBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0194}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarPressedBrush="Red">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarWidth (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0195}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarWidth="20">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0196}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarCornerRadius="0">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarOpacity (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0197}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarOpacity="0.5">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ShowArrowButtons (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t0198}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ShowArrowButtons="True">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarTrackCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1375}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarTrackCornerRadius="0">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarArrowBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1376}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarArrowBackground="Orange">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarArrowHoverBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1377}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarArrowHoverBackground="Red">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CarteExemple}">
-                        <StackPanel>
-                            <TextBlock Text="ScrollBarArrowForeground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="{DynamicResource t1378}" Style="{StaticResource Description}" />
-                            <custom:TagBoxCustom Width="320" Height="80" ScrollBarArrowForeground="DarkBlue">
-                                <custom:TagBoxCustom.Tags>
-                                    <sys:String>C#</sys:String>
-                                    <sys:String>WPF</sys:String>
-                                    <sys:String>Database</sys:String>
-                                    <sys:String>XAML</sys:String>
-                                    <sys:String>MVVM</sys:String>
-                                    <sys:String>.NET</sys:String>
-                                    <sys:String>Git</sys:String>
-                                    <sys:String>Tests</sys:String>
-                                    <sys:String>NuGet</sys:String>
-                                    <sys:String>Azure</sys:String>
-                                </custom:TagBoxCustom.Tags>
-                            </custom:TagBoxCustom>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
+                    </StackPanel>
 
                 <!-- ===== Générateur ===== -->
                 <StackPanel x:Name="page_Generator" Visibility="Collapsed">
@@ -6800,24 +6353,22 @@
                             <TextBlock Text="{DynamicResource t0950}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t1394}" Style="{StaticResource Description}" />
                             <TextBlock x:Name="genApercuNom" Text="ButtonCustom" Style="{StaticResource Description}" />
-                            <Grid Margin="0,8,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                                    <TextBlock Text="{DynamicResource t1393}" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" />
-                                    <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12" MinHeight="140">
-                                        <ContentControl x:Name="genApercu" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Margin="8,0,0,0">
-                                    <TextBlock Text="{DynamicResource t1392}" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" />
-                                    <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12" MinHeight="140">
-                                        <ContentControl x:Name="genTemoinApercu" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                </StackPanel>
-                            </Grid>
+                            <!-- v58 : scène claire fixe (fond clair du thème
+                                 Light) pour que les contrôles aux défauts
+                                 clairs restent lisibles dans tous les
+                                 thèmes, et aperçu en deux lignes pleine
+                                 largeur. Les contrôles gardent leurs
+                                 défauts (RA5.7). -->
+                            <StackPanel Margin="0,8,0,0">
+                                <TextBlock Text="{DynamicResource t1393}" FontWeight="Bold" FontSize="14" Margin="0,0,0,8" />
+                                <Border Background="#FFF2F2F2" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12" Height="200">
+                                    <ContentControl x:Name="genApercu" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                                </Border>
+                                <TextBlock Text="{DynamicResource t1392}" FontWeight="Bold" FontSize="14" Margin="0,12,0,8" />
+                                <Border Background="#FFF2F2F2" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="12" Height="200">
+                                    <ContentControl x:Name="genTemoinApercu" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+                                </Border>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 

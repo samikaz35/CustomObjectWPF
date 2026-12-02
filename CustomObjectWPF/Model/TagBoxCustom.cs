@@ -183,7 +183,7 @@ public class TagBoxCustom : Control
             nameof(WatermarkColor),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
     /// <summary>
@@ -194,7 +194,7 @@ public class TagBoxCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(TagBoxCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), null, CoerceCoins));
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -243,19 +243,43 @@ public class TagBoxCustom : Control
             nameof(TagCornerRadius),
             typeof(CornerRadius),
             typeof(TagBoxCustom),
-            new PropertyMetadata(new CornerRadius(6), OnTagVisualChanged));
+            new PropertyMetadata(new CornerRadius(6), OnTagVisualChanged, CoerceCoins));
 
     /// <summary>
     /// Espacement horizontal entre deux pastilles (en px), et entre
     /// la dernière pastille et le champ de saisie. Défaut : 6.
-    /// (Pas d'espacement avant la première pastille.)
+    /// (Pas d'espacement avant la première pastille.) Une valeur
+    /// invalide (NaN, infinie ou négative) est coercée à 0 (v58) :
+    /// une marge NaN ou infinie invalide la mesure du WrapPanel
+    /// (DesiredSize NaN, layout qui ne converge plus).
     /// </summary>
     public static readonly DependencyProperty TagSpacingProperty =
         DependencyProperty.Register(
             nameof(TagSpacing),
             typeof(double),
             typeof(TagBoxCustom),
-            new PropertyMetadata(6.0, OnTagVisualChanged));
+            new PropertyMetadata(6.0, OnTagVisualChanged, CoerceTagSpacing));
+
+    private static object CoerceTagSpacing(DependencyObject d, object baseValue) =>
+        AssainirEspacement((double)baseValue);
+
+    // Espacement sain : NaN, infini ou négatif -> 0. Math.Max(0, x)
+    // ne suffit pas : Math.Max(0, NaN) vaut NaN.
+    internal static double AssainirEspacement(double valeur)
+    {
+        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : valeur;
+    }
+
+    // Coins sains (v58) : chaque composante NaN, infinie ou
+    // négative devient 0 (un CornerRadius NaN donne une géométrie
+    // NaN à la bordure).
+    private static object CoerceCoins(DependencyObject d, object baseValue)
+    {
+        CornerRadius coins = (CornerRadius)baseValue;
+        return new CornerRadius(
+            AssainirEspacement(coins.TopLeft), AssainirEspacement(coins.TopRight),
+            AssainirEspacement(coins.BottomRight), AssainirEspacement(coins.BottomLeft));
+    }
 
     /// <summary>
     /// Autorise deux fois le même tag (faux par défaut). Faux : un
@@ -836,7 +860,7 @@ public class TagBoxCustom : Control
         // reprend le dessus normalement (RA5.3).
         // Fond blanc + bordure #FFABADB3 (RA5.7 : thème blanc).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
@@ -972,19 +996,52 @@ public class TagBoxCustom : Control
         return true;
     }
 
+    // Séparateurs de tags (v58, W8) : virgule (historique),
+    // point-virgule, tabulation et retours de ligne — un collage
+    // Excel (cellules séparées par des tabulations, lignes par
+    // des retours) ou une liste « a; b; c » donne un tag par
+    // morceau. Les morceaux sont rognés par TryAddTag.
+    private static readonly char[] SeparateursTags = { ',', ';', '\t', '\r', '\n' };
+
+    // Suspension de la reconstruction des pastilles (v58) :
+    // pendant un ajout en lot (collage), chaque Tags.Add levait
+    // CollectionChanged -> RebuildTags complet, soit O(n²)
+    // constructions de pastilles pour n tags collés. Le compteur
+    // regroupe le lot : un seul RebuildTags à la fin. Les
+    // événements TagAdded / TagsChanged partent toujours un par
+    // un (ils sont levés avant RebuildTags dans le handler).
+    private int _suspensionsRebuild;
+    private bool _rebuildEnAttente;
+
     /// <summary>
-    /// Ajoute chaque morceau d'un texte séparé par des virgules
-    /// (ex. : un collage "C#, WPF, XAML" donne 3 tags).
+    /// Ajoute chaque morceau d'un texte séparé par des virgules,
+    /// des points-virgules, des tabulations ou des retours de
+    /// ligne (v58 : un collage Excel multi-cellules donne un tag
+    /// par cellule). Ex. : "C#, WPF, XAML" donne 3 tags.
     /// Retourne le nombre de tags vraiment ajoutés (les doublons
-    /// et les refusés ne comptent pas).
+    /// et les refusés ne comptent pas). L'ajout en lot reconstruit
+    /// les pastilles une seule fois, à la fin.
     /// </summary>
     public int AddTagsFromText(string? texte)
     {
         if (string.IsNullOrEmpty(texte)) return 0;
         int ajoutes = 0;
-        foreach (string morceau in texte.Split(','))
+        _suspensionsRebuild++;
+        try
         {
-            if (TryAddTag(morceau)) ajoutes++;
+            foreach (string morceau in texte.Split(SeparateursTags))
+            {
+                if (TryAddTag(morceau)) ajoutes++;
+            }
+        }
+        finally
+        {
+            _suspensionsRebuild--;
+            if (_suspensionsRebuild == 0 && _rebuildEnAttente)
+            {
+                _rebuildEnAttente = false;
+                RebuildTags();
+            }
         }
         return ajoutes;
     }
@@ -1031,7 +1088,9 @@ public class TagBoxCustom : Control
         if (_inputBox != null)
         {
             _inputBox.PreviewKeyDown -= InputBox_PreviewKeyDown;
+            _inputBox.PreviewTextInput -= InputBox_PreviewTextInput;
             _inputBox.TextChanged -= InputBox_TextChanged;
+            DataObject.RemovePastingHandler(_inputBox, InputBox_Pasting);
         }
 
         _rootGrid = Template.FindName("rootGrid", this) as Grid;
@@ -1083,7 +1142,12 @@ public class TagBoxCustom : Control
             Controls.TextBox.FontSizeProperty,
             new WPF.Data.Binding(nameof(FontSize)) { Source = this });
         _inputBox.PreviewKeyDown += InputBox_PreviewKeyDown;
+        _inputBox.PreviewTextInput += InputBox_PreviewTextInput;
         _inputBox.TextChanged += InputBox_TextChanged;
+        // Collage multi-séparateurs (v58, W8) : intercepté avant
+        // que le TextBox mono-ligne ne détruise les retours de
+        // ligne et les tabulations du texte collé.
+        DataObject.AddPastingHandler(_inputBox, InputBox_Pasting);
 
         // Si Tags a été remplie en XAML avant que le template existe,
         // la collection n'était pas encore abonnée au visuel : on
@@ -1375,16 +1439,27 @@ public class TagBoxCustom : Control
     // pastilles, pour que le texte tapé suive le dernier tag.
     private void RebuildTags()
     {
+        // Ajout en lot en cours (v58) : on note qu'un rebuild est
+        // dû et on laisse AddTagsFromText / le collage le faire
+        // une seule fois à la fin du lot.
+        if (_suspensionsRebuild > 0)
+        {
+            _rebuildEnAttente = true;
+            return;
+        }
         // Template pas encore appliqué (Tags posée en XAML pendant le
         // parsing, RA6.1 / RA6.4) : rien à dessiner pour l'instant,
         // RebuildTags au OnApplyTemplate s'en occupera.
         if (_tagsPanel == null) return;
 
+        // Nouvelles pastilles = nouvelle occupation de ligne : le
+        // gel anti-oscillation de la largeur repart à zéro.
+        _gelPanneau = -1;
         _tagsPanel.Children.Clear();
 
         Brush fond = EffectiveTagBackground();
         Brush texte = EffectiveTagForeground();
-        double espacement = Math.Max(0.0, TagSpacing);
+        double espacement = AssainirEspacement(TagSpacing);
 
         if (Tags != null)
         {
@@ -1508,10 +1583,76 @@ public class TagBoxCustom : Control
         }
     }
 
+    // Point-virgule tapé (v58, W8) : valide le tag en cours,
+    // comme la virgule. Branché sur le caractère réellement tapé
+    // (PreviewTextInput), pas sur la touche physique : sur un
+    // clavier AZERTY, la touche OemSemicolon produit « m » et le
+    // point-virgule vient d'une autre touche — devancer par le
+    // caractère marche sur toutes les dispositions.
+    private void InputBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (_inputBox == null) return;
+        if (e.Text != ";") return;
+        int ajoutes = AddTagsFromText(_inputBox.Text);
+        if (ajoutes > 0)
+            _inputBox.Text = string.Empty;
+        e.Handled = true;
+    }
+
     // Le texte a changé (tapé, collé, effacé) : le watermark
     // apparaît / disparaît.
     private void InputBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
     {
+        RefreshWatermark();
+    }
+
+    // Collage (v58, W8) : si le texte qui résulterait du collage
+    // contient un séparateur (virgule, point-virgule, tabulation,
+    // retour de ligne — le cas Excel), on le convertit tout de
+    // suite en tags au lieu de le laisser entrer tel quel : un
+    // TextBox mono-ligne détruirait les retours et les
+    // tabulations, et les morceaux fusionneraient. Les morceaux
+    // refusés (doublons, MaxTags) restent dans le champ, joints
+    // par « , », pour être corrigés — même philosophie que le
+    // texte qui reste quand Entrée refuse un tag. Sans
+    // séparateur, le collage ordinaire suit son cours.
+    // CHANGEMENT DE COMPORTEMENT (v58) : coller « a, b » crée
+    // les tags immédiatement (avant : le texte entrait dans le
+    // champ et Entrée le découpait).
+    private void InputBox_Pasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (_inputBox == null) return;
+        if (!e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText)) return;
+        string colle = e.SourceDataObject.GetData(DataFormats.UnicodeText) as string ?? string.Empty;
+        string actuel = _inputBox.Text ?? string.Empty;
+        int debut = Math.Clamp(_inputBox.SelectionStart, 0, actuel.Length);
+        int longueurSelection = Math.Clamp(_inputBox.SelectionLength, 0, actuel.Length - debut);
+        string candidat = actuel.Substring(0, debut) + colle + actuel.Substring(debut + longueurSelection);
+        if (candidat.IndexOfAny(SeparateursTags) < 0) return;
+
+        var refuses = new List<string>();
+        _suspensionsRebuild++;
+        try
+        {
+            foreach (string morceau in candidat.Split(SeparateursTags))
+            {
+                string propre = morceau.Trim();
+                if (propre.Length == 0) continue;
+                if (!TryAddTag(propre)) refuses.Add(propre);
+            }
+        }
+        finally
+        {
+            _suspensionsRebuild--;
+            if (_suspensionsRebuild == 0 && _rebuildEnAttente)
+            {
+                _rebuildEnAttente = false;
+                RebuildTags();
+            }
+        }
+        e.CancelCommand();
+        _inputBox.Text = string.Join(", ", refuses);
+        _inputBox.CaretIndex = _inputBox.Text.Length;
         RefreshWatermark();
     }
 
@@ -1527,12 +1668,24 @@ public class TagBoxCustom : Control
     }
 
     // Le panneau a changé de largeur (fenêtre redimensionnée,
-    // colonne élargie...) : le champ reprend la place qui reste
-    // sur sa ligne. Appelé après le layout : les DesiredSize des
-    // pastilles sont valables.
+    // colonne élargie, scrollbar verticale apparue...) : le
+    // champ reprend la place qui reste sur sa ligne. Deux gardes
+    // anti-oscillation (v58, rapport v57 : le champ oscillait
+    // entre large et court dans l'aperçu du générateur, puis
+    // l'application ne répondait plus) :
+    // 1. Seul un changement de LARGEUR compte : un changement de
+    //    hauteur seul (enroulement des pastilles) ne change pas
+    //    la place restante — réagir à la hauteur refermait la
+    //    boucle largeur -> enroulement -> hauteur -> largeur.
+    // 2. Le recalcul est différé après le layout (planification
+    //    coalescée), jamais synchrone pendant le passage de
+    //    layout qui vient de changer la taille : poser Width
+    //    pendant SizeChanged relançait mesure et arrangement en
+    //    chaîne, jusqu'à saturer le Dispatcher.
     private void TagsPanel_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        RefreshInputWidth();
+        if (!e.WidthChanged) return;
+        PlanifierRefreshInputWidth();
     }
 
     private bool _refreshInputWidthPlanifie;
@@ -1563,6 +1716,47 @@ public class TagBoxCustom : Control
     // champ : le clic tombait sur le ScrollViewer et seul le
     // gestionnaire de la grille pouvait le redonner (voir
     // RootGrid_PreviewMouseLeftButtonDown).
+    // Largeur cible du champ de saisie (v58, fonction pure
+    // testée en console) : la place qui reste sur la dernière
+    // ligne, moins 1 px de jeu. Le jeu est la clé de la
+    // stabilité : l'ajustement exact (largeur = reste) se
+    // faisait refuser par l'arrondi de layout (la somme des
+    // DesiredSize arrondies dépassait le panneau d'une fraction
+    // de pixel), le champ passait à la ligne, la hauteur
+    // changeait, la scrollbar verticale apparaissait ou
+    // disparaissait, la largeur du panneau bougeait de sa
+    // largeur, et le calcul repartait dans l'autre sens —
+    // oscillation large/court sans point fixe. Avec 1 px de
+    // jeu, la cible tient sur sa ligne dans les deux états de
+    // la scrollbar et le calcul converge. Pas assez de place
+    // (reste < 80) : le champ prend sa propre ligne, pleine
+    // largeur moins le même jeu. Retourne -1 quand la largeur
+    // du panneau est inutilisable (0, NaN, infinie) : aucun
+    // changement.
+    internal static double CalculerLargeurSaisie(double largeurPanneau, double ligneOccupee)
+    {
+        if (double.IsNaN(largeurPanneau) || double.IsInfinity(largeurPanneau) || largeurPanneau <= 0)
+            return -1;
+        double ligne = double.IsNaN(ligneOccupee) || ligneOccupee < 0 ? 0 : ligneOccupee;
+        double reste = largeurPanneau - ligne;
+        return reste >= 80
+            ? Math.Max(80, reste - 1)
+            : Math.Max(80, largeurPanneau - 1);
+    }
+
+    // Gel anti-oscillation (v58, filet) : si, à largeur de
+    // panneau égale, la cible alterne A/B/A (deux mesures qui se
+    // renvoient la balle, ex. : scrollbar qui clignote), on fige
+    // la plus petite des deux — celle qui tient sur la ligne —
+    // jusqu'à ce que le panneau change vraiment de largeur ou
+    // que les pastilles soient reconstruites. Le Dispatcher ne
+    // peut plus être saturé par une boucle de layout.
+    private double _dernierPanneau = -1;
+    private double _derniereCible = -1;
+    private double _avantDerniereCible = -1;
+    private double _gelPanneau = -1;
+    private double _gelCible = -1;
+
     private void RefreshInputWidth()
     {
         if (_tagsPanel == null || _inputBox == null) return;
@@ -1577,22 +1771,40 @@ public class TagBoxCustom : Control
         {
             if (enfant == _inputBox) break;
             double largeurEnfant = enfant.DesiredSize.Width;
+            if (double.IsNaN(largeurEnfant)) largeurEnfant = 0;
             if (enfant is FrameworkElement cadre)
-                largeurEnfant += cadre.Margin.Left + cadre.Margin.Right;
+                largeurEnfant += AssainirEspacement(cadre.Margin.Left) + AssainirEspacement(cadre.Margin.Right);
             if (ligne > 0 && ligne + largeurEnfant > largeurPanneau)
                 ligne = 0; // retour à la ligne
             ligne += largeurEnfant;
         }
 
-        double reste = largeurPanneau - ligne;
-        // Pas assez de place sur la dernière ligne : le champ passe
-        // sur une ligne neuve et prend toute la largeur.
-        if (reste < 80) reste = largeurPanneau;
-        double largeur = Math.Max(80, reste);
-        if (double.IsNaN(_inputBox.Width)
-            || Math.Abs(_inputBox.Width - largeur) > 0.5)
+        double cible = CalculerLargeurSaisie(largeurPanneau, ligne);
+        if (cible < 0) return;
+
+        if (_gelPanneau >= 0 && Math.Abs(largeurPanneau - _gelPanneau) > 0.5)
+            _gelPanneau = -1;
+        if (_gelPanneau >= 0)
         {
-            _inputBox.Width = largeur;
+            cible = Math.Min(cible, _gelCible);
+        }
+        else if (Math.Abs(largeurPanneau - _dernierPanneau) <= 0.5
+            && _avantDerniereCible >= 0
+            && Math.Abs(cible - _avantDerniereCible) <= 0.5
+            && Math.Abs(cible - _derniereCible) > 0.5)
+        {
+            _gelPanneau = largeurPanneau;
+            _gelCible = Math.Min(cible, _derniereCible);
+            cible = _gelCible;
+        }
+        _avantDerniereCible = _derniereCible;
+        _derniereCible = cible;
+        _dernierPanneau = largeurPanneau;
+
+        if (double.IsNaN(_inputBox.Width)
+            || Math.Abs(_inputBox.Width - cible) > 0.5)
+        {
+            _inputBox.Width = cible;
         }
     }
 

@@ -23,8 +23,11 @@ namespace CustomObjectWPF.Model;
 /// Interrupteur on/off style mobile.
 /// Hérite de CheckBox : IsChecked, Checked/Unchecked, bindings TwoWay
 /// et clavier (Espace) fonctionnent sans aucun code supplémentaire.
-/// InvertOnOff (v53) inverse l'affichage visuel on/off (pastille,
-/// piste, contenus) sans changer IsChecked.
+/// InvertOnOff (v53, sémantique revue v58) retourne l'affichage
+/// comme une rotation de 180 degrés sans changer IsChecked : le
+/// libellé passe à gauche de la piste et le côté ON de la pastille
+/// devient la gauche, sans texte à l'envers (les couleurs et les
+/// contenus restent liés à l'état réel).
 /// </summary>
 public class ToggleSwitchCustom : Controls.CheckBox
 {
@@ -38,7 +41,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OnBrush),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF")), OnVisualChanged));
 
     /// <summary>
@@ -49,7 +52,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OffBrush),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF555555")), OnVisualChanged));
 
     /// <summary>
@@ -174,8 +177,9 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Inverse l'affichage visuel on/off sans changer IsChecked.
-    /// Faux par défaut.
+    /// Retourne l'affichage comme une rotation de 180 degrés, sans
+    /// changer IsChecked (v58). Faux par défaut (libellé à droite,
+    /// pastille à droite quand c'est ON).
     /// </summary>
     public bool InvertOnOff
     {
@@ -189,12 +193,27 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Inverse l'affichage visuel on/off (v53, rapport v52) : la
-    /// pastille, la couleur de la piste et les contenus On/Off sont
-    /// inversés, SANS changer la valeur IsChecked (un interrupteur
-    /// coché reste coché, il a juste l'air éteint, et inversement).
-    /// Faux par défaut (affichage normal). Utile quand le sens
-    /// visuel doit être inversé (ex. : « couper » = ON).
+    /// Retourne l'affichage comme une rotation de 180 degrés (v53,
+    /// rapport v52 ; sémantique revue en v58, rapport v57 : Samuel
+    /// voulait « l'équivalent d'une rotation de 180 deg
+    /// (visuellement) »). Vrai : le libellé passe à GAUCHE de la
+    /// piste, le côté ON de la pastille devient la GAUCHE (coché =
+    /// pastille à gauche), et le badge inline suit le libellé de
+    /// l'autre côté. Le texte reste à l'endroit (aucune rotation
+    /// du texte : ce sont les positions qui échangent, pas les
+    /// rôles). Les couleurs, les images et les contenus restent
+    /// liés à l'état RÉEL : coché = OnBrush / OnTrackImage /
+    /// OnThumbImage / OnContent, décoché = OffBrush /
+    /// OffTrackImage / OffThumbImage / OffContent — une rotation
+    /// ne change pas ce que ON veut dire, seulement de quel bord
+    /// il se montre. IsChecked ne change pas et aucun événement
+    /// Checked/Unchecked n'est levé. Faux par défaut (affichage
+    /// normal : piste à gauche, libellé à droite, pastille à
+    /// droite quand c'est ON).
+    /// CHANGEMENT DE COMPORTEMENT (v58) : avant, InvertOnOff
+    /// échangeait les rôles (coché avait l'air éteint : piste
+    /// OffBrush et OffContent). Depuis la v58, coché garde son
+    /// air ON, montré de l'autre bord.
     /// </summary>
     public static readonly DependencyProperty InvertOnOffProperty =
         DependencyProperty.Register(
@@ -207,6 +226,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     {
         if (d is ToggleSwitchCustom control)
         {
+            control.RefreshInvertLayout();
             control.RefreshTrackAndThumb();
             control.RefreshContent();
         }
@@ -429,6 +449,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     private Border _glowTrack;
     private Border _thumb;
     private ContentPresenter? _contentPresenter;
+    private Controls.StackPanel? _contentPanel;
 
     public override void OnApplyTemplate()
     {
@@ -438,7 +459,14 @@ public class ToggleSwitchCustom : Controls.CheckBox
         _thumb = Template.FindName("switchThumb", this) as Border;
         _contentPresenter = Template.FindName("contentPresenter", this) as ContentPresenter;
         RefreshNeon();
-        AttachBadge(Template.FindName("contentPanel", this) as Controls.StackPanel);
+        _contentPanel = Template.FindName("contentPanel", this) as Controls.StackPanel;
+        AttachBadge(_contentPanel);
+        // État initial de l'inversion (RA6.2) : l'ordre piste /
+        // libellé / badge est posé ici, pas seulement quand
+        // InvertOnOff change après le chargement — un
+        // InvertOnOff="True" en XAML doit déjà montrer le libellé
+        // à gauche au premier affichage.
+        RefreshInvertLayout();
         RefreshContent();
 
         // FIX (2026-11-05) : position initiale de la pastille.
@@ -451,11 +479,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
         // l'animation en code de RefreshTrackAndThumb (v53 : plus de
         // trigger de glisse, voir BuildTemplate).
         if (_thumb != null)
-        {
-            _thumb.Margin = EffectiveIsOn()
-                ? new Thickness(23, 0, 0, 0)
-                : new Thickness(3, 0, 0, 0);
-        }
+            _thumb.Margin = MargePastille(PastilleAGauche(EstOn(), InvertOnOff));
         RefreshTrackAndThumb();
     }
 
@@ -472,9 +496,106 @@ public class ToggleSwitchCustom : Controls.CheckBox
         }
     }
 
-    // État visuel EFFECTIF (v53) : avec InvertOnOff, l'affichage est
-    // inversé (ON visuel = IsChecked faux). IsChecked ne change pas.
-    private bool EffectiveIsOn() => InvertOnOff ? IsChecked != true : IsChecked == true;
+    // État réel (v58) : ON = coché. IsChecked indéterminé (null,
+    // IsThreeState) compte comme OFF pour l'affichage, comme avant.
+    // InvertOnOff ne change pas cet état : il change seulement de
+    // quel bord il se montre (voir PastilleAGauche et
+    // RefreshInvertLayout).
+    private bool EstOn() => EstOnDepuis(IsChecked);
+
+    internal static bool EstOnDepuis(bool? isChecked)
+    {
+        return isChecked == true;
+    }
+
+    // Côté de la pastille : normal = ON à droite, OFF à gauche ;
+    // inversé (rotation 180) = ON à gauche, OFF à droite.
+    internal static bool PastilleAGauche(bool estOn, bool invertOnOff)
+    {
+        return estOn == invertOnOff;
+    }
+
+    // Marge gauche de la pastille selon le bord visé, bordure de
+    // piste comprise (v58) : la piste fait 46 px de large au
+    // total, bordure incluse, donc sa zone de contenu vaut
+    // 46 - Left - Right. À gauche : 3 px d'air après la bordure.
+    // À droite : zone - pastille (20) - 3 px d'air, soit
+    // 23 - Left - Right (23 sans bordure, comme avant). Bornée
+    // à [0, 23] : une épaisseur extrême ne pousse jamais la
+    // pastille hors de la piste du côté opposé.
+    private Thickness MargePastille(bool aGauche)
+    {
+        return aGauche
+            ? new Thickness(3, 0, 0, 0)
+            : new Thickness(MargeDroitePastille(BorderThickness.Left, BorderThickness.Right), 0, 0, 0);
+    }
+
+    // Marge droite (pastille à droite) : 23 - bordures, bornée à
+    // [0, 23] ; bordures non finies -> 23 (comme sans bordure).
+    internal static double MargeDroitePastille(double epaisseurGauche, double epaisseurDroite)
+    {
+        double bords = epaisseurGauche + epaisseurDroite;
+        return double.IsFinite(bords) ? Math.Clamp(23 - bords, 0, 23) : 23;
+    }
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        // Bordure de piste changée : la zone de contenu change,
+        // la pastille se replace tout de suite, sans glisse (ce
+        // n'est pas un changement d'état). Null-guarded (RA6.1) :
+        // le template n'est peut-être pas encore appliqué.
+        if (e.Property == BorderThicknessProperty && _thumb != null)
+            _thumb.Margin = MargePastille(PastilleAGauche(EstOn(), InvertOnOff));
+    }
+
+    // Ordre horizontal (v58, rotation 180 sans texte à l'envers) :
+    // normal = piste, libellé, badge ; inversé = badge, libellé,
+    // piste (le badge reste collé au libellé, du côté extérieur).
+    // Les marges d'écart suivent : libellé 8 px du côté de la
+    // piste, badge 6 px du côté du libellé. Appelé dans
+    // OnApplyTemplate (état initial, RA6.2) et quand InvertOnOff
+    // change. Ne réordonne que si l'ordre actuel diffère.
+    private void RefreshInvertLayout()
+    {
+        if (_contentPanel == null || _glowTrack == null || _contentPresenter == null) return;
+        _contentPresenter.Margin = InvertOnOff
+            ? new Thickness(0, 0, 8, 0)
+            : new Thickness(8, 0, 0, 0);
+
+        var enfants = _contentPanel.Children;
+        // Positions relatives des trois éléments connus : elles
+        // doivent suivre l'ordre voulu (le badge peut être absent
+        // du panneau si AttachBadge n'a pas encore eu lieu).
+        int iPiste = enfants.IndexOf(_glowTrack);
+        int iLibelle = enfants.IndexOf(_contentPresenter);
+        int iBadge = _badge != null ? enfants.IndexOf(_badge) : -1;
+        if (iPiste < 0 || iLibelle < 0) return;
+        bool dejaBon = InvertOnOff
+            ? iLibelle < iPiste && (iBadge < 0 || iBadge < iLibelle)
+            : iPiste < iLibelle && (iBadge < 0 || iLibelle < iBadge);
+        if (!dejaBon)
+        {
+            enfants.Remove(_glowTrack);
+            enfants.Remove(_contentPresenter);
+            if (_badge != null) enfants.Remove(_badge);
+            if (InvertOnOff)
+            {
+                if (_badge != null) enfants.Add(_badge);
+                enfants.Add(_contentPresenter);
+                enfants.Add(_glowTrack);
+            }
+            else
+            {
+                enfants.Add(_glowTrack);
+                enfants.Add(_contentPresenter);
+                if (_badge != null) enfants.Add(_badge);
+            }
+        }
+        // La marge du badge dépend du côté (voir RefreshBadge).
+        RefreshBadge();
+    }
 
     // Piste + pastille : l'image (si elle est définie pour cet état)
     // remplace la couleur ; sinon c'est la couleur. L'ImageBrush est
@@ -484,12 +605,13 @@ public class ToggleSwitchCustom : Controls.CheckBox
     // d'état et quand une couleur, une image ou InvertOnOff change.
     // La glisse de la pastille est animée ici (150 ms, comme l'ancien
     // trigger) : le trigger ne pouvait pas inverser son sens, alors
-    // que le code connaît l'état effectif (v53). Pas d'animation
-    // quand la pastille est déjà au bon endroit, ni avant le
-    // chargement (IsLoaded faux : pose directe, comme au départ).
+    // que le code connaît l'état réel et le bord voulu (v53, bord
+    // revu en v58). Pas d'animation quand la pastille est déjà au
+    // bon endroit, ni avant le chargement (IsLoaded faux : pose
+    // directe, comme au départ).
     private void RefreshTrackAndThumb()
     {
-        bool on = EffectiveIsOn();
+        bool on = EstOn();
         if (_glowTrack != null)
         {
             if (on)
@@ -519,11 +641,10 @@ public class ToggleSwitchCustom : Controls.CheckBox
                     ? new ImageBrush(OffThumbImage) { Stretch = Stretch.UniformToFill }
                     : ThumbBrush;
             }
-            // Glisse vers le côté effectif : marge gauche 3 (OFF) ou
-            // 23 (ON : 46 piste - 20 pastille - 3 marge).
-            Thickness cible = on
-                ? new Thickness(23, 0, 0, 0)
-                : new Thickness(3, 0, 0, 0);
+            // Glisse vers le bord voulu (MargePastille tient compte
+            // de la bordure de piste). Le bord ON est la droite en
+            // normal, la gauche en inversé.
+            Thickness cible = MargePastille(PastilleAGauche(on, InvertOnOff));
             if (_thumb.Margin != cible)
             {
                 if (!IsLoaded)
@@ -557,14 +678,16 @@ public class ToggleSwitchCustom : Controls.CheckBox
         RefreshContent();
     }
 
-    // Libellé à droite : OnContent quand c'est ON, OffContent quand
-    // c'est OFF, et Content quand le texte de l'état est null (c'est
-    // le comportement actuel). Le contenu est posé en code (pas de
+    // Libellé (à droite en normal, à gauche en inversé) :
+    // OnContent quand c'est ON, OffContent quand c'est OFF, et
+    // Content quand le texte de l'état est null. Le contenu suit
+    // l'état RÉEL dans les deux orientations (v58 : une rotation
+    // ne change pas ce que ON veut dire). Posé en code (pas de
     // binding) pour pouvoir basculer selon l'état.
     private void RefreshContent()
     {
         if (_contentPresenter == null) return;
-        _contentPresenter.Content = EffectiveIsOn()
+        _contentPresenter.Content = EstOn()
             ? (OnContent ?? Content)
             : (OffContent ?? Content);
     }
@@ -604,6 +727,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
         if (_badge == null) return;
         BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadgeInline(_badge);
+        // Inversé (v58) : le badge est à gauche du libellé, son
+        // écart de 6 px va donc à droite (PositionBadgeInline le
+        // pose à gauche, pour l'ordre normal piste-libellé-badge).
+        if (InvertOnOff)
+            _badge.Margin = new Thickness(0, 0, 6, 0);
     }
 
     #endregion
@@ -631,6 +759,28 @@ public class ToggleSwitchCustom : Controls.CheckBox
         track.SetValue(Controls.Border.WidthProperty, 46.0);
         track.SetValue(Controls.Border.HeightProperty, 26.0);
         track.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(13));
+        // Bordure de piste (audit Bordure v58) : BorderBrush /
+        // BorderThickness héritées de Control encadrent la piste,
+        // comme la bordure de la case du CheckBox de WPF (la piste
+        // est la « case » de l'interrupteur). Le CheckBox de base
+        // fournit ses défauts de thème (bordure fine) : la piste
+        // montre donc un fin contour par défaut, comme la case
+        // native — avant, Border* n'avait aucun effet ici. La
+        // pastille, elle, n'a pas de bordure (comme le crochet du
+        // CheckBox). Sa position tient compte de l'épaisseur
+        // (voir MargePastille).
+        track.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        track.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
         // Le fond de la piste est posé en code (RefreshTrackAndThumb) :
         // couleur ou image selon l'état. Pas de binding ici, sinon il
         // écraserait la mise à jour en code.

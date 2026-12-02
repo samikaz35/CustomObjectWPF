@@ -286,7 +286,7 @@ public class RangeSliderCustom : Control
             nameof(FillBrush),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
@@ -299,7 +299,7 @@ public class RangeSliderCustom : Control
             nameof(TrackBrush),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF555555"))));
 
     /// <summary>
@@ -314,7 +314,7 @@ public class RangeSliderCustom : Control
             nameof(ThumbBrush),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
@@ -487,7 +487,7 @@ public class RangeSliderCustom : Control
             nameof(ValueTooltipBackground),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF333333"))));
 
     /// <summary>
@@ -1708,6 +1708,44 @@ public class RangeSliderCustom : Control
             fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
         }
 
+        // Cadre de piste (audit Bordure v58) : BorderBrush /
+        // BorderThickness héritées de Control encadrent la piste,
+        // comme le SliderCustom (lot D, RA5.8 — les deux sliders se
+        // comportent pareil). Différence de mécanisme : ici la
+        // plage (fillBorder, même épaisseur que la piste) est
+        // dessinée par-dessus la piste ; une bordure posée sur la
+        // piste serait recouverte sur la partie remplie. Le cadre
+        // est donc un Border de la taille de la piste, par-dessus
+        // piste + plage et sous les pastilles (qui portent aussi
+        // la bordure, comme la pastille du SliderCustom). Défauts
+        // null / 0 = aucun cadre visible, comme avant. Il ne capte
+        // pas les clics (le clic de piste écoute la grille).
+        FrameworkElementFactory frame = new(typeof(Border));
+        frame.Name = "frameBorder";
+        frame.SetBinding(
+            Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        frame.SetBinding(
+            Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+        frame.SetBinding(
+            Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+        frame.SetValue(UIElement.IsHitTestVisibleProperty, false);
+
+        if (vertical)
+        {
+            frame.SetValue(FrameworkElement.WidthProperty, TrackThickness);
+            frame.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+            frame.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
+        }
+        else
+        {
+            frame.SetValue(FrameworkElement.HeightProperty, TrackThickness);
+            frame.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            frame.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
+        }
+
         // Pastille : template avec bindings vers le RangeSliderCustom.
         // Une instance de template PAR pastille (fix v38) : les deux
         // pastilles ne partagent plus le même objet template.
@@ -1721,6 +1759,15 @@ public class RangeSliderCustom : Control
                 new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = ancestor });
             thumbBorder.SetBinding(Border.BackgroundProperty,
                 new WPF.Data.Binding(nameof(ThumbBrush)) { RelativeSource = ancestor });
+            // Bordure (audit Bordure v58) : même contour hérité que
+            // le cadre de piste, autour de la pastille (comme la
+            // pastille du SliderCustom, lot D).
+            thumbBorder.SetBinding(
+                Border.BorderBrushProperty,
+                new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = ancestor });
+            thumbBorder.SetBinding(
+                Border.BorderThicknessProperty,
+                new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = ancestor });
             thumbBorder.SetBinding(
                 Border.WidthProperty,
                 new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });
@@ -1791,6 +1838,7 @@ public class RangeSliderCustom : Control
         // La haute est AU-DESSUS quand les deux sont superposées.
         grid.AppendChild(track);
         grid.AppendChild(fill);
+        grid.AppendChild(frame);
         grid.AppendChild(lowerThumb);
         grid.AppendChild(upperThumb);
         grid.AppendChild(valuesLabel);

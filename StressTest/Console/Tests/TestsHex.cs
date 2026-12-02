@@ -4,7 +4,9 @@ namespace StressConsole.Tests;
 
 /// <summary>
 /// ColorPickerCustom.TryParseHex / ToHex (extraits en uint ARGB).
-/// Formats documentés : "#RRGGBB", "RRGGBB", "#RGB" (chiffre doublé).
+/// Formats documentés : "#RRGGBB", "RRGGBB", "#RGB" (chiffre doublé),
+/// "#AARRGGBB" et "#ARGB" (alpha explicite, nouveau v58 W9 :
+/// l'alpha survit à l'aller-retour hex).
 /// </summary>
 public static class TestsHex
 {
@@ -22,14 +24,22 @@ public static class TestsHex
             "Espaces autour tolérés");
         Cadre.Verifier(ColorPickerExtrait.TryParseHex("#000000", out uint f) && f == 0xFF000000u,
             "\"#000000\" -> noir opaque");
+        Cadre.Verifier(ColorPickerExtrait.TryParseHex("#80FF0000", out uint g) && g == 0x80FF0000u,
+            $"\"#80FF0000\" (AARRGGBB) : attendu 0x80FF0000, obtenu 0x{g:X8}");
+        Cadre.Verifier(ColorPickerExtrait.TryParseHex("80FF0000", out uint h) && h == 0x80FF0000u,
+            "AARRGGBB sans « # » : \"80FF0000\"");
+        Cadre.Verifier(ColorPickerExtrait.TryParseHex("#8F00", out uint i) && i == 0x88FF0000u,
+            $"Forme courte ARGB \"#8F00\" : attendu 0x88FF0000 (chiffres doublés), obtenu 0x{i:X8}");
+        Cadre.Verifier(ColorPickerExtrait.TryParseHex("#00FF0000", out uint j) && j == 0x00FF0000u,
+            "Alpha 00 (transparent) accepté");
     }
 
     public static void Test_Hex_Invalides()
     {
         string?[] invalides =
         {
-            null, "", "   ", "#GG0000", "#12", "#1234", "#12345", "#1234567",
-            "rouge", "##FF0000", "#FF 00", "0xFF00", "#FF00A\u00A0",
+            null, "", "   ", "#GG0000", "#12", "#12345", "#1234567", "#123456789",
+            "#GGGGGGGG", "rouge", "##FF0000", "#FF 00", "0xFF00", "#FF00A\u00A0",
         };
         foreach (string? s in invalides)
         {
@@ -43,11 +53,22 @@ public static class TestsHex
         Cadre.Verifier(duree < 100, $"10000 chiffres hex : attendu < 100 ms, obtenu {duree} ms");
     }
 
-    public static void Test_Hex_AlphaNonSupporte()
+    public static void Test_Hex_AlphaSupporte()
     {
-        Cadre.Verifier(!ColorPickerExtrait.TryParseHex("#80FF0000", out _),
-            "\"#80FF0000\" (AARRGGBB, 8 chiffres) : refusé — comportement documenté " +
-            "(seuls #RRGGBB et #RGB sont lus, l'alpha n'est pas géré par le champ hex)");
+        // v58 W9 : avant, "#80FF0000" était refusé et ToHex perdait
+        // l'alpha (FromRgb). Maintenant l'alpha est lu, écrit et
+        // préservé à l'aller-retour.
+        Cadre.Verifier(ColorPickerExtrait.TryParseHex("#80FF0000", out uint relu) && relu == 0x80FF0000u,
+            $"\"#80FF0000\" (AARRGGBB) : attendu accepté 0x80FF0000, obtenu 0x{relu:X8}");
+        Cadre.VerifierEgal("#80FF0000", ColorPickerExtrait.ToHex(0x80FF0000u),
+            "ToHex d'une couleur translucide : forme #AARRGGBB");
+        Cadre.VerifierEgal("#FF0000", ColorPickerExtrait.ToHex(0xFFFF0000u),
+            "ToHex d'une couleur opaque : forme courte #RRGGBB (compatibilité)");
+        Cadre.VerifierEgal("#00FF0000", ColorPickerExtrait.ToHex(0x00FF0000u),
+            "ToHex alpha 00 : #00FF0000, pas la forme courte");
+        Cadre.Verifier(ColorPickerExtrait.TryParseHex(ColorPickerExtrait.ToHex(0x12345678u), out uint allerRetour)
+            && allerRetour == 0x12345678u,
+            $"Aller-retour alpha quelconque 0x12345678 : relu 0x{allerRetour:X8}");
     }
 
     public static void Test_Hex_AllerRetourFuzz()
@@ -61,12 +82,19 @@ public static class TestsHex
             Cadre.Verifier(ColorPickerExtrait.TryParseHex(hex, out uint relu) && relu == argb,
                 $"Aller-retour ToHex->TryParseHex pour 0x{argb:X8} via \"{hex}\" : relu 0x{relu:X8}");
         }
+        // v58 W9 : alpha quelconque (32 bits complets) sans perte.
+        for (int i = 0; i < 10000; i++)
+        {
+            uint argb = (uint)rnd.NextInt64(0, 0x100000000L);
+            string hex = ColorPickerExtrait.ToHex(argb);
+            Cadre.Verifier(ColorPickerExtrait.TryParseHex(hex, out uint relu) && relu == argb,
+                $"Aller-retour alpha ToHex->TryParseHex pour 0x{argb:X8} via \"{hex}\" : relu 0x{relu:X8}");
+        }
         foreach (string s in Cadre.FuzzChaines(47, 10000, 12, "#0123456789ABCDEFabcdefxyz "))
         {
             bool ok = ColorPickerExtrait.TryParseHex(s, out uint argb);
             if (ok)
             {
-                Cadre.Verifier((argb >> 24) == 0xFF, $"TryParseHex(\"{s}\") : alpha attendu FF, obtenu 0x{argb:X8}");
                 Cadre.Verifier(ColorPickerExtrait.TryParseHex(ColorPickerExtrait.ToHex(argb), out uint relu) && relu == argb,
                     $"TryParseHex(\"{s}\")=0x{argb:X8} : aller-retour ToHex incohérent (relu 0x{relu:X8})");
             }

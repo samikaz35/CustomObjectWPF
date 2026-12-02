@@ -268,7 +268,7 @@ public class ColorPickerCustom : Control
             nameof(HexWatermarkColor),
             typeof(Brush),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
     /// <summary>
@@ -773,6 +773,10 @@ public class ColorPickerCustom : Control
     private Controls.TextBox? _hexBox;
     private Controls.Button? _copyHexButton;
     private Controls.Button? _clearColorButton;
+    // Texte du bouton « Aucune couleur » (v58, item 4 : le bouton
+    // porte une icône cercle barré + ce texte ; RefreshLangueUi
+    // pose le texte ici, plus dans le Content du bouton).
+    private Controls.TextBlock? _clearColorText;
     private DispatcherTimer? _copyFeedbackTimer;
     private Controls.TextBlock? _hexWatermark;
     // Textes localisés (v57) : texte « Aucune couleur » du champ
@@ -825,7 +829,7 @@ public class ColorPickerCustom : Control
         // bordure grise, taille de base). Posés avec SetCurrentValue :
         // un Style ou une valeur en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
@@ -856,6 +860,10 @@ public class ColorPickerCustom : Control
         // résolu ; ensuite OnPropertyChanged (LanguageProperty)
         // et le callback de UiLanguage gardent les textes à jour.
         Loaded += (_, _) => RefreshLangueUi();
+
+        // Retrait du parent Popup ouverte (v58, VIE-02) : on ferme
+        // proprement au déchargement (voir OnUnloadedFermerPopup).
+        Unloaded += OnUnloadedFermerPopup;
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -1077,7 +1085,8 @@ public class ColorPickerCustom : Control
     {
         _copyFeedbackTimer?.Stop();
         if (_emptyText != null) _emptyText.Text = TexteLangue("ColorPicker_NoColor", "No color");
-        if (_clearColorButton != null) _clearColorButton.Content = TexteLangue("ColorPicker_NoColor", "No color");
+        if (_clearColorText != null) _clearColorText.Text = TexteLangue("ColorPicker_NoColor", "No color");
+        else if (_clearColorButton != null) _clearColorButton.Content = TexteLangue("ColorPicker_NoColor", "No color");
         if (_copyHexButton != null) _copyHexButton.Content = TexteLangue("ColorPicker_Copy", "Copy");
         if (_labelR != null) _labelR.Text = TexteLangue("ColorPicker_Channel_Red", "R");
         if (_labelV != null) _labelV.Text = TexteLangue("ColorPicker_Channel_Green", "G");
@@ -1142,7 +1151,7 @@ public class ColorPickerCustom : Control
     // null : le gris d'avant (#FFABADB3). Même gris que la bordure
     // du cadre du dropdown (voir DefaultDropdownBorderBrush).
     private static readonly Brush DefaultPresetSwatchBorderBrush =
-        new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFABADB3"));
+        PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFABADB3"));
 
     private void RefreshPresets()
     {
@@ -1165,7 +1174,7 @@ public class ColorPickerCustom : Control
                 Margin = new Thickness(espacement),
                 SnapsToDevicePixels = true, // v45 : bords nets
                 FocusVisualStyle = null,
-                Background = new SolidColorBrush(couleur),
+                Background = PinceauHelper.Gele(couleur),
                 BorderBrush = PresetSwatchBorderBrush ?? DefaultPresetSwatchBorderBrush,
                 BorderThickness = new Thickness(1),
                 Template = BuildPresetButtonTemplate(
@@ -1219,7 +1228,12 @@ public class ColorPickerCustom : Control
         // l'état vide même si la couleur reconstruite égale celle
         // gardée en mémoire (nouveau v56).
         if (IsEmpty) SetCurrentValue(IsEmptyProperty, false);
-        Media.Color couleur = Media.Color.FromRgb(
+        // Alpha préservé (v58, W9) : les curseurs ne règlent que
+        // R/V/B, l'alpha de la couleur courante (posé par un code
+        // #AARRGGBB) survit au mouvement d'un curseur au lieu
+        // d'être ramené à opaque par FromRgb.
+        Media.Color couleur = Media.Color.FromArgb(
+            SelectedColor.A,
             (byte)_sliderR.Value,
             (byte)_sliderV.Value,
             (byte)_sliderB.Value);
@@ -1285,19 +1299,30 @@ public class ColorPickerCustom : Control
     }
 
     /// <summary>
-    /// Formate une couleur en "#RRGGBB" (majuscules, invariant).
+    /// Formate une couleur en "#RRGGBB" si elle est opaque, en
+    /// "#AARRGGBB" si son alpha est sous 255 (nouveau v58, W9 :
+    /// l'alpha survit à l'aller-retour hex — avant, ToHex le
+    /// perdait et "#80FF0000" relu donnait un rouge opaque).
+    /// Majuscules, invariant. TryParseHex(ToHex(c)) == c pour
+    /// toute couleur, alpha compris.
     /// </summary>
     public static string ToHex(Media.Color couleur)
     {
-        return string.Create(CultureInfo.InvariantCulture,
-            $"#{couleur.R:X2}{couleur.G:X2}{couleur.B:X2}");
+        return couleur.A == 0xFF
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"#{couleur.R:X2}{couleur.G:X2}{couleur.B:X2}")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"#{couleur.A:X2}{couleur.R:X2}{couleur.G:X2}{couleur.B:X2}");
     }
 
     /// <summary>
-    /// Lit un code hex : "#RRGGBB" ou "RRGGBB", et aussi la forme
-    /// courte "#RGB" (chaque chiffre est doublé : "#F0A" = "#FF00AA").
-    /// Espaces autour tolérés, casse indifférente. Tout le reste est
-    /// refusé (le champ reprend alors la couleur courante).
+    /// Lit un code hex : "#RRGGBB" ou "RRGGBB" (opaque),
+    /// "#AARRGGBB" (alpha explicite, nouveau v58 W9 — comme le
+    /// ColorConverter de WPF), et les formes courtes "#RGB"
+    /// (chaque chiffre doublé : "#F0A" = "#FF00AA") et "#ARGB"
+    /// ("#8F00" = "#88FF0000"). Espaces autour tolérés, casse
+    /// indifférente. Tout le reste est refusé (le champ reprend
+    /// alors la couleur courante).
     /// </summary>
     public static bool TryParseHex(string? texte, out Media.Color couleur)
     {
@@ -1313,13 +1338,24 @@ public class ColorPickerCustom : Control
                 hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]
             });
         }
-        if (hex.Length != 6) return false;
-        if (!int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int valeur))
+        else if (hex.Length == 4)
+        {
+            hex = new string(new[]
+            {
+                hex[0], hex[0], hex[1], hex[1], hex[2], hex[2], hex[3], hex[3]
+            });
+        }
+        if (hex.Length == 6) hex = "FF" + hex;
+        if (hex.Length != 8) return false;
+        // uint, pas int : un alpha >= 0x80 dépasse int.MaxValue
+        // et int.TryParse refuserait "#80FF0000".
+        if (!uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint valeur))
             return false;
-        couleur = Media.Color.FromRgb(
-            (byte)((valeur >> 16) & 0xFF),
-            (byte)((valeur >> 8) & 0xFF),
-            (byte)(valeur & 0xFF));
+        couleur = Media.Color.FromArgb(
+            (byte)(valeur >> 24),
+            (byte)(valeur >> 16),
+            (byte)(valeur >> 8),
+            (byte)valeur);
         return true;
     }
 
@@ -1431,6 +1467,7 @@ public class ColorPickerCustom : Control
         _hexBox = Template.FindName("hexBox", this) as Controls.TextBox;
         _copyHexButton = Template.FindName("copyHexButton", this) as Controls.Button;
         _clearColorButton = Template.FindName("clearColorButton", this) as Controls.Button;
+        _clearColorText = Template.FindName("clearColorText", this) as Controls.TextBlock;
         _hexWatermark = Template.FindName("hexWatermark", this) as Controls.TextBlock;
         _emptyText = Template.FindName("emptyText", this) as Controls.TextBlock;
         _labelR = Template.FindName("labelR", this) as Controls.TextBlock;
@@ -1511,7 +1548,12 @@ public class ColorPickerCustom : Control
         // La Popup doit suivre le champ quand on défile (un Popup ne
         // le fait pas tout seul : c'est une fenêtre à part). On
         // surveille la position tant que la Popup est ouverte.
+        // Garde VIE-02 (v58) : sans PresentationSource (contrôle
+        // déconnecté de l'arbre), PointToScreen lèverait
+        // InvalidOperationException — on ne démarre pas le suivi.
+        if (PresentationSource.FromVisual(this) == null) return;
         _dernierePosition = PointToScreen(new Point(0, 0));
+        LayoutUpdated -= SuivreCible;
         LayoutUpdated += SuivreCible;
     }
 
@@ -1524,9 +1566,28 @@ public class ColorPickerCustom : Control
             _hexBox.Text = ToHex(SelectedColor);
     }
 
+    // Retrait du parent pendant que la Popup est ouverte (v58,
+    // VIE-02) : on ferme proprement — IsDropDownOpen à faux lève
+    // DropDownClosed (et ColorConfirmed si un choix était en
+    // cours) comme une fermeture normale, via le callback du
+    // DP, et ferme la Popup (binding TwoWay), qui se désabonne
+    // de LayoutUpdated dans Popup_Closed. Sans ça, le suivi
+    // appelait PointToScreen sur un visuel déconnecté et
+    // plantait, et la Popup restait orpheline. Ré-ajouté au
+    // parent, le contrôle rouvre normalement.
+    private void OnUnloadedFermerPopup(object sender, RoutedEventArgs e)
+    {
+        LayoutUpdated -= SuivreCible;
+        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
     private void SuivreCible(object? sender, EventArgs e)
     {
         if (_popup == null || !_popup.IsOpen) return;
+        // Garde VIE-02 (v58) : déconnecté de l'arbre (retrait du
+        // parent en cours), PointToScreen lèverait — on laisse
+        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
+        if (PresentationSource.FromVisual(this) == null) return;
 
         Point position = PointToScreen(new Point(0, 0));
         if (position != _dernierePosition)
@@ -1625,7 +1686,7 @@ public class ColorPickerCustom : Control
     // Bordure du cadre du dropdown quand DropdownBorderBrush vaut
     // null : le gris d'avant (#FFABADB3).
     private static readonly Brush DefaultDropdownBorderBrush =
-        new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFABADB3"));
+        PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFABADB3"));
 
     // Fond de l'aperçu quand IsEmpty est vrai (nouveau v56) : un
     // damier blanc / gris clair (la convention « transparent /
@@ -1653,7 +1714,7 @@ public class ColorPickerCustom : Control
         }
         dessin.Children.Add(new GeometryDrawing(
             null,
-            new Pen(new SolidColorBrush(
+            new Pen(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FFE53935")), 2.5),
             new LineGeometry(new Point(2, 26), new Point(26, 2))));
         DrawingBrush pinceau = new(dessin) { Stretch = Stretch.Fill };
@@ -1902,10 +1963,12 @@ public class ColorPickerCustom : Control
         // d'avant.
         FrameworkElementFactory clearColorButton = new(typeof(Controls.Button));
         clearColorButton.Name = "clearColorButton";
-        clearColorButton.SetValue(Controls.ContentControl.ContentProperty, "No color");
         clearColorButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
         clearColorButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
-        clearColorButton.SetValue(Controls.Control.PaddingProperty, new Thickness(8, 2, 8, 2));
+        clearColorButton.SetValue(Controls.Control.PaddingProperty, new Thickness(8, 4, 10, 4));
+        clearColorButton.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.White);
+        clearColorButton.SetValue(Controls.Control.BorderBrushProperty, PinceauHelper.Gele(
+            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         clearColorButton.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
         clearColorButton.SetBinding(
             Controls.Control.ForegroundProperty,
@@ -1913,6 +1976,55 @@ public class ColorPickerCustom : Control
         clearColorButton.SetBinding(
             Controls.Control.FontSizeProperty,
             new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+
+        // Contenu (v58, item 4) : un cercle barré dessiné en
+        // géométrie (Ellipse + Line, pas d'image) suivi du texte
+        // « Aucune couleur » — avant, un bouton texte tout nu.
+        // Le cercle : fond blanc, anneau gris, barre diagonale
+        // rouge (#FFE53935, le rouge des badges de la librairie,
+        // comme la diagonale du damier de l'aperçu vide).
+        FrameworkElementFactory clearContent = new(typeof(Controls.StackPanel));
+        clearContent.SetValue(Controls.StackPanel.OrientationProperty, Orientation.Horizontal);
+
+        FrameworkElementFactory clearIcon = new(typeof(Controls.Grid));
+        clearIcon.SetValue(FrameworkElement.WidthProperty, 20.0);
+        clearIcon.SetValue(FrameworkElement.HeightProperty, 20.0);
+        clearIcon.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        clearIcon.SetValue(UIElement.IsHitTestVisibleProperty, false);
+
+        FrameworkElementFactory clearCircle = new(typeof(Ellipse));
+        clearCircle.SetValue(FrameworkElement.WidthProperty, 18.0);
+        clearCircle.SetValue(FrameworkElement.HeightProperty, 18.0);
+        clearCircle.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
+        clearCircle.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        clearCircle.SetValue(Shape.FillProperty, Media.Brushes.White);
+        clearCircle.SetValue(Shape.StrokeProperty, PinceauHelper.Gele(
+            (Color)ColorConverter.ConvertFromString("#FF9E9E9E")));
+        clearCircle.SetValue(Shape.StrokeThicknessProperty, 1.5);
+        clearIcon.AppendChild(clearCircle);
+
+        FrameworkElementFactory clearSlash = new(typeof(Line));
+        clearSlash.SetValue(Line.X1Property, 5.0);
+        clearSlash.SetValue(Line.Y1Property, 15.0);
+        clearSlash.SetValue(Line.X2Property, 15.0);
+        clearSlash.SetValue(Line.Y2Property, 5.0);
+        clearSlash.SetValue(Shape.StrokeProperty, PinceauHelper.Gele(
+            (Color)ColorConverter.ConvertFromString("#FFE53935")));
+        clearSlash.SetValue(Shape.StrokeThicknessProperty, 2.5);
+        clearSlash.SetValue(Shape.StrokeStartLineCapProperty, PenLineCap.Round);
+        clearSlash.SetValue(Shape.StrokeEndLineCapProperty, PenLineCap.Round);
+        clearIcon.AppendChild(clearSlash);
+
+        FrameworkElementFactory clearText = new(typeof(Controls.TextBlock));
+        clearText.Name = "clearColorText";
+        clearText.SetValue(Controls.TextBlock.TextProperty, "No color");
+        clearText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        clearText.SetValue(FrameworkElement.MarginProperty, new Thickness(7, 0, 0, 0));
+        clearText.SetValue(UIElement.IsHitTestVisibleProperty, false);
+
+        clearContent.AppendChild(clearIcon);
+        clearContent.AppendChild(clearText);
+        clearColorButton.AppendChild(clearContent);
         popupPanel.AppendChild(clearColorButton);
 
         // Les trois curseurs R / V / B, chacun avec sa valeur 0-255.
@@ -1954,11 +2066,13 @@ public class ColorPickerCustom : Control
         FrameworkElementFactory hexBox = new(typeof(Controls.TextBox));
         hexBox.Name = "hexBox";
         hexBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        hexBox.SetValue(Controls.Control.BorderBrushProperty, new SolidColorBrush(
+        hexBox.SetValue(Controls.Control.BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         hexBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(1));
         hexBox.SetValue(Controls.Control.PaddingProperty, new Thickness(4, 2, 4, 2));
-        hexBox.SetValue(Controls.TextBox.MaxLengthProperty, 7);
+        // 9 = "#AARRGGBB" au complet (v58, W9 : avant 7, un code
+        // avec alpha ne tenait pas dans le champ).
+        hexBox.SetValue(Controls.TextBox.MaxLengthProperty, 9);
         hexBox.SetValue(Controls.Control.FontFamilyProperty, new FontFamily("Consolas"));
         hexBox.SetBinding(
             Controls.Control.ForegroundProperty,
@@ -2191,7 +2305,7 @@ public class ColorPickerCustom : Control
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "fieldButtonBorder",
-            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
         });
         template.Triggers.Add(hoverTrigger);
 

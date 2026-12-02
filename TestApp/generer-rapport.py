@@ -22,7 +22,7 @@ from __future__ import annotations
 import datetime
 from pathlib import Path
 
-VERSION_LIBRAIRIE = "v57"
+VERSION_LIBRAIRIE = "v58"
 
 REGLE_PERMANENTE = (
     "Règle permanente : chaque ajout futur à la librairie (propriété, événement, "
@@ -123,7 +123,7 @@ def _repeter_en_tete(ligne):
     trPr.append(tblHeader)
 
 
-def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5):
+def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5, couleur=None):
     """Tableau à en-tête ombragé répété sur chaque page.
 
     en_tetes : liste de chaînes. lignes : liste de listes de chaînes.
@@ -147,6 +147,9 @@ def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5):
         p.paragraph_format.space_before = Pt(1)
     for ligne in lignes:
         cellules = t.add_row().cells
+        if couleur:
+            for _c in cellules:
+                _ombrer(_c, couleur)
         for i, texte in enumerate(ligne):
             cellules[i].text = ""
             p = cellules[i].paragraphs[0]
@@ -211,6 +214,87 @@ def _gabarit_probleme(doc, numero):
     ], largeurs_cm=[5.5, 12.9])
 
 
+
+# --- v58 : section ajoutée (règle 11.8 : lignes des nouveautés) ---
+SECTIONS.append({
+    "titre": "8. Nouveautés v58",
+    "lignes": [
+        {"a_tester": "Ouvrir la fiche d'un film et observer la critique au démarrage, puis basculer Source/Aperçu",
+         "attendu": "La critique démarre en aperçu Markdown rendu ; la bascule Source/Aperçu est visible dans la barre et reste visible en vue Source."},
+        {"a_tester": "En vue Source de la critique, sélectionner un passage, ouvrir le surligneur, appliquer une pastille puis une 2e, fermer la palette",
+         "attendu": "Le fond s'applique au passage ; la 2e pastille recolore le même passage ; à la fermeture, la sélection se réduit et la couleur se voit."},
+        {"a_tester": "Sélectionner un passage, ouvrir la couleur de texte, bouger les curseurs R/V/B plusieurs fois, puis Échap dans la palette",
+         "attendu": "Le même passage suit les curseurs ; Échap restaure la couleur qu'avait le passage à l'ouverture de la palette."},
+        {"a_tester": "Rechercher un mot de la critique (bouton rechercher, Entrée pour la suivante), puis refaire la recherche en aperçu Markdown",
+         "attendu": "La première occurrence est sélectionnée, Entrée avance ; en aperçu, la sélection se fait dans le texte rendu ; une occurrence hors écran est amenée à l'écran."},
+        {"a_tester": "En aperçu, cliquer un paragraphe, taper une modification, passer « Édition par bloc » à faux pendant l'édition ; à faux, cliquer un bloc",
+         "attendu": "Le clic ouvre l'éditeur du bloc ; le passage à faux confirme le texte tapé (pas perdu) ; à faux, le clic ne fait rien."},
+        {"a_tester": "Observer la note de la fiche (étoiles, demi-étoile)",
+         "attendu": "La partie remplie est rouge (IconColor = couleur d'erreur du thème), la partie vide reste grise."},
+        {"a_tester": "Taper un genre hors liste (« Western ») dans le champ Genre, sauvegarder, rouvrir la fiche ; choisir ensuite un genre de la liste",
+         "attendu": "Le genre tapé est conservé après sauvegarde ; le badge « * » apparaît dès la frappe ; le choix dans la liste fonctionne comme avant."},
+        {"a_tester": "Taper un réalisateur avec des espaces en trop («  Jean   Dupont ») et fermer les suggestions",
+         "attendu": "À la fermeture (DropDownClosed), le nom est normalisé en « Jean Dupont »."},
+        {"a_tester": "Coller une colonne ou une grille Excel de noms d'acteurs dans le champ Acteurs (avec un doublon)",
+         "attendu": "Un tag par cellule est créé ; le doublon refusé reste dans le champ pour correction."},
+        {"a_tester": "Modifier la fiche et observer le badge « * » de Sauvegarder ; ouvrir le calendrier de la date de sortie",
+         "attendu": "La pastille « * » est au coin bas-droit du bouton (Badge BottomRight) ; les coins du calendrier sont arrondis, aucun coin carré."},
+        {"a_tester": "Sur la page Films, donner des crans de molette sur la liste et dans le dropdown du filtre Genre ; filtrer jusqu'à 0 résultat puis retirer le filtre",
+         "attendu": "1 cran = un pas normal (pas la fin) ; dropdown ouvert : 1 cran = 3 items ; à 0 résultat la pagination disparaît, au retour elle repart à la page 1."},
+        {"a_tester": "Survoler les items de navigation de la barre latérale ; marquer un film comme vu et revenir à la navigation",
+         "attendu": "Le fond de survol suit le thème (ItemHoverBackground) ; la pastille du nombre de films vus se met à jour (ItemBadgeTextPath)."},
+        {"a_tester": "Dans Paramètres, observer l'interrupteur Notifications et le basculer ; observer le curseur de police",
+         "attendu": "Le libellé Notifications est à gauche, pastille ON à gauche (InvertOnOff) ; le curseur a piste et pastille arrondies (CornerRadius 6)."},
+        {"a_tester": "Dans la couleur d'accent, taper « #80FF0000 » dans le champ hex, valider, bouger les curseurs R/V/B",
+         "attendu": "Le hex 9 caractères est accepté ; l'accent devient rouge translucide et l'alpha survit aux curseurs."},
+        {"a_tester": "Observer le champ Mot de passe de Paramètres (20 points malgré MaxLength 8), taper un caractère, effacer un caractère",
+         "attendu": "La valeur posée en code (20 caractères) est affichée en entier ; la frappe n'ajoute rien, l'effacement fonctionne (précédent WPF, W14)."},
+        {"a_tester": "Ouvrir Statistiques et observer la barre d'onglets, le séparateur « Aperçu » et le curseur de police",
+         "attendu": "La barre d'onglets est transparente (fond de page visible), onglets arrondis ; séparateur et curseur arrondis."},
+        {"a_tester": "À la connexion, taper un mot de passe de plus de 100 caractères, révéler avec l'œil, remasquer",
+         "attendu": "Le champ défile sans s'élargir, les segments de force restent alignés ; révélation et remasquage sans perte."},
+        {"a_tester": "Déclencher deux toasts rapprochés (deux sauvegardes) et redimensionner la fenêtre pendant qu'ils sont affichés",
+         "attendu": "Les toasts s'empilent sans se recouvrir et restent stables au redimensionnement (pas de glitch)."},
+    ],
+})
+
+# Couvertures v58 précisées (mêmes 31 contrôles, usages nouveaux).
+for _c in COUVERTURE:
+    if _c["controle"] == "RatingCustom":
+        _c["ou"] += " ; v58 : IconColor rouge (couleur d'erreur du thème) sur la note de la fiche"
+    if _c["controle"] == "ToggleSwitchCustom":
+        _c["ou"] += " ; v58 : InvertOnOff sur Notifications (Paramètres)"
+    if _c["controle"] == "RichTextBoxCustom":
+        _c["ou"] += " ; v58 : MarkdownPreview=True au démarrage, surlignage/couleur/recherche, clic d'édition de bloc"
+    if _c["controle"] == "ListBoxCustom":
+        _c["ou"] += " ; v58 : ItemHoverBackground du thème sur la navigation"
+    if _c["controle"] == "ComboBoxCustom":
+        _c["ou"] += " ; v58 : Text éditable TwoWay du genre (tapé ou choisi)"
+    if _c["controle"] == "AutoCompleteBoxCustom":
+        _c["ou"] += " ; v58 : DropDownClosed normalise le réalisateur"
+    if _c["controle"] == "TagBoxCustom":
+        _c["ou"] += " ; v58 : collage Excel (un tag par cellule)"
+    if _c["controle"] == "ButtonCustom":
+        _c["ou"] += " ; v58 : badge « * » en BottomRight sur Sauvegarder"
+    if _c["controle"] == "SliderCustom":
+        _c["ou"] += " ; v58 : CornerRadius=6 (police, Paramètres et Statistiques)"
+    if _c["controle"] == "TabControlCustom":
+        _c["ou"] += " ; v58 : sans TabBackground (transparent par défaut), CornerRadius=12"
+    if _c["controle"] == "DividerCustom":
+        _c["ou"] += " ; v58 : CornerRadius=14 (Mot de passe, Aperçu)"
+    if _c["controle"] == "ScrollViewerCustom":
+        _c["ou"] += " ; v58 : CornerRadius=12 + bordure du thème sur le contenu principal"
+    if _c["controle"] == "ColorPickerCustom":
+        _c["ou"] += " ; v58 : hex #AARRGGBB et alpha préservé"
+    if _c["controle"] == "PasswordBoxCustom":
+        _c["ou"] += " ; v58 : MaxLength=8, mot de passe code de 20 caractères (W14)"
+    if _c["controle"] == "PasswordRevealCustom":
+        _c["ou"] += " ; v58 : frappe très longue à largeur fixe (connexion)"
+    if _c["controle"] == "PaginationCustom":
+        _c["ou"] += " ; v58 : TotalPages 0 → retour propre à la page 1 (W5)"
+    if _c["controle"] == "ToastCustom":
+        _c["ou"] += " ; v58 : empilement stable au redimensionnement"
+
 def construire(chemin_sortie):
     doc = nouveau_document()
     aujourdhui = datetime.date.today().isoformat()
@@ -237,6 +321,8 @@ def construire(chemin_sortie):
     puce(doc, "décris ce que tu as vu (ce qui diffère de l'attendu). Les captures "
               "d'écran sont bienvenues : colle-les dans la section « Problèmes détaillés ».",
          "Notes : ")
+    puce(doc, "surlignage : jaune = lignes des nouveautés v58 (section 8) ; "
+              "le reste n'a pas changé.", "Surlignage : ")
     puce(doc, "à la fin, remplis le tableau récapitulatif (compte les OK et les Problèmes "
               "de chaque section).", "Récapitulatif : ")
     paragraphe(doc, REGLE_PERMANENTE, italique=True, taille=9.5)
@@ -251,8 +337,11 @@ def construire(chemin_sortie):
             lignes.append([str(numero), ligne["a_tester"], ligne["attendu"],
                            "☐ OK\n☐ Problème", ""])
         comptes.append((section["titre"], len(section["lignes"])))
+        # Surlignage (demande de Samuel, 2026-12-02) : jaune =
+        # lignes des nouveautés de la version (section v58).
         tableau(doc, ["N°", "À tester", "Résultat attendu", "Verdict", "Notes"],
-                lignes, largeurs_cm=[0.9, 6.2, 6.2, 2.3, 2.8])
+                lignes, largeurs_cm=[0.9, 6.2, 6.2, 2.3, 2.8],
+                couleur="FFF2CC" if "v58" in section["titre"] else None)
 
     doc.add_heading("Couverture des 31 contrôles", level=1)
     paragraphe(doc, "Chaque contrôle de la librairie apparaît dans MesFilms. "

@@ -712,7 +712,7 @@ public class PasswordRevealCustom : Control
             nameof(WatermarkColor),
             typeof(Brush),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
     /// <summary>
@@ -727,15 +727,35 @@ public class PasswordRevealCustom : Control
             new PropertyMetadata('●'));
 
     /// <summary>
-    /// Longueur max du mot de passe (0 = illimitée). Appliquée aux
-    /// deux champs.
+    /// Longueur max du mot de passe (0 = illimitée ; une valeur
+    /// négative est coercée à 0, v58 — le MaxLength natif refuse
+    /// les négatifs et la liaison interne serait rejetée).
+    /// Appliquée aux deux champs internes. Sémantique du
+    /// PasswordBox natif (W14, v58) : MaxLength contraint la
+    /// SAISIE (frappe et collage bloqués au-delà), il ne tronque
+    /// pas une valeur posée en code. Poser Password plus long
+    /// que MaxLength en code garde donc la valeur complète, et
+    /// les champs internes la montrent en entier : la DP et les
+    /// champs ne peuvent pas se désynchroniser (voir
+    /// SyncPasswordToBoxes, qui repose la valeur sans limite si
+    /// un champ interne la tronquait). L'utilisateur peut alors
+    /// effacer, mais pas ajouter de caractères tant qu'il est
+    /// au-delà de la limite — comme le natif.
     /// </summary>
     public static readonly DependencyProperty MaxLengthProperty =
         DependencyProperty.Register(
             nameof(MaxLength),
             typeof(int),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(0));
+            new PropertyMetadata(0, null, CoerceMaxLength));
+
+    private static object CoerceMaxLength(DependencyObject d, object baseValue) =>
+        CoerceMaxLengthValue((int)baseValue);
+
+    internal static int CoerceMaxLengthValue(int valeur)
+    {
+        return valeur < 0 ? 0 : valeur;
+    }
 
     /// <summary>
     /// Image de l'œil affichée quand le mot de passe est VISIBLE.
@@ -1093,7 +1113,7 @@ public class PasswordRevealCustom : Control
         // par défaut). Posés avec SetCurrentValue : un Style ou une valeur
         // en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
@@ -1274,12 +1294,12 @@ public class PasswordRevealCustom : Control
         int remplis = vide ? 0 : (int)Strength + 1;
         Brush couleurNiveau = Strength switch
         {
-            PasswordStrength.Weak => new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)),
-            PasswordStrength.Fair => new SolidColorBrush(Color.FromRgb(0xFB, 0x8C, 0x00)),
-            PasswordStrength.Good => new SolidColorBrush(Color.FromRgb(0x9E, 0x9D, 0x24)),
-            _ => new SolidColorBrush(Color.FromRgb(0x43, 0xA0, 0x47)),
+            PasswordStrength.Weak => PinceauHelper.Gele(Color.FromRgb(0xE5, 0x39, 0x35)),
+            PasswordStrength.Fair => PinceauHelper.Gele(Color.FromRgb(0xFB, 0x8C, 0x00)),
+            PasswordStrength.Good => PinceauHelper.Gele(Color.FromRgb(0x9E, 0x9D, 0x24)),
+            _ => PinceauHelper.Gele(Color.FromRgb(0x43, 0xA0, 0x47)),
         };
-        Brush gris = new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC));
+        Brush gris = PinceauHelper.Gele(Color.FromRgb(0xCC, 0xCC, 0xCC));
         for (int i = 0; i < 4; i++)
         {
             if (_segments[i] != null)
@@ -1570,16 +1590,57 @@ public class PasswordRevealCustom : Control
             string pwd = Password ?? string.Empty;
             if (_pwdBox != null && _pwdBox.Password != pwd)
             {
-                _pwdBox.Password = pwd;
+                PoserMotDePasseInterne(pwd);
             }
             if (_txtBox != null && _txtBox.Text != pwd)
             {
-                _txtBox.Text = pwd;
+                PoserTexteInterne(pwd);
             }
         }
         finally
         {
             _isSyncing = false;
+        }
+    }
+
+    // Pose la valeur complète dans le PasswordBox interne (W14,
+    // v58). Le natif ne tronque pas une pose programmatique,
+    // mais si un champ interne le faisait (MaxLength), la DP et
+    // le champ divergeraient en silence : on repose alors la
+    // valeur avec MaxLength temporairement à 0 (SetCurrentValue :
+    // la liaison MaxLength du template survit), puis on remet la
+    // limite. Résultat garanti : champ interne == Password.
+    private void PoserMotDePasseInterne(string pwd)
+    {
+        if (_pwdBox == null) return;
+        _pwdBox.Password = pwd;
+        if (_pwdBox.Password == pwd) return;
+        _pwdBox.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, 0);
+        try
+        {
+            _pwdBox.Password = pwd;
+        }
+        finally
+        {
+            _pwdBox.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, MaxLength);
+        }
+    }
+
+    // Même garantie côté TextBox (mode révélé) : voir
+    // PoserMotDePasseInterne.
+    private void PoserTexteInterne(string texte)
+    {
+        if (_txtBox == null) return;
+        _txtBox.Text = texte;
+        if (_txtBox.Text == texte) return;
+        _txtBox.SetCurrentValue(Controls.TextBox.MaxLengthProperty, 0);
+        try
+        {
+            _txtBox.Text = texte;
+        }
+        finally
+        {
+            _txtBox.SetCurrentValue(Controls.TextBox.MaxLengthProperty, MaxLength);
         }
     }
 
@@ -1593,7 +1654,7 @@ public class PasswordRevealCustom : Control
             SetCurrentValue(PasswordProperty, _pwdBox.Password);
             if (_txtBox != null && _txtBox.Text != _pwdBox.Password)
             {
-                _txtBox.Text = _pwdBox.Password;
+                PoserTexteInterne(_pwdBox.Password);
             }
         }
         finally
@@ -1612,7 +1673,7 @@ public class PasswordRevealCustom : Control
             SetCurrentValue(PasswordProperty, _txtBox.Text);
             if (_pwdBox != null && _pwdBox.Password != _txtBox.Text)
             {
-                _pwdBox.Password = _txtBox.Text;
+                PoserMotDePasseInterne(_txtBox.Text);
             }
         }
         finally
@@ -1762,22 +1823,38 @@ public class PasswordRevealCustom : Control
     }
 
     /// <summary>
-    /// Largeur désirée : si le conteneur ne donne pas de largeur
-    /// (Canvas, colonne Auto, StackPanel...), la largeur désirée
-    /// serait celle du texte et le champ grandirait à chaque lettre
-    /// tapée. On plafonne à MinWidth (200 par défaut) : le champ
-    /// garde sa taille et le texte défile dedans, comme un TextBox
-    /// classique dans une grille.
+    /// Largeur désirée fixe (revue v58, rapport v57 : « quand
+    /// j'écris beaucoup trop, il s'agrandit »). Avant, le plafond
+    /// MinWidth ne s'appliquait que si le conteneur donnait une
+    /// largeur infinie ; avec une largeur finie (StackPanel,
+    /// colonne Auto mesurée finie...), la colonne étoile du
+    /// template mesurait le champ interne sans limite et la
+    /// largeur désirée suivait le texte tapé — le champ
+    /// grandissait à chaque lettre. Maintenant, quand Width est
+    /// Auto, la largeur désirée est MinWidth (200 par défaut,
+    /// RA5.7), quelle que soit la contrainte : le contenu ne
+    /// pilote plus jamais la largeur, le texte défile dans le
+    /// champ interne. Width explicite : inchangé (le système de
+    /// layout l'applique). Parent qui étire (Stretch) : inchangé
+    /// (l'arrangement impose la largeur du parent, fixe elle
+    /// aussi). Hauteur : inchangée (ligne du champ + barre de
+    /// force).
     /// </summary>
     protected override Size MeasureOverride(Size availableSize)
     {
         Size size = base.MeasureOverride(availableSize);
-
-        if (double.IsInfinity(availableSize.Width))
-        {
-            size.Width = MinWidth;
-        }
+        size.Width = LargeurDesireeFixe(Width, MinWidth, size.Width);
         return size;
+    }
+
+    // Largeur désirée quand Width est Auto : MinWidth sain,
+    // sinon la taille de base 200 (RA5.7). Width explicite :
+    // largeur de base inchangée (le layout applique Width).
+    internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
+    {
+        if (!double.IsNaN(width)) return largeurBase;
+        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
+        return minWidth;
     }
 
     private void RevealButton_Click(object sender, RoutedEventArgs e)
@@ -2015,6 +2092,12 @@ public class PasswordRevealCustom : Control
             Controls.Control.FontStretchProperty,
             new WPF.Data.Binding(nameof(FontStretch)) { RelativeSource = templatedParent });
         txtBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
+        // Le texte défile horizontalement dans le champ au lieu
+        // de pousser sa largeur (v58) : pas de retour à la ligne,
+        // défilement actif sans barre visible (comme le champ
+        // masqué, dont le ScrollViewer interne fait de même).
+        txtBox.SetValue(Controls.TextBox.TextWrappingProperty, TextWrapping.NoWrap);
+        txtBox.SetValue(Controls.TextBox.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
         txtBox.SetBinding(
             Controls.Control.VerticalContentAlignmentProperty,
             new WPF.Data.Binding(nameof(VerticalContentAlignment)) { RelativeSource = templatedParent });
@@ -2135,20 +2218,34 @@ public class PasswordRevealCustom : Control
         strengthBar.SetValue(Controls.Grid.RowProperty, 1);
         strengthBar.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 6, 0, 0));
         strengthBar.SetValue(FrameworkElement.HeightProperty, 6.0);
+        strengthBar.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
         strengthBar.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        for (int i = 0; i < 4; i++)
+        // 4 segments exactement égaux couvrant toute la largeur
+        // du champ (v58, rapport v57 : segments désalignés d'un
+        // exemple à l'autre). Avant : 4 colonnes étoiles et une
+        // marge droite de 4 px sur les 3 premiers segments — le
+        // dernier segment faisait 4 px de plus que les autres.
+        // Maintenant : colonnes étoiles et colonnes d'écart fixes
+        // de 4 px alternées (*, 4, *, 4, *, 4, *) : les segments
+        // ont la même largeur, les écarts sont égaux, et le
+        // premier/dernier bord affleure la bordure du champ.
+        for (int i = 0; i < 7; i++)
         {
             FrameworkElementFactory col = new(typeof(ColumnDefinition));
-            col.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+            col.SetValue(ColumnDefinition.WidthProperty,
+                i % 2 == 0
+                    ? new GridLength(1, GridUnitType.Star)
+                    : new GridLength(4, GridUnitType.Pixel));
             strengthBar.AppendChild(col);
+        }
+        for (int i = 0; i < 4; i++)
+        {
             FrameworkElementFactory segment = new(typeof(Controls.Border));
             segment.Name = "segment" + i;
-            segment.SetValue(Controls.Grid.ColumnProperty, i);
+            segment.SetValue(Controls.Grid.ColumnProperty, i * 2);
             segment.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(3));
             segment.SetValue(Controls.Border.BackgroundProperty,
-                new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC)));
-            segment.SetValue(FrameworkElement.MarginProperty,
-                new Thickness(0, 0, i < 3 ? 4 : 0, 0));
+                PinceauHelper.Gele(Color.FromRgb(0xCC, 0xCC, 0xCC)));
             strengthBar.AppendChild(segment);
         }
 
@@ -2269,7 +2366,7 @@ public class PasswordRevealCustom : Control
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "eyeButtonBorder",
-            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
         });
         template.Triggers.Add(hoverTrigger);
 

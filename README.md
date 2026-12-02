@@ -4,7 +4,7 @@ Created by [samikaz35](https://github.com/samikaz35).
 
 Made with AI.
 
-> **Current version: v57** — 31 controls, 555 examples + 39 code blocks in the showcase, 744 properties, 43 events. Library = the `CustomObjectWPF` project (WPF class library, 35 files; the 31 toolbox icons were removed in v53 at Samuel's request). v57 hardens the library against the StressTest findings (regex freezes, unrestricted Markdown links, crashes on invalid formats, silently wrong results) and settles the v56 open questions: value coercion on the progress controls, automatic Toast stacking, backward-compatible `DataHelper` escaping, `DisplayDate`/`Document` TwoWay by default, plus two new properties (`RichTextBoxCustom.MarkdownBlockEditingEnabled`, `ColorPickerCustom.UiLanguage`).
+> **Current version: v58** — 31 controls, 545 examples + 45 code blocks in the showcase, 751 properties, 45 events. Library = the `CustomObjectWPF` project (WPF class library, 35 files; the 31 toolbox icons were removed in v53 at Samuel's request). v58 fixes Samuel's v57 test report and the crash from his Windows journal: popups no longer crash when their parent is removed (VIE-02), the mouse wheel no longer jumps lists to the end, the `RichTextBoxCustom` color/highlight/search popups work at any width (and typing is ~70× cheaper on huge texts), `ToggleSwitchCustom.InvertOnOff` really rotates the switch, `ListBoxCustom.ItemBadgeTextPath` resolves reliably, badges sit in the right corner, the calendar corners are round, Toast stacking is stable, and every text field keeps a fixed width while typing. New: `RatingCustom.IconColor`, `ListBoxCustom.ItemHoverBackground`, `ComboBoxCustom.Text` (TwoWay), `AutoCompleteBoxCustom.DropDownOpened` / `DropDownClosed`, `CornerRadius` on `SliderCustom` / `TabControlCustom` / `DividerCustom` / `ScrollViewerCustom`, `ThemeManager.DefaultTheme`. `BorderBrush` / `BorderThickness` are now honored by every control's frame (WPF-standard behavior), and brushes are frozen library-wide.
 
 ---
 
@@ -160,7 +160,7 @@ To launch it:
 - The search bar at the top of the sidebar filters the control list (type “pass”: only the passwords remain).
 - Click a control in the list (or a home card): its page shows.
 - The theme picker is a `ComboBoxCustom` in the sidebar (Light / Dark / Green; Dark is the default at first launch); the whole app theme goes through `ThemeManager` (the `Theme*` resources in `Application.Resources`).
-- The language picker is a `ComboBoxCustom` in the sidebar, under the theme picker (English / Français, each in its own language; English is the default at first launch). Switching the language translates the whole showcase instantly — navigation, page titles, examples, buttons, status texts — while the controls themselves don't change (`RichTextBoxCustom`'s own texts follow the window language, see below). The switch is powered by the showcase's own `LanguageManager` (a registry of named string tables, `ApplyLanguage` writes them into `Application.Resources` and raises `LanguageChanged`) and the `LanguageStrings` tables (English / Français, generated from a bilingual table of 1162 keys). `LanguageManager` lives in the showcase since v55 — it was in the library in v52–v54, moved because a language switch is an application feature, not a control feature. The controls with their own texts localize themselves: `RichTextBoxCustom` (toolbar tooltips, status-bar counts, spell checker), `FilePickerCustom` (button, dialog texts) and, since v57, `ColorPickerCustom` (“No color” button, Copy/Copied, slider letters) follow `UiLanguage` (or the inherited `Language`), with French, English, German and Spanish texts embedded in the controls, and any other language falls back to English for the texts. Data values, city names and handler names stay in French in both languages (as decided for v50); event history (a toast that was just closed, a search result…) keeps the language of the moment and switches on the next event.
+- The language picker is a `ComboBoxCustom` in the sidebar, under the theme picker (English / Français, each in its own language; English is the default at first launch). Switching the language translates the whole showcase instantly — navigation, page titles, examples, buttons, status texts — while the controls themselves don't change (`RichTextBoxCustom`'s own texts follow the window language, see below). The switch is powered by the showcase's own `LanguageManager` (a registry of named string tables, `ApplyLanguage` writes them into `Application.Resources` and raises `LanguageChanged`) and the `LanguageStrings` tables (English / Français, generated from a bilingual table of 1229 keys). `LanguageManager` lives in the showcase since v55 — it was in the library in v52–v54, moved because a language switch is an application feature, not a control feature. The controls with their own texts localize themselves: `RichTextBoxCustom` (toolbar tooltips, status-bar counts, spell checker), `FilePickerCustom` (button, dialog texts) and, since v57, `ColorPickerCustom` (“No color” button, Copy/Copied, slider letters) follow `UiLanguage` (or the inherited `Language`), with French, English, German and Spanish texts embedded in the controls, and any other language falls back to English for the texts. Data values, city names and handler names stay in French in both languages (as decided for v50); event history (a toast that was just closed, a search result…) keeps the language of the moment and switches on the next event.
 - **At the bottom of each page, a “Code to copy-paste” block**: the control's full XAML, with all its properties (example values = the defaults). You select, copy, paste into your XAML (you just need the `xmlns:custom`, already at the top of the showcase window).
 - The example cards are **dark** (the showcase decor): the controls there show their real defaults (white background, black text). Each example only changes the property it shows — the rest is the default.
 
@@ -257,7 +257,7 @@ A `Binding` without `Mode` binds **TwoWay by default** on the value properties b
 | `ButtonCustom` | `IsSelected` |
 | `CircularProgressBarCustom` | `Value` |
 | `ColorPickerCustom` | `SelectedColor`, `IsEmpty` |
-| `ComboBoxCustom` | `SelectedItem`, `SelectedIndex`, `SelectedValue` |
+| `ComboBoxCustom` | `SelectedItem`, `SelectedIndex`, `SelectedValue`, `Text` |
 | `DatePickerCustom` | `SelectedDate`, `DisplayDate` |
 | `ExpanderCustom` | `IsExpanded` |
 | `FilePickerCustom` | `SelectedFilePath` |
@@ -307,7 +307,7 @@ using (SilentUpdate.Begin())
 
 **What still works during the scope**: the property values change (coercion included), bindings circulate (a TwoWay source receives the new value and its setter runs), and each control's internal synchronization follows (counters, previews, swatches, rendering). Only the library's own CLR events raised from dependency-property callbacks are held back.
 
-**Suppressed** (the “echoes” of setting a value): `ValueChanged` (`NumericUpDownCustom`, `RatingCustom`, `ProgressBarCustom`, `CircularProgressBarCustom`, `RangeSliderCustom`), `SelectionChanged` (`ComboBoxCustom`, `SegmentedControlCustom`), `SelectedDateChanged` / `DisplayDateChanged` / `CalendarOpened` / `CalendarClosed` (`DatePickerCustom`), `TimeChanged` and `DropDownOpened` / `DropDownClosed` (`TimePickerCustom`, `ComboBoxCustom`, `ColorPickerCustom`), `ColorChanged`, `TagsChanged` / `TagAdded` / `TagRemoved`, `PageChanged`, `Expanded` / `Collapsed`, `PasswordChanged`, `IsPasswordRevealedChanged`, `SelectedFilePathChanged`, `Opened` / `Closed` (`ToastCustom`), `DataChanged` (`DataHelper`), `TextChanged` / `SelectionChanged` (`RichTextBoxCustom`).
+**Suppressed** (the “echoes” of setting a value): `ValueChanged` (`NumericUpDownCustom`, `RatingCustom`, `ProgressBarCustom`, `CircularProgressBarCustom`, `RangeSliderCustom`), `SelectionChanged` (`ComboBoxCustom`, `SegmentedControlCustom`), `SelectedDateChanged` / `DisplayDateChanged` / `CalendarOpened` / `CalendarClosed` (`DatePickerCustom`), `TimeChanged` and `DropDownOpened` / `DropDownClosed` (`TimePickerCustom`, `ComboBoxCustom`, `ColorPickerCustom`, `AutoCompleteBoxCustom` since v58), `ColorChanged`, `TagsChanged` / `TagAdded` / `TagRemoved`, `PageChanged`, `Expanded` / `Collapsed`, `PasswordChanged`, `IsPasswordRevealedChanged`, `SelectedFilePathChanged`, `Opened` / `Closed` (`ToastCustom`), `DataChanged` (`DataHelper`), `TextChanged` / `SelectionChanged` (`RichTextBoxCustom`).
 
 **Not suppressed** — deliberately, and worth knowing:
 
@@ -375,12 +375,15 @@ Then, in code (UI thread):
 
 ```csharp
 ThemeManager.ApplyTheme("Dark");            // by name (case-insensitive); false if unknown
+ThemeManager.DefaultTheme;                  // the built-in Light theme (new in v58)
 ThemeManager.RegisterTheme("Perso", monTheme); // add/replace a theme in the registry
 ThemeManager.ApplyTheme(monTheme);          // apply a Theme object directly
 ThemeManager.ThemeChanged += (s, e) => { /* e.OldTheme, e.NewTheme, e.Name */ };
 ```
 
 **Clone a theme and tweak it** (new in v56) — start from a shipped theme and change only what you want (a dark base + your accent, for example). `Theme.Clone()` copies the name and the 10 brushes (non-frozen brushes are deep-copied, so editing the copy never touches the original); `ThemeManager.CloneTheme(name)` returns such a copy of a registered theme, or `null` if the name is unknown. Cloning registers nothing: you register the copy under your own name. The clone **keeps the original `Name`** (confirmed in v57): it is the same theme until you rename it, as in the example below.
+
+**Removing or replacing the active theme (v58)**: `RemoveTheme` on the theme currently applied falls back immediately to `DefaultTheme` (the built-in Light) instead of leaving the old brushes on screen, and re-registering a theme under the active name applies it right away. The window always shows a real, registered theme.
 
 ```csharp
 Theme? perso = ThemeManager.CloneTheme("Dark");
@@ -483,7 +486,7 @@ An on/off switch. The thumb slides from one side to the other.
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `IsChecked` | `bool?` | `False` | On or off (base WPF property, bindable). |
-| `InvertOnOff` | `bool` | `False` | Inverts the on/off display without changing `IsChecked`: when checked, it looks off, and vice versa. |
+| `InvertOnOff` | `bool` | `False` | Rotates the whole switch 180° without changing `IsChecked` (reworked in v58 — before, it swapped the looks): the ON side keeps its color, images and content, but the thumb goes to the left and the label/badge move to the left too, text upright. `IsChecked`, events and binding are untouched. |
 | `OnBrush` | `Brush` | Cyan `#FF00D1FF` | The track color when on. |
 | `OffBrush` | `Brush` | Dark gray `#FF555555` | The track color when off. |
 | `ThumbBrush` | `Brush` | White | The thumb color (the circle). |
@@ -546,6 +549,7 @@ A slider (track + thumb). The value, minimum and maximum are the base properties
 | `ThumbSize` | `double` | `18` | The thumb size. |
 | `TrackCornerRadius` | `CornerRadius` | `1000` (pill) | The track shape: `0` = rectangle, big value = pill. |
 | `ThumbCornerRadius` | `CornerRadius` | `1000` (round) | The thumb shape: `0` = square, big value = round. |
+| `CornerRadius` | `CornerRadius?` | `null` | One radius for track AND thumb (new in v58): when set, it wins over `TrackCornerRadius` / `ThumbCornerRadius`; `null` = the two fine settings rule. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 | `ValueTooltip` | `bool` | `False` | Shows a bubble with the value while dragging the thumb (drag only). The bubble is centered above the thumb (repositioned on each move). |
@@ -575,7 +579,8 @@ A list. The selection is styled, and rows can hold anything (text, or even cards
 | `SelectedItemForeground` | `Brush` | Black | The chosen row's text. |
 | `SelectedItemBorderBrush` | `Brush` | Cyan `#FF00D1FF` | The chosen row's border. |
 | `EmptyText` | `string` | `""` (nothing) | The text shown in the center when the list is empty (e.g.: “No items”). Empty = nothing shows. |
-| `ItemBadgeTextPath` | `string` | `null` (no per-row badge) | The property path on **each item** that gives its row badge text (new in v56) — every row shows its own badge (same look as the control badge), bound to that path on the row's data. `null` value = no badge on that row; `""` = a dot; anything else = the text (a number shows as-is — use `null`, not `0`, to hide a counter). Nested paths work (`"Badge.Texte"`). Brushes and corner come from the control's `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` / `BadgePosition`. An invalid path just leaves the badges hidden. Limit: the per-row badges live in the default row template — replacing `ItemContainerStyle` with your own removes them. |
+| `ItemBadgeTextPath` | `string` | `null` (no per-row badge) | The property path on **each item** that gives its row badge text (new in v56) — every row shows its own badge (same look as the control badge), bound to that path on the row's data. `null` value = no badge on that row; anything else = the text (an empty or whitespace-only path means no per-row badge at all — fixed in v58, it used to show the item's `ToString`) (a number shows as-is — use `null`, not `0`, to hide a counter). Nested paths work (`"Badge.Texte"`). Brushes and corner come from the control's `BadgeBackground` / `BadgeForeground` / `BadgeBorderBrush` / `BadgeBorderThickness` / `BadgePosition`. An invalid path just leaves the badges hidden. Limit: the per-row badges live in the default row template — replacing `ItemContainerStyle` with your own removes them. |
+| `ItemHoverBackground` | `Brush` | `null` (= light blue `#FFE5F1FB`) | The row background while the mouse hovers it (new in v58). `null` keeps the historical light blue; set it per theme (e.g. `{DynamicResource ThemeSurface}`) for dark windows. |
 | `ScrollBarThumbBrush` / `ScrollBarTrackBrush` / `ScrollBarHoverBrush` / `ScrollBarPressedBrush` / `ScrollBarWidth` / `ScrollBarCornerRadius` / `ScrollBarOpacity` / `ShowArrowButtons` / `ScrollBarTrackCornerRadius` / `ScrollBarArrowBackground` / `ScrollBarArrowHoverBackground` / `ScrollBarArrowForeground` | `Brush` / `double` / `CornerRadius` / `bool` | same as `ScrollViewerCustom` | The scrollbar of the list — the same 12 properties as `ScrollViewerCustom` (thumb, track, hover, press, width, corners, opacity, arrows, track corners, arrow colors), same names and defaults. See [ScrollViewerCustom](#scrollviewercustom) for the details. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 
@@ -795,6 +800,7 @@ A dropdown list. The list is a `Popup` (a floating window): it follows the field
 | `MaxDropDownHeight` | `double` | `200` | The list's max height (it scrolls beyond). |
 | `IsDropDownOpen` | `bool` | `False` | Opens/closes the list (bindable, in code). |
 | `IsEditable` | `bool` | `False` | The field is editable: you can type in it to filter the list (the text filters the choices, case-insensitive). The `Placeholder` shows in gray in the field while it's empty (watermark) — the field is empty when nothing is chosen, the `Placeholder` is never written there as text. The arrow always unrolls the full list. |
+| `Text` | `string` | `""` | The field's text (new in v58, TwoWay by default): the selected item's display text, or what the user typed in editable mode. Setting it updates the field; typing updates it. |
 | `SelectedItemBackground` | `Brush` | Cyan `#FF00D1FF` | The chosen item's background in the list. |
 | `SelectedItemForeground` | `Brush` | Black | The chosen item's text in the list. |
 | `SelectedItemBorderBrush` | `Brush` | Cyan `#FF00D1FF` | The chosen item's border in the list. |
@@ -969,7 +975,8 @@ Tabs: a tab bar + a content area. It's a real WPF `TabControl` underneath (all b
 | `TabFontSize` | `double` | `14` | The tabs' text size. |
 | `TabFontWeight` | `FontWeight` | `Normal` | The tabs' text weight (`Normal`, `Bold`, `SemiBold`…). |
 | `TabHeight` | `double` | `32` | The tabs' height, in px. Tabs are no longer cut off. |
-| `TabBackground` | `Brush` | `null` (transparent) | The tab bar background. |
+| `TabBackground` | `Brush` | `null` (transparent) | The tab bar background. `null` is really transparent since v58 (before, a white fallback painted behind the tabs). |
+| `CornerRadius` | `CornerRadius?` | `null` | One radius for the outer corners (new in v58): when set, it wins over `TabCornerRadius` for the outer frame; `null` = `TabCornerRadius` rules. |
 | `TabSpacing` | `double` | `4` | The space between two tabs, in px, **in the bar's direction**: left and right of each tab in `Top` / `Bottom`, top and bottom in `Left` / `Right` (the tab size isn't touched, they're no longer cut off). |
 | `SelectedTabBorderBrush` | `Brush` | `null` (= `TabBorderBrush`) | The selected tab's border. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow (on the content area, not on the tabs). |
@@ -1031,6 +1038,7 @@ A star rating: click a star to pick the rating, hover to preview (HoverBrush). F
 | `FilledBrush` | `Brush` | `null` = gold | The filled stars' color. |
 | `EmptyBrush` | `Brush` | `null` = light gray | The empty stars' color. |
 | `HoverBrush` | `Brush` | `null` = `FilledBrush`, else gold | The hover preview color. |
+| `IconColor` | `Brush` | `null` | Tints the **filled** part of the icons (new in v58, same idea as `ButtonCustom.IconColor`): precedence is `FilledBrush` ?? `IconColor` ?? gold (hover: `HoverBrush` ?? `FilledBrush` ?? `IconColor` ?? gold). The empty part keeps `EmptyBrush`. On a partial icon (half star), only the filled fraction takes the tint. |
 | `Neon` / `NeonRadius` / `NeonColor` | `bool` / `double` / `Color` | `False` / `20` / `Cyan` | The glow around the stars. |
 | `BadgeText` / `BadgePosition` / `BadgeBackground` / `BadgeForeground` | `string` / `BadgePosition` / `Brush` / `Brush` | `null` / `TopRight` / `null` (= red `#FFE53935`) / `null` (= white) | The badge (see [The Badge](#the-badge)). |
 | `ValueChanged` | event | — | Fires when `Value` changes (click, keyboard, or code), with the old and new value. |
@@ -1444,6 +1452,10 @@ Picking a suggestion sets the `Text` (caret at the end) and raises
 suggestion (click or Enter). `e.Suggestion` = the selected object, as-is (not
 just its text); the field's `Text` already holds its shown text.
 
+**Events (new in v58):** `DropDownOpened` / `DropDownClosed` — fired when the
+suggestions list opens and closes (the pair every other dropdown control
+already had). They are value echoes: `SilentUpdate` suppresses them.
+
 **No `SelectedItem` — on purpose** (RA4.5.a): the choice becomes the
 field's `Text`; you get the selected object via `e.Suggestion`. No
 `IsEditable` either (the field is always editable, it's a `TextBox`),
@@ -1580,6 +1592,7 @@ expose the same 12 properties for their internal lists.
 | `ScrollBarCornerRadius` | `CornerRadius` | `6` | The thumb's rounded corners. `0` = rectangular thumb. |
 | `ScrollBarOpacity` | `double` | `1` | The bar opacity (0 = invisible, 1 = opaque). At 0, the bar is invisible but still clickable: to hide it completely, `VerticalScrollBarVisibility` / `HorizontalScrollBarVisibility` = `Hidden`. |
 | `ShowArrowButtons` | `bool` | `False` | Arrows at both ends of the bar (top / bottom, left / right) to scroll line by line, like the classic WPF scrollbar. The arrows take the thumb color. |
+| `CornerRadius` | `CornerRadius?` | `null` | The frame's rounded corners (new in v58): the root border follows it, the content is clipped round, and the scrollbar corners follow it too (an explicit `ScrollBarCornerRadius` / `ScrollBarTrackCornerRadius` still wins). |
 | `ScrollBarTrackCornerRadius` | `CornerRadius` | `6` (= `ScrollBarCornerRadius`) | The track's rounded corners (the background the thumb slides on). `6` by default, like the thumb: the track no longer sticks out of a rounded dropdown frame. `0` = square track. |
 | `ScrollBarArrowBackground` | `Brush` | `null` (= transparent) | The arrow buttons' background (when `ShowArrowButtons` is true). `null` = transparent: the arrows float on the track. |
 | `ScrollBarArrowHoverBackground` | `Brush` | `null` (= `ScrollBarArrowBackground`) | The arrow buttons' background on hover. `null` = keeps `ScrollBarArrowBackground`. |
@@ -1780,6 +1793,7 @@ style (solid / dashes / dots), its custom pattern (`LinePattern`) and its text.
 | `TextForeground` | `Brush` | `null` = `Foreground` | The text color. |
 | `TextSpacing` | `double` | NaN (= automatic, `8`) | The spacing between the text and the line ends, in px, in the line's direction. The text chip's inner margin is automatic (8 px in the line's direction, 2 px in the other). Negative = 0. |
 | `TextCornerRadius` | `CornerRadius` | `0` | The text chip's rounded corners. `0` = rectangular (as before), `1000` = pill. No effect when `Text` is empty (no chip shown). |
+| `CornerRadius` | `CornerRadius?` | `null` | One radius for the text chip (new in v58): when set, it wins over `TextCornerRadius`; `null` = `TextCornerRadius` rules. |
 | `TextBackground` | `Brush` | `null` (= `Background`, white) | The text chip's background. `null` + `Background` null = transparent: the line passes behind the text. |
 | `Spacing` | `Thickness` | `8` everywhere | The margin around the divider. Uniform on purpose: the same value works in both orientations. |
 | `Background` | `Brush` | `White` | The text chip background fallback when `TextBackground` is null (white by default). Only visible when `Text` is set. On a dark window, set `Background` to the panel color behind, or the chip stays white. |
@@ -1787,14 +1801,16 @@ style (solid / dashes / dots), its custom pattern (`LinePattern`) and its text.
 
 **No `Neon` (on purpose, RA4.5.a)**: a 1 px line has no
 need for glow, and an effect on the line would blur the text.
-**No `CornerRadius` (on purpose, RA4.5.a)**: there's no
-rectangle to round. **No `Watermark` (RA4.5)**: there's no
+**`CornerRadius` (v58)**: rounds the text chip (the only
+rectangle here); the line itself stays a line. **No `Watermark` (RA4.5)**: there's no
 text to type. **No hover or focus**: the control doesn't
 take focus and doesn't react to any input (it's the `Separator` base).
 **No `Badge` (since v53, P5)**: a badge makes no sense on a separator — the 6 `Badge*` properties were removed.
-**`BorderBrush` / `BorderThickness` (inherited) have no
-effect here**: the line is `LineBrush` + `Thickness`, not a
-border around the control. **The text inherits `FontSize` /
+**`BorderBrush` / `BorderThickness` (inherited)**: since
+v58 the line follows them when the dedicated settings are
+unset — `LineBrush` ?? `BorderBrush` for the color, and
+`BorderThickness` for the thickness when `Thickness` is left
+at its default. **The text inherits `FontSize` /
 `FontFamily` / `FontWeight`** from the control: `FontSize="16"` enlarges
 the “or”.
 
@@ -2064,6 +2080,7 @@ if (motDePasse.Strength >= PasswordStrength.Good)
 - **v28** — Fixes from Samuel's visual test. `ButtonCustom`: new `LoadingColor` property (`Brush`, `null` = `Foreground`) — the loading arc color (before, it was always the text color). `DatePickerCustom`: the `Calendar` now follows `CalendarBackground` — before, its white inner background stayed visible as a white border around the calendar when changing the Popup background (when `CalendarBackground` isn't set, the calendar stays transparent). `TabControlCustom`: `TabSpacing` no longer adds top or bottom margin — the uniform margin cut the tabs (the `TabPanel` doesn't count vertical margin in its height); the converter is renamed `DoubleToHorizontalMarginConverter` (`TabSpacing` / 2 left and right, 0 top and bottom).
 - **v29** — `TabControlCustom`: the tabs were no longer cut, but their 4 rounded corners left a dark notch on the content side. The content-side corners are now square (`TabCornerRadiusConverter`): the tab sits flat on the content area.
 - **v30** — `TabControlCustom`: tabs cut on the right and bottom, and badly embedded. The `TabSpacing` margin moves from the `TabItem` to the `tabBorder` (in the template, so in the desired size); the selected tab no longer has a border on the content side and overlaps the page border by 1 px (one single surface).
+- **v58** — Samuel's v57 test report (19 OK / 17 Problems) + the VIE-02 crash from his Windows journal, all fixed at the root: popup controls (7) no longer call `PointToScreen` on a disconnected visual and close cleanly on unload; the mouse wheel has a single owner (lists no longer jump to the end in one notch; 3 lines per notch); `RichTextBoxCustom` popups re-anchor to a visible target (color, highlight and search work at 400 px), block editing by click is reliable, counters are incremental (typing ~70× cheaper at 100k characters), and the Source/Preview toggle only shows in Markdown mode; `ToggleSwitchCustom.InvertOnOff` is a real 180° rotation; `ListBoxCustom.ItemBadgeTextPath` resolves against each item (and repairs itself on late containers); `TagBoxCustom` layout is stable (no more oscillation, no Dispatcher saturation) and accepts Excel-style separators (`,;` tab, line breaks — pasted text converts immediately); `Badge` bottom positions use the full cell; the calendar's square artifact is clipped round; Toast stacking no longer oscillates; all 7 text fields keep a fixed width while typing; `BorderBrush` / `BorderThickness` are honored everywhere with WPF-standard defaults; brushes frozen (119 sites). New: `RatingCustom.IconColor`, `ListBoxCustom.ItemHoverBackground`, `ComboBoxCustom.Text`, `AutoCompleteBoxCustom.DropDownOpened` / `DropDownClosed`, `CornerRadius` on `SliderCustom` / `TabControlCustom` / `DividerCustom` / `ScrollViewerCustom`, `ThemeManager.DefaultTheme` (removing the active theme falls back to Light). W4–W9 and W14–W16 from the StressTest report are fixed (bounds coercions, alpha hex `#AARRGGBB`, `MaxLength` keeps programmatic passwords whole). Defaults Samuel asked for: transparent tab-bar background, `DividerCustom` = plain line by default. Showcase: generator rebuilt (fixed light preview scene, real witnesses, text-line editors for Card/ScrollViewer, shared-page links generated from the real properties, Scrollbar page reduced from 48 to 14 cards), themes page with code examples. Showcase: 545 examples + 45 code blocks, 42 pages, 751 properties, 45 events, 1229 language keys. Tests: console 187 OK, StressTest harness 119 scenarios, MesFilms covers every novelty. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test and the full harness run are still to do.
 - **v57** — The StressTest hardening: the stress project (91 scenarios + 113 console tests) proved what could freeze, crash or silently mislead in v56, and v57 fixes it. **Security**: `InputMask`/`CustomRegex` run with a 100 ms timeout and strict `\A…\z` anchoring (a trapped pattern marks the text invalid instead of freezing typing); Markdown links are allowlisted (`http`/`https`/`mailto` — relative links stay text, rechecked before opening); a malformed FilePicker `Filter` falls back instead of crashing the dialog. **Crashes & parsing**: invalid `DateFormat`/`Format` fall back instead of throwing at first display; `AutoCompleteBoxCustom` resolves dotted `DisplayMemberPath`s and survives throwing getters; `TimePickerCustom` rejects typed times outside [0, 24 h) at commit (`"14h30"` accepted, display normalized modulo 24 h, code-set values not coerced); `DatePickerCustom` commits typed dates at midnight; `NumericUpDownCustom` accepts thousands separators. **Wrong results**: ComboBox `SelectionChanged` fires on index changes (duplicates included); `SilentUpdate` disposed on another thread closes on its creating thread; `RangeSliderCustom` bounds non-finite bounds; `DataHelper` escapes names/values (`\\` `\;` `\=` `\n` `\r` `\t` `\s` `\uXXXX`, backward-compatible reads, value spaces preserved); Slider snapping is NaN-safe; Pagination no longer overflows; password strength counts Unicode letters (emoji = 1 character); the word counter treats U+00A0/U+202F as separators; the Markdown scanner is linear; the spell checker follows a set `UiLanguage` outside the 4 embedded languages; re-setting identical `Text` keeps the Undo history. **Decisions settled**: `DisplayDate` and `Document` bind TwoWay by default; `ProgressBarCustom`/`CircularProgressBarCustom` `Value` is coerced (NaN → `Minimum`); `ToastCustom.Show` stacks per corner (8 px gap); Segmented default 0 + startup `SelectionChanged` kept; ComboBox clears out-of-list where Segmented clamps (each keeps its WPF precedent); `Theme.Clone()` keeps the `Name`; `ColorConfirmed` stays unsuppressed by `SilentUpdate` (a gesture). **New**: `RichTextBoxCustom.MarkdownBlockEditingEnabled` (default `True` — `False` keeps the preview read-only while source mode stays editable) and `ColorPickerCustom.UiLanguage` (FR/EN/DE/ES embedded, unknown → English). Showcase: 555 examples + 39 code blocks, 42 pages, 744 properties, 43 events, 1162 language keys. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.
 - **v56** — The MesFilms frictions, fixed: the external test project (v55) proved what hurt when using the library alone, without showcase glue code, and v56 corrects it. **Coherent TwoWay-by-default bindings** — `NumericUpDownCustom.Value`, `DatePickerCustom.SelectedDate`, `ComboBoxCustom.SelectedItem`, `RichTextBoxCustom.Text`, both passwords' `Password`, `PasswordRevealCustom.IsPasswordRevealed`, `ToastCustom.IsOpen` and `ProgressBarCustom.Value` now bind two-way without `Mode=TwoWay` (before, the binding silently stayed OneWay). **ComboBox selection completed**: `SelectedIndex` / `SelectedValue` / `SelectedValuePath` with one central synchronization (pending requests at load, strict `Equals`, index over the full list during filtering). **DatePicker**: `DisplayDate` follows `SelectedDate`. **Silent loading**: `SilentUpdate.Begin()` sets values without the dependency-property echo events (gesture events and WPF-inherited events are honestly not suppressed); the RichTextBox is its first consumer, `DataHelper.DataChanged` respects it too. **Gesture-finished events**: `DragCompleted` on both sliders, `ColorPickerCustom.ColorConfirmed` (Escape now cancels and restores the opening color), `DropDownOpened`/`Closed` on `ColorPickerCustom` and `TimePickerCustom`, `TagBoxCustom.TagsChanged` (covers `Tags.Clear()`). **Missing pieces**: `ProgressBarCustom.IsIndeterminate`, `SegmentedItem` as a `DependencyObject` (translatable `Text`/`Image`) with `SelectedIndex` defaulting to 0, `FilePickerCustom.UiLanguage` + localized defaults (getters read `null` when unset) and `FilePicked`'s `e.FilePath`, `ToastCustom.Type` + `ToastCustom.Show`, `ListBoxCustom.ItemBadgeTextPath`, `ButtonCustom.IsSelected` chips, `ColorPickerCustom.AllowEmpty`/`IsEmpty`, `ExpanderCustom` header hover + keyboard focus, `Theme.Clone()` / `ThemeManager.CloneTheme`. **Behavior changes to validate**: `SegmentedControlCustom.SelectedIndex` default 0, `RichTextBoxCustom.TextChanged` raised on external `Text` sets, `ToastCustom` default look (dark `Info`), ColorPicker Escape restores the opening color, `FilePickerCustom` getters `null` when unset. Showcase: 550 examples + 39 code blocks, 42 pages, 742 properties, 43 events, 1142 language keys. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.
 - **v55** — `LanguageManager` moves into the showcase: the FR/EN switch is an application feature, not a control feature, so the language registry (in the library since v52 by a placement misunderstanding) now lives in the showcase project, and the library is back to 35 files. `RichTextBoxCustom` — the one control with its own texts — now localizes itself: new `UiLanguage` property (`""` = the inherited `Language`), toolbar tooltips, status-bar counts and spell checker in French, English, German and Spanish with the texts embedded in the control; any other language falls back to English for the texts (the spell checker keeps the inherited `Language` as-is). The showcase's language switch now also sets the window `Language`, so the field follows the switch with no extra code — and in your own project, `Language="fr-FR"` on your window is all it takes. Showcase: 527 examples + 39 code blocks, 42 pages, 725 properties, 35 events, 1080 language keys. **Compiled, 0 errors** (verified here, .NET 10 SDK); the Windows visual test is still to do.
@@ -2098,7 +2115,7 @@ The `VERSION` counter is in `Version.cs` (`LibraryVersion` class), with the hist
 
 ## Stack and prerequisites
 
-- C# / WPF (.NET 10, Windows) — the library compiles without errors, verified on each change.
-- Coded in dialogue with an AI (vibe coding), reviewed and compile-tested at each step. The visual rendering is tested on Windows.
+- C# / WPF (.NET 10, Windows) — every version is compiled without errors and covered by automated tests (a console suite for the extractable logic + the StressTest harness scenarios) before delivery.
+- Coded in dialogue with an AI (vibe coding), reviewed and compile-tested at each step. The visual rendering and the full harness run are tested on Windows by Samuel — that run is the final proof for anything visual.
 - No external dependencies, no NuGet package.
  

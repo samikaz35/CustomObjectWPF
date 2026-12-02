@@ -1,7 +1,7 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de PasswordRevealCustom.cs:34 le 2026-12-01 — adaptations : verbatim.
-// Extrait de PasswordRevealCustom.cs:1198 le 2026-12-01 — adaptations : les 4 regex Unicode de types de caractères (v57, C21 : \p{Ll} \p{Lu} \p{Nd}), verbatim.
-// Extrait de PasswordRevealCustom.cs:1211 le 2026-12-01 — adaptations : verbatim sauf visibilité (longueur en scalaires Unicode par EnumerateRunes, v57 C22 — d'où le using System.Text).
+// Extrait de PasswordRevealCustom.cs:34 le 2026-12-02 — adaptations : verbatim.
+// Extrait de PasswordRevealCustom.cs:1218 le 2026-12-02 — adaptations : les 4 regex Unicode de types de caractères (v57, C21 : \p{Ll} \p{Lu} \p{Nd}), verbatim.
+// Extrait de PasswordRevealCustom.cs:1231 le 2026-12-02 — adaptations : verbatim sauf visibilité (longueur en scalaires Unicode par EnumerateRunes, v57 C22 — d'où le using System.Text).
 
 #nullable enable
 

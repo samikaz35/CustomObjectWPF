@@ -567,7 +567,7 @@ public class PaginationCustom : Control
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         SetValue(ForegroundProperty, Media.Brushes.Black);
         SetCurrentValue(BorderBrushProperty,
-            new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFABADB3")));
+            PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
 
         // Clavier : le contrôle doit pouvoir prendre le focus pour que
@@ -590,15 +590,18 @@ public class PaginationCustom : Control
     // callbacks reposaient la valeur corrigée via SetValue, ce qui
     // détruisait le Binding dès le premier dépassement.
     //
-    // Borne la page à [1, TotalPages] quand il y a au moins une
-    // page. TotalPages = 0 : aucune page n'existe, on ne borne pas
-    // (la page reste telle quelle, sans bouton affiché — voir
-    // RebuildButtons).
+    // Borne la page à [1, max(1, TotalPages)] (v58, W5).
+    // TotalPages = 0 : aucune page n'existe et aucun bouton n'est
+    // affiché (voir RebuildButtons), mais CurrentPage reste
+    // bornée à 1 — avant, elle restait telle quelle (-5 / 99999
+    // relus tels quels, contrairement à la documentation).
+    // Quand TotalPages repasse à 1 ou plus, la page repart donc
+    // de 1, pas d'une valeur fantôme.
     private static object CoerceCurrentPage(DependencyObject d, object baseValue)
     {
         if (d is not PaginationCustom c) return baseValue;
         int page = (int)baseValue;
-        return c.TotalPages < 1 ? page : Math.Max(1, Math.Min(c.TotalPages, page));
+        return Math.Max(1, Math.Min(Math.Max(1, c.TotalPages), page));
     }
 
     // Un nombre de pages négatif n'a pas de sens (garde de domaine,
@@ -920,7 +923,7 @@ public class PaginationCustom : Control
 
     private Brush EffectiveSelectedBackground() =>
         ResolveBrush(SelectedBackground,
-            new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
+            PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FF00D1FF")));
 
     private Brush EffectiveSelectedForeground() =>
         ResolveBrush(SelectedForeground, Media.Brushes.Black);

@@ -1,0 +1,43 @@
+Updates prévues — version 59
+================================================
+v58 LIVRÉE le 2026-12-02 (porte pré-push v58-test,
+run Windows avant master) : corrections du rapport
+v57 de Samuel + crash VIE-02 de son journal Windows.
+Crash popup corrigé (7 contrôles), molette à
+propriétaire unique (fini le saut à la fin),
+RichTextBox réparé (couleur/surligneur/recherche à
+400 px, édition par bloc, compteurs incrémentaux
+×70, bascule Source/Aperçu Markdown seulement),
+InvertOnOff = rotation 180°, ItemBadgeTextPath
+fiable + ItemHoverBackground, TagBox stable +
+séparateurs Excel, Badge Bottom corrigé, calendrier
+arrondi, Toast stable, taille fixe des 7 zones de
+texte, conformité Bordure partout, Freeze()
+généralisé. Nouveautés : Rating.IconColor,
+ComboBox.Text, AutoComplete DropDownOpened/Closed,
+CornerRadius Slider/TabControl/Divider/ScrollViewer,
+ThemeManager.DefaultTheme. W4-W9/W14-W16 corrigés.
+Vitrine : générateur refait (scène claire, témoins,
+éditeurs lignes, liens par réflexion), page
+Scrollbar 48→14, page Thèmes étoffée. 751
+propriétés, 45 événements, 590 cartes, 1229 clés.
+Console 187 OK, harnais 119 scénarios. Détails :
+Log-v58.txt.
+
+À faire / à trancher (v59) :
+- Run Windows complet (porte v58-test) : trancher
+  W1-W17 définitivement + RAPPORT-STRESS-WINDOWS.md.
+- Réponses de Samuel aux questions §7 du Log-v58
+  (20 points : molette 3 lignes, rotation
+  InvertOnOff, TXT-14 confirmation vs abandon,
+  bascule collante, CornerRadius DP, bordures par
+  défaut, W13 cultures, point 16 restant, etc.).
+- Rapport de test v58 de Samuel (gabarit régénéré,
+  751 propriétés) + liste visuelle MesFilms.
+- Partage aux amis (message prêt) après le run
+  Windows propre, puis package NuGet (version à
+  re-confirmer, 58.0.0 pressenti).
+- Workflow GitHub Actions : Samuel colle
+  .github/workflows/stress-windows.yml (kit
+  ACTIONS-STRESS-WINDOWS.md) → la porte devient
+  automatique à chaque version.

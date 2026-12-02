@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 57
+// VERSION : 58
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -557,6 +557,35 @@
 //        de code (594 cartes TitrePropriete), 31 contrôles,
 //        42 pages, 744 propriétés, 43 événements, 1162 clés de
 //        langue. Détails : Log-v57.txt.
+//   v58 (2026-12-02) — Corrections du rapport v57 de Samuel +
+//        crash VIE-02 de son journal Windows. Crash : SuivreCible
+//        gardé (PointToScreen sur visuel déconnecté) + fermeture
+//        propre au déchargement, 7 contrôles popup. Molette :
+//        propriétaire unique (fini le double défilement qui
+//        envoyait les listes à la fin en un cran). RichTextBox :
+//        popups couleur/surligneur/recherche réancrées (hamburger
+//        400 px), édition par bloc au clic fiabilisée, compteurs
+//        incrémentaux (frappe x70 à 100k car.), bascule
+//        Source/Aperçu visible seulement en Markdown.
+//        ToggleSwitch InvertOnOff = vraie rotation 180.
+//        ListBox ItemBadgeTextPath fiabilisé + ItemHoverBackground.
+//        TagBox : boucle de layout stabilisée, séparateurs
+//        Excel. Badge Bottom : span complet. CalendarBackground :
+//        clip arrondi. Toast : oscillation d'empilement corrigée.
+//        Taille fixe harmonisée sur les 7 zones de texte.
+//        Conformité Bordure (Border* honorés partout, défauts
+//        posés). Freeze() généralisé (119 sites). Nouveautés :
+//        Rating.IconColor, ComboBox.Text TwoWay, AutoComplete
+//        DropDownOpened/Closed, CornerRadius sur Slider/
+//        TabControl/Divider/ScrollViewer, ThemeManager
+//        DefaultTheme. W4-W9/W14-W16 corrigés. Défauts demandés :
+//        TabControl fond d'onglet transparent, Divider ligne
+//        sans texte. Vitrine : générateur refait (scène claire,
+//        témoins, éditeurs lignes, liens par réflexion, thèmes),
+//        545 exemples + 45 blocs de code (590 cartes),
+//        31 contrôles, 42 pages, 751 propriétés, 45 événements,
+//        1229 clés de langue. Tests : console 187 OK, harnais
+//        119 scénarios. Détails : Log-v58.txt.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -568,6 +597,6 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 57;
+    public const int Version = 58;
 }
 

@@ -1,12 +1,13 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de AutoCompleteBoxCustom.cs:26 le 2026-12-01 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:975 le 2026-12-01 — adaptations : DP DisplayMemberPath -> paramètre ; la résolution passe par GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1002 le 2026-12-01 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1016 le 2026-12-01 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1033 le 2026-12-01 — adaptations : verbatim (getter gardé par try/catch dans l'original).
-// Extrait de AutoCompleteBoxCustom.cs:1069 le 2026-12-01 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1124 le 2026-12-01 — adaptations : DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons OrdinalIgnoreCase inchangées.
-// Extrait de AutoCompleteBoxCustom.cs:1150 le 2026-12-01 — adaptations : boucle de filtrage de RefreshSuggestions : _suggestions -> liste retournée, Text -> paramètre filtre, DP -> paramètres. Les gardes UI (_listBox == null, _isChoosing) et l'ouverture de la Popup, qui encadrent la boucle dans l'original, sont hors extraction (affichage).
+// Extrait de AutoCompleteBoxCustom.cs:26 le 2026-12-02 — adaptations : verbatim (énumération du mode de filtrage).
+// Extrait de AutoCompleteBoxCustom.cs:994 le 2026-12-02 — adaptations : DP DisplayMemberPath -> paramètre ; la résolution passe par GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1037 le 2026-12-02 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de AutoCompleteBoxCustom.cs:1051 le 2026-12-02 — adaptations : verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1068 le 2026-12-02 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1116 le 2026-12-02 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1204 le 2026-12-02 — adaptations : DP FilterMode/DisplayMemberPath -> paramètres ; comparaisons OrdinalIgnoreCase inchangées.
+// Extrait de AutoCompleteBoxCustom.cs:1230 le 2026-12-02 — adaptations : boucle de filtrage de RefreshSuggestions : _suggestions -> liste retournée, Text -> paramètre filtre, DP -> paramètres. Les gardes UI (_listBox == null, _isChoosing) et l'ouverture de la Popup, qui encadrent la boucle dans l'original, sont hors extraction (affichage).
+// Extrait de AutoCompleteBoxCustom.cs:1189 le 2026-12-02 — adaptations : verbatim sauf visibilité (v58 : énumérateur qui lève -> source vide, harmonisation W6/RA5.8).
 
 #nullable enable
 
@@ -25,6 +26,16 @@ public enum AutoCompleteFilterMode
 
 public static class AutoCompleteExtrait
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();
+
+    // Compteurs des caches (v58, W7) : surface de test seulement,
+    // pour prouver que la recherche PropertyInfo est cachée
+    // (le compte ne bouge plus après la première résolution).
+    public static int NombreEntreesCacheProprietes => _cacheProprietesChemin.Count;
+    public static int NombreEntreesCacheIndexeurs => _cacheIndexeursChemin.Count;
+    public static int NombreEntreesCacheSegments => _cacheSegmentsChemin.Count;
     public static string GetDisplayText(object? item, string? displayMemberPath)
     {
         if (item == null) return string.Empty;
@@ -48,7 +59,7 @@ public static class AutoCompleteExtrait
         if (string.IsNullOrEmpty(path)) return item;
 
         object? current = item;
-        foreach (string segment in path.Split('.'))
+        foreach (string segment in _cacheSegmentsChemin.GetOrAdd(path, static p => p.Split('.')))
         {
             if (current == null) return null;
             current = ResolvePathSegment(current, segment);
@@ -76,26 +87,38 @@ public static class AutoCompleteExtrait
         if (current is System.Collections.IDictionary dictionary)
             return dictionary.Contains(name) ? dictionary[name] : null;
 
-        PropertyInfo? property;
-        try
-        {
-            property = current.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-        }
-        catch (AmbiguousMatchException)
-        {
-            property = null;
-            foreach (PropertyInfo candidate in current.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        // Recherche cachée par (type, nom) (v58, W7) : GetProperty
+        // et le repli AmbiguousMatch ne roulent qu'une fois par
+        // couple ; une propriété inutilisable (absente, non
+        // lisible, indexeur) est cachée comme null.
+        PropertyInfo? property = _cacheProprietesChemin.GetOrAdd(
+            (current.GetType(), name),
+            static cle =>
             {
-                if (candidate.Name == name && candidate.GetIndexParameters().Length == 0)
+                PropertyInfo? candidate;
+                try
                 {
-                    property = candidate;
-                    break;
+                    candidate = cle.Type.GetProperty(cle.Nom, BindingFlags.Public | BindingFlags.Instance);
                 }
-            }
-        }
+                catch (AmbiguousMatchException)
+                {
+                    candidate = null;
+                    foreach (PropertyInfo autre in cle.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                    {
+                        if (autre.Name == cle.Nom && autre.GetIndexParameters().Length == 0)
+                        {
+                            candidate = autre;
+                            break;
+                        }
+                    }
+                }
 
-        if (property == null || !property.CanRead || property.GetIndexParameters().Length != 0)
-            return null;
+                if (candidate == null || !candidate.CanRead || candidate.GetIndexParameters().Length != 0)
+                    return null;
+                return candidate;
+            });
+
+        if (property == null) return null;
 
         try
         {
@@ -111,17 +134,42 @@ public static class AutoCompleteExtrait
         if (current is System.Collections.IDictionary dictionary)
             return dictionary.Contains(key) ? dictionary[key] : null;
 
-        Type type = current.GetType();
+        // Indexeurs cachés par type (v58, W7) : les deux GetProperty
+        // ("Item" string / int) ne roulent qu'une fois par type ;
+        // un indexeur absent ou ambigu est caché comme null.
+        (PropertyInfo? stringIndexer, PropertyInfo? intIndexer, bool chaineAmbigue) = _cacheIndexeursChemin.GetOrAdd(
+            current.GetType(),
+            static type =>
+            {
+                PropertyInfo? parChaine;
+                bool ambigue = false;
+                try
+                {
+                    parChaine = type.GetProperty("Item", new[] { typeof(string) });
+                }
+                catch (AmbiguousMatchException)
+                {
+                    parChaine = null;
+                    ambigue = true;
+                }
 
-        PropertyInfo? stringIndexer;
-        try
-        {
-            stringIndexer = type.GetProperty("Item", new[] { typeof(string) });
-        }
-        catch (AmbiguousMatchException)
-        {
-            return null;
-        }
+                PropertyInfo? parEntier;
+                try
+                {
+                    parEntier = type.GetProperty("Item", new[] { typeof(int) });
+                }
+                catch (AmbiguousMatchException)
+                {
+                    parEntier = null;
+                }
+
+                return (parChaine, parEntier, ambigue);
+            });
+
+        // Indexeur string ambigu : null sans repli sur l'indexeur
+        // int, comme avant le cache (comportement établi).
+        if (chaineAmbigue) return null;
+
         if (stringIndexer != null)
         {
             try
@@ -134,27 +182,15 @@ public static class AutoCompleteExtrait
             }
         }
 
-        if (int.TryParse(key, out int index))
+        if (int.TryParse(key, out int index) && intIndexer != null)
         {
-            PropertyInfo? intIndexer;
             try
             {
-                intIndexer = type.GetProperty("Item", new[] { typeof(int) });
+                return intIndexer.GetValue(current, new object[] { index });
             }
-            catch (AmbiguousMatchException)
+            catch
             {
                 return null;
-            }
-            if (intIndexer != null)
-            {
-                try
-                {
-                    return intIndexer.GetValue(current, new object[] { index });
-                }
-                catch
-                {
-                    return null;
-                }
             }
         }
 
@@ -174,7 +210,7 @@ public static class AutoCompleteExtrait
         if (itemsSource != null)
         {
                         int limite = maxSuggestions <= 0 ? int.MaxValue : maxSuggestions;
-            foreach (object? item in itemsSource)
+            foreach (object? item in MaterialiserSourceSure(itemsSource))
             {
                 if (item == null) continue;
                 if (resultats.Count >= limite) break;
@@ -182,5 +218,19 @@ public static class AutoCompleteExtrait
             }
         }
         return resultats;
+    }
+    public static List<object?> MaterialiserSourceSure(System.Collections.IEnumerable? source)
+    {
+        List<object?> items = new();
+        if (source == null) return items;
+        try
+        {
+            foreach (object? item in source) items.Add(item);
+        }
+        catch
+        {
+            return new List<object?>();
+        }
+        return items;
     }
 }

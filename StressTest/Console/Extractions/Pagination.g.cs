@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de PaginationCustom.cs:948 le 2026-12-01 — adaptations : DP CurrentPage/TotalPages/MaxVisiblePages -> paramètres ; corps inchangé. Dans l'original, CurrentPage lu ici est la valeur EFFECTIVE (déjà bornée par CoerceCurrentPage) : les tests composent les deux.
-// Extrait de PaginationCustom.cs:597 le 2026-12-01 — adaptations : callback DP -> fonction pure ; le garde 'd is not PaginationCustom' (toujours faux quand le callback roule) est retiré.
-// Extrait de PaginationCustom.cs:607 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de PaginationCustom.cs:616 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de PaginationCustom.cs:951 le 2026-12-02 — adaptations : DP CurrentPage/TotalPages/MaxVisiblePages -> paramètres ; corps inchangé. Dans l'original, CurrentPage lu ici est la valeur EFFECTIVE (déjà bornée par CoerceCurrentPage) : les tests composent les deux.
+// Extrait de PaginationCustom.cs:600 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le garde 'd is not PaginationCustom' (toujours faux quand le callback roule) est retiré.
+// Extrait de PaginationCustom.cs:610 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de PaginationCustom.cs:619 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
 
 #nullable enable
 
@@ -94,7 +94,7 @@ public static class PaginationExtrait
     }
     public static int CoerceCurrentPage(int page, int totalPages)
     {
-        return totalPages < 1 ? page : Math.Max(1, Math.Min(totalPages, page));
+        return Math.Max(1, Math.Min(Math.Max(1, totalPages), page));
     }
     public static int CoerceTotalPages(int baseValue)
     {

@@ -644,6 +644,33 @@ public class CircularProgressBarCustom : Control
         FrameworkElementFactory grid = new(typeof(Controls.Grid));
         grid.Name = "rootGrid";
 
+        // Cadre (audit Bordure v58) : BorderBrush / BorderThickness
+        // héritées de Control dessinent le cadre du contrôle, comme
+        // le WPF standard. Défauts null / 0 = aucun cadre visible,
+        // comme avant ; posées (XAML ou Style), elles encadrent
+        // l'anneau. Le cadre est DERRIÈRE l'anneau (premier enfant
+        // de la grille) et ne capte pas les clics : la géométrie de
+        // l'anneau (RefreshRing, basée sur ActualWidth /
+        // ActualHeight) ne change pas. Background n'est
+        // volontairement pas lié : le fond reste transparent comme
+        // avant (le fond blanc du constructeur n'a jamais été
+        // dessiné).
+        FrameworkElementFactory frame = new(typeof(Controls.Border));
+        frame.Name = "frameBorder";
+        frame.SetValue(UIElement.IsHitTestVisibleProperty, false);
+        frame.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        frame.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+
         // Piste : le cercle complet, en fond (c'est elle qui porte le
         // néon). Son Stroke est posé en code (RefreshRing) : la
         // retombée null -> gris passe par FirstNonNullBrushConverter.
@@ -707,6 +734,7 @@ public class CircularProgressBarCustom : Control
         percentage.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
         percentage.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
 
+        grid.AppendChild(frame);
         grid.AppendChild(track);
         grid.AppendChild(fill);
         grid.AppendChild(percentage);
@@ -732,9 +760,9 @@ public class CircularProgressBarCustom : Control
     // Pinceaux de retombée quand FillBrush / TrackBrush sont null
     // (défaut neutre, RA5.1) : les mêmes que les défauts concrets de
     // ProgressBarCustom (cyan pour le remplissage, gris pour la piste).
-    private static readonly Brush DefaultFillBrush = new SolidColorBrush(
+    private static readonly Brush DefaultFillBrush = PinceauHelper.Gele(
         (Color)ColorConverter.ConvertFromString("#FF00D1FF"));
-    private static readonly Brush DefaultTrackBrush = new SolidColorBrush(
+    private static readonly Brush DefaultTrackBrush = PinceauHelper.Gele(
         (Color)ColorConverter.ConvertFromString("#FF555555"));
 
     // Le converter de la librairie : "premier Brush non nul gagne".

@@ -1,7 +1,7 @@
 <!-- CustomObjectWPF — LanguageResources (Vitrine) -->
 
-<!-- Textes anglais par défaut, générés par script depuis table-v57.json -->
-<!-- (v57). Rôle : que le designer Visual Studio résolve les -->
+<!-- Textes anglais par défaut, générés par script depuis table-v58.json -->
+<!-- (v58). Rôle : que le designer Visual Studio résolve les -->
 <!-- {DynamicResource clé} de MainWindow.xaml (il ne lance pas -->
 <!-- LanguageManager.ApplyLanguage, qui ne tourne qu'à l'exécution). -->
 <!-- Au démarrage, ApplyLanguage("English") réécrit chaque clé dans -->
@@ -134,8 +134,8 @@
     <sys:String x:Key="t0161">Thumb color (the sliding circle). Here, red.</sys:String>
     <sys:String x:Key="t0162">Track thickness (in px). Here, 12: a thick track.</sys:String>
     <sys:String x:Key="t0163">Thumb size (in px). Here, 30: a big thumb.</sys:String>
-    <sys:String x:Key="t0164">Track shape. 0 = sharp corners (rectangle), large value = pill. Here, 0: a square track.</sys:String>
-    <sys:String x:Key="t0165">Thumb shape. 0 = square, large value = round. Here, 0: a square thumb.</sys:String>
+    <sys:String x:Key="t0164">Track shape. 0 = sharp corners (rectangle), large value = pill. Here, 0: a square track. If CornerRadius is set, it drives the track (see the CornerRadius card).</sys:String>
+    <sys:String x:Key="t0165">Thumb shape. 0 = square, large value = round. Here, 0: a square thumb. If CornerRadius is set, it drives the thumb (see the CornerRadius card).</sys:String>
     <sys:String x:Key="t0167">Live value</sys:String>
     <sys:String x:Key="t0168">Use case: the slider value shows live below. Drag the thumb, the number follows.</sys:String>
     <sys:String x:Key="t0169">Value: 40</sys:String>
@@ -201,7 +201,7 @@
     <sys:String x:Key="t0242">The field as-is, with a password already typed: the dots are black and clearly visible. Password is bound TwoWay by default (v56): Password="{Binding MotDePasse}" pushes typing back to the source with no explicit Mode.</sys:String>
     <sys:String x:Key="t0246">Changes the character hiding the letters. Here, * (asterisk) instead of dots.</sys:String>
     <sys:String x:Key="t0247">MaxLength (PIN code)</sys:String>
-    <sys:String x:Key="t0248">Use case: a 4-digit PIN code. MaxLength blocks at 4 characters.</sys:String>
+    <sys:String x:Key="t0248">Use case: a 4-digit PIN code. MaxLength blocks typing at 4 characters. A longer password set in code is kept and shown in full (WPF precedent): MaxLength constrains typing, not code assignment. Here, 8 dots shown with MaxLength 4.</sys:String>
     <sys:String x:Key="t0249">PIN code</sys:String>
     <sys:String x:Key="t0250">CustomRegex + validator</sys:String>
     <sys:String x:Key="t0251">Your own regex, checked independently of strength (this control has no strength). Here, the regex requires 10 characters or more, at least one uppercase letter and one digit. Type a password then click “Check”: it tells you if the regex is legit (IsRegexValid) and if the password follows it (IsValid). If your regex is malformed, the control doesn't run it — RegexError says why.</sys:String>
@@ -342,7 +342,7 @@
     <sys:String x:Key="t0419">Image background</sys:String>
     <sys:String x:Key="t0420">No property needed: the inherited Background accepts an ImageBrush. The image is clipped to the field's rounded corners.</sys:String>
     <sys:String x:Key="t0421">The calendar icon color (the small calendar on the right). Default: the text color (black).</sys:String>
-    <sys:String x:Key="t0422">The background of the calendar that opens. Default: white. Also accepts an image (ImageBrush), like the field background.</sys:String>
+    <sys:String x:Key="t0422">The background of the calendar that opens. Default: white. Also accepts an image (ImageBrush), like the field background. Here, light blue with CornerRadius 16: the background corners are clipped to the frame radius, no square sticks out.</sys:String>
     <sys:String x:Key="t0424">Clear the date</sys:String>
     <sys:String x:Key="t0425">Clear the field then press Enter (or click elsewhere): the date is cleared (SelectedDate becomes null) and the Watermark comes back. Before v31, the old date always came back.</sys:String>
     <sys:String x:Key="t0426">The month shown when the calendar opens. Default: today. First example: DisplayDate="2027-06-01" set explicitly, no date selected — the calendar opens on June 2027. Second example: SelectedDate="1972-03-24" with no DisplayDate — DisplayDate follows SelectedDate, the calendar opens on March 1972. An explicit DisplayDate wins until SelectedDate next changes. Click the calendar icon.</sys:String>
@@ -357,20 +357,20 @@
     <sys:String x:Key="t0440">The tab bar on the left, vertical.</sys:String>
     <sys:String x:Key="t0441">The selected tab color. Default: cyan.</sys:String>
     <sys:String x:Key="t0443">The tab height, in px. Default: 32. The tabs are no longer cut off.</sys:String>
-    <sys:String x:Key="t0444">The tab bar background. Here, light gray: the bar stands out from the content. Default: transparent.</sys:String>
+    <sys:String x:Key="t0444">The tab bar background. Invisible by default (transparent): set a color for a visible bar. Here, the top bar is colored dark gray, the bottom one shows the transparent default.</sys:String>
     <sys:String x:Key="t0445">The tab text weight. Default: Normal.</sys:String>
     <sys:String x:Key="t0446">The selected tab border. Default: the same as the others (TabBorderBrush).</sys:String>
     <sys:String x:Key="t0447">The gap between two tabs, in px. Default: 4.</sys:String>
     <sys:String x:Key="t0449">The tab bar on the right of the content. Default: Top.</sys:String>
     <sys:String x:Key="t0450">TabSpacing with TabPosition = Left</sys:String>
     <sys:String x:Key="t0451">v31 check: in Left / Right, TabSpacing is now vertical (a gap between the stacked tabs) and the tab touches its page. Here, 12.</sys:String>
-    <sys:String x:Key="t0452">The rounded corners of the tabs and the content area. Here, 16. Default: 8.</sys:String>
+    <sys:String x:Key="t0452">The rounded corners of the tabs and the content area. Here, 16. Default: 8. If CornerRadius is set, it takes over (see the CornerRadius card).</sys:String>
     <sys:String x:Key="t0453">The selected tab text. Here, dark red. Default: black.</sys:String>
     <sys:String x:Key="t0454">The unselected tabs background. Here, dark blue. Default: dark gray #FF2D2D2D.</sys:String>
     <sys:String x:Key="t0455">The unselected tabs text. Here, yellow. Default: white.</sys:String>
     <sys:String x:Key="t0456">The tabs border. Here, red. Default: #FF404040.</sys:String>
     <sys:String x:Key="t0457">The content area background. Here, pale yellow. Default: white.</sys:String>
-    <sys:String x:Key="t0458">The content area border. Here, red. Default: #FF404040.</sys:String>
+    <sys:String x:Key="t0458">The content area border. Here, red. Default: null = the border follows BorderBrush.</sys:String>
     <sys:String x:Key="t0459">The inner margin of each tab. Here, 24,10: wider and taller tabs. Default: 12,6.</sys:String>
     <sys:String x:Key="t0460">The tab text size. Here, 20. Default: 14.</sys:String>
     <sys:String x:Key="t0463">A collapsible section: click the header (title + arrow) to expand or collapse the content. For settings, details, advanced sections. One card = one property.</sys:String>
@@ -410,7 +410,7 @@
     <sys:String x:Key="t0505">Save = “Save as...” dialog (SaveFileDialog) instead of “Open”. Here, the button offers to save a report as .txt.</sys:String>
     <sys:String x:Key="t0506">The title shown at the top of the Windows window when you click “Browse…” (the dialog's title bar). By default: “Choose a file”. Here, a title saying what to pick: a profile picture.</sys:String>
     <sys:String x:Key="t0507">The button text. Here, “Choose...” instead of “Browse…”. You can also put an image instead of the text.</sys:String>
-    <sys:String x:Key="t0513">Field background on hover. Here, very light blue. By default (null), the field keeps its Background. Try it: hover it.</sys:String>
+    <sys:String x:Key="t0513">Field background on hover. Here, visible blue (#BBDEFB). By default (null), the field keeps its Background. Try it: hover it.</sys:String>
     <sys:String x:Key="t0514">Field border on hover. Here, green. By default (null), the border doesn't change. Try it: hover it.</sys:String>
     <sys:String x:Key="t0515">The “Browse…” button background. Here, light cyan. Default: light gray #FFF0F0F0.</sys:String>
     <sys:String x:Key="t0516">Button background on hover. Here, light orange. By default (null), a slightly darker gray. Try it: hover the button.</sys:String>
@@ -641,10 +641,10 @@
     <sys:String x:Key="t0790">Solid (default)</sys:String>
     <sys:String x:Key="t0791">Dashed (dashes)</sys:String>
     <sys:String x:Key="t0792">Dotted (dots)</sys:String>
-    <sys:String x:Key="t0793">The text in the middle of the line: it cuts the line, with its background (Background, white by default — see the Background card). Default: null = no text. Here, “or”.</sys:String>
+    <sys:String x:Key="t0793">The text in the middle of the line: it cuts the line, with its background (Background, white by default — see the Background card). Default: null = no text, just the line. Here, “or”.</sys:String>
     <sys:String x:Key="t0794">The text color. Default: null = Foreground (black by default). Here, “or” in red.</sys:String>
     <sys:String x:Key="t0795">The gap between the text and the line, on each side, in px. Default: NaN = automatic (TextPadding decides: 8 px along the line). Here, 24: the text is well clear of the line. Negative = 0.</sys:String>
-    <sys:String x:Key="t0796">The text chip's rounded corners. Default: 0 (rectangle). Here, 1000 = pill, with a green background and white text. No effect when Text is empty (no chip shown).</sys:String>
+    <sys:String x:Key="t0796">The text chip's rounded corners. Default: 0 (rectangle). Here, 1000 = pill, with a green background and white text. No effect when Text is empty (no chip shown). If CornerRadius is set, it drives the chip (see the CornerRadius card).</sys:String>
     <sys:String x:Key="t0797">The text chip background. Default: null = the control's Background (white by default). Here, pale yellow. null + null Background = transparent: the line passes behind the text.</sys:String>
     <sys:String x:Key="t0799">The margin around the divider, in px. Default: 8 everywhere. Here, 24 px above and below, 0 left and right — the gap shows.</sys:String>
     <sys:String x:Key="t0800">Orientation (base WPF property)</sys:String>
@@ -654,7 +654,7 @@
     <sys:String x:Key="t0805">The empty gap (in px) between the text chip background and the line, on each side. Default: 0 = the line touches the chip. Here, 12: a 12 px transparent gap between the chip and each end of the line.</sys:String>
     <sys:String x:Key="t0806">A theme system with no ResourceDictionary: you define named themes (Theme) and switch in one line (ThemeManager). Four themes are built in, and you can create your own in the playground below. The demo zone follows the active theme — click a button to see.</sys:String>
     <sys:String x:Key="t0807">Change the theme</sys:String>
-    <sys:String x:Key="t0808">Four themes: Light and Dark (built-in) and Green and Sunset (defined in the library, see ThemeManager.cs). The active theme applies to the whole app: everything using the theme brushes (DynamicResource ThemeAccent, ...) follows.</sys:String>
+    <sys:String x:Key="t0808">Four themes: Light and Dark (built-in) and Green and Sunset (defined in the library, see ThemeManager.cs). The active theme applies to the whole app: everything using the theme brushes (DynamicResource ThemeAccent, ...) follows. The library controls keep their white/black defaults until you bind their backgrounds and borders to the Theme* brushes.</sys:String>
     <sys:String x:Key="t0809">Active theme: (none — apply a theme to see the demo change).</sys:String>
     <sys:String x:Key="t0810">Demo zone (follows the theme)</sys:String>
     <sys:String x:Key="t0811">This zone uses the active theme's brushes: background, surface, text, accent, border. Change the theme above, it changes along.</sys:String>
@@ -789,7 +789,15 @@ control.CornerRadius = new CornerRadius(8);
 control.Neon = true;
 control.NeonColor = (Color)ColorConverter.ConvertFromString("#FF00FFFF");
 control.NeonRadius = 20;
-control.BadgeText = "3";</sys:String>
+control.BadgeText = "3";
+// Line content (CardCustom / ScrollViewerCustom):
+&lt;custom:CardCustom Title="Example"&gt;
+    &lt;StackPanel&gt;
+        &lt;TextBlock Text="Line 1" /&gt;
+        &lt;TextBlock Text="Line 2" /&gt;
+    &lt;/StackPanel&gt;
+&lt;/custom:CardCustom&gt;
+</sys:String>
     <sys:String x:Key="t0944">Expanded content</sys:String>
     <sys:String x:Key="t0946">Colored: haute = red, moyenne = orange, basse = green.</sys:String>
     <sys:String x:Key="t0947">The group is disabled: 3 controls.</sys:String>
@@ -926,7 +934,11 @@ myField.FocusedBorderBrush = Brushes.Cyan; // fields only</sys:String>
 &lt;custom:ButtonCustom Content="Example" CornerRadius="8,4,8,4" /&gt;
 // The corners in C#:
 myButton.CornerRadius = new CornerRadius(8);
-myButton.CornerRadius = new CornerRadius(8, 4, 8, 4);</sys:String>
+myButton.CornerRadius = new CornerRadius(8, 4, 8, 4);
+// CornerRadius wins over the fine settings when set
+// (SliderCustom, TabControlCustom, DividerCustom); null = fine settings.
+// ToggleSwitchCustom and RadioButtonCustom: fixed shapes, no CornerRadius.
+</sys:String>
     <sys:String x:Key="t1340">var btn = new ButtonCustom();
 btn.Content = "Validate";
 btn.Width = 140;
@@ -1006,10 +1018,14 @@ range.ValueTooltipCombined = true; // a single bubble “20 – 80” range.Drag
     <sys:String x:Key="b0007">var rating = new RatingCustom();
 rating.Maximum = 5;
 rating.Value = 3;
-rating.ValueChanged += (s, e) =&gt; EnregistrerNote(e.NewValue);</sys:String>
+rating.ValueChanged += (s, e) =&gt; EnregistrerNote(e.NewValue);
+rating.IconColor = Brushes.Red; // star tint (v58); FilledBrush wins
+</sys:String>
     <sys:String x:Key="t1349">var scroller = new ScrollViewerCustom();
 scroller.Content = new StackPanel(); // the long content goes inside
-scroller.ScrollToVerticalOffset(100); // scroll in code</sys:String>
+scroller.ScrollToVerticalOffset(100); // scroll in code
+scroller.CornerRadius = new CornerRadius(16); // rounded frame, clipped content (v58)
+</sys:String>
     <sys:String x:Key="b0008">var search = new SearchBoxCustom();
 search.Watermark = "Search...";
 search.ItemsSource = new[] { "Rapport.docx", "Budget.xlsx" };
@@ -1026,11 +1042,15 @@ SegmentedItem day = new SegmentedItem("Day", new BitmapImage(new Uri("Images/sol
 slider.Minimum = 0;
 slider.Maximum = 100;
 slider.Value = 30;
-slider.ValueChanged += (s, e) =&gt; AfficherValeur(e.NewValue); slider.DragCompleted += (s, e) =&gt; Sauvegarder(slider.Value); // once, on release (e.Canceled = cancelled)</sys:String>
+slider.ValueChanged += (s, e) =&gt; AfficherValeur(e.NewValue); slider.DragCompleted += (s, e) =&gt; Sauvegarder(slider.Value); // once, on release (e.Canceled = cancelled)
+slider.CornerRadius = new CornerRadius(6); // track + thumb (v58); null = fine settings
+</sys:String>
     <sys:String x:Key="b0011">var tabs = new TabControlCustom();
 tabs.TabPosition = TabPosition.Top;
 tabs.Items.Add(new TabItem { Header = "Home" });
-onglets.SelectionChanged += (s, e) =&gt; AfficherOnglet(tabs.SelectedItem);</sys:String>
+onglets.SelectionChanged += (s, e) =&gt; AfficherOnglet(tabs.SelectedItem);
+tabs.CornerRadius = new CornerRadius(16); // tabs + content (v58); null = TabCornerRadius
+</sys:String>
     <sys:String x:Key="t1347">var toast = new ToastCustom();
 toast.Title = "File saved";
 toast.Message = "Your document is saved.";
@@ -1072,7 +1092,7 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
                        BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White"
                        Neon="True" NeonColor="Cyan" NeonRadius="20" /&gt;</sys:String>
     <sys:String x:Key="b0015">&lt;custom:ComboBoxCustom ItemsSource="{Binding Categories}" SelectedItem="{Binding CategorieChoisie}" SelectedIndex="{Binding GenreIndex}"
-                       SelectedValue="{Binding GenreId}" SelectedValuePath="Id"
+                       SelectedValue="{Binding GenreId}" SelectedValuePath="Id" Text="{Binding TexteCombo}"
                        DisplayMemberPath="Nom" Placeholder="Choose..." PlaceholderColor="#FF808080"
                        MaxDropDownHeight="200" IsDropDownOpen="False" IsEditable="True"
                        SelectedItemBackground="#FF00D1FF" SelectionChanged="MonChoix_SelectionChanged" SelectedItemForeground="Black"
@@ -1110,7 +1130,7 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
                           FilePicked="MyPicker_FilePicked" /&gt;</sys:String>
     <sys:String x:Key="t0926">&lt;custom:ListBoxCustom Width="320" Height="140" CornerRadius="10" ItemCornerRadius="8" /
                        SelectedItemBackground="#FF00D1FF" SelectedItemForeground="Black" /
-                       SelectedItemBorderBrush="#FF00D1FF" SelectedItem="Code" ItemBadgeTextPath="TexteBadge" EmptyText="No items" /
+                       SelectedItemBorderBrush="#FF00D1FF" SelectedItem="Code" ItemBadgeTextPath="TexteBadge" ItemHoverBackground="#FFBBDEFB" EmptyText="No items" /
                        ScrollBarThumbBrush="#FFC8C8C8" ScrollBarTrackBrush="#FFF0F0F0" /
                        ScrollBarHoverBrush="#FFA8A8A8" ScrollBarPressedBrush="#FF808080" /
                        ScrollBarWidth="12" ScrollBarCornerRadius="6" /
@@ -1171,7 +1191,7 @@ myButton.NeonRadius = 20;</sys:String>
                         BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White"
                         Search="Recherche_Search" SearchIconClicked="Recherche_SearchIconClicked"
                         SuggestionChosen="Recherche_SuggestionChosen" /&gt;</sys:String>
-    <sys:String x:Key="t0927">&lt;custom:TabControlCustom TabPosition="Top" TabCornerRadius="8" /
+    <sys:String x:Key="t0927">&lt;custom:TabControlCustom TabPosition="Top" TabCornerRadius="8" CornerRadius="16" /
                         SelectedTabBackground="#FF00D1FF" SelectedTabForeground="Black" /
                         UnselectedTabBackground="#FF2D2D2D" UnselectedTabForeground="White" /
                         TabPadding="12,6" TabFontSize="14" TabFontWeight="Normal" /
@@ -1209,7 +1229,10 @@ ThemeManager.ThemeChanged += (s, e) =&gt; Console.WriteLine("Theme: " + e.Name);
 Theme custom = ThemeManager.CloneTheme("Dark");
 custom.Accent = new SolidColorBrush(Colors.Orange);
 ThemeManager.RegisterTheme("Custom", custom);
-ThemeManager.ApplyTheme("Custom");</sys:String>
+ThemeManager.ApplyTheme("Custom");
+// Removing the active theme falls back to Light (DefaultTheme) and raises ThemeChanged:
+ThemeManager.UnregisterTheme("Custom");
+</sys:String>
     <sys:String x:Key="b0022">&lt;custom:TimePickerCustom SelectedTime="14:30:45.250" TimeFormat="HH:mm:ss.fff"
                          Watermark="Choose a time..." WatermarkColor="#FF808080"
                          ClockIconColor="Black" PopupBackground="White" PopupForeground="Red" IsDropDownOpen="False"
@@ -1238,7 +1261,10 @@ ThemeManager.ApplyTheme("Custom");</sys:String>
 &lt;custom:TextBoxCustom Watermark="Write here..." WatermarkColor="Gray" /&gt;
 // The watermark in C#:
 myField.Watermark = "Write here...";
-myField.WatermarkColor = Brushes.Gray;</sys:String>
+myField.WatermarkColor = Brushes.Gray;
+// ColorPickerCustom: the Hex field hint text:
+&lt;custom:ColorPickerCustom HexWatermark="#RRGGBB" HexWatermarkColor="Gray" /&gt;
+</sys:String>
     <sys:String x:Key="d0001">Four items, two categories (fruit, vegetable). The dropdown picks the category: the other items are hidden (Visibility).</sys:String>
     <sys:String x:Key="d0002">A glow around the control. 3 settings: Neon (on/off), NeonColor (the glow color) and NeonRadius (the size, 20 by default). 28 controls have it — all except ListBox, Divider and ScrollViewer. The glow sits on an inner layer, so the content stays crisp.</sys:String>
     <sys:String x:Key="d0003">The corner radius, in CornerRadius. One number for all 4 corners, or 4 separate numbers (top-left, top-right, bottom-right, bottom-left). 29 controls have it — all except CircularProgressBar and Rating.</sys:String>
@@ -1308,7 +1334,7 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="t1353">ShowPasswordStrength — the 4 rules (new in v53)</sys:String>
     <sys:String x:Key="t1354">Strength is computed with 4 regexes (one per character type) + length: lowercase [a-z], uppercase [A-Z], digit [0-9], special [^a-zA-Z0-9]. Strong = 12 characters or more AND all 4 types. Good = 10 or more AND at least 3 types. Fair = 8 or more AND at least 2 types. Weak = everything else. Try below: "abc" = weak (1 red segment), "abcd1234" = fair (2 orange segments), "Abcdef1234" = good (3 yellow-green segments), "Abcdef1234!x" = strong (4 green segments).</sys:String>
     <sys:String x:Key="t1355">The border thickness when the text is invalid. Null by default = the field's BorderThickness: the border changes color, not thickness. Here, 3: a well-marked error border. The field does not change size.</sys:String>
-    <sys:String x:Key="t1356">Inverts the on/off display without changing IsChecked: when checked, it looks off, and vice versa. False by default. Here, IsChecked is true but the switch looks off.</sys:String>
+    <sys:String x:Key="t1356">Inverts the on/off display without changing IsChecked: the whole switch rotates 180 degrees, the label moves to the left and the on thumb ends up on the left. False by default. Here, both switches are checked (IsChecked true) with OnContent/OffContent: the left one is inverted, its label is on the left.</sys:String>
     <sys:String x:Key="t1357">Always shows both values below the slider ("20 – 80"), updated as you drag the thumbs. False by default.</sys:String>
     <sys:String x:Key="t1358">Circle background on hover. null (default) = the circle keeps its Background. Here, light blue on hover.</sys:String>
     <sys:String x:Key="t1359">Background of the clock button on mouse hover. By default a light grey veil (as before).</sys:String>
@@ -1323,8 +1349,8 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="t1368">Border of the preset color swatches. Grey #FFABADB3 by default.</sys:String>
     <sys:String x:Key="t1369">Border of the preset color swatches on hover. Black by default.</sys:String>
     <sys:String x:Key="t1370">The container the toast becomes a 'child' of: the toast shows in the Position corner OF THAT CONTAINER, as if it were the window. By default (no Host), the toast shows in the corner of its direct parent — put it in the window's root Grid to have it on the screen edges. The toast keeps its layout slot: declare it as a direct child of a Grid.</sys:String>
-    <sys:String x:Key="t1371">Hover properties: what changes when the mouse passes over a control. Same names, same defaults everywhere.</sys:String>
-    <sys:String x:Key="t1372">Scrollbar properties: thumb, track, arrows. Same names, same defaults everywhere.</sys:String>
+    <sys:String x:Key="t1371">Hover properties: what changes when the mouse passes over a control. Several names are shared (HoverBackground, HoverBorderBrush), others belong to one control (BorderHover, HoverBrush, ItemHoverBackground...): each card names its control, and the links card below leads to the control pages for the rest.</sys:String>
+    <sys:String x:Key="t1372">Scrollbar properties: thumb, track, arrows. Same names, same defaults everywhere — one set of 12 cards is enough, the links card below explains where the bar lives on each host control.</sys:String>
     <sys:String x:Key="t1373">Hover</sys:String>
     <sys:String x:Key="t1374">Scrollbar</sys:String>
     <sys:String x:Key="t1375">Corners of the scrollbar track (the background the thumb slides on). By default they follow ScrollBarCornerRadius (6): the track no longer sticks out of the dropdown's rounded frame. Set 0 for a square track.</sys:String>
@@ -1334,11 +1360,11 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="t1379">Background of the field on mouse hover. By default it keeps Background.</sys:String>
     <sys:String x:Key="t1380">Border of the field on mouse hover. By default it keeps BorderBrush.</sys:String>
     <sys:String x:Key="t1381">Create your own theme</sys:String>
-    <sys:String x:Key="t1382">Pick your theme's colors, check the preview, then click "Apply my theme": it is registered as "Custom" and applied to the whole app (it also shows up in the sidebar theme picker). Change it as much as you like: it is your theme.</sys:String>
+    <sys:String x:Key="t1382">Pick your theme's colors, check the preview, then click "Apply my theme": it is registered as "Custom" and applied to the whole app (it also shows up in the sidebar theme picker). The preview shows the background, the surface card, the main text, the secondary text (blended), the border and the accent button. Change it as much as you like: it is your theme.</sys:String>
     <sys:String x:Key="t1383">Surface</sys:String>
     <sys:String x:Key="t1384">Accent</sys:String>
     <sys:String x:Key="t1385">How it works</sys:String>
-    <sys:String x:Key="t1386">Three steps: 1) create a Theme in code (a name + colors), 2) register it with ThemeManager.RegisterTheme("Name", theme), 3) apply it with ThemeManager.ApplyTheme("Name"). Light, Dark, Green and Sunset are already registered: the card above applies them. The playground below does the 3 steps for you: pick the colors and click Apply my theme.</sys:String>
+    <sys:String x:Key="t1386">Three steps: 1) create a Theme in code (a name + colors), 2) register it with ThemeManager.RegisterTheme("Name", theme), 3) apply it with ThemeManager.ApplyTheme("Name"). Light, Dark, Green and Sunset are already registered: the card above applies them. The playground below does the 3 steps for you: pick the colors and click Apply my theme. Mind the trap: applying a theme does not repaint the controls by itself — only elements consuming the Theme* brushes follow (see the "Use the Theme* brushes" card).</sys:String>
     <sys:String x:Key="t1387">Apply my theme</sys:String>
     <sys:String x:Key="t1388">Different values</sys:String>
     <sys:String x:Key="t1389">Single value</sys:String>
@@ -1346,7 +1372,7 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="t1391">Copied!</sys:String>
     <sys:String x:Key="t1392">Witness — unmodified control</sys:String>
     <sys:String x:Key="t1393">Modified</sys:String>
-    <sys:String x:Key="t1394">The witness (on the right) is the same control, unmodified: compare it with your modified version (on the left). The generated XAML lists only the differences.</sys:String>
+    <sys:String x:Key="t1394">The modified version is on top, the witness below: the same control, with the same content, with no setting changed. Both scenes are fixed and light so the controls' white/black defaults stay readable in every theme. Interact with the modified version (click a page, drag a slider, type text): the editors and the generated code follow. The generated XAML lists only the differences.</sys:String>
     <sys:String x:Key="nav_hover">Hover</sys:String>
     <sys:String x:Key="nav_scrollbar">Scrollbar</sys:String>
     <sys:String x:Key="theme_Sunset">Sunset</sys:String>
@@ -1358,8 +1384,8 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="t1398">The field as-is. Type some text: no toolbar (ShowToolbar is false by default), plain text, no formatting.</sys:String>
     <sys:String x:Key="t1399">The plain text of the field, without formatting. Setting Text replaces the whole document: any bold or colors are lost (that's the TextBox contract). Reading Text gives the typed text, one line per line. Bound TwoWay by default (v56): Text="{Binding Critique}" pushes typing back to the source with no explicit Mode.</sys:String>
     <sys:String x:Key="t1400">The full document (FlowDocument): text + formatting, paragraphs, lists. Set it in code or in XAML to start from a formatted document; the field adopts it. Setting Text afterwards replaces it with a plain paragraph.</sys:String>
-    <sys:String x:Key="t1401">Shows the formatting toolbar above the field (false by default). The toolbar has the font, the size, bold / italic / underline / strikethrough, the text color, the highlighter, the alignment, the bullets, the numbering, undo / redo, clear formatting, the search button (magnifier) and the visible “Source ⇄ Preview” switch at the end. Try the buttons: select some text first, then click Bold.</sys:String>
-    <sys:String x:Key="t1402">Reads the text as Markdown, like Obsidian (false by default). The text is rendered: titles, bold, italic, lists, code, quotes, links and rules. Use the visible "Source ⇄ Preview" button at the end of the toolbar to switch between the source and the preview: in preview the formatting buttons are disabled (greyed out), only the switch stays clickable. In the preview, click a block (paragraph, title, list, code…) to edit its Markdown source right there: click elsewhere or press Ctrl+Enter and the block is rendered again, Esc cancels. Click below the last block to add a new one at the end. This is block-by-block source editing, not true WYSIWYG typing inside the rendered text. With IsReadOnly = True, the preview is read-only again (selection and copy still work).</sys:String>
+    <sys:String x:Key="t1401">Shows the formatting toolbar above the field (false by default). The toolbar has the font, the size, bold / italic / underline / strikethrough, the text color, the highlighter, the alignment, the bullets, the numbering, undo / redo, clear formatting and the search button (magnifier). The "Source ⇄ Preview" switch only appears in Markdown mode (see the MarkdownPreview card): outside Markdown, it stays hidden. Try the buttons: select some text first, then click Bold.</sys:String>
+    <sys:String x:Key="t1402">Reads the text as Markdown, like Obsidian (false by default). The text is rendered: titles, bold, italic, lists, code, quotes, links and rules. The "Source ⇄ Preview" switch is pinned at the end of the toolbar (always visible in Markdown mode, even when the rest overflows into the ≡ menu) and sticky: it stays shown when you go back to the source, so you can return to the preview. Outside Markdown, it is hidden. In preview the formatting buttons are disabled (greyed out), only the switch stays clickable. In the preview, click a block (paragraph, title, list, code…) to edit its Markdown source right there: click elsewhere or press Ctrl+Enter and the block is rendered again, Esc cancels. Click below the last block to add a new one at the end. This is block-by-block source editing, not true WYSIWYG typing inside the rendered text. With IsReadOnly = True, the preview is read-only again (selection and copy still work).</sys:String>
     <sys:String x:Key="t1403">The zoom of the editing area (editor + preview): 1.0 is the normal size, 1.5 makes the text 1.5 times bigger, 0.5 makes it half as big. From 0.5 to 3.0 (1.0 by default). A value outside the range is brought back inside; NaN becomes 1.0. Here, 1.5x: the text is bigger, the field stays the same size.</sys:String>
     <sys:String x:Key="t1404">Same zoom, the other way: 0.75 makes the text smaller, so more text fits in the same field. Useful for an overview of a long note.</sys:String>
     <sys:String x:Key="t1405">The text to search for (empty by default). FindNext() selects the next match after the caret (wraps around to the start), FindPrevious() the previous one (wraps around to the end). Case-insensitive. Both return false when the text is empty or not found. The match is now highlighted exactly on the searched word. The toolbar also has its own search button (magnifier, at the end): it opens a small search box with Next / Previous. Type “fox” below, then click Find next twice: the two foxes light up one after the other.</sys:String>
@@ -1367,19 +1393,19 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="t1407">The number of characters in the text, read-only (updated on every change). Counts every character, spaces and line breaks included. The count is also shown in the status bar at the bottom of the field (ShowStatusBar, true by default).</sys:String>
     <sys:String x:Key="t1408">Blocks editing (false by default). The text stays selectable and copyable, you just can't type or format. The toolbar buttons do nothing on a read-only field.</sys:String>
     <sys:String x:Key="t1409">Turns the spell checker on (false by default): misspelled words get a red wavy underline, like in Word. The dictionary follows the language of the field: English, French, German or Spanish (WPF). In this app it follows the FR / EN switch. Try it: “tset” is underlined in English, “otre” in French.</sys:String>
-    <sys:String x:Key="t1410">The toolbar's background (null by default = transparent, the field's background shows through). Here, light blue.</sys:String>
-    <sys:String x:Key="t1411">The background of every toolbar button (null by default = transparent). One setting for all buttons: no per-button property, on purpose.</sys:String>
-    <sys:String x:Key="t1412">The background of a toolbar button when the mouse hovers it (null by default = a light black veil, #14000000). Hover a button to see it. Here, light green.</sys:String>
-    <sys:String x:Key="t1413">The background of a toolbar button while you press it (null by default = a darker black veil, #29000000). Press and hold a button to see it. Here, orange.</sys:String>
-    <sys:String x:Key="t1414">The background of a toolbar button when its state is active (null by default = light blue #FFC7E8F3). Click Bold, then click in the text: the button stays highlighted while the caret is on bold text. Here, pink.</sys:String>
-    <sys:String x:Key="t1415">The color of the toolbar buttons' icons and labels (null by default = the field's Foreground, black). The icons are drawn in code: they follow this color, they can't be changed one by one. Here, dark blue.</sys:String>
-    <sys:String x:Key="t1416">The rounded corners of every toolbar button (4 by default). One setting for all buttons. Here, 12: very round buttons.</sys:String>
+    <sys:String x:Key="t1410">The toolbar's background (null by default = transparent, the field's background shows through). Here, light blue. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
+    <sys:String x:Key="t1411">The background of every toolbar button (null by default = transparent). One setting for all buttons: no per-button property, on purpose. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
+    <sys:String x:Key="t1412">The background of a toolbar button when the mouse hovers it (null by default = a light black veil, #14000000). Hover a button to see it. Here, light green. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
+    <sys:String x:Key="t1413">The background of a toolbar button while you press it (null by default = a darker black veil, #29000000). Press and hold a button to see it. Here, orange. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
+    <sys:String x:Key="t1414">The background of a toolbar button when its state is active (null by default = light blue #FFC7E8F3). Click Bold, then click in the text: the button stays highlighted while the caret is on bold text. Here, pink. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
+    <sys:String x:Key="t1415">The color of the toolbar buttons' icons and labels (null by default = the field's Foreground, black). The icons are drawn in code: they follow this color, they can't be changed one by one. Here, dark blue. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
+    <sys:String x:Key="t1416">The rounded corners of every toolbar button (4 by default). One setting for all buttons. Here, 12: very round buttons. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
     <sys:String x:Key="t1417">Shows the status bar at the bottom of the field, with the word and character counts, like in Word (true by default). The counts are still readable from the WordCount and CharacterCount properties when the bar is hidden. Here, the bar is hidden.</sys:String>
-    <sys:String x:Key="t1418">The background of the font and size drop-down lists in the toolbar (null by default = the system's list background). One setting for both lists. Here, light yellow.</sys:String>
-    <sys:String x:Key="t1419">The text color of the font and size drop-down lists in the toolbar (null by default = the system's list color). One setting for both lists. Here, dark blue.</sys:String>
-    <sys:String x:Key="t1420">The border color of the font and size drop-down lists in the toolbar (null by default = the system's border). One setting for both lists. It also sets the border of the closed list field. Here, red.</sys:String>
+    <sys:String x:Key="t1418">The background of the font and size drop-down lists in the toolbar (null by default = the system's list background). One setting for both lists. Here, light yellow. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
+    <sys:String x:Key="t1419">The text color of the font and size drop-down lists in the toolbar (null by default = the system's list color). One setting for both lists. Here, dark blue. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
+    <sys:String x:Key="t1420">The border color of the font and size drop-down lists in the toolbar (null by default = the system's border). One setting for both lists. It also sets the border of the closed list field. Here, red. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
     <sys:String x:Key="t1421">Use case: a full note in Markdown, read like in Obsidian. Titles, bold, a list and a link — the source stays plain text, the preview renders it. Click the link: it opens in your browser.</sys:String>
-    <sys:String x:Key="t1422">Use case: a narrow field. The toolbar is too wide: the buttons that don't fit fall into the ≡ menu (top right), like a Bootstrap navbar. Shrink the window to see more buttons move into the menu.</sys:String>
+    <sys:String x:Key="t1422">Use case: a narrow field. The toolbar is too wide: the buttons that don't fit fall into the ≡ menu (top right), like a Bootstrap navbar. Shrink the window to see more buttons move into the menu. Outside Markdown, the Source ⇄ Preview switch stays hidden.</sys:String>
     <sys:String x:Key="t1423">Validate the strength</sys:String>
     <sys:String x:Key="t1424">Markdown note</sys:String>
     <sys:String x:Key="t1425">Narrow control: the hamburger</sys:String>
@@ -1434,7 +1460,7 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="t1472">Something failed.</sys:String>
     <sys:String x:Key="t1473">Show displays a toast in one line of code, with nothing declared in XAML: it appears over the host and removes itself after 4 seconds.</sys:String>
     <sys:String x:Key="t1474">Click a button: the toast appears here.</sys:String>
-    <sys:String x:Key="t1475">Each row shows its own badge, bound to a property of the item: text, a dot (empty text) or nothing (null). Same colors as the list badge.</sys:String>
+    <sys:String x:Key="t1475">Each row shows its own badge, read on the item itself (like DisplayMemberPath): text, a dot (empty value) or nothing (null value). Here: 3 / dot / nothing / 99+, from the first display. Empty or null path = no item badge. Same colors as the list badge.</sys:String>
     <sys:String x:Key="t1476">IsSelected marks the active chip (cyan background by default). The button never toggles on its own: your code or your Binding decides.</sys:String>
     <sys:String x:Key="t1477">The active chip's colors: background, text and border while IsSelected is true. With nothing set: cyan, black text, normal border.</sys:String>
     <sys:String x:Key="t1478">Allows the no-color state: a button appears in the dropdown. Default: False.</sys:String>
@@ -1464,7 +1490,7 @@ myField.WatermarkColor = Brushes.Gray;</sys:String>
     <sys:String x:Key="seg_moyen">Medium</sys:String>
     <sys:String x:Key="seg_grand">Large</sys:String>
     <sys:String x:Key="seg_nuit">Night</sys:String>
-    <sys:String x:Key="t1501">Allows editing a Markdown block right inside the preview (click a block). True (default): click a block below to edit its source in place. False: the preview stays read-only — selection and copy still work, but no block enters edit mode. Unlike IsReadOnly, source mode stays editable. Switching to false during an edit confirms it.</sys:String>
+    <sys:String x:Key="t1501">Allows editing a Markdown block right inside the preview (click a block). True (default): click a block below to edit its source in place — the mouse click opens editing reliably, including in the block margins. False: the preview stays read-only — selection and copy still work, but no block enters edit mode. Unlike IsReadOnly, source mode stays editable. Switching to false during an edit confirms it. The property can also be exercised in the generator.</sys:String>
     <sys:String x:Key="t1502">Block editing enabled</sys:String>
     <sys:String x:Key="t1503"># My note
 
@@ -1479,7 +1505,7 @@ Click a block to edit it.</sys:String>
     <sys:String x:Key="t1506">English (en-US)</sys:String>
     <sys:String x:Key="t1507">German (de-DE)</sys:String>
     <sys:String x:Key="t1508">Spanish (es-ES)</sys:String>
-    <sys:String x:Key="t1509">Verification card (v57): several Show calls in the same corner now stack instead of overlapping (8 px gap). Click the button: four toasts appear stacked one above another. When one closes, the others slide back down.</sys:String>
+    <sys:String x:Key="t1509">Several Show calls in the same corner stack instead of overlapping (8 px gap), and host-anchored positioning stays stable (no oscillation). Click the button: four toasts appear stacked one above another. When one closes, the others slide back down.</sys:String>
     <sys:String x:Key="t1510">Fire 4 Show calls</sys:String>
     <sys:String x:Key="t1511">Verification card (v57): Value is now coerced between Minimum and Maximum, like the other bounded controls. Set 150: the value read back is 100. Set NaN: it becomes Minimum (0). A bound source receives the displayed value, never the raw out-of-range one.</sys:String>
     <sys:String x:Key="t1512">Value = 150</sys:String>
@@ -1491,4 +1517,111 @@ Click a block to edit it.</sys:String>
     <sys:String x:Key="t1518">Write, then read back</sys:String>
     <sys:String x:Key="t1519">Click “Write, then read back”.</sys:String>
     <sys:String x:Key="t1520">note read back: “{0}” · key a=b read back: “{1}” · city read back: “{2}” · raw string: {3}</sys:String>
+    <sys:String x:Key="t1521">What changes when the mouse passes over a control, property by property.</sys:String>
+    <sys:String x:Key="t1522">Scrollbar thumb, track and arrows: the same settings everywhere.</sys:String>
+    <sys:String x:Key="t1523">Auto</sys:String>
+    <sys:String x:Key="t1524">Automatic size: the control takes its natural size. The number shown is the measured size; type a number to fix the size, Auto to go back to natural.</sys:String>
+    <sys:String x:Key="t1525">Closed by default: IsOpen is false, nothing shows. The modified version, above, is open for comparison.</sys:String>
+    <sys:String x:Key="t1526">One line per row…</sys:String>
+    <sys:String x:Key="fmt_ligne">Line {0}</sys:String>
+    <sys:String x:Key="fmt_onglet">Tab {0}</sys:String>
+    <sys:String x:Key="fmt_contenu_onglet">Content {0}</sys:String>
+    <sys:String x:Key="t1531">Hello world. Select this text and try the toolbar.</sys:String>
+    <sys:String x:Key="t1532">Fixed shapes by design: the switch (pill) and the radio button (circle) keep their shape — CornerRadius does not change them. Whether to add a corner setting for them is still an open choice.</sys:String>
+    <sys:String x:Key="t1533">ColorPicker: its hint text is called HexWatermark (the palette Hex field), and its color HexWatermarkColor. The generated XAML below uses those names for it.</sys:String>
+    <sys:String x:Key="t1534">Some controls ignore BorderBrush / BorderThickness in their template (switch, sliders, progress bars, ring, stars, separator, scroll area): the setting then changes nothing visually. FocusedBorderBrush only exists on fields (the row only appears for them, ExpanderCustom included).</sys:String>
+    <sys:String x:Key="t1535">The same settings everywhere</sys:String>
+    <sys:String x:Key="t1536">The 12 ScrollBar* properties exist on 6 host controls, with the same names and the same defaults: the list, the scroll area, and the dropdowns or tag zones of the others. On ComboBoxCustom, SearchBoxCustom and AutoCompleteBoxCustom, the bar lives in the open dropdown; on TagBoxCustom, in the tag zone. Adjust them here on the list, then reuse the same settings on the host of your choice:</sys:String>
+    <sys:String x:Key="t1537">All hover properties</sys:String>
+    <sys:String x:Key="t1538">Each control has its own hover names: the cards above show the most common ones. The others live on their control's page — SuggestionHoverBackground (SearchBoxCustom, AutoCompleteBoxCustom), ToolbarButtonHoverBackground (RichTextBoxCustom), PresetSwatchHoverBorderBrush (ColorPickerCustom), ScrollBarHoverBrush (Scrollbar page). The control-page links only show hover where a hover property really exists.</sys:String>
+    <sys:String x:Key="t1539">Apply a built-in theme</sys:String>
+    <sys:String x:Key="t1540">One line is enough: Light, Dark, Green and Sunset are already registered. ApplyTheme writes the 10 Theme* brushes into the application resources; everything consuming them with DynamicResource follows at once.</sys:String>
+    <sys:String x:Key="t1541">ThemeManager.ApplyTheme("Dark"); // or "Light" / "Green" / "Sunset"
+Theme? active = ThemeManager.Current; // the theme applied right now
+string? name = ThemeManager.CurrentName; // its name ("Dark"...)</sys:String>
+    <sys:String x:Key="t1542">Use the Theme* brushes</sys:String>
+    <sys:String x:Key="t1543">The trap to know: library controls do not follow the theme by themselves. Their defaults are white/black (made for a light background); applying Dark does not repaint a field dark. Your application binds backgrounds and borders to the Theme* brushes, in XAML with DynamicResource or in code with SetResourceReference. This showcase's shell does exactly that.</sys:String>
+    <sys:String x:Key="t1544">&lt;!-- In XAML: the field follows the active theme --&gt;
+&lt;custom:TextBoxCustom Background="{DynamicResource ThemeSurface}"
+                      BorderBrush="{DynamicResource ThemeBorder}"
+                      Foreground="{DynamicResource ThemeForeground}" /&gt;
+
+// In C#: same thing, dynamic reference (follows changes)
+field.SetResourceReference(Control.BackgroundProperty, "ThemeSurface");
+field.SetResourceReference(Control.BorderBrushProperty, "ThemeBorder");</sys:String>
+    <sys:String x:Key="t1545">The 10 Theme* keys</sys:String>
+    <sys:String x:Key="t1546">ThemeBackground (window background), ThemeSurface (cards and panels), ThemeForeground (main text), ThemeForegroundSecondary (muted text), ThemeAccent (accent color), ThemeAccentForeground (text on the accent), ThemeBorder (borders), ThemeError, ThemeSuccess, ThemeWarning (states). Themes are relative to each application: the library provides the system (ThemeManager + this key convention), theme content belongs to your app — the 4 built-in themes are examples shipped with the library.</sys:String>
+    <sys:String x:Key="t1547">App.xaml: designer defaults</sys:String>
+    <sys:String x:Key="t1548">The Visual Studio designer does not run ThemeManager.ApplyTheme: without the 10 Theme* keys in App.xaml, it cannot resolve any DynamicResource Theme* (XDG0000 errors). Put the 10 default brushes in Application.Resources (your starting theme's values); at startup, ApplyTheme rewrites them with the same values.</sys:String>
+    <sys:String x:Key="t1549">&lt;Application.Resources&gt;
+    &lt;SolidColorBrush x:Key="ThemeBackground" Color="#FF212121" /&gt;
+    &lt;SolidColorBrush x:Key="ThemeSurface" Color="#FF2D2D2D" /&gt;
+    &lt;SolidColorBrush x:Key="ThemeForeground" Color="White" /&gt;
+    &lt;SolidColorBrush x:Key="ThemeForegroundSecondary" Color="#FFB0B0B0" /&gt;
+    &lt;SolidColorBrush x:Key="ThemeAccent" Color="#FF00D1FF" /&gt;
+    &lt;SolidColorBrush x:Key="ThemeAccentForeground" Color="Black" /&gt;
+    &lt;SolidColorBrush x:Key="ThemeBorder" Color="#FF555555" /&gt;
+    &lt;SolidColorBrush x:Key="ThemeError" Color="#FFE53935" /&gt;
+    &lt;SolidColorBrush x:Key="ThemeSuccess" Color="#FF43A047" /&gt;
+    &lt;SolidColorBrush x:Key="ThemeWarning" Color="#FFFB8C00" /&gt;
+&lt;/Application.Resources&gt;</sys:String>
+    <sys:String x:Key="t1550">React to ThemeChanged</sys:String>
+    <sys:String x:Key="t1551">The ThemeChanged event warns when the active theme changes (applying, re-registering the active theme, or falling back to Light when the active theme is removed). Hook it to refresh what DynamicResource does not cover (code-drawn visuals, tinted images...).</sys:String>
+    <sys:String x:Key="t1552">ThemeManager.ThemeChanged += (s, e) =&gt;
+{
+    // e.Name = the new active theme
+    RefreshDrawings();
+};
+// Removing the active theme falls back to Light (DefaultTheme):
+ThemeManager.UnregisterTheme("Custom"); // if "Custom" was active, Light takes over</sys:String>
+    <sys:String x:Key="t1553">The icon (star) color in one property: it tints the filled icons and the outlines. Null by default = the fine settings FilledBrush / EmptyBrush / HoverBrush drive. When set, FilledBrush always wins over IconColor for the fill. Here, red, green, then red at 3.5.</sys:String>
+    <sys:String x:Key="t1554">The background of a row hovered by the mouse. Null by default = the historic very light blue (#E5F1FB); set a more visible color for navigation, especially in a light theme. Here, strong blue: hover the rows. Selection always wins over hover, and hovered text stays black.</sys:String>
+    <sys:String x:Key="t1555">The suggestion list opens and closes: DropDownOpened fires on opening, DropDownClosed on closing (pick, Esc, click elsewhere, focus loss). Hook DropDownClosed to validate the text when the list closes. Here, the counters track openings and closings.</sys:String>
+    <sys:String x:Key="t1556">The field text, bindable both ways. Reading: the typed text (editable mode) or the chosen item's text. Editable writing: like typing (filters if the list is open). Non-editable writing: picks the first item whose text equals the value; empty clears the selection; with no match, the selection does not move and Text resynchronizes. Here, Text is bound to the field below: type or pick, both follow.</sys:String>
+    <sys:String x:Key="t1557">Duplicate highlighting</sys:String>
+    <sys:String x:Key="t1558">Two identical items in the list: index-based selection targets the right occurrence. Here, the second "Notes" is chosen: open the list, the highlight is on the second one, and the view scrolls to it.</sys:String>
+    <sys:String x:Key="t1559">The frame's rounded corners: scrolling content and bar corners follow the rounding instead of sticking out square. Default: 0 (sharp corners). Here, 16 with a border: scroll, the text is clipped at the corners. ScrollBarCornerRadius and ScrollBarTrackCornerRadius set explicitly always win; otherwise they follow CornerRadius.</sys:String>
+    <sys:String x:Key="t1560">The whole slider's rounded corners: drives the track AND the thumb at once. Null by default = TrackCornerRadius and ThumbCornerRadius drive (pill and round). When set, it wins over both fine settings; set it back to null to return to them. Here, 6: track and thumb slightly rounded.</sys:String>
+    <sys:String x:Key="t1561">The whole control's rounded corners: drives the tabs AND the content area at once. Null by default = TabCornerRadius drives (8). When set, it wins over TabCornerRadius; content-side corners stay square and the selected tab still overlaps by 1 px. Here, 16.</sys:String>
+    <sys:String x:Key="t1562">The text zone's rounded corners (the chip in the middle of the line). Null by default = TextCornerRadius drives (0, rectangle). When set, it wins over TextCornerRadius. No effect when Text is empty: just the line. Here, 14 with a green background.</sys:String>
+    <sys:String x:Key="t1563">The Hex field accepts alpha: #AARRGGBB (8 digits) and #ARGB (4 digits), plus #RRGGBB and #RGB. ToHex emits #AARRGGBB when alpha is under 255, and the R/G/B sliders preserve the current alpha. Here, red at 50%: open the palette, move a slider, alpha stays.</sys:String>
+    <sys:String x:Key="t1564">Paste from Excel</sys:String>
+    <sys:String x:Key="t1565">Paste a block copied from Excel (tabs between cells, line breaks between rows): each cell becomes a tag. Accepted separators: comma, semicolon, tab and line break. Copy the text below and paste it into the field: 6 tags at once. Refused duplicates stay in the field for fixing.</sys:String>
+    <sys:String x:Key="t1566">red	green	blue
+yellow	orange	purple</sys:String>
+    <sys:String x:Key="t1567">The field as-is, with no setting changed: Value 0, +/− buttons and mouse wheel active.</sys:String>
+    <sys:String x:Key="t1568">Very narrow: 200 px</sys:String>
+    <sys:String x:Key="t1569">Use case: a 200 px field. Almost the whole toolbar falls into the ≡ menu; the status bar (counters) stays readable at the bottom. Outside Markdown, no Source ⇄ Preview switch appears.</sys:String>
+    <sys:String x:Key="t1570">Narrow Markdown: 260 px</sys:String>
+    <sys:String x:Key="t1571">Use case: Markdown at 260 px. The Source ⇄ Preview switch stays pinned and visible while the rest of the toolbar overflows into the ≡ menu; click a block to edit it in place.</sys:String>
+    <sys:String x:Key="t1572">Free width (Stretch)</sys:String>
+    <sys:String x:Key="t1573">Use case: no Width set, the field follows the card width (and the window). Shrink the window: the toolbar progressively overflows into the ≡ menu instead of cutting buttons off.</sys:String>
+    <sys:String x:Key="t1574">&lt;custom:ListBoxCustom Width="320" Height="140"
+    ScrollBarThumbBrush="Cyan" ScrollBarTrackBrush="#FFF0F0F0"
+    ScrollBarHoverBrush="#FFA8A8A8" ScrollBarPressedBrush="#FF808080"
+    ScrollBarWidth="12" ScrollBarCornerRadius="6" ScrollBarTrackCornerRadius="6"
+    ScrollBarOpacity="1" ShowArrowButtons="False"
+    ScrollBarArrowBackground="Transparent" ScrollBarArrowHoverBackground="#FFA8A8A8"
+    ScrollBarArrowForeground="#FFC8C8C8" /&gt;
+// The same 12 settings exist on ScrollViewerCustom, ComboBoxCustom,
+// SearchBoxCustom, AutoCompleteBoxCustom and TagBoxCustom.</sys:String>
+    <sys:String x:Key="t1575">&lt;custom:ButtonCustom Content="Hover me" HoverBackground="DarkBlue" /&gt;
+&lt;custom:FilePickerCustom HoverBackground="#FFBBDEFB" HoverBorderBrush="Green"
+                         ButtonHoverBackground="#FFFFE0B2" /&gt;
+&lt;custom:ListBoxCustom ItemHoverBackground="#FFBBDEFB" /&gt;
+// Each control has its own names: BorderHover, HoverBrush,
+// HeaderHoverBackground, SuggestionHoverBackground...</sys:String>
+    <sys:String x:Key="t1576">With TabBackground:</sys:String>
+    <sys:String x:Key="t1577">Without (transparent, the default):</sys:String>
+    <sys:String x:Key="t1578">The background of a hovered list row (ListBoxCustom.ItemHoverBackground). Here, strong blue: hover the rows. Null by default = very light blue.</sys:String>
+    <sys:String x:Key="t1579">The box border when the mouse is over it (CheckBoxCustom.BorderHover, also on RadioButtonCustom). Here, orange: hover the box.</sys:String>
+    <sys:String x:Key="t1580">The radio button background when the mouse is over it (RadioButtonCustom.HoverBackground). Here, light blue: hover the button.</sys:String>
+    <sys:String x:Key="t1581">The header background when the mouse is over it (ExpanderCustom.HeaderHoverBackground). Here, light blue: hover the header.</sys:String>
+    <sys:String x:Key="t1582">The color of hovered stars (RatingCustom.HoverBrush): the rating previews under the mouse. Here, red: move the mouse over the stars.</sys:String>
+    <sys:String x:Key="t1583">The +/− buttons only appear on hover (NumericUpDownCustom.ShowButtonsOnHover). Hover the field to see them; at rest, it looks like a field without buttons.</sys:String>
+    <sys:String x:Key="t1584">The password reveals on eye hover, without a click (PasswordRevealCustom.RevealOnHover). Move the mouse over the eye.</sys:String>
+    <sys:String x:Key="t1585">The border of a hovered color swatch (ColorPickerCustom.PresetSwatchHoverBorderBrush). Open the palette and hover a swatch: its border turns red.</sys:String>
+    <sys:String x:Key="t1586">Open the palette</sys:String>
+    <sys:String x:Key="t1587">Open the list</sys:String>
+    <sys:String x:Key="t1588">Line</sys:String>
 </ResourceDictionary>

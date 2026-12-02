@@ -32,7 +32,7 @@ import datetime
 import sys
 from pathlib import Path
 
-VERSION_LIBRAIRIE = "v57"
+VERSION_LIBRAIRIE = "v58"
 
 REGLE_PERMANENTE = (
     "Règle permanente : chaque ajout futur à la librairie (propriété, événement, "
@@ -133,6 +133,13 @@ def _repeter_en_tete(ligne):
     trPr.append(tblHeader)
 
 
+IDS_NOUVEAUX_V58 = {
+    "VAL-34", "VAL-35", "VAL-36", "VAL-37", "VAL-38", "VAL-39", "VAL-40",
+    "VAL-41", "VAL-42", "VAL-43", "TXT-15", "TXT-16", "TXT-17", "TXT-18",
+    "VIE-12", "PERSO-13",
+}
+
+
 def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5):
     """Tableau à en-tête ombragé répété sur chaque page.
 
@@ -157,6 +164,20 @@ def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5):
         p.paragraph_format.space_before = Pt(1)
     for ligne in lignes:
         cellules = t.add_row().cells
+        # Surlignage (demande de Samuel, 2026-12-02) : jaune =
+        # scénario nouveau v58 ; orange = à revoir (confirmations
+        # W et retests C, jamais validés sous Windows).
+        _id0 = str(ligne[0]).strip() if ligne else ""
+        _couleur = None
+        if _id0 in IDS_NOUVEAUX_V58:
+            _couleur = "FFF2CC"
+        elif _id0.startswith("W") and _id0[1:].isdigit():
+            _couleur = "FCE4D6"
+        elif _id0.startswith("C") and _id0[1:].isdigit():
+            _couleur = "FCE4D6"
+        if _couleur:
+            for _c in cellules:
+                _ombrer(_c, _couleur)
         for i, texte in enumerate(ligne):
             cellules[i].text = ""
             p = cellules[i].paragraphs[0]
@@ -1083,6 +1104,71 @@ def _gabarit_probleme(doc, numero):
     ], largeurs_cm=[5.5, 12.9])
 
 
+
+# --- v58 : attendus des nouveaux scénarios + attendus W/TXT-14
+# alignés sur les correctifs vague 1 (le registre est parsé des
+# sources : 119 scénarios attendus). ---
+ATTENDUS.update({
+    "VAL-34": "Liste 25 items : 1 cran = +3 items, page immobile ; 9 crans = fin sans relais ; cran suivant = la page défile (relais), relais haut symétrique ; liste au contenu : relais immédiat ; ScrollViewer imbriqué et RichTextBox au bout : un seul relais ; Numeric molette off = page défile, on = valeur seule ; dropdown ComboBox : 1 cran = 3 items ; deltas 60/1 = 1 cran minimum, 0 = rien, int.MinValue borné sans crash.",
+    "VAL-35": "BottomRight/BottomLeft : pastille au vrai bas de l'hôte multi-rangées (RichTextBox, TextBox, Rating) ; TopRight inchangé ; bascule de position à chaud suivie immédiatement.",
+    "TXT-15": "Surligneur : pastille applique le fond à la plage, 2e pastille recolore la même plage sans resélection, fermeture réduit la sélection ; couleur de texte itérée sur la même plage ; Échap palette restaure la couleur d'ouverture.",
+    "TXT-16": "Bascule cachée avant tout aperçu Markdown, visible à 400 px en mode Markdown et conservée en Source ; recherche ouverte depuis le bouton à 400 px, frappe = 1re occurrence, Entrée = suivante, occurrence hors écran amenée à l'écran, recherche en aperçu dans le texte rendu.",
+    "TXT-17": "Clic souris réel sur un bloc : true ouvre l'éditeur du bloc cliqué, false sans effet ; passage à false pendant l'édition souris confirme le texte tapé.",
+    "TXT-18": "Rafale de 300 insertions + 100 effacements sur ~100 000 caractères : WordCount/CharacterCount égaux au comptage complet, rafale < 15 s.",
+    "VAL-36": "Repos 30 s : taille stable, < 30 LayoutUpdated (aucune oscillation) ; collage Excel 3×3 réel : 9 tags, doublon resté dans le champ ; collage 1000 tags < 5 s.",
+    "VIE-12": "3 toasts empilés sans recouvrement (écart compact) ; hôte déplacé/redimensionné : positions suivent puis stables au repos ; fermeture du milieu : pile redescendue sans trou.",
+    "VAL-37": "InvertOnOff=True en XAML : libellé à gauche et pastille ON à gauche dès le premier affichage ; bascules à chaud suivies ; aucun Checked/Unchecked levé par InvertOnOff, IsChecked inchangé.",
+    "VAL-38": "Pastilles initiales exactes ; INPC à chaud suivi ; recyclage : pastille suit l'item après défilement et retour ; chemin imbriqué résolu ; getter piégé = pastille cachée sans crash ; chemin vide = aucune pastille ; ItemsSource remplacé suivi.",
+    "VAL-39": "200 caractères : DP et champs à 200, largeur inchangée, 4 segments égaux ; W14 : MaxLength=4 + Password 8 en code synchronisés, bascule œil sans perte.",
+    "PERSO-13": "IconColor rouge sur la partie remplie seulement ; FilledBrush prime sur IconColor ; retraits = retour IconColor puis or ; trigger IsMouseOver de ligne lié à ItemHoverBackground présent (survol réel à confirmer visuellement si non forcé).",
+    "VAL-40": "CornerRadius relu tel quel (0/6/1000/asymétrique), null = fins conservés, le général prime (bordures au rayon posé) ; TabPosition ×4 sans crash ; ScrollViewer : Clip arrondi (coin détouré, centre plein), asymétrique respecté, cadre BorderThickness=2 dessiné, défaut sans cadre.",
+    "VAL-41": "Cadre du calendrier : Clip présent, coins rognés au CornerRadius (FillContains), clip recalculé au changement de rayon et après réouverture ; aucun coin carré à l'œil.",
+    "VAL-42": "Text non éditable : pose = sélection par texte, absent = resync, vide = efface, null = vide ; doublon : surlignage sur la 2e occurrence ; binding TwoWay dans les deux sens ; éditable : frappe libre, Entrée confirme, Échap resync ; AutoComplete Opened/Closed comptés sur frappe, choix, Échap, pose directe (3/3).",
+    # Alignements v58 des scénarios W existants :
+    "VIE-02": "Pour les 6 contrôles à popup (dont SearchBox) : retrait du parent popup ouvert → IsDropDownOpen retombé, événement de fermeture levé (DropDownClosed AutoComplete v58), contrôle déchargé, aucun popup orphelin ni crash PointToScreen ; ré-ajout : réouverture/fermeture propres.",
+    "VAL-03": "Bornes inversées corrigées (W4 v58) : Maximum remonte à Minimum (100/0 → 100), Value bornée ; Minimum NaN relu 0, Maximum NaN relu 100 ; Increment NaN/+∞ relu 1 et flèche = +1 ; Increment 0 immobile, négatif inversé ; saisies et Format comme avant (repli nombre brut).",
+    "VAL-04": "Arrondis exacts aux frontières, un seul ValueChanged par vrai changement ; Maximum 0/négatif coercé à 1 ; Maximum=1000 < 5 s ; IconSize/IconSpacing non finis coercés (24/4 relus, négatifs bornés 1/0, W8 v58), aucune géométrie NaN.",
+    "VAL-06": "CurrentPage toujours dans [1, TotalPages] et 1 quand TotalPages=0 (W5 corrigé v58 : la coercition persiste au retour TotalPages=10, CurrentPage relu 1) ; PageChanged cohérent, boutons numérotés exacts, rebuild 1000 boutons < 3 s, fenêtre C26 sans débordement.",
+    "VAL-08": "ItemsSource null/vide → sélection effacée ; demandes en attente appliquées ; 50 000 items < 5 s ; remplacement dropdown ouvert suivi ; énumérateur qui lève (W6 corrigé v58) : aucune exception propagée, cache vidé, sélection effacée, liste interne à 0 ; ItemsSource chaîne = chars.",
+    "VAL-10": "50 changements sur 20 000 objets < 10 s (cache PropertyInfo W7 v58, sémantique inchangée) ; chemin imbriqué « Nom.Length » résolu ; getter qui lève = texte vide, seule la suggestion saine passe, sans crash ; choix clavier, MaxSuggestions, remplacements comme avant.",
+    "VAL-13": "TryAddTag rogne/refuse/doublon/MaxTags comme avant ; séparateurs Excel (W8 v58) : virgule, point-virgule, tabulation, retours découpent (comptes exacts, grille 3×3 = 9) ; TagSpacing NaN/négatif relu 0 ; Tags.Add direct = contournement documenté ; événements exacts.",
+    "VAL-14": "1000 tags posés/rendus < 5 s ; retraits et TryAddTag en rafale exacts < 8 s ; lot AddTagsFromText de 1000 : retour 1000, 1000 TagsChanged (un par un), < 3 s (un seul RebuildTags, W8 v58).",
+    "VAL-15": "TryParseHex : formes valides dont #AARRGGBB et #ARGB (W9 v58), invalides refusées sans crash ; round-trip ToHex exact (alpha < 255 → 9 caractères) ; champ hex MaxLength 9, « #80FF0000 » confirmé alpha 128 ; alpha 0/128 conservé au round-trip et aux curseurs ; 500 préréglages < 3 s.",
+    "VAL-16": "20 cycles Échap/confirmer comme avant (20/20, 10 confirmés) ; IsEmpty/AllowEmpty comme avant ; alpha restauré à l'Échap (#80102030 relu après changement, 0 confirmé).",
+    "VAL-20": "Aucune DesiredSize NaN ; Divider : « 1e999 » ignoré sans DashArray infini (W8 v58), Thickness/TextSpacing non finis assainis (marge automatique), motifs et textes géants < 5 s ; Card comme avant.",
+    "VAL-21": "TextBox : null relu vide, 100 000 caractères < 5 s, masques et ReDoS comme avant (timeout 100 ms) ; SearchBox : 100 frappes < 10 s, Entrée = Search, choix clavier ; source piégée (W6 v58) : aucune suggestion, dropdown fermé, sans crash.",
+    "SEC-16": "W14 précédent WPF (v58) : MaxLength=-5 relu 0 ; Password code de 20 avec MaxLength 8 : propriété ET champ interne à 20 (affichage complet synchronisé) ; baisse MaxLength à 4 resynchronisée ; PasswordReveal même traitement (8/8, œil sans perte) ; PasswordChar nul sans crash.",
+    "PERSO-11": "Nom vide → ArgumentException ; thème invisible suivi ; doublon remplacé ; ApplyTheme inexistant = False ; clone profond ; thèmes fournis protégés ; W15 (v58) : DefaultTheme = Light, retrait de l'actif → Light immédiat + ThemeChanged + ressources Light, deux noms même thème sans événement, ré-enregistrement du nom actif appliqué tout de suite.",
+    "TXT-14": "Défaut true : F2 ouvre, Échap annule ; false : F2 sans effet ; passage à false pendant une édition : éditeur fermé et texte CONFIRMÉ appliqué (sémantique librairie v58, arbitrage à valider par Samuel) ; retour à true fonctionnel.",
+})
+
+# Questions W tranchées en v58 : reformulées en confirmations du
+# comportement corrigé (le verdict du run les confirme ou les rouvre).
+for _w in W_ITEMS:
+    if _w["id"] == "W4":
+        _w["question"] = "W4 corrigé v58 : bornes inversées → Maximum remonte à Minimum, borne NaN → 0/100, Increment non fini → 1 (flèche = +1, pas de téléportation) ?"
+    if _w["id"] == "W5":
+        _w["question"] = "W5 corrigé v58 : à TotalPages=0, CurrentPage relu 1 (et 1 au retour à TotalPages=10) ?"
+    if _w["id"] == "W6":
+        _w["question"] = "W6 corrigé v58 : énumérateur qui lève → source vide, sélection effacée, aucune exception propagée (ComboBox, AutoComplete, SearchBox) ?"
+    if _w["id"] == "W7":
+        _w["question"] = "W7 corrigé v58 : chemins imbriqués résolus avec cache PropertyInfo, sémantique C8 préservée (getter piégé = texte vide), frappe 20 000 items toujours < 10 s ?"
+    if _w["id"] == "W8":
+        _w["question"] = "W8 corrigé v58 : collages Excel découpés (virgule/point-virgule/tabulation/retours), TagSpacing NaN relu 0, rebuild unique par lot ; Rating IconSpacing NaN relu 4 ; Divider « 1e999 » sans DashArray infini ?"
+        _w["scenarios_lies"] = ["VAL-04", "VAL-14", "VAL-20", "VAL-36"]
+    if _w["id"] == "W9":
+        _w["question"] = "W9 corrigé v58 : #AARRGGBB et #ARGB acceptés, ToHex émet l'alpha, curseurs et Échap préservent/restaurent l'alpha, champ hex 9 caractères ?"
+        _w["scenarios_lies"] = ["VAL-16"]
+    if _w["id"] == "W14":
+        _w["question"] = "W14 aligné WPF v58 : Password code plus long que MaxLength conservé ET affiché en entier (propriété = champ interne), MaxLength négatif relu 0, baisse de MaxLength resynchronisée (PasswordBox et PasswordReveal) ?"
+        _w["scenarios_lies"] = ["VAL-39"]
+    if _w["id"] == "W15":
+        _w["question"] = "W15 corrigé v58 : retrait du thème actif → retour immédiat à Light (DefaultTheme) + ThemeChanged, ré-enregistrement du nom actif appliqué tout de suite, même thème sous deux noms sans événement ?"
+    if _w["id"] == "W16":
+        _w["question"] = "W16 corrigé v58 : AutoComplete DropDownOpened/DropDownClosed publics sur tous les chemins, ComboBox.Text public bindable TwoWay (sémantique éditable/non éditable) ?"
+        _w["scenario"] = "VAL-42"
+        _w["scenarios_lies"] = ["VIE-02", "PERF-02"]
+
 def construire(scenarios, chemin_sortie):
     doc = nouveau_document()
     aujourdhui = datetime.date.today().isoformat()
@@ -1119,6 +1205,9 @@ def construire(scenarios, chemin_sortie):
     puce(doc, "les scénarios dangereux sont calibrés (gels de quelques secondes au plus). "
               "Aucun scénario n'ouvre de dialogue bloquant, ne crée de fichier hors des "
               "dossiers temporaires, ni n'active de lien dangereux.", "Sécurité : ")
+    puce(doc, "surlignage : jaune = scénario nouveau v58 ; orange = à revoir "
+              "(confirmations W1–W17 et retests C1–C27, jamais validés sous Windows).",
+         "Surlignage : ")
     paragraphe(doc, REGLE_PERMANENTE, italique=True, taille=9.5)
 
     groupes = []

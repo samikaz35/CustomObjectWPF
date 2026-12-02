@@ -293,7 +293,7 @@ public class FilePickerCustom : Control
             nameof(WatermarkColor),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
     /// <summary>
@@ -330,7 +330,7 @@ public class FilePickerCustom : Control
             typeof(Brush),
             typeof(FilePickerCustom),
             new PropertyMetadata(
-                new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF0F0F0")),
+                PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFF0F0F0")),
                 OnButtonBackgroundChanged));
 
     private static void OnButtonBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -717,7 +717,7 @@ public class FilePickerCustom : Control
         // bordure #FFABADB3 (thème blanc), Padding 8,2 : le chemin
         // ne touche pas les coins arrondis.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
@@ -797,7 +797,7 @@ public class FilePickerCustom : Control
     // (gris un peu plus foncé que ButtonBackground, visible sur fond
     // clair comme sur fond sombre).
     private static readonly Brush DefaultButtonHoverBackground =
-        new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE0E0E0"));
+        PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE0E0E0"));
 
     private void RefreshNeon()
     {

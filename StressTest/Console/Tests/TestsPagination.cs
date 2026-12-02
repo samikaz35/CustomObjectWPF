@@ -33,6 +33,8 @@ public static class TestsPagination
             string contexte = $"totalBrut={totalBrut} maxBrut={maxBrut} curBrut={curBrut} " +
                               $"-> total={total} max={max} cur={cur} fenêtre=[{string.Join(",", pages.Select(p => p?.ToString() ?? "…"))}]";
             var nums = pages.Where(p => p.HasValue).Select(p => p!.Value).ToList();
+            Cadre.Verifier(cur >= 1 && cur <= Math.Max(1, total),
+                $"CurrentPage effective dans [1, max(1,total)] (v58 W5) : {contexte}");
             Cadre.Verifier(nums.Count <= max, $"Au plus MaxVisiblePages numéros : {contexte}");
             Cadre.Verifier(total < 1 || max < 1 || nums.Contains(cur), $"La fenêtre contient CurrentPage : {contexte}");
             Cadre.Verifier(nums.All(n => n >= 1 && n <= total), $"Numéros dans [1,total] : {contexte}");
@@ -67,10 +69,14 @@ public static class TestsPagination
     {
         Cadre.VerifierEgal(1, PaginationExtrait.CoerceCurrentPage(-5, 10), "CurrentPage=-5 bornée à 1");
         Cadre.VerifierEgal(10, PaginationExtrait.CoerceCurrentPage(999, 10), "CurrentPage=999 bornée à TotalPages");
-        Cadre.VerifierEgal(5, PaginationExtrait.CoerceCurrentPage(5, 0),
-            "TotalPages=0 : CurrentPage non bornée (documenté, aucun bouton affiché)");
-        Cadre.VerifierEgal(-5, PaginationExtrait.CoerceCurrentPage(-5, 0),
-            "TotalPages=0 : CurrentPage=-5 reste -5 (documenté)");
+        // v58 (W5) : TotalPages=0 borne CurrentPage à 1, comme la
+        // documentation l'a toujours promis.
+        Cadre.VerifierEgal(1, PaginationExtrait.CoerceCurrentPage(5, 0),
+            "TotalPages=0 : CurrentPage 5 -> 1 (v58 W5)");
+        Cadre.VerifierEgal(1, PaginationExtrait.CoerceCurrentPage(-5, 0),
+            "TotalPages=0 : CurrentPage -5 -> 1 (v58 W5)");
+        Cadre.VerifierEgal(1, PaginationExtrait.CoerceCurrentPage(99999, 0),
+            "TotalPages=0 : CurrentPage 99999 -> 1 (v58 W5)");
         Cadre.VerifierEgal(0, PaginationExtrait.CoerceTotalPages(-3), "TotalPages négatif -> 0");
         Cadre.VerifierEgal(0, PaginationExtrait.CoerceMaxVisiblePages(-1), "MaxVisiblePages négatif -> 0");
         Cadre.VerifierEgal(2, PaginationExtrait.CoerceMaxVisiblePages(2), "MaxVisiblePages=2 respecté tel quel (v54)");

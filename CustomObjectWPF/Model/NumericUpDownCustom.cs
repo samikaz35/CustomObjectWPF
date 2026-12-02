@@ -74,34 +74,47 @@ public class NumericUpDownCustom : Control
                 CoerceValue));
 
     /// <summary>
-    /// Valeur minimale. Défaut : 0.
+    /// Valeur minimale. Défaut : 0. NaN : ramené à 0 en valeur
+    /// effective ; +infini : borné à Maximum (v58, W4, même
+    /// patron que RangeSliderCustom v57 C6) ; -infini reste tel
+    /// quel (borne ouverte). Un Minimum fini au-dessus de Maximum
+    /// remonte Maximum à Minimum (voir Maximum).
     /// </summary>
     public static readonly DependencyProperty MinimumProperty =
         DependencyProperty.Register(
             nameof(Minimum),
             typeof(double),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(0.0, OnRangeChanged));
+            new PropertyMetadata(0.0, OnRangeChanged, CoerceMinimum));
 
     /// <summary>
-    /// Valeur maximale. Défaut : 100.
+    /// Valeur maximale. Défaut : 100. NaN : ramené à 100 en valeur
+    /// effective ; sous un Minimum fini : remonté à Minimum
+    /// (v58, W4 — avant, des bornes inversées faisaient renoncer
+    /// le bornage et Value passait telle quelle) ; +infini reste
+    /// tel quel (borne ouverte).
     /// </summary>
     public static readonly DependencyProperty MaximumProperty =
         DependencyProperty.Register(
             nameof(Maximum),
             typeof(double),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(100.0, OnRangeChanged));
+            new PropertyMetadata(100.0, OnRangeChanged, CoerceMaximum));
 
     /// <summary>
     /// Pas des boutons + / −, de la molette et des flèches. Défaut : 1.
+    /// NaN / infini : ramené au défaut 1 en valeur effective
+    /// (v58, W4 — avant, Increment NaN + flèche haut téléportait
+    /// Value à 0 borné). Négatif et 0 sont respectés tels quels
+    /// (sens inversé / immobile : le pas est la propriété de
+    /// l'app, comme les pas du RangeSliderCustom).
     /// </summary>
     public static readonly DependencyProperty IncrementProperty =
         DependencyProperty.Register(
             nameof(Increment),
             typeof(double),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(1.0));
+            new PropertyMetadata(1.0, null, CoerceIncrement));
 
     /// <summary>
     /// Format d'affichage de la valeur (ex. : "0.00" pour 2 décimales,
@@ -512,7 +525,7 @@ public class NumericUpDownCustom : Control
         // bordure grise, taille de base). Posés avec SetCurrentValue :
         // un Style ou une valeur en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
@@ -573,11 +586,57 @@ public class NumericUpDownCustom : Control
     {
         if (d is NumericUpDownCustom c)
         {
-            // Minimum / Maximum ont bougé : re-borner la valeur
-            // effective (CoerceValue relit les nouvelles bornes ;
-            // si la valeur effective change, OnValueChanged suit).
+            // Minimum / Maximum ont bougé (v58, W4, même chaîne que
+            // RangeSliderCustom) : Maximum se re-borne d'abord (il
+            // remonte à un Minimum fini), puis Minimum (un +infini
+            // se borne au nouveau Maximum), puis Value. CoerceValue
+            // ne touche pas aux Bindings ; si une valeur effective
+            // change, son callback suit.
+            c.CoerceValue(MaximumProperty);
+            c.CoerceValue(MinimumProperty);
             c.CoerceValue(ValueProperty);
         }
+    }
+
+    // Minimum NaN (Binding erroné) : ramené au défaut 0, sinon
+    // toutes les comparaisons tombent à faux et plus rien n'est
+    // borné. Minimum +infini : borné à Maximum (v58, W4, miroir
+    // de RangeSliderCustom.CoerceMinimum v57 C6). Un Minimum fini
+    // au-dessus de Maximum ne change pas : Maximum remonte à
+    // Minimum (CoerceMaximum). Minimum -infini reste tel quel
+    // (borne ouverte, l'invariant Minimum <= Maximum tient).
+    private static object CoerceMinimum(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        if (double.IsNaN(v)) return 0.0;
+        if (d is NumericUpDownCustom c && double.IsPositiveInfinity(v) && v > c.Maximum)
+            return c.Maximum;
+        return v;
+    }
+
+    // Maximum NaN : ramené au défaut 100. Maximum sous un Minimum
+    // fini : remonté à Minimum, en valeur effective (la source
+    // d'un Binding garde sa valeur). Un Minimum +infini ne
+    // remonte pas Maximum à l'infini (garde IsFinite) : c'est
+    // Minimum qui est borné à Maximum (CoerceMinimum), et
+    // OnRangeChanged re-borne Minimum quand Maximum bouge.
+    private static object CoerceMaximum(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        if (double.IsNaN(v)) v = 100.0;
+        return d is NumericUpDownCustom c && double.IsFinite(c.Minimum) && v < c.Minimum
+            ? c.Minimum
+            : v;
+    }
+
+    // Pas NaN / infini -> défaut 1 (v58, W4) : un pas NaN donnait
+    // une cible NaN, que Clamp transformait en saut à 0 borné.
+    // Négatif et 0 respectés (miroir de
+    // RangeSliderCustom.CoerceSmallChange).
+    private static object CoerceIncrement(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? v : 1.0;
     }
 
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -600,20 +659,28 @@ public class NumericUpDownCustom : Control
 
     #region Synchronisation
 
-    // Borne une valeur entre Minimum et Maximum (si les bornes sont
-    // inversées ou NaN, on ne borne pas : Minimum <= Maximum est
-    // faux, la valeur passe telle quelle — les bornes sont les
-    // propriétés de l'app, la librairie ne les « corrige » pas).
+    // Borne une valeur entre les bornes EFFECTIVES (v58, W4).
+    // CoerceMinimum / CoerceMaximum garantissent déjà
+    // Minimum <= Maximum (NaN -> défauts, Maximum remonté,
+    // Minimum +infini borné) ; les gardes ci-dessous sont le
+    // filet qui tient même si une borne non finie arrivait
+    // jusqu'ici avant sa re-coercition (même rôle que
+    // RangeSliderCustom.EffectiveMinimum) : NaN retombe sur le
+    // défaut de la borne, une inversion est ramenée à Maximum.
     // Les négatifs restent possibles dès que Minimum < 0 : rien
-    // ici ne connaît le 0 (audit v54, lot G).
+    // ici ne connaît le 0 (audit v54, lot G). Les bornes
+    // ouvertes -infini / +infini restent ouvertes.
     private double Clamp(double value)
     {
-        // NaN (Binding erroné, Increment NaN...) : Math.Clamp(NaN)
-        // vaut NaN, la valeur resterait NaN et le champ afficherait
-        // « NaN ». On ramène à 0 borné (0, ou la borne la plus
-        // proche si 0 est hors de [Minimum, Maximum]).
+        double min = double.IsNaN(Minimum) ? 0.0 : Minimum;
+        double max = double.IsNaN(Maximum) ? 100.0 : Maximum;
+        if (min > max) min = max;
+        // NaN (Binding erroné...) : Math.Clamp(NaN) vaut NaN, la
+        // valeur resterait NaN et le champ afficherait « NaN ».
+        // On ramène à 0 borné (0, ou la borne la plus proche si
+        // 0 est hors de [min, max]).
         if (double.IsNaN(value)) value = 0.0;
-        return (Minimum <= Maximum) ? Math.Clamp(value, Minimum, Maximum) : value;
+        return Math.Clamp(value, min, max);
     }
 
     private void SyncTextFromValue()
@@ -881,22 +948,37 @@ public class NumericUpDownCustom : Control
     }
 
     /// <summary>
-    /// Largeur désirée : si le conteneur ne donne pas de largeur
-    /// (Canvas, colonne Auto, StackPanel...), la largeur désirée
-    /// serait celle du texte et le champ grandirait à chaque chiffre
-    /// tapé. On plafonne à MinWidth (200 par défaut) : le champ
-    /// garde sa taille et le texte défile dedans, comme un TextBox
-    /// classique dans une grille.
+    /// Largeur désirée fixe (v58, harmonisation RA5.8 — même
+    /// principe que PasswordRevealCustom, demande de Samuel :
+    /// « même principe pour toutes les zones de texte »). Avant,
+    /// le plafond MinWidth ne s'appliquait que si le conteneur
+    /// donnait une largeur infinie ; avec une largeur finie
+    /// (StackPanel, colonne Auto mesurée finie...), la largeur
+    /// désirée suivait le nombre tapé et le champ grandissait.
+    /// Maintenant, quand Width est Auto, la largeur désirée est
+    /// MinWidth (200 par défaut, RA5.7), quelle que soit la
+    /// contrainte : le contenu ne pilote plus jamais la
+    /// largeur, le nombre défile dans le champ interne (valueBox, NoWrap + défilement sans barre, posé dans le template). Width explicite : inchangé (le
+    /// système de layout l'applique). Parent qui étire
+    /// (Stretch) : inchangé (l'arrangement impose la largeur
+    /// du parent, fixe elle aussi). Hauteur : inchangée.
     /// </summary>
     protected override Size MeasureOverride(Size availableSize)
     {
         Size size = base.MeasureOverride(availableSize);
-
-        if (double.IsInfinity(availableSize.Width))
-        {
-            size.Width = MinWidth;
-        }
+        size.Width = LargeurDesireeFixe(Width, MinWidth, size.Width);
         return size;
+    }
+
+    // Largeur désirée quand Width est Auto : MinWidth sain,
+    // sinon la taille de base 200 (RA5.7). Width explicite :
+    // largeur de base inchangée (le layout applique Width).
+    // Même mécanisme que PasswordRevealCustom (RA5.8).
+    internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
+    {
+        if (!double.IsNaN(width)) return largeurBase;
+        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
+        return minWidth;
     }
 
     #endregion
@@ -1005,6 +1087,13 @@ public class NumericUpDownCustom : Control
         valueBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
         valueBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
         valueBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
+        // Taille fixe (v58) : le nombre défile horizontalement
+        // dans le champ interne au lieu d'élargir le contrôle
+        // (voir MeasureOverride) — pas de retour à la ligne, pas
+        // de barre de défilement visible, comme le champ révélé
+        // du PasswordRevealCustom.
+        valueBox.SetValue(Controls.TextBox.TextWrappingProperty, TextWrapping.NoWrap);
+        valueBox.SetValue(Controls.TextBox.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
         valueBox.SetValue(KeyboardNavigation.IsTabStopProperty, false);
         valueBox.SetBinding(
             Controls.Control.ForegroundProperty,
@@ -1168,7 +1257,7 @@ public class NumericUpDownCustom : Control
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "stepButtonBorder",
-            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
+            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
         });
         template.Triggers.Add(hoverTrigger);
 

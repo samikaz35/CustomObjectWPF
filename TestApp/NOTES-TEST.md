@@ -34,6 +34,22 @@ ressources (0 manquante), parité des clés FR/EN, couverture des 31 contrôles.
 Le rendu visuel et le démarrage restent à valider sous Windows (machine de
 build Linux : WPF ne s'exécute pas ici).
 
+**Mise à jour v58 (2026-12-01)** : la v58 corrige le crash VIE-02
+(popups fermés proprement au retrait du parent), la molette qui
+sautait à la fin (relais propriétaire unique), le RichTextBox
+(surlignage, couleur de texte, recherche, compteurs
+incrémentaux), le badge Bottom, l'oscillation TagBox, le Toast
+hôte, InvertOnOff, ItemBadgeTextPath, PasswordReveal à taille
+fixe, et les points W4-W9/W14-W16 du StressTest. Nouveautés
+exercées ici : `IconColor` sur la note, `InvertOnOff` sur les
+notifications, critique en `MarkdownPreview="True"` au
+démarrage, badge « * » en BottomRight, `ItemHoverBackground`
+sur la navigation, `Text` éditable du genre, `DropDownClosed`
+du réalisateur, collage Excel dans les acteurs, `CornerRadius`
+(Slider, TabControl, Divider, ScrollViewer de contenu),
+TabControl sans `TabBackground`, alpha du ColorPicker,
+MaxLength W14 du mot de passe. La section 9 liste quoi tester.
+
 **Mise à jour v57 (2026-12-01)** : la v57 corrige les constats du
 StressTest (regex à timeout, liens Markdown en liste blanche,
 échappement DataHelper, bornes non finies, saisie d'heures et de
@@ -841,3 +857,94 @@ scénarios du StressTest et ses tests console, pas ici.
   et la critique sans faire défiler la page en même temps.
 - La bascule FR/EN retraduit tout, y compris le nouvel
   interrupteur « Édition par bloc » / « Block editing ».
+
+## 9. Nouveautés v58 à tester (2026-12-01)
+
+### Fiche film — critique, note, genre, réalisateur
+
+- **Critique en aperçu au démarrage** : ouvrir une fiche — la
+  critique s'affiche rendue (MarkdownPreview), la bascule
+  Source/Aperçu est visible dans la barre ; passer en Source,
+  la bascule reste là pour revenir.
+- **Surlignage** : en vue Source, sélectionner un passage,
+  ouvrir le surligneur, cliquer une pastille (fond appliqué),
+  cliquer une 2e pastille (même passage recoloré), fermer —
+  la sélection se réduit et la couleur se voit.
+- **Couleur de texte** : sélectionner, ouvrir la couleur de
+  texte, bouger les curseurs R/V/B plusieurs fois (le même
+  passage suit), Échap dans la palette (couleur d'ouverture
+  restaurée).
+- **Recherche** : bouton rechercher, taper un mot présent
+  (première occurrence sélectionnée), Entrée (suivante) ;
+  refaire en aperçu Markdown (sélection dans le texte rendu).
+- **Édition par bloc au clic** : en aperçu, cliquer un
+  paragraphe (l'éditeur s'ouvre), taper, passer l'interrupteur
+  « Édition par bloc » à faux pendant l'édition (le texte est
+  confirmé, pas perdu) ; à faux, cliquer un bloc ne fait rien.
+- **Note rouge** : les étoiles remplies sont rouges
+  (IconColor = couleur d'erreur du thème), les vides restent
+  grises ; demi-étoile : moitié rouge, moitié grise.
+- **Genre tapé** : taper un genre hors liste (ex. « Western »)
+  dans le champ Genre, sauvegarder, rouvrir — le genre tapé
+  est conservé ; choisir dans la liste fonctionne comme avant ;
+  le badge « * » apparaît dès la frappe.
+- **Réalisateur normalisé** : taper un nom avec des espaces en
+  trop («  Jean   Dupont »), fermer les suggestions (Échap ou
+  clic ailleurs) — le nom est normalisé en « Jean Dupont ».
+- **Acteurs — collage Excel** : copier une colonne ou une
+  grille de noms dans Excel (ou un texte avec tabulations et
+  retours), coller dans Acteurs — un tag par cellule ; un
+  doublon refusé reste dans le champ pour correction.
+- **Badge « * » en bas** : modifier la fiche — la pastille
+  « * » de Sauvegarder est au coin bas-droit du bouton.
+- **Calendrier** : ouvrir la date de sortie — les coins du
+  calendrier sont arrondis, aucun coin carré.
+
+### Films — molette, pagination, navigation
+
+- **Molette** : sur la liste des films, 1 cran = un pas
+  normal (pas la fin) ; arrivé au bout de la page, la molette
+  ne fait plus rien de bizarre ; dans le dropdown du filtre
+  Genre ouvert, 1 cran = 3 items.
+- **Pagination W5** : filtrer jusqu'à 0 résultat (aucune
+  page), puis retirer le filtre — la pagination repart à la
+  page 1 proprement.
+- **Navigation** : survoler les items de navigation — le fond
+  de survol suit le thème (ItemHoverBackground) ; la pastille
+  du nombre de films vus suit les changements (ItemBadgeTextPath).
+
+### Paramètres — interrupteur inversé, couleur, mot de passe
+
+- **Notifications inversées** : le libellé est à gauche de
+  l'interrupteur, la pastille ON est à gauche ; basculer
+  fonctionne comme les autres interrupteurs.
+- **Curseur de police arrondi** : piste et pastille au rayon 6.
+- **Couleur d'accent avec alpha** : dans le sélecteur, taper
+  `#80FF0000` dans le champ hex (accepté, 9 caractères),
+  bouger les curseurs R/V/B — l'accent reste translucide.
+- **Mot de passe W14** : le champ montre 20 points malgré
+  MaxLength=8 (valeur posée en code, précédent WPF) ; taper
+  n'ajoute rien, effacer fonctionne ; « Changer » avec le
+  champ vidé refuse comme avant.
+- **Séparateur Mot de passe** : texte dans une pastille
+  arrondie (CornerRadius 14).
+
+### Statistiques — onglets transparents
+
+- La barre d'onglets laisse voir le fond de la page (plus de
+  TabBackground) ; onglets arrondis (CornerRadius 12) ;
+  séparateur « Aperçu » arrondi ; curseur de police au rayon 6.
+
+### Connexion — mot de passe long
+
+- Taper un mot de passe très long (100+ caractères) : le
+  champ défile sans s'élargir, la barre de force reste alignée
+  (segments égaux) ; l'œil révèle et remasque sans perte.
+
+### Régressions à revérifier vite
+
+- Toasts : deux sauvegardes rapprochées — les toasts
+  s'empilent sans se recouvrir et restent stables quand on
+  redimensionne la fenêtre.
+- Le badge « * » n'apparaît qu'après une vraie modification.
+- La bascule FR/EN retraduit tout.

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -73,7 +74,7 @@ namespace Vitrine
         // Nom = l'affichage dans la langue courante.
         private readonly record struct ChoixTheme(string Cle, string Nom);
 
-        private string NomPage(string cle) => cle switch
+        private static string NomPage(string cle) => cle switch
         {
             "Home" => LanguageManager.Get("nav_home"),
             "Neon" => LanguageManager.Get("nav_neon"),
@@ -108,7 +109,10 @@ namespace Vitrine
         // (voir VITRINE.md). Les titres viennent des cartes TitrePropriete.
         private readonly record struct EntreeRecherche(string Controle, string Propriete)
         {
-            public string Affichage => Propriete.Length == 0 ? Controle : Propriete + " — " + Controle;
+            // v58 : l'affichage utilise le nom traduit de la page
+            // (NomPage), pas la clé interne (« Survol » en français,
+            // plus « Hover »).
+            public string Affichage => Propriete.Length == 0 ? NomPage(Controle) : Propriete + " — " + NomPage(Controle);
         }
 
         private static List<EntreeRecherche> ConstruireIndexRecherche()
@@ -123,41 +127,41 @@ namespace Vitrine
             Ajouter("CheckBoxCustom", "IsChecked", "CheckColor", "BoxSize", "BoxSpacing", "BorderHover", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("ToggleSwitchCustom", "IsChecked", "InvertOnOff", "OnBrush", "OffBrush", "ThumbBrush", "OnTrackImage", "OffTrackImage", "OnThumbImage", "OffThumbImage", "OnContent", "OffContent", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("CardCustom", "Title", "TitleFontSize", "TitleForeground", "HeaderBackground", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "TitleFontWeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("SliderCustom", "DragCompleted", "Minimum", "Maximum", "TrackBrush", "ThumbBrush", "TrackHeight", "ThumbSize", "TrackCornerRadius", "ThumbCornerRadius", "Neon", "NeonColor", "NeonRadius", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ListBoxCustom", "ItemBadgeTextPath", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "CornerRadius", "ItemCornerRadius", "SelectedItem", "EmptyText", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("SliderCustom", "DragCompleted", "Minimum", "Maximum", "TrackBrush", "ThumbBrush", "TrackHeight", "ThumbSize", "TrackCornerRadius", "ThumbCornerRadius", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ListBoxCustom", "ItemBadgeTextPath", "ItemHoverBackground", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "CornerRadius", "ItemCornerRadius", "SelectedItem", "EmptyText", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("TextBoxCustom", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowClearButton", "ClearIconColor", "ClearIconHoverBackground", "ClearIcon", "ClearIconHoverColor", "InputMask", "IsValid", "ErrorMessage", "ErrorBorderBrush", "ErrorBorderThickness", "ErrorForeground", "ShowErrorMessage", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("PasswordBoxCustom", "Watermark", "WatermarkColor", "PasswordChar", "MaxLength", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "CustomRegex", "IsValid", "IsRegexValid", "RegexError");
             Ajouter("PasswordRevealCustom", "IsPasswordRevealed", "RevealOnHover", "Watermark", "WatermarkColor", "PasswordChar", "EyeColor", "EyeHoverColor", "EyeWidth", "RevealImage", "HideImage", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowPasswordStrength", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "MinimumStrength", "IsStrongEnough", "CustomRegex", "IsValid", "IsRegexValid", "RegexError");
             Ajouter("SearchBoxCustom", "Watermark", "WatermarkColor", "IconColor", "ClearIconColor", "IconHoverColor", "ClearIconHoverColor", "SearchIconHoverBackground", "ClearIconHoverBackground", "SearchIcon", "ClearIcon", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SearchIconClicked", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "MaxDropDownHeight", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "SuggestionChosen", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("NumericUpDownCustom", "Value", "Minimum", "Maximum", "Increment", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "Format", "Symbols", "ShowUpDownButtons", "IsMouseWheelEnabled", "ShowButtonsOnHover", "Prefix", "Suffix", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("ComboBoxCustom", "SelectedIndex", "SelectedValue", "SelectedValuePath", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("ComboBoxCustom", "Text", "SelectedIndex", "SelectedValue", "SelectedValuePath", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("RadioButtonCustom", "GroupName", "CheckColor", "BoxSize", "BoxSpacing", "Neon", "BorderHover", "HoverBackground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("ProgressBarCustom", "IsIndeterminate", "ShowPercentage", "Maximum", "FillBrush", "TrackBrush", "BarHeight", "CornerRadius", "Neon", "Minimum", "PercentageForeground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("CircularProgressBarCustom", "ShowPercentage", "PercentageForeground", "Minimum", "Maximum", "FillBrush", "TrackBrush", "RingThickness", "StartAngle", "Neon", "NeonColor", "NeonRadius", "IsIndeterminate", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("DatePickerCustom", "DateFormat", "SelectedDate", "FirstDayOfWeek", "Watermark", "CalendarIconColor", "CalendarBackground", "Neon", "DisplayDate", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "IsDropDownOpen", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("TabControlCustom", "TabPosition", "SelectedTabBackground", "Neon", "TabHeight", "TabBackground", "TabFontWeight", "SelectedTabBorderBrush", "TabSpacing", "TabCornerRadius", "SelectedTabForeground", "UnselectedTabBackground", "UnselectedTabForeground", "TabBorderBrush", "ContentBackground", "ContentBorderBrush", "TabPadding", "TabFontSize", "NeonColor", "NeonRadius");
+            Ajouter("TabControlCustom", "TabPosition", "SelectedTabBackground", "Neon", "TabHeight", "TabBackground", "TabFontWeight", "SelectedTabBorderBrush", "TabSpacing", "TabCornerRadius", "CornerRadius", "SelectedTabForeground", "UnselectedTabBackground", "UnselectedTabForeground", "TabBorderBrush", "ContentBackground", "ContentBorderBrush", "TabPadding", "TabFontSize", "NeonColor", "NeonRadius");
             Ajouter("ExpanderCustom", "HeaderHoverBackground", "FocusedBorderBrush", "IsExpanded", "ExpandDirection", "HeaderBackground", "ArrowColor", "Neon", "HeaderForeground", "HeaderFontSize", "HeaderFontWeight", "ContentPadding", "CornerRadius", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
-            Ajouter("RatingCustom", "FilledBrush", "EmptyBrush", "HoverBrush", "AllowHalfIcons", "IsReadOnly", "Maximum", "IconSize", "IconSpacing", "Neon", "IconShape", "BorderBrush", "BorderThickness", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
+            Ajouter("RatingCustom", "IconColor", "FilledBrush", "EmptyBrush", "HoverBrush", "AllowHalfIcons", "IsReadOnly", "Maximum", "IconSize", "IconSpacing", "Neon", "IconShape", "BorderBrush", "BorderThickness", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("FilePickerCustom", "UiLanguage", "SelectedFilePath", "Filter", "Mode", "DialogTitle", "ButtonContent", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HoverBackground", "HoverBorderBrush", "ButtonBackground", "ButtonHoverBackground", "ButtonForeground", "IsEditable", "InitialDirectory", "DefaultExt", "AddExtension", "ShowTextBox", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("ColorPickerCustom", "AllowEmpty", "IsEmpty", "ColorConfirmed", "DropDownOpened", "DropDownClosed", "SelectedColor", "PresetColors", "IsDropDownOpen", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "HexWatermark", "HexWatermarkColor", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "PresetSwatchSize", "PresetSwatchSpacing", "PresetSwatchCornerRadius", "PresetSwatchBorderBrush", "PresetSwatchHoverBorderBrush");
             Ajouter("TimePickerCustom", "DropDownOpened", "DropDownClosed", "SelectedTime", "TimeFormat", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "ClockIconColor", "PopupBackground", "IsDropDownOpen", "MinuteStep", "Neon", "NeonColor", "NeonRadius", "TimeChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PopupForeground", "MillisecondStep", "HoverBackground", "HoverBorderBrush", "ClockButtonHoverBackground", "ButtonCornerRadius");
             Ajouter("TagBoxCustom", "TagsChanged", "Tags", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "TagBackground", "TagForeground", "TagCornerRadius", "TagSpacing", "AllowDuplicates", "MaxTags", "TagAdded", "TagRemoved", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("ToastCustom", "Type", "Show", "Title", "Message", "IsOpen", "Duration", "ShowProgressBar", "Position", "ShowCloseButton", "TitleForeground", "MessageForeground", "CornerRadius", "Neon", "ProgressBarBrush", "ProgressBarHeight", "Click", "Closed", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ProgressTrackBrush", "ProgressBarCornerRadius", "Host");
-            Ajouter("AutoCompleteBoxCustom", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "SuggestionSelected", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "MaxDropDownHeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
+            Ajouter("AutoCompleteBoxCustom", "DropDownOpened", "DropDownClosed", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "SuggestionSelected", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "MaxDropDownHeight", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("SegmentedControlCustom", "ItemsSource", "SelectedItem", "SelectedIndex", "DisplayMemberPath", "SelectedBackground", "SelectedForeground", "CornerRadius", "SegmentSpacing", "Orientation", "HoverBackground", "Neon", "SelectionChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ImageSize", "ImageSpacing", "SegmentedItem");
-            Ajouter("ScrollViewerCustom", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
+            Ajouter("ScrollViewerCustom", "CornerRadius", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("RangeSliderCustom", "DragCompleted", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined", "ShowValuesLabel", "SmallChange", "LargeChange");
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush");
-            Ajouter("DividerCustom", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextCornerRadius", "TextBackground");
-            Ajouter("RichTextBoxCustom", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush");
+            Ajouter("DividerCustom", "CornerRadius", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextCornerRadius", "TextBackground");
+            Ajouter("RichTextBoxCustom", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "MarkdownBlockEditingEnabled", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush");
             Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged");
             Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
-            Ajouter("Rounded corners", "CornerRadius", "TabCornerRadius", "TrackCornerRadius", "ThumbCornerRadius");
+            Ajouter("Rounded corners", "CornerRadius", "TabCornerRadius", "TrackCornerRadius", "ThumbCornerRadius", "TextCornerRadius", "ScrollBarCornerRadius");
             Ajouter("Badge", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("Border", "BorderBrush", "BorderThickness", "FocusedBorderBrush");
             Ajouter("Watermark", "Watermark", "WatermarkColor", "Placeholder");
-            Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground");
+            Ajouter("Hover", "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground", "ItemHoverBackground", "BorderHover", "HeaderHoverBackground", "HoverBrush", "ShowButtonsOnHover", "RevealOnHover", "PresetSwatchHoverBorderBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground", "ScrollBarHoverBrush");
             Ajouter("Scrollbar", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("Generator", "XAML", "C#", "Properties", "Editor");
             return index;
@@ -198,6 +202,9 @@ namespace Vitrine
         private int _colorJournalOuvertures;
         private int _colorJournalFermetures;
         private string _colorJournalDernier = string.Empty;
+        private int _autoJournalOuvertures;
+        private int _autoJournalFermetures;
+        private string _autoJournalDernier = string.Empty;
         private int _timeJournalOuvertures;
         private int _timeJournalFermetures;
         private string _timeJournalDernier = string.Empty;
@@ -259,6 +266,10 @@ namespace Vitrine
             navPartages.DisplayMemberPath = "Nom";
             navGenerateur.DisplayMemberPath = "Nom";
             ReconstruireNav();
+            // v58 : retour de survol sur le bouton Accueil (il n'en
+            // avait aucun) — branché en code, champs gardés (leçon v52).
+            navAccueil.MouseEnter += NavAccueil_MouseEnter;
+            navAccueil.MouseLeave += NavAccueil_MouseLeave;
             navControles.SelectionChanged += NavSection_SelectionChanged;
             navSystemes.SelectionChanged += NavSection_SelectionChanged;
             navPartages.SelectionChanged += NavSection_SelectionChanged;
@@ -313,6 +324,7 @@ namespace Vitrine
             // page Thèmes soit habillée tout de suite.
             ThemeManager.ApplyTheme("Dark");
             ActualiserThemeActuel();
+            AppliquerItemHoverNav();
             // Sélecteur de thème (v52) : les noms affichés suivent la
             // langue, la sélection reste la clé du registre (Light...).
             // Branché en code sur SelectionChanged (v54 : l'événement
@@ -383,7 +395,7 @@ namespace Vitrine
                 case "SliderCustom":
                     code_SliderCustom.Text = @"<custom:SliderCustom Value=""30"" Minimum=""0"" Maximum=""100"" TrackBrush=""#FF555555""
                      ThumbBrush=""#FF00D1FF"" TrackHeight=""6"" ThumbSize=""18""
-                     TrackCornerRadius=""1000"" ThumbCornerRadius=""1000""
+                     TrackCornerRadius=""1000"" ThumbCornerRadius=""1000"" CornerRadius=""6""
                      ValueTooltip=""True"" ValueTooltipFormat=""0.##"" ValueTooltipBackground=""#FF333333"" ValueTooltipForeground=""White""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" DragCompleted=""MonSlider_DragCompleted"" />";
@@ -395,6 +407,7 @@ namespace Vitrine
 liste.ItemsSource = new[] { ""Documents"", ""Images"", ""Code"" };
 liste.SelectedItem = ""Code"";
 liste.ItemBadgeTextPath = ""TexteBadge""; // pastille par ligne (v56)
+liste.ItemHoverBackground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(""#FFBBDEFB"")); // survol visible (v58)
 liste.SelectionChanged += (s, e) => AfficherChoix(liste.SelectedItem);";
                     break;
                 case "TextBoxCustom":
@@ -441,6 +454,7 @@ champ.TextChanged += (s, e) => VerifierChamp(champ.IsValid);";
 combo.ItemsSource = new[] { ""Documents"", ""Images"", ""Code"" };
 combo.SelectedItem = ""Code"";
 combo.SelectedIndex = 0; // ou combo.SelectedValue = 20 avec SelectedValuePath = ""Id"" (v56)
+combo.Text = ""Images""; // texte bindable (v58) : éditable = frappe, sinon choix par texte
 combo.SelectionChanged += (s, e) => AfficherChoix(combo.SelectedItem);";
                     break;
                 case "RadioButtonCustom":
@@ -499,7 +513,7 @@ DateTime? choisie = date.SelectedDate; // null = pas de date
                 case "RatingCustom":
                     code_RatingCustom.Text = @"<custom:RatingCustom Value=""3"" Maximum=""5"" AllowHalfIcons=""False""
                      IsReadOnly=""False"" IconSize=""24"" IconSpacing=""4"" IconShape=""Star""
-                     FilledBrush=""Gold"" EmptyBrush=""#FFD3D3D3"" HoverBrush=""Orange""
+                     IconColor=""Red"" FilledBrush=""Gold"" EmptyBrush=""#FFD3D3D3"" HoverBrush=""Orange""
                      BorderBrush=""Red"" BorderThickness=""2""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                      Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
@@ -525,7 +539,8 @@ picker.PresetColors = new ObservableCollection<Color> { Colors.Red, Colors.Green
 picker.ColorChanged += (s, e) => AppliquerCouleur(e.NewColor);
 picker.ColorConfirmed += (s, e) => SauverCouleur(e.NewColor); // choix terminé (v56)
 picker.AllowEmpty = true; // état « aucune couleur » (IsEmpty)
-picker.UiLanguage = ""fr-FR""; // textes du contrôle en français, FR/EN/DE/ES embarqués (v57)";
+picker.UiLanguage = ""fr-FR""; // textes du contrôle en français, FR/EN/DE/ES embarqués (v57)
+string hex = ColorPickerCustom.ToHex(picker.SelectedColor); // #AARRGGBB si alpha < 255 (v58) ; TryParseHex accepte #ARGB et #AARRGGBB";
                     break;
                 case "TimePickerCustom":
                     code_TimePickerCustom.Text = LanguageManager.Get("b0022");
@@ -552,7 +567,8 @@ heure.DropDownClosed += (s, e) => Journal(""); // liste fermée (v56)";
 tags.TryAddTag(""C#"");
 tags.TagAdded += (s, e) => SauvegarderTags(tags.Tags);
 tags.TagRemoved += (s, e) => SauvegarderTags(tags.Tags);
-tags.TagsChanged += (s, e) => SauvegarderTags(tags.Tags); // tout changement, Clear compris (v56)";
+tags.TagsChanged += (s, e) => SauvegarderTags(tags.Tags); // tout changement, Clear compris (v56)
+// Coller un bloc Excel (tabulations + retours) crée un tag par cellule (v58)";
                     break;
                 case "ToastCustom":
                     code_ToastCustom.Text = LanguageManager.Get("t0929");
@@ -574,11 +590,13 @@ tags.TagsChanged += (s, e) => SauvegarderTags(tags.Tags); // tout changement, Cl
                       SuggestionHoverBackground=""Orange"" SuggestionHoverForeground=""DarkRed""
                       BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
                       Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20""
-                      SuggestionSelected=""Auto_SuggestionSelected"" />";
+                      SuggestionSelected=""Auto_SuggestionSelected"" DropDownOpened=""Auto_DropDownOpened"" DropDownClosed=""Auto_DropDownClosed"" />";
                     codeCS_AutoCompleteBoxCustom.Text = @"var auto = new AutoCompleteBoxCustom();
 auto.ItemsSource = new[] { ""Montréal"", ""Québec"", ""Laval"" };
 auto.FilterMode = AutoCompleteFilterMode.Contains;
-auto.SuggestionSelected += (s, e) => AfficherChoix(e.Suggestion);";
+auto.SuggestionSelected += (s, e) => AfficherChoix(e.Suggestion);
+auto.DropDownOpened += (s, e) => Journal(""); // liste ouverte (v58)
+auto.DropDownClosed += (s, e) => ValiderAuto(auto.Text); // valider à la fermeture (v58)";
                     break;
                 case "SegmentedControlCustom":
                     code_SegmentedControlCustom.Text = @"<custom:SegmentedControlCustom ItemsSource=""{Binding Periodes}"" SelectedIndex=""1""
@@ -629,11 +647,12 @@ pages.PageChanged += (s, e) => ChargerPage(e.NewValue);";
                     code_DividerCustom.Text = @"<custom:DividerCustom Orientation=""Horizontal"" Thickness=""1"" LineBrush=""#FFABADB3""
                      LineStyle=""Solid"" LinePattern=""4,2"" Text=""ou"" TextForeground=""White""
                      TextSpacing=""24"" TextCornerRadius=""1000"" TextBackground=""#FF42A227""
-                     TextLineGap=""0"" Spacing=""8"" Background=""White"" />";
+                     TextLineGap=""0"" Spacing=""8"" Background=""White"" CornerRadius=""14"" />";
                     codeCS_DividerCustom.Text = @"var separateur = new DividerCustom();
 separateur.Text = ""ou"";
 separateur.LineStyle = DividerLineStyle.Solid;
-separateur.Thickness = 1;";
+separateur.Thickness = 1;
+separateur.CornerRadius = new CornerRadius(14); // pastille de texte (v58) ; null = TextCornerRadius";
                     break;
                 case "RichTextBoxCustom":
                     code_RichTextBoxCustom.Text = @"<custom:RichTextBoxCustom Text=""{Binding Critique}"" Watermark=""Write your note here...""
@@ -665,6 +684,16 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     break;
                 case "Themes":
                     code_Themes.Text = LanguageManager.Get("t0930");
+                    code_ThemesAppliquer.Text = LanguageManager.Get("t1541");
+                    code_ThemesConsommer.Text = LanguageManager.Get("t1544");
+                    code_ThemesAppXaml.Text = LanguageManager.Get("t1549");
+                    code_ThemesChanged.Text = LanguageManager.Get("t1552");
+                    break;
+                case "Hover":
+                    code_Hover.Text = LanguageManager.Get("t1575");
+                    break;
+                case "Scrollbar":
+                    code_Scrollbar.Text = LanguageManager.Get("t1574");
                     break;
                 case "Data":
                     code_Data.Text = LanguageManager.Get("t0931");
@@ -692,10 +721,13 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
 
         // ===== Pages de propriétés partagées (v47) =====
 
-        // Contrôles qui ont chaque propriété partagée (vérifié dans le code
-        // de la librairie : Néon = 28, Coins = 29, Badge = 29, Watermark = 11).
-        // Bordure : BorderBrush/BorderThickness viennent de WPF, tous les
-        // contrôles les ont ; FocusedBorderBrush : 13 champs seulement.
+        // Contrôles qui ont chaque propriété partagée (v58 : dérivés
+        // par réflexion sur les DP réelles de la librairie — les
+        // tableaux codés en dur avaient dérivé : Coins promettait un
+        // réglage sans effet sur 6 contrôles, Watermark ratait
+        // HexWatermark du ColorPicker, Focus oubliait ExpanderCustom).
+        // Bordure : BorderBrush/BorderThickness viennent de WPF, tous
+        // les contrôles les ont.
         private static readonly string[] _tousControlesPartages =
         {
             "ButtonCustom", "CheckBoxCustom", "ToggleSwitchCustom", "CardCustom",
@@ -708,29 +740,39 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             "SegmentedControlCustom", "ScrollViewerCustom", "RangeSliderCustom",
             "PaginationCustom", "DividerCustom", "RichTextBoxCustom",
         };
-        private static readonly string[] _controlesNeon =
-            _tousControlesPartages.Except(new[] { "ListBoxCustom", "DividerCustom", "ScrollViewerCustom" }).ToArray();
+        // Vrai si le contrôle possède au moins une des DP nommées
+        // (champ statique <Nom>Property, bases comprises).
+        private static bool APresenceDP(string nomControle, params string[] nomsProprietes)
+        {
+            Type? type = Type.GetType("CustomObjectWPF.Model." + nomControle + ", CustomObjectWPF");
+            if (type == null) return false;
+            return nomsProprietes.Any(nom => type.GetField(
+                nom + "Property",
+                BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null) is DependencyProperty);
+        }
+
+        private static string[] ControlesAvecDP(params string[] nomsProprietes) =>
+            _tousControlesPartages.Where(nom => APresenceDP(nom, nomsProprietes)).ToArray();
+
+        private static readonly string[] _controlesNeon = ControlesAvecDP("Neon");
+        // Coins : CornerRadius ou une variante (piste/pastille,
+        // onglets, barres, pastille de texte). ToggleSwitchCustom et
+        // RadioButtonCustom restent dans la liste avec la note
+        // « formes fixes par conception » (choix en attente : on ne
+        // les retire pas).
         private static readonly string[] _controlesCoins =
-            _tousControlesPartages.Except(new[] { "CircularProgressBarCustom", "RatingCustom" }).ToArray();
-        private static readonly string[] _controlesBadge =
-            _tousControlesPartages.Except(new[] { "TabControlCustom", "ScrollViewerCustom", "DividerCustom" }).ToArray();
-        private static readonly string[] _controlesWatermark =
-        {
-            "AutoCompleteBoxCustom", "ColorPickerCustom", "DatePickerCustom",
-            "FilePickerCustom", "PasswordBoxCustom", "PasswordRevealCustom", "RichTextBoxCustom",
-            "SearchBoxCustom", "TagBoxCustom", "TextBoxCustom", "TimePickerCustom",
-        };
-        private static readonly string[] _champsFocus =
-        {
-            "AutoCompleteBoxCustom", "ColorPickerCustom", "ComboBoxCustom",
-            "DatePickerCustom", "FilePickerCustom", "NumericUpDownCustom",
-            "PasswordBoxCustom", "PasswordRevealCustom", "RichTextBoxCustom", "SearchBoxCustom",
-            "TagBoxCustom", "TextBoxCustom", "TimePickerCustom",
-        };
+            _tousControlesPartages.Where(nom =>
+                APresenceDP(nom, "CornerRadius", "TrackCornerRadius", "ThumbCornerRadius",
+                    "TabCornerRadius", "ScrollBarCornerRadius", "TextCornerRadius")
+                || nom == "ToggleSwitchCustom" || nom == "RadioButtonCustom").ToArray();
+        private static readonly string[] _controlesBadge = ControlesAvecDP("BadgeText");
+        // Watermark : Watermark, ou HexWatermark pour le ColorPicker.
+        private static readonly string[] _controlesWatermark = ControlesAvecDP("Watermark", "HexWatermark");
+        private static readonly string[] _champsFocus = ControlesAvecDP("FocusedBorderBrush");
 
         // Le texte d'un lien EST le nom de sa page (ex. « Néon »,
         // « Coins arrondis ») : un seul handler pour tous les liens
-        // « Propriétés partagées » des 30 pages de contrôles.
+        // « Propriétés partagées » des 31 pages de contrôles.
         private void LienPage_Click(object sender, RoutedEventArgs e)
         {
             // Le Tag du lien EST le nom de sa page (le texte affiché,
@@ -738,6 +780,55 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             // « Propriétés partagées » des pages de contrôles.
             if (sender is Hyperlink lien && lien.Tag is string nom)
                 ShowPage(nom);
+        }
+
+        // v58 : les liens « Propriétés partagées » sont générés par
+        // réflexion sur les DP réelles du contrôle affiché, au lieu
+        // d'être codés en dur dans le XAML (ils avaient dérivé :
+        // Scrollbar promis partout alors que 6 contrôles ont les
+        // DP ScrollBar*, Hover partout sans propriété de survol...).
+        // La librairie devient la source : plus de dérive possible.
+        private readonly HashSet<string> _liensRemplis = new();
+
+        private static List<(string Page, string Cle)> LiensPourControle(string nom)
+        {
+            var liens = new List<(string, string)>();
+            if (APresenceDP(nom, "Neon")) liens.Add(("Neon", "h0001"));
+            if (APresenceDP(nom, "CornerRadius", "TrackCornerRadius", "ThumbCornerRadius",
+                    "TabCornerRadius", "ScrollBarCornerRadius", "TextCornerRadius")
+                || nom == "ToggleSwitchCustom" || nom == "RadioButtonCustom")
+                liens.Add(("Rounded corners", "h0002"));
+            if (APresenceDP(nom, "BadgeText")) liens.Add(("Badge", "h0003"));
+            liens.Add(("Border", "h0004"));
+            if (APresenceDP(nom, "Watermark", "HexWatermark")) liens.Add(("Watermark", "h0006"));
+            liens.Add(("Data", "h0005"));
+            if (APresenceDP(nom, "HoverBackground", "HoverBorderBrush", "ButtonHoverBackground",
+                    "BorderHover", "HeaderHoverBackground", "HoverBrush", "ItemHoverBackground",
+                    "ScrollBarHoverBrush", "SuggestionHoverBackground", "ToolbarButtonHoverBackground",
+                    "PresetSwatchHoverBorderBrush", "ShowButtonsOnHover", "RevealOnHover",
+                    "IconHoverColor", "ClearIconHoverColor", "ClearIconHoverBackground",
+                    "SearchIconHoverBackground", "EyeHoverColor", "ClockButtonHoverBackground",
+                    "ScrollBarArrowHoverBackground"))
+                liens.Add(("Hover", "t1373"));
+            if (APresenceDP(nom, "ScrollBarThumbBrush")) liens.Add(("Scrollbar", "t1374"));
+            return liens;
+        }
+
+        private void RemplirLiensPartages(string nom)
+        {
+            if (!_navControles.Contains(nom) || !_liensRemplis.Add(nom)) return;
+            if (FindName("liens_" + nom) is not TextBlock hote) return;
+            bool premier = true;
+            foreach (var (page, cle) in LiensPourControle(nom))
+            {
+                if (!premier) hote.Inlines.Add(new Run("  ·  "));
+                premier = false;
+                var run = new Run();
+                run.SetResourceReference(Run.TextProperty, cle);
+                var lien = new Hyperlink(run) { Tag = page };
+                lien.Click += LienPage_Click;
+                hote.Inlines.Add(lien);
+            }
         }
 
         // v54 (V15) : première visite d'une page — on prépare ce que
@@ -840,6 +931,11 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             comboValuePathDemo.ItemsSource = categoriesId;
             comboValueDemo.ItemsSource = categoriesId;
             comboValuePathDemo.SelectedValue = 20;
+            // v58 : Text bindable (éditable) + surlignage des doublons
+            // (le 2e « Notes », index 3, est choisi).
+            comboTextDemo.ItemsSource = categories;
+            comboDoublonsDemo.ItemsSource = new[] { "Documents", "Notes", "Images", "Notes" };
+            comboDoublonsDemo.SelectedIndex = 3;
         }
 
         private void InitialiserPageListBox()
@@ -888,6 +984,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             autoDemoChoisi.ItemsSource = _villes;
             autoDemoHauteur.ItemsSource = _villes;
             autoDemoVilles.ItemsSource = _villes;
+            autoJournalDemo.ItemsSource = _villes;
             autoDemoLangages.ItemsSource = _langages;
             // Les cartes Watermark / WatermarkColor / CornerRadius /
             // FocusedBorderBrush / Neon / NeonColor / NeonRadius n'ont pas
@@ -1007,6 +1104,12 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                 BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
             if (champ?.GetValue(null) is DependencyProperty dp)
                 controle.SetValue(dp, valeur);
+            else
+                // v58 : ne plus masquer les no-op en développement
+                // (les listes sont dérivées par réflexion, un échec
+                // ici signale une vraie dérive).
+                System.Diagnostics.Debug.Assert(false,
+                    "AppliquerPropriete : DP absente " + nom + " sur " + controle.GetType().Name);
         }
 
         private static string Hex(Color couleur) =>
@@ -1033,71 +1136,119 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
         private static string XamlGenere(Control controle, string attributs) =>
             $"<custom:{controle.GetType().Name}{AttributsDemo(controle)} {attributs} />";
 
-        // Crée un contrôle par son nom, avec des réglages par défaut pour
-        // que la démo soit visible (contenu, éléments de liste, valeurs...).
-        private static Control? CreerControleDemo(string nom)
+        // Panneau de lignes de démonstration (v58) : textes traduits
+        // (fmt_ligne), en noir pour rester lisibles sur la scène
+        // claire du générateur comme sur les fonds des playgrounds.
+        private static StackPanel PanneauLignesDemo(int nombre)
         {
-            Type? type = Type.GetType("CustomObjectWPF.Model." + nom + ", CustomObjectWPF");
-            if (type == null || Activator.CreateInstance(type) is not Control controle) return null;
-            controle.Width = 240;
-            controle.HorizontalAlignment = HorizontalAlignment.Center;
+            var panneau = new StackPanel();
+            for (int i = 1; i <= nombre; i++)
+                panneau.Children.Add(new TextBlock
+                {
+                    Text = LanguageManager.Format("fmt_ligne", i),
+                    Foreground = Brushes.Black,
+                    Margin = new Thickness(0, 0, 0, 2),
+                });
+            return panneau;
+        }
+
+        // Contenu de démonstration (v58) : le minimum visible pour
+        // comparer — textes, items, onglets, lignes, tags. Appliqué
+        // à la démo ET au témoin du générateur : le contenu n'est
+        // pas un réglage de style, les propriétés de contenu égales
+        // des deux côtés sortent du code généré. Les valeurs de
+        // présentation (Value 50, page 3...) restent côté démo,
+        // dans CreerControleDemo.
+        private static void AppliquerContenuDemo(Control controle, string nom)
+        {
             switch (nom)
             {
-                case "ButtonCustom": ((ButtonCustom)controle).Content = LanguageManager.Get("c0023"); controle.Height = 42; break;
+                case "ButtonCustom": ((ButtonCustom)controle).Content = LanguageManager.Get("c0023"); break;
                 case "CheckBoxCustom": ((CheckBoxCustom)controle).Content = LanguageManager.Get("c0023"); break;
-                case "CardCustom": ((CardCustom)controle).Title = LanguageManager.Get("c0023"); break;
-                case "SliderCustom": ((SliderCustom)controle).Value = 50; break;
+                case "CardCustom":
+                    ((CardCustom)controle).Title = LanguageManager.Get("c0023");
+                    ((CardCustom)controle).Content = PanneauLignesDemo(3);
+                    break;
                 case "ListBoxCustom":
                     ((ListBoxCustom)controle).ItemsSource = new[] { "One", "Two", "Three" };
-                    controle.Height = 120;
                     break;
                 case "TextBoxCustom": ((TextBoxCustom)controle).Text = LanguageManager.Get("c0023"); break;
                 case "PasswordBoxCustom": ((PasswordBoxCustom)controle).Password = LanguageManager.Get("c0023"); break;
                 case "PasswordRevealCustom": ((PasswordRevealCustom)controle).Password = LanguageManager.Get("c0023"); break;
                 case "SearchBoxCustom": ((SearchBoxCustom)controle).Watermark = LanguageManager.Get("t0002"); break;
-                case "NumericUpDownCustom": ((NumericUpDownCustom)controle).Value = 5; break;
                 case "ComboBoxCustom":
                     ((ComboBoxCustom)controle).ItemsSource = new[] { "One", "Two", "Three" };
-                    ((ComboBoxCustom)controle).SelectedItem = "Un";
+                    ((ComboBoxCustom)controle).SelectedItem = "One";
                     break;
                 case "RadioButtonCustom": ((RadioButtonCustom)controle).Content = LanguageManager.Get("c0023"); break;
-                case "ProgressBarCustom": ((ProgressBarCustom)controle).Value = 60; break;
-                case "CircularProgressBarCustom": ((CircularProgressBarCustom)controle).Value = 60; break;
                 case "TabControlCustom":
-                    ((TabControlCustom)controle).Items.Add(new TabItem { Header = "Onglet 1", Content = new TextBlock { Text = "Contenu 1" } });
-                    ((TabControlCustom)controle).Items.Add(new TabItem { Header = "Onglet 2", Content = new TextBlock { Text = "Contenu 2" } });
+                    ((TabControlCustom)controle).Items.Add(new TabItem
+                    {
+                        Header = LanguageManager.Format("fmt_onglet", 1),
+                        Content = new TextBlock { Text = LanguageManager.Format("fmt_contenu_onglet", 1), Foreground = Brushes.Black, Margin = new Thickness(10) },
+                    });
+                    ((TabControlCustom)controle).Items.Add(new TabItem
+                    {
+                        Header = LanguageManager.Format("fmt_onglet", 2),
+                        Content = new TextBlock { Text = LanguageManager.Format("fmt_contenu_onglet", 2), Foreground = Brushes.Black, Margin = new Thickness(10) },
+                    });
                     break;
                 case "ExpanderCustom":
                     ((ExpanderCustom)controle).Header = LanguageManager.Get("c0023");
                     ((ExpanderCustom)controle).IsExpanded = true;
-                    ((ExpanderCustom)controle).Content = new TextBlock { Text = LanguageManager.Get("t0944") };
+                    ((ExpanderCustom)controle).Content = new TextBlock { Text = LanguageManager.Get("t0944"), Foreground = Brushes.Black };
                     break;
-                case "RatingCustom": ((RatingCustom)controle).Value = 3; break;
                 case "TagBoxCustom":
                     AppliquerPropriete(controle, "Tags", new ObservableCollection<string> { "One", "Two" });
                     break;
-                case "ToastCustom": ((ToastCustom)controle).IsOpen = true; break;
+                case "ToastCustom":
+                    ((ToastCustom)controle).Title = LanguageManager.Get("t1465");
+                    ((ToastCustom)controle).Message = LanguageManager.Get("t1466");
+                    break;
                 case "AutoCompleteBoxCustom":
                     ((AutoCompleteBoxCustom)controle).ItemsSource = new[] { "Apple", "Banana", "Orange" };
                     break;
                 case "SegmentedControlCustom":
                     ((SegmentedControlCustom)controle).ItemsSource = new[] { "One", "Two", "Three" };
-                    ((SegmentedControlCustom)controle).SelectedIndex = 0;
                     break;
                 case "ScrollViewerCustom":
-                    controle.Height = 120;
-                    ((ScrollViewerCustom)controle).Content = new StackPanel
-                    {
-                        Children =
-                        {
-                            new TextBlock { Text = "Ligne 1" },
-                            new TextBlock { Text = "Ligne 2" },
-                            new TextBlock { Text = "Ligne 3" },
-                            new TextBlock { Text = "Ligne 4" },
-                            new TextBlock { Text = "Ligne 5" },
-                        }
-                    };
+                    // 20 lignes : le contenu déborde, la barre paraît ;
+                    // le Padding décolle la barre du texte.
+                    ((ScrollViewerCustom)controle).Content = PanneauLignesDemo(20);
+                    ((ScrollViewerCustom)controle).Padding = new Thickness(0, 0, 8, 0);
                     break;
+                case "RichTextBoxCustom":
+                    ((RichTextBoxCustom)controle).Text = LanguageManager.Get("t1531");
+                    break;
+                // DividerCustom : aucun contenu — le défaut est la
+                // ligne seule, sans texte (v58 : plus de preset « ou »).
+            }
+        }
+
+        // Crée un contrôle par son nom, avec le contenu de
+        // démonstration et des valeurs de présentation pour que la
+        // démo soit visible. tailleAffichage (v58) : vrai pour les
+        // playgrounds (Width 240 d'affichage, sauf Pagination qui
+        // garde sa largeur naturelle — 240 la croppait) ; faux
+        // pour le générateur, où l'hôte donne la taille sans
+        // toucher aux DP (avant, un ClearValue(Width) effaçait
+        // aussi le 120x120 du CircularProgressBar).
+        private static Control? CreerControleDemo(string nom, bool tailleAffichage = true)
+        {
+            Type? type = Type.GetType("CustomObjectWPF.Model." + nom + ", CustomObjectWPF");
+            if (type == null || Activator.CreateInstance(type) is not Control controle) return null;
+            AppliquerContenuDemo(controle, nom);
+            switch (nom)
+            {
+                case "ButtonCustom": if (tailleAffichage) controle.Height = 42; break;
+                case "SliderCustom": ((SliderCustom)controle).Value = 50; break;
+                case "ListBoxCustom": if (tailleAffichage) controle.Height = 120; break;
+                case "NumericUpDownCustom": ((NumericUpDownCustom)controle).Value = 5; break;
+                case "ProgressBarCustom": ((ProgressBarCustom)controle).Value = 60; break;
+                case "CircularProgressBarCustom": ((CircularProgressBarCustom)controle).Value = 60; break;
+                case "RatingCustom": ((RatingCustom)controle).Value = 3; break;
+                case "ToastCustom": ((ToastCustom)controle).IsOpen = true; break;
+                case "ScrollViewerCustom": if (tailleAffichage) controle.Height = 120; break;
                 case "RangeSliderCustom":
                     ((RangeSliderCustom)controle).LowerValue = 20;
                     ((RangeSliderCustom)controle).UpperValue = 80;
@@ -1106,8 +1257,25 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     ((PaginationCustom)controle).TotalPages = 10;
                     ((PaginationCustom)controle).CurrentPage = 3;
                     break;
-                case "DividerCustom": ((DividerCustom)controle).Text = LanguageManager.Get("div_ou"); break;
             }
+            if (tailleAffichage)
+            {
+                if (nom != "PaginationCustom") controle.Width = 240;
+                controle.HorizontalAlignment = HorizontalAlignment.Center;
+            }
+            return controle;
+        }
+
+        // Témoin du générateur (v58) : le même contrôle, avec le
+        // même contenu, sans aucune valeur de présentation — visible
+        // au lieu d'être un contrôle nu (bouton sans texte, listes
+        // vides, onglets absents...). Toast reste fermé (son vrai
+        // défaut) ; l'hôte affiche la mention explicative.
+        private static Control? CreerTemoinGen(string nom)
+        {
+            Type? type = Type.GetType("CustomObjectWPF.Model." + nom + ", CustomObjectWPF");
+            if (type == null || Activator.CreateInstance(type) is not Control controle) return null;
+            AppliquerContenuDemo(controle, nom);
             return controle;
         }
 
@@ -1119,13 +1287,12 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             if (neonDemo == null || neonOn == null || neonCouleur == null
                 || neonRayon == null || neonXaml == null) return;
             if (neonDemo.Content is not Control controle) return;
-            // V9 (v53) : la PaginationCustom ne prend pas le néon ici.
-            // Dans son template, les boutons sont DANS la couche qui
-            // porte la lueur (glowBorder), donc l'effet floute les
-            // numéros (RA8.1) — la vraie correction est dans
-            // PaginationCustom.cs (mettre les boutons à côté de la
-            // couche néon, pas dedans), pour une prochaine version.
-            bool neonActif = controle is not PaginationCustom && neonOn.IsChecked == true;
+            // v58 : plus d'exclusion pour PaginationCustom — la
+            // librairie a été corrigée en v53 (la couche néon est
+            // une sœur des boutons, elle ne les floute plus) ;
+            // l'exclusion vitrine était périmée et rendait le
+            // réglage Néon sans effet sur ce seul contrôle.
+            bool neonActif = neonOn.IsChecked == true;
             AppliquerPropriete(controle, "Neon", neonActif);
             AppliquerPropriete(controle, "NeonColor", neonCouleur.SelectedColor);
             AppliquerPropriete(controle, "NeonRadius", neonRayon.Value);
@@ -1163,11 +1330,29 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                 || coinsRayon == null || coinsHG == null || coinsHD == null
                 || coinsBD == null || coinsBG == null || coinsXaml == null) return;
             if (coinsDemo.Content is not Control controle) return;
+            // v58 : formes fixes par conception (pilule / cercle) —
+            // aucun réglage ne s'applique, la note l'explique et le
+            // XAML généré ne promet plus un CornerRadius sans effet.
+            bool formesFixes = controle is ToggleSwitchCustom or RadioButtonCustom;
+            if (coinsNoteFixe != null)
+                coinsNoteFixe.Visibility = formesFixes ? Visibility.Visible : Visibility.Collapsed;
+            if (formesFixes)
+            {
+                coinsXaml.Text = $"<custom:{controle.GetType().Name}{AttributsDemo(controle)} />";
+                return;
+            }
             bool differents = coinsDifferents.IsChecked == true;
             coinsQuatre.Visibility = differents ? Visibility.Visible : Visibility.Collapsed;
             CornerRadius coins = differents
                 ? new CornerRadius(coinsHG.Value, coinsHD.Value, coinsBD.Value, coinsBG.Value)
                 : new CornerRadius(coinsRayon.Value);
+            // Correspondance (v58) : CornerRadius directe — depuis
+            // la v58, SliderCustom / TabControlCustom /
+            // DividerCustom / ScrollViewerCustom la possèdent et
+            // elle prime sur leurs réglages fins (Track/Thumb,
+            // TabCornerRadius, TextCornerRadius, ScrollBar*) quand
+            // elle est posée ; le XAML généré affiche donc le vrai
+            // nom partout.
             AppliquerPropriete(controle, "CornerRadius", coins);
             string texte = differents
                 ? $"{coinsHG.Value:0.#},{coinsHD.Value:0.#},{coinsBD.Value:0.#},{coinsBG.Value:0.#}"
@@ -1192,6 +1377,19 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
         private void ChoisirDemoCoins(string nom)
         {
             if (CreerControleDemo(nom) is not Control controle) return;
+            // v58 : montrer ce que le rayon change — Divider avec
+            // un texte (sinon pas de pastille à arrondir),
+            // ScrollViewer avec fond + bordure (sinon le cadre
+            // arrondi est invisible sur fond transparent).
+            if (controle is DividerCustom separateur)
+                separateur.Text = LanguageManager.Get("div_ou");
+            if (controle is ScrollViewerCustom zone)
+            {
+                zone.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFF2F2F2"));
+                zone.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FF555555"));
+                zone.BorderThickness = new Thickness(1);
+                zone.Height = 180;
+            }
             coinsDemo.Content = controle;
             MajCoins();
         }
@@ -1286,11 +1484,31 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
 
         private void MajWatermark()
         {
+            // RA6.1 : ColorChanged peut partir pendant l'initialisation.
+            if (watermarkDemo == null || watermarkTexte == null
+                || watermarkCouleur == null || watermarkXaml == null) return;
             if (watermarkDemo.Content is not Control controle) return;
-            AppliquerPropriete(controle, "Watermark", watermarkTexte.Text ?? string.Empty);
-            AppliquerPropriete(controle, "WatermarkColor", new SolidColorBrush(watermarkCouleur.SelectedColor));
-            watermarkXaml.Text = XamlGenere(controle,
-                $"Watermark=\"{XmlAttr(watermarkTexte.Text ?? string.Empty)}\" WatermarkColor=\"{Hex(watermarkCouleur.SelectedColor)}\"");
+            string texte = watermarkTexte.Text ?? string.Empty;
+            // v58 : ColorPicker n'a pas Watermark — son texte
+            // d'aide s'appelle HexWatermark (champ Hex) ; appliquer
+            // Watermark/WatermarkColor était un no-op silencieux.
+            bool hex = controle is ColorPickerCustom;
+            if (watermarkNoteHex != null)
+                watermarkNoteHex.Visibility = hex ? Visibility.Visible : Visibility.Collapsed;
+            if (hex)
+            {
+                AppliquerPropriete(controle, "HexWatermark", texte);
+                AppliquerPropriete(controle, "HexWatermarkColor", new SolidColorBrush(watermarkCouleur.SelectedColor));
+                watermarkXaml.Text = XamlGenere(controle,
+                    $"HexWatermark=\"{XmlAttr(texte)}\" HexWatermarkColor=\"{Hex(watermarkCouleur.SelectedColor)}\"");
+            }
+            else
+            {
+                AppliquerPropriete(controle, "Watermark", texte);
+                AppliquerPropriete(controle, "WatermarkColor", new SolidColorBrush(watermarkCouleur.SelectedColor));
+                watermarkXaml.Text = XamlGenere(controle,
+                    $"Watermark=\"{XmlAttr(texte)}\" WatermarkColor=\"{Hex(watermarkCouleur.SelectedColor)}\"");
+            }
         }
 
         private void WatermarkReglage_Changed(object sender, RoutedEventArgs e) => MajWatermark();
@@ -1467,6 +1685,16 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
         // anciens éditeurs jetés resteraient abonnés (v54 : vrais
         // événements au lieu des descripteurs).
         private readonly List<Action> _genDesabonnements = new();
+        // v58 : synchronisation aperçu → éditeurs/code. Chaque
+        // éditeur enregistre comment se rafraîchir depuis la
+        // valeur de la démo ; un abonnement par DP
+        // (DependencyPropertyDescriptor) appelle le rafraîchisseur
+        // + RegenererGen quand la démo change (clic Pagination,
+        // glisser Slider, frappe, coercition...). Le drapeau
+        // silencieux empêche les handlers d'éditeurs de
+        // redéclencher pendant un rafraîchissement.
+        private readonly Dictionary<DependencyProperty, Action<object?>> _genRafraichisseurs = new();
+        private bool _genSynchroSilencieuse;
         // G1 (v53) : ces propriétés sont des tailles — un négatif n'a
         // pas de sens et plantait l'app (C2) quand on le tapait dans
         // le générateur. On borne à 0 au lieu de planter.
@@ -1524,21 +1752,104 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             if (type == null) return;
             _genType = type;
             genApercuNom.Text = nom;
-            // Démo : mêmes réglages que les playgrounds (v47), mais sans
-            // la taille d'affichage — elle polluerait le code généré.
-            Control? demo = CreerControleDemo(nom);
+            // Démo (v58) : contenu + présentation, sans taille
+            // d'affichage — l'hôte donne la taille sans toucher
+            // aux DP (avant, ClearValue(Width/Height) effaçait
+            // aussi le 120x120 du CircularProgressBar et la
+            // hauteur du ScrollViewer : anneau minuscule, barre
+            // absente). Témoin : même contenu, aucun réglage.
+            Control? demo = CreerControleDemo(nom, tailleAffichage: false);
             if (demo == null) return;
-            demo.ClearValue(FrameworkElement.WidthProperty);
-            demo.ClearValue(FrameworkElement.HeightProperty);
-            demo.ClearValue(FrameworkElement.HorizontalAlignmentProperty);
             _genDemo = demo;
-            _genTemoin = Activator.CreateInstance(type) as Control;
+            _genTemoin = CreerTemoinGen(nom);
+            AppliquerHoteGen(demo, nom);
+            if (_genTemoin != null) AppliquerHoteGen(_genTemoin, nom);
             genApercu.Content = demo;
             // G5 (v53) : le témoin (le même contrôle, non modifié)
-            // est affiché à côté de la démo, dans la carte Aperçu.
-            if (genTemoinApercu != null) genTemoinApercu.Content = _genTemoin;
+            // est affiché sous la démo, en pleine largeur (v58 :
+            // les 2 colonnes croppaient Pagination et écrasaient
+            // les surfaces).
+            if (genTemoinApercu != null)
+                genTemoinApercu.Content = nom == "ToastCustom" && _genTemoin != null
+                    ? GrilleTemoinToast(_genTemoin)
+                    : _genTemoin;
             ConstruireEditeursGen();
             RegenererGen();
+            // Les éditeurs Width/Height affichent la taille mesurée
+            // quand la valeur est NaN (auto) : une fois la mise en
+            // page faite, on les rafraîchit avec la vraie mesure.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                RafraichirEditeurGen(FrameworkElement.WidthProperty);
+                RafraichirEditeurGen(FrameworkElement.HeightProperty);
+            }), DispatcherPriority.Loaded);
+        }
+
+        // Hôte d'aperçu (v58) : la scène donne la taille, les DP
+        // Width/Height du contrôle ne sont jamais touchées.
+        // Surfaces (listes, zones, onglets...) : Stretch dans les
+        // deux sens ; contrôles « ligne » larges (sliders, barres,
+        // champs, séparateur) : Stretch horizontal ; le reste
+        // (boutons, cases, anneau...) : centré. Démo et témoin
+        // reçoivent le même hôte : l'alignement ne crée aucun diff.
+        private static void AppliquerHoteGen(Control controle, string nom)
+        {
+            switch (nom)
+            {
+                case "ListBoxCustom":
+                case "ScrollViewerCustom":
+                case "TabControlCustom":
+                case "CardCustom":
+                case "RichTextBoxCustom":
+                case "ToastCustom":
+                case "ExpanderCustom":
+                    controle.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    controle.VerticalAlignment = VerticalAlignment.Stretch;
+                    break;
+                case "SliderCustom":
+                case "RangeSliderCustom":
+                case "ProgressBarCustom":
+                case "DividerCustom":
+                case "TextBoxCustom":
+                case "PasswordBoxCustom":
+                case "PasswordRevealCustom":
+                case "SearchBoxCustom":
+                case "NumericUpDownCustom":
+                case "ComboBoxCustom":
+                case "DatePickerCustom":
+                case "TimePickerCustom":
+                case "ColorPickerCustom":
+                case "FilePickerCustom":
+                case "TagBoxCustom":
+                case "AutoCompleteBoxCustom":
+                    controle.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    controle.VerticalAlignment = VerticalAlignment.Center;
+                    break;
+                default:
+                    controle.HorizontalAlignment = HorizontalAlignment.Center;
+                    controle.VerticalAlignment = VerticalAlignment.Center;
+                    break;
+            }
+        }
+
+        // Témoin Toast (v58) : fermé par défaut (son vrai défaut),
+        // donc invisible — l'hôte affiche la mention explicative
+        // derrière lui au lieu d'une page vide.
+        private static UIElement GrilleTemoinToast(Control temoin)
+        {
+            var grille = new Grid();
+            grille.Children.Add(new TextBlock
+            {
+                Text = LanguageManager.Get("t1525"),
+                Foreground = Brushes.Black,
+                FontSize = 13,
+                TextWrapping = TextWrapping.Wrap,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextAlignment = TextAlignment.Center,
+            });
+            grille.Children.Add(temoin);
+            return grille;
         }
 
         // Le genre d'éditeur pour un type de propriété. Chaîne vide = type
@@ -1567,10 +1878,21 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             return string.Empty;
         }
 
+        // Genre d'éditeur pour une DP du contrôle courant (v58) :
+        // Content de CardCustom / ScrollViewerCustom reçoit
+        // l'éditeur « lignes » (une ligne par rangée) au lieu du
+        // champ une-ligne « object ».
+        private string GenrePourGen(string nom, DependencyProperty dp) =>
+            nom == "Content" && _genType != null
+                && (_genType.Name == "CardCustom" || _genType.Name == "ScrollViewerCustom")
+                ? "lignes"
+                : GenreEditeurGen(dp.PropertyType);
+
         private void ConstruireEditeursGen()
         {
             foreach (Action desabonner in _genDesabonnements) desabonner();
             _genDesabonnements.Clear();
+            _genRafraichisseurs.Clear();
             genEditeurs.Children.Clear();
             _genLignes.Clear();
             _genDps.Clear();
@@ -1612,7 +1934,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                 // peut pas la poser.
                 PropertyInfo? wrapper = _genType.GetProperty(nom);
                 if (wrapper?.SetMethod?.IsPublic != true) { ignores++; continue; }
-                string genre = GenreEditeurGen(dp.PropertyType);
+                string genre = GenrePourGen(nom, dp);
                 if (genre == string.Empty) { ignores++; continue; }
                 string section = declaree == _genType ? "own" : "inherited";
                 if (section != sectionCourante)
@@ -1647,7 +1969,45 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     Margin = new Thickness(0, 14, 0, 0),
                 });
             }
+            // v58 : abonnement aux changements de la démo — un
+            // descripteur par DP éditée, désabonné à la
+            // reconstruction (même liste que les éditeurs).
+            Control demoAbonnee = _genDemo;
+            foreach (var (nom, dp) in _genDps)
+            {
+                DependencyPropertyDescriptor? descripteur =
+                    DependencyPropertyDescriptor.FromProperty(dp, _genType);
+                if (descripteur == null) continue;
+                DependencyProperty dpCapture = dp;
+                EventHandler surChangement = (s, e) =>
+                {
+                    if (_genSynchroSilencieuse) return;
+                    RafraichirEditeurGen(dpCapture);
+                    RegenererGen();
+                };
+                descripteur.AddValueChanged(demoAbonnee, surChangement);
+                _genDesabonnements.Add(() => descripteur.RemoveValueChanged(demoAbonnee, surChangement));
+            }
             AppliquerFiltreGen();
+        }
+
+        // Rafraîchit l'éditeur d'une DP depuis la valeur courante
+        // de la démo, sans redéclencher son handler (v58).
+        private void RafraichirEditeurGen(DependencyProperty dp)
+        {
+            if (_genDemo == null) return;
+            if (!_genRafraichisseurs.TryGetValue(dp, out Action<object?>? rafraichir)) return;
+            _genSynchroSilencieuse = true;
+            try { rafraichir(_genDemo.GetValue(dp)); }
+            finally { _genSynchroSilencieuse = false; }
+        }
+
+        // Taille mesurée de la démo (éditeurs Width/Height en NaN).
+        private double MesureGen(DependencyProperty dp)
+        {
+            if (_genDemo == null) return 0;
+            double mesure = dp == FrameworkElement.WidthProperty ? _genDemo.ActualWidth : _genDemo.ActualHeight;
+            return mesure > 0 ? Math.Round(mesure) : 0;
         }
 
         private void AppliquerFiltreGen()
@@ -1704,21 +2064,55 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     bascule.Tag = dp;
                     bascule.Checked += GenBascule_Changed;
                     bascule.Unchecked += GenBascule_Changed;
+                    _genRafraichisseurs[dp] = v => { if (bascule.IsChecked != (v is true)) bascule.IsChecked = v is true; };
                     return bascule;
                 }
                 case "double":
                 case "int":
                 {
+                    // v58 : NaN (Width/Height auto) ne doit pas
+                    // entrer dans l'éditeur (champ vide/mort) — on
+                    // affiche la taille mesurée, avec infobulle et
+                    // bouton Auto pour revenir au naturel.
+                    double valeur = courant is double d ? d : courant is int i ? i : 0;
+                    bool auto = double.IsNaN(valeur);
                     var nombre = new NumericUpDownCustom
                     {
                         Width = 160, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
                         Minimum = -10000, Maximum = 10000,
                         Format = genre == "int" ? "0" : "0.##",
-                        Value = courant is double d ? d : courant is int i ? i : 0,
+                        Value = auto ? MesureGen(dp) : valeur,
                     };
                     nombre.Tag = (dp, genre);
                     nombre.ValueChanged += GenNombre_Changed;
                     _genDesabonnements.Add(() => nombre.ValueChanged -= GenNombre_Changed);
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        double nv = v is double dd ? dd : v is int ii ? ii : 0;
+                        if (double.IsNaN(nv)) nv = MesureGen(dp);
+                        if (!nombre.Value.Equals(nv)) nombre.Value = nv;
+                    };
+                    if (nom == "Width" || nom == "Height")
+                    {
+                        nombre.ToolTip = LanguageManager.Get("t1524");
+                        var rangeeAuto = new StackPanel { Orientation = Orientation.Horizontal };
+                        rangeeAuto.Children.Add(nombre);
+                        var boutonAuto = new Button
+                        {
+                            Content = LanguageManager.Get("t1523"),
+                            Width = 60, Height = 36,
+                            Margin = new Thickness(8, 0, 0, 0),
+                            ToolTip = LanguageManager.Get("t1524"),
+                        };
+                        boutonAuto.Click += (s, e) =>
+                        {
+                            _genDemo?.ClearValue(dp);
+                            RafraichirEditeurGen(dp);
+                            RegenererGen();
+                        };
+                        rangeeAuto.Children.Add(boutonAuto);
+                        return rangeeAuto;
+                    }
                     return nombre;
                 }
                 case "CornerRadius":
@@ -1772,6 +2166,22 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     _genDesabonnements.Add(() => uniforme.ValueChanged -= GenNombre_Changed);
                     panneauUniforme.Children.Add(uniforme);
                     var bascule = new ToggleSwitchCustom { IsChecked = differents, VerticalAlignment = VerticalAlignment.Center };
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        double[] nv = ValeursCoinsGen(v, genre);
+                        _genCoinsSilencieux = true;
+                        try
+                        {
+                            var nombres = rangee.Children.OfType<NumericUpDownCustom>().ToArray();
+                            for (int k = 0; k < 4 && k < nombres.Length; k++) nombres[k].Value = nv[k];
+                            uniforme.Value = nv[0];
+                            bool diff = nv.Distinct().Count() > 1;
+                            if (bascule.IsChecked != diff) bascule.IsChecked = diff;
+                            panneauUniforme.Visibility = diff ? Visibility.Collapsed : Visibility.Visible;
+                            rangee.Visibility = diff ? Visibility.Visible : Visibility.Collapsed;
+                        }
+                        finally { _genCoinsSilencieux = false; }
+                    };
                     var contexte = new ContexteCoins(dp, genre, rangee, uniforme, panneauUniforme, bascule);
                     foreach (NumericUpDownCustom n in rangee.Children.OfType<NumericUpDownCustom>())
                         n.Tag = contexte;
@@ -1799,14 +2209,28 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                 }
                 case "Brush":
                 {
+                    // v58 : un pinceau null (retombée librairie)
+                    // reste null — AllowEmpty/IsEmpty au lieu d'un
+                    // noir forcé qui créait un diff fantôme.
                     var couleurs = new ColorPickerCustom
                     {
                         Width = 220, Height = 36, HorizontalAlignment = HorizontalAlignment.Left,
                         PresetSwatchSize = 20,
+                        AllowEmpty = true,
                         SelectedColor = (courant as SolidColorBrush)?.Color ?? Colors.Black,
                     };
+                    if (courant == null) couleurs.IsEmpty = true;
                     couleurs.Tag = (dp, genre);
                     couleurs.ColorChanged += GenCouleur_Changed;
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        if (v is SolidColorBrush pinceau)
+                        {
+                            if (couleurs.IsEmpty) couleurs.IsEmpty = false;
+                            if (couleurs.SelectedColor != pinceau.Color) couleurs.SelectedColor = pinceau.Color;
+                        }
+                        else if (!couleurs.IsEmpty) couleurs.IsEmpty = true;
+                    };
                     return couleurs;
                 }
                 case "Color":
@@ -1819,7 +2243,36 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     };
                     couleurs.Tag = (dp, genre);
                     couleurs.ColorChanged += GenCouleur_Changed;
+                    _genRafraichisseurs[dp] = v => { if (v is Color cc && couleurs.SelectedColor != cc) couleurs.SelectedColor = cc; };
                     return couleurs;
+                }
+                case "lignes":
+                {
+                    // v58 : éditeur multiligne — une ligne par
+                    // rangée, reconstruit en StackPanel de
+                    // TextBlock (forme élément du XAML généré).
+                    var texte = new TextBox
+                    {
+                        Width = 300, Height = 110, HorizontalAlignment = HorizontalAlignment.Left,
+                        AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        FontFamily = new FontFamily("Consolas"), FontSize = 12,
+                        Text = string.Join("\n", ExtraireLignesGen(courant)),
+                    };
+                    texte.SetResourceReference(Control.BackgroundProperty, "ThemeBackground");
+                    texte.SetResourceReference(Control.ForegroundProperty, "ThemeForeground");
+                    texte.SetResourceReference(Control.BorderBrushProperty, "ThemeBorder");
+                    texte.BorderThickness = new Thickness(1);
+                    texte.Padding = new Thickness(8);
+                    texte.Tag = dp;
+                    texte.TextChanged += GenLignes_Changed;
+                    _genDesabonnements.Add(() => texte.TextChanged -= GenLignes_Changed);
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        string joint = string.Join("\n", ExtraireLignesGen(v));
+                        if (texte.Text != joint) texte.Text = joint;
+                    };
+                    return texte;
                 }
                 case "string":
                 case "object":
@@ -1831,6 +2284,11 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     };
                     texte.Tag = (dp, genre);
                     texte.TextChanged += GenTexte_Changed;
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        string nv = v is string s ? s : string.Empty;
+                        if (texte.Text != nv) texte.Text = nv;
+                    };
                     return texte;
                 }
                 case "char":
@@ -1842,6 +2300,11 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     };
                     texte.Tag = (dp, genre);
                     texte.TextChanged += GenTexte_Changed;
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        string nv = v is char c ? c.ToString() : string.Empty;
+                        if (texte.Text != nv) texte.Text = nv;
+                    };
                     return texte;
                 }
                 case "enum":
@@ -1855,6 +2318,11 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     combo.Tag = (dp, genre);
                     combo.SelectionChanged += GenSelection_Changed;
                     _genDesabonnements.Add(() => combo.SelectionChanged -= GenSelection_Changed);
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        string nv = v?.ToString() ?? string.Empty;
+                        if (!Equals(combo.SelectedItem, nv)) combo.SelectedItem = nv;
+                    };
                     return combo;
                 }
                 case "FontWeight":
@@ -1869,6 +2337,11 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     combo.Tag = (dp, genre);
                     combo.SelectionChanged += GenSelection_Changed;
                     _genDesabonnements.Add(() => combo.SelectionChanged -= GenSelection_Changed);
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        string nv = v is FontWeight p ? NomPoidsGen(p) : "Normal";
+                        if (!Equals(combo.SelectedItem, nv)) combo.SelectedItem = nv;
+                    };
                     return combo;
                 }
                 case "FontStyle":
@@ -1883,6 +2356,11 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     combo.Tag = (dp, genre);
                     combo.SelectionChanged += GenSelection_Changed;
                     _genDesabonnements.Add(() => combo.SelectionChanged -= GenSelection_Changed);
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        string nv = v is FontStyle st ? NomStyleGen(st) : "Normal";
+                        if (!Equals(combo.SelectedItem, nv)) combo.SelectedItem = nv;
+                    };
                     return combo;
                 }
                 case "FontStretch":
@@ -1897,6 +2375,11 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     combo.Tag = (dp, genre);
                     combo.SelectionChanged += GenSelection_Changed;
                     _genDesabonnements.Add(() => combo.SelectionChanged -= GenSelection_Changed);
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        string nv = v is FontStretch et ? NomEtirementGen(et) : "Normal";
+                        if (!Equals(combo.SelectedItem, nv)) combo.SelectedItem = nv;
+                    };
                     return combo;
                 }
                 case "FontFamily":
@@ -1911,6 +2394,11 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                     combo.Tag = (dp, genre);
                     combo.SelectionChanged += GenSelection_Changed;
                     _genDesabonnements.Add(() => combo.SelectionChanged -= GenSelection_Changed);
+                    _genRafraichisseurs[dp] = v =>
+                    {
+                        string nv = (v as FontFamily)?.Source ?? "Segoe UI";
+                        if (!Equals(combo.SelectedItem, nv)) combo.SelectedItem = nv;
+                    };
                     return combo;
                 }
                 case "DateTime":
@@ -1921,6 +2409,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                         SelectedDate = courant as DateTime?,
                     };
                     date.Tag = dp;
+                    _genRafraichisseurs[dp] = v => { if (date.SelectedDate != (v as DateTime?)) date.SelectedDate = v as DateTime?; };
                     date.SelectedDateChanged += GenDate_Changed;
                     _genDesabonnements.Add(() => date.SelectedDateChanged -= GenDate_Changed);
                     return date;
@@ -1933,6 +2422,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                         SelectedTime = courant as TimeSpan?,
                     };
                     heure.Tag = dp;
+                    _genRafraichisseurs[dp] = v => { if (heure.SelectedTime != (v as TimeSpan?)) heure.SelectedTime = v as TimeSpan?; };
                     heure.TimeChanged += GenHeure_Changed;
                     _genDesabonnements.Add(() => heure.TimeChanged -= GenHeure_Changed);
                     return heure;
@@ -2022,12 +2512,14 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
 
         private void GenBascule_Changed(object sender, RoutedEventArgs e)
         {
+            if (_genSynchroSilencieuse) return;
             if (sender is ToggleSwitchCustom bascule && bascule.Tag is DependencyProperty dp)
                 AppliquerGen(dp, bascule.IsChecked);
         }
 
         private void GenTexte_Changed(object sender, RoutedEventArgs e)
         {
+            if (_genSynchroSilencieuse) return;
             if (sender is not TextBoxCustom texte || texte.Tag is not (DependencyProperty dp, string genre)) return;
             object? valeur = genre == "char"
                 ? texte.Text.Length == 0 ? _genTemoin?.GetValue(dp) : texte.Text[0]
@@ -2037,11 +2529,60 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
 
         private void GenCouleur_Changed(object sender, RoutedEventArgs e)
         {
+            if (_genSynchroSilencieuse) return;
             if (sender is not ColorPickerCustom couleurs || couleurs.Tag is not (DependencyProperty dp, string genre)) return;
+            // v58 : état vide (IsEmpty) = pinceau null (retombée
+            // librairie), pas un noir forcé.
             object? valeur = genre == "Brush"
-                ? new SolidColorBrush(couleurs.SelectedColor)
+                ? couleurs.IsEmpty ? null : new SolidColorBrush(couleurs.SelectedColor)
                 : couleurs.SelectedColor;
             AppliquerGen(dp, valeur);
+        }
+
+        // Éditeur « lignes » (v58) : reconstruit le contenu en
+        // StackPanel de TextBlock, une ligne par rangée.
+        private void GenLignes_Changed(object sender, TextChangedEventArgs e)
+        {
+            if (_genSynchroSilencieuse) return;
+            if (sender is not TextBox texte || texte.Tag is not DependencyProperty dp) return;
+            AppliquerGen(dp, PanneauDepuisLignesGen(texte.Text ?? string.Empty));
+        }
+
+        private static StackPanel PanneauDepuisLignesGen(string texte)
+        {
+            var panneau = new StackPanel();
+            string[] lignes = texte.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
+            int nombre = lignes.Length;
+            if (nombre > 0 && lignes[nombre - 1].Length == 0) nombre--;
+            for (int i = 0; i < nombre; i++)
+                panneau.Children.Add(new TextBlock
+                {
+                    Text = lignes[i],
+                    Foreground = Brushes.Black,
+                    Margin = new Thickness(0, 0, 0, 2),
+                });
+            return panneau;
+        }
+
+        // Lignes d'un contenu (v58) : StackPanel de TextBlock,
+        // TextBlock seul, ou chaîne multiligne.
+        private static List<string> ExtraireLignesGen(object? contenu)
+        {
+            var lignes = new List<string>();
+            switch (contenu)
+            {
+                case StackPanel panneau:
+                    foreach (UIElement enfant in panneau.Children)
+                        if (enfant is TextBlock bloc) lignes.Add(bloc.Text ?? string.Empty);
+                    break;
+                case TextBlock bloc:
+                    lignes.Add(bloc.Text ?? string.Empty);
+                    break;
+                case string texte:
+                    lignes.AddRange(texte.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n'));
+                    break;
+            }
+            return lignes;
         }
 
         // G3 (v53) : le contexte d'un éditeur CornerRadius/Thickness
@@ -2055,6 +2596,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
         // G3 (v53) : la bascule « valeurs différentes » du générateur.
         private void GenCoinsBascule_Changed(object sender, RoutedEventArgs e)
         {
+            if (_genSynchroSilencieuse) return;
             if (sender is not ToggleSwitchCustom bascule || bascule.Tag is not ContexteCoins contexte) return;
             bool differents = bascule.IsChecked == true;
             contexte.PanneauUniforme.Visibility = differents ? Visibility.Collapsed : Visibility.Visible;
@@ -2073,6 +2615,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
 
         private void GenNombre_Changed(object? sender, EventArgs e)
         {
+            if (_genSynchroSilencieuse) return;
             if (sender is not NumericUpDownCustom nombre) return;
             // G3 (v53) : coins / épaisseur avec bascule un seul / quatre.
             if (nombre.Tag is ContexteCoins contexte)
@@ -2116,6 +2659,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
 
         private void GenSelection_Changed(object? sender, EventArgs e)
         {
+            if (_genSynchroSilencieuse) return;
             if (sender is not ComboBoxCustom combo || combo.Tag is not (DependencyProperty dp, string genre)) return;
             if (combo.SelectedItem is not string nom) return;
             Type typeEnum = Nullable.GetUnderlyingType(dp.PropertyType) ?? dp.PropertyType;
@@ -2133,6 +2677,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
 
         private void GenDate_Changed(object? sender, EventArgs e)
         {
+            if (_genSynchroSilencieuse) return;
             if (sender is not DatePickerCustom date || date.Tag is not DependencyProperty dp) return;
             object? valeur = date.SelectedDate ?? _genTemoin?.GetValue(dp);
             AppliquerGen(dp, valeur);
@@ -2140,6 +2685,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
 
         private void GenHeure_Changed(object? sender, EventArgs e)
         {
+            if (_genSynchroSilencieuse) return;
             if (sender is not TimePickerCustom heure || heure.Tag is not DependencyProperty dp) return;
             object? valeur = heure.SelectedTime ?? _genTemoin?.GetValue(dp);
             AppliquerGen(dp, valeur);
@@ -2161,26 +2707,57 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             if (_genDemo == null || _genTemoin == null || _genType == null) return;
             var attrsXaml = new List<string>();
             var lignesCs = new List<string>();
+            List<string>? lignesContenu = null;
             foreach (var (nom, dp) in _genDps)
             {
                 object? actuel = _genDemo.GetValue(dp);
                 object? base_ = _genTemoin.GetValue(dp);
-                if (ValeursEgalesGen(actuel, base_)) continue;
-                string genre = GenreEditeurGen(dp.PropertyType);
+                string genre = GenrePourGen(nom, dp);
                 if (genre == string.Empty) continue;
+                if (genre == "lignes")
+                {
+                    // v58 : comparer les lignes, pas les panneaux
+                    // (références toujours différentes).
+                    List<string> lignesActuelles = ExtraireLignesGen(actuel);
+                    if (lignesActuelles.SequenceEqual(ExtraireLignesGen(base_))) continue;
+                    lignesContenu = lignesActuelles;
+                    continue;
+                }
+                if (ValeursEgalesGen(actuel, base_)) continue;
                 string? xaml = FormaterXamlGen(actuel, genre);
                 string? cs = FormaterCSharpGen(actuel, dp.PropertyType, genre);
                 if (xaml != null) attrsXaml.Add($"{nom}=\"{xaml}\"");
                 if (cs != null) lignesCs.Add($"controle.{nom} = {cs};");
             }
             string nomType = _genType.Name;
-            genXaml.Text = attrsXaml.Count == 0
-                ? $"<custom:{nomType} />"
-                : $"<custom:{nomType} {string.Join(" ", attrsXaml)} />";
+            if (lignesContenu == null)
+            {
+                genXaml.Text = attrsXaml.Count == 0
+                    ? $"<custom:{nomType} />"
+                    : $"<custom:{nomType} {string.Join(" ", attrsXaml)} />";
+            }
+            else
+            {
+                // Forme élément (v58) : le contenu en lignes devient
+                // un StackPanel de TextBlock, lisible et copiable.
+                string attrs = attrsXaml.Count == 0 ? string.Empty : " " + string.Join(" ", attrsXaml);
+                var sb = new System.Text.StringBuilder();
+                sb.Append($"<custom:{nomType}{attrs}>\n    <StackPanel>");
+                foreach (string ligne in lignesContenu)
+                    sb.Append($"\n        <TextBlock Text=\"{EchappementXmlGen(ligne)}\" />");
+                sb.Append($"\n    </StackPanel>\n</custom:{nomType}>");
+                genXaml.Text = sb.ToString();
+                string enfants = string.Join(", ",
+                    lignesContenu.Select(l => $"new TextBlock {{ Text = \"{EchappementCSharpGen(l)}\" }}"));
+                lignesCs.Add($"controle.Content = new StackPanel {{ Children = {{ {enfants} }} }};");
+            }
             genCs.Text = lignesCs.Count == 0
                 ? $"var controle = new {nomType}();"
                 : $"var controle = new {nomType}();\n" + string.Join("\n", lignesCs);
         }
+
+        private static string EchappementXmlGen(string texte) =>
+            texte.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
 
         // Comparaison qui supporte NaN (double.NaN == double.NaN est faux
         // avec ==, vrai avec Equals) et les pinceaux (même couleur).
@@ -2296,6 +2873,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                 // visite + blocs de code à jour dans la langue
                 // courante, avant de l'afficher.
                 InitialiserPageSiPremiereVisite(nom);
+                RemplirLiensPartages(nom);
                 RemplirCodesCopierColler(nom);
                 cible.Visibility = Visibility.Visible;
             }
@@ -2330,12 +2908,67 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                 }
             }
             bool accueil = nom == "Home";
-            navAccueil.Background = accueil
-                ? TryFindResource("ThemeAccent") as Brush ?? Brushes.Transparent
-                : Brushes.Transparent;
-            navAccueilTexte.Foreground = accueil
-                ? Brushes.Black
-                : TryFindResource("ThemeForeground") as Brush ?? Brushes.Black;
+            // v58 : références dynamiques au lieu d'instantanés de
+            // pinceaux — avant, un changement de thème laissait
+            // l'ancien accent (et un noir codé en dur, faux en
+            // Light/Green où AccentForeground est blanc) jusqu'à
+            // la prochaine navigation.
+            if (accueil)
+            {
+                navAccueil.SetResourceReference(Border.BackgroundProperty, "ThemeAccent");
+                navAccueilTexte.SetResourceReference(TextBlock.ForegroundProperty, "ThemeAccentForeground");
+            }
+            else
+            {
+                navAccueil.Background = Brushes.Transparent;
+                navAccueilTexte.SetResourceReference(TextBlock.ForegroundProperty, "ThemeForeground");
+            }
+        }
+
+        // Survol du bouton Accueil (v58) : fond ThemeBorder au
+        // passage, restauré à la sortie (accent si on est dessus).
+        private void NavAccueil_MouseEnter(object sender, MouseEventArgs e)
+        {
+            if (navAccueil == null) return;
+            if (_pageCourante != "Home")
+                navAccueil.SetResourceReference(Border.BackgroundProperty, "ThemeBorder");
+        }
+
+        private void NavAccueil_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (navAccueil == null) return;
+            if (_pageCourante == "Home")
+                navAccueil.SetResourceReference(Border.BackgroundProperty, "ThemeAccent");
+            else
+                navAccueil.Background = Brushes.Transparent;
+        }
+
+        // Fond de survol des lignes de navigation (v58, nouvelle
+        // DP ItemHoverBackground) : une valeur par thème, assez
+        // visible sur la surface du thème et assez claire pour le
+        // texte noir forcé au survol.
+        private void AppliquerItemHoverNav()
+        {
+            string hex = ThemeManager.CurrentName switch
+            {
+                "Dark" => "#FF7FA8C9",
+                "Green" => "#FF9FD68F",
+                "Sunset" => "#FFFFC48F",
+                _ => "#FFBBDEFB",
+            };
+            var pinceau = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            foreach (ListBoxCustom liste in new[] { navControles, navSystemes, navPartages, navGenerateur })
+                if (liste != null) liste.ItemHoverBackground = pinceau;
+        }
+
+        // Après chaque application de thème (v58) : l'accueil suit
+        // par référence dynamique, on resynchronise quand même la
+        // navigation et les valeurs de survol par thème.
+        private void ApresChangementTheme()
+        {
+            ActualiserThemeActuel();
+            AppliquerItemHoverNav();
+            SynchroNavGen(_pageCourante);
         }
 
         // v54 (V15) : listes de navigation déjà construites, par
@@ -2451,6 +3084,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             ActualiserColorConfirme();
             ActualiserColorJournal();
             ActualiserTimeJournal();
+            ActualiserAutoJournal();
         }
 
         // Tampons de version (v52) : « v51 — 31 contrôles » /
@@ -2682,7 +3316,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             // RA6.1 : SelectionChanged peut partir pendant l'initialisation.
             if (themeCombo == null) return;
             if (themeCombo.SelectedItem is ChoixTheme choix && ThemeManager.ApplyTheme(choix.Cle))
-                ActualiserThemeActuel();
+                ApresChangementTheme();
         }
 
         // v54 (V15) : même garde que ReconstruireNav — le sélecteur de
@@ -2749,7 +3383,8 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             string texte = filtre.Trim();
             var parControle = _indexRecherche.Where(entree =>
                 entree.Propriete.Length == 0
-                && entree.Controle.Contains(texte, StringComparison.OrdinalIgnoreCase));
+                && (entree.Controle.Contains(texte, StringComparison.OrdinalIgnoreCase)
+                    || NomPage(entree.Controle).Contains(texte, StringComparison.OrdinalIgnoreCase)));
             var parPropriete = _indexRecherche.Where(entree =>
                 entree.Propriete.Length > 0
                 && entree.Propriete.Contains(texte, StringComparison.OrdinalIgnoreCase));
@@ -3042,6 +3677,26 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             txtColorJournal.Text = LanguageManager.Format("t1486", _colorJournalOuvertures, _colorJournalFermetures, _colorJournalDernier);
         }
 
+        private void AutoJournalDemo_DropDownOpened(object sender, RoutedEventArgs e)
+        {
+            _autoJournalOuvertures++;
+            _autoJournalDernier = "DropDownOpened";
+            ActualiserAutoJournal();
+        }
+
+        private void AutoJournalDemo_DropDownClosed(object sender, RoutedEventArgs e)
+        {
+            _autoJournalFermetures++;
+            _autoJournalDernier = "DropDownClosed";
+            ActualiserAutoJournal();
+        }
+
+        private void ActualiserAutoJournal()
+        {
+            if (txtAutoJournal == null || _autoJournalOuvertures + _autoJournalFermetures == 0) return;
+            txtAutoJournal.Text = LanguageManager.Format("t1486", _autoJournalOuvertures, _autoJournalFermetures, _autoJournalDernier);
+        }
+
         private void TimeJournalDemo_DropDownOpened(object sender, RoutedEventArgs e)
         {
             _timeJournalOuvertures++;
@@ -3095,7 +3750,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             ThemeManager.RegisterTheme("Perso", perso);
             if (!ThemeManager.ApplyTheme("Perso")) return;
             ReconstruireThemesCombo();
-            ActualiserThemeActuel();
+            ApresChangementTheme();
         }
 
         private void LangueCouleurDemo_Click(object sender, RoutedEventArgs e)
@@ -3447,7 +4102,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
         {
             if (sender is not Button bouton || bouton.Tag is not string nom) return;
             if (!ThemeManager.ApplyTheme(nom)) return;
-            ActualiserThemeActuel();
+            ApresChangementTheme();
         }
 
         // E1 (v53) : le playground « Créer ton thème » — l'aperçu suit
@@ -3457,11 +4112,38 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             if (themePersoApercu == null || themePersoFond == null || themePersoSurface == null
                 || themePersoTexte == null || themePersoAccent == null
                 || themePersoApercuTitre == null || themePersoApercuSecondaire == null
-                || themePersoApercuBouton == null) return;
-            themePersoApercu.Background = new SolidColorBrush(themePersoFond.SelectedColor);
-            themePersoApercuTitre.Foreground = new SolidColorBrush(themePersoTexte.SelectedColor);
-            themePersoApercuSecondaire.Foreground = new SolidColorBrush(themePersoTexte.SelectedColor);
-            themePersoApercuBouton.Background = new SolidColorBrush(themePersoAccent.SelectedColor);
+                || themePersoApercuBouton == null || themePersoApercuSurface == null) return;
+            Color fond = themePersoFond.SelectedColor;
+            Color texte = themePersoTexte.SelectedColor;
+            Color accent = themePersoAccent.SelectedColor;
+            themePersoApercu.Background = new SolidColorBrush(fond);
+            // v58 : la surface choisie est enfin appliquée à un
+            // élément de l'aperçu (la carte intérieure) — avant,
+            // on choisissait une surface sans jamais la voir. Le
+            // secondaire est mélangé, la bordure suit l'accent, le
+            // texte du bouton suit la luminance de l'accent.
+            themePersoApercuSurface.Background = new SolidColorBrush(themePersoSurface.SelectedColor);
+            themePersoApercuSurface.BorderBrush = new SolidColorBrush(MelangerCouleurs(accent, fond, 0.5));
+            themePersoApercu.BorderBrush = new SolidColorBrush(MelangerCouleurs(accent, fond, 0.5));
+            themePersoApercuTitre.Foreground = new SolidColorBrush(texte);
+            themePersoApercuSecondaire.Foreground = new SolidColorBrush(MelangerCouleurs(texte, fond, 0.4));
+            themePersoApercuBouton.Background = new SolidColorBrush(accent);
+            themePersoApercuBouton.Foreground = TexteLisibleSur(accent);
+        }
+
+        // Noir ou blanc selon la luminance du fond (v58).
+        private static Brush TexteLisibleSur(Color fond)
+        {
+            double luminance = (0.299 * fond.R + 0.587 * fond.G + 0.114 * fond.B) / 255.0;
+            return luminance > 0.6 ? Brushes.Black : Brushes.White;
+        }
+
+        // Aperçu CloneTheme (v58) : le texte du bouton accent suit
+        // la luminance de l'accent cloné.
+        private void CloneAccent_Changed(object sender, RoutedEventArgs e)
+        {
+            if (cloneAccent == null || cloneApercuBouton == null) return;
+            cloneApercuBouton.Foreground = TexteLisibleSur(cloneAccent.SelectedColor);
         }
 
         // E1 (v53) : « Appliquer mon thème » — enregistre le thème sous
@@ -3482,14 +4164,14 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             perso.Background = new SolidColorBrush(fond);
             perso.Surface = new SolidColorBrush(surface);
             perso.Foreground = new SolidColorBrush(texte);
-            perso.ForegroundSecondary = new SolidColorBrush(texte);
+            perso.ForegroundSecondary = new SolidColorBrush(MelangerCouleurs(texte, fond, 0.4));
             perso.Accent = new SolidColorBrush(accent);
-            perso.AccentForeground = Brushes.White;
+            perso.AccentForeground = TexteLisibleSur(accent);
             perso.Border = new SolidColorBrush(MelangerCouleurs(accent, fond, 0.5));
             ThemeManager.RegisterTheme("Custom", perso);
             if (!ThemeManager.ApplyTheme("Custom")) return;
             ReconstruireThemesCombo();
-            ActualiserThemeActuel();
+            ApresChangementTheme();
         }
 
         // Mélange deux couleurs (0 = que a, 1 = que b).

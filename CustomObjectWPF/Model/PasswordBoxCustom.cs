@@ -45,6 +45,11 @@ public class PasswordBoxCustom : Control
     /// frappe, sans avoir à écrire Mode=TwoWay. Synchronisé dans les
     /// deux sens avec le champ interne (la frappe pose la valeur
     /// avec SetCurrentValue, donc le Binding survit).
+    /// Posé en code (ou par Binding) plus long que MaxLength, il
+    /// est conservé tel quel et affiché en entier : c'est le
+    /// précédent du PasswordBox WPF, où MaxLength contraint la
+    /// frappe et le collage, pas les poses en code (v58, W14 —
+    /// voir MaxLength).
     /// </summary>
     public static readonly DependencyProperty PasswordProperty =
         DependencyProperty.Register(
@@ -97,7 +102,7 @@ public class PasswordBoxCustom : Control
             nameof(WatermarkColor),
             typeof(Brush),
             typeof(PasswordBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
     /// <summary>
@@ -111,14 +116,48 @@ public class PasswordBoxCustom : Control
             new PropertyMetadata('●'));
 
     /// <summary>
-    /// Longueur max du mot de passe (0 = illimitée).
+    /// Longueur max du mot de passe (0 = illimitée, négatif ramené
+    /// à 0). Précédent WPF (v58, W14) : MaxLength contraint la
+    /// frappe et le collage dans le champ interne, comme le
+    /// PasswordBox natif — un Password posé en code plus long
+    /// n'est PAS tronqué, il s'affiche en entier (SyncPasswordToInner
+    /// lève temporairement la limite du champ interne pour la
+    /// pose, puis la remet). La frappe suivante suit alors le
+    /// comportement natif : saisie bloquée / tronquée par le champ
+    /// interne tant que la longueur dépasse MaxLength, et la
+    /// propriété Password se resynchronise sur ce que le champ
+    /// contient. Changer MaxLength resynchronise l'affichage sur
+    /// Password (la propriété reste la source de vérité).
     /// </summary>
     public static readonly DependencyProperty MaxLengthProperty =
         DependencyProperty.Register(
             nameof(MaxLength),
             typeof(int),
             typeof(PasswordBoxCustom),
-            new PropertyMetadata(0));
+            new PropertyMetadata(0, OnMaxLengthChanged, CoerceMaxLength));
+
+    // MaxLength négatif : ramené à 0 (illimité) en valeur
+    // effective. Le PasswordBox natif refuse un MaxLength négatif
+    // (exception) : le pousser tel quel par le Binding du champ
+    // interne planterait au premier affichage.
+    private static object CoerceMaxLength(DependencyObject d, object baseValue)
+    {
+        return Math.Max(0, (int)baseValue);
+    }
+
+    private static void OnMaxLengthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // La limite a bougé : l'affichage se resynchronise sur
+        // Password (v58, W14) — sinon, baisser MaxLength sous la
+        // longueur actuelle laissait propriété et champ interne
+        // désynchronisés jusqu'à la prochaine frappe.
+        if (d is PasswordBoxCustom c) c.SyncPasswordToInner();
+    }
+
+    // Vrai si le mot de passe dépasse la limite (0 = illimitée).
+    // Logique pure, extraite en test console (v58, W14).
+    private static bool DepasseMaxLength(string? password, int maxLength) =>
+        maxLength > 0 && (password?.Length ?? 0) > maxLength;
 
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
@@ -361,7 +400,7 @@ public class PasswordBoxCustom : Control
         // par défaut). Posés avec SetCurrentValue : un Style ou une valeur
         // en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
@@ -598,7 +637,17 @@ public class PasswordBoxCustom : Control
 
     /// <summary>
     /// Copie Password dans le champ interne (si différent).
-    /// Appelé quand Password change en code et au chargement du template.
+    /// Appelé quand Password change en code, quand MaxLength
+    /// change, et au chargement du template.
+    /// Précédent WPF (v58, W14) : un mot de passe posé en code
+    /// plus long que MaxLength s'affiche en entier — MaxLength ne
+    /// contraint que la frappe. Pour que la pose ne soit pas
+    /// tronquée par le champ interne, sa limite est levée le
+    /// temps de la pose (SetCurrentValue : le Binding de
+    /// MaxLength survit), puis remise. La frappe suivante est
+    /// alors bloquée / tronquée par le champ interne, comme un
+    /// PasswordBox natif, et InnerPwd_PasswordChanged
+    /// resynchronise la propriété sur le contenu réel du champ.
     /// </summary>
     private void SyncPasswordToInner()
     {
@@ -609,7 +658,16 @@ public class PasswordBoxCustom : Control
             string pwd = Password ?? string.Empty;
             if (_innerPwd != null && _innerPwd.Password != pwd)
             {
-                _innerPwd.Password = pwd;
+                if (DepasseMaxLength(pwd, MaxLength))
+                {
+                    _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, 0);
+                    _innerPwd.Password = pwd;
+                    _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, MaxLength);
+                }
+                else
+                {
+                    _innerPwd.Password = pwd;
+                }
             }
         }
         finally
@@ -712,22 +770,37 @@ public class PasswordBoxCustom : Control
     }
 
     /// <summary>
-    /// Largeur désirée : si le conteneur ne donne pas de largeur
-    /// (Canvas, colonne Auto, StackPanel...), la largeur désirée
-    /// serait celle du mot de passe et le champ grandirait à chaque
-    /// lettre tapée. On plafonne à MinWidth (200 par défaut) : le
-    /// champ garde sa taille et le texte défile dedans, comme un
-    /// PasswordBox classique dans une grille.
+    /// Largeur désirée fixe (v58, harmonisation RA5.8 — même
+    /// principe que PasswordRevealCustom, demande de Samuel :
+    /// « même principe pour toutes les zones de texte »). Avant,
+    /// le plafond MinWidth ne s'appliquait que si le conteneur
+    /// donnait une largeur infinie ; avec une largeur finie
+    /// (StackPanel, colonne Auto mesurée finie...), la largeur
+    /// désirée suivait le mot de passe tapé et le champ grandissait.
+    /// Maintenant, quand Width est Auto, la largeur désirée est
+    /// MinWidth (200 par défaut, RA5.7), quelle que soit la
+    /// contrainte : le contenu ne pilote plus jamais la
+    /// largeur, les points défilent dans le PasswordBox interne (défilement natif). Width explicite : inchangé (le
+    /// système de layout l'applique). Parent qui étire
+    /// (Stretch) : inchangé (l'arrangement impose la largeur
+    /// du parent, fixe elle aussi). Hauteur : inchangée.
     /// </summary>
     protected override Size MeasureOverride(Size availableSize)
     {
         Size size = base.MeasureOverride(availableSize);
-
-        if (double.IsInfinity(availableSize.Width))
-        {
-            size.Width = MinWidth;
-        }
+        size.Width = LargeurDesireeFixe(Width, MinWidth, size.Width);
         return size;
+    }
+
+    // Largeur désirée quand Width est Auto : MinWidth sain,
+    // sinon la taille de base 200 (RA5.7). Width explicite :
+    // largeur de base inchangée (le layout applique Width).
+    // Même mécanisme que PasswordRevealCustom (RA5.8).
+    internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
+    {
+        if (!double.IsNaN(width)) return largeurBase;
+        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
+        return minWidth;
     }
 
     private Controls.ControlTemplate BuildTemplate()

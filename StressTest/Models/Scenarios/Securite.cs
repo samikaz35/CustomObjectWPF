@@ -1243,11 +1243,13 @@ public sealed class Sec16PasswordBoxLimites : ScenarioBase
 {
     public override string Id => "SEC-16";
     public override string Groupe => "Sécurité";
-    public override string Titre => "PasswordBox : MaxLength négatif, désynchronisation, PasswordChar nul";
+    public override string Titre => "PasswordBox/Reveal : MaxLength W14 (précédent WPF), PasswordChar nul";
     public override string Controle => "PasswordBoxCustom, PasswordRevealCustom";
     public override string Description =>
-        "MaxLength=-5, Password plus long que MaxLength posé en code (Password vs champ interne), " +
-        "PasswordChar='\\0', bascule révélation : l'état doit rester synchronisé et cohérent.";
+        "MaxLength=-5 (coercé 0), Password plus long que MaxLength posé en code : " +
+        "précédent WPF (v58, W14) — la valeur code est conservée ET affichée en entier " +
+        "(champ interne synchronisé), MaxLength ne contraint que la frappe ; baisse de " +
+        "MaxLength resynchronisée ; PasswordChar='\\0', bascule révélation sans perte.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1262,22 +1264,35 @@ public sealed class Sec16PasswordBoxLimites : ScenarioBase
         Controls.PasswordBox? interne = SecAide.TrouverEnfant<Controls.PasswordBox>(pwd);
         ctx.Verifier(interne != null, "PasswordBox interne introuvable.");
 
-        // MaxLength négatif : relayé par Binding au champ interne.
+        // MaxLength négatif (W14 v58) : coercé à 0 (illimité),
+        // jamais relayé tel quel au champ natif (qui le refuse).
         pwd.MaxLength = -5;
         await ctx.PomperAsync();
-        ctx.Journal($"MaxLength=-5 : relu propriété {pwd.MaxLength}, interne {interne!.MaxLength} (le Binding WPF avale les valeurs invalides).");
+        ctx.Journal($"MaxLength=-5 : relu propriété {pwd.MaxLength}, interne {interne!.MaxLength}.");
+        ctx.Verifier(pwd.MaxLength == 0 && interne.MaxLength == 0,
+            $"MaxLength=-5 : relu {pwd.MaxLength}/interne {interne.MaxLength}, attendu 0/0 (coercé, W14)");
         ctx.Verifier(pwd.IsVisible, "Le contrôle doit survivre à MaxLength négatif.");
 
-        // Password plus long que MaxLength, posé en code.
-        pwd.MaxLength = 4;
-        pwd.Password = "motdepasse";
+        // Password plus long que MaxLength, posé en code (W14) :
+        // précédent WPF — valeur conservée ET affichée en entier.
+        pwd.MaxLength = 8;
+        pwd.Password = "mot-de-passe-20-car!";
         await ctx.PomperAsync();
-        ctx.Journal($"MaxLength=4, Password posé « motdepasse » : propriété longueur {pwd.Password.Length}, interne longueur {interne.Password.Length}.");
-        ctx.Verifier(pwd.Password.Length == interne.Password.Length,
-            $"Désynchronisation : Password fait {pwd.Password.Length} caractères mais le champ interne en affiche {interne.Password.Length} " +
-            "(MaxLength tronque l'interne sans tronquer la propriété — un Binding lirait un mot de passe différent de celui affiché).");
-        ctx.Verifier(pwd.Password.Length <= 4,
-            $"Password dépasse MaxLength : {pwd.Password.Length} > 4 (posé en code, le MaxLength ne protège que la frappe).");
+        ctx.Journal($"MaxLength=8, Password code 20 car. : propriété {pwd.Password.Length}, interne {interne.Password.Length}.");
+        ctx.Verifier(pwd.Password.Length == 20,
+            $"W14 : Password code relu {pwd.Password.Length} caractères, attendu 20 conservés (pas de troncature code)");
+        ctx.Verifier(pwd.Password.Length == interne.Password.Length && interne.Password == pwd.Password,
+            $"Désynchronisation W14 : Password fait {pwd.Password.Length} caractères mais le champ interne en affiche {interne.Password.Length} " +
+            "(l'affichage doit montrer la valeur complète, comme le PasswordBox natif).");
+        // Baisse de MaxLength sous la longueur actuelle :
+        // l'affichage se resynchronise, rien n'est perdu.
+        pwd.MaxLength = 4;
+        await ctx.PomperAsync();
+        ctx.Journal($"MaxLength baissé à 4 : propriété {pwd.Password.Length}, interne {interne.Password.Length}, MaxLength interne {interne.MaxLength}.");
+        ctx.Verifier(pwd.Password.Length == 20 && interne.Password.Length == 20,
+            $"W14 baisse MaxLength : propriété {pwd.Password.Length}/interne {interne.Password.Length}, attendu 20/20 resynchronisés");
+        ctx.Verifier(interne.MaxLength == 4,
+            $"W14 : MaxLength interne relu {interne.MaxLength}, attendu 4 (la frappe suivante est contrainte par le natif)");
 
         // PasswordChar nul et exotique.
         pwd.MaxLength = 0;
@@ -1290,6 +1305,19 @@ public sealed class Sec16PasswordBoxLimites : ScenarioBase
 
         // Password en clair par conception (DP TwoWay v56) : constat journalisé.
         ctx.Journal($"Constat : Password est lisible en clair via la propriété ([{pwd.Password}]) — par conception v56 (bindable), à connaître avant de l'utiliser pour de vrais secrets.");
+
+        // PasswordReveal W14 : MaxLength=4, Password 8 posé en
+        // code — DP et champs internes à 8, bascule œil sans perte.
+        reveal.MaxLength = 4;
+        reveal.Password = "12345678";
+        await ctx.PomperAsync();
+        Controls.PasswordBox? revealInterne = SecAide.TrouverEnfant<Controls.PasswordBox>(reveal);
+        ctx.Journal($"Reveal W14 : DP {reveal.Password.Length} car., interne {revealInterne?.Password.Length}, MaxLength relu {reveal.MaxLength}.");
+        ctx.Verifier(reveal.Password.Length == 8 && revealInterne != null && revealInterne.Password.Length == 8,
+            $"Reveal W14 : DP {reveal.Password.Length}/interne {revealInterne?.Password.Length}, attendu 8/8 synchronisés");
+        reveal.MaxLength = -2;
+        ctx.Verifier(reveal.MaxLength == 0, $"Reveal MaxLength=-2 : relu {reveal.MaxLength}, attendu 0 coercé");
+        reveal.MaxLength = 0;
 
         // Bascule révélation : le texte clair apparaît puis disparaît.
         reveal.Password = "Visible123!";

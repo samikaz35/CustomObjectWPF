@@ -175,6 +175,14 @@ public static class ThemeManager
     /// <summary>Thème clair fourni (les défauts de Theme).</summary>
     public static Theme Light { get; } = new Theme { Name = "Light" };
 
+    /// <summary>
+    /// Thème par défaut (nouveau v58, W15) : Light. C'est la
+    /// retombée quand le thème actif est retiré du registre
+    /// (UnregisterTheme) — l'application ne reste jamais sur les
+    /// ressources d'un thème qui n'existe plus.
+    /// </summary>
+    public static Theme DefaultTheme => Light;
+
     /// <summary>Thème sombre fourni (fond #FF212121, accent cyan #FF00D1FF).</summary>
     public static Theme Dark { get; } = new Theme
     {
@@ -254,12 +262,28 @@ public static class ThemeManager
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Le nom du thème ne peut pas être vide.", nameof(name));
         ArgumentNullException.ThrowIfNull(theme);
+        // Remplacer le thème actif (v58, W15) : le nouveau thème
+        // est appliqué tout de suite — sinon Current pointerait
+        // sur l'ancienne instance, absente du registre, avec ses
+        // ressources encore en place (état orphelin).
+        bool remplaceActif = CurrentName != null
+            && string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
         _themes[name] = theme;
+        if (remplaceActif) Apply(theme, name);
     }
 
     /// <summary>
     /// Retire un thème du registre. Faux si le nom n'existe pas ou si
     /// c'est un thème fourni (les 4 thèmes fournis ne se retirent pas).
+    /// Retirer le thème ACTIF (v58, W15) : le thème par défaut
+    /// (Light, voir DefaultTheme) est appliqué immédiatement —
+    /// Current, CurrentName et les ressources suivent, et
+    /// ThemeChanged est levé. Avant, le retrait réussissait mais
+    /// Current et les ressources restaient sur le thème retiré
+    /// jusqu'au prochain ApplyTheme (état orphelin). Si le même
+    /// thème reste enregistré sous un autre nom, il reste actif
+    /// et CurrentName prend ce nom (aucun événement : le thème
+    /// n'a pas changé, seul son nom d'enregistrement a bougé).
     /// </summary>
     public static bool UnregisterTheme(string name)
     {
@@ -267,7 +291,25 @@ public static class ThemeManager
         if (!_themes.TryGetValue(name, out Theme? theme)) return false;
         if (ReferenceEquals(theme, Light) || ReferenceEquals(theme, Dark)
             || ReferenceEquals(theme, Green) || ReferenceEquals(theme, Sunset)) return false;
-        return _themes.Remove(name);
+        bool etaitActif = ReferenceEquals(Current, theme)
+            || string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
+        if (!_themes.Remove(name)) return false;
+        if (etaitActif)
+        {
+            string? autreNom = null;
+            if (Current != null)
+            {
+                foreach (KeyValuePair<string, Theme> paire in _themes)
+                {
+                    if (ReferenceEquals(paire.Value, Current)) { autreNom = paire.Key; break; }
+                }
+            }
+            if (autreNom != null)
+                CurrentName = autreNom;
+            else
+                Apply(DefaultTheme, "Light");
+        }
+        return true;
     }
 
     /// <summary>

@@ -176,7 +176,22 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(IsDropDownOpen),
             typeof(bool),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(false));
+            new PropertyMetadata(false, OnIsDropDownOpenChanged));
+
+    // Ouverture / fermeture de la liste (nouveau v58, W16) :
+    // même patron que ComboBoxCustom — le callback du DP est
+    // le seul endroit qui lève DropDownOpened / DropDownClosed,
+    // donc tous les chemins (frappe, code, Binding, clic
+    // extérieur qui referme la Popup via le binding TwoWay,
+    // retrait du parent) sont couverts, sans doublon.
+    private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is AutoCompleteBoxCustom box && !SilentUpdate.IsSilent)
+        {
+            box.RaiseEvent(new RoutedEventArgs(
+                (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, box));
+        }
+    }
 
     /// <summary>
     /// Hauteur max de la liste de suggestions (au-delà, elle défile).
@@ -229,7 +244,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(WatermarkColor),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
     /// <summary>
@@ -262,7 +277,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(SelectedSuggestionBackground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
@@ -343,7 +358,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(SuggestionHoverBackground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FFE5F1FB"))));
 
     /// <summary>
@@ -906,7 +921,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         // bordure grise, taille de base). Posés avec SetCurrentValue :
         // un Style ou une valeur en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetCurrentValue(BorderBrushProperty, new SolidColorBrush(
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FFABADB3")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         SetCurrentValue(MinWidthProperty, 200.0);
@@ -920,6 +935,10 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         // contre l'héritage. Un attribut en XAML reprend le dessus
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
+
+        // Retrait du parent liste ouverte (v58, VIE-02) : on ferme
+        // proprement au déchargement (voir OnUnloadedFermerPopup).
+        Unloaded += OnUnloadedFermerPopup;
 
         Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -990,6 +1009,19 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         }
     }
 
+    // Caches de résolution de chemin (nouveau v58, W7) : la
+    // recherche PropertyInfo par réflexion (segments du chemin,
+    // propriété par (type, nom), indexeurs par type) est faite
+    // UNE fois par couple, pas à chaque élément à chaque frappe
+    // (GetDisplayText roule sur toute la liste au filtrage).
+    // Les absences sont cachées aussi (null) : un chemin
+    // introuvable ne relance pas GetProperty à chaque élément.
+    // Caches statiques partagés par tous les AutoCompleteBoxCustom :
+    // un type ne change pas de propriétés en cours de route.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();
+
     /// <summary>
     /// Valeur d'un chemin sur un élément : chemin vide = l'élément
     /// lui-même ; sinon segments pointés ("Genre.Id"), chaque segment
@@ -998,6 +1030,9 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     /// Sert à DisplayMemberPath (même résolution que le
     /// ComboBoxCustom, RA5.8 ; avant la v57, seul un nom simple
     /// marchait et un getter qui lève plantait le filtrage).
+    /// La résolution par segments passe par les caches ci-dessus
+    /// (v58, W7) : "Nom.Length" se résout segment par segment
+    /// (Nom, puis Length sur la chaîne), comme "Genre.Nom".
     /// </summary>
     private static object? GetPathValue(object? item, string? path)
     {
@@ -1005,7 +1040,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         if (string.IsNullOrEmpty(path)) return item;
 
         object? current = item;
-        foreach (string segment in path.Split('.'))
+        foreach (string segment in _cacheSegmentsChemin.GetOrAdd(path, static p => p.Split('.')))
         {
             if (current == null) return null;
             current = ResolvePathSegment(current, segment);
@@ -1035,26 +1070,38 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         if (current is System.Collections.IDictionary dictionary)
             return dictionary.Contains(name) ? dictionary[name] : null;
 
-        PropertyInfo? property;
-        try
-        {
-            property = current.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-        }
-        catch (AmbiguousMatchException)
-        {
-            property = null;
-            foreach (PropertyInfo candidate in current.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        // Recherche cachée par (type, nom) (v58, W7) : GetProperty
+        // et le repli AmbiguousMatch ne roulent qu'une fois par
+        // couple ; une propriété inutilisable (absente, non
+        // lisible, indexeur) est cachée comme null.
+        PropertyInfo? property = _cacheProprietesChemin.GetOrAdd(
+            (current.GetType(), name),
+            static cle =>
             {
-                if (candidate.Name == name && candidate.GetIndexParameters().Length == 0)
+                PropertyInfo? candidate;
+                try
                 {
-                    property = candidate;
-                    break;
+                    candidate = cle.Type.GetProperty(cle.Nom, BindingFlags.Public | BindingFlags.Instance);
                 }
-            }
-        }
+                catch (AmbiguousMatchException)
+                {
+                    candidate = null;
+                    foreach (PropertyInfo autre in cle.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                    {
+                        if (autre.Name == cle.Nom && autre.GetIndexParameters().Length == 0)
+                        {
+                            candidate = autre;
+                            break;
+                        }
+                    }
+                }
 
-        if (property == null || !property.CanRead || property.GetIndexParameters().Length != 0)
-            return null;
+                if (candidate == null || !candidate.CanRead || candidate.GetIndexParameters().Length != 0)
+                    return null;
+                return candidate;
+            });
+
+        if (property == null) return null;
 
         try
         {
@@ -1071,17 +1118,42 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         if (current is System.Collections.IDictionary dictionary)
             return dictionary.Contains(key) ? dictionary[key] : null;
 
-        Type type = current.GetType();
+        // Indexeurs cachés par type (v58, W7) : les deux GetProperty
+        // ("Item" string / int) ne roulent qu'une fois par type ;
+        // un indexeur absent ou ambigu est caché comme null.
+        (PropertyInfo? stringIndexer, PropertyInfo? intIndexer, bool chaineAmbigue) = _cacheIndexeursChemin.GetOrAdd(
+            current.GetType(),
+            static type =>
+            {
+                PropertyInfo? parChaine;
+                bool ambigue = false;
+                try
+                {
+                    parChaine = type.GetProperty("Item", new[] { typeof(string) });
+                }
+                catch (AmbiguousMatchException)
+                {
+                    parChaine = null;
+                    ambigue = true;
+                }
 
-        PropertyInfo? stringIndexer;
-        try
-        {
-            stringIndexer = type.GetProperty("Item", new[] { typeof(string) });
-        }
-        catch (AmbiguousMatchException)
-        {
-            return null;
-        }
+                PropertyInfo? parEntier;
+                try
+                {
+                    parEntier = type.GetProperty("Item", new[] { typeof(int) });
+                }
+                catch (AmbiguousMatchException)
+                {
+                    parEntier = null;
+                }
+
+                return (parChaine, parEntier, ambigue);
+            });
+
+        // Indexeur string ambigu : null sans repli sur l'indexeur
+        // int, comme avant le cache (comportement établi).
+        if (chaineAmbigue) return null;
+
         if (stringIndexer != null)
         {
             try
@@ -1094,31 +1166,39 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             }
         }
 
-        if (int.TryParse(key, out int index))
+        if (int.TryParse(key, out int index) && intIndexer != null)
         {
-            PropertyInfo? intIndexer;
             try
             {
-                intIndexer = type.GetProperty("Item", new[] { typeof(int) });
+                return intIndexer.GetValue(current, new object[] { index });
             }
-            catch (AmbiguousMatchException)
+            catch
             {
                 return null;
-            }
-            if (intIndexer != null)
-            {
-                try
-                {
-                    return intIndexer.GetValue(current, new object[] { index });
-                }
-                catch
-                {
-                    return null;
-                }
             }
         }
 
         return null;
+    }
+
+    // Matérialise ItemsSource sans planter (v58, harmonisation
+    // W6/RA5.8 : même garde que MaterializeItems du
+    // ComboBoxCustom) : un énumérateur qui lève donne une source
+    // vide (aucune suggestion, Popup fermée) au lieu de planter
+    // la frappe qui a déclenché le filtrage.
+    private static List<object?> MaterialiserSourceSure(System.Collections.IEnumerable? source)
+    {
+        List<object?> items = new();
+        if (source == null) return items;
+        try
+        {
+            foreach (object? item in source) items.Add(item);
+        }
+        catch
+        {
+            return new List<object?>();
+        }
+        return items;
     }
 
     private bool MatchesFilter(object item, string filtre)
@@ -1152,7 +1232,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         {
             string filtre = Text ?? string.Empty;
             int limite = MaxSuggestions <= 0 ? int.MaxValue : MaxSuggestions;
-            foreach (object? item in ItemsSource)
+            foreach (object? item in MaterialiserSourceSure(ItemsSource))
             {
                 if (item == null) continue;
                 if (_suggestions.Count >= limite) break;
@@ -1217,6 +1297,47 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     #endregion
 
     #region Template et événements
+
+    /// <summary>
+    /// Se déclenche quand la liste de suggestions s'ouvre
+    /// (IsDropDownOpen passe à vrai) (nouveau v58, W16 :
+    /// symétrique du DropDownOpened du ComboBoxCustom).
+    /// En XAML : DropDownOpened="MonAuto_DropDownOpened".
+    /// </summary>
+    public static readonly RoutedEvent DropDownOpenedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DropDownOpened),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(AutoCompleteBoxCustom));
+
+    public event RoutedEventHandler DropDownOpened
+    {
+        add => AddHandler(DropDownOpenedEvent, value);
+        remove => RemoveHandler(DropDownOpenedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand la liste de suggestions se ferme
+    /// (IsDropDownOpen passe à faux : choix, Échap, clic
+    /// extérieur, retrait du parent) (nouveau v58, W16 :
+    /// symétrique du DropDownClosed du ComboBoxCustom — avant,
+    /// aucun événement public ne signalait la fermeture).
+    /// En XAML : DropDownClosed="MonAuto_DropDownClosed".
+    /// En code : monAuto.DropDownClosed += (s, e) => Valider(monAuto.Text);
+    /// </summary>
+    public static readonly RoutedEvent DropDownClosedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DropDownClosed),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(AutoCompleteBoxCustom));
+
+    public event RoutedEventHandler DropDownClosed
+    {
+        add => AddHandler(DropDownClosedEvent, value);
+        remove => RemoveHandler(DropDownClosedEvent, value);
+    }
 
     /// <summary>
     /// Événement levé quand on choisit une suggestion (clic, ou
@@ -1406,7 +1527,12 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     // (Même principe que SuivreCible du ComboBoxCustom.)
     private void Popup_Opened(object? sender, EventArgs e)
     {
+        // Garde VIE-02 (v58) : sans PresentationSource (contrôle
+        // déconnecté de l'arbre), PointToScreen lèverait
+        // InvalidOperationException — on ne démarre pas le suivi.
+        if (PresentationSource.FromVisual(this) == null) return;
         _dernierePosition = PointToScreen(new Point(0, 0));
+        LayoutUpdated -= SuivreCible;
         LayoutUpdated += SuivreCible;
     }
 
@@ -1415,9 +1541,27 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         LayoutUpdated -= SuivreCible;
     }
 
+    // Retrait du parent pendant que la liste est ouverte (v58,
+    // VIE-02) : on ferme proprement — IsDropDownOpen à faux lève
+    // DropDownClosed comme une fermeture normale (callback du
+    // DP, nouveau v58) et ferme la Popup (binding TwoWay), qui
+    // se désabonne de LayoutUpdated dans Popup_Closed. Sans ça,
+    // le suivi appelait PointToScreen sur un visuel déconnecté
+    // et plantait, et la Popup restait orpheline. Ré-ajouté au
+    // parent, le contrôle rouvre normalement.
+    private void OnUnloadedFermerPopup(object sender, RoutedEventArgs e)
+    {
+        LayoutUpdated -= SuivreCible;
+        if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
     private void SuivreCible(object? sender, EventArgs e)
     {
         if (_popup == null || !_popup.IsOpen) return;
+        // Garde VIE-02 (v58) : déconnecté de l'arbre (retrait du
+        // parent en cours), PointToScreen lèverait — on laisse
+        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
+        if (PresentationSource.FromVisual(this) == null) return;
 
         Point position = PointToScreen(new Point(0, 0));
         if (position != _dernierePosition)
@@ -1664,22 +1808,37 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     }
 
     /// <summary>
-    /// Largeur désirée : si le conteneur ne donne pas de largeur
-    /// (Canvas, colonne Auto, StackPanel...), la largeur désirée
-    /// serait celle du texte et le champ grandirait à chaque lettre
-    /// tapée. On plafonne à MinWidth (200 par défaut) : le champ
-    /// garde sa taille et le texte défile dedans, comme un TextBox
-    /// classique dans une grille.
+    /// Largeur désirée fixe (v58, harmonisation RA5.8 — même
+    /// principe que PasswordRevealCustom, demande de Samuel :
+    /// « même principe pour toutes les zones de texte »). Avant,
+    /// le plafond MinWidth ne s'appliquait que si le conteneur
+    /// donnait une largeur infinie ; avec une largeur finie
+    /// (StackPanel, colonne Auto mesurée finie...), la largeur
+    /// désirée suivait le texte tapé et le champ grandissait.
+    /// Maintenant, quand Width est Auto, la largeur désirée est
+    /// MinWidth (200 par défaut, RA5.7), quelle que soit la
+    /// contrainte : le contenu ne pilote plus jamais la
+    /// largeur, le texte défile dans le champ interne (PART_ContentHost, défilement natif du TextBox de base). Width explicite : inchangé (le
+    /// système de layout l'applique). Parent qui étire
+    /// (Stretch) : inchangé (l'arrangement impose la largeur
+    /// du parent, fixe elle aussi). Hauteur : inchangée.
     /// </summary>
     protected override Size MeasureOverride(Size availableSize)
     {
         Size size = base.MeasureOverride(availableSize);
-
-        if (double.IsInfinity(availableSize.Width))
-        {
-            size.Width = MinWidth;
-        }
+        size.Width = LargeurDesireeFixe(Width, MinWidth, size.Width);
         return size;
+    }
+
+    // Largeur désirée quand Width est Auto : MinWidth sain,
+    // sinon la taille de base 200 (RA5.7). Width explicite :
+    // largeur de base inchangée (le layout applique Width).
+    // Même mécanisme que PasswordRevealCustom (RA5.8).
+    internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)
+    {
+        if (!double.IsNaN(width)) return largeurBase;
+        if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
+        return minWidth;
     }
 
     #endregion

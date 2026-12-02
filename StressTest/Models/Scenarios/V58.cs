@@ -1,0 +1,1922 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using CustomObjectWPF.Model;
+
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
+
+// =====================================================================
+// Scénarios v58 — correctifs et nouveautés de la vague 1 (règle
+// 17.13 : chaque ajout librairie a son scénario qui le pousse à
+// bout). VAL-34 à VAL-43, TXT-15 à TXT-18, VIE-12, PERSO-13.
+//
+// Le harnais ne s'exécute que sous Windows : ces scénarios sont
+// prouvés ici par compilation + relecture ; le run de Samuel est
+// la preuve d'exécution.
+// =====================================================================
+
+/// <summary>Aides propres aux scénarios v58 (molette tunnel, clic
+/// souris réel positionné, géométrie, pastilles d'item).</summary>
+internal static class V58Aide
+{
+    /// <summary>Molette en tunnel (PreviewMouseWheel) levée sur
+    /// l'élément le plus profond : les arbitrages Preview des
+    /// propriétaires imbriqués reçoivent l'événement dans l'ordre
+    /// réel (racine → cible).</summary>
+    public static void LeverMolettePreview(UIElement cible, int delta)
+    {
+        var args = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, delta)
+        {
+            RoutedEvent = Mouse.PreviewMouseWheelEvent
+        };
+        cible.RaiseEvent(args);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    /// <summary>Clic gauche réel : place le curseur système sur le
+    /// point (coordonnées de l'élément), pompe (le MouseDevice
+    /// suit le curseur), puis lève Down/Up en tunnel sur
+    /// l'élément. Retourne faux si la source de présentation
+    /// manque.</summary>
+    public static async Task<bool> CliquerAsync(ContexteScenario ctx, FrameworkElement element, Point pointLocal)
+    {
+        if (PresentationSource.FromVisual(element) == null) return false;
+        Point ecran = element.PointToScreen(pointLocal);
+        SetCursorPos((int)Math.Round(ecran.X), (int)Math.Round(ecran.Y));
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(30);
+        var down = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent
+        };
+        element.RaiseEvent(down);
+        await ctx.PomperAsync();
+        var up = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent
+        };
+        element.RaiseEvent(up);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(30);
+        return true;
+    }
+
+    /// <summary>Boîte englobante de l'élément dans les coordonnées
+    /// de l'ancêtre.</summary>
+    public static Rect BoiteDans(FrameworkElement element, Visual ancetre)
+        => element.TransformToAncestor(ancetre).TransformBounds(new Rect(element.RenderSize));
+
+    /// <summary>Texte de la pastille d'item affichée dans un
+    /// conteneur de ligne (Border + TextBlock), ou null si aucune
+    /// pastille visible ne porte de texte.</summary>
+    public static string? TextePastilleItem(DependencyObject conteneur)
+    {
+        foreach (Border b in ValAide.TrouverTous<Border>(conteneur))
+        {
+            if (b.Visibility != Visibility.Visible) continue;
+            TextBlock? tb = ValAide.Trouver<TextBlock>(b);
+            if (tb != null && !string.IsNullOrEmpty(tb.Text)) return tb.Text;
+        }
+        return null;
+    }
+
+    /// <summary>Pastille (Border) du badge d'un contrôle : le
+    /// Border visible portant le texte de badge demandé.</summary>
+    public static Border? PastilleBadge(DependencyObject racine, string texte)
+    {
+        foreach (Border b in ValAide.TrouverTous<Border>(racine))
+        {
+            TextBlock? tb = ValAide.Trouver<TextBlock>(b);
+            if (tb != null && tb.Text == texte) return b;
+        }
+        return null;
+    }
+
+    public static T? Champ<T>(object objet, string nom) where T : class => TxtAide.Champ<T>(objet, nom);
+}
+
+// =====================================================================
+// VAL-34 — Molette : relais propriétaire unique (v58, lot B1)
+// =====================================================================
+public sealed class Val34MoletteRelais : ScenarioBase
+{
+    public override string Id => "VAL-34";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "Molette : relais au bout, propriétaire unique, deltas extrêmes";
+    public override string Controle => "ScrollViewerCustom, ListBoxCustom, RichTextBoxCustom, NumericUpDownCustom, ComboBoxCustom";
+    public override string Description =>
+        "Liste logique de 25 items dans une page défilante : 1 cran = +3 items, 9 crans = fin, " +
+        "cran suivant = la page défile (relais), relais symétrique vers le haut, liste au contenu " +
+        "(ScrollableHeight=0) relais immédiat, ScrollViewerCustom imbriqué, RichTextBox au bout " +
+        "(un seul relais), NumericUpDown molette désactivée/activée, dropdown ComboBox ouvert " +
+        "(1 cran = 3 items, pas de double pas), deltas haute résolution 60/1/0/int.MinValue.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    public override long SeuilLentMs => 20000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        // Page défilante haute de 4000 px de contenu, zone 300.
+        var page = new ScrollViewerCustom { Height = 300, Width = 500 };
+        var contenu = new StackPanel();
+        page.Content = contenu;
+        ctx.Zone.Children.Add(page);
+
+        var liste = new ListBoxCustom { Height = 180, Width = 300 };
+        for (int i = 0; i < 25; i++) liste.Items.Add($"Item {i}");
+        contenu.Children.Add(liste);
+        contenu.Children.Add(new Border { Height = 3000, Background = Brushes.LightGray });
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        page.UpdateLayout();
+
+        ScrollViewer? scrollListe = ValAide.Trouver<ScrollViewer>(liste);
+        ctx.Verifier(scrollListe != null, "ScrollViewer interne de la liste introuvable");
+        ListBoxItem? premierItem = liste.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem;
+        ctx.Verifier(premierItem != null, "Conteneur du premier item introuvable");
+        UIElement cible = premierItem!;
+
+        ctx.Journal($"Départ : liste offset {scrollListe!.VerticalOffset}/{scrollListe.ScrollableHeight}, page offset {page.VerticalOffset}/{page.ScrollableHeight}");
+        Exiger(scrollListe.ScrollableHeight > 0, $"Liste : ScrollableHeight {scrollListe.ScrollableHeight}, attendu > 0 (25 items, hauteur 180)");
+
+        // 1 cran bas (delta -120) = +3 items, page immobile.
+        V58Aide.LeverMolettePreview(cible, -120);
+        await ctx.PomperAsync();
+        ctx.Journal($"1 cran bas : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset}");
+        Exiger(scrollListe.VerticalOffset == 3,
+            $"1 cran bas : offset liste {scrollListe.VerticalOffset}, attendu 3 items");
+        Exiger(page.VerticalOffset == 0,
+            $"1 cran bas : offset page {page.VerticalOffset}, attendu 0 (propriétaire unique = la liste)");
+
+        // 9 crans au total = fin de la liste (25 items, ~9 visibles).
+        for (int i = 0; i < 8; i++) { V58Aide.LeverMolettePreview(cible, -120); await ctx.PomperAsync(); }
+        double finListe = scrollListe.ScrollableHeight;
+        ctx.Journal($"9 crans : liste {scrollListe.VerticalOffset}/{finListe}, page {page.VerticalOffset}");
+        Exiger(scrollListe.VerticalOffset >= finListe - 0.5,
+            $"9 crans : offset liste {scrollListe.VerticalOffset}, attendu fin {finListe}");
+        Exiger(page.VerticalOffset == 0,
+            $"9 crans : offset page {page.VerticalOffset}, attendu 0 (aucun relais avant la fin)");
+
+        // Cran suivant : relais — la page défile, la liste reste au bout.
+        double pageAvant = page.VerticalOffset;
+        V58Aide.LeverMolettePreview(cible, -120);
+        await ctx.PomperAsync();
+        ctx.Journal($"Cran de relais : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset} (avant {pageAvant})");
+        Exiger(page.VerticalOffset > pageAvant,
+            $"Relais bas : offset page {page.VerticalOffset}, attendu > {pageAvant} (la page prend le relais)");
+        Exiger(scrollListe.VerticalOffset >= finListe - 0.5,
+            $"Relais bas : offset liste {scrollListe.VerticalOffset}, attendu toujours au bout {finListe}");
+
+        // Relais symétrique vers le haut : liste au début, cran haut = page remonte.
+        scrollListe.ScrollToVerticalOffset(0);
+        page.ScrollToVerticalOffset(600);
+        await ctx.PomperAsync();
+        V58Aide.LeverMolettePreview(cible, 120);
+        await ctx.PomperAsync();
+        ctx.Journal($"Relais haut : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset} (600 avant)");
+        Exiger(scrollListe.VerticalOffset == 0,
+            $"Relais haut : offset liste {scrollListe.VerticalOffset}, attendu 0 (déjà au début)");
+        Exiger(page.VerticalOffset < 600,
+            $"Relais haut : offset page {page.VerticalOffset}, attendu < 600 (la page remonte)");
+
+        // Liste dimensionnée au contenu (ScrollableHeight=0, patron
+        // sidebar) : la page défile dès le premier cran.
+        var listeContenu = new ListBoxCustom { Width = 300 };
+        for (int i = 0; i < 5; i++) listeContenu.Items.Add($"Fixe {i}");
+        contenu.Children.Insert(0, listeContenu);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        ScrollViewer? scrollFixe = ValAide.Trouver<ScrollViewer>(listeContenu);
+        ListBoxItem? itemFixe = listeContenu.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem;
+        page.ScrollToVerticalOffset(0);
+        await ctx.PomperAsync();
+        ctx.Journal($"Liste au contenu : ScrollableHeight {scrollFixe?.ScrollableHeight}");
+        if (scrollFixe != null && itemFixe != null && scrollFixe.ScrollableHeight == 0)
+        {
+            V58Aide.LeverMolettePreview(itemFixe, -120);
+            await ctx.PomperAsync();
+            Exiger(page.VerticalOffset > 0,
+                $"Liste au contenu : offset page {page.VerticalOffset}, attendu > 0 dès le premier cran (relais immédiat)");
+        }
+        else
+        {
+            ctx.Journal("⚠ Liste au contenu : ScrollableHeight non nul dans le harnais, relais immédiat non prouvé ici (à confirmer visuellement).");
+        }
+        contenu.Children.Remove(listeContenu);
+
+        // ScrollViewerCustom imbriqué (Height=200) : défile seul
+        // tant qu'il peut, relais au bout.
+        var imbrique = new ScrollViewerCustom { Height = 200, Width = 300, Content = new Border { Height = 1500, Background = Brushes.LightBlue } };
+        contenu.Children.Insert(0, imbrique);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        page.ScrollToVerticalOffset(0);
+        imbrique.ScrollToVerticalOffset(0);
+        await ctx.PomperAsync();
+        V58Aide.LeverMolettePreview((UIElement)imbrique.Content, -120);
+        await ctx.PomperAsync();
+        ctx.Journal($"Imbriqué 1 cran : imbriqué {imbrique.VerticalOffset}, page {page.VerticalOffset}");
+        Exiger(imbrique.VerticalOffset > 0 && page.VerticalOffset == 0,
+            $"Imbriqué : offsets imbriqué {imbrique.VerticalOffset}/page {page.VerticalOffset}, attendu imbriqué seul");
+        imbrique.ScrollToVerticalOffset(imbrique.ScrollableHeight);
+        await ctx.PomperAsync();
+        V58Aide.LeverMolettePreview((UIElement)imbrique.Content, -120);
+        await ctx.PomperAsync();
+        Exiger(page.VerticalOffset > 0,
+            $"Imbriqué au bout : offset page {page.VerticalOffset}, attendu > 0 (relais)");
+        contenu.Children.Remove(imbrique);
+
+        // RichTextBox au bout : la page défile une fois (pas de
+        // double relais) ; aperçu Markdown au bout : idem.
+        var rtb = new RichTextBoxCustom { Width = 400, Height = 150, Text = TxtAide.ConstruireParagraphes(60) };
+        contenu.Children.Insert(0, rtb);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        RichTextBox? boite = TxtAide.BoiteInterne(rtb);
+        ctx.Verifier(boite != null, "Boîte interne RichTextBox introuvable");
+        boite!.ScrollToEnd();
+        page.ScrollToVerticalOffset(0);
+        await ctx.PomperAsync();
+        double pageAvantRtb = page.VerticalOffset;
+        V58Aide.LeverMolettePreview(boite, -120);
+        await ctx.PomperAsync();
+        ctx.Journal($"RichTextBox au bout, 1 cran : page {page.VerticalOffset} (avant {pageAvantRtb})");
+        Exiger(page.VerticalOffset > pageAvantRtb,
+            $"RichTextBox au bout : offset page {page.VerticalOffset}, attendu > {pageAvantRtb} (relais unique)");
+        double pageApresUn = page.VerticalOffset;
+        V58Aide.LeverMolettePreview(boite, -120);
+        await ctx.PomperAsync();
+        Exiger(page.VerticalOffset > pageApresUn,
+            $"RichTextBox au bout, 2e cran : offset page {page.VerticalOffset}, attendu > {pageApresUn} (relais continu, pas bloqué)");
+        contenu.Children.Remove(rtb);
+
+        // NumericUpDown : molette désactivée = page défile ;
+        // activée = valeur change, page immobile.
+        var num = new NumericUpDownCustom { Minimum = 0, Maximum = 100, Value = 50, Increment = 1, Width = 220, IsMouseWheelEnabled = false };
+        contenu.Children.Insert(0, num);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        page.ScrollToVerticalOffset(0);
+        await ctx.PomperAsync();
+        V58Aide.LeverMolettePreview(num, 120);
+        await ctx.PomperAsync();
+        ctx.Journal($"Numeric molette off : valeur {num.Value}, page {page.VerticalOffset}");
+        Exiger(num.Value == 50, $"Numeric molette off : valeur {num.Value}, attendu 50 inchangée");
+        Exiger(page.VerticalOffset > 0, $"Numeric molette off : offset page {page.VerticalOffset}, attendu > 0 (la page défile)");
+        num.IsMouseWheelEnabled = true;
+        double pageAvantNum = page.VerticalOffset;
+        V58Aide.LeverMolettePreview(num, 120);
+        await ctx.PomperAsync();
+        ctx.Journal($"Numeric molette on : valeur {num.Value}, page {page.VerticalOffset}");
+        Exiger(num.Value == 51, $"Numeric molette on : valeur {num.Value}, attendu 51");
+        Exiger(page.VerticalOffset == pageAvantNum,
+            $"Numeric molette on : offset page {page.VerticalOffset}, attendu {pageAvantNum} immobile (propriétaire unique)");
+        contenu.Children.Remove(num);
+
+        // Dropdown ComboBox ouvert : 1 cran = 3 items (pas de
+        // double pas dans la Popup).
+        var combo = new ComboBoxCustom { Width = 250, ItemsSource = Enumerable.Range(0, 30).Select(i => $"Choix {i}").ToList() };
+        contenu.Children.Insert(0, combo);
+        await ctx.PomperAsync();
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ListBox? listeCombo = ValAide.Partie<ListBox>(combo, "listBox");
+        ScrollViewer? scrollCombo = listeCombo != null ? ValAide.Trouver<ScrollViewer>(listeCombo) : null;
+        if (listeCombo != null && scrollCombo != null)
+        {
+            ListBoxItem? itemCombo = listeCombo.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem;
+            UIElement cibleCombo = itemCombo ?? (UIElement)listeCombo;
+            double avantCombo = scrollCombo.VerticalOffset;
+            V58Aide.LeverMolettePreview(cibleCombo, -120);
+            await ctx.PomperAsync();
+            ctx.Journal($"Combo dropdown 1 cran : offset {scrollCombo.VerticalOffset} (avant {avantCombo})");
+            Exiger(scrollCombo.VerticalOffset == avantCombo + 3,
+                $"Combo dropdown : offset {scrollCombo.VerticalOffset}, attendu {avantCombo + 3} (1 cran = 3 items, pas de double pas)");
+        }
+        else
+        {
+            fautes.Add("Combo dropdown : liste interne ou son ScrollViewer introuvable");
+        }
+        combo.IsDropDownOpen = false;
+        contenu.Children.Remove(combo);
+
+        // Deltas haute résolution et extrêmes, sur la liste
+        // principale revenue au début.
+        scrollListe.ScrollToVerticalOffset(0);
+        page.ScrollToVerticalOffset(0);
+        await ctx.PomperAsync();
+        V58Aide.LeverMolettePreview(cible, -60);
+        await ctx.PomperAsync();
+        ctx.Journal($"Delta -60 : liste {scrollListe.VerticalOffset}");
+        Exiger(scrollListe.VerticalOffset >= 1,
+            $"Delta -60 : offset liste {scrollListe.VerticalOffset}, attendu ≥ 1 (1 cran minimum haute résolution)");
+        double avantDelta1 = scrollListe.VerticalOffset;
+        V58Aide.LeverMolettePreview(cible, -1);
+        await ctx.PomperAsync();
+        Exiger(scrollListe.VerticalOffset > avantDelta1,
+            $"Delta -1 : offset liste {scrollListe.VerticalOffset}, attendu > {avantDelta1} (1 cran minimum)");
+        double avantDelta0 = scrollListe.VerticalOffset;
+        V58Aide.LeverMolettePreview(cible, 0);
+        await ctx.PomperAsync();
+        Exiger(scrollListe.VerticalOffset == avantDelta0,
+            $"Delta 0 : offset liste {scrollListe.VerticalOffset}, attendu {avantDelta0} inchangé");
+        try
+        {
+            V58Aide.LeverMolettePreview(cible, int.MinValue);
+            await ctx.PomperAsync();
+            ctx.Journal($"Delta int.MinValue : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset} (borné, pas de crash)");
+            Exiger(scrollListe.VerticalOffset >= 0 && scrollListe.VerticalOffset <= scrollListe.ScrollableHeight,
+                $"Delta int.MinValue : offset liste {scrollListe.VerticalOffset} hors [0, {scrollListe.ScrollableHeight}]");
+        }
+        catch (Exception ex)
+        {
+            fautes.Add($"Delta int.MinValue : exception {ex.GetType().Name} : {ex.Message}");
+        }
+
+        ctx.Journal("Shift+molette : défilement horizontal natif — non simulable par RaiseEvent (état clavier réel), à confirmer visuellement au run.");
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-35 — Badge Bottom (v58, lot B1)
+// =====================================================================
+public sealed class Val35BadgeBottom : ScenarioBase
+{
+    public override string Id => "VAL-35";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "Badge BottomRight/BottomLeft au vrai bas (grilles multi-rangées)";
+    public override string Controle => "RichTextBoxCustom, TextBoxCustom, RatingCustom";
+    public override string Description =>
+        "BadgePosition BottomRight/BottomLeft sur des hôtes multi-rangées : la pastille doit " +
+        "s'aligner au bas de l'hôte entier (pas au bas de la première rangée — le bug « badge " +
+        "affiché en haut »), TopRight inchangé, bascule de position à chaud, Rating BottomRight.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        void VerifierCoin(FrameworkElement hote, string nom, BadgePosition position)
+        {
+            Border? pastille = V58Aide.PastilleBadge(hote, "9");
+            if (pastille == null)
+            {
+                fautes.Add($"{nom} {position} : pastille « 9 » introuvable");
+                return;
+            }
+            Rect boite = V58Aide.BoiteDans(pastille, hote);
+            double hauteur = hote.ActualHeight;
+            bool enBas = position is BadgePosition.BottomRight or BadgePosition.BottomLeft;
+            bool aDroite = position is BadgePosition.TopRight or BadgePosition.BottomRight;
+            ctx.Journal($"{nom} {position} : pastille {boite}, hôte {hote.ActualWidth:0}×{hauteur:0}");
+            if (enBas)
+                Exiger(boite.Bottom > hauteur * 0.75,
+                    $"{nom} {position} : bas de pastille {boite.Bottom:0}, attendu > 75 % de la hauteur {hauteur:0} (vrai bas, pas première rangée)");
+            else
+                Exiger(boite.Top < hauteur * 0.25,
+                    $"{nom} {position} : haut de pastille {boite.Top:0}, attendu < 25 % de la hauteur {hauteur:0}");
+            if (aDroite)
+                Exiger(boite.Right > hote.ActualWidth * 0.75,
+                    $"{nom} {position} : droite de pastille {boite.Right:0}, attendu > 75 % de la largeur {hote.ActualWidth:0}");
+            else
+                Exiger(boite.Left < hote.ActualWidth * 0.25,
+                    $"{nom} {position} : gauche de pastille {boite.Left:0}, attendu < 25 % de la largeur {hote.ActualWidth:0}");
+        }
+
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+
+        var rtb = new RichTextBoxCustom { Width = 400, Height = 200, ShowToolbar = true, BadgeText = "9", BadgePosition = BadgePosition.BottomRight };
+        panneau.Children.Add(rtb);
+        var tb = new TextBoxCustom { Width = 400, Height = 120, BadgeText = "9", BadgePosition = BadgePosition.BottomLeft, Text = "ligne1\nligne2\nligne3" };
+        panneau.Children.Add(tb);
+        var rating = new RatingCustom { Maximum = 5, Value = 3, BadgeText = "9", BadgePosition = BadgePosition.BottomRight };
+        panneau.Children.Add(rating);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        panneau.UpdateLayout();
+
+        VerifierCoin(rtb, "RichTextBox", BadgePosition.BottomRight);
+        VerifierCoin(tb, "TextBox", BadgePosition.BottomLeft);
+        VerifierCoin(rating, "Rating", BadgePosition.BottomRight);
+
+        // TopRight inchangé (régression).
+        rtb.BadgePosition = BadgePosition.TopRight;
+        await ctx.PomperAsync();
+        VerifierCoin(rtb, "RichTextBox", BadgePosition.TopRight);
+
+        // Bascule à chaud TopRight → BottomRight sur hôte multi-rangées.
+        rtb.BadgePosition = BadgePosition.BottomRight;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(50);
+        VerifierCoin(rtb, "RichTextBox (bascule à chaud)", BadgePosition.BottomRight);
+
+        // BottomLeft à chaud sur le TextBox, puis retour BottomRight.
+        tb.BadgePosition = BadgePosition.TopLeft;
+        await ctx.PomperAsync();
+        VerifierCoin(tb, "TextBox (bascule à chaud)", BadgePosition.TopLeft);
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// TXT-15 — RichTextBox : surlignage et couleur de texte (v58)
+// =====================================================================
+public sealed class Txt15SurlignageCouleur : ScenarioBase
+{
+    public override string Id => "TXT-15";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Surlignage et couleur de texte : plage capturée, recoloration, Échap";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "À 400 px (barre en débordement) : sélectionner un passage, ouvrir le surligneur, " +
+        "appliquer une pastille (fond sur la plage), recolorer la même plage avec une 2e " +
+        "couleur sans resélectionner (plage capturée v58), fermer (sélection réduite, couleur " +
+        "visible). Couleur de texte : curseurs/pastilles itérés recolorient la même sélection, " +
+        "Échap dans la palette restaure la couleur d'ouverture.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var rtb = new RichTextBoxCustom { Width = 400, Height = 280, ShowToolbar = true, Text = "Le renard brun rapide saute par-dessus le chien paresseux." };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+
+        RichTextBox? boite = TxtAide.BoiteInterne(rtb);
+        ctx.Verifier(boite != null, "Boîte interne introuvable");
+        Button? btnSurligneur = V58Aide.Champ<Button>(rtb, "_btnSurligneur");
+        Button? btnCouleur = V58Aide.Champ<Button>(rtb, "_btnCouleurTexte");
+        ColorPickerCustom? pickerSurligneur = V58Aide.Champ<ColorPickerCustom>(rtb, "_pickerSurligneur");
+        ColorPickerCustom? pickerCouleur = V58Aide.Champ<ColorPickerCustom>(rtb, "_pickerCouleurTexte");
+        ctx.Verifier(btnSurligneur != null && btnCouleur != null && pickerSurligneur != null && pickerCouleur != null,
+            "Éléments de barre (surligneur/couleur) introuvables");
+
+        // Sélectionner « renard » (offset 3..9 dans le texte rendu).
+        void SelectionnerRenard()
+        {
+            TextPointer debut = boite!.Document.ContentStart.GetPositionAtOffset(3, LogicalDirection.Forward)!;
+            TextPointer fin = boite.Document.ContentStart.GetPositionAtOffset(9, LogicalDirection.Forward)!;
+            boite.Selection.Select(debut, fin);
+            boite.Focus();
+        }
+        Color? FondSelection()
+        {
+            var plage = new TextRange(boite!.Selection.Start, boite.Selection.End);
+            return (plage.GetPropertyValue(TextElement.BackgroundProperty) as SolidColorBrush)?.Color;
+        }
+        Color? CouleurSelection()
+        {
+            var plage = new TextRange(boite!.Selection.Start, boite.Selection.End);
+            return (plage.GetPropertyValue(TextElement.ForegroundProperty) as SolidColorBrush)?.Color;
+        }
+
+        SelectionnerRenard();
+        await ctx.PomperAsync();
+        ctx.Journal($"Sélection : « {boite!.Selection.Text} »");
+        Exiger(boite.Selection.Text == "renard", $"Sélection : « {boite.Selection.Text} », attendu « renard »");
+
+        // Surligneur : ouvrir, appliquer jaune, recolorer en cyan
+        // sans resélectionner (plage capturée).
+        ValAide.InvoquerPeer(btnSurligneur!);
+        await ctx.PomperAsync();
+        pickerSurligneur!.SelectedColor = Colors.Yellow;
+        await ctx.PomperAsync();
+        ctx.Journal($"Surligneur jaune : fond relu {FondSelection()}, sélection « {boite.Selection.Text} »");
+        Exiger(FondSelection() == Colors.Yellow,
+            $"Surligneur : fond relu {FondSelection()}, attendu Yellow sur la plage");
+        pickerSurligneur.SelectedColor = Colors.Cyan;
+        await ctx.PomperAsync();
+        ctx.Journal($"Surligneur cyan (2e pastille) : fond relu {FondSelection()}, sélection « {boite.Selection.Text} »");
+        Exiger(FondSelection() == Colors.Cyan,
+            $"Surligneur 2e pastille : fond relu {FondSelection()}, attendu Cyan (même plage recolorée, v58)");
+
+        // Fermer la popup : sélection réduite, couleur visible.
+        ValAide.InvoquerPeer(btnSurligneur!);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(50);
+        ctx.Journal($"Après fermeture : sélection vide {boite.Selection.IsEmpty}, texte « {boite.Selection.Text} »");
+        Exiger(boite.Selection.IsEmpty,
+            "Fermeture surligneur : sélection non réduite (le bleu de sélection masque le résultat)");
+        SelectionnerRenard();
+        await ctx.PomperAsync();
+        Exiger(FondSelection() == Colors.Cyan,
+            $"Après fermeture : fond relu {FondSelection()}, attendu Cyan toujours appliqué");
+
+        // Couleur de texte : itérations sur la même sélection.
+        ValAide.InvoquerPeer(btnCouleur!);
+        await ctx.PomperAsync();
+        pickerCouleur!.SelectedColor = Colors.Red;
+        await ctx.PomperAsync();
+        Exiger(CouleurSelection() == Colors.Red,
+            $"Couleur texte : relu {CouleurSelection()}, attendu Red");
+        pickerCouleur.SelectedColor = Colors.Blue;
+        await ctx.PomperAsync();
+        Exiger(CouleurSelection() == Colors.Blue,
+            $"Couleur texte itérée : relu {CouleurSelection()}, attendu Blue (même plage)");
+
+        // Échap dans la palette : restaure la couleur d'ouverture
+        // (bleu ici : couleur de la sélection à l'ouverture de la
+        // 2e session ci-dessous).
+        ValAide.InvoquerPeer(btnCouleur!); // fermer
+        await ctx.PomperAsync();
+        SelectionnerRenard();
+        await ctx.PomperAsync();
+        ValAide.InvoquerPeer(btnCouleur!); // rouvrir sur bleu
+        await ctx.PomperAsync();
+        pickerCouleur.SelectedColor = Colors.Green;
+        await ctx.PomperAsync();
+        Exiger(CouleurSelection() == Colors.Green,
+            $"Couleur texte session 2 : relu {CouleurSelection()}, attendu Green avant Échap");
+        ValAide.LeverTouche(pickerCouleur, Key.Escape);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(50);
+        ctx.Journal($"Après Échap palette : couleur relue {CouleurSelection()}, picker {pickerCouleur.SelectedColor}");
+        Exiger(CouleurSelection() == Colors.Blue,
+            $"Échap palette : couleur relue {CouleurSelection()}, attendu Blue restauré (couleur d'ouverture)");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// TXT-16 — RichTextBox : recherche et bascule à 400 px (v58)
+// =====================================================================
+public sealed class Txt16RechercheBascule : ScenarioBase
+{
+    public override string Id => "TXT-16";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Recherche (hamburger 400 px, aperçu, hors écran, Entrée) et bascule Source/Aperçu";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Bascule cachée tant que l'aperçu Markdown n'a jamais été activé, visible et épinglée " +
+        "à 400 px en mode Markdown, conservée au retour en Source. Recherche : popup ouverte " +
+        "depuis le bouton (ancrage v58), frappe = première occurrence sélectionnée, Entrée = " +
+        "suivante, recherche en aperçu Markdown (sélection dans le texte rendu), occurrence " +
+        "hors écran amenée à l'écran.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var rtb = new RichTextBoxCustom { Width = 400, Height = 300, ShowToolbar = true, Text = "# Titre\n\nLe mot cible apparaît ici, puis cible encore, et cible une troisième fois loin plus bas.\n\n" + TxtAide.ConstruireParagraphes(40) + "\n\nDernière cible tout en bas du document." };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+
+        ToggleButton? bascule = V58Aide.Champ<ToggleButton>(rtb, "_btnBasculeApercu");
+        Button? btnRecherche = V58Aide.Champ<Button>(rtb, "_btnRecherche");
+        TextBox? champRecherche = V58Aide.Champ<TextBox>(rtb, "_champRecherche");
+        System.Windows.Controls.Primitives.Popup? popupRecherche = V58Aide.Champ<System.Windows.Controls.Primitives.Popup>(rtb, "_popupRecherche");
+        ctx.Verifier(bascule != null && btnRecherche != null && champRecherche != null && popupRecherche != null,
+            "Éléments recherche/bascule introuvables");
+
+        // Bascule cachée avant tout aperçu Markdown.
+        ctx.Journal($"Bascule avant aperçu : Visibility {bascule!.Visibility}");
+        Exiger(bascule.Visibility != Visibility.Visible,
+            $"Bascule : Visibility {bascule.Visibility} avant tout MarkdownPreview, attendu cachée (mode plain)");
+
+        // Mode Markdown : bascule visible à 400 px.
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Journal($"Bascule en aperçu (400 px) : Visibility {bascule.Visibility}, parent {bascule.Parent?.GetType().Name}");
+        Exiger(bascule.Visibility == Visibility.Visible,
+            $"Bascule : Visibility {bascule.Visibility} en mode Markdown à 400 px, attendu Visible (épinglée)");
+
+        // Retour en Source : bascule conservée.
+        rtb.MarkdownPreview = false;
+        await ctx.PomperAsync();
+        Exiger(bascule.Visibility == Visibility.Visible,
+            $"Bascule : Visibility {bascule.Visibility} au retour en Source, attendu Visible (retour possible depuis la barre)");
+
+        // Recherche depuis le bouton à 400 px.
+        RichTextBox? boite = TxtAide.BoiteInterne(rtb);
+        ctx.Verifier(boite != null, "Boîte interne introuvable");
+        ValAide.InvoquerPeer(btnRecherche!);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Journal($"Popup recherche ouverte : {popupRecherche!.IsOpen}");
+        Exiger(popupRecherche.IsOpen,
+            "Recherche : popup non ouverte depuis le bouton à 400 px (ancrage hamburger, v58)");
+
+        champRecherche!.Text = "cible";
+        await ctx.PomperAsync();
+        ctx.Journal($"Frappe « cible » : sélection « {boite!.Selection.Text} », SearchText « {rtb.SearchText} »");
+        Exiger(rtb.SearchText == "cible", $"SearchText relu « {rtb.SearchText} », attendu « cible »");
+        Exiger(boite.Selection.Text == "cible",
+            $"Recherche : sélection « {boite.Selection.Text} », attendu première occurrence « cible »");
+
+        // Entrée = occurrence suivante.
+        TextPointer? premiere = boite.Selection.Start;
+        ValAide.LeverTouche(champRecherche, Key.Enter);
+        await ctx.PomperAsync();
+        ctx.Journal($"Entrée : sélection « {boite.Selection.Text} »");
+        Exiger(boite.Selection.Text == "cible" && boite.Selection.Start.CompareTo(premiere) > 0,
+            "Entrée recherche : la sélection n'a pas avancé à l'occurrence suivante");
+
+        // Occurrence hors écran amenée à l'écran : FindNext en
+        // boucle jusqu'à la dernière, le défilement suit.
+        double offsetAvant = boite.VerticalOffset;
+        for (int i = 0; i < 6; i++) { rtb.FindNext(); await ctx.PomperAsync(); }
+        ctx.Journal($"Après FindNext ×6 : sélection « {boite.Selection.Text} », offset {boite.VerticalOffset} (avant {offsetAvant})");
+        Exiger(boite.Selection.Text == "cible", $"FindNext : sélection « {boite.Selection.Text} », attendu « cible »");
+        Exiger(boite.VerticalOffset > offsetAvant,
+            $"Occurrence hors écran : offset {boite.VerticalOffset}, attendu > {offsetAvant} (amenée à l'écran)");
+
+        // Recherche en aperçu Markdown : sélection dans le rendu.
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        RichTextBox? apercu = TxtAide.BoiteApercu(rtb);
+        ctx.Verifier(apercu != null, "Boîte d'aperçu introuvable");
+        bool trouve = rtb.FindNext();
+        await ctx.PomperAsync();
+        ctx.Journal($"FindNext en aperçu : trouvé {trouve}, sélection aperçu « {apercu!.Selection.Text} »");
+        Exiger(trouve && apercu.Selection.Text == "cible",
+            $"Recherche en aperçu : trouvé {trouve}, sélection « {apercu.Selection.Text} », attendu « cible » dans le texte rendu");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// TXT-17 — RichTextBox : clic souris sur un bloc (v58)
+// =====================================================================
+public sealed class Txt17ClicBlocSouris : ScenarioBase
+{
+    public override string Id => "TXT-17";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Édition de bloc au clic souris : true ouvre, false ignore, passage à false confirme";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Clic souris réel (curseur positionné) sur un bloc de l'aperçu : MarkdownBlockEditingEnabled " +
+        "true → l'éditeur s'ouvre sur le bloc cliqué ; false → clic sans effet ; passage à false " +
+        "pendant l'édition souris → confirmation (texte appliqué, comme TXT-14). Complète TXT-14 " +
+        "qui ne couvre que F2.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        const string document = "# Titre\n\nPremier paragraphe cliquable.\n\nDeuxième paragraphe.";
+        var rtb = new RichTextBoxCustom { Width = 600, Height = 320, Text = document, MarkdownPreview = true };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(100);
+
+        RichTextBox? apercu = TxtAide.BoiteApercu(rtb);
+        ctx.Verifier(apercu != null && apercu.Document != null, "Aperçu introuvable");
+        apercu!.UpdateLayout();
+
+        Point PointDuPremierParagraphe()
+        {
+            Block? bloc = apercu!.Document!.Blocks.FirstBlock?.NextBlock;
+            TextPointer pos = bloc!.ContentStart.GetPositionAtOffset(3, LogicalDirection.Forward)!;
+            Rect rect = pos.GetCharacterRect(LogicalDirection.Forward);
+            return new Point(rect.Left + 4, rect.Top + rect.Height / 2);
+        }
+
+        // true : le clic ouvre l'édition du bloc.
+        bool clique = await V58Aide.CliquerAsync(ctx, apercu, PointDuPremierParagraphe());
+        TextBox? editeur = TxtAide.EditeurBloc(rtb);
+        if (editeur == null && clique)
+        {
+            // Un seul réessai (curseur déplacé par l'utilisateur
+            // pendant le run, layout tardif) avant de conclure.
+            ctx.Journal("Clic sans éditeur : réessai après re-layout.");
+            apercu.UpdateLayout();
+            await V58Aide.CliquerAsync(ctx, apercu, PointDuPremierParagraphe());
+            editeur = TxtAide.EditeurBloc(rtb);
+        }
+        ctx.Journal($"Clic true : éditeur {(editeur == null ? "absent" : "ouvert")}, contenu « {editeur?.Text} »");
+        Exiger(editeur != null, "Clic souris (true) : l'éditeur de bloc ne s'est pas ouvert");
+        if (editeur != null)
+        {
+            Exiger(editeur.Text.Contains("Premier paragraphe"),
+                $"Clic souris : éditeur sur « {editeur.Text} », attendu le premier paragraphe");
+            TxtAide.LeverTouche(editeur, Key.Escape, preview: true);
+            await ctx.PomperAsync();
+            Exiger(rtb.Text == document, $"Échap après clic : Text relu « {rtb.Text} », attendu inchangé");
+        }
+
+        // false : clic sans effet.
+        rtb.MarkdownBlockEditingEnabled = false;
+        await ctx.PomperAsync();
+        apercu.UpdateLayout();
+        await V58Aide.CliquerAsync(ctx, apercu, PointDuPremierParagraphe());
+        ctx.Journal($"Clic false : éditeur {(TxtAide.EditeurBloc(rtb) == null ? "absent" : "OUVERT")}");
+        Exiger(TxtAide.EditeurBloc(rtb) == null,
+            "Clic souris (false) : l'éditeur s'est ouvert, attendu aucun effet");
+        Exiger(rtb.Text == document, $"Clic false : Text relu « {rtb.Text} », attendu inchangé");
+
+        // Passage à false pendant l'édition souris : confirmation.
+        rtb.MarkdownBlockEditingEnabled = true;
+        await ctx.PomperAsync();
+        apercu.UpdateLayout();
+        await V58Aide.CliquerAsync(ctx, apercu, PointDuPremierParagraphe());
+        TextBox? editeur2 = TxtAide.EditeurBloc(rtb);
+        Exiger(editeur2 != null, "Reprise clic : l'éditeur ne s'est pas rouvert");
+        if (editeur2 != null)
+        {
+            editeur2.Text = "Paragraphe confirmé au clic.";
+            rtb.MarkdownBlockEditingEnabled = false;
+            await ctx.PomperAsync();
+            ctx.Journal($"Passage à false : éditeur {(TxtAide.EditeurBloc(rtb) == null ? "fermé" : "OUVERT")}, Text « {rtb.Text} »");
+            Exiger(TxtAide.EditeurBloc(rtb) == null,
+                "Passage à false pendant l'édition souris : éditeur encore ouvert, attendu fermé");
+            Exiger(rtb.Text.Contains("Paragraphe confirmé au clic."),
+                $"Passage à false : Text relu « {rtb.Text} », attendu édition confirmée appliquée");
+        }
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// TXT-18 — RichTextBox : frappe soutenue, compteurs exacts (v58)
+// =====================================================================
+public sealed class Txt18FrappeCompteurs : ScenarioBase
+{
+    public override string Id => "TXT-18";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Frappe soutenue sur ~100 000 caractères : compteurs exacts, sans lag";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Document d'environ 100 000 caractères, rafale d'insertions et d'effacements par le " +
+        "chemin d'édition réel : WordCount/CharacterCount relus égaux au comptage complet " +
+        "indépendant après la rafale (compteurs incrémentaux v58), durée de la rafale bornée.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    public override long SeuilLentMs => 20000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        string grandTexte = TxtAide.ConstruireTexte(100000);
+        var rtb = new RichTextBoxCustom { Width = 600, Height = 300, ShowToolbar = true, Text = grandTexte };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(100);
+
+        RichTextBox? boite = TxtAide.BoiteInterne(rtb);
+        ctx.Verifier(boite != null, "Boîte interne introuvable");
+        ctx.Journal($"Départ : {rtb.Text.Length} caractères, WordCount {rtb.WordCount}, CharacterCount {rtb.CharacterCount}");
+        Exiger(rtb.WordCount == TxtAide.CompterMotsIndependant(rtb.Text),
+            $"Départ : WordCount {rtb.WordCount}, comptage complet {TxtAide.CompterMotsIndependant(rtb.Text)}");
+
+        // Rafale : 300 insertions de mots à des positions variées
+        // + 100 effacements de plages, par InsertTextInRun (chemin
+        // d'édition réel : unités d'annulation, TextChanged).
+        long duree = await ctx.ChronometrerAsync("Rafale 300 insertions + 100 effacements (~100k car.)", async () =>
+        {
+            var rnd = new Random(58);
+            for (int i = 0; i < 300; i++)
+            {
+                int longueur = TxtAide.TexteDocument(boite!.Document).Length;
+                int offset = rnd.Next(0, Math.Max(1, longueur - 10));
+                TextPointer pos = boite.Document.ContentStart.GetPositionAtOffset(offset, LogicalDirection.Forward)!;
+                pos.InsertTextInRun(i % 3 == 0 ? " motinséré " : "x");
+                if (i % 50 == 0) await ctx.PomperAsync();
+            }
+            for (int i = 0; i < 100; i++)
+            {
+                int longueur = TxtAide.TexteDocument(boite!.Document).Length;
+                int offset = rnd.Next(0, Math.Max(1, longueur - 20));
+                TextPointer debut = boite.Document.ContentStart.GetPositionAtOffset(offset, LogicalDirection.Forward)!;
+                TextPointer fin = debut.GetPositionAtOffset(5, LogicalDirection.Forward)!;
+                new TextRange(debut, fin).Text = string.Empty;
+                if (i % 25 == 0) await ctx.PomperAsync();
+            }
+            await ctx.PomperAsync();
+        });
+        string texteFinal = rtb.Text;
+        int motsComplet = TxtAide.CompterMotsIndependant(texteFinal);
+        ctx.Journal($"Après rafale : {texteFinal.Length} caractères, WordCount {rtb.WordCount} (complet {motsComplet}), CharacterCount {rtb.CharacterCount}, {duree} ms");
+        Exiger(rtb.WordCount == motsComplet,
+            $"Compteurs incrémentaux : WordCount {rtb.WordCount}, comptage complet {motsComplet} (écart = bug incrémental)");
+        Exiger(rtb.CharacterCount == texteFinal.Length,
+            $"CharacterCount {rtb.CharacterCount}, attendu {texteFinal.Length} (longueur du texte relu)");
+        Exiger(duree < 15000,
+            $"Rafale sur ~100k caractères : {duree} ms, attendu < 15000 ms (aucun lag perceptible par frappe)");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-36 — TagBox : stabilité 30 s et collage Excel réel (v58)
+// =====================================================================
+public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
+{
+    public override string Id => "VAL-36";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "TagBox : repos 30 s sans oscillation, collage Excel 3×3, 1000 tags";
+    public override string Controle => "TagBoxCustom";
+    public override string Description =>
+        "TagBox affichée au repos 30 s : taille stable, aucun LayoutUpdated en boucle (le " +
+        "« glitch » d'oscillation du générateur). Collage presse-papiers réel d'une grille " +
+        "Excel 3×3 : 9 tags créés, doublons refusés restés dans le champ pour correction. " +
+        "Collage de 1000 tags : un seul rebuild perceptible (durée bornée).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    public override long SeuilLentMs => 60000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var tb = new TagBoxCustom { Width = 500 };
+        ctx.Zone.Children.Add(tb);
+        await ctx.PomperAsync();
+        tb.AddTagsFromText("alpha,beta,gamma");
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(300);
+        tb.UpdateLayout();
+
+        // Repos 30 s : échantillonnage taille + LayoutUpdated.
+        int layouts = 0;
+        EventHandler compteurLayout = (_, _) => layouts++;
+        tb.LayoutUpdated += compteurLayout;
+        double largeur0 = tb.ActualWidth, hauteur0 = tb.ActualHeight;
+        bool tailleStable = true;
+        try
+        {
+            for (int seconde = 0; seconde < 30; seconde++)
+            {
+                await ctx.AttendreAsync(1000);
+                if (Math.Abs(tb.ActualWidth - largeur0) > 0.5 || Math.Abs(tb.ActualHeight - hauteur0) > 0.5)
+                    tailleStable = false;
+                if (seconde % 10 == 9)
+                    ctx.Journal($"Repos {seconde + 1} s : taille {tb.ActualWidth:0}×{tb.ActualHeight:0}, LayoutUpdated cumulés {layouts}");
+            }
+        }
+        finally { tb.LayoutUpdated -= compteurLayout; }
+        ctx.Journal($"Repos 30 s : taille stable {tailleStable}, LayoutUpdated totaux {layouts}");
+        Exiger(tailleStable, $"Repos 30 s : taille passée de {largeur0:0}×{hauteur0:0} à {tb.ActualWidth:0}×{tb.ActualHeight:0} (oscillation)");
+        Exiger(layouts < 30,
+            $"Repos 30 s : {layouts} LayoutUpdated, attendu < 30 (aucune boucle de layout au repos)");
+
+        // Collage Excel 3×3 réel (presse-papiers + Paste).
+        TextBox? saisie = ValAide.Trouver<TextBox>(tb);
+        ctx.Verifier(saisie != null, "Champ de saisie TagBox introuvable");
+        tb.Tags = new ObservableCollection<string> { "g5" }; // g5 sera refusé (doublon)
+        await ctx.PomperAsync();
+        saisie!.Focus();
+        await ctx.PomperAsync();
+        Clipboard.SetText("g1\tg2\tg3\r\ng4\tg5\tg6\r\ng7\tg8\tg9");
+        saisie.Paste();
+        await ctx.PomperAsync();
+        ctx.Journal($"Collage 3×3 : Tags [{string.Join(",", tb.Tags!)}], champ relu « {saisie.Text} »");
+        Exiger(tb.Tags!.Count == 9,
+            $"Collage 3×3 : {tb.Tags.Count} tags, attendu 9 (g1..g9, g5 déjà présent compté une fois)");
+        Exiger(new[] { "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9" }.All(g => tb.Tags.Contains(g)),
+            $"Collage 3×3 : Tags [{string.Join(",", tb.Tags)}], attendu g1..g9");
+        Exiger(saisie.Text.Contains("g5"),
+            $"Collage 3×3 : champ relu « {saisie.Text} », attendu le doublon refusé « g5 » resté pour correction");
+
+        // Collage 1000 tags : durée bornée (rebuild unique).
+        tb.Tags = new ObservableCollection<string>();
+        await ctx.PomperAsync();
+        Clipboard.SetText(string.Join("\t", Enumerable.Range(0, 1000).Select(i => $"c{i}")));
+        long duree = await ctx.ChronometrerAsync("Collage 1000 tags", async () =>
+        {
+            saisie.Paste();
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"Collage 1000 : {tb.Tags.Count} tags en {duree} ms");
+        Exiger(tb.Tags.Count == 1000, $"Collage 1000 : {tb.Tags.Count} tags, attendu 1000");
+        Exiger(duree < 5000, $"Collage 1000 tags : {duree} ms, attendu < 5000 ms (un seul rebuild perceptible)");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VIE-12 — Toast : empilement stable et hôte déplacé (v58)
+// =====================================================================
+public sealed class Vie12ToastEmpilement : ScenarioBase
+{
+    public override string Id => "VIE-12";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Toast : empilement de 3 stable, hôte déplacé/redimensionné sans oscillation";
+    public override string Controle => "ToastCustom";
+    public override string Description =>
+        "Trois toasts persistants empilés (écart 8 px conservé, aucun recouvrement), hôte " +
+        "déplacé et redimensionné : positions suivent sans oscillation (le « glitch » v57), " +
+        "fermeture du toast du milieu : la pile redescend proprement.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var hote = new Grid { Width = 500, Height = 400 };
+        var carte = new Border { Width = 300, Height = 200, Background = Brushes.LightGray, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        hote.Children.Add(carte);
+        ctx.Zone.Children.Add(hote);
+        await ctx.PomperAsync();
+
+        ToastCustom.Show(carte, "Un", "Premier toast", ToastType.Info, 0);
+        ToastCustom.Show(carte, "Deux", "Deuxième toast", ToastType.Success, 0);
+        ToastCustom.Show(carte, "Trois", "Troisième toast", ToastType.Warning, 0);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(150);
+        hote.UpdateLayout();
+
+        List<ToastCustom> toasts = ValAide.TrouverTous<ToastCustom>(hote).Where(t => t.IsOpen).ToList();
+        ctx.Journal($"Toasts ouverts : {toasts.Count}");
+        Exiger(toasts.Count == 3, $"Empilement : {toasts.Count} toasts ouverts, attendu 3");
+        if (toasts.Count != 3) { ctx.Verifier(false, string.Join(" | ", fautes)); return; }
+
+        List<Rect> Boites() => toasts.Select(t => V58Aide.BoiteDans(t, hote)).OrderBy(r => r.Top).ToList();
+        List<Rect> boites = Boites();
+        for (int i = 0; i < boites.Count; i++) ctx.Journal($"Toast rang {i} : {boites[i]}");
+        for (int i = 1; i < boites.Count; i++)
+        {
+            double ecart = boites[i].Top - boites[i - 1].Bottom;
+            Exiger(ecart >= -1,
+                $"Empilement : rang {i} recouvre le précédent (écart {ecart:0.0} px, attendu ≥ 0, cible 8)");
+            Exiger(ecart <= 40,
+                $"Empilement : écart rang {i} = {ecart:0.0} px, attendu ≤ 40 (pile compacte, cible 8)");
+        }
+
+        // Hôte déplacé : les toasts suivent, sans oscillation
+        // (positions échantillonnées stables après le déplacement).
+        carte.Margin = new Thickness(80, 60, 0, 0);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(150);
+        hote.UpdateLayout();
+        List<Rect> apresDeplacement = Boites();
+        await ctx.AttendreAsync(400);
+        List<Rect> apresRepos = Boites();
+        for (int i = 0; i < 3; i++)
+        {
+            ctx.Journal($"Après déplacement rang {i} : {apresDeplacement[i]} → repos {apresRepos[i]}");
+            Exiger(Math.Abs(apresDeplacement[i].Top - apresRepos[i].Top) < 1 && Math.Abs(apresDeplacement[i].Left - apresRepos[i].Left) < 1,
+                $"Hôte déplacé : rang {i} a bougé au repos ({apresDeplacement[i]} → {apresRepos[i]}), oscillation");
+        }
+        Exiger(apresDeplacement[0].Left > boites[0].Left,
+            $"Hôte déplacé : premier toast à {apresDeplacement[0].Left:0}, attendu > {boites[0].Left:0} (suivi de l'hôte)");
+
+        // Hôte redimensionné : stabilité conservée.
+        carte.Width = 380; carte.Height = 260;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(200);
+        List<Rect> apresTaille = Boites();
+        await ctx.AttendreAsync(300);
+        List<Rect> apresTailleRepos = Boites();
+        for (int i = 0; i < 3; i++)
+            Exiger(Math.Abs(apresTaille[i].Top - apresTailleRepos[i].Top) < 1,
+                $"Hôte redimensionné : rang {i} instable au repos ({apresTaille[i].Top:0} → {apresTailleRepos[i].Top:0})");
+
+        // Fermeture du milieu : la pile redescend (2 toasts, pas de trou).
+        ToastCustom milieu = toasts.OrderBy(t => V58Aide.BoiteDans(t, hote).Top).ElementAt(1);
+        milieu.IsOpen = false;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(150);
+        List<Rect> restantes = Boites().Where((_, idx) => toasts.OrderBy(t => V58Aide.BoiteDans(t, hote).Top).ElementAt(idx).IsOpen).ToList();
+        List<ToastCustom> ouverts = toasts.Where(t => t.IsOpen).ToList();
+        ctx.Journal($"Après fermeture du milieu : {ouverts.Count} toasts ouverts");
+        Exiger(ouverts.Count == 2, $"Fermeture milieu : {ouverts.Count} toasts ouverts, attendu 2");
+        if (ouverts.Count == 2)
+        {
+            List<Rect> b2 = ouverts.Select(t => V58Aide.BoiteDans(t, hote)).OrderBy(r => r.Top).ToList();
+            double ecart2 = b2[1].Top - b2[0].Bottom;
+            Exiger(ecart2 >= -1 && ecart2 <= 40,
+                $"Pile après fermeture : écart {ecart2:0.0} px, attendu compact (redescente propre, pas de trou)");
+        }
+
+        foreach (ToastCustom t in toasts) t.IsOpen = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-37 — ToggleSwitch InvertOnOff (v58)
+// =====================================================================
+public sealed class Val37InvertOnOff : ScenarioBase
+{
+    public override string Id => "VAL-37";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "InvertOnOff : XAML dès le premier affichage, bascule à chaud, aucun événement";
+    public override string Controle => "ToggleSwitchCustom";
+    public override string Description =>
+        "InvertOnOff=True posé en XAML : libellé à gauche et pastille ON à gauche dès le " +
+        "premier affichage (pas de saut après chargement) ; bascule à chaud dans les deux " +
+        "sens ; InvertOnOff ne lève jamais Checked/Unchecked et ne change pas IsChecked.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        const string xaml =
+            "<custom:ToggleSwitchCustom xmlns:custom=\"clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF\" " +
+            "Content=\"Inversé\" InvertOnOff=\"True\" IsChecked=\"True\" />";
+        var toggle = (ToggleSwitchCustom)XamlReader.Parse(xaml);
+        ctx.Zone.Children.Add(toggle);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        toggle.UpdateLayout();
+
+        int coches = 0, decoches = 0;
+        toggle.Checked += (_, _) => coches++;
+        toggle.Unchecked += (_, _) => decoches++;
+
+        (double LibelleX, double PisteX, double PastilleX) Mesurer()
+        {
+            ContentPresenter? libelle = ValAide.Partie<ContentPresenter>(toggle, "contentPresenter");
+            Border? piste = ValAide.Partie<Border>(toggle, "switchTrack");
+            Border? pastille = ValAide.Partie<Border>(toggle, "switchThumb");
+            ctx.Verifier(libelle != null && piste != null && pastille != null, "Parties du ToggleSwitch introuvables");
+            return (V58Aide.BoiteDans(libelle!, toggle).Left,
+                    V58Aide.BoiteDans(piste!, toggle).Left,
+                    V58Aide.BoiteDans(pastille!, toggle).Left);
+        }
+
+        var m1 = Mesurer();
+        ctx.Journal($"XAML InvertOnOff=True, coché : libellé X {m1.LibelleX:0}, piste X {m1.PisteX:0}, pastille X {m1.PastilleX:0}");
+        Exiger(toggle.IsChecked == true, $"XAML : IsChecked relu {toggle.IsChecked}, attendu True");
+        Exiger(m1.LibelleX < m1.PisteX,
+            $"XAML inversé : libellé à {m1.LibelleX:0}, piste à {m1.PisteX:0}, attendu libellé à gauche dès le premier affichage");
+        Exiger(Math.Abs(m1.PastilleX - m1.PisteX) < 12,
+            $"XAML inversé coché : pastille à {m1.PastilleX:0}, piste à {m1.PisteX:0}, attendu pastille ON à gauche de la piste");
+
+        // Bascule à chaud vers false : libellé à droite, pastille
+        // ON à droite, aucun événement d'état.
+        toggle.InvertOnOff = false;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        toggle.UpdateLayout();
+        var m2 = Mesurer();
+        ctx.Journal($"À chaud false : libellé X {m2.LibelleX:0}, piste X {m2.PisteX:0}, pastille X {m2.PastilleX:0}, événements {coches}/{decoches}");
+        Exiger(m2.LibelleX > m2.PisteX,
+            $"À chaud false : libellé à {m2.LibelleX:0}, piste à {m2.PisteX:0}, attendu libellé à droite");
+        Exiger(m2.PastilleX > m2.PisteX + 8,
+            $"À chaud false coché : pastille à {m2.PastilleX:0}, attendu à droite de la piste ({m2.PisteX:0})");
+        Exiger(coches == 0 && decoches == 0,
+            $"InvertOnOff à chaud : Checked {coches}/Unchecked {decoches}, attendu 0/0 (affichage seulement)");
+        Exiger(toggle.IsChecked == true, $"À chaud false : IsChecked relu {toggle.IsChecked}, attendu True inchangé");
+
+        // Retour à chaud vers true + état décoché : pastille OFF à droite (inversé).
+        toggle.InvertOnOff = true;
+        toggle.IsChecked = false;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        toggle.UpdateLayout();
+        var m3 = Mesurer();
+        ctx.Journal($"À chaud true, décoché : libellé X {m3.LibelleX:0}, piste X {m3.PisteX:0}, pastille X {m3.PastilleX:0}");
+        Exiger(m3.LibelleX < m3.PisteX, $"À chaud true : libellé à {m3.LibelleX:0}, attendu à gauche");
+        Exiger(m3.PastilleX > m3.PisteX + 8,
+            $"Inversé décoché : pastille à {m3.PastilleX:0}, attendu à droite de la piste (OFF inversé)");
+        Exiger(decoches == 1 && coches == 0,
+            $"IsChecked=false : Unchecked {decoches}/Checked {coches}, attendu 1/0 (seul le vrai changement d'état lève)");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-38 — ListBox ItemBadgeTextPath (v58)
+// =====================================================================
+internal sealed class Val38Film : INotifyPropertyChanged
+{
+    private string _badge = string.Empty;
+    public string Titre { get; set; } = string.Empty;
+    public string Badge
+    {
+        get => _badge;
+        set { _badge = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Badge))); }
+    }
+    public Val38Detail Detail { get; set; } = new();
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+internal sealed class Val38Detail
+{
+    public string Texte { get; set; } = string.Empty;
+}
+
+internal sealed class Val38Piege
+{
+    public string Titre => "Piégé";
+    public string Badge => throw new InvalidOperationException("boom stress : getter badge piégé");
+}
+
+public sealed class Val38ItemBadgeTextPath : ScenarioBase
+{
+    public override string Id => "VAL-38";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "ItemBadgeTextPath : INPC à chaud, recyclage, chemin imbriqué, getter piégé";
+    public override string Controle => "ListBoxCustom";
+    public override string Description =>
+        "Pastilles par item via ItemBadgeTextPath : valeur initiale, modification INPC à chaud " +
+        "suivie par la pastille, recyclage au défilement (la pastille suit l'item, pas le " +
+        "conteneur), chemin imbriqué « Detail.Texte », getter qui lève (pastille cachée, pas " +
+        "de crash), chemin « \"\" » (aucune pastille), ItemsSource remplacé.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var films = new ObservableCollection<Val38Film>();
+        for (int i = 0; i < 60; i++)
+            films.Add(new Val38Film { Titre = $"Film {i}", Badge = $"B{i}", Detail = new Val38Detail { Texte = $"D{i}" } });
+
+        var liste = new ListBoxCustom
+        {
+            Height = 200, Width = 340,
+            ItemsSource = films,
+            DisplayMemberPath = "Titre",
+            ItemBadgeTextPath = "Badge"
+        };
+        ctx.Zone.Children.Add(liste);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(100);
+        liste.UpdateLayout();
+
+        string? Pastille(int index)
+        {
+            DependencyObject? conteneur = liste.ItemContainerGenerator.ContainerFromIndex(index);
+            return conteneur != null ? V58Aide.TextePastilleItem(conteneur) : null;
+        }
+
+        ctx.Journal($"Pastilles initiales : [0]={Pastille(0)}, [1]={Pastille(1)}, [2]={Pastille(2)}");
+        Exiger(Pastille(0) == "B0" && Pastille(1) == "B1" && Pastille(2) == "B2",
+            $"Initiales : [{Pastille(0)},{Pastille(1)},{Pastille(2)}], attendu [B0,B1,B2]");
+
+        // INPC à chaud.
+        films[1].Badge = "NOUVEAU";
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(50);
+        ctx.Journal($"INPC films[1].Badge=NOUVEAU → pastille {Pastille(1)}");
+        Exiger(Pastille(1) == "NOUVEAU",
+            $"INPC à chaud : pastille {Pastille(1)}, attendu NOUVEAU (Binding suit l'item, v58)");
+
+        // Recyclage : défiler loin, les pastilles suivent les items.
+        ScrollViewer? scroll = ValAide.Trouver<ScrollViewer>(liste);
+        ctx.Verifier(scroll != null, "ScrollViewer interne introuvable");
+        scroll!.ScrollToVerticalOffset(50);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(100);
+        liste.UpdateLayout();
+        ctx.Journal($"Après défilement 50 : pastilles [50]={Pastille(50)}, [55]={Pastille(55)}");
+        Exiger(Pastille(50) == "B50",
+            $"Recyclage : pastille item 50 = {Pastille(50)}, attendu B50 (suit l'item, pas le conteneur recyclé)");
+        Exiger(Pastille(55) == "B55",
+            $"Recyclage : pastille item 55 = {Pastille(55)}, attendu B55");
+        scroll.ScrollToVerticalOffset(0);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        Exiger(Pastille(0) == "B0" && Pastille(1) == "NOUVEAU",
+            $"Retour en haut : [{Pastille(0)},{Pastille(1)}], attendu [B0,NOUVEAU] (aucune pastille périmée)");
+
+        // Chemin imbriqué.
+        liste.ItemBadgeTextPath = "Detail.Texte";
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Journal($"Chemin imbriqué : pastille [0]={Pastille(0)}");
+        Exiger(Pastille(0) == "D0",
+            $"Chemin imbriqué Detail.Texte : pastille {Pastille(0)}, attendu D0");
+
+        // Getter piégé : pastille cachée, pas de crash.
+        liste.ItemBadgeTextPath = "Badge";
+        liste.ItemsSource = new List<object> { new Val38Piege(), new Val38Film { Titre = "Sain", Badge = "OK" } };
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Journal($"Getter piégé : pastille [0]={Pastille(0)}, [1]={Pastille(1)}");
+        Exiger(Pastille(0) == null,
+            $"Getter piégé : pastille {Pastille(0)}, attendu aucune (cachée, sans crash)");
+        Exiger(Pastille(1) == "OK",
+            $"Getter piégé : pastille saine {Pastille(1)}, attendu OK");
+
+        // Chemin vide : aucune pastille (pas le ToString de l'item).
+        liste.ItemsSource = films;
+        liste.ItemBadgeTextPath = "";
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Journal($"Chemin vide : pastille [0]={Pastille(0)}");
+        Exiger(Pastille(0) == null,
+            $"Chemin « \"\" » : pastille {Pastille(0)}, attendu aucune (v58 : chemin vide normalisé)");
+
+        // ItemsSource remplacé : pastilles du nouvel ensemble.
+        liste.ItemBadgeTextPath = "Badge";
+        liste.ItemsSource = new List<Val38Film> { new() { Titre = "Remplacé", Badge = "R1" } };
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        Exiger(Pastille(0) == "R1",
+            $"ItemsSource remplacé : pastille {Pastille(0)}, attendu R1");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-39 — PasswordReveal : frappe longue et W14 (v58)
+// =====================================================================
+public sealed class Val39PasswordRevealLong : ScenarioBase
+{
+    public override string Id => "VAL-39";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "PasswordReveal : mot de passe très long (largeur fixe, segments égaux), W14";
+    public override string Controle => "PasswordRevealCustom";
+    public override string Description =>
+        "Mot de passe de 200 caractères en StackPanel aligné à gauche : la largeur du contrôle " +
+        "ne bouge pas (défilement interne), les 4 segments de force restent égaux et alignés, " +
+        "W14 : MaxLength=4 avec Password de 8 posé en code (DP et champs à 8, frappe bloquée " +
+        "au-delà par le natif, effacement possible, bascule œil sans perte).";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var panneau = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        var reveal = new PasswordRevealCustom { Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
+        panneau.Children.Add(reveal);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        panneau.UpdateLayout();
+        double largeurAvant = reveal.ActualWidth;
+        ctx.Journal($"Largeur de départ : {largeurAvant:0}");
+
+        // Mot de passe très long posé en code (chemin W14/sync).
+        string longMdp = new string('x', 190) + "Abc123!@#9";
+        reveal.Password = longMdp;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(50);
+        panneau.UpdateLayout();
+        ctx.Journal($"Après 200 car. : largeur {reveal.ActualWidth:0}, DP {reveal.Password.Length} car., Strength {reveal.Strength}");
+        Exiger(reveal.Password.Length == 200,
+            $"Long mot de passe : DP {reveal.Password.Length} caractères, attendu 200");
+        Exiger(Math.Abs(reveal.ActualWidth - largeurAvant) < 1,
+            $"Largeur : {reveal.ActualWidth:0} après 200 caractères, attendu {largeurAvant:0} inchangée (taille fixe, v58)");
+
+        // Segments de force égaux.
+        List<double> largeursSegments = new();
+        for (int i = 0; i < 4; i++)
+        {
+            Border? seg = ValAide.Partie<Border>(reveal, "segment" + i);
+            if (seg != null) largeursSegments.Add(seg.ActualWidth);
+        }
+        ctx.Journal($"Segments : [{string.Join(", ", largeursSegments.Select(w => w.ToString("0.0", CultureInfo.InvariantCulture)))}]");
+        Exiger(largeursSegments.Count == 4,
+            $"Segments : {largeursSegments.Count} trouvés, attendu 4");
+        if (largeursSegments.Count == 4)
+            Exiger(largeursSegments.Max() - largeursSegments.Min() < 1.5,
+                $"Segments inégaux : [{string.Join(",", largeursSegments)}], attendu égaux à ±1,5 px");
+
+        // Révélé : le champ clair porte les 200 caractères, largeur stable.
+        reveal.IsPasswordRevealed = true;
+        await ctx.PomperAsync();
+        TextBox? clair = ValAide.Partie<TextBox>(reveal, "txtBox");
+        ctx.Journal($"Révélé : champ clair {clair?.Text.Length} car., largeur {reveal.ActualWidth:0}");
+        Exiger(clair != null && clair.Text.Length == 200,
+            $"Révélé : champ clair {clair?.Text.Length} caractères, attendu 200");
+        Exiger(Math.Abs(reveal.ActualWidth - largeurAvant) < 1,
+            $"Révélé : largeur {reveal.ActualWidth:0}, attendu {largeurAvant:0} inchangée");
+        reveal.IsPasswordRevealed = false;
+        await ctx.PomperAsync();
+
+        // W14 : MaxLength=4, Password 8 en code.
+        reveal.MaxLength = 4;
+        reveal.Password = "12345678";
+        await ctx.PomperAsync();
+        PasswordBox? interne = ValAide.Partie<PasswordBox>(reveal, "pwdBox");
+        ctx.Journal($"W14 : DP {reveal.Password.Length}, interne {interne?.Password.Length}, MaxLength interne {interne?.MaxLength}");
+        Exiger(reveal.Password.Length == 8 && interne != null && interne.Password.Length == 8,
+            $"W14 : DP {reveal.Password.Length}/interne {interne?.Password.Length}, attendu 8/8");
+        // Effacement possible, bascule œil sans perte.
+        reveal.IsPasswordRevealed = true;
+        await ctx.PomperAsync();
+        Exiger(clair != null && clair.Text == "12345678",
+            $"W14 révélé : champ clair « {clair?.Text} », attendu 12345678 sans perte");
+        reveal.IsPasswordRevealed = false;
+        await ctx.PomperAsync();
+        Exiger(reveal.Password == "12345678",
+            $"W14 remasqué : DP « {reveal.Password} », attendu 12345678");
+        reveal.MaxLength = 0;
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// PERSO-13 — IconColor et ItemHoverBackground (v58)
+// =====================================================================
+public sealed class Perso13IconColorHover : ScenarioBase
+{
+    public override string Id => "PERSO-13";
+    public override string Groupe => "Personnalisation extrême";
+    public override string Titre => "Rating IconColor (précédence) et ListBox ItemHoverBackground";
+    public override string Controle => "RatingCustom, ListBoxCustom";
+    public override string Description =>
+        "IconColor rouge : partie remplie rouge, partie vide inchangée (EmptyBrush) ; " +
+        "FilledBrush posée en plus prime sur IconColor (le spécifique gagne) ; IconColor " +
+        "retirée → retour à l'or. ItemHoverBackground : le trigger de survol des lignes " +
+        "lit la propriété (preuve structurelle du template + survol tenté).";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+
+        var rating = new RatingCustom { Maximum = 5, Value = 3, IconColor = Brushes.Red, EmptyBrush = Brushes.LightGray };
+        panneau.Children.Add(rating);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+
+        List<Color> CouleursIcones()
+            => ValAide.TrouverTous<Path>(rating)
+                .Select(p => (p.Fill as SolidColorBrush)?.Color)
+                .Where(c => c != null).Select(c => c!.Value).ToList();
+
+        List<Color> couleurs = CouleursIcones();
+        ctx.Journal($"IconColor rouge : couleurs des icônes [{string.Join(", ", couleurs)}]");
+        Exiger(couleurs.Contains(Colors.Red),
+            $"IconColor : aucune icône rouge parmi [{string.Join(",", couleurs)}], attendu partie remplie rouge");
+        Exiger(couleurs.Contains(Colors.LightGray),
+            $"IconColor : partie vide non grise parmi [{string.Join(",", couleurs)}] (IconColor ne teinte pas les vides)");
+
+        // FilledBrush prime sur IconColor.
+        rating.FilledBrush = Brushes.Blue;
+        await ctx.PomperAsync();
+        couleurs = CouleursIcones();
+        ctx.Journal($"FilledBrush bleu + IconColor rouge : [{string.Join(", ", couleurs)}]");
+        Exiger(couleurs.Contains(Colors.Blue) && !couleurs.Contains(Colors.Red),
+            $"Précédence : [{string.Join(",", couleurs)}], attendu bleu (FilledBrush) sans rouge (IconColor)");
+
+        // Retrait : retour à IconColor, puis à l'or.
+        rating.FilledBrush = null;
+        await ctx.PomperAsync();
+        couleurs = CouleursIcones();
+        Exiger(couleurs.Contains(Colors.Red),
+            $"FilledBrush retirée : [{string.Join(",", couleurs)}], attendu retour au rouge IconColor");
+        rating.IconColor = null;
+        await ctx.PomperAsync();
+        couleurs = CouleursIcones();
+        ctx.Journal($"IconColor retirée : [{string.Join(", ", couleurs)}]");
+        Exiger(couleurs.Contains(Colors.Gold),
+            $"IconColor retirée : [{string.Join(",", couleurs)}], attendu retour à l'or par défaut");
+
+        // ItemHoverBackground : preuve structurelle (trigger du
+        // template/style de ligne lié à la propriété) + survol.
+        var liste = new ListBoxCustom { Width = 300, Height = 160, ItemHoverBackground = Brushes.Orange };
+        for (int i = 0; i < 5; i++) liste.Items.Add($"Ligne {i}");
+        panneau.Children.Add(liste);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ListBoxItem? ligne = liste.ItemContainerGenerator.ContainerFromIndex(1) as ListBoxItem;
+        ctx.Verifier(ligne != null, "Conteneur de ligne introuvable");
+
+        bool triggerTrouve = false;
+        void InspecterTriggers(IEnumerable<TriggerBase>? triggers)
+        {
+            if (triggers == null) return;
+            foreach (TriggerBase t in triggers)
+            {
+                if (t is Trigger trig && trig.Property == UIElement.IsMouseOverProperty)
+                {
+                    foreach (SetterBase s in trig.Setters)
+                    {
+                        if (s is Setter setter && setter.Value is Binding b && b.Path?.Path == "ItemHoverBackground")
+                            triggerTrouve = true;
+                    }
+                }
+            }
+        }
+        InspecterTriggers(ligne!.Template?.Triggers);
+        InspecterTriggers(ligne.Style?.Triggers);
+        if (liste.ItemContainerStyle != null) InspecterTriggers(liste.ItemContainerStyle.Triggers);
+        ctx.Journal($"ItemHoverBackground : trigger IsMouseOver→ItemHoverBackground trouvé {triggerTrouve}, IsMouseOver ligne {ligne.IsMouseOver}");
+        Exiger(triggerTrouve,
+            "ItemHoverBackground : aucun trigger IsMouseOver lié à ItemHoverBackground dans le template/style de ligne");
+
+        // Survol tenté (le vrai survol dépend du curseur système ;
+        // si IsMouseOver passe à vrai, le fond doit suivre).
+        ValAide.LeverSouris(ligne, Mouse.MouseEnterEvent);
+        await ctx.PomperAsync();
+        ctx.Journal($"Après MouseEnter : IsMouseOver {ligne.IsMouseOver}, fond {ligne.Background}");
+        if (ligne.IsMouseOver)
+        {
+            Exiger(Equals((ligne.Background as SolidColorBrush)?.Color, Colors.Orange),
+                $"Survol : fond relu {ligne.Background}, attendu Orange (ItemHoverBackground)");
+        }
+        else
+        {
+            ctx.Journal("Survol réel non forcé par RaiseEvent (IsMouseOver système) : preuve structurelle ci-dessus + confirmation visuelle au run.");
+        }
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-40 — CornerRadius Slider/Tab/Divider/ScrollViewer (v58)
+// =====================================================================
+public sealed class Val40CornerRadius : ScenarioBase
+{
+    public override string Id => "VAL-40";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "CornerRadius général : 0/1000/asymétrique/null, clip ScrollViewer, TabPosition";
+    public override string Controle => "SliderCustom, TabControlCustom, DividerCustom, ScrollViewerCustom";
+    public override string Description =>
+        "CornerRadius général (v58) sur Slider/TabControl/Divider : relu tel quel (0, 1000, " +
+        "asymétrique), null = réglages fins conservés, le général prime quand il est posé ; " +
+        "TabControl CornerRadius avec TabPosition Left/Right/Bottom ; ScrollViewer " +
+        "CornerRadius=16 : contenu détouré (Clip), ScrollBarCornerRadius=0 explicite, " +
+        "BorderThickness/BorderBrush cadre dessiné, défauts sans cadre.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+        void TailleFinie(FrameworkElement el, string etape)
+            => Exiger(!double.IsNaN(el.DesiredSize.Width) && !double.IsNaN(el.DesiredSize.Height),
+                $"{etape} : DesiredSize {el.DesiredSize} contient NaN");
+
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+
+        // --- Slider ---
+        var slider = new SliderCustom { Width = 300, Minimum = 0, Maximum = 100, Value = 40 };
+        panneau.Children.Add(slider);
+        await ctx.PomperAsync();
+        Exiger(slider.CornerRadius == null, $"Slider défaut : CornerRadius relu {slider.CornerRadius}, attendu null");
+        foreach (CornerRadius rayon in new[] { new CornerRadius(0), new CornerRadius(6), new CornerRadius(1000), new CornerRadius(16, 0, 16, 0) })
+        {
+            slider.CornerRadius = rayon;
+            await ctx.PomperAsync();
+            ctx.Journal($"Slider CornerRadius={rayon} → relu {slider.CornerRadius}");
+            Exiger(slider.CornerRadius == rayon,
+                $"Slider CornerRadius {rayon} : relu {slider.CornerRadius}");
+            TailleFinie(slider, $"Slider {rayon}");
+        }
+        slider.CornerRadius = new CornerRadius(6);
+        await ctx.PomperAsync();
+        bool piste6 = ValAide.TrouverTous<Border>(slider).Any(b => b.CornerRadius == new CornerRadius(6));
+        ctx.Journal($"Slider : bordure au rayon 6 trouvée {piste6} (piste/pastille)");
+        Exiger(piste6, "Slider CornerRadius=6 : aucune bordure de piste/pastille au rayon 6 (le général doit primer)");
+        slider.CornerRadius = null;
+        await ctx.PomperAsync();
+        Exiger(slider.CornerRadius == null && slider.TrackCornerRadius == new CornerRadius(1000),
+            $"Slider null : CornerRadius {slider.CornerRadius}/Track {slider.TrackCornerRadius}, attendu null/1000 (fins conservés)");
+
+        // --- TabControl ---
+        var tabs = new TabControlCustom { Width = 400, Height = 200 };
+        tabs.Items.Add(new TabItem { Header = "Un", Content = new TextBlock { Text = "Contenu un" } });
+        tabs.Items.Add(new TabItem { Header = "Deux", Content = new TextBlock { Text = "Contenu deux" } });
+        panneau.Children.Add(tabs);
+        await ctx.PomperAsync();
+        foreach (TabPosition position in new[] { TabPosition.Top, TabPosition.Left, TabPosition.Right, TabPosition.Bottom })
+        {
+            tabs.TabPosition = position;
+            tabs.CornerRadius = new CornerRadius(12);
+            await ctx.PomperAsync();
+            ctx.Journal($"Tab {position} CornerRadius=12 : relu {tabs.CornerRadius}, DesiredSize {tabs.DesiredSize}");
+            Exiger(tabs.CornerRadius == new CornerRadius(12),
+                $"Tab {position} : CornerRadius relu {tabs.CornerRadius}, attendu 12");
+            TailleFinie(tabs, $"Tab {position}");
+        }
+        tabs.CornerRadius = null;
+        await ctx.PomperAsync();
+        Exiger(tabs.CornerRadius == null, $"Tab null : relu {tabs.CornerRadius}, attendu null (TabCornerRadius fin conservé)");
+
+        // --- Divider ---
+        var div = new DividerCustom { Width = 300, Text = "ou" };
+        panneau.Children.Add(div);
+        await ctx.PomperAsync();
+        div.CornerRadius = new CornerRadius(14);
+        await ctx.PomperAsync();
+        bool texte14 = ValAide.TrouverTous<Border>(div).Any(b => b.CornerRadius == new CornerRadius(14));
+        ctx.Journal($"Divider CornerRadius=14 : relu {div.CornerRadius}, bordure texte 14 trouvée {texte14}");
+        Exiger(div.CornerRadius == new CornerRadius(14), $"Divider : CornerRadius relu {div.CornerRadius}, attendu 14");
+        Exiger(texte14, "Divider CornerRadius=14 : aucune bordure de texte au rayon 14");
+        div.CornerRadius = new CornerRadius(1000);
+        await ctx.PomperAsync();
+        TailleFinie(div, "Divider 1000");
+        div.CornerRadius = null;
+        await ctx.PomperAsync();
+        Exiger(div.CornerRadius == null, $"Divider null : relu {div.CornerRadius}, attendu null");
+
+        // --- ScrollViewer ---
+        var sv = new ScrollViewerCustom { Width = 300, Height = 200, Content = new Border { Height = 1200, Background = Brushes.LightSteelBlue } };
+        panneau.Children.Add(sv);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        Border? cadre = ValAide.Partie<Border>(sv, "rootBorder");
+        ctx.Verifier(cadre != null, "rootBorder ScrollViewer introuvable");
+        ctx.Journal($"ScrollViewer défaut : BorderThickness {cadre!.BorderThickness}, Clip {cadre.Clip}");
+        Exiger(cadre.BorderThickness == new Thickness(0),
+            $"ScrollViewer défaut : BorderThickness {cadre.BorderThickness}, attendu 0 (aucun cadre par défaut)");
+
+        sv.CornerRadius = new CornerRadius(16);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(50);
+        sv.UpdateLayout();
+        ctx.Journal($"ScrollViewer CornerRadius=16 : Clip {cadre.Clip}, bornes {cadre.Clip?.Bounds}, cadre {cadre.ActualWidth:0}×{cadre.ActualHeight:0}");
+        Exiger(cadre.Clip != null, "ScrollViewer CornerRadius=16 : Clip absent (contenu non détouré)");
+        if (cadre.Clip != null)
+        {
+            Exiger(!cadre.Clip.FillContains(new Point(1, 1)),
+                "ScrollViewer clip : le coin (1,1) est dans le clip, attendu détouré (coin arrondi)");
+            Exiger(cadre.Clip.FillContains(new Point(cadre.ActualWidth / 2, cadre.ActualHeight / 2)),
+                "ScrollViewer clip : le centre n'est pas dans le clip");
+            // Défilement : le clip suit (toujours posé après scroll).
+            sv.ScrollToVerticalOffset(300);
+            await ctx.PomperAsync();
+            Exiger(cadre.Clip != null && !cadre.Clip.FillContains(new Point(1, 1)),
+                "ScrollViewer clip après défilement : détourage perdu");
+        }
+        sv.CornerRadius = new CornerRadius(16, 0, 16, 0);
+        await ctx.PomperAsync();
+        sv.UpdateLayout();
+        if (cadre.Clip != null)
+        {
+            Exiger(!cadre.Clip.FillContains(new Point(1, 1)) && cadre.Clip.FillContains(new Point(cadre.ActualWidth - 1, 1)),
+                "ScrollViewer asymétrique (16,0,16,0) : coin haut-gauche détouré et haut-droit plein attendus");
+        }
+        sv.CornerRadius = new CornerRadius(200);
+        await ctx.PomperAsync();
+        TailleFinie(sv, "ScrollViewer 200");
+
+        // ScrollBarCornerRadius=0 explicite : pastille carrée.
+        sv.ScrollBarCornerRadius = new CornerRadius(0);
+        await ctx.PomperAsync();
+        Exiger(sv.ScrollBarCornerRadius == new CornerRadius(0),
+            $"ScrollBarCornerRadius=0 : relu {sv.ScrollBarCornerRadius}");
+
+        // Cadre explicite.
+        sv.BorderThickness = new Thickness(2);
+        sv.BorderBrush = Brushes.Red;
+        await ctx.PomperAsync();
+        ctx.Journal($"ScrollViewer cadre : BorderThickness cadre {cadre.BorderThickness}, BorderBrush {cadre.BorderBrush}");
+        Exiger(cadre.BorderThickness == new Thickness(2),
+            $"ScrollViewer cadre : BorderThickness relu {cadre.BorderThickness}, attendu 2");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-41 — DatePicker CalendarBackground : coins rognés (v58)
+// =====================================================================
+public sealed class Val41CalendarCoins : ScenarioBase
+{
+    public override string Id => "VAL-41";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "CalendarBackground opaque : coins rognés au CornerRadius (clip géométrique)";
+    public override string Controle => "DatePickerCustom";
+    public override string Description =>
+        "CalendarBackground opaque + CornerRadius 10 : le cadre du popup porte un Clip " +
+        "arrondi (le fond carré du Calendar ne dépasse plus aux coins — « le carré de la " +
+        "v52 ») ; le clip suit les changements de CornerRadius et de taille. Preuve " +
+        "géométrique FillContains + confirmation visuelle au run.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var dp = new DatePickerCustom { Width = 280, CalendarBackground = Brushes.Orange, CornerRadius = new CornerRadius(10) };
+        ctx.Zone.Children.Add(dp);
+        await ctx.PomperAsync();
+        dp.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(100);
+
+        Border? cadre = V58Aide.Champ<Border>(dp, "_dropBorder");
+        ctx.Verifier(cadre != null, "_dropBorder introuvable");
+        cadre!.UpdateLayout();
+        ctx.Journal($"Cadre popup : {cadre.ActualWidth:0}×{cadre.ActualHeight:0}, Clip {cadre.Clip}, bornes {cadre.Clip?.Bounds}");
+        Exiger(cadre.Clip != null, "CalendarBackground : Clip absent sur le cadre (coins carrés possibles)");
+        if (cadre.Clip != null && cadre.ActualWidth > 20)
+        {
+            Exiger(!cadre.Clip.FillContains(new Point(1, 1)),
+                "Clip calendrier : coin (1,1) plein, attendu rogné au CornerRadius 10");
+            Exiger(!cadre.Clip.FillContains(new Point(cadre.ActualWidth - 1, cadre.ActualHeight - 1)),
+                "Clip calendrier : coin bas-droit plein, attendu rogné");
+            Exiger(cadre.Clip.FillContains(new Point(cadre.ActualWidth / 2, cadre.ActualHeight / 2)),
+                "Clip calendrier : centre hors clip");
+        }
+
+        // CornerRadius changé : le clip suit.
+        dp.CornerRadius = new CornerRadius(24);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(50);
+        cadre.UpdateLayout();
+        if (cadre.Clip != null)
+        {
+            Exiger(!cadre.Clip.FillContains(new Point(3, 3)),
+                "Clip calendrier rayon 24 : point (3,3) plein, attendu rogné (clip recalculé)");
+        }
+        else
+        {
+            fautes.Add("Clip calendrier : disparu après changement de CornerRadius");
+        }
+
+        // Fermeture/réouverture : clip toujours là.
+        dp.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        dp.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        Exiger(cadre.Clip != null, "Clip calendrier : absent après réouverture");
+        dp.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        ctx.Journal("Confirmation visuelle attendue au run Windows : aucun coin carré orange aux 4 coins du calendrier.");
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-42 — ComboBox Text et événements AutoComplete (W16, v58)
+// =====================================================================
+internal sealed class Val42VueModele : INotifyPropertyChanged
+{
+    private string _genre = string.Empty;
+    public string Genre
+    {
+        get => _genre;
+        set { _genre = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Genre))); }
+    }
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
+public sealed class Val42TextEvenements : ScenarioBase
+{
+    public override string Id => "VAL-42";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "ComboBox.Text (éditable/non éditable, TwoWay) et DropDownOpened/Closed AutoComplete";
+    public override string Controle => "ComboBoxCustom, AutoCompleteBoxCustom";
+    public override string Description =>
+        "W16 : ComboBox.Text non éditable (pose → sélection par texte, sans correspondance → " +
+        "resync, « \"\" » efface), éditable (frappe = Text, Entrée confirme, Échap resync), " +
+        "binding TwoWay dans les deux sens, doublons (surlignage du 2e à l'ouverture). " +
+        "AutoComplete DropDownOpened/Closed comptés sur frappe, choix, Échap et pose directe.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+
+        // --- Non éditable ---
+        var combo = new ComboBoxCustom { Width = 280, ItemsSource = new List<string> { "Un", "Deux", "Trois", "Deux" } };
+        panneau.Children.Add(combo);
+        await ctx.PomperAsync();
+        combo.Text = "Trois";
+        await ctx.PomperAsync();
+        ctx.Journal($"Non éditable Text=Trois → Index {combo.SelectedIndex}, Item {combo.SelectedItem}, Text relu « {combo.Text} »");
+        Exiger(combo.SelectedIndex == 2 && Equals(combo.SelectedItem, "Trois"),
+            $"Text non éditable : Index {combo.SelectedIndex}/Item {combo.SelectedItem}, attendu 2/Trois");
+        combo.Text = "absent-xyz";
+        await ctx.PomperAsync();
+        ctx.Journal($"Text absent → Index {combo.SelectedIndex}, Text relu « {combo.Text} »");
+        Exiger(combo.SelectedIndex == 2 && combo.Text == "Trois",
+            $"Text sans correspondance : Index {combo.SelectedIndex}/Text « {combo.Text} », attendu 2/Trois resync");
+        combo.Text = "";
+        await ctx.PomperAsync();
+        Exiger(combo.SelectedIndex == -1 && combo.SelectedItem == null && combo.Text == "",
+            $"Text vide : Index {combo.SelectedIndex}/Text « {combo.Text} », attendu sélection effacée");
+        combo.Text = null!;
+        Exiger(combo.Text == "", $"Text null : relu « {combo.Text} », attendu \"\" coercé");
+
+        // Doublons : sélection du 2e « Deux », ouverture → le
+        // surlignage vise le 2e (index interne de la liste).
+        combo.SelectedIndex = 3;
+        await ctx.PomperAsync();
+        Exiger(combo.Text == "Deux", $"Doublon 2e : Text relu « {combo.Text} », attendu Deux");
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ListBox? listeInterne = ValAide.Partie<ListBox>(combo, "listBox");
+        ctx.Journal($"Doublon ouverture : liste interne SelectedIndex {listeInterne?.SelectedIndex}");
+        Exiger(listeInterne != null && listeInterne.SelectedIndex == 3,
+            $"Doublon : surlignage interne {listeInterne?.SelectedIndex}, attendu 3 (2e occurrence, pas la 1re)");
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        // --- Binding TwoWay ---
+        var vm = new Val42VueModele();
+        combo.DataContext = vm;
+        combo.SetBinding(ComboBoxCustom.TextProperty, new Binding(nameof(Val42VueModele.Genre)));
+        vm.Genre = "Un";
+        await ctx.PomperAsync();
+        ctx.Journal($"Binding VM→combo : Text « {combo.Text} », Index {combo.SelectedIndex}");
+        Exiger(combo.Text == "Un" && combo.SelectedIndex == 0,
+            $"Binding TwoWay entrant : Text « {combo.Text} »/Index {combo.SelectedIndex}, attendu Un/0");
+        combo.SelectedIndex = 2;
+        await ctx.PomperAsync();
+        ctx.Journal($"Binding combo→VM : Genre « {vm.Genre} »");
+        Exiger(vm.Genre == "Trois",
+            $"Binding TwoWay sortant : Genre « {vm.Genre} », attendu Trois");
+        BindingOperations.ClearBinding(combo, ComboBoxCustom.TextProperty);
+        combo.DataContext = null;
+
+        // --- Éditable ---
+        combo.IsEditable = true;
+        combo.SelectedIndex = 0;
+        await ctx.PomperAsync();
+        combo.Text = "Tro";
+        await ctx.PomperAsync();
+        ctx.Journal($"Éditable frappe « Tro » : Index {combo.SelectedIndex}, Text « {combo.Text} »");
+        Exiger(combo.Text == "Tro" && combo.SelectedIndex == 0,
+            $"Éditable : Text « {combo.Text} »/Index {combo.SelectedIndex}, attendu Tro/0 (frappe sans sélection forcée)");
+        TextBox? editBox = ValAide.Trouver<TextBox>(combo);
+        if (editBox != null)
+        {
+            editBox.Text = "Trois";
+            await ctx.PomperAsync();
+            ValAide.LeverTouche(editBox, Key.Enter);
+            await ctx.PomperAsync();
+            ctx.Journal($"Éditable Entrée : Index {combo.SelectedIndex}, Text « {combo.Text} »");
+            Exiger(combo.SelectedIndex == 2 && combo.Text == "Trois",
+                $"Éditable Entrée : Index {combo.SelectedIndex}/Text « {combo.Text} », attendu 2/Trois");
+            // Échap resync sur l'élément choisi.
+            editBox.Text = "garbage";
+            await ctx.PomperAsync();
+            ValAide.LeverTouche(editBox, Key.Escape);
+            await ctx.PomperAsync();
+            ctx.Journal($"Éditable Échap : Text « {combo.Text} », champ « {editBox.Text} »");
+            Exiger(combo.Text == "Trois",
+                $"Éditable Échap : Text relu « {combo.Text} », attendu Trois resync");
+        }
+        else
+        {
+            fautes.Add("Éditable : champ d'édition introuvable");
+        }
+
+        // --- AutoComplete : événements ---
+        var auto = new AutoCompleteBoxCustom { Width = 280, ItemsSource = new List<string> { "Pomme", "Poire", "Pêche", "Banane" } };
+        panneau.Children.Add(auto);
+        await ctx.PomperAsync();
+        int ouvertes = 0, fermees = 0;
+        auto.DropDownOpened += (_, _) => ouvertes++;
+        auto.DropDownClosed += (_, _) => fermees++;
+        auto.Focus();
+        auto.Text = "Po";
+        await ctx.PomperAsync();
+        ctx.Journal($"AutoComplete frappe : ouvert {auto.IsDropDownOpen}, événements {ouvertes}/{fermees}");
+        Exiger(auto.IsDropDownOpen && ouvertes == 1,
+            $"AutoComplete frappe : ouvert {auto.IsDropDownOpen}, DropDownOpened {ouvertes}, attendu ouvert/1");
+        ValAide.LeverTouche(auto, Key.Down, preview: true);
+        ValAide.LeverTouche(auto, Key.Enter, preview: true);
+        await ctx.PomperAsync();
+        ctx.Journal($"AutoComplete choix : texte « {auto.Text} », ouvert {auto.IsDropDownOpen}, événements {ouvertes}/{fermees}");
+        Exiger(!auto.IsDropDownOpen && fermees == 1,
+            $"AutoComplete choix : ouvert {auto.IsDropDownOpen}, DropDownClosed {fermees}, attendu fermé/1");
+        auto.Text = "Pê";
+        await ctx.PomperAsync();
+        Exiger(auto.IsDropDownOpen && ouvertes == 2,
+            $"AutoComplete réouverture : ouvert {auto.IsDropDownOpen}, DropDownOpened {ouvertes}, attendu ouvert/2");
+        ValAide.LeverTouche(auto, Key.Escape, preview: true);
+        await ctx.PomperAsync();
+        ctx.Journal($"AutoComplete Échap : ouvert {auto.IsDropDownOpen}, événements {ouvertes}/{fermees}");
+        Exiger(!auto.IsDropDownOpen && fermees == 2,
+            $"AutoComplete Échap : ouvert {auto.IsDropDownOpen}, DropDownClosed {fermees}, attendu fermé/2");
+        auto.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        auto.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        Exiger(ouvertes == 3 && fermees == 3,
+            $"AutoComplete pose directe : événements {ouvertes}/{fermees}, attendu 3/3 (tous les chemins)");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-43 — DatePicker CalendarBackground : aucune ligne blanche (v58)
+// =====================================================================
+public sealed class Val43CalendarLignes : ScenarioBase
+{
+    public override string Id => "VAL-43";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "CalendarBackground coloré : cellules transparentes, aucune ligne blanche";
+    public override string Controle => "DatePickerCustom";
+    public override string Description =>
+        "Précision de Samuel (2026-12-01) : « dans le background ya des ligne blanche sur le " +
+        "background color » — les cellules du Calendar WPF peignaient avec le style du thème " +
+        "Windows (fond/bordure blancs) par-dessus CalendarBackground. Correctif : styles " +
+        "explicites transparents sans bordure (jour, mois/année, CalendarItem). Le scénario " +
+        "vérifie les valeurs résolues sur de vraies cellules, en vue mois et en vue année, " +
+        "et que la sélection fonctionne toujours.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+        static bool EstTransparent(Brush? b) => b is SolidColorBrush s && s.Color.A == 0;
+
+        var dp = new DatePickerCustom { Width = 280, CalendarBackground = Brushes.Orange };
+        ctx.Zone.Children.Add(dp);
+        await ctx.PomperAsync();
+        dp.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(120);
+
+        System.Windows.Controls.Calendar? calendrier = V58Aide.Champ<System.Windows.Controls.Calendar>(dp, "_calendar");
+        ctx.Verifier(calendrier != null, "_calendar introuvable");
+        calendrier!.UpdateLayout();
+
+        Exiger(calendrier.CalendarDayButtonStyle != null, "CalendarDayButtonStyle absent (le thème repeint les cellules)");
+        Exiger(calendrier.CalendarButtonStyle != null, "CalendarButtonStyle absent");
+        Exiger(calendrier.CalendarItemStyle != null, "CalendarItemStyle absent");
+
+        CalendarDayButton? jour = ValAide.Trouver<CalendarDayButton>(calendrier);
+        ctx.Verifier(jour != null, "Aucune cellule de jour trouvée dans le calendrier ouvert");
+        ctx.Journal($"Cellule jour : Background {jour!.Background}, BorderBrush {jour.BorderBrush}, BorderThickness {jour.BorderThickness}");
+        Exiger(EstTransparent(jour.Background), $"Cellule jour : Background {jour.Background}, attendu transparent (lignes blanches possibles)");
+        Exiger(EstTransparent(jour.BorderBrush), $"Cellule jour : BorderBrush {jour.BorderBrush}, attendu transparent");
+        Exiger(jour.BorderThickness == new Thickness(0), $"Cellule jour : BorderThickness {jour.BorderThickness}, attendu 0");
+
+        // Vue année : les boutons mois/année sont transparents aussi.
+        calendrier.DisplayMode = CalendarMode.Year;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        calendrier.UpdateLayout();
+        CalendarButton? mois = ValAide.Trouver<CalendarButton>(calendrier);
+        ctx.Verifier(mois != null, "Aucun bouton mois trouvé en vue année");
+        ctx.Journal($"Bouton mois : Background {mois!.Background}, BorderThickness {mois.BorderThickness}");
+        Exiger(EstTransparent(mois.Background), $"Bouton mois : Background {mois.Background}, attendu transparent");
+        Exiger(mois.BorderThickness == new Thickness(0), $"Bouton mois : BorderThickness {mois.BorderThickness}, attendu 0");
+        calendrier.DisplayMode = CalendarMode.Month;
+        await ctx.PomperAsync();
+
+        // La sélection fonctionne toujours : les surlignages vivent
+        // dans les triggers du template par défaut, que les styles
+        // ne touchent pas. (La sélection ferme le popup, comme un
+        // choix à la souris : on rouvre pour vérifier IsSelected.)
+        DateTime cible = new(2026, 12, 15);
+        dp.SelectedDate = cible;
+        await ctx.PomperAsync();
+        Exiger(dp.SelectedDate == cible, $"Sélection : DatePicker {dp.SelectedDate}, attendu {cible:yyyy-MM-dd}");
+        dp.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(100);
+        calendrier.UpdateLayout();
+        CalendarDayButton? choisi = null;
+        foreach (CalendarDayButton b in ValAide.TrouverTous<CalendarDayButton>(calendrier))
+        {
+            if (b.IsSelected) { choisi = b; break; }
+        }
+        Exiger(choisi != null, "Sélection : aucune cellule IsSelected après réouverture (surlignage cassé ?)");
+        dp.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        ctx.Journal("Confirmation visuelle attendue au run Windows : fond orange uni, aucune ligne blanche entre les jours.");
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}

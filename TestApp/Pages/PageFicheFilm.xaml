@@ -31,7 +31,11 @@
             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                 <TextBlock Text="{DynamicResource fiche_genre}" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-                <custom:ComboBoxCustom x:Name="genre" Height="36" SelectedItem="{Binding Genre}"
+                <!-- Text (v58, W16) : le genre peut être choisi dans
+                     la liste OU tapé (éditable) ; le binding TwoWay
+                     sur Text remplace SelectedItem — un genre tapé
+                     hors liste est conservé tel quel. -->
+                <custom:ComboBoxCustom x:Name="genre" Height="36" IsEditable="True" Text="{Binding Genre}"
                                        Foreground="{DynamicResource ThemeForeground}"
                                        Background="{DynamicResource ThemeBackground}"
                                        BorderBrush="{DynamicResource ThemeBorder}" />
@@ -40,14 +44,21 @@
             <StackPanel Grid.Column="1" Margin="8,0,0,0">
                 <TextBlock Text="{DynamicResource fiche_realisateur}" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+                <!-- DropDownClosed (v58, W16) : à la fermeture des
+                     suggestions, le nom est normalisé (espaces) —
+                     validation à la fermeture, voir le code-behind. -->
                 <custom:AutoCompleteBoxCustom x:Name="realisateur" Height="36" Text="{Binding Realisateur}"
                                               Foreground="{DynamicResource ThemeForeground}"
                                               Background="{DynamicResource ThemeBackground}"
-                                              BorderBrush="{DynamicResource ThemeBorder}" />
+                                              BorderBrush="{DynamicResource ThemeBorder}"
+                                              DropDownClosed="Realisateur_Ferme" />
             </StackPanel>
         </Grid>
 
-        <!-- Acteurs (étiquettes) -->
+        <!-- Acteurs (étiquettes). Collage Excel (v58, W8) :
+             coller une colonne ou une grille Excel crée un tag
+             par cellule ; les doublons refusés restent dans le
+             champ pour correction. -->
         <TextBlock Text="{DynamicResource fiche_acteurs}" FontSize="13" FontWeight="SemiBold"
                    Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
         <custom:TagBoxCustom x:Name="acteurs" MinHeight="36" Margin="0,0,0,12" Tags="{Binding Tags}"
@@ -77,7 +88,12 @@
              aussi TwoWay par défaut depuis la v57, mais il sert
              aux applications dont le modèle garde un FlowDocument
              (voir NOTES-TEST.md, section v57). -->
-        <custom:RichTextBoxCustom x:Name="critique" ShowToolbar="True" MinHeight="220" Text="{Binding Critique}"
+        <!-- MarkdownPreview="True" (v58) : la critique démarre
+             en aperçu rendu ; la bascule Source/Aperçu reste
+             visible en vue Source (elle n'existe qu'en mode
+             Markdown). À tester : surligner un passage en vue
+             Source, rechercher dans l'aperçu. -->
+        <custom:RichTextBoxCustom x:Name="critique" ShowToolbar="True" MarkdownPreview="True" MinHeight="220" Text="{Binding Critique}"
                                   Margin="0,0,0,12"
                                   Foreground="{DynamicResource ThemeForeground}"
                                   Background="{DynamicResource ThemeBackground}"
@@ -93,7 +109,11 @@
             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                 <TextBlock x:Name="txtNote" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+                <!-- IconColor (v58) : la partie remplie des étoiles
+                     prend la couleur d'erreur du thème (rouge) ;
+                     les étoiles vides gardent leur gris. -->
                 <custom:RatingCustom x:Name="note" AllowHalfIcons="True" Value="{Binding Note}"
+                                     IconColor="{DynamicResource ThemeError}"
                                      HorizontalAlignment="Left"
                                      Foreground="{DynamicResource ThemeForeground}"
                                      Background="{DynamicResource ThemeBackground}"
@@ -121,7 +141,8 @@
                 <custom:DatePickerCustom x:Name="dateSortie" Height="36" SelectedDate="{Binding DateSortie}"
                                          Foreground="{DynamicResource ThemeForeground}"
                                          Background="{DynamicResource ThemeBackground}"
-                                         BorderBrush="{DynamicResource ThemeBorder}" />
+                                         BorderBrush="{DynamicResource ThemeBorder}"
+                                         CalendarBackground="{DynamicResource ThemeSurface}" />
             </StackPanel>
 
             <StackPanel Grid.Column="1" Margin="8,0,0,0">
@@ -162,9 +183,11 @@
 
         <!-- Boutons : sauvegarder, supprimer, retour -->
         <StackPanel Orientation="Horizontal">
+            <!-- Badge « * » en BottomRight (v58) : la pastille de
+                 modification se pose au vrai bas du bouton. -->
             <custom:ButtonCustom x:Name="btnSauvegarder"
                                  Content="{DynamicResource fiche_sauvegarder}"
-                                 Height="38" Width="160" Neon="True"
+                                 Height="38" Width="160" Neon="True" BadgePosition="BottomRight"
                                  Background="{DynamicResource ThemeAccent}"
                                  Foreground="{DynamicResource ThemeAccentForeground}"
                                  BadgeBackground="{DynamicResource ThemeError}"

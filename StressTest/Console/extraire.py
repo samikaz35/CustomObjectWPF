@@ -290,6 +290,37 @@ travail("Rating.g.cs", ["System"], [
      None,
      "callback de coercition DP -> fonction pure int->int (le cast (int)baseValue "
      "devient le paramètre) ; corps inchangé.", 4),
+    ("methode", "RatingCustom.cs",
+     "private static object CoerceIconSize(DependencyObject d, object baseValue)",
+     [("private static object CoerceIconSize(DependencyObject d, object baseValue)",
+       "public static double CoerceIconSize(double baseValue)"),
+      ("double v = (double)baseValue;", "double v = baseValue;")],
+     None,
+     "coercition IconSize (v58, W8) : callback DP -> fonction pure ; corps inchangé "
+     "(non fini -> défaut 24, sinon max(1, v)).", 4),
+    ("methode", "RatingCustom.cs",
+     "private static object CoerceIconSpacing(DependencyObject d, object baseValue)",
+     [("private static object CoerceIconSpacing(DependencyObject d, object baseValue)",
+       "public static double CoerceIconSpacing(double baseValue)"),
+      ("double v = (double)baseValue;", "double v = baseValue;")],
+     None,
+     "coercition IconSpacing (v58, W8) : callback DP -> fonction pure ; corps inchangé "
+     "(non fini -> défaut 4, sinon max(0, v)).", 4),
+    ("methode", "RatingCustom.cs",
+     "private static Brush ResolveBrush(params object?[] values)",
+     [("private static Brush ResolveBrush(params object?[] values)",
+       "public static string? ResolveBrush(params string?[] values)"),
+      ("object result = FirstNonNullConverter.Convert(\n"
+       "            values!, typeof(Brush), null!, CultureInfo.InvariantCulture);\n"
+       "        if (result is Brush brush) return brush;\n"
+       "        return Media.Brushes.Gray; // ne doit pas arriver (chaque chaîne finit par un pinceau)",
+       "foreach (string? v in values) if (v != null) return v;\n"
+       "        return null;")],
+     None,
+     "résolution des couleurs (v58, IconColor) : Brush -> jetons string ; "
+     "FirstNonNullBrushConverter (Common.cs : premier Brush non nul, sinon "
+     "UnsetValue) -> premier jeton non nul. Les chaînes testées sont celles "
+     "d'EffectiveFilledBrush / EffectiveHoverBrush / EffectiveEmptyBrush.", 4),
     ("texte", "}\n"),
 ])
 
@@ -412,6 +443,11 @@ travail("Slider.g.cs", ["System"], [
        "public static double CoerceTrackHeight(double baseValue)"),
       ("double v = (double)baseValue;", "double v = baseValue;")],
      None, "callback DP -> fonction pure ; corps inchangé.", 4),
+    ("methode", "SliderCustom.cs",
+     "private static double RayonSur(double rayon)",
+     [("private static double RayonSur(double rayon)",
+       "public static double RayonSur(double rayon)")],
+     None, "garde géométrique des rayons (v58, W8) : visibilité public ; corps inchangé (non fini ou négatif -> 0). La reconstruction CornerRadius de CoerceCornerRadius (Slider/TabControl/Divider) est de la colle WPF vérifiée par compilation.", 4),
     ("texte", "}\n"),
 ])
 
@@ -454,18 +490,51 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
      "corps de SyncTextFromValue : affectations _valueBox.Text -> retours ; DP "
      "Value/Format et CurrentCulture -> paramètres ; le try/catch "
      "FormatException v57 (C5, repli nombre brut) est conservé tel quel."),
+    ("methode", "NumericUpDownCustom.cs",
+     "private static object CoerceMinimum(DependencyObject d, object baseValue)",
+     [("private static object CoerceMinimum(DependencyObject d, object baseValue)",
+       "public static double CoerceMinimum(double baseValue, double maximum)"),
+      ("double v = (double)baseValue;", "double v = baseValue;"),
+      ("if (d is NumericUpDownCustom c && double.IsPositiveInfinity(v) && v > c.Maximum)\n"
+       "            return c.Maximum;",
+       "if (double.IsPositiveInfinity(v) && v > maximum)\n"
+       "            return maximum;")],
+     None,
+     "coercition Minimum (v58, W4) : callback DP -> fonction pure, DP Maximum "
+     "-> paramètre maximum ; corps inchangé (NaN -> 0, +infini -> Maximum).", 4),
+    ("methode", "NumericUpDownCustom.cs",
+     "private static object CoerceMaximum(DependencyObject d, object baseValue)",
+     [("private static object CoerceMaximum(DependencyObject d, object baseValue)",
+       "public static double CoerceMaximum(double baseValue, double minimum)"),
+      ("double v = (double)baseValue;", "double v = baseValue;"),
+      ("return d is NumericUpDownCustom c && double.IsFinite(c.Minimum) && v < c.Minimum\n"
+       "            ? c.Minimum\n"
+       "            : v;",
+       "return double.IsFinite(minimum) && v < minimum ? minimum : v;")],
+     None,
+     "coercition Maximum (v58, W4) : callback DP -> fonction pure, DP Minimum "
+     "-> paramètre minimum ; corps inchangé (NaN -> 100, sous Minimum fini -> Minimum).", 4),
+    ("methode", "NumericUpDownCustom.cs",
+     "private static object CoerceIncrement(DependencyObject d, object baseValue)",
+     [("private static object CoerceIncrement(DependencyObject d, object baseValue)",
+       "public static double CoerceIncrement(double baseValue)"),
+      ("double v = (double)baseValue;", "double v = baseValue;")],
+     None,
+     "coercition Increment (v58, W4) : callback DP -> fonction pure ; corps "
+     "inchangé (non fini -> défaut 1, négatif et 0 respectés).", 4),
     ("texte", "    public static double Incrementer(double valeur, double increment, "
               "double minimum, double maximum)\n    {\n"),
     ("extrait", "NumericUpDownCustom.cs",
      "SetCurrentValue(ValueProperty, Value + Increment);",
      "SetCurrentValue(ValueProperty, Value + Increment);",
      [("SetCurrentValue(ValueProperty, Value + Increment);",
-       "return Clamp(valeur + increment, minimum, maximum);")],
+       "return Clamp(valeur + CoerceIncrement(increment), minimum, maximum);")],
      None,
      "pose du bouton + / flèche haut (SetCurrentValue(Value + Increment), suivie "
-     "dans l'original de la coercition Clamp) -> retour de Clamp(valeur + "
-     "increment). Le pas négatif (Value - Increment) est le même appel avec un "
-     "increment négatif.", 8),
+     "dans l'original des coercitions CoerceIncrement (v58, W4 : Increment lu "
+     "est la valeur effective) et Clamp) -> retour de Clamp(valeur + "
+     "CoerceIncrement(increment)). Le pas négatif (Value - Increment) est le "
+     "même appel avec un increment négatif.", 8),
     ("texte", "    }\n}\n"),
 ])
 
@@ -488,8 +557,8 @@ travail("Pagination.g.cs", ["System", "System.Collections.Generic"], [
      [("private static object CoerceCurrentPage(DependencyObject d, object baseValue)",
        "public static int CoerceCurrentPage(int page, int totalPages)"),
       ("if (d is not PaginationCustom c) return baseValue;\n        int page = (int)baseValue;\n"
-       "        return c.TotalPages < 1 ? page : Math.Max(1, Math.Min(c.TotalPages, page));",
-       "return totalPages < 1 ? page : Math.Max(1, Math.Min(totalPages, page));")],
+       "        return Math.Max(1, Math.Min(Math.Max(1, c.TotalPages), page));",
+       "return Math.Max(1, Math.Min(Math.Max(1, totalPages), page));")],
      None,
      "callback DP -> fonction pure ; le garde 'd is not PaginationCustom' "
      "(toujours faux quand le callback roule) est retiré.", 4),
@@ -505,6 +574,61 @@ travail("Pagination.g.cs", ["System", "System.Collections.Generic"], [
        "public static int CoerceMaxVisiblePages(int baseValue)"),
       ("return Math.Max(0, (int)baseValue);", "return Math.Max(0, baseValue);")],
      None, "callback DP -> fonction pure ; corps inchangé.", 4),
+    ("texte", "}\n"),
+])
+
+# ==================================================================
+# 4b. DividerCustom (v58, W8) + PasswordBoxCustom (v58, W14)
+# ==================================================================
+travail("Divider.g.cs", ["System", "System.Collections.Generic", "System.Globalization"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class DividerExtrait\n{\n"),
+    ("methode", "DividerCustom.cs",
+     "private static DoubleCollection? TryParseLinePattern(string? pattern)",
+     [("private static DoubleCollection? TryParseLinePattern(string? pattern)",
+       "public static List<double>? TryParseLinePattern(string? pattern)"),
+      ("DoubleCollection motif = new();", "List<double> motif = new();")],
+     None,
+     "motif de trait (v58, W8) : DoubleCollection (WPF) -> List<double> ; "
+     "corps inchangé (non-finies ignorées, négatifs -> 0, rien de lisible -> null).", 4),
+    ("methode", "DividerCustom.cs",
+     "private WPF.Thickness EffectiveTextPadding(bool horizontal)",
+     [("private WPF.Thickness EffectiveTextPadding(bool horizontal)",
+       "public static (double Left, double Top, double Right, double Bottom) "
+       "EffectiveTextPadding(double textSpacing, bool horizontal)"),
+      ("return new WPF.Thickness(\n"
+       "            Math.Max(0, left), Math.Max(0, top), Math.Max(0, right), Math.Max(0, bottom));",
+       "return (Math.Max(0, left), Math.Max(0, top), Math.Max(0, right), Math.Max(0, bottom));")],
+     [(r"\bTextSpacing\b", "textSpacing")],
+     "marge de pastille (v58, W8) : Thickness (WPF) -> tuple, DP TextSpacing "
+     "-> paramètre ; corps inchangé (non fini -> automatique 8/2).", 4),
+    ("expression", "DividerCustom.cs",
+     "private static double ComposanteMarge(double valeur)",
+     [("private static double ComposanteMarge(double valeur)",
+       "public static double ComposanteMarge(double valeur)")],
+     None,
+     "composante de marge (v58, W8) : visibilité public ; corps inchangé "
+     "(non finie -> 8).", 4),
+    ("texte", "}\n"),
+])
+
+travail("PasswordBox.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class PasswordBoxExtrait\n{\n"),
+    ("methode", "PasswordBoxCustom.cs",
+     "private static object CoerceMaxLength(DependencyObject d, object baseValue)",
+     [("private static object CoerceMaxLength(DependencyObject d, object baseValue)",
+       "public static int CoerceMaxLength(int baseValue)"),
+      ("return Math.Max(0, (int)baseValue);", "return Math.Max(0, baseValue);")],
+     None,
+     "coercition MaxLength (v58, W14) : callback DP -> fonction pure ; corps "
+     "inchangé (négatif -> 0 = illimité).", 4),
+    ("expression", "PasswordBoxCustom.cs",
+     "private static bool DepasseMaxLength(string? password, int maxLength)",
+     [("private static bool DepasseMaxLength(string? password, int maxLength)",
+       "public static bool DepasseMaxLength(string? password, int maxLength)")],
+     None,
+     "dépassement MaxLength (v58, W14) : visibilité public ; corps inchangé.", 4),
     ("texte", "}\n"),
 ])
 
@@ -624,28 +748,30 @@ travail("ColorPicker.g.cs", ["System", "System.Globalization"], [
      [("public static bool TryParseHex(string? texte, out Media.Color couleur)",
        "public static bool TryParseHex(string? texte, out uint argb)"),
       ("couleur = Media.Colors.Black;", "argb = 0xFF000000u;"),
-      ("couleur = Media.Color.FromRgb(\n"
-       "            (byte)((valeur >> 16) & 0xFF),\n"
-       "            (byte)((valeur >> 8) & 0xFF),\n"
-       "            (byte)(valeur & 0xFF));",
-       "argb = 0xFF000000u\n"
-       "            | ((uint)((valeur >> 16) & 0xFF) << 16)\n"
-       "            | ((uint)((valeur >> 8) & 0xFF) << 8)\n"
-       "            | (uint)(valeur & 0xFF);")],
+      ("couleur = Media.Color.FromArgb(\n"
+       "            (byte)(valeur >> 24),\n"
+       "            (byte)(valeur >> 16),\n"
+       "            (byte)(valeur >> 8),\n"
+       "            (byte)valeur);",
+       "argb = valeur;")],
      None,
      "Media.Color -> uint ARGB (0xAARRGGBB) : Colors.Black -> 0xFF000000, "
-     "Color.FromRgb(r,g,b) -> 0xFF000000 | r<<16 | g<<8 | b avec les mêmes "
-     "décalages que l'original. Le reste (Trim, #, expansion 3 chiffres, "
-     "TryParse HexNumber invariant) est inchangé.", 4),
+     "Color.FromArgb(a,r,g,b) -> la valeur uint parsée telle quelle "
+     "(les décalages de l'original recomposent exactement valeur). "
+     "Le reste (Trim, #, expansions 3/4 chiffres, préfixe FF des "
+     "6 chiffres, uint.TryParse HexNumber invariant — v58 W9 : "
+     "#AARRGGBB accepté, alpha préservé) est inchangé.", 4),
     ("methode", "ColorPickerCustom.cs", "public static string ToHex(Media.Color couleur)",
      [("public static string ToHex(Media.Color couleur)",
        "public static string ToHex(uint argb)"),
+      ("couleur.A", "((argb >> 24) & 0xFF)"),
       ("couleur.R", "((argb >> 16) & 0xFF)"),
       ("couleur.G", "((argb >> 8) & 0xFF)"),
       ("couleur.B", "(argb & 0xFF)")],
      None,
-     "Media.Color -> uint ARGB : .R/.G/.B -> extractions par décalage. "
-     "L'alpha est ignoré, comme l'original (format #RRGGBB).", 4),
+     "Media.Color -> uint ARGB : .A/.R/.G/.B -> extractions par "
+     "décalage. Alpha opaque -> #RRGGBB, sinon #AARRGGBB (v58 W9 : "
+     "aller-retour hex sans perte d'alpha).", 4),
     ("texte", "}\n"),
 ])
 
@@ -657,7 +783,8 @@ travail("AutoComplete.g.cs",
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("methode", "AutoCompleteBoxCustom.cs", "public enum AutoCompleteFilterMode",
      None, None, "verbatim (énumération du mode de filtrage).", 0),
-    ("texte", "\npublic static class AutoCompleteExtrait\n{\n"),
+    ("texte", "\npublic static class AutoCompleteExtrait\n{\n"
+              + '    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();\n\n    // Compteurs des caches (v58, W7) : surface de test seulement,\n    // pour prouver que la recherche PropertyInfo est cachée\n    // (le compte ne bouge plus après la première résolution).\n    public static int NombreEntreesCacheProprietes => _cacheProprietesChemin.Count;\n    public static int NombreEntreesCacheIndexeurs => _cacheIndexeursChemin.Count;\n    public static int NombreEntreesCacheSegments => _cacheSegmentsChemin.Count;\n\n'),
     ("methode", "AutoCompleteBoxCustom.cs", "private string GetDisplayText(object? item)",
      [("private string GetDisplayText(object? item)",
        "public static string GetDisplayText(object? item, string? displayMemberPath)")],
@@ -674,10 +801,10 @@ travail("AutoComplete.g.cs",
      None, None, "verbatim.", 4),
     ("methode", "AutoCompleteBoxCustom.cs",
      "private static object? ResolvePropertyValue(object current, string name)",
-     None, None, "verbatim (getter gardé par try/catch dans l'original).", 4),
+     None, None, "verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).", 4),
     ("methode", "AutoCompleteBoxCustom.cs",
      "private static object? ResolveIndexerValue(object current, string key)",
-     None, None, "verbatim.", 4),
+     None, None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
     ("methode", "AutoCompleteBoxCustom.cs",
      "private bool MatchesFilter(object item, string filtre)",
      [("private bool MatchesFilter(object item, string filtre)",
@@ -697,8 +824,8 @@ travail("AutoComplete.g.cs",
       ("string filtre = Text ?? string.Empty;\n", ""),
       ("int limite = MaxSuggestions <= 0 ? int.MaxValue : MaxSuggestions;",
        "int limite = maxSuggestions <= 0 ? int.MaxValue : maxSuggestions;"),
-      ("foreach (object? item in ItemsSource)",
-       "foreach (object? item in itemsSource)"),
+      ("foreach (object? item in MaterialiserSourceSure(ItemsSource))",
+       "foreach (object? item in MaterialiserSourceSure(itemsSource))"),
       ("if (_suggestions.Count >= limite) break;",
        "if (resultats.Count >= limite) break;"),
       ("if (MatchesFilter(item, filtre)) _suggestions.Add(item);",
@@ -708,13 +835,22 @@ travail("AutoComplete.g.cs",
      "retournée, Text -> paramètre filtre, DP -> paramètres. Les gardes UI "
      "(_listBox == null, _isChoosing) et l'ouverture de la Popup, qui "
      "encadrent la boucle dans l'original, sont hors extraction (affichage).", 8),
-    ("texte", "        return resultats;\n    }\n}\n"),
+    ("texte", "        return resultats;\n    }\n\n"),
+    ("methode", "AutoCompleteBoxCustom.cs",
+     "private static List<object?> MaterialiserSourceSure(System.Collections.IEnumerable? source)",
+     [("private static List<object?> MaterialiserSourceSure",
+       "public static List<object?> MaterialiserSourceSure")],
+     None,
+     "verbatim sauf visibilité (v58 : énumérateur qui lève -> "
+     "source vide, harmonisation W6/RA5.8).", 4),
+    ("texte", "}\n"),
 ])
 
 travail("SearchBox.g.cs",
         ["System", "System.Reflection"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
-              "public static class SearchBoxExtrait\n{\n"),
+              "public static class SearchBoxExtrait\n{\n"
+              + '    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();\n\n    // Compteurs des caches (v58, W7) : surface de test seulement,\n    // pour prouver que la recherche PropertyInfo est cachée\n    // (le compte ne bouge plus après la première résolution).\n    public static int NombreEntreesCacheProprietes => _cacheProprietesChemin.Count;\n    public static int NombreEntreesCacheIndexeurs => _cacheIndexeursChemin.Count;\n    public static int NombreEntreesCacheSegments => _cacheSegmentsChemin.Count;\n\n'),
     ("methode", "SearchBoxCustom.cs", "private string GetSuggestionText(object? item)",
      [("private string GetSuggestionText(object? item)",
        "public static string GetSuggestionText(object? item, string? displayMemberPath)")],
@@ -731,10 +867,10 @@ travail("SearchBox.g.cs",
      None, None, "verbatim.", 4),
     ("methode", "SearchBoxCustom.cs",
      "private static object? ResolvePropertyValue(object current, string name)",
-     None, None, "verbatim (getter gardé par try/catch dans l'original).", 4),
+     None, None, "verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).", 4),
     ("methode", "SearchBoxCustom.cs",
      "private static object? ResolveIndexerValue(object current, string key)",
-     None, None, "verbatim.", 4),
+     None, None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
     ("methode", "SearchBoxCustom.cs",
      "private bool MatchesSuggestionFilter(object item, string filtre)",
      [("private bool MatchesSuggestionFilter(object item, string filtre)",
@@ -861,16 +997,36 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic"], [
               "// Simulateur TagBox : ObservableCollection<string> -> List<string>\n"
               "// (Contains/Add/Remove/Count ont la même sémantique pour des\n"
               "// chaînes : égalité ordinale par défaut dans les deux cas).\n"
+              "// RebuildTags est un compteur : il prouve le regroupement\n"
+              "// des rebuilds en lot (v58, W8 : un seul rebuild par collage).\n"
               "public sealed class TagBoxSim\n{\n"
               "    public List<string>? Tags { get; set; } = new();\n"
               "    public bool AllowDuplicates { get; set; }\n"
-              "    public int MaxTags { get; set; }\n\n"),
+              "    public int MaxTags { get; set; }\n"
+              "    public int NombreRebuilds { get; private set; }\n"
+              "    private static readonly char[] SeparateursTags = { ',', ';', '\\t', '\\r', '\\n' };\n"
+              "    private int _suspensionsRebuild;\n"
+              "    private bool _rebuildEnAttente;\n"
+              "    private void RebuildTags() { if (_suspensionsRebuild > 0) { _rebuildEnAttente = true; return; } NombreRebuilds++; }\n\n"),
     ("methode", "TagBoxCustom.cs", "public bool TryAddTag(string? texte)",
-     None, None, "verbatim.", 4),
+     [("Tags.Add(tag);", "Tags.Add(tag); RebuildTags();")], None,
+     "verbatim + RebuildTags() après l'ajout : simule le "
+     "CollectionChanged réel (Tags_CollectionChanged -> RebuildTags, "
+     "suspendu pendant un lot v58).", 4),
     ("methode", "TagBoxCustom.cs", "public int AddTagsFromText(string? texte)",
-     None, None, "verbatim.", 4),
+     None, None, "verbatim (v58 : séparateurs , ; tabulation et retours, "
+     "rebuild regroupé en lot).", 4),
     ("methode", "TagBoxCustom.cs", "public bool RemoveTag(string tag)",
      None, None, "verbatim.", 4),
+    ("methode", "TagBoxCustom.cs",
+     "internal static double AssainirEspacement(double valeur)",
+     [("internal static double AssainirEspacement", "public static double AssainirEspacement")],
+     None, "verbatim sauf visibilité (NaN/infini/négatif -> 0, v58).", 4),
+    ("methode", "TagBoxCustom.cs",
+     "internal static double CalculerLargeurSaisie(double largeurPanneau, double ligneOccupee)",
+     [("internal static double CalculerLargeurSaisie", "public static double CalculerLargeurSaisie")],
+     None, "verbatim sauf visibilité (largeur cible stable : reste - 1 px "
+     "de jeu, v58 anti-oscillation).", 4),
     ("texte", "}\n"),
 ])
 
@@ -963,7 +1119,7 @@ travail("Markdown.g.cs", ["System", "System.Collections.Generic", "System.Linq"]
       ("inlines.Add(new Run(texte[(i + 1)..fin])\n"
        "                    {\n"
        "                        FontFamily = new FontFamily(\"Consolas\"),\n"
-       "                        Background = new SolidColorBrush(Color.FromRgb(0xF0, 0xF0, 0xF0))\n"
+       "                        Background = PinceauHelper.Gele(Color.FromRgb(0xF0, 0xF0, 0xF0))\n"
        "                    });",
        "inlines.Add(new MorceauInline(texte[(i + 1)..fin], gras, italique, true, null));"),
       ("inlines.Add(new Run(\"`\"));",
@@ -983,7 +1139,7 @@ travail("Markdown.g.cs", ["System", "System.Collections.Generic", "System.Linq"]
       ("var lien = new Hyperlink(new Run(libelle))\n"
        "                            {\n"
        "                                NavigateUri = uri,\n"
-       "                                Foreground = new SolidColorBrush(Color.FromRgb(0x00, 0x66, 0xCC))\n"
+       "                                Foreground = PinceauHelper.Gele(Color.FromRgb(0x00, 0x66, 0xCC))\n"
        "                            };\n"
        "                            lien.RequestNavigate += OuvrirLien;\n"
        "                            inlines.Add(lien);",
@@ -1004,6 +1160,44 @@ travail("Markdown.g.cs", ["System", "System.Collections.Generic", "System.Linq"]
     ("methode", "RichTextBoxCustom.cs",
      "private static int ProchainMarqueur(string texte, int depart)",
      None, None, "verbatim.", 4),
+    ("texte", "}\n"),
+])
+
+# ==================================================================
+# 10b. RichTextBoxCustom — compteurs incrémentaux (v58, lot B2)
+# ==================================================================
+travail("Compteurs.g.cs", ["System", "System.Text"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class CompteursExtrait\n{\n"),
+    ("methode", "RichTextBoxCustom.cs",
+     "private static int CompterMotsIncremental(",
+     [("private static int CompterMotsIncremental", "public static int CompterMotsIncremental"),
+      ("CompterMots(", "MarkdownExtrait.CompterMots(")],
+     None,
+     "verbatim sauf visibilité ; CompterMots (fenêtres) -> MarkdownExtrait.CompterMots "
+     "(même fonction verbatim, extraite dans Markdown.g.cs). Compte par delta de "
+     "fenêtre autour de l'édition, -1 = repli comptage complet (v58, lag à la frappe).", 4),
+    ("methode", "RichTextBoxCustom.cs",
+     "private static (int Mots, int Caracteres) CompteursEditionBloc(",
+     [("private static (int Mots, int Caracteres) CompteursEditionBloc",
+       "public static (int Mots, int Caracteres) CompteursEditionBloc"),
+      ("CompterMots(", "MarkdownExtrait.CompterMots(")],
+     None,
+     "verbatim sauf visibilité ; CompterMots -> MarkdownExtrait.CompterMots. "
+     "Compteurs d'édition de bloc par delta (base capturée au début d'édition, v58).", 4),
+    ("methode", "RichTextBoxCustom.cs",
+     "private static string TexteAvecEditionBloc(",
+     [("private static string TexteAvecEditionBloc", "public static string TexteAvecEditionBloc")],
+     None,
+     "verbatim sauf visibilité. Référence brute-force (splice complet) : la "
+     "librairie ne l'appelle plus par frappe depuis v58, les tests la gardent "
+     "comme oracle du delta CompteursEditionBloc.", 4),
+    ("methode", "RichTextBoxCustom.cs",
+     "private static string NormaliserRetoursEdition(string texteEdite, string reference)",
+     [("private static string NormaliserRetoursEdition", "public static string NormaliserRetoursEdition")],
+     None,
+     "verbatim sauf visibilité. Retours du champ d'édition (CRLF) ramenés au "
+     "style de la source (v58 : un bloc confirmé sans changement ne paraît plus modifié).", 4),
     ("texte", "}\n"),
 ])
 
@@ -1258,6 +1452,7 @@ travail("ComboBox.g.cs",
               "        SelectedValuePath = nouveauChemin;\n"
               "        OnSelectedValuePathChangedInternal();\n"
               "    }\n\n"),
+    ("texte", '    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();\n\n    // Compteurs des caches (v58, W7) : surface de test seulement,\n    // pour prouver que la recherche PropertyInfo est cachée\n    // (le compte ne bouge plus après la première résolution).\n    public static int NombreEntreesCacheProprietes => _cacheProprietesChemin.Count;\n    public static int NombreEntreesCacheIndexeurs => _cacheIndexeursChemin.Count;\n    public static int NombreEntreesCacheSegments => _cacheSegmentsChemin.Count;\n\n'),
     ("extrait", "ComboBoxCustom.cs",
      "private enum SelectionRequestKind",
      "private enum SelectionRequestKind",
@@ -1370,7 +1565,7 @@ travail("ComboBox.g.cs",
      None, None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs",
      "private static object? ResolveIndexerValue(object current, string key)",
-     None, None, "verbatim.", 4),
+     None, None, "verbatim (indexeurs cachés par type, v58 W7).", 4),
     ("methode", "ComboBoxCustom.cs", "private string GetDisplayText(object? item)",
      [("private string GetDisplayText(object? item)",
        "public static string GetDisplayText(object? item, string? displayMemberPath)")],
@@ -1453,6 +1648,162 @@ travail("Toast.g.cs", ["System", "System.Collections.Generic"], [
     ("texte", "}\n"),
 ])
 
+
+# ==================================================================
+# Molette + Badge + coins ScrollViewer (v58, lot B1) — fonctions
+# pures de Common.cs (WheelScrollHelper, BadgeHelper) et de
+# ScrollViewerCustom.cs (rayons du cadre et des barres).
+# ==================================================================
+travail("MoletteBadge.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"),
+    ("extrait_equilibre", "Common.cs", "public enum BadgePosition",
+     None, None,
+     "verbatim (enum pur, aucun type WPF) : les 4 coins du badge.", 0),
+    ("texte", "\npublic static class MoletteBadgeExtrait\n{\n"),
+    ("methode", "Common.cs",
+     "internal static long LignesPourDelta(int delta, int lignesParCran)",
+     [("internal static long LignesPourDelta", "public static long LignesPourDelta")],
+     None, "verbatim sauf visibilité (cran=120, haute résolution=1 cran min, "
+     "réglage <=0 -> 3 lignes, garde int.MinValue v57 W1).", 4),
+    ("methode", "Common.cs",
+     "internal static bool PeutDefiler(double offset, double scrollableHeight, int delta)",
+     [("internal static bool PeutDefiler", "public static bool PeutDefiler")],
+     None, "verbatim sauf visibilité (test de direction du relais).", 4),
+    ("methode", "Common.cs",
+     "internal static double OffsetCible(double offset, double scrollableHeight, int delta, int lignesParCran, double pasLigne)",
+     [("internal static double OffsetCible", "public static double OffsetCible")],
+     None, "verbatim sauf visibilité (modèle pur de la boucle "
+     "LineUp/LineDown : cible bornée, pas de ligne paramétré).", 4),
+    ("methode", "Common.cs",
+     "internal static (bool ADroite, bool EnBas, double MargeGauche, double MargeHaut, double MargeDroite, double MargeBas) PlacementCoin(BadgePosition position, double extraOffset)",
+     [("internal static (bool ADroite", "public static (bool ADroite")],
+     None, "verbatim sauf visibilité (côtés + marges des 4 coins, "
+     "dépassement 10 px + extraOffset).", 4),
+    ("methode", "Common.cs",
+     "internal static (double X, double Y) PositionCoin(double celluleLargeur, double celluleHauteur, double badgeLargeur, double badgeHauteur, BadgePosition position, double extraOffset)",
+     [("internal static (double X, double Y) PositionCoin", "public static (double X, double Y) PositionCoin")],
+     None, "verbatim sauf visibilité (coin haut-gauche de la pastille "
+     "dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).", 4),
+    ("methode", "ScrollViewerCustom.cs",
+     "internal static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonsBornes(double hautGauche, double hautDroite, double basDroite, double basGauche, double largeur, double hauteur)",
+     [("internal static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonsBornes",
+       "public static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonsBornes")],
+     None, "verbatim sauf visibilité (bornage des rayons du détourage).", 4),
+    ("methode", "ScrollViewerCustom.cs",
+     "internal static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonBarreEffectif(bool specifiquePosee, (double HautGauche, double HautDroite, double BasDroite, double BasGauche) specifique, bool cadrePose, (double HautGauche, double HautDroite, double BasDroite, double BasGauche) cadre)",
+     [("internal static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonBarreEffectif",
+       "public static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonBarreEffectif")],
+     None, "verbatim sauf visibilité (spécifique ScrollBar* posé gagne, "
+     "sinon CornerRadius du viewer).", 4),
+    ("texte", "}\n"),
+])
+
+# ==================================================================
+# Lot B3 v58 — ListBox badge, ToggleSwitch inversion, PasswordReveal
+# ==================================================================
+travail("ListBoxBadge.g.cs",
+        ["System", "System.Collections", "System.Collections.Generic", "System.Reflection"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class ListBoxBadgeExtrait\n{\n"),
+    ("methode", "ListBoxCustom.cs",
+     "internal static bool EssayerResoudreValeurBadge(object? source, string? chemin, out object? valeur)",
+     [("internal static bool EssayerResoudreValeurBadge", "public static bool EssayerResoudreValeurBadge")],
+     None, "verbatim sauf visibilité (résolution de chemin sur l'item : "
+     "pointés, indexeurs, getters gardés, v58).", 4),
+    ("methode", "ListBoxCustom.cs",
+     "private static object AnalyserCleBadge(string brut)",
+     [("private static object AnalyserCleBadge", "public static object AnalyserCleBadge")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "ListBoxCustom.cs",
+     "private static object? ResoudreProprieteBadge(object courant, string nom, out bool ok)",
+     [("private static object? ResoudreProprieteBadge", "public static object? ResoudreProprieteBadge")],
+     None, "verbatim sauf visibilité (propriété publique, repli "
+     "dictionnaire, getter qui lève -> refusé).", 4),
+    ("methode", "ListBoxCustom.cs",
+     "private static object? ResoudreIndexBadge(object courant, object cle, out bool ok)",
+     [("private static object? ResoudreIndexBadge", "public static object? ResoudreIndexBadge")],
+     None, "verbatim sauf visibilité (IList, IDictionary, indexeur Item).", 4),
+    ("methode", "ListBoxCustom.cs",
+     "private static object? ConvertirCleBadge(object cle, Type typeCible, out bool convertible)",
+     [("private static object? ConvertirCleBadge", "public static object? ConvertirCleBadge")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "ListBoxCustom.cs",
+     "internal static string? ConvertirValeurBadge(object? valeur)",
+     [("internal static string? ConvertirValeurBadge", "public static string? ConvertirValeurBadge")],
+     None, "verbatim sauf visibilité (valeur -> texte, ToString gardé).", 4),
+    ("texte", "}\n"),
+])
+
+travail("ToggleSwitch.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class ToggleSwitchExtrait\n{\n"),
+    ("methode", "ToggleSwitchCustom.cs",
+     "internal static bool EstOnDepuis(bool? isChecked)",
+     [("internal static bool EstOnDepuis", "public static bool EstOnDepuis")],
+     None, "verbatim sauf visibilité (ON = coché, null = OFF).", 4),
+    ("methode", "ToggleSwitchCustom.cs",
+     "internal static bool PastilleAGauche(bool estOn, bool invertOnOff)",
+     [("internal static bool PastilleAGauche", "public static bool PastilleAGauche")],
+     None, "verbatim sauf visibilité (rotation 180 : le bord ON "
+     "change de côté, v58).", 4),
+    ("texte", "}\n"),
+])
+
+travail("PasswordRevealV58.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class PasswordRevealExtrait\n{\n"),
+    ("methode", "PasswordRevealCustom.cs",
+     "internal static int CoerceMaxLengthValue(int valeur)",
+     [("internal static int CoerceMaxLengthValue", "public static int CoerceMaxLengthValue")],
+     None, "verbatim sauf visibilité (W14 : négatif -> 0 illimité).", 4),
+    ("methode", "PasswordRevealCustom.cs",
+     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
+     [("internal static double LargeurDesireeFixe", "public static double LargeurDesireeFixe")],
+     None, "verbatim sauf visibilité (largeur fixe : MinWidth quand "
+     "Width est Auto, v58).", 4),
+    ("texte", "}\n"),
+])
+
+# ==================================================================
+# Passe librairie 2 v58 — largeur fixe harmonisée (RA5.8) + marge
+# de pastille ToggleSwitch tenant compte de la bordure de piste
+# ==================================================================
+travail("LargeurFixe.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class LargeurFixeExtrait\n{\n"),
+    ("methode", "SearchBoxCustom.cs",
+     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
+     [("internal static double LargeurDesireeFixe", "public static double SearchBoxLargeurDesireeFixe")],
+     None, "verbatim sauf visibilité et nom (largeur fixe SearchBox, v58).", 4),
+    ("methode", "PasswordBoxCustom.cs",
+     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
+     [("internal static double LargeurDesireeFixe", "public static double PasswordBoxLargeurDesireeFixe")],
+     None, "verbatim sauf visibilité et nom (largeur fixe PasswordBox, v58).", 4),
+    ("methode", "AutoCompleteBoxCustom.cs",
+     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
+     [("internal static double LargeurDesireeFixe", "public static double AutoCompleteLargeurDesireeFixe")],
+     None, "verbatim sauf visibilité et nom (largeur fixe AutoComplete, v58).", 4),
+    ("methode", "NumericUpDownCustom.cs",
+     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
+     [("internal static double LargeurDesireeFixe", "public static double NumericLargeurDesireeFixe")],
+     None, "verbatim sauf visibilité et nom (largeur fixe NumericUpDown, v58).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
+     [("internal static double LargeurDesireeFixe", "public static double ComboBoxLargeurDesireeFixe")],
+     None, "verbatim sauf visibilité et nom (largeur fixe ComboBox, v58).", 4),
+    ("methode", "TextBoxCustom.cs",
+     "internal static double LargeurDesireeFixe(double width, double minWidth, double largeurBase)",
+     [("internal static double LargeurDesireeFixe", "public static double TextBoxLargeurDesireeFixe")],
+     None, "verbatim sauf visibilité et nom (largeur fixe TextBox, v58).", 4),
+    ("texte", "}\n\n"
+              "public static class ToggleMargeExtrait\n{\n"),
+    ("methode", "ToggleSwitchCustom.cs",
+     "internal static double MargeDroitePastille(double epaisseurGauche, double epaisseurDroite)",
+     [("internal static double MargeDroitePastille", "public static double MargeDroitePastille")],
+     None, "verbatim sauf visibilité (marge droite de la pastille, "
+     "bordure de piste comprise, v58).", 4),
+    ("texte", "}\n"),
+])
 
 # ==================================================================
 # Génération

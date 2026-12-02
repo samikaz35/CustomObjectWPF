@@ -59,11 +59,25 @@ namespace CustomObjectWPF.Model;
 /// barre) : la pastille et les zones de page sont l'API prévue par
 /// WPF pour ça (le Track les accroche tout seul quand on les pose).
 ///
-/// NOTE — pas de CornerRadius sur le contrôle lui-même (RA4.5.a) :
-/// ce contrôle est une enveloppe de défilement, pas un cadre — le
-/// cadre arrondi appartient au conteneur autour (ex. : une
-/// CardCustom ou une Border), sinon il faudrait découper le contenu
-/// avec une géométrie de détourage. La pastille de la scrollbar a
+/// CornerRadius (nouveau v58, lot B1) : la classe de base
+/// ScrollViewer (via ContentControl/Control) n'a aucun
+/// CornerRadius (RA4.1 vérifié : CornerRadius vit sur Border,
+/// hors de cette lignée) — la propriété est donc propre à ce
+/// contrôle, au nom harmonisé (RA4.4). Elle arrondit le cadre
+/// du viewer : le template enveloppe la grille dans une Border
+/// (CornerRadius + Background + BorderBrush/BorderThickness
+/// hérités, enfin honorés) et le contenu est détouré par une
+/// géométrie arrondie (UpdateClip), pour que le contenu qui
+/// défile ne dépasse pas des coins. Défaut 0 : le look
+/// historique (coins vifs) est inchangé tant qu'on ne demande
+/// rien (RA5.1). Avant la v58, il n'y avait pas de
+/// CornerRadius du tout : la page partagée « Coins arrondis »
+/// le posait par réflexion et il ne se passait rien (rapport
+/// v57). Les coins des barres suivent CornerRadius quand
+/// ScrollBarCornerRadius / ScrollBarTrackCornerRadius ne sont
+/// pas posés eux-mêmes (le spécifique explicite gagne toujours,
+/// voir RayonBarreEffectif) : un cadre arrondi ne garde pas une
+/// pastille carrée par accident. La pastille de la scrollbar a
 /// son ScrollBarCornerRadius, et la piste (la barre extérieure qui
 /// contient la scrollbar) a son ScrollBarTrackCornerRadius (nouveau
 /// v53 : avant, la piste restait un rectangle aux coins vifs alors
@@ -98,25 +112,25 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// Pastille par défaut : gris moyen clair, lisible sur la piste
     /// claire comme sur un fond sombre (RA5.2).
     /// </summary>
-    public static readonly Brush DefaultScrollBarThumbBrush = new SolidColorBrush(
+    public static readonly Brush DefaultScrollBarThumbBrush = PinceauHelper.Gele(
         (Color)ColorConverter.ConvertFromString("#FFC8C8C8"));
 
     /// <summary>
     /// Piste par défaut : gris très clair.
     /// </summary>
-    public static readonly Brush DefaultScrollBarTrackBrush = new SolidColorBrush(
+    public static readonly Brush DefaultScrollBarTrackBrush = PinceauHelper.Gele(
         (Color)ColorConverter.ConvertFromString("#FFF0F0F0"));
 
     /// <summary>
     /// Pastille au survol par défaut : gris moyen.
     /// </summary>
-    public static readonly Brush DefaultScrollBarHoverBrush = new SolidColorBrush(
+    public static readonly Brush DefaultScrollBarHoverBrush = PinceauHelper.Gele(
         (Color)ColorConverter.ConvertFromString("#FFA8A8A8"));
 
     /// <summary>
     /// Pastille appuyée (pendant le drag) par défaut : gris foncé.
     /// </summary>
-    public static readonly Brush DefaultScrollBarPressedBrush = new SolidColorBrush(
+    public static readonly Brush DefaultScrollBarPressedBrush = PinceauHelper.Gele(
         (Color)ColorConverter.ConvertFromString("#FF808080"));
 
     /// <summary>
@@ -215,6 +229,9 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// <summary>
     /// Coins arrondis de la pastille. Défaut : 6 (bouts bien ronds
     /// avec une barre de 12 px). 0 = pastille rectangulaire.
+    /// Posée explicitement, elle gagne toujours ; non posée, elle
+    /// suit CornerRadius du viewer quand celui-ci est posé
+    /// (v58, lot B1).
     /// </summary>
     public static readonly DependencyProperty ScrollBarCornerRadiusProperty =
         DependencyProperty.Register(
@@ -230,7 +247,9 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// pilule, la pastille ne dépasse plus d'un rectangle aux coins
     /// vifs — c'est le correctif de P17 (la scrollbar du dropdown
     /// du ComboBox paraissait « mal arrondie »). 0 = piste
-    /// rectangulaire (l'ancien look).
+    /// rectangulaire (l'ancien look). Posée explicitement, elle
+    /// gagne toujours ; non posée, elle suit CornerRadius du
+    /// viewer quand celui-ci est posé (v58, lot B1).
     /// </summary>
     public static readonly DependencyProperty ScrollBarTrackCornerRadiusProperty =
         DependencyProperty.Register(
@@ -304,6 +323,47 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             typeof(Brush),
             typeof(ScrollViewerCustom),
             new PropertyMetadata(null));
+
+    /// <summary>
+    /// Coins arrondis du cadre du viewer (nouveau v58, lot B1).
+    /// Défaut : 0 (coins vifs, le look historique). Posé sur la
+    /// Border racine du template, avec un détourage du contenu
+    /// aux mêmes rayons (voir UpdateClip) : le contenu qui
+    /// défile et les coins des scrollbars suivent l'arrondi au
+    /// lieu de dépasser en carré. BorderBrush et
+    /// BorderThickness (hérités de Control, RA4.1) dessinent le
+    /// cadre lui-même. Une composante NaN ou négative est
+    /// ramenée à 0 par coercition (garde géométrique, comme les
+    /// autres gardes v54).
+    /// </summary>
+    public static readonly DependencyProperty CornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(CornerRadius),
+            typeof(CornerRadius),
+            typeof(ScrollViewerCustom),
+            new PropertyMetadata(new CornerRadius(0), OnCornerRadiusChanged, CoerceCornerRadius));
+
+    private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // Le détourage suit le rayon tout de suite (la Border
+        // suit par binding) ; avant le template, UpdateClip ne
+        // fait rien et OnApplyTemplate le rappellera.
+        if (d is ScrollViewerCustom viewer) viewer.UpdateClip();
+    }
+
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        // Garde géométrique (v58, lot B1) : chaque rayon non fini
+        // ou négatif devient 0, pour que ni la Border ni le
+        // détourage ne reçoivent un rayon illisible.
+        CornerRadius r = (CornerRadius)baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+        => double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
 
     /// <summary>
     /// Gardes des deux propriétés numériques, par coercition (v54,
@@ -408,6 +468,12 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
+    public CornerRadius CornerRadius
+    {
+        get => (CornerRadius)GetValue(CornerRadiusProperty);
+        set => SetValue(CornerRadiusProperty, value);
+    }
+
     #endregion
 
     #region Champs
@@ -416,6 +482,10 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // Loaded (voir OnApplyTemplate / ConfigureScrollBarTrack).
     private ScrollBar? _barreVerticale;
     private ScrollBar? _barreHorizontale;
+
+    // La Border racine du template (cadre CornerRadius, v58 lot
+    // B1) : son SizeChanged relance le détourage du contenu.
+    private Controls.Border? _rootBorder;
 
     #endregion
 
@@ -446,10 +516,23 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // garde pas de handler dessus).
         if (_barreVerticale != null) _barreVerticale.Loaded -= ScrollBar_Loaded;
         if (_barreHorizontale != null) _barreHorizontale.Loaded -= ScrollBar_Loaded;
+        if (_rootBorder != null) _rootBorder.SizeChanged -= RootBorder_SizeChanged;
 
         _barreVerticale = Template.FindName("PART_VerticalScrollBar", this) as ScrollBar;
         _barreHorizontale = Template.FindName("PART_HorizontalScrollBar", this) as ScrollBar;
         Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
+
+        // Cadre arrondi (v58, lot B1) : le détourage suit la
+        // taille de la Border racine (SizeChanged) et le rayon
+        // (OnCornerRadiusChanged). Premier détourage tout de
+        // suite : ActualWidth/Height peuvent déjà être connus si
+        // le template est réappliqué.
+        _rootBorder = Template.FindName("rootBorder", this) as Controls.Border;
+        if (_rootBorder != null)
+        {
+            _rootBorder.SizeChanged += RootBorder_SizeChanged;
+            UpdateClip();
+        }
 
         // Le Track de chaque barre est configuré à son Loaded (voir
         // ConfigureScrollBarTrack). Si la barre est déjà chargée
@@ -470,6 +553,115 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     private void ScrollBar_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is ScrollBar barre) ConfigureScrollBarTrack(barre);
+    }
+
+    #endregion
+
+    #region Cadre arrondi (CornerRadius, nouveau v58 lot B1)
+
+    private void RootBorder_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateClip();
+
+    /// <summary>
+    /// Détourage du contenu aux coins CornerRadius : une Border
+    /// dessine son fond et sa bordure arrondis, mais ne détoure
+    /// pas son enfant — le contenu qui défile (et les coins des
+    /// scrollbars) dépasserait en carré. On pose donc un Clip
+    /// arrondi sur la Border racine, reconstruit quand la
+    /// taille ou le rayon change. Rayons tous à 0 ou taille pas
+    /// encore connue : Clip = null (aucun détourage, le rendu
+    /// historique). Template pas encore appliqué : rien.
+    /// </summary>
+    private void UpdateClip()
+    {
+        if (_rootBorder == null) return;
+        CornerRadius rayons = CornerRadius;
+        double largeur = _rootBorder.ActualWidth;
+        double hauteur = _rootBorder.ActualHeight;
+        bool arrondi = rayons.TopLeft > 0 || rayons.TopRight > 0
+            || rayons.BottomRight > 0 || rayons.BottomLeft > 0;
+        if (!arrondi || largeur <= 0 || hauteur <= 0)
+        {
+            _rootBorder.Clip = null;
+            return;
+        }
+        _rootBorder.Clip = ConstruireGeometrieArrondie(largeur, hauteur, rayons);
+    }
+
+    /// <summary>
+    /// Rayons bornés pour un rectangle donné (fonction pure,
+    /// extraite pour les tests console — v58, lot B1) : chaque
+    /// rayon non fini ou négatif devient 0, puis les quatre
+    /// rayons sont réduits par un même facteur quand la somme
+    /// de deux rayons voisins dépasse le côté (la règle des
+    /// rectangles arrondis : haut-gauche + haut-droite &lt;=
+    /// largeur, etc.) — le même bornage que le dessin de la
+    /// Border, pour que le détourage épouse le cadre dessiné.
+    /// Ordre : haut-gauche, haut-droite, bas-droite, bas-gauche
+    /// (celui du struct CornerRadius).
+    /// </summary>
+    internal static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonsBornes(double hautGauche, double hautDroite, double basDroite, double basGauche, double largeur, double hauteur)
+    {
+        double hg = double.IsFinite(hautGauche) ? Math.Max(0, hautGauche) : 0;
+        double hd = double.IsFinite(hautDroite) ? Math.Max(0, hautDroite) : 0;
+        double bd = double.IsFinite(basDroite) ? Math.Max(0, basDroite) : 0;
+        double bg = double.IsFinite(basGauche) ? Math.Max(0, basGauche) : 0;
+        double l = double.IsFinite(largeur) ? Math.Max(0, largeur) : 0;
+        double h = double.IsFinite(hauteur) ? Math.Max(0, hauteur) : 0;
+        double facteur = 1;
+        if (hg + hd > 0) facteur = Math.Min(facteur, l / (hg + hd));
+        if (bg + bd > 0) facteur = Math.Min(facteur, l / (bg + bd));
+        if (hg + bg > 0) facteur = Math.Min(facteur, h / (hg + bg));
+        if (hd + bd > 0) facteur = Math.Min(facteur, h / (hd + bd));
+        return (hg * facteur, hd * facteur, bd * facteur, bg * facteur);
+    }
+
+    /// <summary>
+    /// Rayon effectif d'un coin de scrollbar (fonction pure,
+    /// extraite pour les tests console — v58, lot B1) : la
+    /// propriété spécifique (ScrollBarCornerRadius pour la
+    /// pastille, ScrollBarTrackCornerRadius pour la piste)
+    /// gagne dès qu'elle est posée (toute source autre que le
+    /// défaut de la DP : XAML, code, Binding, Style) ; sinon,
+    /// si CornerRadius du viewer est posé, la barre suit le
+    /// cadre ; sinon, la valeur spécifique (son défaut 6).
+    /// CornerRadius posé à 0 explicitement : la barre devient
+    /// carrée, comme le cadre — c'est un choix posé, pas un
+    /// oubli. Ordre des rayons : haut-gauche, haut-droite,
+    /// bas-droite, bas-gauche.
+    /// </summary>
+    internal static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonBarreEffectif(bool specifiquePosee, (double HautGauche, double HautDroite, double BasDroite, double BasGauche) specifique, bool cadrePose, (double HautGauche, double HautDroite, double BasDroite, double BasGauche) cadre)
+    {
+        return specifiquePosee || !cadrePose ? specifique : cadre;
+    }
+
+    // Rectangle arrondi (0,0,largeur,hauteur) aux rayons bornés,
+    // parcouru dans le sens horaire : bord haut, coin
+    // haut-droite, bord droit, coin bas-droite, bord bas, coin
+    // bas-gauche, bord gauche, coin haut-gauche. Un rayon à 0
+    // devient un coin vif (une ligne jusqu'au coin, pas d'arc).
+    // Géométrie gelée : elle est reconstruite à chaque
+    // changement, jamais mutée.
+    private static Geometry ConstruireGeometrieArrondie(double largeur, double hauteur, CornerRadius rayons)
+    {
+        var (hg, hd, bd, bg) = RayonsBornes(
+            rayons.TopLeft, rayons.TopRight, rayons.BottomRight, rayons.BottomLeft,
+            largeur, hauteur);
+        var figure = new PathFigure { StartPoint = new Point(hg, 0), IsClosed = true };
+        figure.Segments.Add(new LineSegment(new Point(largeur - hd, 0), true));
+        if (hd > 0) figure.Segments.Add(new ArcSegment(new Point(largeur, hd), new Size(hd, hd), 0, false, SweepDirection.Clockwise, true));
+        else figure.Segments.Add(new LineSegment(new Point(largeur, 0), true));
+        figure.Segments.Add(new LineSegment(new Point(largeur, hauteur - bd), true));
+        if (bd > 0) figure.Segments.Add(new ArcSegment(new Point(largeur - bd, hauteur), new Size(bd, bd), 0, false, SweepDirection.Clockwise, true));
+        else figure.Segments.Add(new LineSegment(new Point(largeur, hauteur), true));
+        figure.Segments.Add(new LineSegment(new Point(bg, hauteur), true));
+        if (bg > 0) figure.Segments.Add(new ArcSegment(new Point(0, hauteur - bg), new Size(bg, bg), 0, false, SweepDirection.Clockwise, true));
+        else figure.Segments.Add(new LineSegment(new Point(0, hauteur), true));
+        figure.Segments.Add(new LineSegment(new Point(0, hg), true));
+        if (hg > 0) figure.Segments.Add(new ArcSegment(new Point(hg, 0), new Size(hg, hg), 0, false, SweepDirection.Clockwise, true));
+        var geometrie = new PathGeometry();
+        geometrie.Figures.Add(figure);
+        geometrie.Freeze();
+        return geometrie;
     }
 
     #endregion
@@ -497,12 +689,18 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // - ComboBoxCustom : aucun handler sur sa face (sa liste
     //   déroulante vit dans l'arbre visuel du Popup, cet
     //   événement n'y arrive pas) : la page défile.
-    // - NumericUpDownCustom : la molette change sa valeur (son
-    //   OnMouseWheel marque l'événement traité quand elle est
-    //   activée ; sinon, l'événement remonte et c'est ce viewer
-    //   qui défile).
-    // - RichTextBoxCustom : son propre handler molette (3 lignes
-    //   par cran) défile son éditeur.
+    // - NumericUpDownCustom : la molette change sa valeur quand
+    //   IsMouseWheelEnabled est vrai (son OnMouseWheel en bulle
+    //   marque l'événement traité) ; désactivée, la molette
+    //   revient à ce viewer (v58, lot B1 : avant, le retour
+    //   systématique laissait le défilement natif en bulle s'en
+    //   charger — même résultat, pas unifié).
+    // - RichTextBoxCustom : test de direction comme les listes
+    //   (v58, lot B1) — son handler molette (3 lignes par cran)
+    //   défile son éditeur s'il peut défiler dans le sens voulu ;
+    //   au bout, c'est ce viewer qui défile (et le Handled posé
+    //   ici saute le handler de l'éditeur, abonné sans
+    //   handledEventsToo : pas de relais en double).
     // - ScrollViewer (custom ou WPF, ex. PART_ContentHost d'un
     //   TextBox / RichTextBox, ou ScrollViewerCustom imbriqué) :
     //   test de direction — s'il peut défiler dans le sens voulu,
@@ -512,21 +710,52 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // on arrive jusqu'ici et la page défile — c'est le comportement
     // que la vitrine obtenait avec son handler contentScroll.
     //
-    // Pas : e.Delta brut (120 px par cran), comme le handler de la
-    // vitrine avant (lot F, choix recommandé) — pas 3 lignes, pas
-    // le pas natif WPF. Shift + molette = on laisse passer (le
-    // défilement horizontal natif de WPF s'en occupe).
-    // Quand ce viewer est déjà en haut / en bas, on ne touche à
-    // rien : l'ancêtre peut défiler.
+    // Pas (v58, lot B1) : 3 lignes par cran via
+    // WheelScrollHelper.ScrollInnerList, comme les listes et
+    // RichTextBoxCustom (RA5.8) — le même code, pas une copie.
+    // Avant, ce viewer défilait du Delta brut
+    // (ScrollToVerticalOffset(VerticalOffset - e.Delta), choix
+    // du lot F) : 120 unités par cran. En défilement logique
+    // (CanContentScroll, ex. : le viewer interne des listes),
+    // ces 120 unités sont 120 ITEMS : un cran envoyait la liste
+    // directement à la fin (rapport v57, 8 signalements) — et le
+    // handler de la liste avait déjà défilé ses 3 lignes dans le
+    // même tunnel, sans que rien n'empêche ce second défilement
+    // (handledEventsToo). Deux correctifs : propriétaire unique
+    // (e.Handled respecté, ci-dessous) et pas en lignes (le
+    // Delta brut ne touche plus jamais un offset logique).
+    // Shift + molette = on laisse passer (le défilement
+    // horizontal natif de WPF s'en occupe). Quand ce viewer est
+    // déjà en haut / en bas, on ne touche à rien : l'ancêtre
+    // peut défiler (ScrollInnerList ne pose Handled que si
+    // l'offset a vraiment bougé).
     private void ScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (e.Delta == 0) return;
         if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift) return;
 
+        // Propriétaire unique (v58, lot B1) : un Handled déjà
+        // posé dans ce tunnel veut dire qu'un handler plus
+        // profond a déjà défilé pour CET événement (la liste via
+        // WheelScrollHelper, l'éditeur RichTextBox, le viewer
+        // ancêtre en relais). Redéfiler ici doublait le pas —
+        // avec l'ancien pas en Delta brut, la liste partait
+        // directement à la fin. L'abonnement reste en
+        // handledEventsToo = true (le handler tourne et constate
+        // le Handled), mais il ne redéfile plus jamais par-dessus
+        // un défilement déjà fait.
+        if (e.Handled) return;
+
         DependencyObject? source = e.OriginalSource as DependencyObject;
         while (source != null)
         {
-            if (source is NumericUpDownCustom) return;
+            if (source is NumericUpDownCustom numeric)
+            {
+                // Molette activée : elle change la valeur (bulle),
+                // la page ne défile pas. Désactivée : on continue
+                // vers ce viewer, qui défile comme ailleurs.
+                if (numeric.IsMouseWheelEnabled) return;
+            }
             if (source is ListBoxCustom liste)
             {
                 // La liste défile elle-même (son handler, 3 lignes
@@ -537,16 +766,32 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 // systématique tuait le défilement de la
                 // navigation (il fallait tirer la barre).
                 ScrollViewer? interieur = WheelScrollHelper.FindInnerScrollViewer(liste);
-                if (interieur != null && PeutDefiler(interieur, e.Delta)) return;
+                if (interieur != null && WheelScrollHelper.PeutDefiler(interieur, e.Delta)) return;
             }
-            if (source is RichTextBoxCustom) return;
+            if (source is RichTextBoxCustom riche)
+            {
+                // Même test de direction que les listes (v58, lot
+                // B1) : avant, le retour systématique laissait le
+                // relais au seul ré-événement en bulle de
+                // l'éditeur. Si l'éditeur peut défiler, son
+                // handler s'en charge ; au bout, ce viewer défile
+                // ici et le Handled posé saute le handler de
+                // l'éditeur (pas de relais en double). Le
+                // ScrollViewer trouvé est le premier de l'arbre
+                // (l'éditeur) : si la souris est sur l'aperçu,
+                // c'est le relais en bulle de l'aperçu qui
+                // défile la page — un seul défilement dans les
+                // deux cas.
+                ScrollViewer? interieur = WheelScrollHelper.FindInnerScrollViewer(riche);
+                if (interieur != null && WheelScrollHelper.PeutDefiler(interieur, e.Delta)) return;
+            }
             if (source is ScrollViewer scroll)
             {
                 // Ce viewer lui-même : c'est lui qui doit défiler.
                 if (scroll == this) break;
                 // Imbriqué : s'il peut défiler dans le sens voulu,
                 // on le laisse faire (son handler / le natif).
-                if (PeutDefiler(scroll, e.Delta)) return;
+                if (WheelScrollHelper.PeutDefiler(scroll, e.Delta)) return;
                 // Déjà au bout dans ce sens : on remonte vers ce viewer.
             }
             // Remontée protégée : la source peut être un élément de
@@ -561,18 +806,10 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 : LogicalTreeHelper.GetParent(source);
         }
 
-        if (e.Delta > 0 && VerticalOffset <= 0) return;
-        if (e.Delta < 0 && VerticalOffset >= ScrollableHeight) return;
-        ScrollToVerticalOffset(VerticalOffset - e.Delta);
-        e.Handled = true;
-    }
-
-    // Un ScrollViewer peut-il défiler dans le sens de la molette ?
-    private static bool PeutDefiler(ScrollViewer scroll, int delta)
-    {
-        if (delta > 0) return scroll.VerticalOffset > 0;
-        if (delta < 0) return scroll.VerticalOffset < scroll.ScrollableHeight;
-        return false;
+        // Ce viewer défile : 3 lignes par cran, bornes et Handled
+        // seulement si l'offset a bougé (WheelScrollHelper,
+        // gardes v57 W1/W2 — v58, lot B1).
+        WheelScrollHelper.ScrollInnerList(this, e);
     }
 
     #endregion
@@ -622,6 +859,69 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         foreach (string chemin in chemins) multi.Bindings.Add(AncestorBinding(chemin));
         multi.Bindings.Add(new WPF.Data.Binding { Source = defaut });
         return multi;
+    }
+
+    /// <summary>
+    /// Binding du rayon d'un coin de scrollbar (pastille ou
+    /// piste) : la valeur spécifique, le CornerRadius du viewer
+    /// et le viewer lui-même (pour lire les sources de valeur),
+    /// départagés par RayonBarreEffectif via
+    /// ScrollBarCornerRadiusConverter (v58, lot B1).
+    /// </summary>
+    private static WPF.Data.BindingBase ScrollBarRadiusBinding(string specifique, bool piste)
+    {
+        MultiBinding multi = new()
+        {
+            Converter = new ScrollBarCornerRadiusConverter(),
+            ConverterParameter = piste
+        };
+        multi.Bindings.Add(AncestorBinding(specifique));
+        multi.Bindings.Add(AncestorBinding(nameof(CornerRadius)));
+        multi.Bindings.Add(new WPF.Data.Binding
+        {
+            RelativeSource = new WPF.Data.RelativeSource(
+                WPF.Data.RelativeSourceMode.FindAncestor, typeof(ScrollViewerCustom), 1)
+        });
+        return multi;
+    }
+
+    /// <summary>
+    /// Départage ScrollBarCornerRadius / ScrollBarTrackCornerRadius
+    /// et CornerRadius (v58, lot B1) : « posée » = source de
+    /// valeur autre que le défaut de la DP
+    /// (DependencyPropertyHelper.GetValueSource) — le
+    /// convertisseur reçoit le viewer en troisième valeur pour
+    /// lire ces sources, ce qu'une valeur seule ne dit pas.
+    /// Entrées illisibles (template pas encore résolu) : la
+    /// valeur spécifique telle quelle.
+    /// </summary>
+    private sealed class ScrollBarCornerRadiusConverter : IMultiValueConverter
+    {
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (values.Length < 3 || values[0] is not CornerRadius specifique
+                || values[1] is not CornerRadius cadre
+                || values[2] is not ScrollViewerCustom viewer)
+                return values.Length > 0 ? values[0] : new CornerRadius(0);
+            DependencyProperty dpSpecifique = parameter is true
+                ? ScrollBarTrackCornerRadiusProperty
+                : ScrollBarCornerRadiusProperty;
+            bool specifiquePosee = DependencyPropertyHelper.GetValueSource(viewer, dpSpecifique)
+                .BaseValueSource != BaseValueSource.Default;
+            bool cadrePose = DependencyPropertyHelper.GetValueSource(viewer, CornerRadiusProperty)
+                .BaseValueSource != BaseValueSource.Default;
+            var (hg, hd, bd, bg) = RayonBarreEffectif(
+                specifiquePosee,
+                (specifique.TopLeft, specifique.TopRight, specifique.BottomRight, specifique.BottomLeft),
+                cadrePose,
+                (cadre.TopLeft, cadre.TopRight, cadre.BottomRight, cadre.BottomLeft));
+            return new CornerRadius(hg, hd, bd, bg);
+        }
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
     }
 
     /// <summary>
@@ -729,12 +1029,33 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         WPF.Data.RelativeSource templatedParent =
             new(WPF.Data.RelativeSourceMode.TemplatedParent);
 
+        // Border racine (v58, lot B1) : elle porte le cadre
+        // arrondi (CornerRadius) et le fond — avant, le fond
+        // était sur la grille, sans aucun arrondi possible. La
+        // grille garde la mise en page (contenu + barres) ; le
+        // détourage du contenu est posé sur cette Border par
+        // UpdateClip. BorderBrush/BorderThickness sont les DPs
+        // hérités de Control (RA4.1) : enfin honorés par le
+        // template (défaut 0 : aucun cadre tant qu'on n'en
+        // demande pas).
+        FrameworkElementFactory bordure = new(typeof(Controls.Border));
+        bordure.Name = "rootBorder";
+        bordure.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+        bordure.SetBinding(
+            Controls.Border.BackgroundProperty,
+            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
+        bordure.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
+        bordure.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
+
         FrameworkElementFactory grid = new(typeof(Controls.Grid));
         grid.Name = "rootGrid";
         grid.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
-        grid.SetBinding(
-            Controls.Panel.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
 
         FrameworkElementFactory colContenu = new(typeof(ColumnDefinition));
         colContenu.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
@@ -841,8 +1162,10 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             BuildScrollBarTemplate(Controls.Orientation.Horizontal));
         grid.AppendChild(horizontale);
 
+        bordure.AppendChild(grid);
+
         ControlTemplate template = new(typeof(ScrollViewerCustom));
-        template.VisualTree = grid;
+        template.VisualTree = bordure;
 
         return template;
     }
@@ -898,7 +1221,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             BrushBinding(nameof(ScrollBarTrackBrush), DefaultScrollBarTrackBrush));
         piste.SetBinding(
             Controls.Border.CornerRadiusProperty,
-            AncestorBinding(nameof(ScrollBarTrackCornerRadius)));
+            ScrollBarRadiusBinding(nameof(ScrollBarTrackCornerRadius), piste: true));
         if (verticale) piste.SetValue(Controls.Grid.RowSpanProperty, 3);
         else piste.SetValue(Controls.Grid.ColumnSpanProperty, 3);
         grille.AppendChild(piste);
@@ -1013,7 +1336,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             BrushBinding(nameof(ScrollBarThumbBrush), DefaultScrollBarThumbBrush));
         bordure.SetBinding(
             Controls.Border.CornerRadiusProperty,
-            AncestorBinding(nameof(ScrollBarCornerRadius)));
+            ScrollBarRadiusBinding(nameof(ScrollBarCornerRadius), piste: false));
         template.VisualTree = bordure;
 
         Trigger survolTrigger = new()

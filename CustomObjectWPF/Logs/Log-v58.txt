@@ -1,0 +1,804 @@
+Log v58 — CustomObjectWPF
+====================================
+Version 58 (2026-12-02). Mission (Samuel, 2026-12-01
+20:56, « rouvre le git et corrige tout ça ») : corriger
+son rapport de test v57 (19 OK / 17 Problème, avec
+commentaires par contrôle et captures) et le crash
+VIE-02 de son journal Windows du 2026-12-01 20:46.
+Construction par lots (A crash, B fonctionnels,
+C visuels/défauts, D demandes, E W restants) avec
+équipes, vérifications complètes, aperçus visuels
+avant push, porte pré-push sur branche v58-test
+(run Windows avant master, conditions de Samuel du
+2026-12-01 17:06-17:10 : tout crash corrigé pour
+vrai, fonctionnalité corrigée toujours fonctionnelle,
+sans briser l'établi, sans rien effacer, filet
+anti-régression).
+
+Base de sync : 9d4066e (v57 823e86f + mode --auto
+301f568 + journal anti-crash a169d58/d846867 +
+dossiers Logs/Updates 72b947b + MVVM harnais 32f0be5
++ réparation fusion 1206a44 + rapport v57 de Samuel
+9d4066e). Sync RA18.2 faite avant travail ; aucun
+HEAD inattendu.
+
+------------------------------------
+1. PÉRIMÈTRE DÉCIDÉ
+------------------------------------
+- Lot A : crash VIE-02 (SuivreCible/PointToScreen),
+  7 contrôles popup, + CalendarBackground, glitch
+  Toast, bouton « aucune couleur », surlignage
+  doublon ComboBox (point 16), W6, W7, W9, W16.
+- Lot B : molette qui saute à la fin ; RichTextBox
+  (surlignage, couleur, MarkdownBlockEditingEnabled,
+  recherche, lag, bascule Source/Aperçu) ; Toggle
+  InvertOnOff ; ListBox ItemBadgeTextPath (+ nouveau
+  ItemHoverBackground) ; TagBox oscillation + W8 ;
+  Badge Bottom ; PasswordReveal taille fixe +
+  segments ; W14.
+- Lot C : visuels et défauts (aperçus avant push) —
+  bouton ColorPicker, TabControl transparent,
+  Divider ligne sans texte, segments PasswordReveal,
+  NumericUpDown cohérent, thèmes vitrine (hover nav,
+  Sunset, FilePicker), témoins du générateur,
+  ScrollViewer moins vide, « Survol » FR, bascule
+  RichTextBox en Markdown seulement, page Thèmes
+  étoffée, cartes responsive RichTextBox.
+- Lot D : Rating.IconColor ; CornerRadius sans effet
+  (Slider/TabControl/Divider/ScrollViewer : nouvelle
+  DP CornerRadius, Toggle/Radio : formes fixes
+  documentées) ; conformité Bordure ; W4, W5, W14,
+  W15 ; point 16 non ambigu.
+- Lot E : W4-W9, W14-W16 corrigés dans les lots
+  (scénarios qui les tranchent) ; W13 (cultures) =
+  question à Samuel (cahier 10.8) ; W17 = limites
+  documentées, rien à faire.
+- Défauts changés sur demande explicite du rapport
+  v57 : TabControl fond d'onglet transparent,
+  Divider ligne sans texte par défaut. Tout autre
+  changement de comportement/défaut : listé en
+  section 7, jamais silencieux.
+- Aucune propriété publique supprimée ni renommée.
+  Ajouts : 7 propriétés, 2 événements (voir §2/§4).
+
+------------------------------------
+2. CORRECTIONS POINT PAR POINT
+------------------------------------
+LOT A — Crash et popups
+- VIE-02 (crash journal Windows) : SuivreCible
+  appelait PointToScreen sur un visuel déconnecté
+  (parent retiré, popup ouvert) →
+  InvalidOperationException. Correctif identique
+  dans 7 fichiers (ComboBox, DatePicker,
+  ColorPicker, TimePicker, AutoComplete, Toast,
+  SearchBox) : garde PresentationSource.FromVisual
+  == null avant tout PointToScreen (SuivreCible +
+  chemin d'ouverture), fermeture propre du popup
+  et désabonnement du suivi sur Unloaded (avec
+  l'événement de fermeture), réouverture propre
+  après ré-ajout. Scénario VIE-02 étendu (6 cas
+  dont SearchBox).
+- DatePicker CalendarBackground : le Calendar
+  peignait son fond carré par-dessus le cadre
+  arrondi (un Border ne clippe pas ses enfants) →
+  clip StreamGeometry arrondi par coin, recalculé
+  sur SizeChanged/CornerRadius. Aperçu :
+  datepicker-calendarbackground-coins.png.
+  CORRECTION (Samuel, 2026-12-01, après les
+  aperçus) : « dans le background ya des ligne
+  blanche sur le background color » — le vrai
+  problème n'était pas les coins. Cause : sans
+  style explicite, les cellules de jour du
+  Calendar WPF peignent avec le style du thème
+  Windows (fond/bordure blancs) : dès que
+  CalendarBackground est une couleur, la grille
+  des jours dessine des lignes blanches
+  par-dessus. Correctif : styles explicites
+  transparents sans bordure (CalendarDayButton,
+  CalendarButton, CalendarItem) ; les surlignages
+  survol/sélection/jour actuel (triggers du
+  template par défaut) sont intacts. Le clip des
+  coins est gardé (artefact réel aussi). Scénario
+  VAL-43 (valeurs résolues sur de vraies cellules,
+  vues mois et année, sélection toujours
+  fonctionnelle) ; MesFilms exerce un
+  CalendarBackground ThemeSurface (date de
+  sortie). Aperçu régénéré :
+  datepicker-calendarbackground-coins.png
+  (lignes blanches avant/après).
+- Toast « glitch » : PointToScreen inclut le
+  RenderTransform courant → oscillation de période
+  2, multipliée par le ré-empilement v57. Correctif :
+  soustraction de la translation (TransformToDevice)
+  + seuil anti-boucle ; empilement 8 px préservé.
+  Scénario VIE-12 (empilement stable).
+- ColorPicker bouton « aucune couleur » : Ellipse
+  + diagonale rouge #E53935 (géométrie), plus beau.
+  Aperçu : colorpicker-bouton-aucune-couleur.png.
+- ComboBox doublons : surlignage par index
+  (SyncListBoxHighlight + défilement à l'ouverture)
+  — limitation v56 « 1er doublon » corrigée
+  (point 16). VAL-42.
+- W6 : MaterializeItems protégé (énumération qui
+  lève → cache vidé, pas de crash), harmonisé
+  AutoComplete/SearchBox (MaterialiserSourceSure).
+- W7 : chemins imbriqués déjà résolus en v57 ; le
+  vrai trou était le cache → 3 caches statiques
+  ConcurrentDictionary (segments, PropertyInfo par
+  (type, nom) avec cache négatif, indexeurs avec
+  drapeau d'ambiguïté).
+- W9 : hex alpha accepté (#AARRGGBB, #ARGB),
+  ToHex conscient de l'alpha, parse uint, curseurs
+  préservent l'alpha, champ hex 9 caractères.
+- W16 : AutoComplete DropDownOpened/DropDownClosed
+  (paire des autres contrôles dropdown, respecte
+  SilentUpdate) ; ComboBox nouvelle DP Text
+  TwoWay (absente de la base Control, vérifié).
+
+LOT B — Fonctionnels
+- Molette « saute à la fin » (×8 dans le rapport) :
+  double défilement dans le même tunnel — le
+  handler de liste défilait 3 lignes + Handled,
+  puis le ScrollViewerCustom interne (handler
+  handledEventsToo ignorant e.Handled) redéfilait
+  avec le Delta brut ; scroller logique → 120
+  unités = 120 items → fin en un cran. Correctif :
+  propriétaire unique (e.Handled respecté), pas en
+  lignes via WheelScrollHelper.ScrollInnerList
+  (W1/W2 préservés), tests de direction harmonisés
+  (RichTextBox, NumericUpDown désactivé), fonctions
+  pures extraites (LignesPourDelta/PeutDefiler/
+  OffsetCible). Test console rejoue l'ancienne
+  chaîne (3→25/25 en un cran) vs nouvelle (3 items,
+  9 crans). Scénario VAL-34. CHANGEMENT À VALIDER :
+  pas de page 120 px/cran → 3 lignes/cran.
+- Badge BottomRight rendu en haut : la math était
+  bonne, la cellule non (badge en ligne 0/colonne 0
+  sans span → Bottom = bas de la ligne 0 ; prouvé
+  sur la grille 3 lignes de RichTextBoxCustom).
+  PositionBadge pose le span complet ; math
+  extraite (PlacementCoin/PositionCoin), 4 tests
+  (ancien modèle y=26 vs cellule complète y=290).
+  VAL-35.
+- RichTextBox (a)(b)(d) surlignage/couleur/
+  recherche inertes : à 400 px de carte, les
+  boutons dépassent dans le hamburger (dispo
+  ~354 px) ; les handlers fermaient le hamburger
+  puis ouvraient le popup ancré au bouton devenu
+  invisible dans un popup fermé → popup
+  inatteignable. Souligner (commande directe,
+  visible à 327 px) marchait — cohérent.
+  Correctif : CiblePopup (bouton si visible, sinon
+  hamburger), cible réinitialisée à chaque
+  ouverture. (a)(b) : plage de sélection capturée
+  à l'ouverture, recolorée à chaque curseur/
+  pastille sans focus ni effondrement (avant :
+  focus+effondrement après chaque application →
+  seul le 1er choix marchait) ; effondrement+focus
+  seulement à la fermeture finale si une couleur a
+  été appliquée ; palette ColorPicker ouverte
+  immédiatement (avant : 3 clics). (d) recherche :
+  ancrage + focus différé, cible = texte rendu en
+  aperçu Markdown, bouton actif en aperçu,
+  BringIntoView sur le résultat. TXT-15/16.
+- RichTextBox (c) MarkdownBlockEditingEnabled :
+  sens false déjà étanche (4 gardes vérifiées) ;
+  sens true fragile au clic souris (handlers +=
+  sautables si TextEditor marque Preview handled,
+  retour si Down manqué, tolérance Y ±2 px) →
+  AddHandler(handledEventsToo: true), relâchement
+  toléré sans Down, tolérance = marges du bloc ;
+  normalisation des retours du champ d'édition (un
+  bloc inchangé ne paraît plus modifié). TXT-17.
+  ARBITRAGE TXT-14 : passer à false pendant une
+  édition CONFIRME le texte (sémantique librairie,
+  cohérente avec IsReadOnly) ; scénario aligné sur
+  la confirmation. Si Samuel veut l'abandon, la
+  librairie changera (question §7).
+- RichTextBox (e) lag : chemin formatage seul,
+  1 lecture/frappe, compteurs incrémentaux par
+  fenêtre avec repli plein comptage, compteurs de
+  bloc par delta, styles de barre hors chemin de
+  frappe, sets gardés par égalité. Banc logique
+  pure (borne basse de l'ancien coût) : frappe
+  100k car. 560 µs → 7,95 µs (×70), édition de
+  bloc 844 µs → 0,39 µs (×2171) ; à 10k : ×35/×68.
+  TXT-18. Non-régressions : Undo pose identique,
+  Document TwoWay, compteurs, UiLanguage intacts.
+- RichTextBox bascule Source/Aperçu (demande
+  Samuel) : visible seulement en mode Markdown,
+  sémantique « collante » (apparaît à la première
+  activation de l'aperçu, reste en vue Source —
+  l'interprétation littérale piégerait
+  l'utilisateur en Source) et épinglée à 400 px
+  (largeur réservée). Conséquence : la critique
+  MesFilms démarre MarkdownPreview=false → bascule
+  cachée ; recommandation MarkdownPreview="True"
+  au démarrage, appliquée dans MesFilms. À
+  confirmer (§7).
+- ToggleSwitch InvertOnOff : la v53 échangeait les
+  rôles (coché avait l'air éteint, libellé toujours
+  à droite), pas une rotation → vraie rotation
+  180° (ON garde couleur/images/contenus, curseur
+  ON à gauche, libellé+badge à gauche, texte à
+  l'endroit par réordonnancement, aucun
+  RenderTransform), état initial dans
+  OnApplyTemplate (RA6.2), glissement animé vers
+  le nouveau bord ; IsChecked/événements inchangés.
+  VAL-37. Aperçu : toggle-invertonoff-avant-
+  apres.png. CHANGEMENT : InvertOnOff = rotation
+  (ON garde l'allure ON).
+- ListBox ItemBadgeTextPath « marche vraiment
+  mal » : causes cumulées (Binding sans Source lisant
+  le DataContext hérité + callback retrouvant la
+  liste par remontée d'arbre échouant avant la
+  connexion du conteneur → première valeur perdue ;
+  "" affichait le ToString de l'item ; aucune
+  réparation sur conteneurs tardifs) → Binding
+  Source=item (comme DisplayMemberPath),
+  propriétaire attaché, résolution directe de
+  repli EssayerResoudreValeurBadge (pointé,
+  indexeurs, dictionnaire, ".", getter qui lève →
+  badge caché sans crash), chemin vide/espaces =
+  aucun badge, auto-réparation à la génération des
+  conteneurs + OnApplyTemplate. VAL-38.
+  CHANGEMENT : ItemBadgeTextPath="" = aucun badge.
+- ListBox ItemHoverBackground (nouveau) : DP Brush
+  défaut null → repli gelé #E5F1FB par
+  FirstNonNullBrushConverter dans le trigger
+  (RA5.1, aucun changement visuel par défaut) ;
+  nom harmonisé Item*/HoverBackground (RA4.4).
+  Valeurs par thème posées côté vitrine. PERSO-13.
+- TagBox oscillation générateur : largeur exacte
+  posée en synchrone dans SizeChanged (hauteur
+  incluse) → refus d'arrondi → wrap → scrollbar →
+  largeur de panneau changée → boucle sans point
+  fixe saturant le Dispatcher → cible stable
+  (reste −1 px de jeu, fonction pure), SizeChanged
+  filtré sur la largeur + recalcul différé
+  coalescé, gel anti-alternance A/B/A en filet ;
+  aucune boucle Dispatcher possible. VAL-36.
+- W8 TagBox : séparateurs ,; \t \r \n ; collage
+  intercepté (conversion immédiate, refusé laissé
+  dans le champ) ; « ; » tapé via PreviewTextInput
+  (AZERTY-safe) ; coercions NaN/infini/négatif sur
+  TagSpacing/CornerRadius/TagCornerRadius ;
+  reconstruction par lot (mesuré : O(n²) → 1
+  reconstruction par collage, événements toujours
+  un par un). CHANGEMENT : collage converti
+  immédiatement, « ; » sépare.
+- PasswordReveal grandit en tapant : cause =
+  plafond MinWidth seulement sous contrainte
+  infinie ; sous contrainte finie la largeur
+  désirée suivait le texte → largeur désirée Auto
+  = MinWidth sain toujours, défilement horizontal
+  explicite du champ révélé. Harmonisé ensuite
+  sur les 7 zones de texte (lot Lib2, RA5.8) :
+  SearchBox, PasswordBox, AutoComplete,
+  NumericUpDown, ComboBox, TextBox (nouveau
+  MeasureOverride). Width Auto → MinWidth sain ;
+  Width explicite et Stretch inchangés.
+  Aperçu : passwordreveal-taille-fixe-avant-
+  apres.png.
+- PasswordReveal segments de force : marge droite
+  4 px sur 3 segments → dernier segment 4 px plus
+  large → colonnes de gap fixes *,4,*,4,*,4,* :
+  4 segments égaux couvrant exactement la largeur
+  du champ. Aperçu : passwordreveal-segments-
+  avant-apres.png.
+- W14 MaxLength mots de passe : aligné sur le
+  natif WPF — pose programmatique gardée entière
+  et affichée entière (limite interne levée
+  temporairement via SetCurrentValue), MaxLength
+  contraint la frappe ; resync à tout changement
+  de MaxLength ; négatif → 0 ; sémantique
+  documentée sur la DP. PasswordReveal aligné.
+  SEC-16. CHANGEMENT : MaxLength négatif → 0 ;
+  mot de passe programmatique gardé entier.
+
+LOT C — Visuels et défauts (aperçus livrés)
+- ColorPicker bouton « aucune couleur » : cercle
+  barré (lot A). Aperçu livré.
+- TabControl fond d'onglet transparent par défaut
+  (demandé) : le panneau lie TabBackground seul
+  (avant : repli sur le Background blanc) ; contenu
+  inchangé. Aperçu : tabcontrol-transparent.png.
+- Divider ligne sans texte par défaut (demandé) :
+  la librairie avait déjà Text null par défaut ;
+  cause = preset vitrine CreerControleDemo
+  (Text="ou") → doc DP renforcée + preset retiré
+  côté vitrine ; texte d'exemple sur la page
+  Coins pour montrer le rayon. Aperçu :
+  divider.png.
+- NumericUpDown cohérence : cartes uniformes
+  320 px, Height/FontSize sur Prefix/Suffix,
+  carte Par défaut ajoutée (vitrine).
+- Thèmes vitrine : ItemHoverBackground par thème +
+  hover Accueil ; SynchroNavGen en références
+  dynamiques (Sunset : plus d'instantanés de
+  pinceaux périmés) ; ThemeAccentForeground au
+  lieu du noir dur (4 listes de navigation) ;
+  hover FilePicker renforcé. Aperçu :
+  themes-nav-apercu.png.
+- Témoins du générateur : AppliquerContenuDemo
+  factorisé (contenu visible des deux côtés) ;
+  témoin Toast fermé + mention d'hôte (divergence
+  signalée : l'investigation recommandait ouvert,
+  la tâche imposait fermé — §7). Aperçu :
+  generateur-temoins.png.
+- Aperçu générateur : scène claire fixe #FFF2F2F2,
+  2 lignes pleine largeur, hôtes Stretch sans
+  toucher aux DP (plus de ClearValue qui effaçait
+  le 120×120 du Circular) ; Slider/RangeSlider
+  piste visible, ProgressBar visible à vide,
+  Circular à sa taille, ScrollViewer avec hauteur
+  et items. Aperçu : generateur-scene.png.
+- ScrollViewer exemple par défaut moins vide ;
+  « Hover » → « Survol » (FR, déjà fait pour la
+  nav ; suggestions de recherche + cartes
+  d'accueil corrigées) ; page Thèmes : surface
+  d'aperçu visible, 5 cartes avec code (Appliquer,
+  Consommer, 10 clés, App.xaml, ThemeChanged),
+  explications RA5.7 + exigence App.xaml ;
+  RichTextBox : 3 cartes responsive étroites.
+- Bordures par défaut (conformité, lot Lib2/D) :
+  Card/Expander contour #FFABADB3/1 nouveau
+  visible ; CheckBox bordure plus claire
+  (#FFABADB3 vs gris thème) ; ToggleSwitch fin
+  contour de piste. Aperçus bordures-card/
+  expander/checkbox/toggle.png (fond clair +
+  sombre). Adoucissement par thème NON appliqué :
+  le gris reste lisible sur les deux fonds,
+  cohérent RA5.8 ; levier propre si Samuel le
+  veut : Style vitrine BorderBrush=
+  {DynamicResource ThemeBorder} sur Card/Expander.
+
+LOT D — Demandes et propriétés
+- Rating.IconColor (nouveau) : DP Brush défaut
+  null (RA5.1), harmonisé ButtonCustom.IconColor ;
+  teinte la partie remplie seulement ; vide
+  inchangé ; partiel = IconColor sur la fraction
+  remplie ; précédence rempli FilledBrush ??
+  IconColor ?? or, hover HoverBrush ??
+  FilledBrush ?? IconColor ?? or. Test
+  Test_Rating_IconColorResolution vert. Carte
+  vitrine FR/EN + MesFilms + PERSO-13 + gabarit.
+  Aperçu : rating-iconcolor.png.
+- CornerRadius sans effet : cause = la page Coins
+  pose « CornerRadius » par réflexion et Slider/
+  TabControl/Divider n'avaient pas de champ
+  CornerRadiusProperty (no-op silencieux) → DP
+  CornerRadius (CornerRadius? null) dans les
+  trois + ScrollViewer (lot B1) ; prime sur les
+  réglages fins quand posée (précédent
+  LinePattern). Slider : piste+curseur ;
+  TabControl : coins extérieurs seulement, règle
+  12.9 intacte ; Divider : zone de texte ;
+  ScrollViewer : cadre + clip contenu + coins de
+  scrollbar (ScrollBar* explicite gagne). Garde
+  géométrique RayonSur (non fini/négatif → 0) sur
+  les nouvelles DP et les réglages fins,
+  harmonisée. ToggleSwitch/RadioButton : formes
+  fixes par conception (cercle structurel Radio,
+  formes fixes Toggle) → entrées conservées dans
+  les pages partagées avec note « formes fixes par
+  conception » ; retrait ou DP CornerRadius? =
+  choix Samuel (§7). VAL-40. Aperçu :
+  cornerradius-slider-tabcontrol.png.
+- Bordure conformité WPF standard : Circular/
+  ProgressBar frameBorder lié aux Border* (défauts
+  null/0) ; RangeSlider cadre de piste + curseurs
+  bordés (comme Slider lot D) ; ToggleSwitch
+  bordure de piste liée + MargePastille tient
+  compte de l'épaisseur (testé) ; Rating contour
+  (épaisseur littérale 0, avant forcée 1) ;
+  Slider piste+curseur lient Border* ; TabControl
+  ContentBorderBrush null → repli BorderBrush,
+  défauts SetCurrentValue, épaisseur liée ;
+  Divider ligne = LineBrush ?? BorderBrush,
+  épaisseur via BorderThickness si Thickness non
+  posé ; Expander/ProgressBar SetValue(Background)
+  → SetCurrentValue ; Card/CheckBox/Expander/
+  ListBox/TextBox défauts SetCurrentValue
+  #FFABADB3/1 ; ScrollViewer (B1) vérifié.
+  CHANGEMENTS VISUELS à valider : contour Card/
+  Expander visible par défaut, CheckBox plus
+  clair, fin contour Toggle (aperçus livrés).
+- Freeze() généralisé : helper PinceauHelper.Gele
+  (Common.cs). Avant : 146 sites new
+  SolidColorBrush, 25 Freeze(). Après : 119
+  convertis (+5 nouveaux défauts Border = 124
+  appels), 27 sites bruts restants dont 26 classe
+  (b) ThemeManager (Theme.Clone() promet la
+  mutation en place sur la copie — scénario
+  Personnalisation le teste). Classes : (a) 74,
+  (c) 50, (b) 26, déjà gelés 5.
+- W4 NumericUpDown : coercions Minimum/Maximum/
+  Increment miroir RangeSlider v57 + Clamp réécrit
+  en filet ; bornes inversées → Maximum remonte ;
+  Increment NaN → pas 1 ; pas négatif respecté.
+  VAL-03/04/06/08/10/13-16/20/21 mis à jour.
+- W5 Pagination : CoerceCurrentPage bornes
+  [1, max(1,TotalPages)] ; TotalPages=0 → 1.
+- W15 ThemeManager : DefaultTheme (Light, nouvelle
+  API) ; retrait du thème actif → retour immédiat
+  à Light (ou renommage si même thème sous un
+  autre nom) ; ré-enregistrement du nom actif →
+  application immédiate. PERSO-11. CHANGEMENT à
+  valider (§7).
+- W8 complément : Rating CoerceIconSize/Spacing ;
+  Divider LinePattern non fini ignoré (« 1e999 » →
+  null), TextSpacing ±∞ → automatique,
+  Thickness/TextLineGap/Spacing assainis ; fuzz
+  vert.
+- Point 16 : appliqués — surlignage doublon
+  ComboBox (lot A), Freeze() (Lib2), ScrollViewer
+  CornerRadius (B1), nuance README Stack
+  (intégration). Badge bordure 2 px : position
+  corrigée (B1) + conformité bordure ; l'épaisseur
+  2 px reste à confirmer visuellement (§7). Le
+  reste du point 16 exige des choix (§7).
+
+LOT E — W restants
+- W4-W9, W14-W16 : corrigés dans les lots A-D,
+  scénarios à jour (VAL-03/04/06/08/10/13/14/15/
+  16/20/21, SEC-16, PERSO-11). W13 cultures :
+  question Samuel (cahier 10.8 — DatePicker
+  InvariantCulture pour « / », ne pas changer
+  sans accord). W17 : limites de simulation
+  documentées, rien à faire. W1-W3, W10-W12 :
+  déjà traités v57, non régressés (VAL-34 prouve
+  le relais). Confirmation finale = run Windows
+  complet (120 scénarios) sur la porte v58-test.
+
+VITRINE (lot vitrine)
+- Pagination : largeur naturelle (avant Width=240
+  forcé, barre ~364 px croppée), synchro
+  démo→éditeurs par descripteurs DP, Width/Height
+  NaN lisibles (taille mesurée + bouton Auto),
+  exclusion Néon périmée retirée (librairie
+  corrigée depuis v53).
+- Générateur : scène claire fixe, hôtes Stretch,
+  CreerControleDemo(name, displaySize), témoins
+  factorisés, éditeurs « lignes » Card/ScrollViewer
+  (forme élément XAML), liens <a> générés par
+  réflexion sur les DP réelles (31 hôtes), page
+  Scrollbar 48→14 cartes, cartes d'accueil
+  Hover/Scrollbar, recherche (affichage localisé).
+- Pages partagées : mappings CornerRadius réels
+  (Slider→nouvelle DP, Tab→TabCornerRadius,
+  ScrollViewer→ScrollBar*, Divider→TextCorner-
+  Radius), Toggle/Radio note « formes fixes »,
+  ColorPicker Watermark→Hex*, Expander dans
+  _champsFocus.
+- TextBox écrasé à l'erreur regex : MinHeight=42
+  ×11 cartes (cause vitrine : Height=42 fixe ;
+  déclencheur MinHeight librairie = choix Samuel,
+  §7).
+- Nouvelles cartes + blocs FR/EN (17.12) :
+  IconColor, ItemHoverBackground, DropDownOpened/
+  Closed, ComboBox.Text + doublons, CornerRadius
+  ×4, TabBackground, hex alpha, collage Excel,
+  InvertOnOff à jour ; Divider sans preset ;
+  titre v58 ; 61 labels « (nouveau v58) ».
+
+------------------------------------
+3. FICHIERS LIVRÉS (par lot)
+------------------------------------
+102 fichiers modifiés/ajoutés (hors bin/obj) :
+- Librairie : 33 fichiers Model/*.cs modifiés
+  (31 contrôles + Common.cs + ThemeManager.cs ;
+  DataHelper inchangé) + Version.cs (VERSION 58).
+- Vitrine : MainWindow.xaml, MainWindow.xaml.cs,
+  LanguageStrings.cs, LanguageResources.xaml,
+  App.xaml (5 fichiers).
+- Gabarit : CustomObject/Rapport/Rapport vXX -
+  CustomObjectWPF (Template).docx régénéré
+  (751 propriétés, 45 événements, section
+  ThemeManager ajoutée, 0 écart script).
+- Tests : StressTest (V58.cs : 15 scénarios
+  nouveaux, VIE-02 + VAL/TXT/SEC/PERSO mis à
+  jour ; registre 104→120), Console (extractions
+  régénérées via extraire.py — 27 fichiers,
+  TestsCompteursIncrementaux, TestsDivider,
+  TestsLotB3, TestsLotLib2, TestsMoletteBadge,
+  TestsToggleSwitch, etc.), MesFilms (toutes les
+  nouveautés exercées, NOTES-TEST.md §9),
+  rapports régénérés par script (MesFilms 128
+  lignes, StressTest 120 scénarios).
+- Racine : README.md (v58, compteurs, tables,
+  historique, nuance Stack), Log-v58.txt (ce
+  fichier, Logs/), Updates-v59.txt (Updates/).
+- Aucun push à ce stade : aperçus Lot C livrés au
+  parent, push v58-test après l'OK visuel de
+  Samuel (porte pré-push).
+
+------------------------------------
+4. VÉRIFICATIONS (toutes ici, .NET 10 SDK)
+------------------------------------
+- Compilation solution complète --no-incremental :
+  0 erreur, 16 warnings nullable préexistants
+  (aucun nouveau).
+- Console : 187 OK / 0 échec après régénération
+  des extractions (extraire.py) — 133 base + 54
+  nouveaux (molette/badge, compteurs incrémentaux
+  fuzz 6000 éditions + blocs 3000 vs force brute,
+  Lot B3 12, Lib2 3, Divider 3, Rating 2,
+  PasswordBox 2, Numeric W4, Toggle, etc.).
+  Flake préexistant Test_Markdown_InlineQuadra-
+  tiqueCrochets rendu robuste sans affaiblir la
+  preuve (lots ≥80 ms, 5 rondes entrelacées,
+  médianes, seuils 3.0/7.0, filet 5000 ms) :
+  184/184 sous charge 4× yes en parallèle.
+- Compteurs par script : 751 propriétés (+7 :
+  IconColor, ItemHoverBackground, CornerRadius ×4
+  Slider/TabControl/Divider/ScrollViewer,
+  ComboBox Text), 45 événements (+2 :
+  DropDownOpened/Closed), TwoWay par défaut 29
+  (+Text), 590 cartes (545 exemples + 45 blocs
+  XAML ; −36 Scrollbar, +32 nouvelles), 42 pages,
+  1229 clés FR/EN (parité script), 61 labels
+  « (nouveau v58) », x:Name uniques (469).
+- Parse XAML : XML bien formé (vitrine, StressTest,
+  MesFilms). Balayage ressources : 0 manquante
+  (hors Theme* app-side et clés MesFilms posées
+  par code, pattern préexistant).
+- Gabarit de test : 0 écart (parse docx ↔
+  extraction librairie), date v58.
+- StressTest : registre 120 scénarios (0 doublon,
+  compté par script), compile 0 erreur. MesFilms
+  compile 0 erreur/0 warning, 31/31 contrôles.
+- Encodages : .cs librairie CRLF, XAML CRLF,
+  MainWindow.xaml.cs LF, LanguageStrings LF
+  (généré, comme en base), UTF-8 sans BOM.
+- Diffs relus vs base 9d4066e (102 fichiers) :
+  aucun fichier parasite, aucun bin/obj dans le
+  périmètre de push.
+- Limite : WPF ne roule pas ici (Linux) — preuves
+  = compilation + parse + scripts + maquettes
+  étiquetées + tests console sur logique
+  extractible. La preuve visuelle/démarrage
+  Windows reste à Samuel (run porte v58-test).
+
+------------------------------------
+5. BUGS / INCIDENTS DE LA RELECTURE ET DU PROCESSUS
+------------------------------------
+- Arbre partagé : pendant la vague 1, des
+  extractions console transitoirement cassées ont
+  fait échouer des builds d'équipes sur l'arbre
+  commun ; chaque équipe a prouvé sur copie
+  isolée, et l'intégration a régénéré via
+  extraire.py puis relancé la suite complète
+  (187/187). Aucun correctif perdu.
+- Flake console InlineQuadratiqueCrochets :
+  échec de timing reproduit sur la base pristine
+  (132/133) → préexistant, pas une régression ;
+  test rendu robuste (voir §4).
+- Divergence témoin Toast : l'investigation
+  recommandait un témoin ouvert, la tâche imposait
+  fermé → fermé appliqué, divergence signalée
+  (§7).
+- Aucun correctif n'a été retiré par le filet
+  anti-régression : tout ce qui passait repasse
+  (console 187/187, scénarios inchangés hors
+  alignements W/TXT-14 documentés).
+
+------------------------------------
+6. LIMITES CONNUES / À VÉRIFIER SOUS WINDOWS
+------------------------------------
+- Rendu WPF non vérifié visuellement ici : les
+  16 aperçus sont des maquettes étiquetées
+  fidèles au rendu visé, pas des captures.
+- Scénarios à risque Windows assumés/documentés :
+  TXT-17 clic (SetCursorPos, un réessai), VAL-34
+  molette (arbitrage Preview), PERSO-13 hover
+  (preuve structurelle si IsMouseOver ne passe
+  pas vrai).
+- VIE-02 sous débogueur VS : le filet du harnais
+  ne peut pas classer/continuer sous débogueur
+  (lancer Ctrl+F5) — inchangé.
+- W13 cultures et W17 : voir §7/§2 lot E.
+- La porte v58-test (run complet 120 scénarios +
+  187 console) tranchera W1-W17 définitivement.
+
+------------------------------------
+7. QUESTIONS OUVERTES (pour Samuel)
+------------------------------------
+Changements de comportement à valider (jamais
+silencieux) :
+1. Molette : pas de page 120 px/cran → 3 lignes/
+   cran (le saut à la fin disparaît).
+2. InvertOnOff = vraie rotation 180° (ON garde
+   l'allure ON, curseur à gauche).
+3. TagBox : collage converti immédiatement,
+   « ; » sépare les tags.
+4. ItemBadgeTextPath="" = aucun badge (avant :
+   ToString de l'item).
+5. PasswordReveal (et les 7 zones de texte) :
+   largeur Auto fixe (MinWidth sain).
+6. MaxLength négatif → 0 ; mot de passe posé par
+   code gardé entier (MaxLength contraint la
+   frappe seulement, comme le WPF natif).
+7. W15 : retirer le thème actif → retour immédiat
+   à Light ; ré-enregistrer le nom actif applique
+   tout de suite.
+8. CornerRadius : nouvelle DP sur Slider/
+   TabControl/Divider/ScrollViewer (prime sur les
+   réglages fins quand posée) plutôt qu'un mapping
+   vitrine seul — décision d'API à confirmer.
+9. TabControl ContentBorderBrush null → repli
+   BorderBrush (avant : gris fixe).
+10. Bordures par défaut : contour Card/Expander
+    visible, CheckBox plus clair, fin contour
+    ToggleSwitch (aperçus livrés ; adoucissement
+    par thème possible côté vitrine si voulu).
+11. Bascule Source/Aperçu « collante » (reste en
+    vue Source après première activation) +
+    épinglée à 400 px ; MesFilms démarre en
+    MarkdownPreview=True.
+12. TXT-14 : passer MarkdownBlockEditingEnabled à
+    false pendant une édition CONFIRME le texte
+    (pas abandon). À trancher si abandon voulu.
+13. Scène d'aperçu générateur claire fixe (vs
+    scène suivant le thème) ; témoin Toast fermé
+    (vs ouvert recommandé par l'investigation) ;
+    page Scrollbar réduite 48→14 cartes (vs
+    playground) ; forme élément XAML de l'éditeur
+    « lignes » ; valeurs ItemHoverBackground de
+    navigation par thème.
+14. Toggle/Radio CornerRadius : note « formes
+    fixes par conception » (appliqué) vs retrait
+    des pages partagées vs nouvelle DP (pistes
+    carrées Toggle).
+15. Badge bordure 2 px (point 16) : position et
+    conformité corrigées ; épaisseur à confirmer
+    visuellement.
+16. W13 cultures : DatePicker InvariantCulture
+    pour « / » (cahier 10.8) — garder ou suivre la
+    culture courante ?
+17. Point 16 restant (choix Samuel) : Toast hover
+    X, Segmented ItemTemplate, molette TimePicker/
+    HourStep, TagBox casse/MaxTags, RangeSlider
+    croisement, Entrée sur suggestion, IsRequired,
+    libellés Pagination/défauts TotalPages, Divider
+    3 cartes, persistance du thème vitrine, cartes
+    DE/ES dédiées, textes embarqués pour d'autres
+    contrôles, relecture native DE/ES.
+18. TimePicker : coercion DP hors [0,24h) (v57 :
+    rejet au commit, pose code gardée) — coercer
+    aussi la DP ?
+19. Vitrine : déclencheur MinHeight librairie
+    pour TextBox (vs MinHeight=42 vitrine
+    appliqué) ; défauts librairie TrackBrush/
+    ItemHover/WrapPanel Pagination ; renommage FR
+    « Scrollbar » ; page Bordure dédiée.
+20. Validations v57 (§7 Log-v57) sans plainte
+    sauf Toast host et MarkdownBlockEditingEnabled
+    (corrigés ici) : coercition ProgressBar/
+    Circular, Document/DisplayDate TwoWay, sens
+    d'empilement Toast (corrigé, sens à confirmer
+    visuellement), format DataHelper échappé,
+    SelectionChanged ComboBox par index, Undo
+    préservé, marqueur Segmenter 9 chiffres,
+    RangeSlider Maximum remonté — gardés par
+    défaut.
+21. DatePicker : propriété CalendarForeground
+    (couleur du texte du calendrier, comme le
+    PopupForeground du TimePicker) ? Aujourd'hui
+    le texte des jours garde la couleur par défaut
+    du Calendar : sur un CalendarBackground foncé,
+    les chiffres restent noirs. Ajoutée seulement
+    si Samuel la veut (nouvelle propriété).
+22. Règle proposée (11.9, accord Samuel requis,
+    RA1.4.1) : à chaque version, le gabarit et
+    les rapports de test surlignent en jaune le
+    nouveau et en orange l'à-revoir (constats du
+    rapport rempli précédent), avec légende —
+    demandé par Samuel le 2026-12-02, déjà
+    appliqué en v58.
+
+------------------------------------
+8. CHECKLIST §17 (17.1 à 17.13)
+------------------------------------
+17.1 Fichiers : librairie 35 fichiers (31
+  contrôles + Common + Version + ThemeManager +
+  DataHelper) ; 102 fichiers modifiés/ajoutés au
+  total (voir §3).
+17.2 VERSION : 58 (Version.cs, un seul endroit) +
+  ligne d'historique avec le pourquoi.
+17.3 Vitrine : titre v58, sidebar suit
+  LibraryVersion.Version, cartes et blocs de code
+  à jour (590 cartes, 45 blocs XAML, 31 blocs CS),
+  61 labels « (nouveau v58) », aucun label expiré
+  (plus vieux = v53).
+17.4 README : version v58, compteurs script
+  (751/45/545+45/1229), tables (IconColor,
+  ItemHoverBackground, CornerRadius ×4, Text,
+  DropDownOpened/Closed, DefaultTheme, InvertOnOff,
+  ItemBadgeTextPath), historique v58, nuance Stack.
+17.5 Propriétés héritées vérifiées : Text absente
+  de Control (ComboBox), CornerRadius absente de
+  Slider/TabControl/Divider/ScrollViewer avant
+  ajout, Border* héritées honorées partout ;
+  ajoutées avec pourquoi (RA3.5.b) : IconColor
+  (demande rapport), ItemHoverBackground (hover
+  nav figé #E5F1FB), CornerRadius ×4 (page Coins
+  sans effet), Text (parité AutoComplete/TextBox),
+  DropDownOpened/Closed (paire manquante W16),
+  DefaultTheme (repli W15).
+17.6 Log : ce fichier (Logs/Log-v58.txt) +
+  Updates-v59.txt.
+17.7 Compilé : oui, 0 erreur (16 warnings
+  préexistants). Visuel : maquettes étiquetées
+  (16 aperçus), preuve Windows = Samuel (porte).
+17.8 Bugs signalés avec ligne/correctif/preuve :
+  §2 (constat → correctif → preuve par lot).
+17.9 Questions ouvertes : §7 ci-dessus (cahier
+  §14 inchangé — aucune règle modifiée).
+17.10 Gabarit de test : régénéré, 0 écart script,
+  date v58 (11.7 respectée). Surlignage ajouté à
+  la demande de Samuel (2026-12-02, après les
+  aperçus) : jaune = nouveau v58, orange = à
+  revoir (ses constats v57 : Problème coché ou
+  commentaire, lignes UI + propriétés ciblées +
+  lignes 1.11 des correctifs) ; légende en tête
+  avec compteurs. Même surlignage dans les
+  rapports StressTest (scénarios v58 jaunes, W/C
+  orange) et MesFilms (section nouveautés jaune).
+  Mécanisme régénéré à chaque version depuis le
+  rapport rempli précédent (règle proposée à
+  Samuel, §7 point 22).
+17.11 Emplacements vérifiés : librairie =
+  fonctionnement/événements/propriétés (VIE-02,
+  molette, RichTextBox, badge, bordures, Freeze,
+  IconColor, Text, DropDown*, CornerRadius,
+  DefaultTheme) ; vitrine = exemples/explications/
+  validation démo (scène d'aperçu, témoins,
+  éditeurs, liens, thèmes, MinHeight cartes,
+  preset Divider retiré). Chaque contrôle
+  fonctionne seul (MesFilms 31/31).
+17.12 Traductions : parité FR/EN script (1229
+  clés), chaque exemple nouveau/modifié a ses
+  clés FR+EN (LanguageStrings + LanguageResources
+  régénérés).
+17.13 Projets de test couverts : MesFilms exerce
+  chaque nouveauté (Text éditable, DropDownClosed,
+  IconColor, ItemHoverBackground nav, CornerRadius
+  ×4, Badge BottomRight, InvertOnOff,
+  MarkdownPreview=True, démo W14) ; StressTest
+  120 scénarios (+16 nouveaux, alignements W) ;
+  rapports régénérés par script (MesFilms 128
+  lignes, StressTest 120), date 2026-12-01
+  (America/Toronto).
+
+------------------------------------
+9. HISTORIQUE PRÉSERVÉ (en-tête d'Updates-v58.txt)
+------------------------------------
+v57 LIVRÉE le 2026-12-01 : durcissement StressTest
+(feu vert de Samuel : « si c'est des corrections ça me
+vas »). Lots 1-3 du plan + section 5 (recommandations,
+sauf point 16 → v58) + W3/W10. Sécurité : regex
+InputMask/CustomRegex avec timeout 100 ms et ancrage
+strict \A…\z (fini le gel ReDoS et le contournement
+par \n final) ; liens Markdown en liste blanche
+http/https/mailto (javascript: et relatifs = texte) ;
+Filter FilePicker mal formé → repli. Crashs : formats
+invalides protégés (DatePicker/NumericUpDown),
+AutoComplete et SearchBox chemins pointés + getters
+gardés, TimePicker rejet hors [0,24h) + « 14h30 »
+accepté, molette bornée (int.MinValue, boucle).
+Résultats faux : RangeSlider bornes non finies bornées,
+DataHelper échappement rétrocompatible (\; \= \\
+\n \r \t \s \uXXXX, espaces préservés), DatePicker
+commit à minuit, milliers acceptés, correcteur suit
+UiLanguage, SelectionChanged par index (doublons),
+SilentUpdate cross-thread, force mot de passe Unicode,
+ApplySnap sans NaN, Segmenter ASCII + longueurs,
+Pagination sans débordement, compteur de mots
+U+00A0/U+202F, scanner Markdown linéaire. Nouveautés :
+MarkdownBlockEditingEnabled (défaut true), ColorPicker
+UiLanguage (FR/EN/DE/ES), Document et DisplayDate
+TwoWay par défaut, coercition ProgressBar/Circular,
+empilement des Toast Show, Undo préservé sur pose
+externe identique. Vitrine : 5 cartes (nouveau v57),
+744 propriétés, 43 événements, 594 cartes, 1162 clés.

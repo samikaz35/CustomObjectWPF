@@ -1,14 +1,14 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RangeSliderCustom.cs:881 le 2026-12-01 — adaptations : borne effective haute (v57, C6) : DP Maximum -> paramètre ; corps inchangé (NaN -> défaut 100).
-// Extrait de RangeSliderCustom.cs:874 le 2026-12-01 — adaptations : borne effective basse (v57, C6) : DP Minimum -> paramètre, l'appel EffectiveMaximum() reçoit le paramètre maximum ; corps inchangé (NaN -> 0, inversion -> borne haute).
-// Extrait de RangeSliderCustom.cs:890 le 2026-12-01 — adaptations : DP Minimum/UpperValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:901 le 2026-12-01 — adaptations : DP Minimum/LowerValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:930 le 2026-12-01 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule) est retiré, c.Maximum devient le paramètre maximum (v57, C6 : Minimum +infini borné à Maximum).
-// Extrait de RangeSliderCustom.cs:1300 le 2026-12-01 — adaptations : ratio géométrique borné (v57, C6) : DP Minimum/Maximum -> paramètres ; corps inchangé (range non positif ou NaN -> 0, ratio NaN -> 1 à Maximum sinon 0).
-// Extrait de RangeSliderCustom.cs:947 le 2026-12-01 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule sur le contrôle) est retiré, c.Minimum devient le paramètre minimum.
-// Extrait de RangeSliderCustom.cs:970 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:976 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:958 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:881 le 2026-12-02 — adaptations : borne effective haute (v57, C6) : DP Maximum -> paramètre ; corps inchangé (NaN -> défaut 100).
+// Extrait de RangeSliderCustom.cs:874 le 2026-12-02 — adaptations : borne effective basse (v57, C6) : DP Minimum -> paramètre, l'appel EffectiveMaximum() reçoit le paramètre maximum ; corps inchangé (NaN -> 0, inversion -> borne haute).
+// Extrait de RangeSliderCustom.cs:890 le 2026-12-02 — adaptations : DP Minimum/UpperValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:901 le 2026-12-02 — adaptations : DP Minimum/LowerValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:930 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule) est retiré, c.Maximum devient le paramètre maximum (v57, C6 : Minimum +infini borné à Maximum).
+// Extrait de RangeSliderCustom.cs:1300 le 2026-12-02 — adaptations : ratio géométrique borné (v57, C6) : DP Minimum/Maximum -> paramètres ; corps inchangé (range non positif ou NaN -> 0, ratio NaN -> 1 à Maximum sinon 0).
+// Extrait de RangeSliderCustom.cs:947 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule sur le contrôle) est retiré, c.Minimum devient le paramètre minimum.
+// Extrait de RangeSliderCustom.cs:970 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:976 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:958 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
 
 #nullable enable
 

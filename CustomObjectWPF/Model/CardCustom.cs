@@ -301,6 +301,15 @@ public class CardCustom : ContentControl
         // valeur en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         SetValue(ForegroundProperty, Media.Brushes.Black);
+        // Bordure par défaut (audit Bordure v58) : gris #FFABADB3,
+        // épaisseur 1 (RA5.7, comme les autres contrôles). Avant,
+        // aucun défaut n'était posé (BorderBrush null, épaisseur
+        // 0) : la carte n'avait aucun contour visible tant que
+        // l'application n'en posait pas un. Posés en
+        // SetCurrentValue (RA5.3) : un Style ou un attribut XAML
+        // reprend le dessus (BorderThickness="0" retire le contour).
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
+        SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 

@@ -33,7 +33,10 @@
         <!-- Couleur d'accent : AllowEmpty (v56) donne l'état
              « aucune couleur » natif (IsEmpty) pour CouleurAccent
              vide ; ColorChanged = aperçu en direct, ColorConfirmed
-             = choix terminé (enregistrement). -->
+             = choix terminé (enregistrement). Alpha (v58, W9) :
+             le champ hex accepte #AARRGGBB (9 caractères) et les
+             curseurs R/V/B préservent l'alpha — un accent
+             translucide survit à l'aller-retour. -->
         <TextBlock Text="{DynamicResource param_accent}" FontSize="14" FontWeight="SemiBold"
                    Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,6" />
         <custom:ColorPickerCustom x:Name="couleurAccent" Height="38" Width="220" AllowEmpty="True"
@@ -52,7 +55,8 @@
         <TextBlock Text="{DynamicResource param_police}" FontSize="14" FontWeight="SemiBold"
                    Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,6" />
         <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-            <custom:SliderCustom x:Name="sldPolice" Minimum="10" Maximum="24" Width="260"
+            <!-- CornerRadius (v58) : rayon général du curseur. -->
+            <custom:SliderCustom x:Name="sldPolice" Minimum="10" Maximum="24" Width="260" CornerRadius="6"
                                  TickFrequency="1" IsSnapToTickEnabled="True"
                                  VerticalAlignment="Center"
                                  Foreground="{DynamicResource ThemeForeground}"
@@ -103,8 +107,10 @@
                                       Checked="Tri_Change" />
         </StackPanel>
 
-        <!-- Notifications -->
-        <custom:ToggleSwitchCustom x:Name="tglNotifications" Content="{DynamicResource param_notifications}"
+        <!-- Notifications. InvertOnOff (v58) : libellé à gauche
+             de l'interrupteur, pastille inversée — l'état et les
+             événements Checked/Unchecked ne changent pas. -->
+        <custom:ToggleSwitchCustom x:Name="tglNotifications" InvertOnOff="True" Content="{DynamicResource param_notifications}"
                                    Foreground="{DynamicResource ThemeForeground}"
                                    OnBrush="{DynamicResource ThemeAccent}"
                                    Margin="0,0,0,14"
@@ -114,10 +120,15 @@
                               TextBackground="{DynamicResource ThemeBackground}"
                               LineBrush="{DynamicResource ThemeBorder}" />
 
-        <!-- Mot de passe -->
-        <TextBlock Text="{DynamicResource param_motdepasse}" FontSize="14" FontWeight="SemiBold"
-                   Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,6" />
-        <custom:PasswordBoxCustom x:Name="txtMotDePasse" Height="38" Width="320"
+        <!-- Mot de passe : séparateur avec texte arrondi
+             (CornerRadius v58). MaxLength=8 + mot de passe de
+             20 caractères posé en code (W14, précédent WPF) :
+             affiché en entier, frappe contrainte à 8. -->
+        <custom:DividerCustom Text="{DynamicResource param_motdepasse}" CornerRadius="14" Margin="0,0,0,10"
+                              TextForeground="{DynamicResource ThemeForeground}"
+                              TextBackground="{DynamicResource ThemeBackground}"
+                              LineBrush="{DynamicResource ThemeBorder}" />
+        <custom:PasswordBoxCustom x:Name="txtMotDePasse" Height="38" Width="320" MaxLength="8"
                                   HorizontalAlignment="Left" Margin="0,0,0,8"
                                   Watermark="{DynamicResource param_motdepasse}"
                                   Foreground="{DynamicResource ThemeForeground}"

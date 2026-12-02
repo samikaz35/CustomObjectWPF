@@ -27,8 +27,16 @@ public static class TestsNumeric
         }
         Cadre.VerifierEgal(0.0, NumericExtrait.Clamp(double.NaN, 0, 100), "Clamp(NaN, [0,100]) -> 0");
         Cadre.VerifierEgal(10.0, NumericExtrait.Clamp(double.NaN, 10, 20), "Clamp(NaN, [10,20]) -> borne proche 10");
-        Cadre.VerifierEgal(50.0, NumericExtrait.Clamp(50, 100, 0),
-            "Bornes inversées [100,0] : valeur inchangée (documenté : la librairie ne corrige pas les bornes)");
+        // v58 (W4) : les bornes inversées ne font plus renoncer le
+        // bornage. Clamp direct (filet) : inversion ramenée à
+        // Maximum brut (0) ; composé avec les coercitions comme le
+        // contrôle réel : Maximum remonte à Minimum (100).
+        Cadre.VerifierEgal(0.0, NumericExtrait.Clamp(50, 100, 0),
+            "Bornes inversées [100,0], Clamp direct : inversion ramenée à Maximum (filet v58 W4)");
+        double effMaxInv = NumericExtrait.CoerceMaximum(0, 100);
+        double effMinInv = NumericExtrait.CoerceMinimum(100, effMaxInv);
+        Cadre.VerifierEgal(100.0, NumericExtrait.Clamp(50, effMinInv, effMaxInv),
+            "Bornes inversées composées (Maximum remonté à Minimum) : 50 -> 100");
         Cadre.VerifierEgal(0.0, NumericExtrait.Clamp(double.NaN, 100, 0), "NaN bornes inversées -> 0");
         Cadre.VerifierEgal(100.0, NumericExtrait.Clamp(double.PositiveInfinity, 0, 100), "Clamp(+Infini) -> Maximum");
     }
@@ -114,15 +122,65 @@ public static class TestsNumeric
     {
         Cadre.VerifierEgal(100.0, NumericExtrait.Incrementer(99.5, 1, 0, 100), "99.5 + 1 borné à 100");
         Cadre.VerifierEgal(0.0, NumericExtrait.Incrementer(0, -1, 0, 100), "0 - 1 borné à 0");
-        Cadre.VerifierEgal(0.0, NumericExtrait.Incrementer(50, double.NaN, 0, 100),
-            "50 + Increment NaN -> 0 (Clamp ramène NaN à 0 borné, choix documenté dans le code)");
-        Cadre.VerifierEgal(100.0, NumericExtrait.Incrementer(50, double.PositiveInfinity, 0, 100),
-            "50 + Increment +Infini -> 100");
+        // v58 (W4) : Increment non fini est coercé au défaut 1 —
+        // plus de téléportation à 0.
+        Cadre.VerifierEgal(51.0, NumericExtrait.Incrementer(50, double.NaN, 0, 100),
+            "50 + Increment NaN -> 51 (pas coercé à 1, v58 W4)");
+        Cadre.VerifierEgal(51.0, NumericExtrait.Incrementer(50, double.PositiveInfinity, 0, 100),
+            "50 + Increment +Infini -> 51 (pas coercé à 1, v58 W4)");
+        Cadre.VerifierEgal(49.0, NumericExtrait.Incrementer(50, -1, 0, 100),
+            "50 + Increment -1 -> 49 (pas négatif respecté, sens inversé documenté)");
+        Cadre.VerifierEgal(50.0, NumericExtrait.Incrementer(50, 0, 0, 100),
+            "50 + Increment 0 -> 50 (immobile, respecté)");
         double x = 0;
         for (int i = 0; i < 3; i++) x = NumericExtrait.Incrementer(x, 0.1, 0, 100);
         Cadre.VerifierPresque(0.3, x, 1e-9, "3 pas de 0.1 depuis 0");
         Cadre.VerifierEgal("0,30", NumericExtrait.Formater(x, "0.00", Fr),
             "Affichage 0.00 après 3 pas de 0.1 (l'erreur binaire est masquée par le format)");
+    }
+
+    public static void Test_Numeric_CoercitionsW4()
+    {
+        // CoerceMinimum : NaN -> 0, +infini -> Maximum, -infini ouvert.
+        Cadre.VerifierEgal(0.0, NumericExtrait.CoerceMinimum(double.NaN, 100), "Minimum NaN -> 0");
+        Cadre.VerifierEgal(100.0, NumericExtrait.CoerceMinimum(double.PositiveInfinity, 100), "Minimum +Infini -> Maximum");
+        Cadre.VerifierEgal(double.NegativeInfinity, NumericExtrait.CoerceMinimum(double.NegativeInfinity, 100), "Minimum -Infini reste ouvert");
+        Cadre.VerifierEgal(100.0, NumericExtrait.CoerceMinimum(100, 0), "Minimum fini 100 inchangé (Maximum remontera)");
+        // CoerceMaximum : NaN -> 100, sous Minimum fini -> Minimum.
+        Cadre.VerifierEgal(100.0, NumericExtrait.CoerceMaximum(double.NaN, 0), "Maximum NaN -> 100");
+        Cadre.VerifierEgal(100.0, NumericExtrait.CoerceMaximum(0, 100), "Maximum 0 sous Minimum 100 -> 100");
+        Cadre.VerifierEgal(0.0, NumericExtrait.CoerceMaximum(double.NegativeInfinity, 0), "Maximum -Infini, Minimum 0 -> 0");
+        Cadre.VerifierEgal(double.PositiveInfinity, NumericExtrait.CoerceMaximum(double.PositiveInfinity, 0), "Maximum +Infini reste ouvert");
+        // CoerceIncrement : non fini -> 1, fini respecté.
+        Cadre.VerifierEgal(1.0, NumericExtrait.CoerceIncrement(double.NaN), "Increment NaN -> 1");
+        Cadre.VerifierEgal(1.0, NumericExtrait.CoerceIncrement(double.NegativeInfinity), "Increment -Infini -> 1");
+        Cadre.VerifierEgal(-2.0, NumericExtrait.CoerceIncrement(-2), "Increment -2 respecté");
+        Cadre.VerifierEgal(0.5, NumericExtrait.CoerceIncrement(0.5), "Increment 0.5 respecté");
+        // Composition comme le contrôle réel : bornes brutes
+        // quelconques (NaN, inversées, infinies) -> bornes
+        // effectives ordonnées, valeur toujours bornée et finie
+        // sauf bornes ouvertes des deux côtés.
+        var rnd = new Random(58);
+        foreach (double brutMin in Cadre.FuzzDoubles(58, 2000))
+        {
+            double brutMax = Cadre.FuzzDoubles(59, 1).First();
+            double effMax = NumericExtrait.CoerceMaximum(brutMax, NumericExtrait.CoerceMinimum(brutMin, 100));
+            double effMin = NumericExtrait.CoerceMinimum(brutMin, effMax);
+            effMax = NumericExtrait.CoerceMaximum(brutMax, effMin);
+            Cadre.Verifier(effMin <= effMax,
+                $"Bornes effectives ordonnées : brut [{N(brutMin)},{N(brutMax)}] -> [{N(effMin)},{N(effMax)}]");
+            double v = (rnd.NextDouble() - 0.5) * 400;
+            double r = NumericExtrait.Clamp(v, effMin, effMax);
+            Cadre.Verifier(!double.IsNaN(r) && r >= effMin && r <= effMax,
+                $"Clamp composé : Clamp({N(v)}, [{N(effMin)},{N(effMax)}]) -> {N(r)} hors bornes");
+        }
+        // Bornes ouvertes : pas de bornage effectif.
+        Cadre.VerifierEgal(12345.0, NumericExtrait.Clamp(12345, double.NegativeInfinity, double.PositiveInfinity),
+            "Bornes [-Infini,+Infini] : valeur libre");
+        Cadre.VerifierEgal(100.0, NumericExtrait.Clamp(double.PositiveInfinity, 0, 100), "Valeur +Infini -> Maximum");
+        Cadre.VerifierEgal(0.0, NumericExtrait.Clamp(double.NegativeInfinity, 0, 100), "Valeur -Infini -> Minimum");
+        Cadre.VerifierEgal(0.0, NumericExtrait.Clamp(double.NaN, double.NaN, double.NaN),
+            "Valeur et bornes NaN -> bornes [0,100], valeur 0");
     }
 
     public static void Test_Numeric_CommitTexteGeant()

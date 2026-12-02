@@ -147,7 +147,7 @@ public class ProgressBarCustom : Control
             nameof(TrackBrush),
             typeof(Brush),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF555555"))));
 
     /// <summary>
@@ -158,7 +158,7 @@ public class ProgressBarCustom : Control
             nameof(FillBrush),
             typeof(Brush),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
@@ -491,7 +491,10 @@ public class ProgressBarCustom : Control
         // Fond blanc par défaut (cohérence avec les autres contrôles).
         // Le fond n'est pas visible (la piste le recouvre), mais il
         // garde le contrôle cohérent dans un Style sombre.
-        SetValue(BackgroundProperty, Media.Brushes.White);
+        // SetCurrentValue (RA5.3) : Background n'est pas hérité,
+        // un Style ou un attribut XAML reprend le dessus (avant :
+        // SetValue, valeur locale qui battait un Style).
+        SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         // V2 (v53) : Foreground suit le thème (blanc en sombre, noir en
         // clair) via la clé ThemeForeground — c'est lui que le % reprend
         // quand PercentageForeground est null. Même mécanisme et même
@@ -707,6 +710,44 @@ public class ProgressBarCustom : Control
         indeterminate.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
         indeterminateClip.AppendChild(indeterminate);
 
+        // Cadre (audit Bordure v58) : BorderBrush / BorderThickness
+        // héritées de Control encadrent la barre, comme le
+        // ProgressBar de WPF. Le cadre est PAR-DESSUS la piste, le
+        // remplissage et le bloc indéterminé (sinon le remplissage,
+        // de la même hauteur que la piste, recouvrirait le contour
+        // sur la partie remplie) et sous le pourcentage. Même
+        // hauteur (BarHeight) et mêmes coins (CornerRadius) que la
+        // piste. Défauts null / 0 = aucun cadre visible, comme
+        // avant. Il ne capte pas les clics.
+        FrameworkElementFactory frame = new(typeof(Controls.Border));
+        frame.Name = "frameBorder";
+        frame.SetBinding(
+            Controls.Border.BorderBrushProperty,
+            new WPF.Data.Binding(nameof(BorderBrush))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        frame.SetBinding(
+            Controls.Border.BorderThicknessProperty,
+            new WPF.Data.Binding(nameof(BorderThickness))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        frame.SetBinding(
+            Controls.Border.CornerRadiusProperty,
+            new WPF.Data.Binding(nameof(CornerRadius))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        frame.SetBinding(
+            Controls.Border.HeightProperty,
+            new WPF.Data.Binding(nameof(BarHeight))
+            {
+                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
+            });
+        frame.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
+        frame.SetValue(UIElement.IsHitTestVisibleProperty, false);
+
         // Pourcentage : centré sur la barre, caché tant que
         // ShowPercentage est faux (RefreshFill gère le texte + la visibilité).
         FrameworkElementFactory percentage = new(typeof(Controls.TextBlock));
@@ -738,6 +779,7 @@ public class ProgressBarCustom : Control
         grid.AppendChild(track);
         grid.AppendChild(fill);
         grid.AppendChild(indeterminateClip);
+        grid.AppendChild(frame);
         grid.AppendChild(percentage);
 
         Controls.ControlTemplate template = new(typeof(ProgressBarCustom));

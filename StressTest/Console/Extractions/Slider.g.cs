@@ -1,7 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de SliderCustom.cs:686 le 2026-12-01 — adaptations : propriétés héritées de Slider/RangeBase (IsSnapToTickEnabled, TickFrequency, Minimum, Maximum) -> paramètres ; les gardes v57 (valeur NaN -> Minimum, fréquence non finie/nulle/négative -> valeur, snap NaN -> valeur, borne NaN -> valeur) sont dans le corps verbatim. Le bornage [Minimum, Maximum] de RangeBase n'est PAS extrait (il vit dans WPF).
-// Extrait de SliderCustom.cs:575 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de SliderCustom.cs:581 le 2026-12-01 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de SliderCustom.cs:760 le 2026-12-02 — adaptations : propriétés héritées de Slider/RangeBase (IsSnapToTickEnabled, TickFrequency, Minimum, Maximum) -> paramètres ; les gardes v57 (valeur NaN -> Minimum, fréquence non finie/nulle/négative -> valeur, snap NaN -> valeur, borne NaN -> valeur) sont dans le corps verbatim. Le bornage [Minimum, Maximum] de RangeBase n'est PAS extrait (il vit dans WPF).
+// Extrait de SliderCustom.cs:611 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de SliderCustom.cs:617 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de SliderCustom.cs:641 le 2026-12-02 — adaptations : garde géométrique des rayons (v58, W8) : visibilité public ; corps inchangé (non fini ou négatif -> 0). La reconstruction CornerRadius de CoerceCornerRadius (Slider/TabControl/Divider) est de la colle WPF vérifiée par compilation.
 
 #nullable enable
 
@@ -45,5 +46,9 @@ public static class SliderExtrait
     {
         double v = baseValue;
         return double.IsFinite(v) ? Math.Max(0, v) : 6.0;
+    }
+    public static double RayonSur(double rayon)
+    {
+        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
     }
 }

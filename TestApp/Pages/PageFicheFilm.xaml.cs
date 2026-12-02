@@ -56,6 +56,11 @@ public partial class PageFicheFilm : UserControl
         // la garde _chargement reste pour eux seuls.
         titre.TextChanged += (sender, e) => { if (!_chargement) MarquerModifie(); };
         genre.SelectionChanged += (sender, e) => MarquerModifie();
+        // Text (v58) : taper un genre (éditable) modifie la fiche
+        // sans passer par SelectionChanged — on écoute la DP Text.
+        System.ComponentModel.DependencyPropertyDescriptor
+            .FromProperty(ComboBoxCustom.TextProperty, typeof(ComboBoxCustom))
+            .AddValueChanged(genre, (sender, e) => { if (!_chargement) MarquerModifie(); });
         realisateur.TextChanged += (sender, e) => { if (!_chargement) MarquerModifie(); };
         acteurs.TagsChanged += (sender, e) => MarquerModifie();
         critique.TextChanged += (sender, e) => MarquerModifie();
@@ -77,10 +82,9 @@ public partial class PageFicheFilm : UserControl
         _film = film;
         _copie = film == null ? NouveauFilm() : Copier(film);
 
-        // Genre hors liste (données modifiées à la main) : repli
-        // sur Drame, comme avant les bindings.
-        if (!DonneesService.GenresFixes.Contains(_copie.Genre))
-            _copie.Genre = "Drame";
+        // Genre hors liste : conservé tel quel depuis la v58 —
+        // le ComboBox éditable (Text) accepte un genre tapé hors
+        // liste, le repli sur Drame n'a plus lieu d'être.
 
         // Les champs sont liés à la copie (DataContext + bindings
         // TwoWay par défaut, v56) : poser le DataContext remplit
@@ -125,6 +129,17 @@ public partial class PageFicheFilm : UserControl
         critique.UiLanguage = Langues.Actuelle == "English" ? "en" : "fr";
         realisateur.ItemsSource = DonneesService.Realisateurs();
         txtNote.Text = Langues.Format("fiche_note", note.Value);
+    }
+
+    // DropDownClosed (v58, W16) : les suggestions du réalisateur
+    // se ferment — on normalise le nom tapé (espaces de bord et
+    // doubles espaces) ; le binding TwoWay recopie dans la copie.
+    private void Realisateur_Ferme(object sender, RoutedEventArgs e)
+    {
+        if (_chargement) return;
+        string brut = realisateur.Text ?? string.Empty;
+        string normalise = string.Join(" ", brut.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (normalise != brut) realisateur.Text = normalise;
     }
 
     // Pose le badge « * » sur Sauvegarder. Pendant Charger, les

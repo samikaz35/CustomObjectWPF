@@ -35,7 +35,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BorderHover),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF2997DE"))));
 
     public static readonly DependencyProperty CheckColorProperty =
@@ -271,6 +271,15 @@ public class CheckBoxCustom : Controls.CheckBox
         // avait retiré le SetValue noir en pensant que l'héritage
         // suffirait : il ne suffit pas, voir ci-dessus.)
         _themeForeground = new ThemeForegroundFallback(this);
+        // Bordure de la case par défaut (audit Bordure v58) : gris
+        // #FFABADB3, épaisseur 1 (RA5.7, harmonisation RA5.8 avec
+        // les autres contrôles). Avant, aucun défaut n'était posé :
+        // c'est le thème WPF du CheckBox qui fournissait la
+        // bordure de la case (gris plus foncé, même épaisseur).
+        // Posés en SetCurrentValue (RA5.3) : un Style ou un
+        // attribut XAML reprend le dessus.
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
+        SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon();
     }
 

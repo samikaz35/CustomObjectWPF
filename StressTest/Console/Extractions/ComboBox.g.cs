@@ -1,28 +1,28 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ComboBoxCustom.cs:945 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1056 le 2026-12-01 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
-// Extrait de ComboBoxCustom.cs:1062 le 2026-12-01 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1068 le 2026-12-01 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1074 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1091 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1112 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1145 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1246 le 2026-12-01 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) retiré ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où indexChange compare l'index synchronisé précédent — doublons Equals, C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et IndexCacheDepuisListe (chemin clic ListBox interne) ne sont pas extraits : couverts par le scénario harnais VAL-26.
-// Extrait de ComboBoxCustom.cs:1275 le 2026-12-01 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature.
-// Extrait de ComboBoxCustom.cs:1312 le 2026-12-01 — adaptations : corps de OnItemsCollectionChanged : la source rematérialisée devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule).
-// Extrait de ComboBoxCustom.cs:1352 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1413 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1435 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1461 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1484 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1499 le 2026-12-01 — adaptations : verbatim sauf visibilité (vérification d'invariants).
-// Extrait de ComboBoxCustom.cs:1508 le 2026-12-01 — adaptations : verbatim sauf visibilité (vérification d'invariants).
-// Extrait de ComboBoxCustom.cs:1517 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1533 le 2026-12-01 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1547 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1564 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1600 le 2026-12-01 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1699 le 2026-12-01 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
+// Extrait de ComboBoxCustom.cs:1009 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1124 le 2026-12-02 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
+// Extrait de ComboBoxCustom.cs:1130 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1136 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1142 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1159 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1180 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1213 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1314 le 2026-12-02 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) retiré ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où indexChange compare l'index synchronisé précédent — doublons Equals, C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et IndexCacheDepuisListe (chemin clic ListBox interne) ne sont pas extraits : couverts par le scénario harnais VAL-26.
+// Extrait de ComboBoxCustom.cs:1343 le 2026-12-02 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature.
+// Extrait de ComboBoxCustom.cs:1380 le 2026-12-02 — adaptations : corps de OnItemsCollectionChanged : la source rematérialisée devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule).
+// Extrait de ComboBoxCustom.cs:1420 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1481 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1503 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1529 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1560 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1582 le 2026-12-02 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:1591 le 2026-12-02 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:1600 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1632 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1646 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1663 le 2026-12-02 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1711 le 2026-12-02 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de ComboBoxCustom.cs:1823 le 2026-12-02 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
 
 #nullable enable
 
@@ -63,6 +63,16 @@ public sealed class ComboSyncSim
         SelectedValuePath = nouveauChemin;
         OnSelectedValuePathChangedInternal();
     }
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();
+
+    // Compteurs des caches (v58, W7) : surface de test seulement,
+    // pour prouver que la recherche PropertyInfo est cachée
+    // (le compte ne bouge plus après la première résolution).
+    public static int NombreEntreesCacheProprietes => _cacheProprietesChemin.Count;
+    public static int NombreEntreesCacheIndexeurs => _cacheIndexeursChemin.Count;
+    public static int NombreEntreesCacheSegments => _cacheSegmentsChemin.Count;
     private enum SelectionRequestKind { None, Item, Index, Value }
     public void OnSelectedItemChangedInternal(object? oldItem, object? newItem)
     {
@@ -390,13 +400,20 @@ public sealed class ComboSyncSim
     {
         List<object?> items = new();
         if (source == null) return items;
-        if (source is System.Collections.IList list)
+        try
         {
-            for (int i = 0; i < list.Count; i++) items.Add(list[i]);
+            if (source is System.Collections.IList list)
+            {
+                for (int i = 0; i < list.Count; i++) items.Add(list[i]);
+            }
+            else
+            {
+                foreach (object? item in source) items.Add(item);
+            }
         }
-        else
+        catch
         {
-            foreach (object? item in source) items.Add(item);
+            return new List<object?>();
         }
         return items;
     }
@@ -430,7 +447,7 @@ public sealed class ComboSyncSim
         if (string.IsNullOrEmpty(path)) return item;
 
         object? current = item;
-        foreach (string segment in path.Split('.'))
+        foreach (string segment in _cacheSegmentsChemin.GetOrAdd(path, static p => p.Split('.')))
         {
             if (current == null) return null;
             current = ResolvePathSegment(current, segment);
@@ -458,26 +475,38 @@ public sealed class ComboSyncSim
         if (current is System.Collections.IDictionary dictionary)
             return dictionary.Contains(name) ? dictionary[name] : null;
 
-        PropertyInfo? property;
-        try
-        {
-            property = current.GetType().GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
-        }
-        catch (AmbiguousMatchException)
-        {
-            property = null;
-            foreach (PropertyInfo candidate in current.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        // Recherche cachée par (type, nom) (v58, W7) : GetProperty
+        // et le repli AmbiguousMatch ne roulent qu'une fois par
+        // couple ; une propriété inutilisable (absente, non
+        // lisible, indexeur) est cachée comme null.
+        PropertyInfo? property = _cacheProprietesChemin.GetOrAdd(
+            (current.GetType(), name),
+            static cle =>
             {
-                if (candidate.Name == name && candidate.GetIndexParameters().Length == 0)
+                PropertyInfo? candidate;
+                try
                 {
-                    property = candidate;
-                    break;
+                    candidate = cle.Type.GetProperty(cle.Nom, BindingFlags.Public | BindingFlags.Instance);
                 }
-            }
-        }
+                catch (AmbiguousMatchException)
+                {
+                    candidate = null;
+                    foreach (PropertyInfo autre in cle.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                    {
+                        if (autre.Name == cle.Nom && autre.GetIndexParameters().Length == 0)
+                        {
+                            candidate = autre;
+                            break;
+                        }
+                    }
+                }
 
-        if (property == null || !property.CanRead || property.GetIndexParameters().Length != 0)
-            return null;
+                if (candidate == null || !candidate.CanRead || candidate.GetIndexParameters().Length != 0)
+                    return null;
+                return candidate;
+            });
+
+        if (property == null) return null;
 
         try
         {
@@ -493,17 +522,42 @@ public sealed class ComboSyncSim
         if (current is System.Collections.IDictionary dictionary)
             return dictionary.Contains(key) ? dictionary[key] : null;
 
-        Type type = current.GetType();
+        // Indexeurs cachés par type (v58, W7) : les deux GetProperty
+        // ("Item" string / int) ne roulent qu'une fois par type ;
+        // un indexeur absent ou ambigu est caché comme null.
+        (PropertyInfo? stringIndexer, PropertyInfo? intIndexer, bool chaineAmbigue) = _cacheIndexeursChemin.GetOrAdd(
+            current.GetType(),
+            static type =>
+            {
+                PropertyInfo? parChaine;
+                bool ambigue = false;
+                try
+                {
+                    parChaine = type.GetProperty("Item", new[] { typeof(string) });
+                }
+                catch (AmbiguousMatchException)
+                {
+                    parChaine = null;
+                    ambigue = true;
+                }
 
-        PropertyInfo? stringIndexer;
-        try
-        {
-            stringIndexer = type.GetProperty("Item", new[] { typeof(string) });
-        }
-        catch (AmbiguousMatchException)
-        {
-            return null;
-        }
+                PropertyInfo? parEntier;
+                try
+                {
+                    parEntier = type.GetProperty("Item", new[] { typeof(int) });
+                }
+                catch (AmbiguousMatchException)
+                {
+                    parEntier = null;
+                }
+
+                return (parChaine, parEntier, ambigue);
+            });
+
+        // Indexeur string ambigu : null sans repli sur l'indexeur
+        // int, comme avant le cache (comportement établi).
+        if (chaineAmbigue) return null;
+
         if (stringIndexer != null)
         {
             try
@@ -516,27 +570,15 @@ public sealed class ComboSyncSim
             }
         }
 
-        if (int.TryParse(key, out int index))
+        if (int.TryParse(key, out int index) && intIndexer != null)
         {
-            PropertyInfo? intIndexer;
             try
             {
-                intIndexer = type.GetProperty("Item", new[] { typeof(int) });
+                return intIndexer.GetValue(current, new object[] { index });
             }
-            catch (AmbiguousMatchException)
+            catch
             {
                 return null;
-            }
-            if (intIndexer != null)
-            {
-                try
-                {
-                    return intIndexer.GetValue(current, new object[] { index });
-                }
-                catch
-                {
-                    return null;
-                }
             }
         }
 

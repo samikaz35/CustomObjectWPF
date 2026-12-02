@@ -1,9 +1,11 @@
 // CustomObjectWPF — ListBoxCustom
 
 using Microsoft.Win32;
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -60,7 +62,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(SelectedItemBackground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
@@ -81,7 +83,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(SelectedItemBorderBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(new SolidColorBrush(
+            new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
@@ -347,13 +349,17 @@ public class ListBoxCustom : Controls.ListBox
 
     /// <summary>
     /// Chemin de la propriété de CHAQUE item qui donne le texte
-    /// de sa pastille (nouveau v56) : chaque ligne affiche alors
-    /// sa propre pastille (BadgeHelper, comme celle du contrôle),
-    /// liée par Binding à ce chemin sur le DataContext de la
-    /// ligne. null (défaut) = aucun badge d'item (la pastille de
-    /// la liste entière, BadgeText, continue de fonctionner).
-    /// Valeur liée null = pas de pastille sur cette ligne ;
-    /// "" = point sans texte ; sinon le texte (un nombre
+    /// de sa pastille (nouveau v56, résolution revue en v58) :
+    /// chaque ligne affiche alors sa propre pastille
+    /// (BadgeHelper, comme celle du contrôle). Le chemin est lu
+    /// sur l'ITEM lui-même (comme DisplayMemberPath), pas sur le
+    /// DataContext hérité de la ligne : le Binding de la pastille
+    /// a l'item pour Source explicite, donc la pastille suit
+    /// l'item même au recyclage des conteneurs (virtualisation).
+    /// null, vide ou espaces (défaut null) = aucun badge d'item
+    /// (la pastille de la liste entière, BadgeText, continue de
+    /// fonctionner). Valeur lue null = pas de pastille sur cette
+    /// ligne ; "" = point sans texte ; sinon le texte (un nombre
     /// s'affiche tel quel, ex. : un compteur de non-lus).
     /// Pinceaux et coin : BadgeBackground / BadgeForeground /
     /// BadgeBorderBrush / BadgeBorderThickness / BadgePosition
@@ -362,10 +368,18 @@ public class ListBoxCustom : Controls.ListBox
     ///   &lt;custom:ListBoxCustom ItemsSource="{Binding Conversations}"
     ///       ItemBadgeTextPath="NombreNonLus" /&gt;
     ///   // modèle : public int? NombreNonLus { get; set; } // null = rien, 0... (0 s'affiche « 0 » : mets null pour cacher)
-    /// Chemin imbriqué accepté : ItemBadgeTextPath="Badge.Texte".
-    /// Un chemin invalide laisse simplement les pastilles
-    /// cachées (erreur de Binding dans la sortie de débogage,
-    /// pas de crash). Limite (documentée) : les pastilles
+    /// Chemin imbriqué et indexeurs acceptés :
+    /// ItemBadgeTextPath="Badge.Texte", "Membres[0].Nom",
+    /// "Compteurs[\"nonLus\"]" ; "." = l'item lui-même (son
+    /// ToString). Mise à jour : si l'item (ou un objet
+    /// intermédiaire du chemin) lève INotifyPropertyChanged, la
+    /// pastille suit tout de suite ; sans INotifyPropertyChanged,
+    /// la valeur est relue quand le conteneur est (re)préparé
+    /// (ajout, remplacement d'item, recyclage au défilement) —
+    /// même limite que DisplayMemberPath. Un chemin invalide, une
+    /// propriété absente ou un getter qui lève une exception
+    /// laisse simplement la pastille cachée (pas de crash, pas de
+    /// texte parasite). Limite (documentée) : les pastilles
     /// d'item vivent dans le template de ligne par défaut — si
     /// tu remplaces ItemContainerStyle par le tien, elles
     /// n'apparaissent pas.
@@ -380,6 +394,40 @@ public class ListBoxCustom : Controls.ListBox
     private static void OnItemBadgeTextPathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ListBoxCustom list) list.RefreshItemBadges(relier: true);
+    }
+
+    /// <summary>
+    /// Fond d'une ligne survolée par la souris (nouveau v58).
+    /// null (défaut) = le bleu très clair historique #FFE5F1FB,
+    /// via FirstNonNullBrushConverter (RA5.1 : le défaut reste
+    /// null, la retombée vit dans le trigger, pas dans le DP —
+    /// un Style peut donc toujours poser ItemHoverBackground, et
+    /// aucun changement visuel par défaut). Pose une couleur
+    /// plus visible pour une navigation (ex. : un fond plus
+    /// soutenu en thème clair) ; le texte survolé reste noir
+    /// (le trigger force Foreground noir, comme avant, pour
+    /// rester lisible sur un fond clair de survol). La sélection
+    /// gagne toujours sur le survol. Nom harmonisé avec les
+    /// propriétés de ligne existantes (ItemCornerRadius,
+    /// SelectedItemBackground...) et le motif HoverBackground
+    /// des autres contrôles (RA4.4).
+    /// </summary>
+    public static readonly DependencyProperty ItemHoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ItemHoverBackground),
+            typeof(Brush),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null));
+
+    // Retombée du survol (le #E5F1FB codé en dur avant la v58).
+    // Gelée : partagée par tous les triggers de ligne.
+    private static readonly Brush ItemHoverFallback = CreerPinceauGele("#FFE5F1FB");
+
+    private static Brush CreerPinceauGele(string hex)
+    {
+        var pinceau = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        pinceau.Freeze();
+        return pinceau;
     }
 
     private static void OnBadgeBorderBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -563,6 +611,12 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(ItemBadgeTextPathProperty, value);
     }
 
+    public Brush? ItemHoverBackground
+    {
+        get => (Brush?)GetValue(ItemHoverBackgroundProperty);
+        set => SetValue(ItemHoverBackgroundProperty, value);
+    }
+
     private static void OnEmptyTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ListBoxCustom list) list.RefreshEmptyText();
@@ -586,6 +640,14 @@ public class ListBoxCustom : Controls.ListBox
         // illisibles sur fond blanc (texte clair sur fond clair).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         SetValue(ForegroundProperty, Media.Brushes.Black);
+        // Bordure par défaut (audit Bordure v58) : gris #FFABADB3,
+        // épaisseur 1 (RA5.7) — les mêmes valeurs que le thème WPF
+        // du ListBox fournissait déjà : aucun changement visuel,
+        // mais le défaut est maintenant posé par la librairie
+        // (SetCurrentValue, RA5.3) comme les autres contrôles, au
+        // lieu de dépendre du thème.
+        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
+        SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         Template = BuildTemplate();
         // Style des lignes : si tu définis ton propre ItemContainerStyle
         // en XAML, le tien remplace celui-ci (posé après le constructeur).
@@ -597,6 +659,22 @@ public class ListBoxCustom : Controls.ListBox
         // l'événement en tunnel avant qu'il arrive ici.
         AddHandler(UIElement.PreviewMouseWheelEvent,
             new MouseWheelEventHandler(ListBox_PreviewMouseWheel), true);
+
+        // Pastilles d'item (v58) : quand le générateur finit de
+        // réaliser les conteneurs, on répare les pastilles dont
+        // le Binding n'existe pas encore (conteneur réalisé après
+        // un changement de chemin, template de ligne réappliqué
+        // qui a remplacé la grille itemRoot...). PrepareContainer
+        // couvre le cas normal ; ceci couvre les arrivées tardives.
+        // Le générateur vit aussi longtemps que le contrôle :
+        // abonnement unique au constructeur, rien à désabonner.
+        ItemContainerGenerator.StatusChanged += ItemContainerGenerator_StatusChanged;
+    }
+
+    private void ItemContainerGenerator_StatusChanged(object? sender, EventArgs e)
+    {
+        if (ItemContainerGenerator.Status == GeneratorStatus.ContainersGenerated)
+            RefreshItemBadges(relier: false);
     }
 
     public override void OnApplyTemplate()
@@ -616,6 +694,9 @@ public class ListBoxCustom : Controls.ListBox
         if (grilleRacine != null && !grilleRacine.Children.Contains(_badge))
             grilleRacine.Children.Add(_badge);
         RefreshBadge();
+        // Conteneurs déjà réalisés avant l'application du
+        // template (v58) : leurs pastilles sont (re)liées ici.
+        RefreshItemBadges(relier: true);
     }
 
     // La liste a changé (ajout, suppression, ItemsSource remplacé) :
@@ -635,8 +716,8 @@ public class ListBoxCustom : Controls.ListBox
     {
         base.PrepareContainerForItemOverride(element, item);
         if (element is ListBoxItem conteneur &&
-            TrouverBadgeItem(conteneur, creer: ItemBadgeTextPath != null) is Border badge)
-            LierBadgeItem(badge);
+            TrouverBadgeItem(conteneur, creer: CheminBadgeNormalise() != null) is Border badge)
+            LierBadgeItem(badge, item);
     }
 
     protected override void ClearContainerForItemOverride(DependencyObject element, object item)
@@ -690,14 +771,19 @@ public class ListBoxCustom : Controls.ListBox
     private static readonly object MarqueurBadgeItem = new();
 
     // Propriété attachée INTERNE : le Binding de l'item y dépose
-    // la valeur du chemin ItemBadgeTextPath (lue sur le
-    // DataContext de la ligne), et le callback la traduit en
-    // pastille via BadgeHelper.UpdateBadge — qui pose lui-même
-    // TextBlock.Text, donc on ne peut pas binder TextBlock.Text
-    // directement (UpdateBadge écraserait le Binding). Le Binding
-    // n'a pas de Source : il lit le DataContext hérité de la
-    // ligne, donc il suit tout seul les changements de valeur
-    // (INotifyPropertyChanged) et le recyclage des conteneurs.
+    // la valeur du chemin ItemBadgeTextPath, et le callback la
+    // traduit en pastille via BadgeHelper.UpdateBadge — qui pose
+    // lui-même TextBlock.Text, donc on ne peut pas binder
+    // TextBlock.Text directement (UpdateBadge écraserait le
+    // Binding). Le Binding a l'ITEM pour Source explicite (v58,
+    // comme DisplayMemberPath) : avant, il lisait le DataContext
+    // hérité de la ligne, et la première évaluation pouvait se
+    // perdre (conteneur pas encore connecté à l'arbre, callback
+    // incapable de retrouver la liste par remontée visuelle) —
+    // pastilles absentes ou figées, « marche vraiment mal ».
+    // Avec Source = item, le Binding suit INotifyPropertyChanged
+    // de l'item et des objets intermédiaires du chemin, et le
+    // recyclage repose un Binding neuf sur le nouvel item.
     private static readonly DependencyProperty ItemBadgeTextInternalProperty =
         DependencyProperty.RegisterAttached(
             "ItemBadgeTextInternal",
@@ -705,10 +791,212 @@ public class ListBoxCustom : Controls.ListBox
             typeof(ListBoxCustom),
             new PropertyMetadata(null, OnItemBadgeTextInternalChanged));
 
+    // Propriétaire de la pastille (v58) : la ListBoxCustom qui
+    // l'a créée, posée à la liaison. Le callback la lit
+    // directement au lieu de remonter l'arbre visuel — la
+    // remontée échoue tant que le conteneur n'est pas connecté,
+    // exactement au moment où la première valeur arrive.
+    private static readonly DependencyProperty ItemBadgeOwnerProperty =
+        DependencyProperty.RegisterAttached(
+            "ItemBadgeOwner",
+            typeof(ListBoxCustom),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(null));
+
     private static void OnItemBadgeTextInternalChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is Border badge && TrouverListBox(badge) is ListBoxCustom list)
-            list.AppliquerBadgeItem(badge, e.NewValue);
+        if (d is not Border badge) return;
+        ListBoxCustom? list = badge.GetValue(ItemBadgeOwnerProperty) as ListBoxCustom
+            ?? TrouverListBox(badge);
+        list?.AppliquerBadgeItem(badge, e.NewValue);
+    }
+
+    // Chemin effectif : null quand ItemBadgeTextPath est null,
+    // vide ou fait d'espaces (un champ vidé dans le générateur
+    // pose "" — avant la v58, "" créait un Binding sur l'item
+    // entier et chaque pastille montrait le ToString de l'item).
+    private string? CheminBadgeNormalise() =>
+        string.IsNullOrWhiteSpace(ItemBadgeTextPath) ? null : ItemBadgeTextPath.Trim();
+
+    // Résolution directe d'un chemin sur un item (v58) : sert de
+    // filet quand le Binding n'a pas encore produit de valeur
+    // (première évaluation en attente) et de preuve testable en
+    // console. Retourne faux (valeur null) pour : source null,
+    // chemin vide, propriété absente, index hors bornes, clé
+    // absente, intermédiaire null, getter ou indexeur qui lève
+    // une exception — jamais de crash, la pastille reste cachée.
+    // Chemins : "Nom", "Badge.Texte", "Membres[0].Nom",
+    // "Compteurs[\"nonLus\"]", "[0].Nom" (source liste), ".".
+    internal static bool EssayerResoudreValeurBadge(object? source, string? chemin, out object? valeur)
+    {
+        valeur = null;
+        if (source == null) return false;
+        if (string.IsNullOrWhiteSpace(chemin)) return false;
+        string p = chemin.Trim();
+        if (p == ".")
+        {
+            valeur = source;
+            return true;
+        }
+        object? courant = source;
+        int i = 0;
+        while (i < p.Length)
+        {
+            if (courant == null) return false;
+            if (p[i] == '.')
+            {
+                i++;
+                continue;
+            }
+            if (p[i] == '[')
+            {
+                int j = p.IndexOf(']', i);
+                if (j < 0) return false;
+                object cle = AnalyserCleBadge(p.Substring(i + 1, j - i - 1));
+                courant = ResoudreIndexBadge(courant, cle, out bool okIndex);
+                if (!okIndex) return false;
+                i = j + 1;
+                continue;
+            }
+            int debut = i;
+            while (i < p.Length && p[i] != '.' && p[i] != '[') i++;
+            string nom = p.Substring(debut, i - debut).Trim();
+            if (nom.Length == 0) return false;
+            courant = ResoudreProprieteBadge(courant, nom, out bool okProp);
+            if (!okProp) return false;
+        }
+        valeur = courant;
+        return true;
+    }
+
+    private static object AnalyserCleBadge(string brut)
+    {
+        string cle = brut.Trim();
+        if (cle.Length >= 2
+            && ((cle[0] == '\'' && cle[cle.Length - 1] == '\'')
+                || (cle[0] == '"' && cle[cle.Length - 1] == '"')))
+            return cle.Substring(1, cle.Length - 2);
+        if (int.TryParse(cle, out int nombre)) return nombre;
+        return cle;
+    }
+
+    private static object? ResoudreProprieteBadge(object courant, string nom, out bool ok)
+    {
+        ok = false;
+        try
+        {
+            PropertyInfo? prop = courant.GetType().GetProperty(nom, BindingFlags.Public | BindingFlags.Instance);
+            if (prop != null && prop.CanRead && prop.GetIndexParameters().Length == 0)
+            {
+                ok = true;
+                return prop.GetValue(courant);
+            }
+            // Repli dictionnaire : "Nom" sur un IDictionary lit la clé.
+            if (courant is IDictionary dictionnaire && dictionnaire.Contains(nom))
+            {
+                ok = true;
+                return dictionnaire[nom];
+            }
+            return null;
+        }
+        catch
+        {
+            // Getter qui lève, propriété ambiguë (masquage)... :
+            // résolution refusée, pastille cachée, pas de crash.
+            ok = false;
+            return null;
+        }
+    }
+
+    private static object? ResoudreIndexBadge(object courant, object cle, out bool ok)
+    {
+        ok = false;
+        try
+        {
+            if (courant is IList liste && cle is int index)
+            {
+                if (index < 0 || index >= liste.Count) return null;
+                ok = true;
+                return liste[index];
+            }
+            if (courant is IDictionary dictionnaire)
+            {
+                if (!dictionnaire.Contains(cle)) return null;
+                ok = true;
+                return dictionnaire[cle];
+            }
+            foreach (PropertyInfo prop in courant.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                ParameterInfo[] parametres = prop.GetIndexParameters();
+                if (parametres.Length != 1 || !prop.CanRead) continue;
+                object? argument = ConvertirCleBadge(cle, parametres[0].ParameterType, out bool convertible);
+                if (!convertible) continue;
+                try
+                {
+                    object? resultat = prop.GetValue(courant, new[] { argument });
+                    ok = true;
+                    return resultat;
+                }
+                catch
+                {
+                    // Indexeur qui lève (hors bornes, clé absente) :
+                    // on essaie le suivant, sinon résolution refusée.
+                }
+            }
+            return null;
+        }
+        catch
+        {
+            ok = false;
+            return null;
+        }
+    }
+
+    private static object? ConvertirCleBadge(object cle, Type typeCible, out bool convertible)
+    {
+        convertible = false;
+        if (typeCible == typeof(object) || typeCible.IsInstanceOfType(cle))
+        {
+            convertible = true;
+            return cle;
+        }
+        if (typeCible == typeof(string))
+        {
+            convertible = true;
+            return cle.ToString();
+        }
+        if (typeCible == typeof(int) && cle is string texte && int.TryParse(texte, out int nombre))
+        {
+            convertible = true;
+            return nombre;
+        }
+        if (typeCible == typeof(long) && cle is int petit)
+        {
+            convertible = true;
+            return (long)petit;
+        }
+        return null;
+    }
+
+    // Valeur lue -> texte de pastille : null = pas de pastille,
+    // chaîne telle quelle, sinon ToString (un compteur int
+    // s'affiche tel quel). Un ToString qui lève donne null
+    // (pastille cachée) au lieu de planter dans le callback.
+    internal static string? ConvertirValeurBadge(object? valeur)
+    {
+        try
+        {
+            return valeur switch
+            {
+                null => null,
+                string s => s,
+                _ => valeur.ToString()
+            };
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     // La ListBoxCustom qui contient cette pastille (remontée
@@ -737,13 +1025,9 @@ public class ListBoxCustom : Controls.ListBox
         // UnsetValue = chemin invalide ou source absente : pas
         // de pastille (sans ce garde, ToString afficherait
         // « DependencyProperty.UnsetValue » dans la pastille).
-        string? texte = valeur switch
-        {
-            null => null,
-            string s => s,
-            _ when ReferenceEquals(valeur, DependencyProperty.UnsetValue) => null,
-            _ => valeur.ToString()
-        };
+        string? texte = ReferenceEquals(valeur, DependencyProperty.UnsetValue)
+            ? null
+            : ConvertirValeurBadge(valeur);
         BadgeHelper.UpdateBadge(badge, texte, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(badge, BadgePosition);
     }
@@ -769,24 +1053,45 @@ public class ListBoxCustom : Controls.ListBox
         return badge;
     }
 
-    // (Re)pose le Binding de la pastille sur le chemin actuel.
-    // Chemin null : Binding retiré et pastille masquée (elle
-    // reste dans la grille, prête à resservir si un chemin est
-    // reposé). Après SetBinding, on applique tout de suite la
-    // valeur lue : si le DataContext de la ligne n'est pas
-    // encore posé, le Binding mettra la pastille à jour dès
-    // qu'il le sera (callback).
-    private void LierBadgeItem(Border badge)
+    // (Re)pose le Binding de la pastille : Source = l'item de la
+    // ligne (v58), chemin normalisé. Chemin null : Binding retiré
+    // et pastille masquée (elle reste dans la grille, prête à
+    // resservir si un chemin est reposé). Après SetBinding, on
+    // applique tout de suite la valeur lue ; si le Binding n'a
+    // pas encore évalué (UnsetValue : conteneur pas encore
+    // connecté), on résout le chemin directement sur l'item —
+    // la pastille est juste dès le premier affichage, et le
+    // callback prend le relais dès que le Binding évalue.
+    private void LierBadgeItem(Border badge, object? item)
     {
+        badge.SetValue(ItemBadgeOwnerProperty, this);
         BindingOperations.ClearBinding(badge, ItemBadgeTextInternalProperty);
-        if (ItemBadgeTextPath == null)
+        string? chemin = CheminBadgeNormalise();
+        if (chemin == null)
         {
             AppliquerBadgeItem(badge, null);
             return;
         }
-        BindingOperations.SetBinding(badge, ItemBadgeTextInternalProperty,
-            new Binding(ItemBadgeTextPath) { Mode = BindingMode.OneWay, FallbackValue = null });
-        AppliquerBadgeItem(badge, badge.GetValue(ItemBadgeTextInternalProperty));
+        Binding liaison = chemin == "."
+            ? new Binding { Source = item, Mode = BindingMode.OneWay, FallbackValue = null }
+            : new Binding(chemin) { Source = item, Mode = BindingMode.OneWay, FallbackValue = null };
+        try
+        {
+            BindingOperations.SetBinding(badge, ItemBadgeTextInternalProperty, liaison);
+        }
+        catch
+        {
+            // Chemin syntaxiquement invalide pour le moteur de
+            // Binding (crochet non fermé...) : pas de Binding, la
+            // résolution directe ci-dessous donne la valeur (ou
+            // rien), sans crash.
+        }
+        object? valeur = badge.GetValue(ItemBadgeTextInternalProperty);
+        if (ReferenceEquals(valeur, DependencyProperty.UnsetValue))
+        {
+            valeur = EssayerResoudreValeurBadge(item, chemin, out object? resolue) ? resolue : null;
+        }
+        AppliquerBadgeItem(badge, valeur);
     }
 
     // Rafraîchit les pastilles des lignes réalisées (celles que
@@ -801,10 +1106,22 @@ public class ListBoxCustom : Controls.ListBox
         for (int i = 0; i < Items.Count; i++)
         {
             if (ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem conteneur) continue;
-            Border? badge = TrouverBadgeItem(conteneur, creer: ItemBadgeTextPath != null);
+            Border? badge = TrouverBadgeItem(conteneur, creer: CheminBadgeNormalise() != null);
             if (badge == null) continue;
-            if (relier) LierBadgeItem(badge);
-            else AppliquerBadgeItem(badge, badge.GetValue(ItemBadgeTextInternalProperty));
+            // Auto-guérison (v58) : une pastille sans Binding
+            // (créée après un changement de chemin, ou grille
+            // itemRoot remplacée par une réapplication du template
+            // de ligne) est reliée même sans demande explicite.
+            bool liaisonAbsente = CheminBadgeNormalise() != null
+                && BindingOperations.GetBindingExpression(badge, ItemBadgeTextInternalProperty) == null;
+            if (relier || liaisonAbsente)
+            {
+                object? item = ItemContainerGenerator.ItemFromContainer(conteneur);
+                if (ReferenceEquals(item, DependencyProperty.UnsetValue)) item = null;
+                LierBadgeItem(badge, item);
+            }
+            else
+                AppliquerBadgeItem(badge, badge.GetValue(ItemBadgeTextInternalProperty));
         }
     }
 
@@ -1056,24 +1373,30 @@ public class ListBoxCustom : Controls.ListBox
             Property = Controls.Control.ForegroundProperty,
             Value = AncestorBinding(nameof(SelectedItemForeground))
         });
-        // Survolé : fond bleu très clair + texte noir. Le texte DOIT
-        // devenir noir : sinon un texte blanc (ex. : la navigation,
-        // Foreground="White" sur fond sombre) resterait blanc sur le
-        // fond clair du survol = illisible. Quand la souris part, le
-        // texte reprend sa couleur normale (le setter se retire tout
-        // seul). La sélection gagne toujours sur le survol (v16) : un
-        // élément choisi survolé garde son fond et son texte.
+        // Survolé : fond ItemHoverBackground (nouveau v58), ou le
+        // bleu très clair historique #FFE5F1FB quand la propriété
+        // est null (retombée RA5.1 via FirstNonNullBrushConverter :
+        // aucun changement visuel par défaut) + texte noir. Le
+        // texte DOIT devenir noir : sinon un texte blanc (ex. : la
+        // navigation, Foreground="White" sur fond sombre) resterait
+        // blanc sur le fond clair du survol = illisible. Quand la
+        // souris part, le texte reprend sa couleur normale (le
+        // setter se retire tout seul). La sélection gagne toujours
+        // sur le survol (v16) : un élément choisi survolé garde son
+        // fond et son texte.
         Trigger hoverTrigger = new()
         {
             Property = UIElement.IsMouseOverProperty,
             Value = true
         };
+        MultiBinding hoverBinding = new() { Converter = new FirstNonNullBrushConverter() };
+        hoverBinding.Bindings.Add(AncestorBinding(nameof(ItemHoverBackground)));
+        hoverBinding.Bindings.Add(new WPF.Data.Binding { Source = ItemHoverFallback });
         hoverTrigger.Setters.Add(new Setter
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "itemBorder",
-            Value = new SolidColorBrush(
-                (Color)ColorConverter.ConvertFromString("#FFE5F1FB"))
+            Value = hoverBinding
         });
         hoverTrigger.Setters.Add(new Setter
         {

@@ -248,7 +248,10 @@
                    Margin="0,10,0,10" Visibility="Collapsed"
                    Foreground="{DynamicResource ThemeForegroundSecondary}" />
 
-        <!-- Pagination (TotalPages calculé en code ; 0 = rien à montrer) -->
+        <!-- Pagination (TotalPages calculé en code ; 0 = rien à
+             montrer). W5 (v58) : à TotalPages=0, CurrentPage
+             vaut 1 ; quand le filtre redevient non vide, la
+             pagination repart proprement à la page 1. -->
         <custom:PaginationCustom x:Name="pagination" TotalPages="0" CurrentPage="1"
                                  HorizontalAlignment="Center" Margin="0,6,0,0"
                                  Foreground="{DynamicResource ThemeForeground}"

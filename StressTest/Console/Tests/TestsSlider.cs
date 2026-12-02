@@ -69,6 +69,24 @@ public static class TestsSlider
             "(0 * Infinity = NaN dans le calcul du snap)");
     }
 
+    public static void Test_Slider_RayonSur()
+    {
+        // v58 (W8) : garde des rayons CornerRadius (Slider,
+        // TabControl, Divider — même garde que ScrollViewer).
+        Cadre.VerifierEgal(0.0, SliderExtrait.RayonSur(double.NaN), "Rayon NaN -> 0");
+        Cadre.VerifierEgal(0.0, SliderExtrait.RayonSur(double.PositiveInfinity), "Rayon +Infini -> 0");
+        Cadre.VerifierEgal(0.0, SliderExtrait.RayonSur(double.NegativeInfinity), "Rayon -Infini -> 0");
+        Cadre.VerifierEgal(0.0, SliderExtrait.RayonSur(-5), "Rayon -5 -> 0");
+        Cadre.VerifierEgal(0.0, SliderExtrait.RayonSur(0), "Rayon 0 respecté (carré)");
+        Cadre.VerifierEgal(6.0, SliderExtrait.RayonSur(6), "Rayon 6 respecté");
+        Cadre.VerifierEgal(1000.0, SliderExtrait.RayonSur(1000), "Rayon 1000 respecté (pilule)");
+        foreach (double v in Cadre.FuzzDoubles(58, 2000))
+        {
+            double r = SliderExtrait.RayonSur(v);
+            Cadre.Verifier(double.IsFinite(r) && r >= 0, $"RayonSur({v}) -> {r} : fini >= 0 attendu");
+        }
+    }
+
     public static void Test_Slider_CoercitionsGeometrie()
     {
         Cadre.VerifierEgal(18.0, SliderExtrait.CoerceThumbSize(double.NaN), "ThumbSize NaN -> 18");

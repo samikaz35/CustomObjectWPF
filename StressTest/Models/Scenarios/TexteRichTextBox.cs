@@ -1592,7 +1592,8 @@ public sealed class TxtEditionBlocDesactivee : ScenarioBase
     public override string Description =>
         "Défaut true : F2 sur un bloc de l'aperçu ouvre l'éditeur. À false : F2 ne fait rien " +
         "(lecture seule de l'aperçu, texte intact) ; passer à false pendant une édition " +
-        "l'abandonne sans appliquer ; retour à true : l'édition refonctionne.";
+        "la CONFIRME (texte tapé appliqué, comme IsReadOnly — arbitrage v58 aligné sur la " +
+        "sémantique librairie, choix à valider par Samuel) ; retour à true : l'édition refonctionne.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1628,21 +1629,28 @@ public sealed class TxtEditionBlocDesactivee : ScenarioBase
         Exiger(TxtAide.TexteApercu(rtb).Contains("Premier paragraphe"),
             "Édition coupée : l'aperçu ne montre plus le premier paragraphe");
 
-        // Coupée pendant une édition : abandonnée sans appliquer.
+        // Coupée pendant une édition : CONFIRMÉE (v58). La
+        // sémantique librairie (TerminerEditionBloc annuler:false,
+        // comme IsReadOnly) applique le texte tapé — l'ancienne
+        // attente « abandonné sans appliquer » la contredisait.
+        // Arbitrage signalé : si Samuel veut l'abandon, c'est la
+        // librairie qui change, pas ce scénario en silence.
         rtb.MarkdownBlockEditingEnabled = true;
         await ctx.PomperAsync();
         TextBox? editeurEnCours = await TxtAide.CommencerEditionAsync(rtb, ctx);
         Exiger(editeurEnCours != null, "Reprise : F2 n'a pas rouvert l'éditeur après retour à true");
+        string documentConfirme = document;
         if (editeurEnCours != null)
         {
-            editeurEnCours.Text = "texte abandonné";
+            editeurEnCours.Text = "# Titre confirmé";
             rtb.MarkdownBlockEditingEnabled = false;
             await ctx.PomperAsync();
-            ctx.Journal($"Coupée en cours d'édition : éditeur {(TxtAide.EditeurBloc(rtb) == null ? "fermé" : "OUVERT")}, Text intact {rtb.Text == document}");
+            ctx.Journal($"Coupée en cours d'édition : éditeur {(TxtAide.EditeurBloc(rtb) == null ? "fermé" : "OUVERT")}, Text relu « {rtb.Text} »");
             Exiger(TxtAide.EditeurBloc(rtb) == null,
-                "Passage à false pendant l'édition : éditeur encore ouvert, attendu abandonné");
-            Exiger(rtb.Text == document,
-                $"Passage à false pendant l'édition : Text relu « {rtb.Text} », attendu inchangé (rien d'appliqué)");
+                "Passage à false pendant l'édition : éditeur encore ouvert, attendu fermé (confirmation)");
+            Exiger(rtb.Text.Contains("Titre confirmé"),
+                $"Passage à false pendant l'édition : Text relu « {rtb.Text} », attendu édition confirmée (« Titre confirmé » appliqué)");
+            documentConfirme = rtb.Text;
         }
 
         // Retour à true : tout refonctionne.
@@ -1655,7 +1663,7 @@ public sealed class TxtEditionBlocDesactivee : ScenarioBase
             TxtAide.LeverTouche(editeurRepris, Key.Escape, preview: true);
             await ctx.PomperAsync();
         }
-        Exiger(rtb.Text == document, $"Fin : Text relu « {rtb.Text} », attendu inchangé");
+        Exiger(rtb.Text == documentConfirme, $"Fin : Text relu « {rtb.Text} », attendu inchangé depuis la confirmation");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

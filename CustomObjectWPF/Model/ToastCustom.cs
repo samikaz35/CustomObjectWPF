@@ -727,6 +727,13 @@ public class ToastCustom : Control
         // fois pour toutes (pas de réabonnement à chaque ouverture).
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += Timer_Tick;
+        // Cycle de vie du suivi d'hôte (v58) : retiré de l'arbre,
+        // le toast arrête de suivre (translation rendue) ; ré-ajouté
+        // encore ouvert, le suivi repart. Sans ça, un toast retiré
+        // puis ré-ajouté gardait une translation calculée pour son
+        // ancienne place jusqu'au prochain LayoutUpdated.
+        Loaded += (_, _) => { if (IsOpen) DemarrerSuiviHote(); };
+        Unloaded += (_, _) => ArreterSuiviHote();
         ApplyPosition();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -1057,6 +1064,10 @@ public class ToastCustom : Control
     {
         // Hauteur changée (premier layout, message qui se replie,
         // redimensionnement) : les décalages des suivants suivent.
+        // Un changement de largeur seul ne déplace aucun toast de
+        // la pile (v58 : avant, il relançait un ré-empilement
+        // complet pour rien, une source de repositionnements).
+        if (!e.HeightChanged) return;
         if (_panneauPile != null) Reempiler(_panneauPile, _coinPile);
     }
 
@@ -1095,7 +1106,18 @@ public class ToastCustom : Control
     private static double HauteurToast(ToastCustom toast)
     {
         if (toast.ActualHeight > 0) return toast.ActualHeight;
-        toast.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        // Pas encore arrangé (premier empilement) : mesurer avec
+        // la largeur du panneau, pas l'infini (v58) — à largeur
+        // infinie, un message qui se replie sur plusieurs lignes
+        // donnait une hauteur d'une ligne, le cumul était trop
+        // petit, puis le premier vrai layout corrigeait d'un coup
+        // (saut visible). La largeur du panneau borne le repli
+        // comme le fera l'arrangement ; MaxWidth du toast borne
+        // encore par-dessus (le système de layout l'applique).
+        double largeur = toast._panneauPile != null && toast._panneauPile.ActualWidth > 0
+            ? toast._panneauPile.ActualWidth
+            : double.PositiveInfinity;
+        toast.Measure(new Size(largeur, double.PositiveInfinity));
         double h = toast.DesiredSize.Height;
         return double.IsFinite(h) && h > 0 ? h : 0;
     }
@@ -1219,23 +1241,25 @@ public class ToastCustom : Control
     // dans le XAML (le dernier attribut posé gagne).
     private void ApplyPosition()
     {
+        HorizontalAlignment alignementH;
+        VerticalAlignment alignementV;
         switch (Position)
         {
             case ToastPosition.BottomLeft:
-                HorizontalAlignment = HorizontalAlignment.Left;
-                VerticalAlignment = VerticalAlignment.Bottom;
+                alignementH = HorizontalAlignment.Left;
+                alignementV = VerticalAlignment.Bottom;
                 break;
             case ToastPosition.BottomRight:
-                HorizontalAlignment = HorizontalAlignment.Right;
-                VerticalAlignment = VerticalAlignment.Bottom;
+                alignementH = HorizontalAlignment.Right;
+                alignementV = VerticalAlignment.Bottom;
                 break;
             case ToastPosition.TopLeft:
-                HorizontalAlignment = HorizontalAlignment.Left;
-                VerticalAlignment = VerticalAlignment.Top;
+                alignementH = HorizontalAlignment.Left;
+                alignementV = VerticalAlignment.Top;
                 break;
-            case ToastPosition.TopRight:
-                HorizontalAlignment = HorizontalAlignment.Right;
-                VerticalAlignment = VerticalAlignment.Top;
+            default: // TopRight
+                alignementH = HorizontalAlignment.Right;
+                alignementV = VerticalAlignment.Top;
                 break;
         }
         // Empilement Show (v57) : sans hôte suivi, le décalage
@@ -1245,9 +1269,18 @@ public class ToastCustom : Control
         // MettreAJourPositionHote qui porte le décalage (la
         // marge serait compensée par le suivi, donc ignorée ici).
         double decalage = _dansPileShow && Host == null ? _decalageEmpilement : 0;
-        Margin = Position is ToastPosition.BottomLeft or ToastPosition.BottomRight
+        Thickness marge = Position is ToastPosition.BottomLeft or ToastPosition.BottomRight
             ? new Thickness(16, 16, 16, 16 + decalage)
             : new Thickness(16, 16 + decalage, 16, 16);
+
+        // N'assigner que ce qui change (v58) : Reempiler appelle
+        // ApplyPosition à chaque recalcul de pile ; réassigner
+        // alignements et marge identiques relançait des passes
+        // de layout (et des SizeChanged en cascade) pour rien —
+        // une des sources du « glitch » de l'hôte empilé.
+        if (HorizontalAlignment != alignementH) HorizontalAlignment = alignementH;
+        if (VerticalAlignment != alignementV) VerticalAlignment = alignementV;
+        if (Margin != marge) Margin = marge;
     }
 
     #endregion
@@ -1355,10 +1388,30 @@ public class ToastCustom : Control
 
             Point coinHoteEcran = Host.PointToScreen(new Point(x, y));
             Point coinToastEcran = PointToScreen(new Point(0, 0));
-            Vector decalageEcran = coinHoteEcran - coinToastEcran;
+            // Cause du « glitch » (v58, item 3) : PointToScreen
+            // inclut la RenderTransform courante du toast. L'ancien
+            // calcul posait donc T = Hôte - (Base + T) : à chaque
+            // recalcul (LayoutUpdated, ré-empilement Show v57),
+            // la translation basculait entre la bonne valeur et
+            // son inverse — le toast sautait entre le coin de
+            // l'hôte et sa place naturelle, et sa position finale
+            // dépendait du nombre de recalculs. On retire la
+            // translation courante (convertie en pixels d'écran)
+            // pour retrouver la position de BASE du toast, puis
+            // la translation visée est Hôte - Base : stable, le
+            // même calcul donne toujours le même résultat.
+            Vector translationEcran = source.CompositionTarget.TransformToDevice.Transform(
+                new Vector(_hoteTransform.X, _hoteTransform.Y));
+            Vector decalageEcran = coinHoteEcran - (coinToastEcran - translationEcran);
             Vector decalage = source.CompositionTarget.TransformFromDevice.Transform(decalageEcran);
-            _hoteTransform.X = decalage.X;
-            _hoteTransform.Y = decalage.Y;
+            // Seuil : ne pas réassigner une translation déjà bonne
+            // (évite les re-rendus et les LayoutUpdated en cascade).
+            if (Math.Abs(decalage.X - _hoteTransform.X) > 0.01
+                || Math.Abs(decalage.Y - _hoteTransform.Y) > 0.01)
+            {
+                _hoteTransform.X = decalage.X;
+                _hoteTransform.Y = decalage.Y;
+            }
         }
         catch (InvalidOperationException)
         {
@@ -1581,7 +1634,7 @@ public class ToastCustom : Control
         if (_progressTrack == null) return;
 
         _progressTrack.Background = ProgressTrackBrush
-            ?? new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE5E5E5"));
+            ?? PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5E5E5"));
     }
 
     private void ProgressTrack_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -1645,7 +1698,7 @@ public class ToastCustom : Control
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "closeBg",
-            Value = new SolidColorBrush(Color.FromArgb(0x1F, 0, 0, 0))
+            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0, 0, 0))
         });
         template.Triggers.Add(hoverTrigger);
 
@@ -1659,7 +1712,7 @@ public class ToastCustom : Control
         {
             Property = Controls.Border.BackgroundProperty,
             TargetName = "closeBg",
-            Value = new SolidColorBrush(Color.FromArgb(0x33, 0, 0, 0))
+            Value = PinceauHelper.Gele(Color.FromArgb(0x33, 0, 0, 0))
         });
         template.Triggers.Add(pressedTrigger);
 
@@ -1773,7 +1826,7 @@ public class ToastCustom : Control
         progressTrack.Name = "progressTrack";
         progressTrack.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 8, 0, 0));
         progressTrack.SetValue(Controls.Border.BackgroundProperty,
-            new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFE5E5E5")));
+            PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5E5E5")));
         progressTrack.SetBinding(
             Controls.Border.CornerRadiusProperty, TemplatedParentBinding(nameof(ProgressBarCornerRadius)));
         progressTrack.SetBinding(

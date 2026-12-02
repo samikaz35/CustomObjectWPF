@@ -58,8 +58,8 @@ public static class TestsTagBox
         Cadre.VerifierEgal(0, t2.AddTagsFromText(null), "null -> 0");
         Cadre.VerifierEgal(0, t2.AddTagsFromText(" , ,"), "\" , ,\" -> 0");
         var t3 = new TagBoxSim();
-        Cadre.VerifierEgal(1, t3.AddTagsFromText("a;b"), "\"a;b\" -> 1 seul tag (le point-virgule ne sépare pas)");
-        Cadre.VerifierEgal("a;b", t3.Tags![0], "Tag \"a;b\" tel quel");
+        Cadre.VerifierEgal(2, t3.AddTagsFromText("a;b"), "\"a;b\" -> 2 tags (v58 W8 : le point-virgule sépare, collages Excel)");
+        Cadre.VerifierEgal("a|b", string.Join("|", t3.Tags!), "Tags a et b séparés par le point-virgule");
         var t4 = new TagBoxSim { MaxTags = 2 };
         Cadre.VerifierEgal(2, t4.AddTagsFromText("a,b,c,d"), "AddTagsFromText compte seulement les ajoutés (MaxTags=2)");
     }
