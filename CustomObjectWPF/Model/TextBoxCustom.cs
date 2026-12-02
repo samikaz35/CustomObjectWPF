@@ -30,9 +30,31 @@ namespace CustomObjectWPF.Model;
 /// (ErrorBorderBrush, sinon rouge) et un message s'affiche sous le champ
 /// (sauf si ShowErrorMessage est faux). La saisie n'est jamais bloquée :
 /// on valide, on n'empêche pas de taper.
+/// Template en XAML (Model/TextBoxCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
+/// le contrat du template (voir [TemplatePart] ci-dessous) ;
+/// PART_ContentHost est la partie obligatoire de TextBoxBase.
 /// </summary>
+[TemplatePart(Name = "PART_FieldGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_Watermark", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_ContentHost", Type = typeof(ScrollViewer))]
+[TemplatePart(Name = "PART_ClearButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_ClearImage", Type = typeof(Image))]
+[TemplatePart(Name = "PART_ErrorText", Type = typeof(TextBlock))]
 public class TextBoxCustom : Controls.TextBox
 {
+    // v59 : le template vit en XAML (Model/TextBoxCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur TextBoxCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static TextBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(TextBoxCustom),
+            new FrameworkPropertyMetadata(typeof(TextBoxCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -550,7 +572,6 @@ public class TextBoxCustom : Controls.TextBox
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
-        Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -578,7 +599,7 @@ public class TextBoxCustom : Controls.TextBox
 
     #region Néon (lueur sur la bordure, texte net)
 
-    // La lueur est appliquée sur la bordure du champ ("glowBorder"),
+    // La lueur est appliquée sur la bordure du champ ("PART_GlowBorder"),
     // PAS sur le contrôle entier : le texte reste net (sinon ClearType
     // désactivé + flou).
     private Border? _glowBorder;
@@ -728,10 +749,10 @@ public class TextBoxCustom : Controls.TextBox
         TextChanged -= TextBox_TextChanged;
         if (_glowBorder != null) _glowBorder.SizeChanged -= OnFieldSizeChanged;
         SizeChanged -= OnFieldSizeChanged;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _errorTextBlock = Template.FindName("errorText", this) as Controls.TextBlock;
-        _clearButton = Template.FindName("clearButton", this) as Controls.Button;
-        _clearImage = Template.FindName("clearImage", this) as Controls.Image;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _errorTextBlock = GetTemplateChild("PART_ErrorText") as Controls.TextBlock;
+        _clearButton = GetTemplateChild("PART_ClearButton") as Controls.Button;
+        _clearImage = GetTemplateChild("PART_ClearImage") as Controls.Image;
         if (_clearButton != null)
         {
             _clearButton.Click += ClearButton_Click;
@@ -742,7 +763,7 @@ public class TextBoxCustom : Controls.TextBox
         CompileMask();
         ValidateText();
         RefreshNeon();
-        AttachBadge(Template.FindName("fieldGrid", this) as Controls.Grid);
+        AttachBadge(GetTemplateChild("PART_FieldGrid") as Controls.Grid);
         // La pastille couvre les DEUX colonnes du champ (texte + X) :
         // sinon, alignee a droite de la colonne texte, elle sauterait
         // de la largeur du bouton quand le X apparait / disparait.
@@ -854,299 +875,7 @@ public class TextBoxCustom : Controls.TextBox
 
     #endregion
 
-    #region Template
-
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : DEUX couches superposées.
-        // - "glowBorder" : le fond + la bordure du champ (c'est elle
-        //   qui porte la lueur néon).
-        // - le ScrollViewer PART_ContentHost : le texte, SANS effet
-        //   -> reste net et lisible. (Si l'effet était sur la bordure
-        //   qui contient le texte, le ClearType serait désactivé.)
-        // Grille externe : rangée 0 = le champ (Star, toute la hauteur
-        // quand il n'y a pas d'erreur), rangée 1 = le message d'erreur
-        // (Auto, 0 quand il est caché). Sans erreur, le champ garde
-        // exactement sa hauteur actuelle ; avec erreur, le contrôle
-        // grandit (si sa Height est fixée en XAML, c'est le champ qui
-        // se tasse un peu pour laisser la place au message — laisse la
-        // hauteur auto si tu veux que le champ garde sa taille).
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        FrameworkElementFactory rowField = new(typeof(RowDefinition));
-        rowField.SetValue(RowDefinition.HeightProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory rowError = new(typeof(RowDefinition));
-        rowError.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
-        rootGrid.AppendChild(rowField);
-        rootGrid.AppendChild(rowError);
-
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "fieldGrid";
-        // Deux colonnes : le texte (Star) et le bouton X (Auto : la
-        // colonne suit la taille responsive du bouton, voir
-        // RefreshClearButtonSize). Sans ça, le X recouvrirait les
-        // derniers caractères tapés.
-        FrameworkElementFactory colText = new(typeof(ColumnDefinition));
-        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colClear = new(typeof(ColumnDefinition));
-        colClear.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        grid.AppendChild(colText);
-        grid.AppendChild(colClear);
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetValue(Controls.Grid.ColumnSpanProperty, 2);
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // PART_ContentHost : partie obligatoire de TextBoxBase.
-        // C'est ce ScrollViewer qui affiche et édite le texte ;
-        // sans lui (ou avec un autre nom), le champ reste vide.
-        FrameworkElementFactory scroll = new(typeof(Controls.ScrollViewer));
-        scroll.Name = "PART_ContentHost";
-        scroll.SetValue(FrameworkElement.FocusableProperty, false);
-        // Marge = le Padding du contrôle : le texte ne touche pas
-        // les coins arrondis.
-        scroll.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-
-
-        // Texte d'aide : visible seulement quand le champ est vide
-        // (trigger sur Text/Password = ""). Ne capte pas les clics :
-        // on peut cliquer "à travers" pour mettre le focus dans le champ.
-        // Taille = celle du texte (FontSize du contrôle), couleur =
-        // WatermarkColor, toujours un peu transparente (0,6) : la couleur
-        // se choisit, la transparence est fixe (pas de propriété pour ça).
-        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
-        watermark.Name = "watermark";
-        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        // Toujours un peu transparente (0,6), comme un vrai placeholder :
-        // la couleur se choisit avec WatermarkColor, la transparence est fixe.
-        watermark.SetValue(UIElement.OpacityProperty, 0.6);
-        watermark.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        // Aligné avec le curseur : le texte est décalé d'un Padding vers
-        // la droite (le champ applique son Padding deux fois : une fois
-        // par la marge du modèle, une fois en interne), alors que le
-        // watermark n'en a qu'un. On lui ajoute donc un Padding à gauche
-        // égal au Padding du champ, sinon le curseur tombe au milieu de
-        // la première lettre du texte d'aide.
-        watermark.SetBinding(
-            Controls.TextBlock.PaddingProperty,
-            new WPF.Data.Binding("Padding.Left")
-            {
-                RelativeSource = templatedParent,
-                Converter = new DoubleToLeftMarginConverter()
-            });
-
-        // Bouton X (effacer) : à droite du champ, dans la 2e colonne.
-        // Taille responsive (P14, v53 — même correctif que la
-        // SearchBox) : posée en code par RefreshClearButtonSize,
-        // un carré de (hauteur du champ − bordure − Padding vertical
-        // − 2 px d'air). À 32 px de haut (défaut) : 24 px — le cercle
-        // de survol reste DANS le champ (avant, 28 px fixes dépassaient
-        // de 2 px et le cercle sortait du champ). Caché par défaut
-        // (RefreshClearButton l'affiche quand ShowClearButton est
-        // vrai ET que le champ n'est pas vide).
-        FrameworkElementFactory clearButton = new(typeof(Controls.Button));
-        clearButton.Name = "clearButton";
-        clearButton.SetValue(Controls.Grid.ColumnProperty, 1);
-        clearButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Right);
-        clearButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        clearButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
-        clearButton.SetValue(Controls.Button.TemplateProperty, BuildClearButtonTemplate());
-        clearButton.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        // Contenu du bouton : l'image du X (teintée en code).
-        FrameworkElementFactory clearImage = new(typeof(Controls.Image));
-        clearImage.Name = "clearImage";
-        clearImage.SetValue(FrameworkElement.WidthProperty, 14.0);
-        clearImage.SetValue(FrameworkElement.HeightProperty, 14.0);
-        clearImage.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        clearImage.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        clearImage.SetValue(Controls.Image.StretchProperty, Stretch.Uniform);
-        clearImage.SetValue(RenderOptions.BitmapScalingModeProperty, BitmapScalingMode.HighQuality);
-        clearButton.AppendChild(clearImage);
-
-        // Le watermark est DERRIÈRE le texte : le curseur (peint par le
-        // ScrollViewer) reste visible, juste devant la première lettre.
-        grid.AppendChild(border);
-        grid.AppendChild(watermark);
-        grid.AppendChild(scroll);
-        grid.AppendChild(clearButton);
-
-        // Message d'erreur SOUS le champ (nouveau v37). Son texte est
-        // posé en code par ValidateText ; sa couleur est ErrorForeground
-        // (sinon rouge) ; il n'apparaît que si le texte est invalide ET
-        // que ShowErrorMessage est vrai (voir le MultiTrigger plus bas).
-        // Caché par défaut (Collapsed) : la rangée 1 vaut 0, le champ
-        // garde sa hauteur. Il ne capte pas les clics.
-        FrameworkElementFactory errorText = new(typeof(Controls.TextBlock));
-        errorText.Name = "errorText";
-        errorText.SetValue(Controls.Grid.RowProperty, 1);
-        errorText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 2, 8, 0));
-        errorText.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        errorText.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        errorText.SetValue(Controls.TextBlock.TextWrappingProperty, TextWrapping.Wrap);
-        errorText.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        MultiBinding errorForegroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        errorForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(ErrorForeground)) { RelativeSource = templatedParent });
-        errorForegroundBinding.Bindings.Add(new WPF.Data.Binding { Source = Media.Brushes.Red });
-        errorText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            errorForegroundBinding);
-
-        rootGrid.AppendChild(grid);
-        rootGrid.AppendChild(errorText);
-
-        Controls.ControlTemplate template = new(typeof(TextBoxCustom));
-        template.VisualTree = rootGrid;
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
-        {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
-
-        // Champ invalide : bordure rouge (ErrorBorderBrush, sinon rouge)
-        // et épaisse si ErrorBorderThickness est posée (sinon
-        // BorderThickness du champ, v53). Placé APRÈS le trigger focus :
-        // quand les deux sont actifs, c'est le rouge qui gagne (le
-        // dernier trigger l'emporte sur la même propriété). Quand le
-        // texte redevient valide, le trigger se désactive et le focus
-        // reprend le dessus normalement.
-        Trigger invalidTrigger = new()
-        {
-            Property = IsValidProperty,
-            Value = false
-        };
-        MultiBinding errorBorderBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        errorBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(ErrorBorderBrush)) { RelativeSource = templatedParent });
-        errorBorderBinding.Bindings.Add(new WPF.Data.Binding { Source = Media.Brushes.Red });
-        invalidTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = errorBorderBinding
-        });
-        MultiBinding errorBorderThicknessBinding = new() { Converter = new FirstNonNullThicknessConverter() };
-        errorBorderThicknessBinding.Bindings.Add(new WPF.Data.Binding(nameof(ErrorBorderThickness)) { RelativeSource = templatedParent });
-        errorBorderThicknessBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        invalidTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderThicknessProperty,
-            TargetName = "glowBorder",
-            Value = errorBorderThicknessBinding
-        });
-        template.Triggers.Add(invalidTrigger);
-
-        // Message d'erreur sous le champ : seulement si le texte est
-        // invalide ET que ShowErrorMessage est vrai. (La bordure rouge,
-        // elle, s'affiche même si ShowErrorMessage est faux.)
-        MultiTrigger errorTrigger = new();
-        errorTrigger.Conditions.Add(new Condition { Property = IsValidProperty, Value = false });
-        errorTrigger.Conditions.Add(new Condition { Property = ShowErrorMessageProperty, Value = true });
-        errorTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "errorText",
-            Value = Visibility.Visible
-        });
-        template.Triggers.Add(errorTrigger);
-
-        // Champ vide : le texte d'aide apparaît.
-        Trigger emptyTrigger = new()
-        {
-            Property = TextProperty,
-            Value = ""
-        };
-        emptyTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "watermark",
-            Value = Visibility.Visible
-        });
-        template.Triggers.Add(emptyTrigger);
-
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "fieldGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
-
-    // Template du bouton X : une bordure (le fond de survol, posé en
-    // code) + le contenu (l'image du X). Le CornerRadius suit celui
-    // du champ (RefreshClearButtonCornerRadius), pas un cercle fixe.
-    private static Controls.ControlTemplate BuildClearButtonTemplate()
-    {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "clearButtonBorder";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(1000));
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding("Content")
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        border.AppendChild(presenter);
-        Controls.ControlTemplate template = new(typeof(Controls.Button));
-        template.VisualTree = border;
-        return template;
-    }
+    #region Template (état du bouton X, validation)
 
     // Visibilité du X : seulement si ShowClearButton est vrai ET que
     // le champ n'est pas vide.
@@ -1190,7 +919,7 @@ public class TextBoxCustom : Controls.TextBox
     // À 32 px de haut (défaut) : 24 px — le cercle de survol reste
     // DANS le champ (avant, 28 px fixes dépassaient de 2 px et le
     // cercle sortait du champ). La hauteur est celle de la bordure
-    // du champ (glowBorder), pas celle du contrôle : le contrôle
+    // du champ (PART_GlowBorder), pas celle du contrôle : le contrôle
     // grandit aussi quand le message d'erreur apparaît (rangée 1),
     // et le X ne doit pas grandir avec lui. Sur un champ plus haut,
     // le bouton grandit avec lui ; l'icône dedans (14 px) reste
@@ -1218,7 +947,7 @@ public class TextBoxCustom : Controls.TextBox
     // (après OnApplyTemplate) : on la cherche paresseusement.
     private void EnsureClearButtonBorder()
     {
-        _clearButtonBorder ??= _clearButton?.Template?.FindName("clearButtonBorder", _clearButton) as Controls.Border;
+        _clearButtonBorder ??= _clearButton?.Template?.FindName("PART_ClearButtonBorder", _clearButton) as Controls.Border;
     }
 
     // Clic sur le X : on efface le texte et on remet le focus.
@@ -1332,27 +1061,6 @@ public class TextBoxCustom : Controls.TextBox
         }
         SetValue(IsValidPropertyKey, valid);
         if (_errorTextBlock != null) _errorTextBlock.Text = message;
-    }
-
-    // Convertisseur multi-valeurs (nouveau v53, P23) : renvoie la
-    // première valeur Thickness non nulle (ErrorBorderThickness, sinon
-    // BorderThickness du champ). Même pattern que
-    // FirstNonNullCornerRadiusConverter dans SearchBoxCustom.cs.
-    private sealed class FirstNonNullThicknessConverter : IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            foreach (object v in values)
-            {
-                if (v is Thickness epaisseur) return epaisseur;
-            }
-            return DependencyProperty.UnsetValue;
-        }
-
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
-        }
     }
 
     #endregion

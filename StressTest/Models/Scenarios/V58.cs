@@ -1062,9 +1062,9 @@ public sealed class Val37InvertOnOff : ScenarioBase
 
         (double LibelleX, double PisteX, double PastilleX) Mesurer()
         {
-            ContentPresenter? libelle = ValAide.Partie<ContentPresenter>(toggle, "contentPresenter");
-            Border? piste = ValAide.Partie<Border>(toggle, "switchTrack");
-            Border? pastille = ValAide.Partie<Border>(toggle, "switchThumb");
+            ContentPresenter? libelle = ValAide.Partie<ContentPresenter>(toggle, "PART_ContentPresenter");
+            Border? piste = ValAide.Partie<Border>(toggle, "PART_Track");
+            Border? pastille = ValAide.Partie<Border>(toggle, "PART_Thumb");
             ctx.Verifier(libelle != null && piste != null && pastille != null, "Parties du ToggleSwitch introuvables");
             return (V58Aide.BoiteDans(libelle!, toggle).Left,
                     V58Aide.BoiteDans(piste!, toggle).Left,

@@ -61,8 +61,28 @@ namespace CustomObjectWPF.Model;
 /// Ses propres textes (infobulles, statut, correcteur) suivent
 /// UiLanguage (ou la Language héritée), textes FR/EN/DE/ES embarqués.
 /// </summary>
+[TemplatePart(Name = "PART_FieldGrid", Type = typeof(Controls.Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Controls.Border))]
+[TemplatePart(Name = "PART_ToolbarBorder", Type = typeof(Controls.Border))]
+[TemplatePart(Name = "PART_ToolbarPanel", Type = typeof(Controls.StackPanel))]
+[TemplatePart(Name = "PART_HamburgerBtn", Type = typeof(Controls.Button))]
+[TemplatePart(Name = "PART_EditorGrid", Type = typeof(Controls.Grid))]
+[TemplatePart(Name = "PART_InnerBox", Type = typeof(Controls.RichTextBox))]
+[TemplatePart(Name = "PART_PreviewBox", Type = typeof(Controls.RichTextBox))]
+[TemplatePart(Name = "PART_Watermark", Type = typeof(Controls.TextBlock))]
+[TemplatePart(Name = "PART_StatusBorder", Type = typeof(Controls.Border))]
+[TemplatePart(Name = "PART_StatusText", Type = typeof(Controls.TextBlock))]
+[TemplatePart(Name = "PART_OverflowPopup", Type = typeof(Controls.Primitives.Popup))]
+[TemplatePart(Name = "PART_OverflowPanel", Type = typeof(Controls.StackPanel))]
 public class RichTextBoxCustom : Control
 {
+    static RichTextBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(RichTextBoxCustom),
+            new FrameworkPropertyMetadata(typeof(RichTextBoxCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -865,8 +885,8 @@ public class RichTextBoxCustom : Control
 
     // --- Aperçu Markdown éditable (v54) ---
     // Correspondance bloc rendu ↔ source du dernier rendu de
-    // l'aperçu (remplie par MarkdownHelper.ParseAvecCorrespondance).
-    private List<MarkdownHelper.BlocSource> _blocsApercu = new();
+    // l'aperçu (remplie par RendreApercu via MarkdownParser/MarkdownRenderer).
+    private List<BlocSource> _blocsApercu = new();
 
     // État de l'édition d'un bloc de l'aperçu : un seul bloc à la
     // fois. _editionDebut / _editionLongueur = bornes du bloc dans
@@ -974,7 +994,9 @@ public class RichTextBoxCustom : Control
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
-        Template = BuildTemplate();
+        // Template par défaut en XAML (Themes/Generic.xaml ->
+        // Model/RichTextBoxCustom.xaml, v59) : plus de
+        // Template = BuildTemplate() en code.
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
 
         // Langue (v55) : les infobulles, la barre de statut et le
@@ -986,6 +1008,17 @@ public class RichTextBoxCustom : Control
         // suffit à lui-même : le gestionnaire de langue reste à
         // la vitrine.
         Loaded += (_, _) => RefreshLangueUi();
+
+        // Garde des liens (v59, durcissement) : les liens créés par
+        // le rendu Markdown portent déjà leur handler (allowlist
+        // http/https/mailto, Handled = true). Ce handler-ci reçoit
+        // les RequestNavigate des liens venus d'un Document externe
+        // (posé par l'app hôte) : même allowlist, sinon le clic ne
+        // lance rien. Sans lui, un hôte Frame/NavigationWindow ou un
+        // pattern « RequestNavigate -> Process.Start » contournerait
+        // la garde du rendu Markdown.
+        AddHandler(Hyperlink.RequestNavigateEvent,
+            new RequestNavigateEventHandler(LienExterne_RequestNavigate));
     }
 
     #endregion
@@ -1657,13 +1690,49 @@ public class RichTextBoxCustom : Control
     /// conservée : après l'édition d'un bloc au milieu d'un long
     /// document, on ne repart pas en haut.
     /// </summary>
+    // Clic sur un lien d'un Document externe : même politique que
+    // le rendu Markdown (http/https/mailto seulement, AbsoluteUri
+    // échappée, aucun Arguments, échec absorbé). Handled = true
+    // toujours : la librairie possède la politique de liens dans
+    // sa surface.
+    private static void LienExterne_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        try
+        {
+            if (e.Uri != null && e.Uri.Scheme is "http" or "https" or "mailto")
+                Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch
+        {
+        }
+        e.Handled = true;
+    }
+
     private void RendreApercu()
     {
         if (_previewBox == null || !MarkdownPreview) return;
         ScrollViewer? scroll = ObtenirScrollViewerInterne(_previewBox, ref _scrollApercu);
         double offset = scroll?.VerticalOffset ?? 0;
-        _previewBox.Document = MarkdownHelper.ParseAvecCorrespondance(
-            Text ?? string.Empty, out _blocsApercu);
+        // Rendu via les pièces publiques (v59) : le même parseur et
+        // le même renderer que les consommateurs de la librairie.
+        // La correspondance bloc rendu ↔ source se reconstruit en
+        // zippant les blocs du modèle et ceux du document rendu
+        // (un Block WPF par bloc du modèle, dans l'ordre).
+        string source = Text ?? string.Empty;
+        MarkdownDocument modele = MarkdownParser.Parse(source);
+        FlowDocument rendu = MarkdownRenderer.Render(modele);
+        _blocsApercu = new List<BlocSource>(modele.Blocks.Count);
+        int indexBloc = 0;
+        foreach (Block blocRendu in rendu.Blocks)
+        {
+            MarkdownBlock blocModele = modele.Blocks[indexBloc++];
+            _blocsApercu.Add(new BlocSource(
+                blocRendu,
+                blocModele.SourceStart,
+                blocModele.SourceLength,
+                source.Substring(blocModele.SourceStart, blocModele.SourceLength)));
+        }
+        _previewBox.Document = rendu;
         if (scroll != null && offset > 0)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
@@ -1733,7 +1802,7 @@ public class RichTextBoxCustom : Control
         TextPointer? position = _previewBox.GetPositionFromPoint(point, true);
         if (position != null && EstDansLien(position)) return;
 
-        MarkdownHelper.BlocSource? bloc = BlocAuPoint(point, out int offsetRendu);
+        BlocSource? bloc = BlocAuPoint(point, out int offsetRendu);
         if (bloc != null)
         {
             CommencerEditionBloc(bloc, offsetRendu);
@@ -1761,7 +1830,7 @@ public class RichTextBoxCustom : Control
         if (e.Key != Key.Enter && e.Key != Key.F2) return;
         TextPointer? curseur = _previewBox.CaretPosition;
         if (curseur == null) return;
-        foreach (MarkdownHelper.BlocSource bloc in _blocsApercu)
+        foreach (BlocSource bloc in _blocsApercu)
         {
             if (curseur.CompareTo(bloc.Bloc.ContentStart) >= 0
                 && curseur.CompareTo(bloc.Bloc.ContentEnd) <= 0)
@@ -1781,13 +1850,13 @@ public class RichTextBoxCustom : Control
     // caractères de texte rendu dans le bloc (sert à placer le
     // curseur dans la source, approximativement : les marqueurs
     // Markdown **, #, - décalent le compte).
-    private MarkdownHelper.BlocSource? BlocAuPoint(Point point, out int offsetRendu)
+    private BlocSource? BlocAuPoint(Point point, out int offsetRendu)
     {
         offsetRendu = 0;
         if (_previewBox == null) return null;
         TextPointer? position = _previewBox.GetPositionFromPoint(point, true);
         if (position == null) return null;
-        foreach (MarkdownHelper.BlocSource bloc in _blocsApercu)
+        foreach (BlocSource bloc in _blocsApercu)
         {
             if (position.CompareTo(bloc.Bloc.ContentStart) < 0
                 || position.CompareTo(bloc.Bloc.ContentEnd) > 0) continue;
@@ -1872,7 +1941,7 @@ public class RichTextBoxCustom : Control
     /// paragraphe simple, approximatif quand des marqueurs Markdown
     /// précèdent le clic dans le bloc).
     /// </summary>
-    private void CommencerEditionBloc(MarkdownHelper.BlocSource bloc, int offsetRendu)
+    private void CommencerEditionBloc(BlocSource bloc, int offsetRendu)
     {
         if (_previewBox == null || !MarkdownPreview || IsReadOnly || !MarkdownBlockEditingEnabled) return;
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
@@ -2268,6 +2337,29 @@ public class RichTextBoxCustom : Control
     private sealed record SegmentTexte(TextPointer Debut, int IndexDebut, string Texte);
 
     /// <summary>
+    /// Un bloc rendu de l'aperçu et sa source : bornes dans Text
+    /// (début, longueur, texte source). C'est la correspondance qui
+    /// permet d'éditer un bloc de l'aperçu en révélant sa source
+    /// (v54) ; reconstruite à chaque rendu depuis le modèle public
+    /// (v59).
+    /// </summary>
+    private sealed class BlocSource
+    {
+        public BlocSource(Block bloc, int debut, int longueur, string source)
+        {
+            Bloc = bloc;
+            Debut = debut;
+            Longueur = longueur;
+            Source = source;
+        }
+
+        public Block Bloc { get; }
+        public int Debut { get; }
+        public int Longueur { get; }
+        public string Source { get; }
+    }
+
+    /// <summary>
     /// Reconstruit le texte brut du document, Run par Run, dans
     /// l'ordre, avec "\r\n" entre les blocs (comme TextRange.Text).
     /// Chaque Run est repéré par son TextPointer de début : on peut
@@ -2279,52 +2371,65 @@ public class RichTextBoxCustom : Control
         var texte = new StringBuilder();
         bool dejaEcrit = false;
 
-        void Blocs(BlockCollection blocs)
+        // Parcours itératif (v59, durcissement) : l'ancienne version
+        // était récursive sur la profondeur du document — un
+        // Document externe profondément imbriqué (Sections/Spans
+        // construits depuis des données) partait en
+        // StackOverflowException, non rattrapable, à la première
+        // recherche. Ici la pile est explicite (tas), l'ordre reste
+        // l'ordre du document (pré-ordre, enfants empilés à
+        // l'envers), et un plafond d'éléments borne le coût : au-delà,
+        // la cartographie couvre le préfixe mappé.
+        const int PlafondElements = 1_000_000;
+        int elements = 0;
+        var pile = new Stack<object>();
+        var tampon = new List<object>();
+        pile.Push(boite.Document.Blocks);
+        while (pile.Count > 0)
         {
-            foreach (Block bloc in blocs)
+            if (++elements > PlafondElements) break;
+            object courant = pile.Pop();
+            switch (courant)
             {
-                switch (bloc)
-                {
-                    case Paragraph para:
-                        if (dejaEcrit) texte.Append("\r\n");
-                        dejaEcrit = true;
-                        Inlines(para.Inlines);
-                        break;
-                    case List liste:
-                        foreach (ListItem item in liste.ListItems) Blocs(item.Blocks);
-                        break;
-                    case Section section:
-                        Blocs(section.Blocks);
-                        break;
-                    default:
-                        break; // Table, BlockUIContainer : pas de texte brut ici
-                }
+                case BlockCollection blocs:
+                    // Les collections WPF n'ont pas d'indexeur :
+                    // tampon puis empilement à l'envers.
+                    tampon.Clear();
+                    foreach (Block b in blocs) tampon.Add(b);
+                    for (int i = tampon.Count - 1; i >= 0; i--) pile.Push(tampon[i]);
+                    break;
+                case InlineCollection inlines:
+                    tampon.Clear();
+                    foreach (Inline il in inlines) tampon.Add(il);
+                    for (int i = tampon.Count - 1; i >= 0; i--) pile.Push(tampon[i]);
+                    break;
+                case Paragraph para:
+                    if (dejaEcrit) texte.Append("\r\n");
+                    dejaEcrit = true;
+                    pile.Push(para.Inlines);
+                    break;
+                case List liste:
+                    tampon.Clear();
+                    foreach (ListItem item in liste.ListItems) tampon.Add(item.Blocks);
+                    for (int i = tampon.Count - 1; i >= 0; i--) pile.Push(tampon[i]);
+                    break;
+                case Section section:
+                    pile.Push(section.Blocks);
+                    break;
+                case Run run:
+                    if (run.Text.Length > 0)
+                    {
+                        segments.Add(new SegmentTexte(run.ContentStart, texte.Length, run.Text));
+                        texte.Append(run.Text);
+                    }
+                    break;
+                case Span span:
+                    pile.Push(span.Inlines);
+                    break;
+                default:
+                    break; // Table, BlockUIContainer, InlineUIContainer : pas de texte brut ici
             }
         }
-
-        void Inlines(InlineCollection inlines)
-        {
-            foreach (Inline inline in inlines)
-            {
-                switch (inline)
-                {
-                    case Run run:
-                        if (run.Text.Length > 0)
-                        {
-                            segments.Add(new SegmentTexte(run.ContentStart, texte.Length, run.Text));
-                            texte.Append(run.Text);
-                        }
-                        break;
-                    case Span span:
-                        Inlines(span.Inlines);
-                        break;
-                    default:
-                        break; // InlineUIContainer, etc. : pas de texte
-                }
-            }
-        }
-
-        Blocs(boite.Document.Blocks);
         return (texte.ToString(), segments);
     }
 
@@ -2451,17 +2556,17 @@ public class RichTextBoxCustom : Control
         }
         if (_hamburgerBtn != null) _hamburgerBtn.Click -= HamburgerBtn_Click;
 
-        _innerBox = Template.FindName("innerBox", this) as Controls.RichTextBox;
-        _previewBox = Template.FindName("previewBox", this) as Controls.RichTextBox;
-        _editorGrid = Template.FindName("editorGrid", this) as Controls.Grid;
-        _toolbarBorder = Template.FindName("toolbarBorder", this) as Controls.Border;
-        _toolbarPanel = Template.FindName("toolbarPanel", this) as Controls.StackPanel;
-        _hamburgerBtn = Template.FindName("hamburgerBtn", this) as Controls.Button;
-        _overflowPopup = Template.FindName("overflowPopup", this) as Controls.Primitives.Popup;
-        _overflowPanel = Template.FindName("overflowPanel", this) as Controls.StackPanel;
-        _watermark = Template.FindName("watermark", this) as Controls.TextBlock;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _statusText = Template.FindName("statusText", this) as Controls.TextBlock;
+        _innerBox = GetTemplateChild("PART_InnerBox") as Controls.RichTextBox;
+        _previewBox = GetTemplateChild("PART_PreviewBox") as Controls.RichTextBox;
+        _editorGrid = GetTemplateChild("PART_EditorGrid") as Controls.Grid;
+        _toolbarBorder = GetTemplateChild("PART_ToolbarBorder") as Controls.Border;
+        _toolbarPanel = GetTemplateChild("PART_ToolbarPanel") as Controls.StackPanel;
+        _hamburgerBtn = GetTemplateChild("PART_HamburgerBtn") as Controls.Button;
+        _overflowPopup = GetTemplateChild("PART_OverflowPopup") as Controls.Primitives.Popup;
+        _overflowPanel = GetTemplateChild("PART_OverflowPanel") as Controls.StackPanel;
+        _watermark = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _statusText = GetTemplateChild("PART_StatusText") as Controls.TextBlock;
 
         if (_innerBox != null)
         {
@@ -2505,7 +2610,7 @@ public class RichTextBoxCustom : Control
         _editionEnCours = false;
         _editeurBloc = null;
         _sourisApercuEnfoncee = false;
-        _blocsApercu = new List<MarkdownHelper.BlocSource>();
+        _blocsApercu = new List<BlocSource>();
         _scrollEditeur = null;
         _scrollApercu = null;
         if (_hamburgerBtn != null) _hamburgerBtn.Click += HamburgerBtn_Click;
@@ -2533,7 +2638,7 @@ public class RichTextBoxCustom : Control
         }
         SyncTextToInner();
         RefreshNeon();
-        AttachBadge(Template.FindName("fieldGrid", this) as Controls.Grid);
+        AttachBadge(GetTemplateChild("PART_FieldGrid") as Controls.Grid);
         RefreshWatermark();
         RefreshCounts();
         RefreshZoom();
@@ -2569,318 +2674,6 @@ public class RichTextBoxCustom : Control
         return size;
     }
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : 2 lignes (barre d'outils + zone d'édition).
-        // "glowBorder" (fond + bordure, porte la lueur néon) derrière
-        // tout le reste (texte net).
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "fieldGrid";
-        var row0 = new FrameworkElementFactory(typeof(RowDefinition));
-        row0.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
-        var row1 = new FrameworkElementFactory(typeof(RowDefinition));
-        row1.SetValue(RowDefinition.HeightProperty, new GridLength(1, GridUnitType.Star));
-        var row2 = new FrameworkElementFactory(typeof(RowDefinition));
-        row2.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
-        grid.AppendChild(row0);
-        grid.AppendChild(row1);
-        grid.AppendChild(row2);
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetValue(Controls.Grid.RowSpanProperty, 3);
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // --- Barre d'outils (ligne 0) ---
-        FrameworkElementFactory toolbarBorder = new(typeof(Controls.Border));
-        toolbarBorder.Name = "toolbarBorder";
-        toolbarBorder.SetValue(Controls.Grid.RowProperty, 0);
-        toolbarBorder.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(ToolbarBackground)) { RelativeSource = templatedParent });
-        toolbarBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(0, 0, 0, 1));
-        toolbarBorder.SetValue(Controls.Border.BorderBrushProperty, PinceauHelper.Gele(
-            (Color)ColorConverter.ConvertFromString("#FFE0E0E0")));
-
-        FrameworkElementFactory toolbarGrid = new(typeof(Controls.Grid));
-        var col0 = new FrameworkElementFactory(typeof(ColumnDefinition));
-        col0.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        var col1 = new FrameworkElementFactory(typeof(ColumnDefinition));
-        col1.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        toolbarGrid.AppendChild(col0);
-        toolbarGrid.AppendChild(col1);
-
-        // Panneau des boutons : rempli en code par CreerBarreOutils (lot 2).
-        FrameworkElementFactory toolbarPanel = new(typeof(Controls.StackPanel));
-        toolbarPanel.Name = "toolbarPanel";
-        toolbarPanel.SetValue(Controls.StackPanel.OrientationProperty, Orientation.Horizontal);
-        toolbarPanel.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 2, 4, 2));
-        toolbarPanel.SetValue(Controls.Grid.ColumnProperty, 0);
-
-        // Bouton hamburger (≡) : masqué tant qu'aucun bouton ne déborde
-        // (c'est RefreshDebordement, lot 2, qui l'affiche au besoin).
-        FrameworkElementFactory hamburgerBtn = new(typeof(Controls.Button));
-        hamburgerBtn.Name = "hamburgerBtn";
-        hamburgerBtn.SetValue(Controls.Grid.ColumnProperty, 1);
-        hamburgerBtn.SetValue(FrameworkElement.WidthProperty, 28.0);
-        hamburgerBtn.SetValue(FrameworkElement.HeightProperty, 28.0);
-        hamburgerBtn.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 4, 2));
-        hamburgerBtn.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        hamburgerBtn.SetValue(Controls.Control.ToolTipProperty, "More tools");
-        FrameworkElementFactory hamburgerIcon = new(typeof(Controls.TextBlock));
-        hamburgerIcon.SetValue(Controls.TextBlock.TextProperty, "≡");
-        hamburgerIcon.SetValue(Controls.TextBlock.FontSizeProperty, 14.0);
-        hamburgerIcon.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        hamburgerIcon.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        hamburgerBtn.AppendChild(hamburgerIcon);
-
-        toolbarGrid.AppendChild(toolbarPanel);
-        toolbarGrid.AppendChild(hamburgerBtn);
-        toolbarBorder.AppendChild(toolbarGrid);
-
-        // --- Zone d'édition (ligne 1) ---
-        FrameworkElementFactory editorGrid = new(typeof(Controls.Grid));
-        editorGrid.Name = "editorGrid";
-        editorGrid.SetValue(Controls.Grid.RowProperty, 1);
-
-        FrameworkElementFactory innerBox = new(typeof(Controls.RichTextBox));
-        innerBox.Name = "innerBox";
-        innerBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        innerBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        innerBox.SetValue(Controls.RichTextBox.AcceptsReturnProperty, true);
-        innerBox.SetValue(Controls.Primitives.TextBoxBase.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
-        innerBox.SetValue(Controls.Primitives.TextBoxBase.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
-        innerBox.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        innerBox.SetBinding(
-            Controls.Control.FontFamilyProperty,
-            new WPF.Data.Binding(nameof(FontFamily)) { RelativeSource = templatedParent });
-        innerBox.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        innerBox.SetBinding(
-            Controls.Control.FontStyleProperty,
-            new WPF.Data.Binding(nameof(FontStyle)) { RelativeSource = templatedParent });
-        innerBox.SetBinding(
-            Controls.Control.FontWeightProperty,
-            new WPF.Data.Binding(nameof(FontWeight)) { RelativeSource = templatedParent });
-        innerBox.SetBinding(
-            Controls.Control.FontStretchProperty,
-            new WPF.Data.Binding(nameof(FontStretch)) { RelativeSource = templatedParent });
-        // Marge = le Padding du contrôle (le texte ne touche pas les
-        // coins) ; Padding interne à 0 pour ne pas le compter 2 fois.
-        innerBox.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-        innerBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
-
-        // Aperçu Markdown (lecture seule, liens cliquables) : masqué
-        // par défaut, affiché par le trigger sur MarkdownPreview.
-        FrameworkElementFactory previewBox = new(typeof(Controls.RichTextBox));
-        previewBox.Name = "previewBox";
-        previewBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        previewBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        previewBox.SetValue(Controls.RichTextBox.IsReadOnlyProperty, true);
-        previewBox.SetValue(Controls.RichTextBox.IsDocumentEnabledProperty, true);
-        previewBox.SetValue(Controls.Primitives.TextBoxBase.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
-        previewBox.SetValue(Controls.Primitives.TextBoxBase.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
-        previewBox.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        previewBox.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        previewBox.SetBinding(
-            Controls.Control.FontFamilyProperty,
-            new WPF.Data.Binding(nameof(FontFamily)) { RelativeSource = templatedParent });
-        previewBox.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        previewBox.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-        previewBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
-
-        // Texte d'aide : visible seulement quand le document est vide
-        // (géré en code par RefreshWatermark, pas par trigger : il
-        // doit aussi se masquer en aperçu Markdown). Ne capte pas les
-        // clics : on peut cliquer "à travers" pour mettre le focus
-        // dans le champ. Toujours un peu transparent (0,6).
-        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
-        watermark.Name = "watermark";
-        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Top);
-        watermark.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
-        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        watermark.SetValue(UIElement.OpacityProperty, 0.6);
-        watermark.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        editorGrid.AppendChild(innerBox);
-        editorGrid.AppendChild(previewBox);
-        editorGrid.AppendChild(watermark);
-
-        // --- Barre de statut (ligne 2, v53, P12) : compteurs Word,
-        // comme dans Word, sous la zone d'édition. Visible par défaut
-        // (ShowStatusBar), texte posé en code (RefreshStatusBar).
-        FrameworkElementFactory statusBorder = new(typeof(Controls.Border));
-        statusBorder.Name = "statusBorder";
-        statusBorder.SetValue(Controls.Grid.RowProperty, 2);
-        statusBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(0, 1, 0, 0));
-        statusBorder.SetValue(Controls.Border.BorderBrushProperty, PinceauHelper.Gele(
-            (Color)ColorConverter.ConvertFromString("#FFE0E0E0")));
-        FrameworkElementFactory statusText = new(typeof(Controls.TextBlock));
-        statusText.Name = "statusText";
-        statusText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 2, 8, 2));
-        statusText.SetValue(Controls.TextBlock.FontSizeProperty, 11.0);
-        statusText.SetValue(UIElement.OpacityProperty, 0.75);
-        statusText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        statusBorder.AppendChild(statusText);
-
-        // Popup du débordement (menu hamburger) : son contenu est
-        // rempli en code par RefreshDebordement (lot 2).
-        FrameworkElementFactory overflowPopup = new(typeof(Controls.Primitives.Popup));
-        overflowPopup.Name = "overflowPopup";
-        overflowPopup.SetValue(Controls.Primitives.Popup.AllowsTransparencyProperty, true);
-        FrameworkElementFactory overflowBorder = new(typeof(Controls.Border));
-        overflowBorder.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.White);
-        overflowBorder.SetValue(Controls.Border.BorderBrushProperty, PinceauHelper.Gele(
-            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
-        overflowBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
-        overflowBorder.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(6));
-        overflowBorder.SetValue(FrameworkElement.MarginProperty, new Thickness(0));
-        overflowBorder.SetValue(Controls.Border.PaddingProperty, new Thickness(4));
-        FrameworkElementFactory overflowPanel = new(typeof(Controls.StackPanel));
-        overflowPanel.Name = "overflowPanel";
-        overflowPanel.SetValue(Controls.StackPanel.OrientationProperty, Orientation.Vertical);
-        overflowBorder.AppendChild(overflowPanel);
-        overflowPopup.AppendChild(overflowBorder);
-
-        grid.AppendChild(border);
-        grid.AppendChild(toolbarBorder);
-        grid.AppendChild(editorGrid);
-        grid.AppendChild(statusBorder);
-        grid.AppendChild(overflowPopup);
-
-        Controls.ControlTemplate template = new(typeof(RichTextBoxCustom));
-        template.VisualTree = grid;
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
-        {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
-
-        // Barre masquée quand ShowToolbar est faux.
-        Trigger noToolbarTrigger = new()
-        {
-            Property = ShowToolbarProperty,
-            Value = false
-        };
-        noToolbarTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "toolbarBorder",
-            Value = Visibility.Collapsed
-        });
-        template.Triggers.Add(noToolbarTrigger);
-
-        // Barre de statut masquee seulement quand ShowStatusBar est
-        // faux (v54, lot J) : aucun autre mode ne la cache — ni la
-        // barre d'outils affichee, ni l'apercu Markdown, ni
-        // l'edition d'un bloc. La visibilite vient du trigger, pas
-        // d'une valeur locale posee en code (RA6.5).
-        Trigger noStatusTrigger = new()
-        {
-            Property = ShowStatusBarProperty,
-            Value = false
-        };
-        noStatusTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "statusBorder",
-            Value = Visibility.Collapsed
-        });
-        template.Triggers.Add(noStatusTrigger);
-
-        // Aperçu Markdown : l'éditeur disparaît, l'aperçu apparaît
-        // (texte en lecture seule, boutons désactivés sauf la bascule).
-        Trigger previewTrigger = new()
-        {
-            Property = MarkdownPreviewProperty,
-            Value = true
-        };
-        previewTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "previewBox",
-            Value = Visibility.Visible
-        });
-        previewTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "innerBox",
-            Value = Visibility.Collapsed
-        });
-        // (v53, P8) : la barre n'est plus désactivée en bloc — sinon
-        // la bascule Source ⇄ Aperçu, qui est dans la barre, serait
-        // désactivée elle aussi et on ne pourrait plus revenir à
-        // l'édition. Ce sont les boutons de mise en forme qui sont
-        // désactivés un par un (RefreshEtatModeAffichage).
-        template.Triggers.Add(previewTrigger);
-
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "fieldGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
 
     #endregion
 
@@ -4267,7 +4060,7 @@ public class RichTextBoxCustom : Control
     private void RefreshStatusBar()
     {
         // Visibilite : le trigger du template sur ShowStatusBar
-        // (voir BuildTemplate) — elle ne depend que de
+        // (voir le template XAML) — elle ne depend que de
         // ShowStatusBar, jamais de ShowToolbar ni de
         // MarkdownPreview : barre d'outils et compteurs restent
         // visibles ensemble, dans tous les modes (v54, lot J).
@@ -4846,569 +4639,3 @@ public class RichTextBoxCustom : Control
 /// pour une lecture rapide. Parse le texte source et renvoie un
 /// FlowDocument prêt à afficher dans l'aperçu.
 /// </summary>
-internal static class MarkdownHelper
-{
-    public static FlowDocument Parse(string markdown)
-    {
-        return ParseAvecCorrespondance(markdown, out _);
-    }
-
-    /// <summary>
-    /// Comme Parse, mais renvoie aussi, pour chaque bloc rendu, ses
-    /// bornes dans la source (début, longueur, texte source) : c'est
-    /// la correspondance qui permet d'éditer un bloc de l'aperçu en
-    /// révélant sa source (v54). Le rendu est identique à Parse.
-    /// </summary>
-    public static FlowDocument ParseAvecCorrespondance(string markdown, out List<BlocSource> blocs)
-    {
-        var doc = new FlowDocument();
-        blocs = new List<BlocSource>();
-        if (string.IsNullOrEmpty(markdown)) return doc;
-        foreach (SegmentMarkdown segment in Segmenter(markdown))
-        {
-            Block bloc = segment.Genre switch
-            {
-                GenreBlocMarkdown.Titre => CreerTitre(segment.NiveauTitre, segment.Texte),
-                GenreBlocMarkdown.Citation => CreerCitation(segment.Texte),
-                GenreBlocMarkdown.Regle => CreerRegle(),
-                GenreBlocMarkdown.BlocCode => CreerBlocCode(segment.Lignes),
-                GenreBlocMarkdown.Liste => CreerListe(segment),
-                _ => CreerParagraphe(segment.Texte)
-            };
-            doc.Blocks.Add(bloc);
-            blocs.Add(new BlocSource(
-                bloc,
-                segment.Debut,
-                segment.Longueur,
-                markdown.Substring(segment.Debut, segment.Longueur)));
-        }
-        return doc;
-    }
-
-    /// <summary>Un bloc rendu et sa source : bornes dans le texte source d'origine.</summary>
-    internal sealed class BlocSource
-    {
-        public BlocSource(Block bloc, int debut, int longueur, string source)
-        {
-            Bloc = bloc;
-            Debut = debut;
-            Longueur = longueur;
-            Source = source;
-        }
-
-        public Block Bloc { get; }
-        public int Debut { get; }
-        public int Longueur { get; }
-        public string Source { get; }
-    }
-
-    private static List CreerListe(SegmentMarkdown segment)
-    {
-        var liste = new List
-        {
-            MarkerStyle = segment.ListeNumerotee
-                ? TextMarkerStyle.Decimal
-                : TextMarkerStyle.Disc
-        };
-        foreach (string element in segment.Lignes)
-        {
-            var item = new ListItem(new Paragraph());
-            AjouterInline(((Paragraph)item.Blocks.FirstBlock).Inlines, element);
-            liste.ListItems.Add(item);
-        }
-        return liste;
-    }
-
-    // === DEBUT SEGMENTATION PURE (testable sans WPF) ===
-    // Découpe la source Markdown en segments (un par bloc rendu) avec
-    // leurs bornes dans la source. Aucun type WPF ici : cette partie
-    // se teste en console hors Windows. La classification des lignes
-    // suit exactement l'ancien Parse (même ordre de vérification,
-    // mêmes Trim) pour que le rendu ne change pas.
-
-    internal enum GenreBlocMarkdown
-    {
-        Paragraphe,
-        Titre,
-        Citation,
-        Regle,
-        BlocCode,
-        Liste
-    }
-
-    internal sealed class SegmentMarkdown
-    {
-        public GenreBlocMarkdown Genre;
-        public int Debut;     // offset du bloc dans la source
-        public int Longueur;  // longueur de la source du bloc (sans le retour de ligne final)
-        public int NiveauTitre;      // Titre seulement (1 à 3)
-        public bool ListeNumerotee;  // Liste seulement
-        public string Texte = string.Empty; // Paragraphe / Titre / Citation : texte à rendre
-        public List<string> Lignes = new(); // BlocCode : lignes de code ; Liste : éléments
-    }
-
-    internal static List<SegmentMarkdown> Segmenter(string markdown)
-    {
-        var segments = new List<SegmentMarkdown>();
-        if (string.IsNullOrEmpty(markdown)) return segments;
-
-        // Lignes de la source avec leurs offsets. Le contenu d'une
-        // ligne exclut son retour de ligne (\n, et le \r d'un \r\n) :
-        // c'est la ligne que l'ancien Parse voyait après son
-        // Replace("\r\n", "\n").Split('\n').
-        var debuts = new List<int>();
-        var fins = new List<int>();
-        var contenus = new List<string>();
-        int debutLigne = 0;
-        for (int i = 0; i <= markdown.Length; i++)
-        {
-            if (i == markdown.Length || markdown[i] == '\n')
-            {
-                string contenu = markdown[debutLigne..i];
-                // Le \r d'un \r\n n'est pas du contenu — ni celui
-                // d'un \r final sans \n (v57, C25 : "a\r" donnait
-                // une Longueur de 2, retour final inclus).
-                if (contenu.EndsWith("\r", StringComparison.Ordinal))
-                {
-                    contenu = contenu[..^1];
-                }
-                debuts.Add(debutLigne);
-                fins.Add(debutLigne + contenu.Length);
-                contenus.Add(contenu);
-                debutLigne = i + 1;
-            }
-        }
-
-        var lignesParagraphe = new List<string>();
-        int paragraphePremiereLigne = -1;
-        int paragrapheDerniereLigne = -1;
-        SegmentMarkdown? listeCourante = null;
-        bool dansBlocCode = false;
-        var lignesCode = new List<string>();
-        int codePremiereLigne = -1;
-
-        void ViderParagraphe()
-        {
-            if (lignesParagraphe.Count == 0) return;
-            segments.Add(new SegmentMarkdown
-            {
-                Genre = GenreBlocMarkdown.Paragraphe,
-                Debut = debuts[paragraphePremiereLigne],
-                Longueur = fins[paragrapheDerniereLigne] - debuts[paragraphePremiereLigne],
-                Texte = string.Join(" ", lignesParagraphe)
-            });
-            lignesParagraphe.Clear();
-            paragraphePremiereLigne = -1;
-            paragrapheDerniereLigne = -1;
-        }
-
-        void FermerListe()
-        {
-            listeCourante = null;
-        }
-
-        void AjouterElementListe(string texte, bool numerotee, int ligne)
-        {
-            if (listeCourante == null || listeCourante.ListeNumerotee != numerotee)
-            {
-                listeCourante = new SegmentMarkdown
-                {
-                    Genre = GenreBlocMarkdown.Liste,
-                    ListeNumerotee = numerotee,
-                    Debut = debuts[ligne]
-                };
-                segments.Add(listeCourante);
-            }
-            SegmentMarkdown liste = listeCourante!;
-            liste.Lignes.Add(texte);
-            liste.Longueur = fins[ligne] - liste.Debut;
-        }
-
-        void FermerBlocCode(int derniereLigne)
-        {
-            // Longueur sans le retour de ligne final (v57, C25) :
-            // un bloc ``` jamais refermé se fermait sur la ligne
-            // fantôme après le dernier \n, et fins incluait ce
-            // retour ("```\ncode\n" : 9 au lieu de 8). On retire
-            // un terminateur final (\n, \r\n ou \r) s'il y en a
-            // un ; pour un bloc refermé, fins finit sur les ```,
-            // rien n'est retiré.
-            int fin = fins[derniereLigne];
-            if (fin > debuts[codePremiereLigne] && markdown[fin - 1] == '\n')
-            {
-                fin--;
-                if (fin > debuts[codePremiereLigne] && markdown[fin - 1] == '\r') fin--;
-            }
-            else if (fin > debuts[codePremiereLigne] && markdown[fin - 1] == '\r')
-            {
-                fin--;
-            }
-            segments.Add(new SegmentMarkdown
-            {
-                Genre = GenreBlocMarkdown.BlocCode,
-                Debut = debuts[codePremiereLigne],
-                Longueur = fin - debuts[codePremiereLigne],
-                Lignes = new List<string>(lignesCode)
-            });
-            lignesCode.Clear();
-        }
-
-        for (int index = 0; index < contenus.Count; index++)
-        {
-            string ligne = contenus[index];
-
-            // Bloc de code clôturé par ``` (littéral, pas de formatage dedans).
-            if (dansBlocCode)
-            {
-                if (ligne.TrimStart().StartsWith("```", StringComparison.Ordinal))
-                {
-                    dansBlocCode = false;
-                    FermerBlocCode(index);
-                }
-                else
-                {
-                    lignesCode.Add(ligne);
-                }
-                continue;
-            }
-            if (ligne.TrimStart().StartsWith("```", StringComparison.Ordinal))
-            {
-                ViderParagraphe();
-                FermerListe();
-                dansBlocCode = true;
-                codePremiereLigne = index;
-                continue;
-            }
-
-            string coupe = ligne.TrimEnd();
-            if (string.IsNullOrWhiteSpace(coupe))
-            {
-                ViderParagraphe();
-                FermerListe();
-                continue;
-            }
-
-            // Règle horizontale : ---, *** ou ___ (3 caractères ou plus, rien d'autre).
-            string sansEspaces = coupe.Trim();
-            if ((sansEspaces.Length >= 3 && sansEspaces.All(c => c == '-'))
-                || (sansEspaces.Length >= 3 && sansEspaces.All(c => c == '*'))
-                || (sansEspaces.Length >= 3 && sansEspaces.All(c => c == '_')))
-            {
-                ViderParagraphe();
-                FermerListe();
-                segments.Add(new SegmentMarkdown
-                {
-                    Genre = GenreBlocMarkdown.Regle,
-                    Debut = debuts[index],
-                    Longueur = fins[index] - debuts[index]
-                });
-                continue;
-            }
-
-            // Titres # / ## / ### (espace obligatoire après les #).
-            int niveau = 0;
-            int i = 0;
-            while (i < coupe.Length && coupe[i] == '#') { niveau++; i++; }
-            if (niveau >= 1 && niveau <= 3 && i < coupe.Length && coupe[i] == ' ')
-            {
-                ViderParagraphe();
-                FermerListe();
-                segments.Add(new SegmentMarkdown
-                {
-                    Genre = GenreBlocMarkdown.Titre,
-                    NiveauTitre = niveau,
-                    Debut = debuts[index],
-                    Longueur = fins[index] - debuts[index],
-                    Texte = coupe[(i + 1)..].Trim()
-                });
-                continue;
-            }
-
-            // Citation > ...
-            if (coupe.StartsWith("> ", StringComparison.Ordinal) || coupe == ">")
-            {
-                ViderParagraphe();
-                FermerListe();
-                segments.Add(new SegmentMarkdown
-                {
-                    Genre = GenreBlocMarkdown.Citation,
-                    Debut = debuts[index],
-                    Longueur = fins[index] - debuts[index],
-                    Texte = coupe.Length > 2 ? coupe[2..] : string.Empty
-                });
-                continue;
-            }
-
-            // Puces : - ou * suivis d'un espace.
-            if (coupe.StartsWith("- ", StringComparison.Ordinal)
-                || coupe.StartsWith("* ", StringComparison.Ordinal))
-            {
-                ViderParagraphe();
-                AjouterElementListe(coupe[2..], false, index);
-                continue;
-            }
-
-            // Numéros : 1. , 2. ... (n'importe quel nombre, comme en Markdown).
-            // Chiffres ASCII seulement (v57, C24) : int.TryParse
-            // acceptait signe et espaces ("-1. x", "+1. x", " 1. x"
-            // lus comme des listes) et dépendait de la culture du
-            // thread pour les chiffres non ASCII.
-            int point = coupe.IndexOf(". ", StringComparison.Ordinal);
-            if (point > 0 && EstNombreAscii(coupe[..point]))
-            {
-                ViderParagraphe();
-                AjouterElementListe(coupe[(point + 2)..], true, index);
-                continue;
-            }
-
-            // Ligne de texte : suite du paragraphe courant (les lignes
-            // consécutives se collent avec un espace, comme en Markdown).
-            FermerListe();
-            if (lignesParagraphe.Count == 0) paragraphePremiereLigne = index;
-            paragrapheDerniereLigne = index;
-            lignesParagraphe.Add(coupe.Trim());
-        }
-
-        ViderParagraphe();
-        if (dansBlocCode)
-        {
-            // Bloc ``` jamais refermé : on l'affiche quand même.
-            FermerBlocCode(contenus.Count - 1);
-        }
-        return segments;
-    }
-
-    // Marqueur de liste numérotée : 1 à 9 chiffres ASCII (v57,
-    // C24) — ni signe, ni espace, ni chiffre d'une autre culture.
-    private static bool EstNombreAscii(string texte)
-    {
-        if (texte.Length == 0 || texte.Length > 9) return false;
-        foreach (char c in texte)
-        {
-            if (c < '0' || c > '9') return false;
-        }
-        return true;
-    }
-
-    // === FIN SEGMENTATION PURE ===
-
-    private static Paragraph CreerParagraphe(string texte)
-    {
-        var para = new Paragraph { Margin = new Thickness(0, 0, 0, 8) };
-        AjouterInline(para.Inlines, texte);
-        return para;
-    }
-
-    private static Paragraph CreerTitre(int niveau, string texte)
-    {
-        double taille = niveau switch { 1 => 24, 2 => 20, _ => 16 };
-        var para = new Paragraph
-        {
-            FontWeight = FontWeights.Bold,
-            FontSize = taille,
-            Margin = new Thickness(0, niveau == 1 ? 12 : 10, 0, 4)
-        };
-        AjouterInline(para.Inlines, texte);
-        return para;
-    }
-
-    private static Paragraph CreerCitation(string texte)
-    {
-        var para = new Paragraph
-        {
-            FontStyle = FontStyles.Italic,
-            Margin = new Thickness(12, 0, 0, 8),
-            Padding = new Thickness(8, 0, 0, 0),
-            BorderThickness = new Thickness(3, 0, 0, 0),
-            BorderBrush = PinceauHelper.Gele(Color.FromRgb(0xCC, 0xCC, 0xCC))
-        };
-        AjouterInline(para.Inlines, texte);
-        return para;
-    }
-
-    private static BlockUIContainer CreerRegle()
-    {
-        return new BlockUIContainer(new Border
-        {
-            Height = 1,
-            Background = PinceauHelper.Gele(Color.FromRgb(0xCC, 0xCC, 0xCC)),
-            Margin = new Thickness(0, 8, 0, 8)
-        });
-    }
-
-    private static Paragraph CreerBlocCode(List<string> lignes)
-    {
-        var para = new Paragraph
-        {
-            FontFamily = new FontFamily("Consolas"),
-            Background = PinceauHelper.Gele(Color.FromRgb(0xF5, 0xF5, 0xF5)),
-            Margin = new Thickness(0, 0, 0, 8),
-            Padding = new Thickness(8)
-        };
-        para.Inlines.Add(new Run(string.Join("\n", lignes)));
-        return para;
-    }
-
-    // Scanner inline (récursif : le contenu d'un gras/italique est
-    // re-parsé, donc *dans* un gras marche). Marqueurs : `code`,
-    // **gras**, *italique*, [texte](url). Un marqueur sans fermeture
-    // reste du texte brut.
-    private static void AjouterInline(InlineCollection inlines, string texte)
-    {
-        int i = 0;
-        // Positions mémorisées du prochain ']' et du prochain ')'
-        // (v57, C13) : sans elles, chaque '[' relançait un
-        // IndexOf jusqu'à la fin du texte — 200 000 '[' prenaient
-        // ~1 s (quadratique). -2 = pas encore cherché, -1 = absent
-        // (toute recherche ultérieure donne aussi -1). Un ']' déjà
-        // trouvé après la position courante est forcément le
-        // premier ']' après elle : on le réutilise. Même logique
-        // pour ')' (les débuts de recherche ne reculent jamais).
-        int prochainFermant = -2;
-        int prochainParen = -2;
-        while (i < texte.Length)
-        {
-            // Code `...` (littéral, pas de formatage dedans).
-            if (texte[i] == '`')
-            {
-                int fin = texte.IndexOf('`', i + 1);
-                if (fin > i + 1)
-                {
-                    inlines.Add(new Run(texte[(i + 1)..fin])
-                    {
-                        FontFamily = new FontFamily("Consolas"),
-                        Background = PinceauHelper.Gele(Color.FromRgb(0xF0, 0xF0, 0xF0))
-                    });
-                    i = fin + 1;
-                    continue;
-                }
-                inlines.Add(new Run("`"));
-                i++;
-                continue;
-            }
-
-            // Gras **...** (vérifié avant l'italique simple).
-            if (i + 1 < texte.Length && texte[i] == '*' && texte[i + 1] == '*')
-            {
-                int fin = texte.IndexOf("**", i + 2, StringComparison.Ordinal);
-                if (fin > i + 2)
-                {
-                    var gras = new Span { FontWeight = FontWeights.Bold };
-                    AjouterInline(gras.Inlines, texte[(i + 2)..fin]);
-                    inlines.Add(gras);
-                    i = fin + 2;
-                    continue;
-                }
-                inlines.Add(new Run("**"));
-                i += 2;
-                continue;
-            }
-
-            // Italique *...*.
-            if (texte[i] == '*')
-            {
-                int fin = texte.IndexOf('*', i + 1);
-                if (fin > i + 1)
-                {
-                    var italique = new Span { FontStyle = FontStyles.Italic };
-                    AjouterInline(italique.Inlines, texte[(i + 1)..fin]);
-                    inlines.Add(italique);
-                    i = fin + 1;
-                    continue;
-                }
-                inlines.Add(new Run("*"));
-                i++;
-                continue;
-            }
-
-            // Lien [texte](url). Schémas autorisés seulement
-            // (http, https, mailto — v57, C3) : javascript:, file:
-            // et les liens relatifs (/page, notes.md) restent du
-            // texte brut, jamais un lien cliquable.
-            if (texte[i] == '[')
-            {
-                int finTexte;
-                if (prochainFermant == -1) finTexte = -1;
-                else if (prochainFermant > i) finTexte = prochainFermant;
-                else
-                {
-                    finTexte = texte.IndexOf(']', i + 1);
-                    prochainFermant = finTexte;
-                }
-                if (finTexte > i + 1 && finTexte + 1 < texte.Length && texte[finTexte + 1] == '(')
-                {
-                    int finUrl;
-                    if (prochainParen == -1) finUrl = -1;
-                    else if (prochainParen >= finTexte + 2) finUrl = prochainParen;
-                    else
-                    {
-                        finUrl = texte.IndexOf(')', finTexte + 2);
-                        prochainParen = finUrl;
-                    }
-                    if (finUrl > finTexte + 2)
-                    {
-                        string libelle = texte[(i + 1)..finTexte];
-                        string url = texte[(finTexte + 2)..finUrl];
-                        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
-                            && EstSchemaAutorise(uri))
-                        {
-                            var lien = new Hyperlink(new Run(libelle))
-                            {
-                                NavigateUri = uri,
-                                Foreground = PinceauHelper.Gele(Color.FromRgb(0x00, 0x66, 0xCC))
-                            };
-                            lien.RequestNavigate += OuvrirLien;
-                            inlines.Add(lien);
-                            i = finUrl + 1;
-                            continue;
-                        }
-                    }
-                }
-                inlines.Add(new Run("["));
-                i++;
-                continue;
-            }
-
-            // Texte brut jusqu'au prochain marqueur.
-            int prochain = ProchainMarqueur(texte, i);
-            inlines.Add(new Run(texte[i..prochain]));
-            i = prochain;
-        }
-    }
-
-    private static int ProchainMarqueur(string texte, int depart)
-    {
-        for (int i = depart; i < texte.Length; i++)
-        {
-            char c = texte[i];
-            if (c == '`' || c == '*' || c == '[') return i;
-        }
-        return texte.Length;
-    }
-
-    // Schémas de lien autorisés (v57, C3) : http, https et
-    // mailto seulement. Tout le reste (javascript:, file:,
-    // data:, schémas d'applications...) est refusé — à la
-    // création du lien et de nouveau au clic (défense en
-    // profondeur : un lien déjà présent dans un Document chargé
-    // d'ailleurs ne doit pas lancer de programme).
-    private static bool EstSchemaAutorise(Uri uri)
-        => uri.Scheme is "http" or "https" or "mailto";
-
-    // Clic sur un lien Markdown : ouvre l'URL dans le navigateur par défaut.
-    // Une URL invalide ou un navigateur indisponible ne plante pas l'app.
-    // Un schéma non autorisé (lien venu d'un Document externe) est
-    // bloqué ici aussi (v57, C3) : Process.Start ne part jamais.
-    private static void OuvrirLien(object sender, RequestNavigateEventArgs e)
-    {
-        try
-        {
-            if (e.Uri != null && EstSchemaAutorise(e.Uri))
-                Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-        }
-        catch
-        {
-        }
-        e.Handled = true;
-    }
-}

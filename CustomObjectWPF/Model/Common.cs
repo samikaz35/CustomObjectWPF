@@ -705,6 +705,54 @@ public class FirstNonNullBrushConverter : IMultiValueConverter
 }
 
 /// <summary>
+/// Renvoie la première valeur Thickness non nulle parmi les valeurs
+/// liées (ex : ErrorBorderThickness, sinon BorderThickness du
+/// champ). Déplacé de TextBoxCustom vers Common.cs en v59 : le
+/// template XAML du champ le référence en ressource, un convertisseur
+/// privé imbriqué n'est pas accessible au XAML. Même pattern que
+/// FirstNonNullBrushConverter ci-dessus.
+/// </summary>
+public class FirstNonNullThicknessConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        foreach (object v in values)
+        {
+            if (v is Thickness epaisseur) return epaisseur;
+        }
+        return DependencyProperty.UnsetValue;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+
+/// <summary>
+/// Coin effectif (v58) : le CornerRadius général (nullable) prime
+/// sur le réglage fin quand il est posé. Entrées : [0] CornerRadius
+/// général (CornerRadius?), [1] réglage fin (CornerRadius).
+/// Déplacé de SliderCustom vers Common.cs en v59 : le template
+/// XAML le référence en ressource, un convertisseur privé imbriqué
+/// n'est pas accessible au XAML.
+/// </summary>
+public class EffectiveCornerRadiusConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length > 0 && values[0] is CornerRadius general) return general;
+        if (values.Length > 1 && values[1] is CornerRadius fin) return fin;
+        return new CornerRadius(1000);
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+
+/// <summary>
 /// Pose silencieuse de valeurs (nouveau v56) : charge des valeurs
 /// dans des contrôles sans lever les événements CLR que la
 /// librairie lève depuis ses callbacks de DependencyProperty.

@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- DividerCustom — template par défaut (v59, pilote templates XAML).
+         Remplace l'ancien BuildTemplate() en code (FrameworkElementFactory) :
+         même structure, mêmes valeurs initiales, même trigger.
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans DividerCustom.cs) :
+           PART_RootGrid   : Grid racine (marge Spacing posée en code ;
+                             opacité 0.5 quand le contrôle est désactivé)
+           PART_Line       : Line, trait principal (coordonnées en code)
+           PART_Line2      : Line, 2e segment (jour TextLineGap)
+           PART_TextBorder : Border, pastille de texte (fond/coins/marge en code)
+           PART_Text       : TextBlock du texte
+
+         Tout l'état visuel (coordonnées du trait, couleurs, tirets,
+         visibilité, texte) est piloté en code par RefreshVisual :
+         ce template ne déclare que la structure et les valeurs
+         initiales. Un Style consommateur peut remplacer ce template
+         (BasedOn ce style) tant qu'il fournit les parties PART_... ;
+         sans elles, le contrôle reste inerte mais ne plante pas
+         (gardes null dans RefreshVisual). -->
+
+    <Style TargetType="{x:Type local:DividerCustom}" BasedOn="{StaticResource {x:Type Separator}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:DividerCustom}">
+                    <Grid x:Name="PART_RootGrid">
+                        <Line x:Name="PART_Line" X1="0" Y1="0" X2="0" Y2="0" Stretch="None"/>
+                        <Line x:Name="PART_Line2" X1="0" Y1="0" X2="0" Y2="0" Stretch="None" Visibility="Collapsed"/>
+                        <Border x:Name="PART_TextBorder" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock x:Name="PART_Text" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_RootGrid" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

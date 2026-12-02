@@ -4,81 +4,139 @@ using StressConsole.Extractions;
 namespace StressConsole.Tests;
 
 /// <summary>
-/// RichTextBoxCustom : Segmenter (segmentation pure), correspondance
-/// bloc&lt;-&gt;source de ParseAvecCorrespondance, scanner inline
-/// AjouterInline (extrait en morceaux aplatis).
+/// Markdown : parseur public (v59 — anciennement Segmenter +
+/// correspondance + scanner inline de RichTextBoxCustom, migrés
+/// tels quels vers MarkdownPublicExtrait ; mêmes cas, mêmes
+/// assertions, lus sur le modèle public) + compteurs de mots et
+/// normalisation des retours (restés dans RichTextBoxCustom,
+/// extraction MarkdownExtrait).
 /// </summary>
 public static class TestsMarkdown
 {
-    private static List<MarkdownExtrait.MorceauInline> Inline(string texte)
+    // Aplatissement inline comparable à l'ancien MorceauInline :
+    // (texte, gras, italique, code, url) par morceau, dans l'ordre.
+    private static List<(string Texte, bool Gras, bool Italique, bool Code, string? Url)> Inline(string texte)
     {
-        var l = new List<MarkdownExtrait.MorceauInline>();
-        MarkdownExtrait.AjouterInline(l, texte);
-        return l;
+        var doc = MarkdownPublicExtrait.Parse(texte);
+        var morceaux = new List<(string, bool, bool, bool, string?)>();
+        void Marcher(IEnumerable<MarkdownInline> inlines, bool gras, bool italique)
+        {
+            foreach (MarkdownInline inline in inlines)
+            {
+                switch (inline)
+                {
+                    case TextInline t: morceaux.Add((t.Text, gras, italique, false, null)); break;
+                    case CodeInline c: morceaux.Add((c.Text, gras, italique, true, null)); break;
+                    case BoldInline b: Marcher(b.Inlines, true, italique); break;
+                    case ItalicInline i: Marcher(i.Inlines, gras, true); break;
+                    case LinkInline l: morceaux.Add((l.Text, gras, italique, false, l.Uri.AbsoluteUri)); break;
+                }
+            }
+        }
+        foreach (MarkdownBlock bloc in doc.Blocks)
+        {
+            switch (bloc)
+            {
+                case ParagraphBlock p: Marcher(p.Inlines, false, false); break;
+                case HeadingBlock h: Marcher(h.Inlines, false, false); break;
+                case QuoteBlock q: Marcher(q.Inlines, false, false); break;
+                case ListBlock l:
+                    foreach (var item in l.Items) Marcher(item, false, false);
+                    break;
+            }
+        }
+        return morceaux;
+    }
+
+    private static string Genre(MarkdownBlock bloc) => bloc switch
+    {
+        HeadingBlock => "Titre",
+        QuoteBlock => "Citation",
+        RuleBlock => "Regle",
+        CodeBlock => "BlocCode",
+        ListBlock => "Liste",
+        _ => "Paragraphe"
+    };
+
+    private static string TextePlat(IEnumerable<MarkdownInline> inlines)
+    {
+        var sb = new System.Text.StringBuilder();
+        void Marcher(IEnumerable<MarkdownInline> liste)
+        {
+            foreach (MarkdownInline inline in liste)
+            {
+                switch (inline)
+                {
+                    case TextInline t: sb.Append(t.Text); break;
+                    case CodeInline c: sb.Append(c.Text); break;
+                    case BoldInline b: Marcher(b.Inlines); break;
+                    case ItalicInline i: Marcher(i.Inlines); break;
+                    case LinkInline l: sb.Append(l.Text); break;
+                }
+            }
+        }
+        Marcher(inlines);
+        return sb.ToString();
     }
 
     public static void Test_Markdown_SegmentsBase()
     {
         string md = "# Titre\n\nPara *x*\n\n- a\n- b\n\n```\ncode\n```\n\n> cit\n\n---";
-        var segs = MarkdownExtrait.Segmenter(md);
+        var doc = MarkdownPublicExtrait.Parse(md);
         Cadre.VerifierEgal("Titre,Paragraphe,Liste,BlocCode,Citation,Regle",
-            string.Join(",", segs.Select(s => s.Genre)), "Genres des 6 blocs");
-        Cadre.VerifierEgal("Titre", segs[0].Texte, "Texte du titre");
-        Cadre.VerifierEgal(1, segs[0].NiveauTitre, "Niveau du titre");
-        Cadre.VerifierEgal("Para *x*", segs[1].Texte, "Texte du paragraphe");
-        Cadre.VerifierEgal("a|b", string.Join("|", segs[2].Lignes), "Éléments de la liste");
-        Cadre.VerifierEgal("code", string.Join("|", segs[3].Lignes), "Lignes du bloc code");
-        Cadre.VerifierEgal("cit", segs[4].Texte, "Texte de la citation");
-        var corr = MarkdownExtrait.Correspondance(md);
-        Cadre.VerifierEgal(segs.Count, corr.Count, "Correspondance : un bloc par segment");
-        Cadre.VerifierEgal("# Titre", corr[0].Source, "Source du titre");
-        Cadre.VerifierEgal("- a\n- b", corr[2].Source, "Source de la liste (2 lignes)");
-        Cadre.VerifierEgal("```\ncode\n```", corr[3].Source, "Source du bloc code (clôtures incluses)");
+            string.Join(",", doc.Blocks.Select(Genre)), "Genres des 6 blocs");
+        Cadre.VerifierEgal("Titre", TextePlat(((HeadingBlock)doc.Blocks[0]).Inlines), "Texte du titre");
+        Cadre.VerifierEgal(1, ((HeadingBlock)doc.Blocks[0]).Level, "Niveau du titre");
+        Cadre.VerifierEgal("Para x", TextePlat(((ParagraphBlock)doc.Blocks[1]).Inlines), "Texte du paragraphe (rendu)");
+        Cadre.VerifierEgal("a|b", string.Join("|", ((ListBlock)doc.Blocks[2]).Items.Select(TextePlat)), "Éléments de la liste");
+        Cadre.VerifierEgal("code", string.Join("|", ((CodeBlock)doc.Blocks[3]).Lines), "Lignes du bloc code");
+        Cadre.VerifierEgal("cit", TextePlat(((QuoteBlock)doc.Blocks[4]).Inlines), "Texte de la citation");
+        // Correspondance bloc <-> source : Substring(SourceStart, SourceLength).
+        string Source(MarkdownBlock b) => md.Substring(b.SourceStart, b.SourceLength);
+        Cadre.VerifierEgal("# Titre", Source(doc.Blocks[0]), "Source du titre");
+        Cadre.VerifierEgal("- a\n- b", Source(doc.Blocks[2]), "Source de la liste (2 lignes)");
+        Cadre.VerifierEgal("```\ncode\n```", Source(doc.Blocks[3]), "Source du bloc code (clôtures incluses)");
     }
 
     public static void Test_Markdown_FuzzInvariants()
     {
         foreach (string s in Cadre.FuzzChaines(13, 3000, 120, "*#[]()>`- \nabc123."))
         {
-            var segs = MarkdownExtrait.Segmenter(s);
-            var corr = MarkdownExtrait.Correspondance(s);
-            Cadre.VerifierEgal(segs.Count, corr.Count, $"Correspondance=segments pour s=[{s.Replace("\n", "\\n")}]");
+            var doc = MarkdownPublicExtrait.Parse(s);
             int pos = 0;
-            for (int i = 0; i < segs.Count; i++)
+            for (int i = 0; i < doc.Blocks.Count; i++)
             {
-                var seg = segs[i];
-                Cadre.Verifier(seg.Debut >= pos && seg.Longueur >= 0 && seg.Debut + seg.Longueur <= s.Length,
-                    $"Positions croissantes et dans la source : s=[{s.Replace("\n", "\\n")}] seg#{i}={seg.Genre}@{seg.Debut}+{seg.Longueur} pos={pos}");
-                string gap = s[pos..seg.Debut];
+                MarkdownBlock bloc = doc.Blocks[i];
+                Cadre.Verifier(bloc.SourceStart >= pos && bloc.SourceLength >= 0 && bloc.SourceStart + bloc.SourceLength <= s.Length,
+                    $"Positions croissantes et dans la source : s=[{s.Replace("\n", "\\n")}] bloc#{i}={Genre(bloc)}@{bloc.SourceStart}+{bloc.SourceLength} pos={pos}");
+                string gap = s[pos..bloc.SourceStart];
                 Cadre.Verifier(gap.All(char.IsWhiteSpace),
-                    $"Entre les segments, seulement du blanc (lignes vides/retours) : s=[{s.Replace("\n", "\\n")}] gap=[{gap}] avant seg#{i}");
-                Cadre.VerifierEgal(s.Substring(seg.Debut, seg.Longueur), corr[i].Source,
-                    $"Source du bloc #{i} = Substring(Debut, Longueur) : s=[{s.Replace("\n", "\\n")}]");
-                pos = seg.Debut + seg.Longueur;
+                    $"Entre les blocs, seulement du blanc (lignes vides/retours) : s=[{s.Replace("\n", "\\n")}] gap=[{gap}] avant bloc#{i}");
+                pos = bloc.SourceStart + bloc.SourceLength;
             }
             string queue = s[pos..];
             Cadre.Verifier(queue.All(char.IsWhiteSpace),
-                $"Après le dernier segment, seulement du blanc : s=[{s.Replace("\n", "\\n")}] queue=[{queue}]");
+                $"Après le dernier bloc, seulement du blanc : s=[{s.Replace("\n", "\\n")}] queue=[{queue}]");
         }
     }
 
     public static void Test_Markdown_ListeNumeroteeNegative()
     {
-        string Genre(string s) => MarkdownExtrait.Segmenter(s)[0].Genre.ToString();
-        string obs = $"-1. x->{Genre("-1. x")}, +1. x->{Genre("+1. x")}, \" 1. x\"->{Genre(" 1. x")}, \"1 . x\"->{Genre("1 . x")}";
-        Cadre.Verifier(Genre("-1. x") == "Paragraphe" && Genre("+1. x") == "Paragraphe" &&
-                       Genre(" 1. x") == "Paragraphe" && Genre("1 . x") == "Paragraphe",
+        string G(string s) => Genre(MarkdownPublicExtrait.Parse(s).Blocks[0]);
+        string obs = $"-1. x->{G("-1. x")}, +1. x->{G("+1. x")}, \" 1. x\"->{G(" 1. x")}, \"1 . x\"->{G("1 . x")}";
+        Cadre.Verifier(G("-1. x") == "Paragraphe" && G("+1. x") == "Paragraphe" &&
+                       G(" 1. x") == "Paragraphe" && G("1 . x") == "Paragraphe",
             $"Marqueur de liste numérotée : attendu Paragraphe pour les marqueurs non-Markdown " +
             $"(chiffres seulement), obtenu {obs} — int.TryParse accepte signe et espaces");
     }
 
     public static void Test_Markdown_LongueursFinales()
     {
-        var code = MarkdownExtrait.Segmenter("```\ncode\n")[0];
-        var cr = MarkdownExtrait.Segmenter("a\r")[0];
-        Cadre.Verifier(code.Longueur == 8 && cr.Longueur == 1,
-            $"Longueur « sans le retour de ligne final » (doc du champ) : bloc code non fermé \"```\\ncode\\n\" " +
-            $"attendu 8, obtenu {code.Longueur} (inclut le \\n final) ; \"a\\r\" en fin de source attendu 1, obtenu {cr.Longueur} (inclut le \\r)");
+        var code = MarkdownPublicExtrait.Parse("```\ncode\n").Blocks[0];
+        var cr = MarkdownPublicExtrait.Parse("a\r").Blocks[0];
+        Cadre.Verifier(code.SourceLength == 8 && cr.SourceLength == 1,
+            $"Longueur « sans le retour de ligne final » : bloc code non fermé \"```\\ncode\\n\" " +
+            $"attendu 8, obtenu {code.SourceLength} (inclut le \\n final) ; \"a\\r\" en fin de source attendu 1, obtenu {cr.SourceLength} (inclut le \\r)");
     }
 
     public static void Test_Markdown_InlineBase()
@@ -105,24 +163,26 @@ public static class TestsMarkdown
     {
         var js = Inline("[clic](javascript:alert(1))");
         var rel = Inline("[rel](/page)");
-        string? urlJs = js.FirstOrDefault(x => x.Url != null)?.Url;
-        string? urlRel = rel.FirstOrDefault(x => x.Url != null)?.Url;
+        string? urlJs = js.FirstOrDefault(x => x.Url != null).Url;
+        string? urlRel = rel.FirstOrDefault(x => x.Url != null).Url;
         Cadre.Verifier(urlJs == null,
             $"Lien [clic](javascript:alert(1)) : attendu pas de lien cliquable (schémas http/https seulement), " +
             $"obtenu Url=[{urlJs}] ; [rel](/page) donne Url=[{urlRel}] " +
-            "(Uri.TryCreate Absolute sans liste blanche de schémas ; au clic, OuvrirLien lance l'URI via ShellExecute)");
+            "(Uri.TryCreate Absolute sans liste blanche de schémas ; au clic, le handler lance l'URI via ShellExecute)");
     }
 
     public static void Test_Markdown_SchemasAutorises()
     {
-        // Liste blanche v57 (C3) : http, https, mailto seulement.
-        Cadre.Verifier(MarkdownExtrait.EstSchemaAutorise(new Uri("https://exemple.com/x")), "https autorisé");
-        Cadre.Verifier(MarkdownExtrait.EstSchemaAutorise(new Uri("http://exemple.com")), "http autorisé");
-        Cadre.Verifier(MarkdownExtrait.EstSchemaAutorise(new Uri("mailto:a@b.ca")), "mailto autorisé");
-        Cadre.Verifier(!MarkdownExtrait.EstSchemaAutorise(new Uri("javascript:alert(1)")), "javascript: refusé");
-        Cadre.Verifier(!MarkdownExtrait.EstSchemaAutorise(new Uri("file:///C:/secret.txt")), "file: refusé");
-        Cadre.Verifier(!MarkdownExtrait.EstSchemaAutorise(new Uri("data:text/html;base64,SGVsbG8=")), "data: refusé");
-        Cadre.Verifier(!MarkdownExtrait.EstSchemaAutorise(new Uri("ftp://exemple.com/x")), "ftp: refusé");
+        // Liste blanche v57 (C3) : http, https, mailto seulement —
+        // vérifiée par le parseur (LinkInline créé ou non).
+        bool Lien(string md) => Inline(md).Any(x => x.Url != null);
+        Cadre.Verifier(Lien("[x](https://exemple.com/x)"), "https autorisé");
+        Cadre.Verifier(Lien("[x](http://exemple.com)"), "http autorisé");
+        Cadre.Verifier(Lien("[x](mailto:a@b.ca)"), "mailto autorisé");
+        Cadre.Verifier(!Lien("[x](javascript:alert(1))"), "javascript: refusé");
+        Cadre.Verifier(!Lien("[x](file:///C:/secret.txt)"), "file: refusé");
+        Cadre.Verifier(!Lien("[x](data:text/html;base64,SGVsbG8=)"), "data: refusé");
+        Cadre.Verifier(!Lien("[x](ftp://exemple.com/x)"), "ftp: refusé");
         // Par le scanner : mailto devient un lien, le relatif reste du texte.
         var mail = Inline("[courriel](mailto:a@b.ca)");
         Cadre.Verifier(mail.Any(x => x.Url != null && x.Url.StartsWith("mailto:")),
@@ -171,36 +231,33 @@ public static class TestsMarkdown
 
     public static void Test_Markdown_EstNombreAscii()
     {
-        Cadre.Verifier(MarkdownExtrait.EstNombreAscii("1"), "« 1 » : marqueur valide");
-        Cadre.Verifier(MarkdownExtrait.EstNombreAscii("123456789"), "9 chiffres : valide");
-        Cadre.Verifier(!MarkdownExtrait.EstNombreAscii("1234567890"), "10 chiffres : refusé (borne 9)");
-        Cadre.Verifier(!MarkdownExtrait.EstNombreAscii(""), "Vide : refusé");
-        Cadre.Verifier(!MarkdownExtrait.EstNombreAscii("-1"), "« -1 » : signe refusé (C24)");
-        Cadre.Verifier(!MarkdownExtrait.EstNombreAscii("+1"), "« +1 » : signe refusé");
-        Cadre.Verifier(!MarkdownExtrait.EstNombreAscii(" 1"), "Espace refusé");
-        Cadre.Verifier(!MarkdownExtrait.EstNombreAscii("١"), "Chiffre arabe-indic refusé (ASCII seulement)");
-        Cadre.Verifier(!MarkdownExtrait.EstNombreAscii("1a"), "Lettre refusée");
+        // C24 : le marqueur numéroté exige 1 à 9 chiffres ASCII —
+        // vérifié par le comportement du parseur (l'ancien test
+        // unitaire direct sur EstNombreAscii, devenu privé au
+        // parseur public).
+        string G(string s) => Genre(MarkdownPublicExtrait.Parse(s).Blocks[0]);
+        Cadre.VerifierEgal("Liste", G("1. x"), "« 1 » : marqueur valide");
+        Cadre.VerifierEgal("Liste", G("123456789. x"), "9 chiffres : valide");
+        Cadre.VerifierEgal("Paragraphe", G("1234567890. x"), "10 chiffres : refusé (borne 9)");
+        Cadre.VerifierEgal("Paragraphe", G(". x"), "Vide : refusé");
+        Cadre.VerifierEgal("Paragraphe", G("-1. x"), "« -1 » : signe refusé (C24)");
+        Cadre.VerifierEgal("Paragraphe", G("+1. x"), "« +1 » : signe refusé");
+        Cadre.VerifierEgal("Paragraphe", G(" 1. x"), "Espace refusé");
+        Cadre.VerifierEgal("Paragraphe", G("١. x"), "Chiffre arabe-indic refusé (ASCII seulement)");
+        Cadre.VerifierEgal("Paragraphe", G("1a. x"), "Lettre refusée");
     }
 
     public static void Test_Markdown_InlineQuadratiqueCrochets()
     {
-        // Robustesse timing (v58) : l'ancienne mesure (min de 3, en
-        // millisecondes entières, un seul passage par mesure) échouait
-        // sous charge même sur base pristine — quantification à 1 ms
-        // sur des durées courtes + bruit d'ordonnancement gonflaient
-        // le ratio. La preuve visée ne change pas (scanner linéaire :
-        // ~2× par doublement, contre ~4× pour du quadratique où
-        // chaque '[' relance IndexOf(']') jusqu'à la fin) ; seule la
-        // métrologie change :
-        //  - chaque mesure répète le scan jusqu'à ~80 ms cumulées
-        //    (durée par passage = total / répétitions, en ticks) ;
-        //  - 5 rondes entrelacées, médiane par taille (pas le min :
-        //    la médiane rejette les pics de charge des deux côtés) ;
-        //  - trois tailles (100k/200k/400k) : le ratio 400k/100k
-        //    sépare nettement linéaire (~4) et quadratique (~16).
-        // Seuils : 3,0 par doublement et 7,0 pour ×4 — entre les
-        // deux régimes (milieux géométriques ~2,83 et ~8), donc un
-        // scanner redevenu quadratique échoue toujours franchement.
+        // Robustesse timing (v58) : la preuve visée est un scanner
+        // linéaire (~2× par doublement, contre ~4× pour du
+        // quadratique où chaque '[' relance IndexOf(']') jusqu'à la
+        // fin) ; métrologie : chaque mesure répète le scan jusqu'à
+        // ~80 ms cumulées, 5 rondes entrelacées, médiane par taille,
+        // trois tailles (100k/200k/400k). Seuils : 3,0 par
+        // doublement et 7,0 pour ×4. (v59 : le scan mesuré est le
+        // Parse public complet — segmentation incluse, toujours
+        // linéaire.)
         string s100 = new string('[', 100000);
         string s200 = new string('[', 200000);
         string s400 = new string('[', 400000);
@@ -257,15 +314,15 @@ public static class TestsMarkdown
             $"10000 emphases imbriquées gras/italique : attendu < 5000 ms, obtenu {duree} ms " +
             "(la grammaire borne la profondeur : un gras contient des italiques, un italique ne contient pas de *)");
         string md = string.Concat(Enumerable.Repeat("**a *b* c**\n\n", 2000));
-        var segs = MarkdownExtrait.Segmenter(md);
-        Cadre.VerifierEgal(2000, segs.Count, "2000 paragraphes avec emphase : segmentation sans crash");
+        var doc = MarkdownPublicExtrait.Parse(md);
+        Cadre.VerifierEgal(2000, doc.Blocks.Count, "2000 paragraphes avec emphase : segmentation sans crash");
     }
 
     public static void Test_Markdown_Blocs10000Perf()
     {
         string md = string.Concat(Enumerable.Range(0, 10000).Select(i => $"paragraphe {i}\n\n"));
-        var (segs, duree) = Cadre.Chronometrer(() => MarkdownExtrait.Segmenter(md));
-        Cadre.VerifierEgal(10000, segs.Count, "10000 paragraphes segmentés");
+        var (doc, duree) = Cadre.Chronometrer(() => MarkdownPublicExtrait.Parse(md));
+        Cadre.VerifierEgal(10000, doc.Blocks.Count, "10000 paragraphes segmentés");
         Cadre.Verifier(duree < 2000, $"Segmentation de 10000 blocs : attendu < 2000 ms, obtenu {duree} ms");
     }
 
@@ -275,9 +332,9 @@ public static class TestsMarkdown
         try
         {
             Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
-            string fr = MarkdownExtrait.Segmenter("١. x")[0].Genre.ToString();
+            string fr = Genre(MarkdownPublicExtrait.Parse("١. x").Blocks[0]);
             Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("ar-EG");
-            string ar = MarkdownExtrait.Segmenter("١. x")[0].Genre.ToString();
+            string ar = Genre(MarkdownPublicExtrait.Parse("١. x").Blocks[0]);
             Cadre.VerifierEgal(fr, ar,
                 $"Segmentation de \"١. x\" (chiffre arabe-indic) : fr-FR->{fr}, ar-EG->{ar} " +
                 "(int.TryParse sans culture explicite dans Segmenter : la segmentation dépend de la culture du thread)");

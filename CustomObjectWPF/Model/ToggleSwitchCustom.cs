@@ -28,9 +28,28 @@ namespace CustomObjectWPF.Model;
 /// libellé passe à gauche de la piste et le côté ON de la pastille
 /// devient la gauche, sans texte à l'envers (les couleurs et les
 /// contenus restent liés à l'état réel).
+/// Template en XAML (Model/ToggleSwitchCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
+/// le contrat du template (voir [TemplatePart] ci-dessous).
 /// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_ContentPanel", Type = typeof(StackPanel))]
+[TemplatePart(Name = "PART_Track", Type = typeof(Border))]
+[TemplatePart(Name = "PART_Thumb", Type = typeof(Border))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
 public class ToggleSwitchCustom : Controls.CheckBox
 {
+    // v59 : le template vit en XAML (Model/ToggleSwitchCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur ToggleSwitchCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static ToggleSwitchCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ToggleSwitchCustom),
+            new FrameworkPropertyMetadata(typeof(ToggleSwitchCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -404,7 +423,6 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     public ToggleSwitchCustom()
     {
-        Template = BuildTemplate();
         // Le libellé à côté de la piste suit le thème, comme
         // CheckBoxCustom (v54, lot G). L'ancien commentaire disait
         // « le contrôle hérite celui de son parent » : c'est faux
@@ -444,7 +462,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     #region Néon (lueur sur la piste, libellé net)
 
-    // La lueur est appliquée sur la piste ("switchTrack"), pas sur le contrôle
+    // La lueur est appliquée sur la piste ("PART_Track"), pas sur le contrôle
     // entier : le libellé à côté reste net et lisible.
     private Border _glowTrack;
     private Border _thumb;
@@ -455,11 +473,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
     {
         base.OnApplyTemplate();
         _themeForeground.Refresh(); // thème ou retombée ancêtre (lot G)
-        _glowTrack = Template.FindName("switchTrack", this) as Border;
-        _thumb = Template.FindName("switchThumb", this) as Border;
-        _contentPresenter = Template.FindName("contentPresenter", this) as ContentPresenter;
+        _glowTrack = GetTemplateChild("PART_Track") as Border;
+        _thumb = GetTemplateChild("PART_Thumb") as Border;
+        _contentPresenter = GetTemplateChild("PART_ContentPresenter") as ContentPresenter;
         RefreshNeon();
-        _contentPanel = Template.FindName("contentPanel", this) as Controls.StackPanel;
+        _contentPanel = GetTemplateChild("PART_ContentPanel") as Controls.StackPanel;
         AttachBadge(_contentPanel);
         // État initial de l'inversion (RA6.2) : l'ordre piste /
         // libellé / badge est posé ici, pas seulement quand
@@ -477,7 +495,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
         // cyan avec la pastille restée à gauche — incohérent, et ça ne
         // se répare qu'au premier clic. Les clics suivants passent par
         // l'animation en code de RefreshTrackAndThumb (v53 : plus de
-        // trigger de glisse, voir BuildTemplate).
+        // trigger de glisse, voir le template XAML).
         if (_thumb != null)
             _thumb.Margin = MargePastille(PastilleAGauche(EstOn(), InvertOnOff));
         RefreshTrackAndThumb();
@@ -736,91 +754,4 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     #endregion
 
-    #region Template
-
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        // Grille racine (v38, badge) : la pastille doit se poser EN
-        // SURIMPRESSION sur un coin du controle — impossible dans le
-        // StackPanel horizontal (elle se rangerait apres le libelle).
-        // La grille ne change rien au layout : le panneau garde sa
-        // place, centre verticalement comme avant.
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "rootGrid";
-
-        FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
-        panel.Name = "contentPanel";
-        panel.SetValue(Controls.StackPanel.OrientationProperty, Controls.Orientation.Horizontal);
-        panel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        // Piste (46x26, forme pilule)
-        FrameworkElementFactory track = new(typeof(Controls.Border));
-        track.Name = "switchTrack";
-        track.SetValue(Controls.Border.WidthProperty, 46.0);
-        track.SetValue(Controls.Border.HeightProperty, 26.0);
-        track.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(13));
-        // Bordure de piste (audit Bordure v58) : BorderBrush /
-        // BorderThickness héritées de Control encadrent la piste,
-        // comme la bordure de la case du CheckBox de WPF (la piste
-        // est la « case » de l'interrupteur). Le CheckBox de base
-        // fournit ses défauts de thème (bordure fine) : la piste
-        // montre donc un fin contour par défaut, comme la case
-        // native — avant, Border* n'avait aucun effet ici. La
-        // pastille, elle, n'a pas de bordure (comme le crochet du
-        // CheckBox). Sa position tient compte de l'épaisseur
-        // (voir MargePastille).
-        track.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        track.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        // Le fond de la piste est posé en code (RefreshTrackAndThumb) :
-        // couleur ou image selon l'état. Pas de binding ici, sinon il
-        // écraserait la mise à jour en code.
-
-        // Pastille mobile (20px, centrée verticalement, à gauche par défaut)
-        FrameworkElementFactory thumb = new(typeof(Controls.Border));
-        thumb.Name = "switchThumb";
-        thumb.SetValue(Controls.Border.WidthProperty, 20.0);
-        thumb.SetValue(Controls.Border.HeightProperty, 20.0);
-        thumb.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(10));
-        // Le fond de la pastille est posé en code (RefreshTrackAndThumb),
-        // comme celui de la piste.
-        thumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        thumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        thumb.SetValue(FrameworkElement.MarginProperty, new Thickness(3, 0, 0, 0));
-
-        track.AppendChild(thumb);
-
-        // Libellé optionnel à droite : le contenu est posé en code
-        // (RefreshContent : OnContent / OffContent / Content selon l'état).
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.Name = "contentPresenter";
-        presenter.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
-        presenter.SetValue(Controls.ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        panel.AppendChild(track);
-        panel.AppendChild(presenter);
-
-        rootGrid.AppendChild(panel);
-
-        Controls.ControlTemplate template = new(typeof(ToggleSwitchCustom));
-        template.VisualTree = rootGrid;
-
-        // Plus de trigger de glisse (v53) : la pastille glisse en code
-        // (RefreshTrackAndThumb, 150 ms), parce que le trigger suivait
-        // IsChecked et ne pouvait pas s'inverser avec InvertOnOff.
-        // Les couleurs / images restent posées en code, comme avant.
-
-        return template;
-    }
-
-    #endregion
 }

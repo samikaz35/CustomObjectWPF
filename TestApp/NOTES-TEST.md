@@ -948,3 +948,12 @@ scénarios du StressTest et ses tests console, pas ici.
   redimensionne la fenêtre.
 - Le badge « * » n'apparaît qu'après une vraie modification.
 - La bascule FR/EN retraduit tout.
+
+### Fiche film — aperçu Markdown public (v59)
+
+- Sous l'éditeur de critique, un aperçu rendu par
+  MarkdownParser + MarkdownRenderer (API publique) dans un
+  FlowDocumentScrollViewer de base : aucun RichTextBoxCustom
+  dans ce chemin. Taper du Markdown (titres, listes, liens,
+  code) : l'aperçu public suit la frappe et doit montrer le
+  même rendu que l'aperçu intégré du RichTextBox.

@@ -99,6 +99,21 @@
                                   Background="{DynamicResource ThemeBackground}"
                                   BorderBrush="{DynamicResource ThemeBorder}" />
 
+        <!-- Aperçu via le renderer PUBLIC (v59, Lot 1B) : la même
+             critique rendue par MarkdownParser + MarkdownRenderer
+             dans un FlowDocumentScrollViewer WPF de base — preuve
+             que le Markdown public fonctionne sans RichTextBoxCustom.
+             Le document est reconstruit en code à chaque frappe
+             (RafraichirApercuPublic). -->
+        <TextBlock Text="{DynamicResource fiche_apercu_public}" FontSize="13" FontWeight="SemiBold"
+                   Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
+        <Border BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1"
+                Background="{DynamicResource ThemeBackground}" Margin="0,0,0,12">
+            <FlowDocumentScrollViewer x:Name="apercuPublic" Height="160"
+                                      IsToolBarVisible="False"
+                                      Foreground="{DynamicResource ThemeForeground}" />
+        </Border>
+
         <!-- Note et « Vu » -->
         <Grid Margin="0,0,0,12">
             <Grid.ColumnDefinitions>

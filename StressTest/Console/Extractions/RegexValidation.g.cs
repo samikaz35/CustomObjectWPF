@@ -1,6 +1,6 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de TextBoxCustom.cs:1264 le 2026-12-02 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
-// Extrait de TextBoxCustom.cs:1288 le 2026-12-02 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
+// Extrait de TextBoxCustom.cs:993 le 2026-12-02 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
+// Extrait de TextBoxCustom.cs:1017 le 2026-12-02 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
 // Extrait de PasswordBoxCustom.cs:545 le 2026-12-02 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms).
 // Extrait de PasswordBoxCustom.cs:567 le 2026-12-02 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés.
 // Extrait de PasswordRevealCustom.cs:1455 le 2026-12-02 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms).

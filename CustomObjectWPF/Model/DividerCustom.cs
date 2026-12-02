@@ -46,9 +46,12 @@ public enum DividerLineStyle
 /// Microsoft). On hérite donc de lui au lieu de repartir de
 /// Control : on récupère sa sémantique (un séparateur, c'est un
 /// Separator) et son comportement non interactif. Le template par
-/// défaut du Separator est remplacé par le nôtre, construit en code
-/// ici (BuildTemplate) : une Line + un TextBlock centré dont le
-/// fond coupe le trait.
+/// défaut du Separator est remplacé par le nôtre, en XAML
+/// (Model/DividerCustom.xaml, fusionné par Themes/Generic.xaml,
+/// v59) : deux Line + un TextBlock centré dont le fond coupe le
+/// trait. Les parties nommées PART_... sont le contrat du
+/// template (voir [TemplatePart] ci-dessous) ; tout l'état visuel
+/// reste piloté en code (RefreshVisual).
 /// CORRECTION (vérifiée à la compilation) : le Separator de WPF
 /// n'a PAS de propriété Orientation — essayer d'utiliser
 /// OrientationProperty donne CS0103, et le nom Orientation tout
@@ -56,9 +59,13 @@ public enum DividerLineStyle
 /// donc définie ICI (Horizontal par défaut), comme n'importe
 /// quelle propriété du contrôle.
 /// Note : dans un Menu, WPF applique MenuItem.SeparatorStyleKey aux
-/// Separator — mais notre Template est posé en code (valeur locale),
-/// donc un Style ne peut pas l'écraser : le rendu reste le nôtre.
-/// (Non testé dans un menu : cas non prévu pour ce contrôle.)
+/// Separator. Avant la v59, notre Template était posé en code
+/// (valeur locale) et résistait à ce Style ; depuis la v59, le
+/// template vient du style par défaut (Generic.xaml), donc dans un
+/// Menu c'est le style séparateur du menu qui s'appliquerait —
+/// comportement standard WPF pour tout Separator dérivé.
+/// (Non testé dans un menu : cas non prévu pour ce contrôle ;
+/// changement de comportement signalé au rapport du lot 1 v59.)
 ///
 /// Ce que Separator fournit déjà (donc pas de doublon ici, RA4.1) :
 /// le comportement non interactif (aucune entrée, non
@@ -109,8 +116,24 @@ public enum DividerLineStyle
 ///   <custom:DividerCustom Orientation="Vertical" Text="ou" />
 /// En code : monSeparateur.Text = "ou";
 /// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_Line", Type = typeof(Line))]
+[TemplatePart(Name = "PART_Line2", Type = typeof(Line))]
+[TemplatePart(Name = "PART_TextBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_Text", Type = typeof(TextBlock))]
 public class DividerCustom : Separator
 {
+    // v59 : le template vit en XAML (Model/DividerCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur DividerCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static DividerCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(DividerCustom),
+            new FrameworkPropertyMetadata(typeof(DividerCustom)));
+    }
+
     #region Dependency Properties
 
     // Un seul callback pour toutes les propriétés visuelles : elles
@@ -433,8 +456,6 @@ public class DividerCustom : Separator
 
     public DividerCustom()
     {
-        Template = BuildTemplate();
-
         // Background = le fond de la pastille de texte (RA5.3 +
         // RA5.7) : blanc par défaut, comme le reste de la librairie.
         // SetCurrentValue (pas d'assignation directe) : un Style
@@ -502,11 +523,11 @@ public class DividerCustom : Separator
         if (_textBorder != null)
             _textBorder.SizeChanged -= TextBorder_SizeChanged;
 
-        _rootGrid = Template.FindName("rootGrid", this) as Grid;
-        _linePart = Template.FindName("linePart", this) as Line;
-        _linePart2 = Template.FindName("linePart2", this) as Line;
-        _textBorder = Template.FindName("textBorder", this) as Border;
-        _textPart = Template.FindName("textPart", this) as TextBlock;
+        _rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
+        _linePart = GetTemplateChild("PART_Line") as Line;
+        _linePart2 = GetTemplateChild("PART_Line2") as Line;
+        _textBorder = GetTemplateChild("PART_TextBorder") as Border;
+        _textPart = GetTemplateChild("PART_Text") as TextBlock;
 
         if (_rootGrid != null)
         {
@@ -797,85 +818,4 @@ public class DividerCustom : Separator
 
     #endregion
 
-    #region Template
-
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        // Grille racine : la marge (Spacing) est posée en code
-        // (RefreshVisual), pour que le Margin du contrôle reste
-        // libre. Pas de fond : un séparateur n'a pas de surface,
-        // qu'un trait et (si Text) une pastille — un fond blanc
-        // peinturlurerait un rectangle derrière le trait sur une
-        // fenêtre sombre.
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-
-        // Le trait : ses coordonnées sont posées en code
-        // (RefreshVisual, à partir de la taille réelle de la
-        // grille), sans Stretch — voir la note dans RefreshVisual.
-        FrameworkElementFactory line = new(typeof(Line));
-        line.Name = "linePart";
-        line.SetValue(Line.X1Property, 0.0);
-        line.SetValue(Line.Y1Property, 0.0);
-        line.SetValue(Line.X2Property, 0.0);
-        line.SetValue(Line.Y2Property, 0.0);
-        line.SetValue(Line.StretchProperty, Media.Stretch.None);
-        grid.AppendChild(line);
-
-        // 2e segment du trait (même trait, coupé en deux quand il y
-        // a un jour TextLineGap autour du texte). Masqué quand il
-        // n'y a pas de texte ou quand le jour vaut 0.
-        FrameworkElementFactory line2 = new(typeof(Line));
-        line2.Name = "linePart2";
-        line2.SetValue(Line.X1Property, 0.0);
-        line2.SetValue(Line.Y1Property, 0.0);
-        line2.SetValue(Line.X2Property, 0.0);
-        line2.SetValue(Line.Y2Property, 0.0);
-        line2.SetValue(Line.StretchProperty, Media.Stretch.None);
-        line2.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        grid.AppendChild(line2);
-
-        // La pastille de texte : un Border (textBorder) autour du
-        // TextBlock (textPart), centré sur le trait — c'est le
-        // Border qui porte le fond (TextBackground, sinon Background
-        // du contrôle), les coins (TextCornerRadius) et la marge
-        // intérieure (automatique 8/2, TextSpacing dans le sens du
-        // trait), posés en code (RefreshVisual) : un TextBlock n'a
-        // pas de CornerRadius.
-        // FontSize / FontFamily / FontWeight sont hérités du
-        // contrôle. La pastille est ajoutée après le trait, donc
-        // au-dessus de lui.
-        FrameworkElementFactory textBorder = new(typeof(Controls.Border));
-        textBorder.Name = "textBorder";
-        textBorder.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        textBorder.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-
-        FrameworkElementFactory text = new(typeof(Controls.TextBlock));
-        text.Name = "textPart";
-        text.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        text.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        textBorder.AppendChild(text);
-        grid.AppendChild(textBorder);
-
-        Controls.ControlTemplate template = new(typeof(DividerCustom));
-        template.VisualTree = grid;
-
-        // Désactivé : contrôle estompé (comme RatingCustom).
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
-
-    #endregion
 }

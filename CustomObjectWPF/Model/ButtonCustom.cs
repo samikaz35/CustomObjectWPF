@@ -29,8 +29,25 @@ public enum IconPosition
     Right
 }
 
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_ContentPanel", Type = typeof(StackPanel))]
+[TemplatePart(Name = "PART_IconImage", Type = typeof(Image))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
+[TemplatePart(Name = "PART_LoadingSpinner", Type = typeof(Ellipse))]
 public class ButtonCustom : Controls.Button
 {
+    // v59 : le template vit en XAML (Model/ButtonCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur ButtonCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static ButtonCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ButtonCustom),
+            new FrameworkPropertyMetadata(typeof(ButtonCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -569,8 +586,6 @@ public class ButtonCustom : Controls.Button
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
 
-        Template = BuildTemplate();
-
         // Note : l'ancien fondu au survol (Opacity 0.85) est remplacé par
         // HoverBackground, plus propre. Le scale au clic est conservé.
         MouseLeave += ButtonCustom_MouseLeave;
@@ -603,7 +618,7 @@ public class ButtonCustom : Controls.Button
 
     #region Néon (lueur derrière le texte)
 
-    // La lueur est appliquée sur le Border interne ("glowBorder"), PAS sur le
+    // La lueur est appliquée sur le Border interne ("PART_GlowBorder"), PAS sur le
     // contrôle entier : le texte reste net (sinon ClearType désactivé + flou).
     private Border _glowBorder;
     private Controls.StackPanel? _contentPanel;
@@ -614,13 +629,13 @@ public class ButtonCustom : Controls.Button
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _contentPanel = Template.FindName("contentPanel", this) as Controls.StackPanel;
-        _iconImage = Template.FindName("iconImage", this) as Controls.Image;
-        _contentPresenter = Template.FindName("contentPresenter", this) as Controls.ContentPresenter;
-        _spinner = Template.FindName("loadingSpinner", this) as WPF.Shapes.Ellipse;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _contentPanel = GetTemplateChild("PART_ContentPanel") as Controls.StackPanel;
+        _iconImage = GetTemplateChild("PART_IconImage") as Controls.Image;
+        _contentPresenter = GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter;
+        _spinner = GetTemplateChild("PART_LoadingSpinner") as WPF.Shapes.Ellipse;
         RefreshNeon();
-        AttachBadge(Template.FindName("rootGrid", this) as Controls.Grid);
+        AttachBadge(GetTemplateChild("PART_RootGrid") as Controls.Grid);
         RefreshIconPosition();
         RefreshIconColor();
         RefreshLoading();
@@ -918,358 +933,4 @@ public class ButtonCustom : Controls.Button
 
     #endregion
 
-    #region Template
-
-    // Fond de sélection par défaut (RA5.7 : cyan #FF00D1FF +
-    // texte noir, comme l'item sélectionné de ListBoxCustom —
-    // RA5.8, un même défaut partout).
-    private static readonly Brush SelectedDefaultBackground = CreateSelectedDefaultBackground();
-
-    private static Brush CreateSelectedDefaultBackground()
-    {
-        SolidColorBrush brush = new((Color)ColorConverter.ConvertFromString("#FF00D1FF"));
-        brush.Freeze();
-        return brush;
-    }
-
-    // Premier pinceau non nul parmi les sources : un string =
-    // propriété du bouton (binding TemplatedParent), un Brush =
-    // constante de retombée (binding sur Source). Même principe
-    // que les MultiBindings écrits à la main plus bas (survol /
-    // pressé), factorisé pour les triggers de sélection (v56).
-    private static MultiBinding FirstNonNullBinding(params object[] sources)
-    {
-        MultiBinding binding = new() { Converter = new FirstNonNullBrushConverter() };
-        foreach (object source in sources)
-        {
-            binding.Bindings.Add(source is string propertyName
-                ? new WPF.Data.Binding(propertyName)
-                {
-                    RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-                }
-                : new WPF.Data.Binding { Source = source });
-        }
-        return binding;
-    }
-
-    private static Controls.ControlTemplate BuildTemplate()
-    {
-        // Structure : un Grid avec DEUX couches superposées.
-        // - "glowBorder" : le fond du bouton, qui porte la lueur néon.
-        // - le ContentPresenter : le texte, SANS effet -> reste net et lisible.
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-
-        FrameworkElementFactory glowBorder = new(typeof(Controls.Border));
-        glowBorder.Name = "glowBorder";
-
-        glowBorder.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        glowBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        glowBorder.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        glowBorder.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        // Contenu : une rangée horizontale (icône + texte), centrée.
-        // Le centrage du texte est corrigé en code par RefreshIconPosition
-        // (décalage de la rangée), sinon l'icône décentrerait le texte.
-        FrameworkElementFactory contentPanel = new(typeof(Controls.StackPanel));
-        contentPanel.Name = "contentPanel";
-        contentPanel.SetValue(Controls.StackPanel.OrientationProperty, Controls.Orientation.Horizontal);
-        contentPanel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        contentPanel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        FrameworkElementFactory iconImage = new(typeof(Controls.Image));
-        iconImage.Name = "iconImage";
-        // La Source est posée en code par RefreshIconColor (pas de binding) :
-        // c'est elle qui décide si l'icône est teintée (monochrome) ou
-        // affichée telle quelle (image en couleurs).
-        iconImage.SetBinding(
-            FrameworkElement.WidthProperty,
-            new WPF.Data.Binding(nameof(IconWidth))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        iconImage.SetBinding(
-            FrameworkElement.HeightProperty,
-            new WPF.Data.Binding(nameof(IconWidth))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        iconImage.SetValue(Controls.Image.StretchProperty, Media.Stretch.Uniform);
-        iconImage.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        // La marge (espacement avec le texte) est posée en code par
-        // RefreshIconPosition, pas ici.
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.Name = "contentPresenter";
-
-        presenter.SetValue(
-            Controls.ContentPresenter.HorizontalAlignmentProperty,
-            WPF.HorizontalAlignment.Center);
-
-        presenter.SetValue(
-            Controls.ContentPresenter.VerticalAlignmentProperty,
-            VerticalAlignment.Center);
-
-        contentPanel.AppendChild(iconImage);
-        contentPanel.AppendChild(presenter);
-
-        // Spinner de chargement : un arc qui tourne, centré dans le
-        // bouton. Caché par défaut ; RefreshLoading l'affiche (et cache
-        // le contenu) quand IsLoading est vrai.
-        FrameworkElementFactory spinner = new(typeof(WPF.Shapes.Ellipse));
-        spinner.Name = "loadingSpinner";
-        spinner.SetValue(FrameworkElement.WidthProperty, 16.0);
-        spinner.SetValue(FrameworkElement.HeightProperty, 16.0);
-        spinner.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        spinner.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        spinner.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        // Couleur de l'arc : LoadingColor, ou Foreground si non définie
-        // (FirstNonNullBrushConverter : premier Brush non nul).
-        MultiBinding strokeBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        strokeBinding.Bindings.Add(new WPF.Data.Binding(nameof(LoadingColor))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        strokeBinding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        spinner.SetBinding(WPF.Shapes.Shape.StrokeProperty, strokeBinding);
-        spinner.SetValue(WPF.Shapes.Shape.StrokeThicknessProperty, 2.0);
-        spinner.SetValue(WPF.Shapes.Shape.StrokeDashArrayProperty, new Media.DoubleCollection { 12, 38 });
-        // PAS de RenderTransform ici : un RotateTransform créé dans le
-        // template est GELÉ quand le template est scellé, et animer son
-        // Angle lève InvalidOperationException (« objet sealed ou gelé »).
-        // La rotation est créée en code dans RefreshLoading (non gelée).
-        spinner.SetValue(UIElement.RenderTransformOriginProperty, new Point(0.5, 0.5));
-
-        grid.AppendChild(glowBorder);
-        grid.AppendChild(contentPanel);
-        grid.AppendChild(spinner);
-
-        Controls.ControlTemplate template = new(typeof(ButtonCustom));
-        template.VisualTree = grid;
-
-        // Pas d'icône : on cache l'image (sinon elle prend de la place).
-        Trigger noIconTrigger = new()
-        {
-            Property = IconProperty,
-            Value = null
-        };
-        noIconTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "iconImage",
-            Value = Visibility.Collapsed
-        });
-        template.Triggers.Add(noIconTrigger);
-
-        // Survol : fond HoverBackground, ou Background si non défini
-        // (FirstNonNullBrushConverter : premier Brush non nul).
-        Trigger hoverTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        MultiBinding hoverBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        hoverBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBackground))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        hoverBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        hoverTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "glowBorder",
-            Value = hoverBinding
-        });
-        template.Triggers.Add(hoverTrigger);
-
-        // Sélectionné (nouveau v56) : l'état « chip actif », piloté
-        // par l'application (IsSelected) — jamais basculé tout
-        // seul au clic. Fond = SelectedBackground, ou le cyan de
-        // sélection RA5.7 (#FF00D1FF) ; texte = SelectedForeground,
-        // ou noir (lisible sur cyan : 11,56:1 calculé, fenêtre
-        // sombre OK — RA5.2) ; bordure = SelectedBorderBrush, ou
-        // BorderBrush. Posé APRÈS le survol : la sélection gagne
-        // sur le survol (voir l'ordre complet au trigger Désactivé).
-        Trigger selectedTrigger = new()
-        {
-            Property = IsSelectedProperty,
-            Value = true
-        };
-        selectedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "glowBorder",
-            Value = FirstNonNullBinding(nameof(SelectedBackground), SelectedDefaultBackground)
-        });
-        selectedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Control.ForegroundProperty,
-            Value = FirstNonNullBinding(nameof(SelectedForeground), Media.Brushes.Black)
-        });
-        selectedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = FirstNonNullBinding(nameof(SelectedBorderBrush), nameof(BorderBrush))
-        });
-        template.Triggers.Add(selectedTrigger);
-
-        // Sélectionné + survolé : le retour de survol reste
-        // possible sur un chip actif SI HoverBackground est posé ;
-        // sinon le fond sélectionné ne bouge pas (la sélection
-        // gagne sur le survol, HoverBackground absent = rien à
-        // montrer). Sans ce MultiTrigger, le trigger de sélection
-        // écraserait le survol dans tous les cas.
-        MultiTrigger selectedHoverTrigger = new();
-        selectedHoverTrigger.Conditions.Add(new Condition(IsSelectedProperty, true));
-        selectedHoverTrigger.Conditions.Add(new Condition(UIElement.IsMouseOverProperty, true));
-        selectedHoverTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "glowBorder",
-            Value = FirstNonNullBinding(nameof(HoverBackground), nameof(SelectedBackground), SelectedDefaultBackground)
-        });
-        template.Triggers.Add(selectedHoverTrigger);
-
-        // Clic : fond PressedBackground (ajouté après = prioritaire sur le survol),
-        // ou HoverBackground si défini, sinon Background.
-        Trigger pressedTrigger = new()
-        {
-            Property = Controls.Primitives.ButtonBase.IsPressedProperty,
-            Value = true
-        };
-        MultiBinding pressedBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        pressedBinding.Bindings.Add(new WPF.Data.Binding(nameof(PressedBackground))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        pressedBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBackground))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        pressedBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        pressedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "glowBorder",
-            Value = pressedBinding
-        });
-        template.Triggers.Add(pressedTrigger);
-
-        // Clic tenu hors du bouton : IsPressed (WPF) retombe à false dès
-        // que la souris sort, mais IsPressedHeld reste vrai tant qu'on
-        // tient le clic. Ajouté après = prioritaire, même fond pressé.
-        // Le trigger IsPressed ci-dessus est gardé : c'est lui qui couvre
-        // le clic au clavier (Espace), où la souris n'est pas enfoncée.
-        Trigger pressedHeldTrigger = new()
-        {
-            Property = IsPressedHeldProperty,
-            Value = true
-        };
-        pressedHeldTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "glowBorder",
-            Value = pressedBinding
-        });
-        template.Triggers.Add(pressedHeldTrigger);
-
-        // Sélectionné + pressé (clavier, ou souris tenue hors du
-        // bouton) : le fond pressé gagne sur le fond sélectionné,
-        // mais la retombée est le fond SÉLECTIONNÉ, pas le fond
-        // normal — sinon un chip actif « clignoterait » en fond
-        // normal pendant le clic quand PressedBackground et
-        // HoverBackground sont absents.
-        MultiBinding selectedPressedBinding = FirstNonNullBinding(
-            nameof(PressedBackground), nameof(HoverBackground),
-            nameof(SelectedBackground), SelectedDefaultBackground);
-        MultiTrigger selectedPressedTrigger = new();
-        selectedPressedTrigger.Conditions.Add(new Condition(IsSelectedProperty, true));
-        selectedPressedTrigger.Conditions.Add(new Condition(Controls.Primitives.ButtonBase.IsPressedProperty, true));
-        selectedPressedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "glowBorder",
-            Value = selectedPressedBinding
-        });
-        template.Triggers.Add(selectedPressedTrigger);
-
-        MultiTrigger selectedPressedHeldTrigger = new();
-        selectedPressedHeldTrigger.Conditions.Add(new Condition(IsSelectedProperty, true));
-        selectedPressedHeldTrigger.Conditions.Add(new Condition(IsPressedHeldProperty, true));
-        selectedPressedHeldTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "glowBorder",
-            Value = selectedPressedBinding
-        });
-        template.Triggers.Add(selectedPressedHeldTrigger);
-
-        // Désactivé : contrôle estompé (opacité 0,5 sur la grille
-        // racine, comme ToastCustom — RA5.8 ; avant v56, un
-        // ButtonCustom désactivé avait l'air actif). Posé EN
-        // DERNIER : prioritaire sur tout le reste. Il ne touche
-        // qu'à l'opacité : un chip sélectionné désactivé garde
-        // ses couleurs de sélection, estompées. (IsMouseOver et
-        // IsPressed retombent à faux quand le bouton est
-        // désactivé : survol et pression ne se déclenchent pas.)
-        //
-        // ORDRE DE PRIORITÉ DES TRIGGERS (v56, du plus faible au
-        // plus fort — dans un template WPF, le dernier trigger
-        // actif qui pose une propriété gagne) :
-        //   Survol < Sélectionné < Sélectionné+Survol < Pressé
-        //   < Pressé tenu < Sélectionné+Pressé(+tenu) < Désactivé
-        // IsLoading ne pose aucun fond (il échange le contenu
-        // contre l'arc) : il compose avec tous les états sans
-        // conflit, et l'arc suit Foreground (donc la couleur de
-        // sélection quand le chip est actif).
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
-
-    #endregion
 }

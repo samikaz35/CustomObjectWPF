@@ -23,9 +23,27 @@ namespace CustomObjectWPF.Model;
 /// Panneau "carte" : conteneur arrondi avec titre optionnel.
 /// Utile pour structurer des sections (ex: panneau d'options).
 /// Néon disponible comme sur les autres contrôles.
+/// Template en XAML (Model/CardCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
+/// le contrat du template (voir [TemplatePart] ci-dessous).
 /// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_HeaderBand", Type = typeof(Border))]
+[TemplatePart(Name = "PART_Title", Type = typeof(TextBlock))]
 public class CardCustom : ContentControl
 {
+    // v59 : le template vit en XAML (Model/CardCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur CardCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static CardCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(CardCustom),
+            new FrameworkPropertyMetadata(typeof(CardCustom)));
+    }
+
     #region Dependency Properties
 
     public static readonly DependencyProperty CornerRadiusProperty =
@@ -293,7 +311,6 @@ public class CardCustom : ContentControl
 
     public CardCustom()
     {
-        Template = BuildTemplate();
         // Fond blanc + texte noir par défaut : sans ça, la carte était
         // transparente (elle prenait la couleur du fond derrière) et son
         // contenu héritait la couleur claire de la fenêtre — illisible
@@ -317,7 +334,7 @@ public class CardCustom : ContentControl
 
     #region Néon (lueur derrière le contenu)
 
-    // La lueur est appliquée sur le Border interne ("glowBorder"), PAS sur le
+    // La lueur est appliquée sur le Border interne ("PART_GlowBorder"), PAS sur le
     // contrôle entier : le titre et le contenu restent nets (sinon ClearType
     // désactivé + flou).
     private Border? _glowBorder;
@@ -325,9 +342,9 @@ public class CardCustom : ContentControl
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         RefreshNeon();
-        AttachBadge(Template.FindName("rootGrid", this) as Controls.Grid);
+        AttachBadge(GetTemplateChild("PART_RootGrid") as Controls.Grid);
     }
 
     private void RefreshNeon()
@@ -384,134 +401,4 @@ public class CardCustom : ContentControl
 
     #endregion
 
-    #region Template
-
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
-        // Même retrait que l'ancien Padding (12) du Border : le contenu
-        // ne touche pas les bords, mais le Border reste la couche de
-        // fond (c'est elle qui porte le néon, pas le contenu).
-        panel.SetValue(FrameworkElement.MarginProperty, new Thickness(12));
-
-        // Bandeau derrière le titre : sa couleur est HeaderBackground
-        // (null = transparent, invisible). Le titre est dedans.
-        FrameworkElementFactory headerBand = new(typeof(Controls.Border));
-        headerBand.Name = "headerBand";
-        headerBand.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(HeaderBackground))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        // Le bandeau suit les coins arrondis de la carte : même rayon,
-        // sinon un bandeau carré dépasse d'une carte arrondie.
-        headerBand.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        // P18 (v53) : le titre touchait les bords du bandeau (pas
-        // de marge horizontale) — 12 px à gauche et à droite, comme
-        // le retrait du contenu sous le titre (le panneau a une
-        // marge de 12) : le titre s'aligne avec le contenu et ne
-        // touche plus la limite du fond d'en-tête. La hauteur du
-        // bandeau ne change pas (6 px en haut et en bas, comme avant).
-        headerBand.SetValue(Controls.Border.PaddingProperty, new Thickness(12, 6, 12, 6));
-        headerBand.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
-
-        FrameworkElementFactory title = new(typeof(Controls.TextBlock));
-        title.Name = "cardTitle";
-        title.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Title))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        title.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(TitleForeground))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        title.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(TitleFontSize))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        title.SetBinding(
-            Controls.TextBlock.FontWeightProperty,
-            new WPF.Data.Binding(nameof(TitleFontWeight))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        title.SetValue(FrameworkElement.MarginProperty, new Thickness(0));
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding(nameof(Content))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        headerBand.AppendChild(title);
-        panel.AppendChild(headerBand);
-        panel.AppendChild(presenter);
-        grid.AppendChild(border);
-        grid.AppendChild(panel);
-
-        Controls.ControlTemplate template = new(typeof(CardCustom));
-        template.VisualTree = grid;
-
-        // Pas de titre -> on cache la zone de titre
-        Trigger noTitleTrigger = new()
-        {
-            Property = TitleProperty,
-            Value = string.Empty
-        };
-        noTitleTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            Value = Visibility.Collapsed,
-            TargetName = "cardTitle"
-        });
-        template.Triggers.Add(noTitleTrigger);
-
-        return template;
-    }
-
-    #endregion
 }

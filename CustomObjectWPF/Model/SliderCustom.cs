@@ -28,10 +28,30 @@ namespace CustomObjectWPF.Model;
 /// (Value est donc déjà bindable dans les deux sens par défaut,
 /// comme tout RangeBase). DragCompleted (nouveau v56) signale le
 /// relâchement de la pastille, une seule fois à la fin du geste.
-/// Le template est reconstruit si Orientation change.
+/// Template en XAML (Model/SliderCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : l'orientation est gérée par un
+/// trigger du template (avant la v59, le template était
+/// reconstruit en code quand Orientation changeait). Les parties
+/// nommées PART_... sont le contrat du template (voir
+/// [TemplatePart] ci-dessous). Pas de PART_Track au sens du
+/// Slider de base : la pastille est un Thumb maison glissé en code.
 /// </summary>
+[TemplatePart(Name = "PART_SliderGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_Track", Type = typeof(Border))]
+[TemplatePart(Name = "PART_Thumb", Type = typeof(Thumb))]
 public class SliderCustom : Slider
 {
+    // v59 : le template vit en XAML (Model/SliderCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur SliderCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static SliderCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(SliderCustom),
+            new FrameworkPropertyMetadata(typeof(SliderCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -432,7 +452,6 @@ public class SliderCustom : Slider
 
     public SliderCustom()
     {
-        Template = BuildTemplate();
         // Texte noir par défaut (cohérence avec les autres contrôles :
         // SetValue, pas SetCurrentValue — l'héritage l'écrase).
         SetValue(ForegroundProperty, Media.Brushes.Black);
@@ -450,7 +469,7 @@ public class SliderCustom : Slider
 
     #region Néon (lueur sur la piste, pas de texte à flouter)
 
-    // La lueur est appliquée sur la piste ("trackBorder"), PAS sur
+    // La lueur est appliquée sur la piste ("PART_Track"), PAS sur
     // le contrôle entier (RA8.1 / RA8.2 : un effet sur le contrôle
     // entier désactive ClearType — ici il n'y a pas de texte dans
     // le template (la bulle de valeur est une Popup à part), mais
@@ -487,11 +506,15 @@ public class SliderCustom : Slider
     {
         base.OnPropertyChanged(e);
 
-        // Le layout dépend de l'orientation : on reconstruit le template.
-        // (Changement rare, aucun impact en utilisation normale.)
+        // Le layout dépend de l'orientation : le trigger du
+        // template XAML échange les alignements et les liaisons
+        // (v59 ; avant, le template était reconstruit en code).
+        // La pastille se replace tout de suite ; le SizeChanged
+        // de la piste la recale après le layout si la taille de
+        // la piste a changé dans l'échange.
         if (e.Property == OrientationProperty)
         {
-            Template = BuildTemplate();
+            PositionThumb();
         }
 
         // ThumbSize influence la course de la pastille : on la repositionne
@@ -517,12 +540,13 @@ public class SliderCustom : Slider
             _thumb.DragCompleted -= Thumb_DragCompleted;
         }
         if (_grid != null) _grid.MouseLeftButtonDown -= Track_MouseDown;
+        if (_track != null) _track.SizeChanged -= Track_SizeChanged;
 
-        _track = Template.FindName("trackBorder", this) as Border;
-        _thumb = Template.FindName("sliderThumb", this) as Thumb;
-        // (Repli : si FindName ne retrouvait pas la grille racine,
-        // on la prend comme premier enfant visuel — c'est elle.)
-        _grid = Template.FindName("sliderGrid", this) as Grid
+        _track = GetTemplateChild("PART_Track") as Border;
+        _thumb = GetTemplateChild("PART_Thumb") as Thumb;
+        // (Repli : si GetTemplateChild ne retrouvait pas la grille
+        // racine, on la prend comme premier enfant visuel — c'est elle.)
+        _grid = GetTemplateChild("PART_SliderGrid") as Grid
             ?? (VisualTreeHelper.GetChildrenCount(this) > 0
                 ? VisualTreeHelper.GetChild(this, 0) as Grid
                 : null);
@@ -536,6 +560,10 @@ public class SliderCustom : Slider
         // FIX (2026-11-05) : le clic est écouté sur la grille entière,
         // pas juste sur la piste de 6 px (voir Track_MouseDown).
         if (_grid != null) _grid.MouseLeftButtonDown += Track_MouseDown;
+        // La piste a changé de taille (layout, bascule
+        // d'orientation par trigger) : la course de la pastille
+        // change, on la replace sur la taille réelle.
+        if (_track != null) _track.SizeChanged += Track_SizeChanged;
         AttachBadge(_grid);
 
         RefreshNeon();
@@ -643,19 +671,12 @@ public class SliderCustom : Slider
         return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
     }
 
-    private class EffectiveCornerRadiusConverter : IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            if (values.Length > 0 && values[0] is CornerRadius general) return general;
-            if (values.Length > 1 && values[1] is CornerRadius fin) return fin;
-            return new CornerRadius(1000);
-        }
+    // EffectiveCornerRadiusConverter : déplacé dans Common.cs en
+    // v59 (le template XAML le référence en ressource).
 
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
-        }
+    private void Track_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        PositionThumb();
     }
 
     /// <summary>
@@ -918,8 +939,8 @@ public class SliderCustom : Slider
         // On relaye la fin du glissement comme événement du
         // SliderCustom (nouveau v56) : la classe de base Slider
         // n'expose pas de DragCompleted (RA4.1 — c'est le Thumb
-        // qui le lève, et notre template n'a pas de PART_Track :
-        // la pastille est « sliderThumb », branchée dans
+        // qui le lève, et notre template n'a pas de PART_Track au
+        // sens de la base : la pastille est « PART_Thumb », branchée dans
         // OnApplyTemplate avec désabonnement préalable, RA6.3).
         // Nouveaux arguments (on ne mute pas ceux du Thumb) :
         // même déplacement total et même Canceled, mais
@@ -936,133 +957,4 @@ public class SliderCustom : Slider
 
     #endregion
 
-    #region Template
-
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        bool vertical = Orientation == Orientation.Vertical;
-
-        // Binding "remonte d'un niveau" : utilisé pour les propriétés
-        // de la pastille, dont le TemplatedParent est le Thumb lui-même.
-        RelativeSource ancestor =
-            new(RelativeSourceMode.FindAncestor, typeof(SliderCustom), 1);
-        RelativeSource templatedParent =
-            new(RelativeSourceMode.TemplatedParent);
-
-        FrameworkElementFactory grid = new(typeof(Grid));
-        grid.Name = "sliderGrid";
-        grid.SetValue(Grid.BackgroundProperty, Brushes.Transparent); // zone cliquable
-
-        if (vertical)
-        {
-            grid.SetBinding(
-                FrameworkElement.MinWidthProperty,
-                new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
-        }
-        else
-        {
-            grid.SetBinding(
-                FrameworkElement.MinHeightProperty,
-                new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
-        }
-
-        // Piste
-        FrameworkElementFactory track = new(typeof(Border));
-        track.Name = "trackBorder";
-        // Forme pilotée par CornerRadius si elle est posée, sinon
-        // TrackCornerRadius (v58, EffectiveCornerRadiusConverter).
-        MultiBinding trackCornerBinding = new() { Converter = new EffectiveCornerRadiusConverter() };
-        trackCornerBinding.Bindings.Add(new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        trackCornerBinding.Bindings.Add(new WPF.Data.Binding(nameof(TrackCornerRadius)) { RelativeSource = templatedParent });
-        track.SetBinding(
-            Border.CornerRadiusProperty,
-            trackCornerBinding);
-        track.SetBinding(
-            Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(TrackBrush)) { RelativeSource = templatedParent });
-        // Bordure (audit Bordure v58) : BorderBrush /
-        // BorderThickness héritées de Control encadrent la piste,
-        // comme le WPF standard. Défauts null / 0 = aucune bordure
-        // visible, comme avant ; posées (XAML ou Style), elles
-        // dessinent le contour de la piste.
-        track.SetBinding(
-            Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        track.SetBinding(
-            Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-
-        if (vertical)
-        {
-            track.SetBinding(
-                Border.WidthProperty,
-                new WPF.Data.Binding(nameof(TrackHeight)) { RelativeSource = templatedParent });
-            track.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-            track.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
-        }
-        else
-        {
-            track.SetBinding(
-                Border.HeightProperty,
-                new WPF.Data.Binding(nameof(TrackHeight)) { RelativeSource = templatedParent });
-            track.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            track.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
-        }
-
-        // Pastille : template avec bindings vers le SliderCustom
-        Controls.ControlTemplate thumbTemplate = new(typeof(Thumb));
-        FrameworkElementFactory thumbBorder = new(typeof(Border));
-        // Forme pilotée par CornerRadius si elle est posée, sinon
-        // ThumbCornerRadius (v58, EffectiveCornerRadiusConverter).
-        MultiBinding thumbCornerBinding = new() { Converter = new EffectiveCornerRadiusConverter() };
-        thumbCornerBinding.Bindings.Add(new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = ancestor });
-        thumbCornerBinding.Bindings.Add(new WPF.Data.Binding(nameof(ThumbCornerRadius)) { RelativeSource = ancestor });
-        thumbBorder.SetBinding(
-            Border.CornerRadiusProperty,
-            thumbCornerBinding);
-        thumbBorder.SetBinding(
-            Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(ThumbBrush)) { RelativeSource = ancestor });
-        // Bordure (audit Bordure v58) : même contour hérité que la
-        // piste, autour de la pastille.
-        thumbBorder.SetBinding(
-            Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = ancestor });
-        thumbBorder.SetBinding(
-            Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = ancestor });
-        thumbBorder.SetBinding(
-            Border.WidthProperty,
-            new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });
-        thumbBorder.SetBinding(
-            Border.HeightProperty,
-            new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });
-        thumbTemplate.VisualTree = thumbBorder;
-
-        FrameworkElementFactory thumb = new(typeof(Thumb));
-        thumb.Name = "sliderThumb";
-        thumb.SetValue(Thumb.TemplateProperty, thumbTemplate);
-        thumb.SetValue(FrameworkElement.FocusableProperty, false); // le focus reste sur le slider (clavier)
-
-        if (vertical)
-        {
-            thumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-            thumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Bottom);
-        }
-        else
-        {
-            thumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-            thumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        }
-
-        grid.AppendChild(track);
-        grid.AppendChild(thumb);
-
-        Controls.ControlTemplate template = new(typeof(SliderCustom));
-        template.VisualTree = grid;
-
-        return template;
-    }
-
-    #endregion
 }

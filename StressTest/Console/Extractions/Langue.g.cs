@@ -1,11 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:877 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:884 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:896 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:908 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:918 le 2026-12-02 — adaptations : verbatim sauf visibilité (membre à corps d'expression).
-// Extrait de Common.cs:932 le 2026-12-02 — adaptations : verbatim sauf visibilité (hors des 4 : EffectiveTag — UiLanguage posée gagne, v57 C12).
-// Extrait de Common.cs:953 le 2026-12-02 — adaptations : XmlLanguage -> son IetfLanguageTag (chaîne) : GetLanguage(x) -> x, l'instance héritée retournée telle quelle -> inheritedTag tel quel. La logique v57 (switch statement ; hors des 4, l'étiquette effective gagne — UiLanguage posée d'abord, C12 — avec repli héritée si l'étiquette est illisible) est dans le corps verbatim.
+// Extrait de Common.cs:925 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:932 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:944 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:956 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:966 le 2026-12-02 — adaptations : verbatim sauf visibilité (membre à corps d'expression).
+// Extrait de Common.cs:980 le 2026-12-02 — adaptations : verbatim sauf visibilité (hors des 4 : EffectiveTag — UiLanguage posée gagne, v57 C12).
+// Extrait de Common.cs:1001 le 2026-12-02 — adaptations : XmlLanguage -> son IetfLanguageTag (chaîne) : GetLanguage(x) -> x, l'instance héritée retournée telle quelle -> inheritedTag tel quel. La logique v57 (switch statement ; hors des 4, l'étiquette effective gagne — UiLanguage posée d'abord, C12 — avec repli héritée si l'étiquette est illisible) est dans le corps verbatim.
 
 #nullable enable
 

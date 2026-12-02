@@ -1,0 +1,48 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- ToggleSwitchCustom — template par défaut (v59, pilote templates XAML).
+         Remplace l'ancien BuildTemplate() en code
+         (FrameworkElementFactory) : même structure, mêmes valeurs,
+         aucun trigger (la glisse de la pastille est animée en code,
+         RefreshTrackAndThumb, depuis la v53).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans ToggleSwitchCustom.cs) :
+           PART_RootGrid         : Grid racine
+           PART_ContentPanel     : StackPanel horizontal (piste,
+                                   libellé, badge — ordre piloté en
+                                   code par RefreshInvertLayout)
+           PART_Track            : Border, piste 46x26 (fond posé en
+                                   code selon l'état ; porte le Néon)
+           PART_Thumb            : Border, pastille mobile 20x20
+                                   (fond et marge animés en code)
+           PART_ContentPresenter : libellé (contenu posé en code :
+                                   OnContent / OffContent / Content)
+
+         Les fonds de la piste et de la pastille sont posés en code
+         (couleur ou image selon l'état) : aucun binding dessus ici,
+         sinon il écraserait la mise à jour en code. -->
+
+    <Style TargetType="{x:Type local:ToggleSwitchCustom}" BasedOn="{StaticResource {x:Type CheckBox}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:ToggleSwitchCustom}">
+                    <Grid x:Name="PART_RootGrid">
+                        <StackPanel x:Name="PART_ContentPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="PART_Track" Width="46" Height="26" CornerRadius="13"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                <Border x:Name="PART_Thumb" Width="20" Height="20" CornerRadius="10"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0"/>
+                            </Border>
+                            <ContentPresenter x:Name="PART_ContentPresenter" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

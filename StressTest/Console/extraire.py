@@ -1031,37 +1031,14 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic"], [
 ])
 
 # ==================================================================
-# 10. RichTextBoxCustom — Segmenter + correspondance + inline
+# 10. RichTextBoxCustom — compteurs de mots + normalisation (v59 :
+# le Segmenter et le scanner inline ont déménagé dans le parseur
+# public MarkdownParser.cs, extrait en 10c ; il ne reste ici que
+# les helpers restés dans RichTextBoxCustom)
 # ==================================================================
-travail("Markdown.g.cs", ["System", "System.Collections.Generic", "System.Linq"], [
+travail("Markdown.g.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class MarkdownExtrait\n{\n"),
-    ("methode", "RichTextBoxCustom.cs", "internal enum GenreBlocMarkdown",
-     [("internal enum GenreBlocMarkdown", "public enum GenreBlocMarkdown")],
-     None, "verbatim sauf visibilité.", 4),
-    ("methode", "RichTextBoxCustom.cs", "internal sealed class SegmentMarkdown",
-     [("internal sealed class SegmentMarkdown", "public sealed class SegmentMarkdown")],
-     None, "verbatim sauf visibilité.", 4),
-    ("methode", "RichTextBoxCustom.cs",
-     "internal static List<SegmentMarkdown> Segmenter(string markdown)",
-     [("internal static List<SegmentMarkdown> Segmenter(string markdown)",
-       "public static List<SegmentMarkdown> Segmenter(string markdown)")],
-     None,
-     "verbatim sauf visibilité (la segmentation est déjà pure dans "
-     "l'original : aucun type WPF entre les marqueurs DEBUT/FIN "
-     "SEGMENTATION PURE) ; EstNombreAscii (v57, C24) est extrait "
-     "ci-dessous.", 4),
-    ("methode", "RichTextBoxCustom.cs", "private static bool EstNombreAscii(string texte)",
-     [("private static bool EstNombreAscii", "public static bool EstNombreAscii")],
-     None,
-     "verbatim sauf visibilité (marqueur de liste numérotée : 1 à 9 "
-     "chiffres ASCII seulement, v57 C24).", 4),
-    ("expression", "RichTextBoxCustom.cs",
-     "private static bool EstSchemaAutorise(Uri uri)",
-     [("private static bool EstSchemaAutorise", "public static bool EstSchemaAutorise")],
-     None,
-     "verbatim sauf visibilité (liste blanche http/https/mailto, v57 C3 ; "
-     "Uri est un type System, aucun type WPF).", 4),
     ("methode", "RichTextBoxCustom.cs", "private static int CompterMots(string texte)",
      [("private static int CompterMots", "public static int CompterMots")],
      None,
@@ -1073,94 +1050,59 @@ travail("Markdown.g.cs", ["System", "System.Collections.Generic", "System.Linq"]
      None,
      "verbatim sauf visibilité (comparaison à retours près de la pose "
      "externe identique, v57 W10).", 4),
-    ("corps", "RichTextBoxCustom.cs",
-     "public static FlowDocument ParseAvecCorrespondance(string markdown, out List<BlocSource> blocs)",
-     "    public static List<(int Debut, int Longueur, string Source, GenreBlocMarkdown Genre)> "
-     "Correspondance(string markdown)",
-     [("var doc = new FlowDocument();",
-       "var blocs = new List<(int Debut, int Longueur, string Source, GenreBlocMarkdown Genre)>();"),
-      ("blocs = new List<BlocSource>();\n", ""),
-      ("if (string.IsNullOrEmpty(markdown)) return doc;",
-       "if (string.IsNullOrEmpty(markdown)) return blocs;"),
-      ("Block bloc = segment.Genre switch\n"
-       "            {\n"
-       "                GenreBlocMarkdown.Titre => CreerTitre(segment.NiveauTitre, segment.Texte),\n"
-       "                GenreBlocMarkdown.Citation => CreerCitation(segment.Texte),\n"
-       "                GenreBlocMarkdown.Regle => CreerRegle(),\n"
-       "                GenreBlocMarkdown.BlocCode => CreerBlocCode(segment.Lignes),\n"
-       "                GenreBlocMarkdown.Liste => CreerListe(segment),\n"
-       "                _ => CreerParagraphe(segment.Texte)\n"
-       "            };\n"
-       "            doc.Blocks.Add(bloc);\n",
-       ""),
-      ("blocs.Add(new BlocSource(\n"
-       "                bloc,\n"
-       "                segment.Debut,\n"
-       "                segment.Longueur,\n"
-       "                markdown.Substring(segment.Debut, segment.Longueur)));",
-       "blocs.Add((segment.Debut, segment.Longueur, "
-       "markdown.Substring(segment.Debut, segment.Longueur), segment.Genre));"),
-      ("return doc;", "return blocs;")],
-     None,
-     "corps de ParseAvecCorrespondance sans la construction FlowDocument : "
-     "le switch de création de blocs WPF et doc.Blocks.Add sont retirés, "
-     "BlocSource(bloc, ...) devient un tuple (Debut, Longueur, Source, "
-     "Genre) avec le même Substring(segment.Debut, segment.Longueur)."),
-    ("texte", "\n    // Morceau de texte inline aplati : remplace Run/Span/Hyperlink.\n"
-              "    // Gras/Italique = les Span englobants, Code = le Run Consolas,\n"
-              "    // Url = NavigateUri du Hyperlink (null = pas un lien).\n"
-              "    public sealed record MorceauInline(string Texte, bool Gras, "
-              "bool Italique, bool Code, string? Url);\n\n"),
-    ("methode", "RichTextBoxCustom.cs",
-     "private static void AjouterInline(InlineCollection inlines, string texte)",
-     [("private static void AjouterInline(InlineCollection inlines, string texte)",
-       "public static void AjouterInline(List<MorceauInline> inlines, string texte, "
-       "bool gras = false, bool italique = false)"),
-      ("inlines.Add(new Run(texte[(i + 1)..fin])\n"
-       "                    {\n"
-       "                        FontFamily = new FontFamily(\"Consolas\"),\n"
-       "                        Background = PinceauHelper.Gele(Color.FromRgb(0xF0, 0xF0, 0xF0))\n"
-       "                    });",
-       "inlines.Add(new MorceauInline(texte[(i + 1)..fin], gras, italique, true, null));"),
-      ("inlines.Add(new Run(\"`\"));",
-       "inlines.Add(new MorceauInline(\"`\", gras, italique, false, null));"),
-      ("var gras = new Span { FontWeight = FontWeights.Bold };\n"
-       "                    AjouterInline(gras.Inlines, texte[(i + 2)..fin]);\n"
-       "                    inlines.Add(gras);",
-       "AjouterInline(inlines, texte[(i + 2)..fin], true, italique);"),
-      ("inlines.Add(new Run(\"**\"));",
-       "inlines.Add(new MorceauInline(\"**\", gras, italique, false, null));"),
-      ("var italique = new Span { FontStyle = FontStyles.Italic };\n"
-       "                    AjouterInline(italique.Inlines, texte[(i + 1)..fin]);\n"
-       "                    inlines.Add(italique);",
-       "AjouterInline(inlines, texte[(i + 1)..fin], gras, true);"),
-      ("inlines.Add(new Run(\"*\"));",
-       "inlines.Add(new MorceauInline(\"*\", gras, italique, false, null));"),
-      ("var lien = new Hyperlink(new Run(libelle))\n"
-       "                            {\n"
-       "                                NavigateUri = uri,\n"
-       "                                Foreground = PinceauHelper.Gele(Color.FromRgb(0x00, 0x66, 0xCC))\n"
-       "                            };\n"
-       "                            lien.RequestNavigate += OuvrirLien;\n"
-       "                            inlines.Add(lien);",
-       "inlines.Add(new MorceauInline(libelle, gras, italique, false, uri.AbsoluteUri));"),
-      ("inlines.Add(new Run(\"[\"));",
-       "inlines.Add(new MorceauInline(\"[\", gras, italique, false, null));"),
-      ("inlines.Add(new Run(texte[i..prochain]));",
-       "inlines.Add(new MorceauInline(texte[i..prochain], gras, italique, false, null));")],
-     None,
-     "InlineCollection -> List<MorceauInline> aplatie : Run -> MorceauInline "
-     "avec les drapeaux gras/italique des Span englobants (la récursion "
-     "transmet gras:true / italique:true au lieu de créer un Span), "
-     "Hyperlink -> MorceauInline avec Url = uri.AbsoluteUri (le clic "
-     "OuvrirLien n'est pas extrait) ; un schéma refusé par EstSchemaAutorise "
-     "(extrait ci-dessus) tombe dans le texte brut, comme l'original. Le "
-     "balayage v57 (positions prochainFermant/prochainParen mémorisées, "
-     "linéaire — C13) est dans le corps verbatim.", 4),
-    ("methode", "RichTextBoxCustom.cs",
-     "private static int ProchainMarqueur(string texte, int depart)",
-     None, None, "verbatim.", 4),
     ("texte", "}\n"),
+])
+
+# ==================================================================
+# 10c. Markdown public (v59, Lot 1B) — modèle + parseur
+# MarkdownParser.cs est déjà pur (aucun type WPF) : copie verbatim
+# des types, classe renommée MarkdownPublicExtrait, options
+# réduites aux 3 limites (les options visuelles WPF restent dans
+# la librairie).
+# ==================================================================
+travail("MarkdownPublic.g.cs", ["System", "System.Collections.Generic", "System.Text"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "// Options réduites aux limites (miroir de MarkdownOptions,\n"
+              "// librairie : les réglages visuels WPF n'existent pas ici).\n"
+              "public sealed class MarkdownOptions\n{\n"
+              "    public int MaxInputLength { get; set; } = 1_000_000;\n"
+              "    public int MaxBlocks { get; set; } = 10_000;\n"
+              "    public int MaxInlineDepth { get; set; } = 16;\n"
+              "}\n\n"),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class MarkdownDocument",
+     None, None, "verbatim (modèle public, v59).", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public abstract class MarkdownBlock",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class ParagraphBlock",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class HeadingBlock",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class QuoteBlock",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class RuleBlock",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class CodeBlock",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class ListBlock",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public abstract class MarkdownInline",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class TextInline",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class CodeInline",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class BoldInline",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class ItalicInline",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public sealed class LinkInline",
+     None, None, "verbatim.", 0),
+    ("extrait_equilibre", "MarkdownParser.cs", "public static class MarkdownParser",
+     [("public static class MarkdownParser", "public static class MarkdownPublicExtrait")],
+     None,
+     "verbatim sauf nom de classe (réplique Segmenter/AjouterInline, "
+     "C24/C25/C3/C13 ; limites v59 : taille, blocs, profondeur, "
+     "contrôles bruts refusés dans les URL).", 0),
 ])
 
 # ==================================================================

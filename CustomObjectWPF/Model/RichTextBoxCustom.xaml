@@ -1,0 +1,136 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrushConverter" />
+    <!-- Style par défaut de RichTextBoxCustom (v59, lot 1B).
+         BasedOn le style de thème de Control : seuls les setters
+         d'origine du constructeur (posés en SetCurrentValue/SetValue)
+         restent en code ; le template passe en XAML à parité exacte.
+         Parties : PART_FieldGrid (racine, badge + opacité désactivé),
+         PART_GlowBorder (fond/bordure + lueur néon), PART_ToolbarBorder,
+         PART_ToolbarPanel (rempli en code), PART_HamburgerBtn,
+         PART_EditorGrid, PART_InnerBox (éditeur), PART_PreviewBox
+         (aperçu Markdown), PART_Watermark, PART_StatusBorder,
+         PART_StatusText, PART_OverflowPopup, PART_OverflowPanel. -->
+    <Style TargetType="{x:Type local:RichTextBoxCustom}"
+           BasedOn="{StaticResource {x:Type Control}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:RichTextBoxCustom}">
+                    <Grid x:Name="PART_FieldGrid">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Border x:Name="PART_GlowBorder" Grid.RowSpan="3"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}" />
+
+                        <!-- Barre d'outils (ligne 0) -->
+                        <Border x:Name="PART_ToolbarBorder" Grid.Row="0"
+                                Background="{TemplateBinding ToolbarBackground}"
+                                BorderThickness="0,0,0,1" BorderBrush="#FFE0E0E0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel x:Name="PART_ToolbarPanel" Grid.Column="0"
+                                            Orientation="Horizontal" Margin="4,2,4,2" />
+                                <Button x:Name="PART_HamburgerBtn" Grid.Column="1"
+                                        Width="28" Height="28" Margin="0,2,4,2"
+                                        Visibility="Collapsed" ToolTip="More tools">
+                                    <TextBlock Text="≡" FontSize="14"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                </Button>
+                            </Grid>
+                        </Border>
+
+                        <!-- Zone d'édition (ligne 1) -->
+                        <Grid x:Name="PART_EditorGrid" Grid.Row="1">
+                            <RichTextBox x:Name="PART_InnerBox"
+                                         Background="Transparent" BorderThickness="0"
+                                         AcceptsReturn="True"
+                                         VerticalScrollBarVisibility="Auto"
+                                         HorizontalScrollBarVisibility="Disabled"
+                                         Foreground="{TemplateBinding Foreground}"
+                                         FontFamily="{TemplateBinding FontFamily}"
+                                         FontSize="{TemplateBinding FontSize}"
+                                         FontStyle="{TemplateBinding FontStyle}"
+                                         FontWeight="{TemplateBinding FontWeight}"
+                                         FontStretch="{TemplateBinding FontStretch}"
+                                         Margin="{TemplateBinding Padding}"
+                                         Padding="0" />
+                            <RichTextBox x:Name="PART_PreviewBox"
+                                         Background="Transparent" BorderThickness="0"
+                                         IsReadOnly="True" IsDocumentEnabled="True"
+                                         VerticalScrollBarVisibility="Auto"
+                                         HorizontalScrollBarVisibility="Disabled"
+                                         Visibility="Collapsed"
+                                         Foreground="{TemplateBinding Foreground}"
+                                         FontFamily="{TemplateBinding FontFamily}"
+                                         FontSize="{TemplateBinding FontSize}"
+                                         Margin="{TemplateBinding Padding}"
+                                         Padding="0" />
+                            <TextBlock x:Name="PART_Watermark"
+                                       VerticalAlignment="Top" HorizontalAlignment="Left"
+                                       IsHitTestVisible="False" Visibility="Collapsed"
+                                       Opacity="0.6"
+                                       Margin="{TemplateBinding Padding}"
+                                       Text="{TemplateBinding Watermark}"
+                                       Foreground="{TemplateBinding WatermarkColor}"
+                                       FontSize="{TemplateBinding FontSize}" />
+                        </Grid>
+
+                        <!-- Barre de statut (ligne 2) -->
+                        <Border x:Name="PART_StatusBorder" Grid.Row="2"
+                                BorderThickness="0,1,0,0" BorderBrush="#FFE0E0E0">
+                            <TextBlock x:Name="PART_StatusText" Margin="8,2,8,2"
+                                       FontSize="11" Opacity="0.75"
+                                       Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+
+                        <!-- Popup du débordement (hamburger) -->
+                        <Popup x:Name="PART_OverflowPopup" AllowsTransparency="True">
+                            <Border Background="White" BorderBrush="#FFABADB3"
+                                    BorderThickness="1" CornerRadius="6"
+                                    Margin="0" Padding="4">
+                                <StackPanel x:Name="PART_OverflowPanel" Orientation="Vertical" />
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}" />
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}" />
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="ShowToolbar" Value="False">
+                            <Setter TargetName="PART_ToolbarBorder" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="ShowStatusBar" Value="False">
+                            <Setter TargetName="PART_StatusBorder" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="MarkdownPreview" Value="True">
+                            <Setter TargetName="PART_PreviewBox" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="PART_InnerBox" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>
