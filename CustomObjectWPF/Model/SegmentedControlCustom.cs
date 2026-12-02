@@ -174,6 +174,8 @@ public class SegmentedItem : DependencyObject
     }
 
     /// <summary>Le texte du segment (null ou vide = pas de texte).</summary>
+    [Category("Données")]
+    [Description("Le texte du segment (null ou vide = pas de texte).")]
     public string? Text
     {
         get => (string?)GetValue(TextProperty);
@@ -181,6 +183,8 @@ public class SegmentedItem : DependencyObject
     }
 
     /// <summary>L'image du segment (null = pas d'image).</summary>
+    [Category("Comportement")]
+    [Description("L'image du segment (null = pas d'image).")]
     public ImageSource? Image
     {
         get => (ImageSource?)GetValue(ImageProperty);
@@ -585,114 +589,150 @@ public class SegmentedControlCustom : Control
     /// </summary>
     public ObservableCollection<object> Items { get; }
 
+    [Category("Données")]
+    [Description("La liste des segments : un tableau, une List, une ObservableCollection… chaque élément devient un segment (chaîne ou objet — avec DisplayMemberPath, on choisit la propriété à afficher).")]
     public IEnumerable? ItemsSource
     {
         get => (IEnumerable?)GetValue(ItemsSourceProperty);
         set => SetValue(ItemsSourceProperty, value);
     }
 
+    [Category("Données")]
+    [Description("L'élément choisi (null seulement quand la liste est vide, v56 : avec des items, un segment est toujours actif).")]
     public object? SelectedItem
     {
         get => GetValue(SelectedItemProperty);
         set => SetValue(SelectedItemProperty, value);
     }
 
+    [Category("Données")]
+    [Description("L'index du segment choisi (0 = le premier).")]
     public int SelectedIndex
     {
         get => (int)GetValue(SelectedIndexProperty);
         set => SetValue(SelectedIndexProperty, value);
     }
 
+    [Category("Données")]
+    [Description("La propriété à afficher pour chaque élément (comme ComboBoxCustom, RA2.3 : propriété de base de WPF, importante au fonctionnement).")]
     public string? DisplayMemberPath
     {
         get => (string?)GetValue(DisplayMemberPathProperty);
         set => SetValue(DisplayMemberPathProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond du segment actif.")]
     public Brush? SelectedBackground
     {
         get => (Brush?)GetValue(SelectedBackgroundProperty);
         set => SetValue(SelectedBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Texte du segment actif.")]
     public Brush? SelectedForeground
     {
         get => (Brush?)GetValue(SelectedForegroundProperty);
         set => SetValue(SelectedForegroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond d'un segment au survol (les segments non actifs seulement).")]
     public Brush? HoverBackground
     {
         get => (Brush?)GetValue(HoverBackgroundProperty);
         set => SetValue(HoverBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du groupe (les coins EXTÉRIEURS seulement : les coins intérieurs des segments restent carrés quand ils sont collés).")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("L'espacement entre deux segments, en px.")]
     public double SegmentSpacing
     {
         get => (double)GetValue(SegmentSpacingProperty);
         set => SetValue(SegmentSpacingProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Le sens des segments : Horizontal (défaut, côte à côte) ou Vertical (empilés).")]
     public Orientation Orientation
     {
         get => (Orientation)GetValue(OrientationProperty);
         set => SetValue(OrientationProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Rayon de flou du néon.")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Taille (largeur et hauteur, en px) des images des segments.")]
     public double ImageSize
     {
         get => (double)GetValue(ImageSizeProperty);
         set => SetValue(ImageSizeProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Écart horizontal entre l'image et le texte, en px, quand un segment a les deux.")]
     public double ImageSpacing
     {
         get => (double)GetValue(ImageSpacingProperty);
         set => SetValue(ImageSpacingProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte de la pastille (contrat badge v38, comme le Néon).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -702,6 +742,8 @@ public class SegmentedControlCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -711,6 +753,8 @@ public class SegmentedControlCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);

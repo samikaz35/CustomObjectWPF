@@ -676,84 +676,112 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("La liste des éléments à proposer.")]
     public System.Collections.IEnumerable ItemsSource
     {
         get => (System.Collections.IEnumerable)GetValue(ItemsSourceProperty);
         set => SetValue(ItemsSourceProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Chemin de la propriété à afficher pour chaque élément (ex.")]
     public string DisplayMemberPath
     {
         get => (string)GetValue(DisplayMemberPathProperty);
         set => SetValue(DisplayMemberPathProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Comment le texte tapé filtre les suggestions : Contains (défaut : la suggestion contient le texte) ou StartsWith (la suggestion commence par le texte).")]
     public AutoCompleteFilterMode FilterMode
     {
         get => (AutoCompleteFilterMode)GetValue(FilterModeProperty);
         set => SetValue(FilterModeProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Nombre max de suggestions affichées.")]
     public int MaxSuggestions
     {
         get => (int)GetValue(MaxSuggestionsProperty);
         set => SetValue(MaxSuggestionsProperty, value);
     }
 
+    [Category("Données")]
+    [Description("La liste de suggestions est-elle ouverte ? (lecture/écriture en code/XAML, comme IsDropDownOpen du ComboBoxCustom.) La Popup s'ouvre toute seule quand il y a des suggestions pendant qu'on tape ; la mettre à vrai sans suggestion ne montre qu'une liste vide.")]
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Hauteur max de la liste de suggestions (au-delà, elle défile).")]
     public double MaxDropDownHeight
     {
         get => (double)GetValue(MaxDropDownHeightProperty);
         set => SetValue(MaxDropDownHeightProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du champ (et de la liste).")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    [Category("Texte")]
+    [Description("Texte d'aide affiché quand le champ est vide (ex.")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte d'aide.")]
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond d'une suggestion dans la liste.")]
     public Brush SuggestionBackground
     {
         get => (Brush)GetValue(SuggestionBackgroundProperty);
         set => SetValue(SuggestionBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte d'une suggestion dans la liste.")]
     public Brush SuggestionForeground
     {
         get => (Brush)GetValue(SuggestionForegroundProperty);
         set => SetValue(SuggestionForegroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond de la suggestion surlignée (flèches / souris) dans la liste.")]
     public Brush SelectedSuggestionBackground
     {
         get => (Brush)GetValue(SelectedSuggestionBackgroundProperty);
         set => SetValue(SelectedSuggestionBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte de la suggestion surlignée dans la liste.")]
     public Brush SelectedSuggestionForeground
     {
         get => (Brush)GetValue(SelectedSuggestionForegroundProperty);
@@ -762,36 +790,48 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     // ---- Dropdown (nouveau v38) ----
 
+    [Category("Apparence")]
+    [Description("Fond du cadre du dropdown (la boite autour de la liste).")]
     public Brush? DropdownBackground
     {
         get => (Brush?)GetValue(DropdownBackgroundProperty);
         set => SetValue(DropdownBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure du cadre du dropdown.")]
     public Brush? DropdownBorderBrush
     {
         get => (Brush?)GetValue(DropdownBorderBrushProperty);
         set => SetValue(DropdownBorderBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Epaisseur de la bordure du cadre du dropdown.")]
     public Thickness DropdownBorderThickness
     {
         get => (Thickness)GetValue(DropdownBorderThicknessProperty);
         set => SetValue(DropdownBorderThicknessProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du cadre du dropdown.")]
     public CornerRadius? DropdownCornerRadius
     {
         get => (CornerRadius?)GetValue(DropdownCornerRadiusProperty);
         set => SetValue(DropdownCornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond d'une suggestion quand la souris est dessus.")]
     public Brush SuggestionHoverBackground
     {
         get => (Brush)GetValue(SuggestionHoverBackgroundProperty);
         set => SetValue(SuggestionHoverBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte d'une suggestion quand la souris est dessus.")]
     public Brush SuggestionHoverForeground
     {
         get => (Brush)GetValue(SuggestionHoverForegroundProperty);
@@ -802,72 +842,96 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     // transmises au ScrollViewerCustom interne du template de la
     // liste (voir BuildDropDownListTemplate).
 
+    [Category("Apparence")]
+    [Description("Couleur de la pastille de la scrollbar de la liste de suggestions.")]
     public Brush ScrollBarThumbBrush
     {
         get => (Brush)GetValue(ScrollBarThumbBrushProperty);
         set => SetValue(ScrollBarThumbBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la piste de la scrollbar de la liste de suggestions.")]
     public Brush ScrollBarTrackBrush
     {
         get => (Brush)GetValue(ScrollBarTrackBrushProperty);
         set => SetValue(ScrollBarTrackBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la pastille de la scrollbar de la liste de suggestions au survol.")]
     public Brush ScrollBarHoverBrush
     {
         get => (Brush)GetValue(ScrollBarHoverBrushProperty);
         set => SetValue(ScrollBarHoverBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la pastille de la scrollbar de la liste de suggestions pendant le drag.")]
     public Brush ScrollBarPressedBrush
     {
         get => (Brush)GetValue(ScrollBarPressedBrushProperty);
         set => SetValue(ScrollBarPressedBrushProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Largeur de la scrollbar de la liste de suggestions, en px.")]
     public double ScrollBarWidth
     {
         get => (double)GetValue(ScrollBarWidthProperty);
         set => SetValue(ScrollBarWidthProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis de la pastille de la scrollbar de la liste de suggestions.")]
     public CornerRadius ScrollBarCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
         set => SetValue(ScrollBarCornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis de la PISTE de la scrollbar de la liste de suggestions (la barre extérieure, pas la pastille).")]
     public CornerRadius ScrollBarTrackCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
         set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Opacité de la scrollbar de la liste de suggestions (0 = invisible, 1 = opaque).")]
     public double ScrollBarOpacity
     {
         get => (double)GetValue(ScrollBarOpacityProperty);
         set => SetValue(ScrollBarOpacityProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche des flèches aux deux bouts de la scrollbar de la liste de suggestions (haut / bas) pour défiler ligne par ligne.")]
     public bool ShowArrowButtons
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
         set => SetValue(ShowArrowButtonsProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond des flèches de la scrollbar de la liste de suggestions (quand ShowArrowButtons est vrai).")]
     public Brush? ScrollBarArrowBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
         set => SetValue(ScrollBarArrowBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond des flèches de la scrollbar de la liste de suggestions quand la souris est dessus.")]
     public Brush? ScrollBarArrowHoverBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
         set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur des triangles des flèches de la scrollbar de la liste de suggestions (quand ShowArrowButtons est vrai).")]
     public Brush? ScrollBarArrowForeground
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
@@ -876,24 +940,32 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     // ---- Badge (nouveau v38) ----
 
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Le coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -903,6 +975,8 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -912,24 +986,29 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);

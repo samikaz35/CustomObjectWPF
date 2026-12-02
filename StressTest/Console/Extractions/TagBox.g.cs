@@ -1,21 +1,21 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de TagBoxCustom.cs:976 le 2026-12-02 — adaptations : plafonds de sécurité (v59, lot 2C : tag 1024, lot 1000 ajouts / 10000 morceaux, total 5000 ; lot 3B : refusés 100000), verbatim.
-// Extrait de TagBoxCustom.cs:1006 le 2026-12-02 — adaptations : verbatim (miroir de présence O(1), v59 lot 2C).
-// Extrait de TagBoxCustom.cs:1019 le 2026-12-02 — adaptations : verbatim.
-// Extrait de TagBoxCustom.cs:1026 le 2026-12-02 — adaptations : verbatim.
-// Extrait de TagBoxCustom.cs:1038 le 2026-12-02 — adaptations : verbatim (présence O(1) + filet de resynchronisation).
-// Extrait de TagBoxCustom.cs:1054 le 2026-12-02 — adaptations : verbatim sauf visibilité (rognage par indices + longueur max, v59 lots 2C/3B : aucun candidat géant matérialisé).
-// Extrait de TagBoxCustom.cs:1070 le 2026-12-02 — adaptations : verbatim sauf visibilité (MaxTags borné au plafond total).
-// Extrait de TagBoxCustom.cs:1079 le 2026-12-02 — adaptations : verbatim sauf visibilité (plages des morceaux sans matérialisation, v59 lot 3B : bornage avant allocation).
-// Extrait de TagBoxCustom.cs:1106 le 2026-12-02 — adaptations : verbatim sauf visibilité (découpage paresseux borné, v59 lot 2C : même résultat que Split, sans le tableau complet ; réimplémenté sur DecouperEnPlages au lot 3B).
-// Extrait de TagBoxCustom.cs:1214 le 2026-12-02 — adaptations : verbatim sauf visibilité (texte de pastille plafonné).
-// Extrait de TagBoxCustom.cs:1119 le 2026-12-02 — adaptations : verbatim sauf visibilité (séparateur du candidat de collage virtuel, v59 lot 3B).
-// Extrait de TagBoxCustom.cs:1143 le 2026-12-02 — adaptations : verbatim sauf visibilité (morceaux du collage bornés avant allocation, v59 lot 3B : candidat jamais matérialisé).
-// Extrait de TagBoxCustom.cs:1331 le 2026-12-02 — adaptations : verbatim + MiroirAjouter(tag) et RebuildTags() après l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged met le miroir à jour puis RebuildTags, suspendu pendant un lot v58).
-// Extrait de TagBoxCustom.cs:1371 le 2026-12-02 — adaptations : verbatim (v58 : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages).
-// Extrait de TagBoxCustom.cs:1411 le 2026-12-02 — adaptations : verbatim + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
+// Extrait de TagBoxCustom.cs:1038 le 2026-12-02 — adaptations : plafonds de sécurité (v59, lot 2C : tag 1024, lot 1000 ajouts / 10000 morceaux, total 5000 ; lot 3B : refusés 100000), verbatim.
+// Extrait de TagBoxCustom.cs:1068 le 2026-12-02 — adaptations : verbatim (miroir de présence O(1), v59 lot 2C).
+// Extrait de TagBoxCustom.cs:1081 le 2026-12-02 — adaptations : verbatim.
+// Extrait de TagBoxCustom.cs:1088 le 2026-12-02 — adaptations : verbatim.
+// Extrait de TagBoxCustom.cs:1100 le 2026-12-02 — adaptations : verbatim (présence O(1) + filet de resynchronisation).
+// Extrait de TagBoxCustom.cs:1116 le 2026-12-02 — adaptations : verbatim sauf visibilité (rognage par indices + longueur max, v59 lots 2C/3B : aucun candidat géant matérialisé).
+// Extrait de TagBoxCustom.cs:1132 le 2026-12-02 — adaptations : verbatim sauf visibilité (MaxTags borné au plafond total).
+// Extrait de TagBoxCustom.cs:1141 le 2026-12-02 — adaptations : verbatim sauf visibilité (plages des morceaux sans matérialisation, v59 lot 3B : bornage avant allocation).
+// Extrait de TagBoxCustom.cs:1168 le 2026-12-02 — adaptations : verbatim sauf visibilité (découpage paresseux borné, v59 lot 2C : même résultat que Split, sans le tableau complet ; réimplémenté sur DecouperEnPlages au lot 3B).
+// Extrait de TagBoxCustom.cs:1276 le 2026-12-02 — adaptations : verbatim sauf visibilité (texte de pastille plafonné).
+// Extrait de TagBoxCustom.cs:1181 le 2026-12-02 — adaptations : verbatim sauf visibilité (séparateur du candidat de collage virtuel, v59 lot 3B).
+// Extrait de TagBoxCustom.cs:1205 le 2026-12-02 — adaptations : verbatim sauf visibilité (morceaux du collage bornés avant allocation, v59 lot 3B : candidat jamais matérialisé).
+// Extrait de TagBoxCustom.cs:1393 le 2026-12-02 — adaptations : verbatim + MiroirAjouter(tag) et RebuildTags() après l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged met le miroir à jour puis RebuildTags, suspendu pendant un lot v58).
+// Extrait de TagBoxCustom.cs:1433 le 2026-12-02 — adaptations : verbatim (v58 : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages).
+// Extrait de TagBoxCustom.cs:1473 le 2026-12-02 — adaptations : verbatim + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
 // Extrait de TagBoxCustom.cs:319 le 2026-12-02 — adaptations : verbatim sauf visibilité (NaN/infini/négatif -> 0, v58).
-// Extrait de TagBoxCustom.cs:1972 le 2026-12-02 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
+// Extrait de TagBoxCustom.cs:2034 le 2026-12-02 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
 // Extrait de TagBoxCustom.cs:213 le 2026-12-02 — adaptations : plafond du texte d'aide (v59, lot 3B : 256 caractères), verbatim sauf visibilité.
 // Extrait de TagBoxCustom.cs:218 le 2026-12-02 — adaptations : verbatim sauf visibilité (watermark plafonné, v59 lot 3B).
 

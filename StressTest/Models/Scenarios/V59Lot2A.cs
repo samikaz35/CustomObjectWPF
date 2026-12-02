@@ -56,7 +56,7 @@ public sealed class L2A01PresetsPlafonnes : ScenarioBase
         await ctx.AttendreAsync(120);
 
         ctx.Verifier(picker.IsDropDownOpen, "ColorPicker : Popup non ouverte");
-        Popup? popup = ValAide.Partie<Popup>(picker, "popup");
+        Popup? popup = ValAide.Partie<Popup>(picker, "PART_Popup");
         ctx.Verifier(popup?.Child != null, "ColorPicker : Popup ou son contenu introuvable");
         List<Button> pastilles = ValAide.TrouverTous<Button>(popup!.Child!)
             .Where(b => b.Tag is Color).ToList();

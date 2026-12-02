@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ListBoxCustom.cs:869 le 2026-12-02 — adaptations : verbatim sauf visibilité (résolution de chemin sur l'item : pointés, indexeurs, getters gardés, v58).
-// Extrait de ListBoxCustom.cs:911 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de ListBoxCustom.cs:922 le 2026-12-02 — adaptations : verbatim sauf visibilité (propriété publique, repli dictionnaire, getter qui lève -> refusé).
-// Extrait de ListBoxCustom.cs:950 le 2026-12-02 — adaptations : verbatim sauf visibilité (IList, IDictionary, indexeur Item).
-// Extrait de ListBoxCustom.cs:994 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de ListBoxCustom.cs:1024 le 2026-12-02 — adaptations : verbatim sauf visibilité (valeur -> texte, ToString gardé).
+// Extrait de ListBoxCustom.cs:921 le 2026-12-02 — adaptations : verbatim sauf visibilité (résolution de chemin sur l'item : pointés, indexeurs, getters gardés, v58).
+// Extrait de ListBoxCustom.cs:963 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de ListBoxCustom.cs:974 le 2026-12-02 — adaptations : verbatim sauf visibilité (propriété publique, repli dictionnaire, getter qui lève -> refusé).
+// Extrait de ListBoxCustom.cs:1002 le 2026-12-02 — adaptations : verbatim sauf visibilité (IList, IDictionary, indexeur Item).
+// Extrait de ListBoxCustom.cs:1046 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de ListBoxCustom.cs:1076 le 2026-12-02 — adaptations : verbatim sauf visibilité (valeur -> texte, ToString gardé).
 
 #nullable enable
 

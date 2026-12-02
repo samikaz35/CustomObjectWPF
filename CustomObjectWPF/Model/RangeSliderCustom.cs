@@ -153,9 +153,41 @@ public delegate void RangeDragCompletedEventHandler(object sender, RangeDragComp
 ///   &lt;custom:RangeSliderCustom LowerValue="20" UpperValue="80" /&gt;
 ///   &lt;custom:RangeSliderCustom Minimum="0" Maximum="200" LowerValue="20" UpperValue="80" /&gt;
 /// En code : double bas = monSlider.LowerValue; monSlider.UpperValue = 90;
+///
+/// Template en XAML (Model/RangeSliderCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59 lot 5B) : l'orientation est gérée
+/// par un trigger du template (avant la v59, le template était
+/// reconstruit en code quand Orientation changeait). Les
+/// parties nommées PART_... sont le contrat du template (voir
+/// [TemplatePart] ci-dessous). Le sous-template des pastilles
+/// est une ressource XAML partagée : WPF instancie un arbre
+/// visuel par pastille et la taille explicite de chaque
+/// pastille (fix v38) est posée sur les Thumb eux-mêmes, donc
+/// le partage de l'objet template ne réintroduit pas le
+/// défaut v38 (taille lue seulement dans le template). Le
+/// positionnement piste / plage / pastilles reste en code
+/// (PositionThumbs).
 /// </summary>
+[TemplatePart(Name = "PART_RangeGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_TrackBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_FillBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_FrameBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_LowerThumb", Type = typeof(Thumb))]
+[TemplatePart(Name = "PART_UpperThumb", Type = typeof(Thumb))]
+[TemplatePart(Name = "PART_ValuesLabel", Type = typeof(TextBlock))]
 public class RangeSliderCustom : Control
 {
+    // v59 : le template vit en XAML (Model/RangeSliderCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur RangeSliderCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static RangeSliderCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(RangeSliderCustom),
+            new FrameworkPropertyMetadata(typeof(RangeSliderCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -331,8 +363,9 @@ public class RangeSliderCustom : Control
     /// <summary>
     /// Sens du slider : Horizontal (défaut) ou Vertical.
     /// Control n'a pas d'Orientation (contrairement à Slider) :
-    /// elle est déclarée ici. Changer l'Orientation reconstruit
-    /// le template (comme le SliderCustom).
+    /// elle est déclarée ici. Changer l'Orientation échange
+    /// les alignements par trigger du template XAML (comme le
+    /// SliderCustom, v59).
     /// </summary>
     public static readonly DependencyProperty OrientationProperty =
         DependencyProperty.Register(
@@ -344,14 +377,17 @@ public class RangeSliderCustom : Control
     /// <summary>
     /// Coins arrondis de la piste, de la plage et des pastilles.
     /// Défaut : 1000 = pilule (comme la piste du SliderCustom).
-    /// 0 = coins vifs.
+    /// 0 = coins vifs. Un coin non fini ou négatif est ramené
+    /// à 0 par coercition (v59, lot 5B — même garde que le
+    /// SliderCustom, W8 : la Border ne reçoit jamais un rayon
+    /// illisible) ; les valeurs finies >= 0 passent inchangées.
     /// </summary>
     public static readonly DependencyProperty CornerRadiusProperty =
         DependencyProperty.Register(
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(new CornerRadius(1000)));
+            new PropertyMetadata(new CornerRadius(1000), null, CoerceCornerRadius));
 
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
@@ -580,24 +616,32 @@ public class RangeSliderCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("La plus petite valeur possible.")]
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
         set => SetValue(MinimumProperty, value);
     }
 
+    [Category("Données")]
+    [Description("La plus grande valeur possible.")]
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty);
         set => SetValue(MaximumProperty, value);
     }
 
+    [Category("Données")]
+    [Description("La borne basse de la plage (bindable dans les deux sens).")]
     public double LowerValue
     {
         get => (double)GetValue(LowerValueProperty);
         set => SetValue(LowerValueProperty, value);
     }
 
+    [Category("Données")]
+    [Description("La borne haute de la plage (bindable dans les deux sens).")]
     public double UpperValue
     {
         get => (double)GetValue(UpperValueProperty);
@@ -607,6 +651,8 @@ public class RangeSliderCustom : Control
     /// <summary>
     /// Pas des flèches du clavier (nouveau v54). Défaut : 1.
     /// </summary>
+    [Category("Données")]
+    [Description("Pas des flèches du clavier (nouveau v54).")]
     public double SmallChange
     {
         get => (double)GetValue(SmallChangeProperty);
@@ -616,30 +662,40 @@ public class RangeSliderCustom : Control
     /// <summary>
     /// Pas de PgHaut / PgBas au clavier (nouveau v54). Défaut : 10.
     /// </summary>
+    [Category("Données")]
+    [Description("Pas de PgHaut / PgBas au clavier (nouveau v54).")]
     public double LargeChange
     {
         get => (double)GetValue(LargeChangeProperty);
         set => SetValue(LargeChangeProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la plage entre les deux pastilles.")]
     public Brush? FillBrush
     {
         get => (Brush?)GetValue(FillBrushProperty);
         set => SetValue(FillBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la piste (toute la barre).")]
     public Brush? TrackBrush
     {
         get => (Brush?)GetValue(TrackBrushProperty);
         set => SetValue(TrackBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur des deux pastilles.")]
     public Brush? ThumbBrush
     {
         get => (Brush?)GetValue(ThumbBrushProperty);
         set => SetValue(ThumbBrushProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Diamètre (en px) des pastilles.")]
     public double ThumbSize
     {
         get => (double)GetValue(ThumbSizeProperty);
@@ -650,24 +706,32 @@ public class RangeSliderCustom : Control
     /// Affiche une bulle avec la valeur pendant qu'on glisse une
     /// pastille. Faux par défaut.
     /// </summary>
+    [Category("Comportement")]
+    [Description("Affiche une bulle avec la valeur pendant qu'on glisse une pastille.")]
     public bool ValueTooltip
     {
         get => (bool)GetValue(ValueTooltipProperty);
         set => SetValue(ValueTooltipProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Format des valeurs dans les bulles (ex.")]
     public string? ValueTooltipFormat
     {
         get => (string?)GetValue(ValueTooltipFormatProperty);
         set => SetValue(ValueTooltipFormatProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond des bulles de valeur.")]
     public Brush ValueTooltipBackground
     {
         get => (Brush)GetValue(ValueTooltipBackgroundProperty);
         set => SetValue(ValueTooltipBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte des bulles de valeur.")]
     public Brush ValueTooltipForeground
     {
         get => (Brush)GetValue(ValueTooltipForegroundProperty);
@@ -706,6 +770,8 @@ public class RangeSliderCustom : Control
         if (d is RangeSliderCustom control) control.RefreshValuesLabel();
     }
 
+    [Category("Comportement")]
+    [Description("Une seule bulle pour la plage entière (« 20 – 80 ») au lieu d'une bulle par pastille.")]
     public bool ValueTooltipCombined
     {
         get => (bool)GetValue(ValueTooltipCombinedProperty);
@@ -716,6 +782,8 @@ public class RangeSliderCustom : Control
     /// Affiche en permanence un label « basse – haute » sous le slider.
     /// Faux par défaut.
     /// </summary>
+    [Category("Comportement")]
+    [Description("Affiche en permanence un label « basse – haute » sous le slider.")]
     public bool ShowValuesLabel
     {
         get => (bool)GetValue(ShowValuesLabelProperty);
@@ -725,54 +793,70 @@ public class RangeSliderCustom : Control
     /// <summary>
     /// Sens du slider : Horizontal (défaut) ou Vertical.
     /// </summary>
+    [Category("Disposition")]
+    [Description("Sens du slider : Horizontal (défaut) ou Vertical.")]
     public Orientation Orientation
     {
         get => (Orientation)GetValue(OrientationProperty);
         set => SetValue(OrientationProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis de la piste, de la plage et des pastilles.")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Rayon de flou du néon.")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Le coin où se pose la pastille badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -782,6 +866,8 @@ public class RangeSliderCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -791,6 +877,8 @@ public class RangeSliderCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
@@ -809,9 +897,10 @@ public class RangeSliderCustom : Control
     private TextBlock? _valuesLabel;
     private Border? _badge; // pastille badge (v38), créée une seule fois
 
-    // Épaisseur de la piste et de la plage, en px (comme le
-    // SliderCustom : TrackHeight = 6 par défaut, ici fixe).
-    private const double TrackThickness = 6.0;
+    // Épaisseur de la piste et de la plage : 6 px, posée dans
+    // le template XAML (comme le TrackHeight par défaut du
+    // SliderCustom ; avant la v59, constante TrackThickness
+    // lue par BuildTemplate).
 
     // Pas du clavier : propriétés SmallChange (flèches, défaut 1)
     // et LargeChange (PgHaut / PgBas, défaut 10) depuis la v54
@@ -831,7 +920,6 @@ public class RangeSliderCustom : Control
 
     public RangeSliderCustom()
     {
-        Template = BuildTemplate();
         // Le contrôle doit pouvoir prendre le focus pour que les
         // flèches marchent après un clic (le clic donne aussi le
         // focus, voir le handler). Assignation directe : c'est un
@@ -961,6 +1049,27 @@ public class RangeSliderCustom : Control
         return double.IsFinite(v) ? Math.Max(0, v) : 18.0;
     }
 
+    // Garde géométrique des rayons (v59, lot 5B — même garde
+    // que SliderCustom.CoerceCornerRadius, v58 W8, RA5.8 :
+    // les deux sliders se comportent pareil) : chaque coin non
+    // fini ou négatif devient 0, pour que les Border de la
+    // piste, de la plage et des pastilles ne reçoivent jamais
+    // un rayon illisible (géométrie non finie). Un CornerRadius
+    // ne peut pas contenir de NaN (son constructeur le
+    // refuse) ; l'infini, lui, passait jusqu'ici sans garde.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+    {
+        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+    }
+
     // Pas du clavier (nouveau v54, lot H) : NaN / infini -> défaut
     // (un pas NaN donnerait une cible NaN, que la coercition des
     // valeurs transformerait en saut à la borne). Négatif et 0
@@ -1032,7 +1141,7 @@ public class RangeSliderCustom : Control
 
     #region Néon (lueur sur la piste, pas de texte à flouter)
 
-    // La lueur est appliquée sur la piste ("trackBorder"), PAS sur
+    // La lueur est appliquée sur la piste ("PART_TrackBorder"), PAS sur
     // le contrôle entier (RA8.1 / RA8.2 : un effet sur le contrôle
     // entier désactive ClearType — ici il n'y a pas de texte, mais
     // la règle reste la même et ça évite une double lueur).
@@ -1094,11 +1203,15 @@ public class RangeSliderCustom : Control
     {
         base.OnPropertyChanged(e);
 
-        // Le layout dépend de l'orientation : on reconstruit le template.
-        // (Changement rare, aucun impact en utilisation normale.)
+        // Le layout dépend de l'orientation : le trigger du
+        // template XAML échange les alignements et les liaisons
+        // (v59 ; avant, le template était reconstruit en code).
+        // Les pastilles se replacent tout de suite ; le
+        // SizeChanged de la piste les recale après le layout si
+        // la taille de la piste a changé dans l'échange.
         if (e.Property == OrientationProperty)
         {
-            Template = BuildTemplate();
+            PositionThumbs();
         }
 
         // ThumbSize influence la course des pastilles : on les
@@ -1132,14 +1245,16 @@ public class RangeSliderCustom : Control
         if (_grid != null) _grid.MouseLeftButtonDown -= Track_MouseDown;
         if (_track != null) _track.SizeChanged -= Track_SizeChanged;
 
-        _track = Template.FindName("trackBorder", this) as Border;
-        _fill = Template.FindName("fillBorder", this) as Border;
-        _lowerThumb = Template.FindName("lowerThumb", this) as Thumb;
-        _upperThumb = Template.FindName("upperThumb", this) as Thumb;
-        _valuesLabel = Template.FindName("valuesLabel", this) as TextBlock;
-        // (Repli : si FindName ne retrouvait pas la grille racine,
-        // on la prend comme premier enfant visuel — c'est elle.)
-        _grid = Template.FindName("rangeGrid", this) as Grid
+        // Parties du template XAML (v59, lot 5B) : contrat
+        // PART_ déclaré par les [TemplatePart] de la classe.
+        _track = GetTemplateChild("PART_TrackBorder") as Border;
+        _fill = GetTemplateChild("PART_FillBorder") as Border;
+        _lowerThumb = GetTemplateChild("PART_LowerThumb") as Thumb;
+        _upperThumb = GetTemplateChild("PART_UpperThumb") as Thumb;
+        _valuesLabel = GetTemplateChild("PART_ValuesLabel") as TextBlock;
+        // (Repli : si GetTemplateChild ne retrouvait pas la grille
+        // racine, on la prend comme premier enfant visuel — c'est elle.)
+        _grid = GetTemplateChild("PART_RangeGrid") as Grid
             ?? (VisualTreeHelper.GetChildrenCount(this) > 0
                 ? VisualTreeHelper.GetChild(this, 0) as Grid
                 : null);
@@ -1165,10 +1280,10 @@ public class RangeSliderCustom : Control
         if (_track != null) _track.SizeChanged += Track_SizeChanged;
 
         // Badge : une seule pastille, créée une fois, rattachée à
-        // la grille racine du template courant (le template est
-        // reconstruit quand l'Orientation change, donc la grille
-        // change aussi — on détache de l'ancienne avant de
-        // rattacher). Ajoutée en dernier : elle est au-dessus
+        // la grille racine du template courant (si le template
+        // est réappliqué, la grille change — on détache de
+        // l'ancienne avant de rattacher). Ajoutée en dernier :
+        // elle est au-dessus
         // des pastilles. IsHitTestVisible = false (côté
         // BadgeHelper) : elle ne bloque pas le clic sur la piste.
         if (_badge == null) _badge = BadgeHelper.CreateBadge();
@@ -1273,6 +1388,16 @@ public class RangeSliderCustom : Control
         double posUpper = ratioUpper * travel;
         double halfThumb = ThumbSize / 2.0;
 
+        // La dimension transversale de la plage est libérée
+        // dans chaque orientation (v59, lot 5B) : l'orientation
+        // est un trigger du template XAML, et une valeur locale
+        // (Width/Height posées ici) gagne sur le setter du
+        // trigger — sans ce ClearValue, la dimension de
+        // l'orientation précédente survivrait à la bascule
+        // (l'ancien template reconstruit repartait d'éléments
+        // neufs, sans valeur locale). ClearValue rend la main
+        // au template (6 px par défaut, ou la valeur d'un
+        // template consommateur) au lieu d'imposer 6 en code.
         if (Orientation == Orientation.Horizontal)
         {
             _lowerThumb.Margin = new Thickness(posLower, 0, 0, 0);
@@ -1280,6 +1405,7 @@ public class RangeSliderCustom : Control
             // Plage : du centre de la basse au centre de la haute.
             _fill.Margin = new Thickness(posLower + halfThumb, 0, 0, 0);
             _fill.Width = Math.Max(0, posUpper - posLower);
+            _fill.ClearValue(FrameworkElement.HeightProperty);
         }
         else
         {
@@ -1289,6 +1415,7 @@ public class RangeSliderCustom : Control
             _lowerThumb.Margin = new Thickness(0, 0, 0, posLower);
             _upperThumb.Margin = new Thickness(0, 0, 0, posUpper);
             _fill.Margin = new Thickness(0, 0, 0, posLower + halfThumb);
+            _fill.ClearValue(FrameworkElement.WidthProperty);
             _fill.Height = Math.Max(0, posUpper - posLower);
         }
     }
@@ -1321,23 +1448,36 @@ public class RangeSliderCustom : Control
         double range = Maximum - Minimum;
         bool isUpper = sender == _upperThumb;
 
-        if (Orientation == Orientation.Horizontal)
+        double? delta = DeltaGlissement(
+            Orientation == Orientation.Horizontal ? e.HorizontalChange : e.VerticalChange,
+            travel, range, Orientation == Orientation.Vertical);
+        // Delta NaN ignoré (v59, lot 5B) : plage infinie et
+        // changement nul sur l'axe du slider (0 × ∞ = NaN)
+        // envoyaient la pastille à la borne par coercition.
+        if (delta.HasValue)
         {
-            double delta = e.HorizontalChange / travel * range;
             // SetCurrentValue : le drag met à jour la source du
             // Binding TwoWay au lieu de le détruire (RA2.5) ; le
             // bornage à l'autre pastille est fait par la coercition.
-            if (isUpper) SetCurrentValue(UpperValueProperty, UpperValue + delta);
-            else SetCurrentValue(LowerValueProperty, LowerValue + delta);
-        }
-        else
-        {
-            // Vers le haut (VerticalChange négatif) = augmenter
-            double delta = -e.VerticalChange / travel * range;
-            if (isUpper) SetCurrentValue(UpperValueProperty, UpperValue + delta);
-            else SetCurrentValue(LowerValueProperty, LowerValue + delta);
+            if (isUpper) SetCurrentValue(UpperValueProperty, UpperValue + delta.Value);
+            else SetCurrentValue(LowerValueProperty, LowerValue + delta.Value);
         }
         PositionValuePopup();
+    }
+
+    // Delta de valeur d'un glissement (v59, lot 5B) :
+    // changement / course × plage, signe inversé en vertical
+    // (vers le haut = augmenter). Null quand le delta vaut
+    // NaN (plage infinie × changement nul) : l'appelant ignore
+    // le pas au lieu de poser NaN, que la coercition
+    // transformerait en saut à la borne. Un delta infini
+    // (plage infinie, changement non nul) passe : la
+    // coercition le borne à l'autre pastille / à la borne,
+    // dans le bon sens. Course <= 0 filtrée par l'appelant.
+    private static double? DeltaGlissement(double changement, double course, double plage, bool vertical)
+    {
+        double delta = (vertical ? -changement : changement) / course * plage;
+        return double.IsNaN(delta) ? null : delta;
     }
 
     private void Track_MouseDown(object sender, MouseButtonEventArgs e)
@@ -1622,246 +1762,17 @@ public class RangeSliderCustom : Control
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        bool vertical = Orientation == Orientation.Vertical;
-
-        // Binding "remonte d'un niveau" : utilisé pour les propriétés
-        // des pastilles, dont le TemplatedParent est le Thumb lui-même.
-        RelativeSource ancestor =
-            new(RelativeSourceMode.FindAncestor, typeof(RangeSliderCustom), 1);
-        RelativeSource templatedParent =
-            new(RelativeSourceMode.TemplatedParent);
-
-
-        FrameworkElementFactory grid = new(typeof(Grid));
-        grid.Name = "rangeGrid";
-        grid.SetValue(Grid.BackgroundProperty, Brushes.Transparent); // zone cliquable
-
-        // Deux rangées (v53, ShowValuesLabel) : le slider (Star : toute
-        // la hauteur, comme avant — la piste reste centrée / étirée
-        // comme sans label) et le label des valeurs (Auto : 0 quand
-        // il est caché). La pastille badge reste dans la rangée 0.
-        FrameworkElementFactory rowSlider = new(typeof(RowDefinition));
-        rowSlider.SetValue(RowDefinition.HeightProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory rowLabel = new(typeof(RowDefinition));
-        rowLabel.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
-        grid.AppendChild(rowSlider);
-        grid.AppendChild(rowLabel);
-
-        if (vertical)
-        {
-            grid.SetBinding(
-                FrameworkElement.MinWidthProperty,
-                new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
-        }
-        else
-        {
-            grid.SetBinding(
-                FrameworkElement.MinHeightProperty,
-                new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
-        }
-
-        // Piste (toute la barre)
-        FrameworkElementFactory track = new(typeof(Border));
-        track.Name = "trackBorder";
-        // Forme pilotée par CornerRadius (binding dynamique)
-        track.SetBinding(
-            Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        track.SetBinding(Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(TrackBrush)) { RelativeSource = templatedParent });
-
-        if (vertical)
-        {
-            track.SetValue(FrameworkElement.WidthProperty, TrackThickness);
-            track.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-            track.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
-        }
-        else
-        {
-            track.SetValue(FrameworkElement.HeightProperty, TrackThickness);
-            track.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            track.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
-        }
-
-        // Plage entre les deux pastilles (positionnée en code :
-        // Marge + Largeur / Hauteur, voir PositionThumbs).
-        FrameworkElementFactory fill = new(typeof(Border));
-        fill.Name = "fillBorder";
-        fill.SetBinding(
-            Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        fill.SetBinding(Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(FillBrush)) { RelativeSource = templatedParent });
-
-        if (vertical)
-        {
-            fill.SetValue(FrameworkElement.WidthProperty, TrackThickness);
-            fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-            fill.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Bottom);
-        }
-        else
-        {
-            fill.SetValue(FrameworkElement.HeightProperty, TrackThickness);
-            fill.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            fill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        }
-
-        // Cadre de piste (audit Bordure v58) : BorderBrush /
-        // BorderThickness héritées de Control encadrent la piste,
-        // comme le SliderCustom (lot D, RA5.8 — les deux sliders se
-        // comportent pareil). Différence de mécanisme : ici la
-        // plage (fillBorder, même épaisseur que la piste) est
-        // dessinée par-dessus la piste ; une bordure posée sur la
-        // piste serait recouverte sur la partie remplie. Le cadre
-        // est donc un Border de la taille de la piste, par-dessus
-        // piste + plage et sous les pastilles (qui portent aussi
-        // la bordure, comme la pastille du SliderCustom). Défauts
-        // null / 0 = aucun cadre visible, comme avant. Il ne capte
-        // pas les clics (le clic de piste écoute la grille).
-        FrameworkElementFactory frame = new(typeof(Border));
-        frame.Name = "frameBorder";
-        frame.SetBinding(
-            Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        frame.SetBinding(
-            Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        frame.SetBinding(
-            Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        frame.SetValue(UIElement.IsHitTestVisibleProperty, false);
-
-        if (vertical)
-        {
-            frame.SetValue(FrameworkElement.WidthProperty, TrackThickness);
-            frame.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-            frame.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
-        }
-        else
-        {
-            frame.SetValue(FrameworkElement.HeightProperty, TrackThickness);
-            frame.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            frame.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
-        }
-
-        // Pastille : template avec bindings vers le RangeSliderCustom.
-        // Une instance de template PAR pastille (fix v38) : les deux
-        // pastilles ne partagent plus le même objet template.
-        Controls.ControlTemplate BuildThumbTemplate()
-        {
-            Controls.ControlTemplate thumbTemplate = new(typeof(Thumb));
-            FrameworkElementFactory thumbBorder = new(typeof(Border));
-            // Forme pilotée par CornerRadius (binding dynamique)
-            thumbBorder.SetBinding(
-                Border.CornerRadiusProperty,
-                new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = ancestor });
-            thumbBorder.SetBinding(Border.BackgroundProperty,
-                new WPF.Data.Binding(nameof(ThumbBrush)) { RelativeSource = ancestor });
-            // Bordure (audit Bordure v58) : même contour hérité que
-            // le cadre de piste, autour de la pastille (comme la
-            // pastille du SliderCustom, lot D).
-            thumbBorder.SetBinding(
-                Border.BorderBrushProperty,
-                new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = ancestor });
-            thumbBorder.SetBinding(
-                Border.BorderThicknessProperty,
-                new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = ancestor });
-            thumbBorder.SetBinding(
-                Border.WidthProperty,
-                new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });
-            thumbBorder.SetBinding(
-                Border.HeightProperty,
-                new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = ancestor });
-            thumbTemplate.VisualTree = thumbBorder;
-            return thumbTemplate;
-        }
-
-        FrameworkElementFactory lowerThumb = new(typeof(Thumb));
-        lowerThumb.Name = "lowerThumb";
-        lowerThumb.SetValue(Thumb.TemplateProperty, BuildThumbTemplate());
-        lowerThumb.SetValue(FrameworkElement.FocusableProperty, false); // le focus reste sur le slider (clavier)
-        // Taille explicite sur la pastille elle-même (fix v38) : sa
-        // taille ne dépend plus seulement des bindings internes de
-        // son template — une pastille à 0 x 0 est invisible et ne
-        // capte pas le drag.
-        lowerThumb.SetBinding(
-            FrameworkElement.WidthProperty,
-            new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
-        lowerThumb.SetBinding(
-            FrameworkElement.HeightProperty,
-            new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory upperThumb = new(typeof(Thumb));
-        upperThumb.Name = "upperThumb";
-        upperThumb.SetValue(Thumb.TemplateProperty, BuildThumbTemplate());
-        upperThumb.SetValue(FrameworkElement.FocusableProperty, false); // le focus reste sur le slider (clavier)
-        upperThumb.SetBinding(
-            FrameworkElement.WidthProperty,
-            new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
-        upperThumb.SetBinding(
-            FrameworkElement.HeightProperty,
-            new WPF.Data.Binding(nameof(ThumbSize)) { RelativeSource = templatedParent });
-
-        if (vertical)
-        {
-            lowerThumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-            lowerThumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Bottom);
-            upperThumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-            upperThumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Bottom);
-        }
-        else
-        {
-            lowerThumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-            lowerThumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            upperThumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-            upperThumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        }
-
-        // Label des valeurs (v53) : sous le slider, centré, caché tant
-        // que ShowValuesLabel est faux (RefreshValuesLabel gère le texte
-        // + la visibilité). Sa taille suit FontSize (hérité du contrôle,
-        // comme le % des ProgressBar) ; sa couleur est Foreground
-        // (héritage, suit le thème via le constructeur).
-        FrameworkElementFactory valuesLabel = new(typeof(TextBlock));
-        valuesLabel.Name = "valuesLabel";
-        valuesLabel.SetValue(Controls.Grid.RowProperty, 1);
-        valuesLabel.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        valuesLabel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        valuesLabel.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 6, 0, 0));
-        valuesLabel.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-
-        // Ordre : piste, plage, pastille basse, pastille haute, label.
-        // La haute est AU-DESSUS quand les deux sont superposées.
-        grid.AppendChild(track);
-        grid.AppendChild(fill);
-        grid.AppendChild(frame);
-        grid.AppendChild(lowerThumb);
-        grid.AppendChild(upperThumb);
-        grid.AppendChild(valuesLabel);
-
-        Controls.ControlTemplate template = new(typeof(RangeSliderCustom));
-        template.VisualTree = grid;
-
-        // Désactivé : contrôle estompé (comme RatingCustom).
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rangeGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
+    // Le template vit en XAML (Model/RangeSliderCustom.xaml,
+    // v59 lot 5B) : grille PART_RangeGrid, piste
+    // PART_TrackBorder, plage PART_FillBorder, cadre
+    // PART_FrameBorder, pastilles PART_LowerThumb /
+    // PART_UpperThumb (sous-template RangeSliderThumbTemplate
+    // en ressource XAML), label PART_ValuesLabel.
+    // L'orientation est gérée par un trigger du template
+    // (avant la v59, le template était reconstruit en code
+    // quand Orientation changeait) ; le positionnement
+    // piste / plage / pastilles reste en code
+    // (PositionThumbs).
 
     #endregion
 }

@@ -113,6 +113,8 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(false, OnShowClearButtonChanged));
 
+    [Category("Comportement")]
+    [Description("Affiche le bouton X (effacer) à droite du champ.")]
     public bool ShowClearButton
     {
         get => (bool)GetValue(ShowClearButtonProperty);
@@ -136,6 +138,8 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(EmbeddedClearIcon(ClearIconBase64), OnClearIconChanged));
 
+    [Category("Comportement")]
+    [Description("Image du X (effacer).")]
     public Media.ImageSource? ClearIcon
     {
         get => (Media.ImageSource?)GetValue(ClearIconProperty);
@@ -157,6 +161,8 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(null, OnClearIconColorChanged));
 
+    [Category("Apparence")]
+    [Description("Couleur du X (teinte).")]
     public Brush? ClearIconColor
     {
         get => (Brush?)GetValue(ClearIconColorProperty);
@@ -179,6 +185,8 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(null, OnClearIconHoverColorChanged));
 
+    [Category("Apparence")]
+    [Description("Couleur du X quand la souris est dessus.")]
     public Brush? ClearIconHoverColor
     {
         get => (Brush?)GetValue(ClearIconHoverColorProperty);
@@ -201,6 +209,8 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(null, OnClearIconHoverBackgroundChanged));
 
+    [Category("Apparence")]
+    [Description("Fond du cercle derrière le X quand la souris est dessus.")]
     public Brush? ClearIconHoverBackground
     {
         get => (Brush?)GetValue(ClearIconHoverBackgroundProperty);
@@ -398,36 +408,46 @@ public class TextBoxCustom : Controls.TextBox
 
     #region Propriétés
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du champ.")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    [Category("Texte")]
+    [Description("Texte d'aide affiché quand le champ est vide (ex.")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte d'aide.")]
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -438,6 +458,8 @@ public class TextBoxCustom : Controls.TextBox
     /// Texte de la pastille de badge (ex. : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -447,6 +469,8 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -457,6 +481,8 @@ public class TextBoxCustom : Controls.TextBox
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -466,6 +492,8 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -475,6 +503,8 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -484,18 +514,23 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Masque de saisie (regex) : le texte doit matcher le pattern EN ENTIER (le pattern est entouré de ^(?:...)$ en interne, pas besoin de mettre les ancres).")]
     public string? InputMask
     {
         get => (string?)GetValue(InputMaskProperty);
@@ -505,35 +540,47 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Lecture seule : posée en code par ValidateText (via la clé).
     /// </summary>
+    [Category("Comportement")]
+    [Description("Lecture seule : posée en code par ValidateText (via la clé).")]
     public bool IsValid
     {
         get => (bool)GetValue(IsValidProperty);
     }
 
+    [Category("Comportement")]
+    [Description("Message affiché sous le champ quand le texte est invalide.")]
     public string? ErrorMessage
     {
         get => (string?)GetValue(ErrorMessageProperty);
         set => SetValue(ErrorMessageProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le texte est invalide.")]
     public Brush? ErrorBorderBrush
     {
         get => (Brush?)GetValue(ErrorBorderBrushProperty);
         set => SetValue(ErrorBorderBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Épaisseur de la bordure quand le texte est invalide (nouveau v53, P23 : comme ErrorBorderBrush, mais pour l'épaisseur).")]
     public Thickness? ErrorBorderThickness
     {
         get => (Thickness?)GetValue(ErrorBorderThicknessProperty);
         set => SetValue(ErrorBorderThicknessProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du message d'erreur sous le champ.")]
     public Brush? ErrorForeground
     {
         get => (Brush?)GetValue(ErrorForegroundProperty);
         set => SetValue(ErrorForegroundProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche ou non le message d'erreur sous le champ.")]
     public bool ShowErrorMessage
     {
         get => (bool)GetValue(ShowErrorMessageProperty);

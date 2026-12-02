@@ -161,6 +161,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(Controls.Orientation.Horizontal, OnVisualPropertyChanged));
 
+    [Category("Disposition")]
+    [Description("L'orientation du trait : Horizontal (défaut, le trait traverse la largeur) ou Vertical (le trait traverse la hauteur).")]
     public Controls.Orientation Orientation
     {
         get => (Controls.Orientation)GetValue(OrientationProperty);
@@ -179,6 +181,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(1.0, OnVisualPropertyChanged));
 
+    [Category("Disposition")]
+    [Description("L'épaisseur du trait, en px.")]
     public double Thickness
     {
         get => (double)GetValue(ThicknessProperty);
@@ -197,6 +201,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(null, OnVisualPropertyChanged));
 
+    [Category("Apparence")]
+    [Description("La couleur du trait.")]
     public Brush? LineBrush
     {
         get => (Brush?)GetValue(LineBrushProperty);
@@ -216,6 +222,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(DividerLineStyle.Solid, OnVisualPropertyChanged));
 
+    [Category("Données")]
+    [Description("Le style du trait : Solid (plein, défaut), Dashed (tirets) ou Dotted (pointillés).")]
     public DividerLineStyle LineStyle
     {
         get => (DividerLineStyle)GetValue(LineStyleProperty);
@@ -244,6 +252,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(null, OnVisualPropertyChanged));
 
+    [Category("Comportement")]
+    [Description("Motif de ligne personnalisé, en texte (ex.")]
     public string? LinePattern
     {
         get => (string?)GetValue(LinePatternProperty);
@@ -266,6 +276,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(null, OnVisualPropertyChanged));
 
+    [Category("Données")]
+    [Description("Le texte affiché au milieu du trait (ex.")]
     public string? Text
     {
         get => (string?)GetValue(TextProperty);
@@ -284,6 +296,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(null, OnVisualPropertyChanged));
 
+    [Category("Apparence")]
+    [Description("La couleur du texte.")]
     public Brush? TextForeground
     {
         get => (Brush?)GetValue(TextForegroundProperty);
@@ -304,6 +318,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(double.NaN, OnVisualPropertyChanged));
 
+    [Category("Disposition")]
+    [Description("Espacement entre le texte et les bouts du trait, en px, dans le sens du trait.")]
     public double TextSpacing
     {
         get => (double)GetValue(TextSpacingProperty);
@@ -324,6 +340,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(new CornerRadius(0), OnVisualPropertyChanged, CoerceCornerRadius));
 
+    [Category("Apparence")]
+    [Description("Coins arrondis de la pastille de texte.")]
     public CornerRadius TextCornerRadius
     {
         get => (CornerRadius)GetValue(TextCornerRadiusProperty);
@@ -347,6 +365,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(null, OnVisualPropertyChanged, CoerceCornerRadius));
 
+    [Category("Apparence")]
+    [Description("Coins arrondis de la zone de texte (nouveau v58, demande de Samuel : « ça devrait arrondir la zone de texte ») : pilote la pastille de texte, comme le CornerRadius des autres contrôles.")]
     public CornerRadius? CornerRadius
     {
         get => (CornerRadius?)GetValue(CornerRadiusProperty);
@@ -388,6 +408,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(null, OnVisualPropertyChanged));
 
+    [Category("Apparence")]
+    [Description("Fond de la pastille de texte.")]
     public Brush? TextBackground
     {
         get => (Brush?)GetValue(TextBackgroundProperty);
@@ -415,6 +437,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(0.0, OnVisualPropertyChanged));
 
+    [Category("Comportement")]
+    [Description("Espace vide (en px) entre le fond de la pastille de texte et le trait, de chaque côté.")]
     public double TextLineGap
     {
         get => (double)GetValue(TextLineGapProperty);
@@ -443,6 +467,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(new WPF.Thickness(8), OnVisualPropertyChanged));
 
+    [Category("Disposition")]
+    [Description("La marge autour du séparateur (l'espace vide entre le trait et ce qui l'entoure).")]
     public WPF.Thickness Spacing
     {
         get => (WPF.Thickness)GetValue(SpacingProperty);

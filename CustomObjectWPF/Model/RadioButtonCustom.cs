@@ -207,12 +207,14 @@ public class RadioButtonCustom : Controls.RadioButton
 
     #region Propriétés
 
+    [Category("Comportement")]
     public Brush BorderHover
     {
         get => (Brush)GetValue(BorderHoverProperty);
         set => SetValue(BorderHoverProperty, value);
     }
 
+    [Category("Apparence")]
     public Brush CheckColor
     {
         get => (Brush)GetValue(CheckColorProperty);
@@ -222,54 +224,69 @@ public class RadioButtonCustom : Controls.RadioButton
     /// <summary>
     /// Fond du cercle au survol. null (défaut) = garde Background.
     /// </summary>
+    [Category("Apparence")]
+    [Description("Fond du cercle au survol.")]
     public Brush? HoverBackground
     {
         get => (Brush?)GetValue(HoverBackgroundProperty);
         set => SetValue(HoverBackgroundProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Diamètre (en px) du cercle.")]
     public double BoxSize
     {
         get => (double)GetValue(BoxSizeProperty);
         set => SetValue(BoxSizeProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Espacement horizontal (en px) entre le cercle et le libellé.")]
     public double BoxSpacing
     {
         get => (double)GetValue(BoxSpacingProperty);
         set => SetValue(BoxSpacingProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -279,6 +296,8 @@ public class RadioButtonCustom : Controls.RadioButton
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -288,12 +307,16 @@ public class RadioButtonCustom : Controls.RadioButton
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);

@@ -1,0 +1,269 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- TabControlCustom — template par défaut (v59, lot 5C).
+         Remplace l'ancien BuildTemplate() en code
+         (FrameworkElementFactory) et l'ancien style d'onglet
+         BuildTabItemStyle() : même structure (grille racine +
+         DockPanel : TabPanel dockée + grille de contenu
+         [Border de fond + PART_SelectedContentHost]), mêmes
+         liaisons, mêmes triggers d'onglet dans le même ordre
+         (survol PUIS sélection : la sélection gagne).
+
+         Le style est BasedOn le style TabControl de WPF : les
+         réglages hérités (focus, clavier, sélection) restent
+         ceux du TabControl de base, seuls le template et le
+         style d'onglet sont redéfinis ici.
+
+         Contrat natif (obligatoire, le code de TabControl le
+         cherche) :
+           PART_SelectedContentHost : ContentPresenter nommé
+             ainsi, ContentSource="SelectedContent" — c'est lui
+             qui affiche le contenu de l'onglet sélectionné.
+           PART_TabPanel : un vrai TabPanel, IsItemsHost="True"
+             (sans ça, les TabItem générés n'apparaissent pas).
+             Au-dessus de la zone de contenu (ZIndex 1) pour que
+             l'onglet sélectionné chevauche de 1 px la bordure
+             du contenu et la recouvre.
+
+         Placement des onglets (haut/bas/gauche/droite) : piloté
+         EN CODE par RefreshTabPosition, comme avant la
+         conversion (l'ancien BuildTemplate ne le faisait pas
+         par triggers) : TabStripPlacement est synchronisée
+         (la TabPanel la lit pour ranger les onglets en ligne
+         ou en colonne) et la TabPanel est re-dockée dans le
+         DockPanel, sans marge côté contenu (les onglets
+         touchent la zone de contenu). Le DockPanel.Dock="Top"
+         ci-dessous est l'état initial (TabPosition=Top).
+
+         Style d'onglet (ressource TabControlCustomItemStyle,
+         posée par un setter du style par défaut) : remplace
+         l'ancien ItemContainerStyle posé en valeur locale par
+         le constructeur. Précédence préservée : un
+         ItemContainerStyle consommateur gagne toujours — un
+         attribut XAML (valeur locale) bat le setter de style,
+         et un setter de Style consommateur aussi. C'est
+         l'équivalent déclaratif de la garde sur la source de
+         valeur du ComboBox (lot 4). Nuance signalée : avant,
+         la valeur locale du constructeur battait aussi un
+         setter de Style consommateur (il était ignoré en
+         silence) ; maintenant le Style consommateur gagne,
+         comportement WPF standard (but du transfert v59).
+         Le style d'onglet est BasedOn le style TabItem de
+         WPF (l'ancien style code, sans BasedOn explicite,
+         héritait du style implicite TabItem au scellage :
+         même base, rendue explicite ici).
+
+         Parties nommées (contrat du template, voir
+         [TemplatePart] dans TabControlCustom.cs) :
+           PART_RootGrid            : Grid racine (support
+                                      structurel ; aucun badge
+                                      sur ce contrôle, le code
+                                      ne la récupère pas)
+           PART_TabPanel            : TabPanel (barre d'onglets,
+                                      fond = TabBackground)
+           PART_ContentBorder       : Border de la zone de
+                                      contenu (porte le Néon ;
+                                      fond ContentBackground
+                                      sinon Background, bordure
+                                      ContentBorderBrush sinon
+                                      BorderBrush, coins côté
+                                      onglets carrés)
+           PART_SelectedContentHost : ContentPresenter du
+                                      contenu sélectionné
+                                      (marge = Padding)
+
+         Dans le template d'onglet, le Border s'appelle
+         « tabBorder » (sans préfixe PART_) : il appartient au
+         template du TabItem, pas à celui du TabControlCustom.
+         Le presenter d'en-tête lie Header / HeaderTemplate /
+         HeaderTemplateSelector explicitement, comme l'ancien
+         code (pas de HeaderStringFormat : écart préexistant
+         conservé, parité). -->
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+    <local:TabSpacingMarginConverter x:Key="TabSpacingMargin"/>
+    <local:TabSelectedBorderThicknessConverter x:Key="TabSelectedBorderThickness"/>
+    <local:TabSelectedMarginConverter x:Key="TabSelectedMargin"/>
+    <local:TabCornerRadiusConverter x:Key="TabCornerRadiusConverter"/>
+    <local:TabContentCornerRadiusConverter x:Key="TabContentCornerRadiusConverter"/>
+    <!-- Fond de l'onglet survolé (non sélectionné) : #FF404040,
+         un peu plus clair que le gris sombre des onglets. -->
+    <SolidColorBrush x:Key="TabHoverBackground" Color="#FF404040"/>
+
+    <!-- Style d'un onglet : couleurs « non sélectionné » en
+         setters (liées au TabControlCustom par AncestorType),
+         template Border + presenter d'en-tête, triggers
+         survol puis sélection. Pas de marge sur le TabItem
+         lui-même : la TabPanel ne tient pas bien compte de la
+         Margin des onglets (fond rogné) — la marge est sur le
+         tabBorder, dans le template. -->
+    <Style x:Key="TabControlCustomItemStyle" TargetType="{x:Type TabItem}"
+           BasedOn="{StaticResource {x:Type TabItem}}">
+        <Setter Property="Background"
+                Value="{Binding UnselectedTabBackground, RelativeSource={RelativeSource AncestorType={x:Type local:TabControlCustom}}}"/>
+        <Setter Property="Foreground"
+                Value="{Binding UnselectedTabForeground, RelativeSource={RelativeSource AncestorType={x:Type local:TabControlCustom}}}"/>
+        <Setter Property="BorderBrush"
+                Value="{Binding TabBorderBrush, RelativeSource={RelativeSource AncestorType={x:Type local:TabControlCustom}}}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding"
+                Value="{Binding TabPadding, RelativeSource={RelativeSource AncestorType={x:Type local:TabControlCustom}}}"/>
+        <Setter Property="FontSize"
+                Value="{Binding TabFontSize, RelativeSource={RelativeSource AncestorType={x:Type local:TabControlCustom}}}"/>
+        <Setter Property="FontWeight"
+                Value="{Binding TabFontWeight, RelativeSource={RelativeSource AncestorType={x:Type local:TabControlCustom}}}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TabItem}">
+                    <Border x:Name="tabBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}"
+                            MinHeight="{Binding TabHeight, RelativeSource={RelativeSource AncestorType={x:Type local:TabControlCustom}}}">
+                        <!-- Marge autour de l'onglet : TabSpacing / 2
+                             dans le sens de la barre (gauche/droite
+                             en Top/Bottom, haut/bas en Left/Right),
+                             donc TabSpacing de jour entre onglets. -->
+                        <Border.Margin>
+                            <MultiBinding Converter="{StaticResource TabSpacingMargin}">
+                                <Binding Path="TabSpacing" RelativeSource="{RelativeSource AncestorType={x:Type local:TabControlCustom}}"/>
+                                <Binding Path="TabPosition" RelativeSource="{RelativeSource AncestorType={x:Type local:TabControlCustom}}"/>
+                            </MultiBinding>
+                        </Border.Margin>
+                        <!-- Coins de l'onglet : carrés côté contenu,
+                             arrondis côté extérieur. -->
+                        <Border.CornerRadius>
+                            <MultiBinding Converter="{StaticResource TabCornerRadiusConverter}">
+                                <Binding Path="CornerRadius" RelativeSource="{RelativeSource AncestorType={x:Type local:TabControlCustom}}"/>
+                                <Binding Path="TabCornerRadius" RelativeSource="{RelativeSource AncestorType={x:Type local:TabControlCustom}}"/>
+                                <Binding Path="TabPosition" RelativeSource="{RelativeSource AncestorType={x:Type local:TabControlCustom}}"/>
+                            </MultiBinding>
+                        </Border.CornerRadius>
+                        <!-- Le TITRE de l'onglet (Header), pas le
+                             contenu de la page : le contenu, c'est
+                             PART_SelectedContentHost. -->
+                        <ContentPresenter Content="{TemplateBinding Header}"
+                                          ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                          ContentTemplateSelector="{TemplateBinding HeaderTemplateSelector}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <!-- Survolé (non sélectionné) : fond un peu
+                             plus clair, texte inchangé (blanc sur
+                             #FF404040 reste lisible). -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="tabBorder" Property="Background"
+                                    Value="{StaticResource TabHoverBackground}"/>
+                        </Trigger>
+                        <!-- Sélectionné : ajouté APRÈS le survol,
+                             donc il gagne sur le survol. Fond et
+                             texte pilotés par le TabControlCustom ;
+                             bordure SelectedTabBorderBrush sinon
+                             TabBorderBrush ; plus de bordure côté
+                             contenu et chevauchement de 1 px :
+                             l'onglet ne fait qu'une surface avec
+                             sa page. -->
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="tabBorder" Property="Background"
+                                    Value="{Binding SelectedTabBackground, RelativeSource={RelativeSource AncestorType={x:Type local:TabControlCustom}}}"/>
+                            <Setter TargetName="tabBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="SelectedTabBorderBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:TabControlCustom}}"/>
+                                        <Binding Path="TabBorderBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:TabControlCustom}}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter Property="Foreground"
+                                    Value="{Binding SelectedTabForeground, RelativeSource={RelativeSource AncestorType={x:Type local:TabControlCustom}}}"/>
+                            <Setter TargetName="tabBorder" Property="BorderThickness">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource TabSelectedBorderThickness}">
+                                        <Binding Path="TabPosition" RelativeSource="{RelativeSource AncestorType={x:Type local:TabControlCustom}}"/>
+                                        <Binding Path="BorderThickness" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter Property="Margin"
+                                    Value="{Binding TabPosition, RelativeSource={RelativeSource AncestorType={x:Type local:TabControlCustom}}, Converter={StaticResource TabSelectedMargin}}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type local:TabControlCustom}" BasedOn="{StaticResource {x:Type TabControl}}">
+        <!-- Style des onglets : un ItemContainerStyle
+             consommateur (attribut XAML ou Style) le remplace
+             normalement (voir l'en-tête). -->
+        <Setter Property="ItemContainerStyle" Value="{StaticResource TabControlCustomItemStyle}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:TabControlCustom}">
+                    <Grid x:Name="PART_RootGrid">
+                        <DockPanel x:Name="rootDock" LastChildFill="True">
+                            <!-- Barre d'onglets : IsItemsHost
+                                 obligatoire (le TabControl y met
+                                 les TabItem générés), au-dessus du
+                                 contenu (ZIndex 1), fond =
+                                 TabBackground (null = transparent,
+                                 la barre ne peint rien). Dock
+                                 initial Top, re-docké en code
+                                 selon TabPosition. -->
+                            <TabPanel x:Name="PART_TabPanel" IsItemsHost="True" Panel.ZIndex="1"
+                                      DockPanel.Dock="Top"
+                                      Background="{TemplateBinding TabBackground}"/>
+                            <!-- Zone de contenu : Border vide (la
+                                 carte, porte le Néon) DERRIÈRE,
+                                 presenter DEVANT — deux frères,
+                                 pas parent/enfant, sinon l'effet
+                                 du fond floute le contenu. -->
+                            <Grid>
+                                <Border x:Name="PART_ContentBorder"
+                                        BorderThickness="{TemplateBinding BorderThickness}">
+                                    <Border.Background>
+                                        <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                            <Binding Path="ContentBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        </MultiBinding>
+                                    </Border.Background>
+                                    <Border.BorderBrush>
+                                        <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                            <Binding Path="ContentBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        </MultiBinding>
+                                    </Border.BorderBrush>
+                                    <!-- Coins du contenu : carrés côté
+                                         onglets, arrondis côté
+                                         extérieur. -->
+                                    <Border.CornerRadius>
+                                        <MultiBinding Converter="{StaticResource TabContentCornerRadiusConverter}">
+                                            <Binding Path="CornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            <Binding Path="TabCornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            <Binding Path="TabPosition" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        </MultiBinding>
+                                    </Border.CornerRadius>
+                                </Border>
+                                <!-- Nom imposé par le TabControl de
+                                     base : ne pas renommer. Marge =
+                                     Padding (le contenu ne touche
+                                     pas les bords de la carte). -->
+                                <ContentPresenter x:Name="PART_SelectedContentHost"
+                                                  ContentSource="SelectedContent"
+                                                  Margin="{TemplateBinding Padding}"/>
+                            </Grid>
+                        </DockPanel>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

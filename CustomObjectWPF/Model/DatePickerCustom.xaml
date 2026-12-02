@@ -1,0 +1,317 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- DatePickerCustom — template par défaut (v59, lot 5A).
+         Remplace l'ancien template construit en code
+         (FrameworkElementFactory) : même structure (grille
+         racine à couches superposées : bordure Néon + contenu
+         [champ de frappe | bouton calendrier] + Popup du
+         calendrier), mêmes liaisons, mêmes triggers dans le
+         même ordre (focus clavier, calendrier ouvert,
+         désactivé).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans DatePickerCustom.cs) :
+           PART_FieldGrid       : Grid racine (le badge y est
+                                  ajouté en code, en
+                                  surimpression ; opacité 0,5
+                                  quand désactivé, par trigger)
+           PART_GlowBorder      : Border fond/bordure (porte le
+                                  Néon ; bordure de focus par
+                                  triggers)
+           PART_Watermark       : TextBlock du texte d'aide
+                                  (visibilité pilotée en code :
+                                  visible seulement champ vide ;
+                                  derrière le champ, ne capte
+                                  pas les clics)
+           PART_DateTextBox     : TextBox de frappe (texte posé
+                                  en code par SyncText, jamais
+                                  lié ; plafond de frappe 64
+                                  caractères, Lot 2A)
+           PART_CalendarButton  : Button calendrier 28x28
+                                  (icône dessinée en formes
+                                  ci-dessous, couleur
+                                  CalendarIconColor sinon
+                                  Foreground)
+           PART_CalendarButtonBorder : Border du sous-template
+                                  du bouton (ressource
+                                  ci-dessous ; voile de survol
+                                  par trigger)
+           PART_CalendarPopup   : Popup du calendrier
+                                  (PlacementTarget posé en
+                                  code ; IsOpen lié TwoWay à
+                                  IsDropDownOpen)
+           PART_DropBorder      : Border cadre du calendrier
+                                  (fond CalendarBackground ou
+                                  blanc ; clip arrondi posé en
+                                  code, v58 item 2 ; largeur
+                                  minimale = largeur du champ,
+                                  P2 v53)
+           PART_Calendar        : Calendar WPF du sélecteur
+                                  (SelectedDate / DisplayDate
+                                  liés TwoWay, FirstDayOfWeek
+                                  lié ; styles de cellules
+                                  transparents ci-dessous)
+
+         Correctif v58 (lignes blanches, VAL-43) : sans style
+         explicite, les cellules du Calendar peignent avec le
+         style du thème Windows (fond et bordure blancs) et
+         dessinent des lignes blanches par-dessus un
+         CalendarBackground coloré. Les trois styles de
+         cellules ci-dessous (jour, mois/année, CalendarItem)
+         imposent fond transparent et bordure 0, sans
+         Template : les surlignages (survol, sélection, jour
+         actuel) du template par défaut restent intacts.
+
+         Largeur minimale du cadre : liée à PART_FieldGrid
+         (ElementName, ActualWidth) — la grille racine remplit
+         le template, c'est la même valeur que le ActualWidth
+         du contrôle que liait l'ancien template code, sans
+         passer par un TemplateBinding sur une propriété en
+         lecture seule (patron ComboBoxCustom, lot 4B). -->
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <!-- Fonds de repli quand CalendarBackground vaut null :
+         blanc pour le cadre de la Popup, transparent pour le
+         Calendar lui-même (c'est alors le blanc du cadre qui
+         se voit). Équivalent XAML des TargetNullValue de
+         l'ancien code, via le convertisseur partagé
+         (patron FilePickerCustom, lot 3). -->
+    <SolidColorBrush x:Key="DatePickerPopupFallback" Color="White"/>
+    <SolidColorBrush x:Key="DatePickerCalendarFallback" Color="Transparent"/>
+
+    <!-- Cellules de jour transparentes, sans bordure (v58,
+         VAL-43) : seul CalendarBackground se voit. Aucun
+         BasedOn, aucun Template : exactement les trois
+         setters de l'ancien style construit en code. -->
+    <Style x:Key="DatePickerCalendarDayButtonStyle" TargetType="CalendarDayButton">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+
+    <!-- Boutons mois/année (vue année) : même traitement. -->
+    <Style x:Key="DatePickerCalendarButtonStyle" TargetType="CalendarButton">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+
+    <!-- Fond interne du CalendarItem : rien ne repeint du
+         blanc par-dessus CalendarBackground. -->
+    <Style x:Key="DatePickerCalendarItemStyle" TargetType="CalendarItem">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- Sous-template du bouton calendrier : fond transparent,
+         léger voile noir au survol, contenu (l'icône) centré.
+         Converti de l'ancien template de bouton construit en
+         code ; aucun coin arrondi, comme avant. -->
+    <ControlTemplate x:Key="DatePickerCalendarButtonTemplate" TargetType="Button">
+        <Border x:Name="PART_CalendarButtonBorder" Background="Transparent">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+            <!-- Survol : léger voile noir (visible sur fond clair : le champ est blanc par défaut). -->
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="PART_CalendarButtonBorder" Property="Background" Value="#1F000000"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style TargetType="{x:Type local:DatePickerCustom}" BasedOn="{StaticResource {x:Type Control}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:DatePickerCustom}">
+                    <Grid x:Name="PART_FieldGrid">
+                        <!-- Couche fond/bordure : c'est elle qui porte la lueur néon. -->
+                        <Border x:Name="PART_GlowBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
+                        <!-- Contenu : [champ de frappe | bouton calendrier].
+                             Marge = le Padding du contrôle (rien ne touche
+                             les coins arrondis). -->
+                        <Grid Margin="{TemplateBinding Padding}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <!-- Texte d'aide : visible seulement quand le champ
+                                 est vide (code). Derrière le champ (ajouté
+                                 avant) pour que le texte tapé passe dessus ;
+                                 ne capte pas les clics. Toujours un peu
+                                 transparent (0,6), comme un placeholder. -->
+                            <TextBlock x:Name="PART_Watermark" Grid.Column="0"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False" Visibility="Collapsed" Opacity="0.6"
+                                       Text="{TemplateBinding Watermark}"
+                                       Foreground="{TemplateBinding WatermarkColor}"
+                                       FontSize="{TemplateBinding FontSize}"/>
+                            <!-- Champ de frappe : texte posé en code (SyncText),
+                                 pas lié. Fond transparent, sans bordure :
+                                 c'est PART_GlowBorder qui fait le cadre.
+                                 Plafond de frappe 64 (Lot 2A) : borne la
+                                 frappe et le collage, pas les poses de
+                                 SyncText. -->
+                            <TextBox x:Name="PART_DateTextBox" Grid.Column="0"
+                                     Background="Transparent" BorderThickness="0" Padding="0"
+                                     MaxLength="64" FocusVisualStyle="{x:Null}"
+                                     VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                     Foreground="{TemplateBinding Foreground}"
+                                     FontSize="{TemplateBinding FontSize}"/>
+                            <!-- Bouton calendrier : 28x28, icône dessinée en
+                                 formes (aucune image externe), à droite du
+                                 champ. Couleur de l'icône :
+                                 CalendarIconColor, sinon Foreground. -->
+                            <Button x:Name="PART_CalendarButton" Grid.Column="1"
+                                    Width="28" Height="28"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,4,0"
+                                    Template="{StaticResource DatePickerCalendarButtonTemplate}">
+                                <Canvas Width="16" Height="16">
+                                    <!-- Les 2 anneaux (2x4, en haut, ils dépassent du cadre). -->
+                                    <Rectangle Width="2" Height="4" Canvas.Left="4" Canvas.Top="0">
+                                        <Rectangle.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="CalendarIconColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                    <Rectangle Width="2" Height="4" Canvas.Left="10" Canvas.Top="0">
+                                        <Rectangle.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="CalendarIconColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                    <!-- Le cadre (16x12, coins légèrement arrondis,
+                                         bordure fine, fond transparent). -->
+                                    <Rectangle Width="16" Height="12" Canvas.Left="0" Canvas.Top="2"
+                                               RadiusX="2" RadiusY="2" StrokeThickness="1" Fill="Transparent">
+                                        <Rectangle.Stroke>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="CalendarIconColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </Rectangle.Stroke>
+                                    </Rectangle>
+                                    <!-- La ligne horizontale sous les anneaux. -->
+                                    <Rectangle Width="14" Height="1" Canvas.Left="1" Canvas.Top="6">
+                                        <Rectangle.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="CalendarIconColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                    <!-- Les 3 jours (petits carrés 2x2 dans le bas du cadre). -->
+                                    <Rectangle Width="2" Height="2" Canvas.Left="3" Canvas.Top="10">
+                                        <Rectangle.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="CalendarIconColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                    <Rectangle Width="2" Height="2" Canvas.Left="7" Canvas.Top="10">
+                                        <Rectangle.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="CalendarIconColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                    <Rectangle Width="2" Height="2" Canvas.Left="11" Canvas.Top="10">
+                                        <Rectangle.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="CalendarIconColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                </Canvas>
+                            </Button>
+                        </Grid>
+                        <!-- Calendrier : Popup (StaysOpen faux : un clic
+                             ailleurs ferme) + cadre arrondi + vrai
+                             Calendar WPF. IsOpen lié TwoWay à
+                             IsDropDownOpen, comme avant. -->
+                        <Popup x:Name="PART_CalendarPopup" Placement="Bottom" VerticalOffset="2"
+                               StaysOpen="False" AllowsTransparency="True"
+                               IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <Border x:Name="PART_DropBorder"
+                                    BorderBrush="#FFABADB3" BorderThickness="1"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    MinWidth="{Binding ActualWidth, ElementName=PART_FieldGrid}">
+                                <Border.Background>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="CalendarBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{StaticResource DatePickerPopupFallback}"/>
+                                    </MultiBinding>
+                                </Border.Background>
+                                <!-- Fond du calendrier : il suit CalendarBackground,
+                                     sinon transparent (le blanc du cadre se voit).
+                                     Styles de cellules transparents (v58, VAL-43).
+                                     Le Calendar s'étire à la largeur du cadre :
+                                     seul le tour s'élargit, le calendrier garde
+                                     sa taille. -->
+                                <Calendar x:Name="PART_Calendar" BorderThickness="0"
+                                          CalendarDayButtonStyle="{StaticResource DatePickerCalendarDayButtonStyle}"
+                                          CalendarButtonStyle="{StaticResource DatePickerCalendarButtonStyle}"
+                                          CalendarItemStyle="{StaticResource DatePickerCalendarItemStyle}"
+                                          SelectedDate="{Binding SelectedDate, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          DisplayDate="{Binding DisplayDate, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          FirstDayOfWeek="{TemplateBinding FirstDayOfWeek}">
+                                    <Calendar.Background>
+                                        <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                            <Binding Path="CalendarBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            <Binding Source="{StaticResource DatePickerCalendarFallback}"/>
+                                        </MultiBinding>
+                                    </Calendar.Background>
+                                </Calendar>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie. -->
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Calendrier ouvert : on garde la bordure de focus tant qu'il
+                             est ouvert (le focus est dans la Popup,
+                             IsKeyboardFocusWithin ne le voit plus). -->
+                        <Trigger Property="IsDropDownOpen" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Désactivé : champ estompé. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

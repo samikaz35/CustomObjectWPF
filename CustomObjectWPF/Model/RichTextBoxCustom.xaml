@@ -2,16 +2,184 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
     <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrushConverter" />
-    <!-- Style par défaut de RichTextBoxCustom (v59, lot 1B).
+
+    <!-- RichTextBoxCustom — template par défaut (v59, lots 1B et 5F).
          BasedOn le style de thème de Control : seuls les setters
          d'origine du constructeur (posés en SetCurrentValue/SetValue)
          restent en code ; le template passe en XAML à parité exacte.
+
          Parties : PART_FieldGrid (racine, badge + opacité désactivé),
          PART_GlowBorder (fond/bordure + lueur néon), PART_ToolbarBorder,
-         PART_ToolbarPanel (rempli en code), PART_HamburgerBtn,
-         PART_EditorGrid, PART_InnerBox (éditeur), PART_PreviewBox
-         (aperçu Markdown), PART_Watermark, PART_StatusBorder,
-         PART_StatusText, PART_OverflowPopup, PART_OverflowPanel. -->
+         PART_ToolbarPanel, PART_HamburgerBtn, PART_EditorGrid,
+         PART_InnerBox (éditeur), PART_PreviewBox (aperçu Markdown),
+         PART_Watermark, PART_StatusBorder, PART_StatusText,
+         PART_OverflowPopup, PART_OverflowPanel.
+
+         Barre d'outils (lot 5F) : les 26 éléments de la barre sont
+         déclarés ici, enfants directs de PART_ToolbarPanel, dans
+         l'ordre d'affichage — 2 combos (PART_ComboPolice,
+         PART_ComboTaille), 17 boutons (PART_BtnGras, PART_BtnItalique,
+         PART_BtnSouligne, PART_BtnBarre, PART_BtnCouleurTexte,
+         PART_BtnSurligneur, PART_BtnAlignGauche, PART_BtnAlignCentre,
+         PART_BtnAlignDroite, PART_BtnAlignJustifie, PART_BtnPuces,
+         PART_BtnNumeros, PART_BtnAnnuler, PART_BtnRetablir,
+         PART_BtnEffacer, PART_BtnRecherche, PART_BtnBasculeApercu)
+         et 7 séparateurs (PART_Separateur1 à 7). Sous-parties :
+         PART_TexteBasculeApercu (libellé de la bascule),
+         PART_BarreCouleurTexte et PART_BarreSurligneur (petites
+         barres de couleur sous les « A », repeintes en code).
+         Un template consommateur peut restyler, réordonner ou
+         omettre ces parties : le code câble celles qui existent
+         (handlers, états actifs, infobulles localisées) et le
+         débordement hamburger déplace celles qui sont enfants
+         directs de PART_ToolbarPanel, dans l'ordre déclaré.
+         Une partie omise est simplement absente ; un élément
+         étranger déclaré dans le panneau n'est ni déplacé ni
+         retiré (sa largeur n'est pas mesurée par le débordement).
+
+         Ce qui reste posé en code (frontière du lot 5F, précédents
+         lots 1-4) : ItemsSource des combos (polices du système,
+         tailles), infobulles et libellés (langue embarquée),
+         états actifs et activation selon le mode, les trois
+         popups de la barre (couleur du texte, surligneur,
+         recherche : contenu ColorPickerCustom / champ de
+         recherche, règles d'ouverture et de fermeture) ancrées
+         sur les parties PART_Btn* (CiblePopup repose la cible à
+         chaque ouverture), et le placement de débordement.
+
+         Styles des boutons de la barre (ressources ci-dessous) :
+         réplique exacte de l'ancien style construit en code
+         (CreerStyleBoutonBarre, retiré au lot 5F) — fond et coins
+         liés aux DPs ToolbarButton* de l'ancêtre RichTextBoxCustom
+         (AncestorType, retombées neutres quand les DPs sont null),
+         triggers dans le même ordre : actif (toggle coché),
+         survol, appuyé (dernier = gagne sur le survol), désactivé
+         (opacité 0,5). AncestorType ne traverse pas la frontière
+         d'une Popup (précédent Pagination, lot 2) : dans le menu
+         hamburger, les fonds survol/appuyé/actif retombent comme
+         avant la conversion (même mécanisme, même résultat) ;
+         le Foreground, posé en valeur locale par le code, suit
+         les boutons dans le menu et colore les icônes. -->
+
+    <!-- Retombées neutres des boutons de la barre (DPs
+         ToolbarButton* null) : survol et appuyé semi-transparents
+         (visibles sur fond clair comme sur fond sombre), actif
+         bleu pâle. Mêmes valeurs que les anciens pinceaux en code
+         (ARGB 14/29 000000, C7E8F3). -->
+    <SolidColorBrush x:Key="RichTextBoxToolbarHoverFallbackBrush" Color="#14000000" />
+    <SolidColorBrush x:Key="RichTextBoxToolbarPressedFallbackBrush" Color="#29000000" />
+    <SolidColorBrush x:Key="RichTextBoxToolbarActiveFallbackBrush" Color="#FFC7E8F3" />
+
+    <!-- Style des boutons d'action de la barre : plat (fond
+         transparent), coins ToolbarButtonCornerRadius. -->
+    <Style x:Key="RichTextBoxToolbarButtonStyle" TargetType="{x:Type Button}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="fondBouton"
+                            CornerRadius="{Binding ToolbarButtonCornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}}">
+                        <Border.Background>
+                            <Binding Path="ToolbarButtonBackground"
+                                     RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}">
+                                <Binding.TargetNullValue>
+                                    <SolidColorBrush Color="Transparent" />
+                                </Binding.TargetNullValue>
+                            </Binding>
+                        </Border.Background>
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <!-- Survol : fond ToolbarButtonHoverBackground. -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="fondBouton" Property="Background">
+                                <Setter.Value>
+                                    <Binding Path="ToolbarButtonHoverBackground"
+                                             RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"
+                                             TargetNullValue="{StaticResource RichTextBoxToolbarHoverFallbackBrush}" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Appuyé : fond ToolbarButtonPressedBackground (dernier = gagne sur le survol). -->
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="fondBouton" Property="Background">
+                                <Setter.Value>
+                                    <Binding Path="ToolbarButtonPressedBackground"
+                                             RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"
+                                             TargetNullValue="{StaticResource RichTextBoxToolbarPressedFallbackBrush}" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Désactivé : bouton estompé. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Style des boutons bascule de la barre : même template,
+         plus le fond actif quand le bouton est coché. -->
+    <Style x:Key="RichTextBoxToolbarToggleStyle" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Border x:Name="fondBouton"
+                            CornerRadius="{Binding ToolbarButtonCornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}}">
+                        <Border.Background>
+                            <Binding Path="ToolbarButtonBackground"
+                                     RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}">
+                                <Binding.TargetNullValue>
+                                    <SolidColorBrush Color="Transparent" />
+                                </Binding.TargetNullValue>
+                            </Binding>
+                        </Border.Background>
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <!-- Actif (toggle coché) : fond ToolbarButtonActiveBackground. -->
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="fondBouton" Property="Background">
+                                <Setter.Value>
+                                    <Binding Path="ToolbarButtonActiveBackground"
+                                             RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"
+                                             TargetNullValue="{StaticResource RichTextBoxToolbarActiveFallbackBrush}" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Survol : fond ToolbarButtonHoverBackground. -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="fondBouton" Property="Background">
+                                <Setter.Value>
+                                    <Binding Path="ToolbarButtonHoverBackground"
+                                             RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"
+                                             TargetNullValue="{StaticResource RichTextBoxToolbarHoverFallbackBrush}" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Appuyé : fond ToolbarButtonPressedBackground (dernier = gagne sur le survol). -->
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="fondBouton" Property="Background">
+                                <Setter.Value>
+                                    <Binding Path="ToolbarButtonPressedBackground"
+                                             RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"
+                                             TargetNullValue="{StaticResource RichTextBoxToolbarPressedFallbackBrush}" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Désactivé : bouton estompé. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="{x:Type local:RichTextBoxCustom}"
            BasedOn="{StaticResource {x:Type Control}}">
         <Setter Property="Template">
@@ -39,8 +207,210 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <!-- Éléments de la barre (lot 5F) : déclarés ici,
+                                     dans l'ordre d'affichage. ItemsSource des
+                                     combos, infobulles, états et débordement
+                                     sont posés en code (voir l'en-tête). Les
+                                     formes des icônes lient leur Fill / Stroke
+                                     au Foreground du bouton englobant
+                                     (AncestorType ButtonBase), les icônes
+                                     TextBlock l'héritent. -->
                                 <StackPanel x:Name="PART_ToolbarPanel" Grid.Column="0"
-                                            Orientation="Horizontal" Margin="4,2,4,2" />
+                                            Orientation="Horizontal" Margin="4,2,4,2">
+                                    <!-- Police : ItemsSource (polices du système) en code. -->
+                                    <ComboBox x:Name="PART_ComboPolice" Width="130"
+                                              MaxDropDownHeight="200" Margin="1" />
+                                    <!-- Taille : liste + saisie libre (ItemsSource en code). -->
+                                    <ComboBox x:Name="PART_ComboTaille" Width="64"
+                                              IsEditable="True" MaxDropDownHeight="200" Margin="1" />
+                                    <Border x:Name="PART_Separateur1" Width="1" Height="20" Margin="4"
+                                            VerticalAlignment="Center" Background="#FFE0E0E0" />
+                                    <ToggleButton x:Name="PART_BtnGras" Width="28" Height="28" Margin="1"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <TextBlock Text="B" FontSize="13" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </ToggleButton>
+                                    <ToggleButton x:Name="PART_BtnItalique" Width="28" Height="28" Margin="1"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <TextBlock Text="I" FontSize="13" FontWeight="Normal" FontStyle="Italic"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </ToggleButton>
+                                    <ToggleButton x:Name="PART_BtnSouligne" Width="28" Height="28" Margin="1"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <TextBlock Text="U" FontSize="13" FontWeight="Normal"
+                                                   TextDecorations="Underline"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </ToggleButton>
+                                    <ToggleButton x:Name="PART_BtnBarre" Width="28" Height="28" Margin="1"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <TextBlock Text="S" FontSize="13" FontWeight="Normal"
+                                                   TextDecorations="Strikethrough"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </ToggleButton>
+                                    <Border x:Name="PART_Separateur2" Width="1" Height="20" Margin="4"
+                                            VerticalAlignment="Center" Background="#FFE0E0E0" />
+                                    <!-- « A » gras + barre de couleur courante (repeinte en code). -->
+                                    <Button x:Name="PART_BtnCouleurTexte" Width="28" Height="28" Margin="1"
+                                            Style="{StaticResource RichTextBoxToolbarButtonStyle}">
+                                        <Grid Width="16" Height="16">
+                                            <TextBlock Text="A" FontSize="13" FontWeight="Bold"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Top" />
+                                            <Rectangle x:Name="PART_BarreCouleurTexte" Width="12" Height="3"
+                                                       Fill="Black" HorizontalAlignment="Center"
+                                                       VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                                        </Grid>
+                                    </Button>
+                                    <Button x:Name="PART_BtnSurligneur" Width="28" Height="28" Margin="1"
+                                            Style="{StaticResource RichTextBoxToolbarButtonStyle}">
+                                        <Grid Width="16" Height="16">
+                                            <TextBlock Text="A" FontSize="13" FontWeight="Bold"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Top" />
+                                            <Rectangle x:Name="PART_BarreSurligneur" Width="12" Height="3"
+                                                       Fill="Yellow" HorizontalAlignment="Center"
+                                                       VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                                        </Grid>
+                                    </Button>
+                                    <Border x:Name="PART_Separateur3" Width="1" Height="20" Margin="4"
+                                            VerticalAlignment="Center" Background="#FFE0E0E0" />
+                                    <!-- Alignements : 4 lignes, longueurs selon l'alignement. -->
+                                    <ToggleButton x:Name="PART_BtnAlignGauche" Width="28" Height="28" Margin="1"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Rectangle Width="14" Height="2" Margin="0,1,0,1" HorizontalAlignment="Left"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="10" Height="2" Margin="0,1,0,1" HorizontalAlignment="Left"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="14" Height="2" Margin="0,1,0,1" HorizontalAlignment="Left"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="10" Height="2" Margin="0,1,0,1" HorizontalAlignment="Left"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                        </StackPanel>
+                                    </ToggleButton>
+                                    <ToggleButton x:Name="PART_BtnAlignCentre" Width="28" Height="28" Margin="1"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Rectangle Width="10" Height="2" Margin="0,1,0,1" HorizontalAlignment="Center"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="14" Height="2" Margin="0,1,0,1" HorizontalAlignment="Center"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="10" Height="2" Margin="0,1,0,1" HorizontalAlignment="Center"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="14" Height="2" Margin="0,1,0,1" HorizontalAlignment="Center"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                        </StackPanel>
+                                    </ToggleButton>
+                                    <ToggleButton x:Name="PART_BtnAlignDroite" Width="28" Height="28" Margin="1"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Rectangle Width="10" Height="2" Margin="0,1,0,1" HorizontalAlignment="Right"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="14" Height="2" Margin="0,1,0,1" HorizontalAlignment="Right"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="10" Height="2" Margin="0,1,0,1" HorizontalAlignment="Right"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="14" Height="2" Margin="0,1,0,1" HorizontalAlignment="Right"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                        </StackPanel>
+                                    </ToggleButton>
+                                    <ToggleButton x:Name="PART_BtnAlignJustifie" Width="28" Height="28" Margin="1"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <StackPanel Orientation="Vertical" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Rectangle Width="14" Height="2" Margin="0,1,0,1" HorizontalAlignment="Left"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="14" Height="2" Margin="0,1,0,1" HorizontalAlignment="Left"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="14" Height="2" Margin="0,1,0,1" HorizontalAlignment="Left"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="14" Height="2" Margin="0,1,0,1" HorizontalAlignment="Left"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                        </StackPanel>
+                                    </ToggleButton>
+                                    <Border x:Name="PART_Separateur4" Width="1" Height="20" Margin="4"
+                                            VerticalAlignment="Center" Background="#FFE0E0E0" />
+                                    <!-- Puces : 3 points + 3 lignes. -->
+                                    <ToggleButton x:Name="PART_BtnPuces" Width="28" Height="28" Margin="1"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <Canvas Width="16" Height="16">
+                                            <Ellipse Width="3" Height="3" Canvas.Left="1" Canvas.Top="1"
+                                                     Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="9" Height="2" Canvas.Left="6" Canvas.Top="1.5"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Ellipse Width="3" Height="3" Canvas.Left="1" Canvas.Top="6"
+                                                     Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="9" Height="2" Canvas.Left="6" Canvas.Top="6.5"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Ellipse Width="3" Height="3" Canvas.Left="1" Canvas.Top="11"
+                                                     Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Rectangle Width="9" Height="2" Canvas.Left="6" Canvas.Top="11.5"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                        </Canvas>
+                                    </ToggleButton>
+                                    <!-- Numéros : chiffres 1/2/3 + 3 lignes. -->
+                                    <ToggleButton x:Name="PART_BtnNumeros" Width="28" Height="28" Margin="1"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <Canvas Width="16" Height="16">
+                                            <TextBlock Text="1" FontSize="7" Canvas.Left="0" Canvas.Top="0" />
+                                            <Rectangle Width="8" Height="2" Canvas.Left="7" Canvas.Top="1.5"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <TextBlock Text="2" FontSize="7" Canvas.Left="0" Canvas.Top="5" />
+                                            <Rectangle Width="8" Height="2" Canvas.Left="7" Canvas.Top="6.5"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <TextBlock Text="3" FontSize="7" Canvas.Left="0" Canvas.Top="10" />
+                                            <Rectangle Width="8" Height="2" Canvas.Left="7" Canvas.Top="11.5"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                        </Canvas>
+                                    </ToggleButton>
+                                    <Border x:Name="PART_Separateur5" Width="1" Height="20" Margin="4"
+                                            VerticalAlignment="Center" Background="#FFE0E0E0" />
+                                    <!-- Flèches d'annulation / rétablissement (glyphes, police de symboles). -->
+                                    <Button x:Name="PART_BtnAnnuler" Width="28" Height="28" Margin="1"
+                                            Style="{StaticResource RichTextBoxToolbarButtonStyle}">
+                                        <TextBlock Text="↶" FontSize="15" FontFamily="Segoe UI Symbol"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Button>
+                                    <Button x:Name="PART_BtnRetablir" Width="28" Height="28" Margin="1"
+                                            Style="{StaticResource RichTextBoxToolbarButtonStyle}">
+                                        <TextBlock Text="↷" FontSize="15" FontFamily="Segoe UI Symbol"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Button>
+                                    <!-- Effacer la mise en forme : « A » gras + petite croix. -->
+                                    <Button x:Name="PART_BtnEffacer" Width="28" Height="28" Margin="1"
+                                            Style="{StaticResource RichTextBoxToolbarButtonStyle}">
+                                        <Grid Width="16" Height="16">
+                                            <TextBlock Text="A" FontSize="13" FontWeight="Bold"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <Path Data="M 0,0 L 7,7 M 7,0 L 0,7" StrokeThickness="1.6"
+                                                  HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                        </Grid>
+                                    </Button>
+                                    <Border x:Name="PART_Separateur6" Width="1" Height="20" Margin="4"
+                                            VerticalAlignment="Center" Background="#FFE0E0E0" />
+                                    <!-- Recherche : loupe (cercle + manche). -->
+                                    <Button x:Name="PART_BtnRecherche" Width="28" Height="28" Margin="1"
+                                            Style="{StaticResource RichTextBoxToolbarButtonStyle}">
+                                        <Canvas Width="16" Height="16">
+                                            <Ellipse Width="10" Height="10" StrokeThickness="1.8"
+                                                     Canvas.Left="1" Canvas.Top="1"
+                                                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Line X1="8.5" Y1="8.5" X2="14" Y2="14" StrokeThickness="1.8"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                        </Canvas>
+                                    </Button>
+                                    <Border x:Name="PART_Separateur7" Width="1" Height="20" Margin="4"
+                                            VerticalAlignment="Center" Background="#FFE0E0E0" />
+                                    <!-- Bascule Markdown : bouton visible avec libellé
+                                         explicite (libellé localisé posé en code).
+                                         Cachée hors mode Markdown, épinglée ensuite
+                                         (visibilité posée en code). -->
+                                    <ToggleButton x:Name="PART_BtnBasculeApercu" Height="28" MinWidth="110" Margin="1"
+                                                  Visibility="Collapsed"
+                                                  Style="{StaticResource RichTextBoxToolbarToggleStyle}">
+                                        <TextBlock x:Name="PART_TexteBasculeApercu" Text="Source ⇄ Preview"
+                                                   FontSize="12" HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" Margin="6,0,6,0" />
+                                    </ToggleButton>
+                                </StackPanel>
                                 <Button x:Name="PART_HamburgerBtn" Grid.Column="1"
                                         Width="28" Height="28" Margin="0,2,4,2"
                                         Visibility="Collapsed" ToolTip="More tools">

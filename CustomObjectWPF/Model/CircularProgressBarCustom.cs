@@ -408,48 +408,64 @@ public class CircularProgressBarCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("Valeur courante (la progression).")]
     public double Value
     {
         get => (double)GetValue(ValueProperty);
         set => SetValue(ValueProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Valeur minimale.")]
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
         set => SetValue(MinimumProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Valeur maximale : la valeur qui correspond à un anneau plein.")]
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty);
         set => SetValue(MaximumProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la piste (l'anneau de fond, cercle complet).")]
     public Brush? TrackBrush
     {
         get => (Brush?)GetValue(TrackBrushProperty);
         set => SetValue(TrackBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de l'arc de remplissage.")]
     public Brush? FillBrush
     {
         get => (Brush?)GetValue(FillBrushProperty);
         set => SetValue(FillBrushProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Épaisseur de l'anneau (piste + arc), en px.")]
     public double RingThickness
     {
         get => (double)GetValue(RingThicknessProperty);
         set => SetValue(RingThicknessProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Angle de départ de l'arc, en degrés, sens horaire.")]
     public double StartAngle
     {
         get => (double)GetValue(StartAngleProperty);
         set => SetValue(StartAngleProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche le pourcentage centré dans l'anneau (ex.")]
     public bool ShowPercentage
     {
         get => (bool)GetValue(ShowPercentageProperty);
@@ -459,48 +475,62 @@ public class CircularProgressBarCustom : Control
     /// <summary>
     /// Mode indéterminé : arc animé qui tourne, sans %. Défaut : faux.
     /// </summary>
+    [Category("Comportement")]
+    [Description("Mode indéterminé : arc animé qui tourne, sans %.")]
     public bool IsIndeterminate
     {
         get => (bool)GetValue(IsIndeterminateProperty);
         set => SetValue(IsIndeterminateProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte du pourcentage.")]
     public Brush? PercentageForeground
     {
         get => (Brush?)GetValue(PercentageForegroundProperty);
         set => SetValue(PercentageForegroundProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Rayon de flou de la lueur néon.")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -510,6 +540,8 @@ public class CircularProgressBarCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -519,12 +551,16 @@ public class CircularProgressBarCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);

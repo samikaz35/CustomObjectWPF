@@ -1785,8 +1785,8 @@ public sealed class ValDatePickerExtremes : ScenarioBase
         var dp = new DatePickerCustom { Width = 250 };
         ctx.Zone.Children.Add(dp);
         await ctx.PomperAsync();
-        TextBox? boite = ValAide.Partie<TextBox>(dp, "dateTextBox");
-        ctx.Verifier(boite != null, "dateTextBox introuvable dans le template DatePickerCustom");
+        TextBox? boite = ValAide.Partie<TextBox>(dp, "PART_DateTextBox");
+        ctx.Verifier(boite != null, "PART_DateTextBox introuvable dans le template DatePickerCustom");
 
         int evenements = 0;
         dp.SelectedDateChanged += (s, e) => evenements++;
@@ -1972,8 +1972,8 @@ public sealed class ValTimePickerExtremes : ScenarioBase
         var tp = new TimePickerCustom { Width = 250 };
         ctx.Zone.Children.Add(tp);
         await ctx.PomperAsync();
-        TextBox? boite = ValAide.Partie<TextBox>(tp, "timeTextBox");
-        ctx.Verifier(boite != null, "timeTextBox introuvable dans le template TimePickerCustom");
+        TextBox? boite = ValAide.Partie<TextBox>(tp, "PART_TimeTextBox");
+        ctx.Verifier(boite != null, "PART_TimeTextBox introuvable dans le template TimePickerCustom");
 
         int evenements = 0;
         tp.TimeChanged += (s, e) => evenements++;
@@ -2108,7 +2108,7 @@ public sealed class ValTimePickerExtremes : ScenarioBase
         tp.SelectedTime = new TimeSpan(10, 0, 0);
         tp.IsDropDownOpen = true;
         await ctx.PomperAsync();
-        Button? boutonMs = ValAide.Partie<Button>(tp, "millisecondUpButton");
+        Button? boutonMs = ValAide.Partie<Button>(tp, "PART_MillisecondUpButton");
         ctx.Journal($"Bouton millisecondes : {(boutonMs == null ? "introuvable" : "trouvé")}");
         if (boutonMs != null)
         {
@@ -2154,7 +2154,7 @@ public sealed class ValTimePickerExtremes : ScenarioBase
         tp.SelectedTime = null;
         tp.IsDropDownOpen = true;
         await ctx.PomperAsync();
-        TextBlock? heureTexte = ValAide.Partie<TextBlock>(tp, "hourText");
+        TextBlock? heureTexte = ValAide.Partie<TextBlock>(tp, "PART_HourText");
         ctx.Journal($"Popup sans choix : heure affichée « {heureTexte?.Text} », SelectedTime {tp.SelectedTime}");
         Exiger(tp.SelectedTime == null, $"Popup sans choix : SelectedTime relu {tp.SelectedTime}, attendu null");
         tp.IsDropDownOpen = false;
@@ -2493,8 +2493,8 @@ public sealed class ValColorPickerHex : ScenarioBase
         {
             picker.IsDropDownOpen = true;
             await ctx.PomperAsync();
-            TextBox? hex = ValAide.Partie<TextBox>(picker, "hexBox");
-            ctx.Verifier(hex != null, "hexBox introuvable dans le template ColorPickerCustom");
+            TextBox? hex = ValAide.Partie<TextBox>(picker, "PART_HexBox");
+            ctx.Verifier(hex != null, "PART_HexBox introuvable dans le template ColorPickerCustom");
             hex!.Text = texte;
             ValAide.LeverTouche(hex, Key.Enter);
             await ctx.PomperAsync();
@@ -2504,7 +2504,7 @@ public sealed class ValColorPickerHex : ScenarioBase
         {
             Color avant = picker.SelectedColor;
             await ValiderHex(invalide);
-            TextBox? hex = ValAide.Partie<TextBox>(picker, "hexBox");
+            TextBox? hex = ValAide.Partie<TextBox>(picker, "PART_HexBox");
             ctx.Journal($"Hex invalide « {invalide} » → SelectedColor {picker.SelectedColor}, champ relu « {hex?.Text} », ouvert {picker.IsDropDownOpen}");
             Exiger(picker.SelectedColor == avant,
                 $"Hex invalide « {invalide} » : SelectedColor relu {picker.SelectedColor}, attendu inchangé {avant}");
@@ -2517,7 +2517,7 @@ public sealed class ValColorPickerHex : ScenarioBase
             TextBox? hexNeuf = null;
             picker.IsDropDownOpen = true;
             await ctx.PomperAsync();
-            hexNeuf = ValAide.Partie<TextBox>(picker, "hexBox");
+            hexNeuf = ValAide.Partie<TextBox>(picker, "PART_HexBox");
             Exiger(hexNeuf != null && hexNeuf.MaxLength == 9,
                 $"Champ hex : MaxLength relu {hexNeuf?.MaxLength}, attendu 9 (W9)");
             picker.IsDropDownOpen = false;
@@ -2541,7 +2541,7 @@ public sealed class ValColorPickerHex : ScenarioBase
         Exiger(picker.SelectedColor.A == 0, $"Pose alpha 0 : relu A={picker.SelectedColor.A}");
         picker.IsDropDownOpen = true;
         await ctx.PomperAsync();
-        TextBox? hexBox = ValAide.Partie<TextBox>(picker, "hexBox");
+        TextBox? hexBox = ValAide.Partie<TextBox>(picker, "PART_HexBox");
         ctx.Journal($"Alpha 0, champ Hex relu « {hexBox?.Text} » (alpha invisible)");
         ValAide.LeverTouche(hexBox!, Key.Enter);
         await ctx.PomperAsync();
@@ -2552,7 +2552,7 @@ public sealed class ValColorPickerHex : ScenarioBase
         picker.SelectedColor = Color.FromArgb(128, 100, 0, 0);
         picker.IsDropDownOpen = true;
         await ctx.PomperAsync();
-        Slider? sliderR = ValAide.Partie<Slider>(picker, "sliderR");
+        Slider? sliderR = ValAide.Partie<Slider>(picker, "PART_SliderR");
         ctx.Journal($"Curseur R : {(sliderR == null ? "introuvable" : $"valeur {sliderR.Value}")}");
         if (sliderR != null)
         {
@@ -4293,8 +4293,8 @@ public sealed class ValDatePickerDisplayDateTwoWay : ScenarioBase
             new Binding(nameof(VmCalendrier.Affichage)) { Source = vm });
         ctx.Zone.Children.Add(dp);
         await ctx.PomperAsync();
-        TextBox? boite = ValAide.Partie<TextBox>(dp, "dateTextBox");
-        ctx.Verifier(boite != null, "dateTextBox introuvable dans le template DatePickerCustom");
+        TextBox? boite = ValAide.Partie<TextBox>(dp, "PART_DateTextBox");
+        ctx.Verifier(boite != null, "PART_DateTextBox introuvable dans le template DatePickerCustom");
 
         vm.Affichage = new DateTime(2027, 6, 1);
         await ctx.PomperAsync();
@@ -4351,11 +4351,11 @@ public sealed class ValColorPickerLangue : ScenarioBase
         ctx.Zone.Children.Add(cp);
         await ctx.PomperAsync();
 
-        TextBlock? texteVide = ValAide.Partie<TextBlock>(cp, "emptyText");
-        TextBlock? labelV = ValAide.Partie<TextBlock>(cp, "labelV");
-        Button? boutonCopier = ValAide.Partie<Button>(cp, "copyHexButton");
+        TextBlock? texteVide = ValAide.Partie<TextBlock>(cp, "PART_EmptyText");
+        TextBlock? labelV = ValAide.Partie<TextBlock>(cp, "PART_LabelV");
+        Button? boutonCopier = ValAide.Partie<Button>(cp, "PART_CopyHexButton");
         ctx.Verifier(texteVide != null && labelV != null && boutonCopier != null,
-            "Parties emptyText/labelV/copyHexButton introuvables dans le template ColorPickerCustom");
+            "Parties PART_EmptyText/PART_LabelV/PART_CopyHexButton introuvables dans le template ColorPickerCustom");
 
         (string Langue, string Vide, string Copier, string LettreV)[] cas =
         {

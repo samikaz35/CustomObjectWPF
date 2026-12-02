@@ -387,42 +387,56 @@ public class ProgressBarCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("Valeur courante (la progression).")]
     public double Value
     {
         get => (double)GetValue(ValueProperty);
         set => SetValue(ValueProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Valeur minimale.")]
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
         set => SetValue(MinimumProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Valeur maximale : la valeur qui correspond à une barre pleine.")]
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty);
         set => SetValue(MaximumProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la piste (le fond de la barre).")]
     public Brush TrackBrush
     {
         get => (Brush)GetValue(TrackBrushProperty);
         set => SetValue(TrackBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du remplissage.")]
     public Brush FillBrush
     {
         get => (Brush)GetValue(FillBrushProperty);
         set => SetValue(FillBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis de la piste et du remplissage (les deux ont les mêmes coins, sinon le remplissage dépasserait de la piste).")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche le pourcentage centré sur la barre (ex.")]
     public bool ShowPercentage
     {
         get => (bool)GetValue(ShowPercentageProperty);
@@ -432,42 +446,56 @@ public class ProgressBarCustom : Control
     /// <summary>
     /// Mode indéterminé : bloc animé qui glisse, sans %. Défaut : faux.
     /// </summary>
+    [Category("Comportement")]
+    [Description("Mode indéterminé : bloc animé qui glisse, sans %.")]
     public bool IsIndeterminate
     {
         get => (bool)GetValue(IsIndeterminateProperty);
         set => SetValue(IsIndeterminateProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte du pourcentage.")]
     public Brush? PercentageForeground
     {
         get => (Brush?)GetValue(PercentageForegroundProperty);
         set => SetValue(PercentageForegroundProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Hauteur (en px) de la barre.")]
     public double BarHeight
     {
         get => (double)GetValue(BarHeightProperty);
         set => SetValue(BarHeightProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte du badge (pastille en surimpression sur un coin de la barre, ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Coin où se pose le badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond du badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte du badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -477,6 +505,8 @@ public class ProgressBarCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -486,24 +516,29 @@ public class ProgressBarCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);

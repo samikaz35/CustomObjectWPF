@@ -396,108 +396,141 @@ public class ExpanderCustom : ContentControl
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("Titre de l'en-tête (texte ou contenu quelconque).")]
     public object? Header
     {
         get => GetValue(HeaderProperty);
         set => SetValue(HeaderProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du bandeau derrière l'en-tête.")]
     public Brush? HeaderBackground
     {
         get => (Brush?)GetValue(HeaderBackgroundProperty);
         set => SetValue(HeaderBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du bandeau de l'en-tête quand la souris est dessus (nouveau v56).")]
     public Brush? HeaderHoverBackground
     {
         get => (Brush?)GetValue(HeaderHoverBackgroundProperty);
         set => SetValue(HeaderHoverBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure de focus de l'en-tête (nouveau v56, RA4.5.a : les autres champs de la librairie l'avaient déjà, l'Expander ne l'avait pas — il n'avait pas de focus clavier).")]
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    [Category("Apparence")]
     public Brush HeaderForeground
     {
         get => (Brush)GetValue(HeaderForegroundProperty);
         set => SetValue(HeaderForegroundProperty, value);
     }
 
+    [Category("Disposition")]
     public double HeaderFontSize
     {
         get => (double)GetValue(HeaderFontSizeProperty);
         set => SetValue(HeaderFontSizeProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Graisse du titre.")]
     public FontWeight HeaderFontWeight
     {
         get => (FontWeight)GetValue(HeaderFontWeightProperty);
         set => SetValue(HeaderFontWeightProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Vrai = le contenu est déplié (visible).")]
     public bool IsExpanded
     {
         get => (bool)GetValue(IsExpandedProperty);
         set => SetValue(IsExpandedProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Sens du dépliage : Down (défaut, le contenu s'ouvre sous l'en-tête) ou Up (le contenu s'ouvre au-dessus).")]
     public ExpandDirection ExpandDirection
     {
         get => (ExpandDirection)GetValue(ExpandDirectionProperty);
         set => SetValue(ExpandDirectionProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la flèche (▸/▾/▴).")]
     public Brush ArrowColor
     {
         get => (Brush)GetValue(ArrowColorProperty);
         set => SetValue(ArrowColorProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Marge du contenu déplié (autour du contenu, dans l'expandeur).")]
     public Thickness ContentPadding
     {
         get => (Thickness)GetValue(ContentPaddingProperty);
         set => SetValue(ContentPaddingProperty, value);
     }
 
+    [Category("Apparence")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Lueur autour de l'expandeur.")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Couleur de la lueur.")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Portée de la lueur (flou, en px).")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -507,6 +540,8 @@ public class ExpanderCustom : ContentControl
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -516,12 +551,16 @@ public class ExpanderCustom : ContentControl
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);

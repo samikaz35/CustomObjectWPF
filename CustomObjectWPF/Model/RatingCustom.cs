@@ -453,36 +453,48 @@ public class RatingCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("La note actuelle (0 par défaut, entre 0 et Maximum, bindable dans les deux sens : on récupère la valeur ET on met la nôtre).")]
     public double Value
     {
         get => (double)GetValue(ValueProperty);
         set => SetValue(ValueProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Le nombre d'étoiles.")]
     public int Maximum
     {
         get => (int)GetValue(MaximumProperty);
         set => SetValue(MaximumProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Autorise les demi-icônes (faux par défaut).")]
     public bool AllowHalfIcons
     {
         get => (bool)GetValue(AllowHalfIconsProperty);
         set => SetValue(AllowHalfIconsProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affichage seul (faux par défaut).")]
     public bool IsReadOnly
     {
         get => (bool)GetValue(IsReadOnlyProperty);
         set => SetValue(IsReadOnlyProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("La taille d'une icône, en px (largeur = hauteur).")]
     public double IconSize
     {
         get => (double)GetValue(IconSizeProperty);
         set => SetValue(IconSizeProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("L'espacement horizontal entre deux icônes, en px.")]
     public double IconSpacing
     {
         get => (double)GetValue(IconSpacingProperty);
@@ -494,6 +506,8 @@ public class RatingCustom : Control
     /// Circle (rond), Diamond (losange), Chili (piment),
     /// Flame (flamme), Lightning (éclair).
     /// </summary>
+    [Category("Comportement")]
+    [Description("Forme des icônes : Star (étoile, défaut), Heart (cœur), Circle (rond), Diamond (losange), Chili (piment), Flame (flamme), Lightning (éclair).")]
     public RatingShape IconShape
     {
         get => (RatingShape)GetValue(IconShapeProperty);
@@ -504,60 +518,78 @@ public class RatingCustom : Control
     /// Couleur des icônes (partie remplie). null (défaut) = or,
     /// sauf si FilledBrush est posée (elle prime). Voir la DP.
     /// </summary>
+    [Category("Apparence")]
+    [Description("Couleur des icônes (partie remplie).")]
     public Brush? IconColor
     {
         get => (Brush?)GetValue(IconColorProperty);
         set => SetValue(IconColorProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur des étoiles remplies.")]
     public Brush? FilledBrush
     {
         get => (Brush?)GetValue(FilledBrushProperty);
         set => SetValue(FilledBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur des étoiles vides.")]
     public Brush? EmptyBrush
     {
         get => (Brush?)GetValue(EmptyBrushProperty);
         set => SetValue(EmptyBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la prévisualisation au survol.")]
     public Brush? HoverBrush
     {
         get => (Brush?)GetValue(HoverBrushProperty);
         set => SetValue(HoverBrushProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Rayon de flou du néon.")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -567,6 +599,8 @@ public class RatingCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -576,12 +610,16 @@ public class RatingCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);

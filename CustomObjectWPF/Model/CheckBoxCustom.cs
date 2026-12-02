@@ -179,42 +179,51 @@ public class CheckBoxCustom : Controls.CheckBox
 
     #region Propriétés
 
+    [Category("Apparence")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Comportement")]
     public Brush BorderHover
     {
         get => (Brush)GetValue(BorderHoverProperty);
         set => SetValue(BorderHoverProperty, value);
     }
 
+    [Category("Apparence")]
     public Brush CheckColor
     {
         get => (Brush)GetValue(CheckColorProperty);
         set => SetValue(CheckColorProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Taille (côté, en px) de la case.")]
     public double BoxSize
     {
         get => (double)GetValue(BoxSizeProperty);
         set => SetValue(BoxSizeProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Espacement horizontal (en px) entre la case et le libellé.")]
     public double BoxSpacing
     {
         get => (double)GetValue(BoxSpacingProperty);
         set => SetValue(BoxSpacingProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -225,6 +234,8 @@ public class CheckBoxCustom : Controls.CheckBox
     /// Texte de la pastille de badge (ex. : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -234,6 +245,8 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -244,6 +257,8 @@ public class CheckBoxCustom : Controls.CheckBox
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -253,6 +268,8 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -262,6 +279,8 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -271,12 +290,15 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);

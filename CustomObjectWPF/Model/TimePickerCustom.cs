@@ -52,9 +52,10 @@ namespace CustomObjectWPF.Model;
 /// La Popup suit le format : "HH:mm" n'offre que heures et minutes,
 /// "HH:mm:ss" ajoute une colonne secondes, "HH:mm:ss.fff" ajoute
 /// aussi une colonne millisecondes (pas de 100 ms par défaut, voir
-/// MillisecondStep). Le format est re-détecté à chaque changement de
-/// TimeFormat et le sélecteur est reconstruit. Le texte du sélecteur
-/// prend PopupForeground (null = Foreground).
+/// MillisecondStep). Les sections secondes / millisecondes suivent
+/// le format par triggers du template XAML (lot 5A), sans
+/// reconstruction du template. Le texte du sélecteur prend
+/// PopupForeground (null = Foreground).
 /// NOTE — fond avec une image : pas besoin d'une propriété pour le
 /// champ, le Background hérité accepte déjà un ImageBrush (la bordure
 /// découpe l'image à ses coins arrondis, comme les images de piste
@@ -81,9 +82,54 @@ namespace CustomObjectWPF.Model;
 ///   - pas de ShowSeconds : les secondes et les millisecondes
 ///     s'affichent (champ ET Popup) dès que TimeFormat les contient
 ///     ("ss" / "fff") ; "ff" seul (centièmes) n'est pas détecté.
+///
+/// Template en XAML (Model/TimePickerCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59 lot 5A) : les parties nommées
+/// PART_... sont le contrat du template (voir [TemplatePart]
+/// ci-dessous). Un seul template pour tous les formats : les
+/// sections secondes / millisecondes existent toujours et sont
+/// montrées par DataTrigger sur TimeFormat (convertisseur
+/// TimeFormatContainsConverter, en fin de fichier). Seul le
+/// template des boutons (horloge + flèches) reste en code
+/// (BuildIconButtonTemplate) : les flèches vivent dans un
+/// Popup, dont la frontière bloque AncestorType (précédent
+/// Pagination / ComboBox).
 /// </summary>
+[TemplatePart(Name = "PART_FieldGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_Watermark", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_TimeTextBox", Type = typeof(TextBox))]
+[TemplatePart(Name = "PART_ClockButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_TimePopup", Type = typeof(Popup))]
+[TemplatePart(Name = "PART_HourUpButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_HourText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_HourDownButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_MinuteUpButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_MinuteText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_MinuteDownButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_SecondSeparator", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_SecondColumn", Type = typeof(StackPanel))]
+[TemplatePart(Name = "PART_SecondUpButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_SecondText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_SecondDownButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_MillisecondSeparator", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_MillisecondColumn", Type = typeof(StackPanel))]
+[TemplatePart(Name = "PART_MillisecondUpButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_MillisecondText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_MillisecondDownButton", Type = typeof(Button))]
 public class TimePickerCustom : Control
 {
+    // v59 : le template vit en XAML (Model/TimePickerCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur TimePickerCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static TimePickerCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(TimePickerCustom),
+            new FrameworkPropertyMetadata(typeof(TimePickerCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -435,120 +481,160 @@ public class TimePickerCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("L'heure choisie (null = rien).")]
     public TimeSpan? SelectedTime
     {
         get => (TimeSpan?)GetValue(SelectedTimeProperty);
         set => SetValue(SelectedTimeProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Format d'affichage de l'heure dans le champ (et format reconnu en priorité quand on tape une heure).")]
     public string TimeFormat
     {
         get => (string)GetValue(TimeFormatProperty);
         set => SetValue(TimeFormatProperty, value);
     }
 
+    [Category("Texte")]
+    [Description("Texte affiché quand le champ est vide (ex.")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du Watermark.")]
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du champ (et du cadre de la Popup).")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond du champ quand la souris est dessus (nouveau v53, P21).")]
     public Brush? HoverBackground
     {
         get => (Brush?)GetValue(HoverBackgroundProperty);
         set => SetValue(HoverBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Bordure du champ quand la souris est dessus (nouveau v53, P21).")]
     public Brush? HoverBorderBrush
     {
         get => (Brush?)GetValue(HoverBorderBrushProperty);
         set => SetValue(HoverBorderBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond du bouton horloge quand la souris est dessus (nouveau v53, P21).")]
     public Brush? ClockButtonHoverBackground
     {
         get => (Brush?)GetValue(ClockButtonHoverBackgroundProperty);
         set => SetValue(ClockButtonHoverBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du bouton horloge (nouveau v53, P21 : « un peu de corner radius sur le bouton » — il était carré, 0).")]
     public CornerRadius ButtonCornerRadius
     {
         get => (CornerRadius)GetValue(ButtonCornerRadiusProperty);
         set => SetValue(ButtonCornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de l'icône horloge du bouton (dessinée en code).")]
     public Brush ClockIconColor
     {
         get => (Brush)GetValue(ClockIconColorProperty);
         set => SetValue(ClockIconColorProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond du sélecteur d'heure (la Popup qui s'ouvre).")]
     public Brush PopupBackground
     {
         get => (Brush)GetValue(PopupBackgroundProperty);
         set => SetValue(PopupBackgroundProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Le sélecteur d'heure est-il ouvert ? (lecture/écriture en code/XAML, bindable dans les deux sens).")]
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Le pas des flèches des minutes, en minutes (1 = une minute à la fois, 15 = par quarts d'heure — pratique pour un rendez-vous).")]
     public int MinuteStep
     {
         get => (int)GetValue(MinuteStepProperty);
         set => SetValue(MinuteStepProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Le pas des flèches des millisecondes, en millisecondes (100 = un dixième de seconde à la fois).")]
     public int MillisecondStep
     {
         get => (int)GetValue(MillisecondStepProperty);
         set => SetValue(MillisecondStepProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte dans le sélecteur d'heure (la Popup : nombres et séparateurs « : » / « .")]
     public Brush PopupForeground
     {
         get => (Brush)GetValue(PopupForegroundProperty);
         set => SetValue(PopupForegroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -558,6 +644,8 @@ public class TimePickerCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -567,24 +655,29 @@ public class TimePickerCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -658,13 +751,11 @@ public class TimePickerCustom : Control
 
         // Retrait du parent sélecteur ouvert (v58, VIE-02) : on
         // ferme proprement au déchargement (voir
-        // PopupFollowHelper). Branché ici, une fois : le
-        // template reconstruit (TimeFormat) ne le débranche pas.
+        // PopupFollowHelper). Branché ici, une fois pour toutes.
         _suiviPopup = new PopupFollowHelper(this, () => _timePopup,
             () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
         _suiviPopup.Attacher();
 
-        Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -720,7 +811,12 @@ public class TimePickerCustom : Control
         if (d is TimePickerCustom c)
         {
             c.SyncText();
-            c.RebuildTemplate();
+            // Lot 5A : plus de reconstruction du template — les
+            // sections secondes / millisecondes suivent le
+            // format par DataTrigger (template XAML). On
+            // rafraîchit leurs textes pour qu'ils soient justes
+            // dès qu'une section réapparaît.
+            c.RefreshPopup();
         }
     }
 
@@ -746,19 +842,6 @@ public class TimePickerCustom : Control
         {
             c.RefreshNeon();
         }
-    }
-
-    /// <summary>
-    /// Reconstruit le template (donc le sélecteur) quand le format
-    /// change : les colonnes secondes / millisecondes apparaissent
-    /// ou disparaissent selon que TimeFormat contient "ss" / "fff".
-    /// Le nouveau template est appliqué par OnApplyTemplate, qui
-    /// retrouve les parties et ré-abonne les événements (RA6.3) ;
-    /// la pastille badge est reposée sur la nouvelle grille racine.
-    /// </summary>
-    private void RebuildTemplate()
-    {
-        Template = BuildTemplate();
     }
 
     #endregion
@@ -839,8 +922,11 @@ public class TimePickerCustom : Control
         TimeSpan time = DansJournee(SelectedTime ?? TimeSpan.Zero);
         _hourText.Text = time.Hours.ToString("00", CultureInfo.InvariantCulture);
         _minuteText.Text = time.Minutes.ToString("00", CultureInfo.InvariantCulture);
-        // Secondes / millisecondes : les champs sont null quand le
-        // format ne les contient pas (la colonne n'existe pas).
+        // Secondes / millisecondes (v59, lot 5A) : les sections
+        // existent toujours dans le template (masquées par
+        // trigger quand le format ne les contient pas) : on met
+        // leurs textes à jour quand même, ils sont justes dès
+        // que la section réapparaît.
         if (_secondText != null)
         {
             _secondText.Text = time.Seconds.ToString("00", CultureInfo.InvariantCulture);
@@ -881,6 +967,19 @@ public class TimePickerCustom : Control
     /// </summary>
     private bool TryParseTime(string text, out TimeSpan time)
     {
+        // Plafond de saisie analysée (v59, Lot 5A) : au-delà de
+        // 256 caractères, refus sans analyse (le commit traite
+        // la frappe comme invalide et réaffiche l'heure
+        // actuelle). Le plafond de frappe du champ (64) borne
+        // déjà la saisie et le collage ; cette garde ferme le
+        // chemin d'un texte géant posé en code, qui lançait
+        // les analyses de secours sur une chaîne énorme. Toute
+        // heure légitime est très loin sous la borne.
+        if (text == null || text.Length > 256)
+        {
+            time = TimeSpan.Zero;
+            return false;
+        }
         string format = string.IsNullOrEmpty(TimeFormat) ? "HH:mm" : TimeFormat;
         string[] formats = { format, "HH:mm", "H:mm", "HH:mm:ss", "H:mm:ss", "HH:mm:ss.fff", "H:mm:ss.fff" };
         foreach (string f in formats)
@@ -969,17 +1068,6 @@ public class TimePickerCustom : Control
     // un pas de 0 laisse les flèches immobiles (choix de l'app) et
     // un pas négatif inverse le sens. Avant la v54, le pas était
     // borné à 1..60 : la propriété n'était pas respectée au-delà.
-
-    /// <summary>
-    /// Le format contient-il les secondes ("ss") ? Ex. : "HH:mm:ss".
-    /// </summary>
-    private bool FormatHasSeconds => !string.IsNullOrEmpty(TimeFormat) && TimeFormat.Contains("ss", StringComparison.Ordinal);
-
-    /// <summary>
-    /// Le format contient-il les millisecondes ("fff") ?
-    /// Ex. : "HH:mm:ss.fff". "ff" seul (centièmes) n'est pas détecté.
-    /// </summary>
-    private bool FormatHasMilliseconds => !string.IsNullOrEmpty(TimeFormat) && TimeFormat.Contains("fff", StringComparison.Ordinal);
 
     /// <summary>
     /// Décale les heures de delta (boucle : 23 + 1 = 00, 00 − 1 = 23).
@@ -1099,23 +1187,28 @@ public class TimePickerCustom : Control
             _timeTextBox.TextChanged -= OnTextBoxTextChanged;
         }
 
-        _timeTextBox = Template.FindName("timeTextBox", this) as Controls.TextBox;
-        _clockButton = Template.FindName("clockButton", this) as Controls.Button;
-        _timePopup = Template.FindName("timePopup", this) as Popup;
-        _watermark = Template.FindName("watermark", this) as Controls.TextBlock;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _hourText = Template.FindName("hourText", this) as Controls.TextBlock;
-        _minuteText = Template.FindName("minuteText", this) as Controls.TextBlock;
-        _hourUpButton = Template.FindName("hourUpButton", this) as Controls.Button;
-        _hourDownButton = Template.FindName("hourDownButton", this) as Controls.Button;
-        _minuteUpButton = Template.FindName("minuteUpButton", this) as Controls.Button;
-        _minuteDownButton = Template.FindName("minuteDownButton", this) as Controls.Button;
-        _secondText = Template.FindName("secondText", this) as Controls.TextBlock;
-        _millisecondText = Template.FindName("millisecondText", this) as Controls.TextBlock;
-        _secondUpButton = Template.FindName("secondUpButton", this) as Controls.Button;
-        _secondDownButton = Template.FindName("secondDownButton", this) as Controls.Button;
-        _millisecondUpButton = Template.FindName("millisecondUpButton", this) as Controls.Button;
-        _millisecondDownButton = Template.FindName("millisecondDownButton", this) as Controls.Button;
+        // Parties du template XAML (v59, lot 5A) : contrat
+        // PART_ déclaré par les [TemplatePart] de la classe.
+        // Les sections secondes / millisecondes existent
+        // toujours (masquées par trigger selon TimeFormat) :
+        // leurs parties sont donc toujours retrouvées.
+        _timeTextBox = GetTemplateChild("PART_TimeTextBox") as Controls.TextBox;
+        _clockButton = GetTemplateChild("PART_ClockButton") as Controls.Button;
+        _timePopup = GetTemplateChild("PART_TimePopup") as Popup;
+        _watermark = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _hourText = GetTemplateChild("PART_HourText") as Controls.TextBlock;
+        _minuteText = GetTemplateChild("PART_MinuteText") as Controls.TextBlock;
+        _hourUpButton = GetTemplateChild("PART_HourUpButton") as Controls.Button;
+        _hourDownButton = GetTemplateChild("PART_HourDownButton") as Controls.Button;
+        _minuteUpButton = GetTemplateChild("PART_MinuteUpButton") as Controls.Button;
+        _minuteDownButton = GetTemplateChild("PART_MinuteDownButton") as Controls.Button;
+        _secondText = GetTemplateChild("PART_SecondText") as Controls.TextBlock;
+        _millisecondText = GetTemplateChild("PART_MillisecondText") as Controls.TextBlock;
+        _secondUpButton = GetTemplateChild("PART_SecondUpButton") as Controls.Button;
+        _secondDownButton = GetTemplateChild("PART_SecondDownButton") as Controls.Button;
+        _millisecondUpButton = GetTemplateChild("PART_MillisecondUpButton") as Controls.Button;
+        _millisecondDownButton = GetTemplateChild("PART_MillisecondDownButton") as Controls.Button;
 
         if (_clockButton != null) _clockButton.Click += OnButtonClick;
         if (_hourUpButton != null) _hourUpButton.Click += OnHourUpClick;
@@ -1136,13 +1229,14 @@ public class TimePickerCustom : Control
         {
             _timePopup.PlacementTarget = this;
             // On se désabonne d'abord (sécurité si le template est
-            // réappliqué, RA6.3 — le template est reconstruit quand
-            // TimeFormat change, voir RebuildTemplate).
+            // réappliqué, RA6.3).
             _timePopup.Opened -= Popup_Opened;
             _timePopup.Closed -= Popup_Closed;
             _timePopup.Opened += Popup_Opened;
             _timePopup.Closed += Popup_Closed;
         }
+
+        AppliquerTemplateBoutonsIcone();
 
         SyncText();
         RefreshPopup();
@@ -1150,14 +1244,13 @@ public class TimePickerCustom : Control
 
         // Pastille badge : une seule instance, créée une fois puis
         // déplacée sur la grille racine à chaque (ré)application du
-        // template (le template est reconstruit quand TimeFormat
-        // change, voir RebuildTemplate).
+        // template.
         if (_badge == null) _badge = BadgeHelper.CreateBadge();
         if (_badge.Parent is Controls.Panel previousParent)
         {
             previousParent.Children.Remove(_badge);
         }
-        if (Template.FindName("fieldGrid", this) is Controls.Grid rootGrid)
+        if (GetTemplateChild("PART_FieldGrid") is Controls.Grid rootGrid)
         {
             rootGrid.Children.Add(_badge);
         }
@@ -1294,143 +1387,6 @@ public class TimePickerCustom : Control
         RefreshWatermark();
     }
 
-    /// <summary>
-    /// Couleur de l'icône horloge : ClockIconColor si elle est
-    /// définie, sinon Foreground (même mécanisme que FocusedBorderBrush :
-    /// FirstNonNullBrushConverter = premier Brush non nul).
-    /// </summary>
-    private static MultiBinding ClockIconBrushBinding()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-        MultiBinding binding = new() { Converter = new FirstNonNullBrushConverter() };
-        binding.Bindings.Add(new WPF.Data.Binding(nameof(ClockIconColor)) { RelativeSource = templatedParent });
-        binding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        return binding;
-    }
-
-    /// <summary>
-    /// Couleur du texte du sélecteur : PopupForeground si elle est
-    /// définie, sinon Foreground (même mécanisme que
-    /// FocusedBorderBrush : FirstNonNullBrushConverter = premier
-    /// Brush non nul). S'applique aux nombres, aux séparateurs et
-    /// aux flèches ▲ / ▼ de la Popup.
-    /// </summary>
-    private static MultiBinding PopupTextBrushBinding()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-        MultiBinding binding = new() { Converter = new FirstNonNullBrushConverter() };
-        binding.Bindings.Add(new WPF.Data.Binding(nameof(PopupForeground)) { RelativeSource = templatedParent });
-        binding.Bindings.Add(new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        return binding;
-    }
-
-    /// <summary>
-    /// Une colonne du sélecteur : [▲ | nombre | ▼]. Les noms servent
-    /// à retrouver le nombre et les flèches dans OnApplyTemplate
-    /// (FindName). Même taille que les anciennes colonnes heures /
-    /// minutes : flèches 48x22, nombre 20 pt.
-    /// </summary>
-    private FrameworkElementFactory BuildPopupColumn(string upButtonName, string textName, string downButtonName, string initialText)
-    {
-        FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
-        panel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-
-        FrameworkElementFactory up = new(typeof(Controls.Button));
-        up.Name = upButtonName;
-        up.SetValue(Controls.Button.ContentProperty, "▲");
-        up.SetValue(FrameworkElement.WidthProperty, 48.0);
-        up.SetValue(FrameworkElement.HeightProperty, 22.0);
-        up.SetValue(Controls.Control.FontSizeProperty, 10.0);
-        up.SetValue(Controls.Button.TemplateProperty, BuildIconButtonTemplate());
-        up.SetBinding(Controls.Control.ForegroundProperty, PopupTextBrushBinding());
-        panel.AppendChild(up);
-
-        FrameworkElementFactory text = new(typeof(Controls.TextBlock));
-        text.Name = textName;
-        text.SetValue(Controls.TextBlock.TextProperty, initialText);
-        text.SetValue(Controls.TextBlock.FontSizeProperty, 20.0);
-        text.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        text.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 0, 2));
-        text.SetBinding(Controls.TextBlock.ForegroundProperty, PopupTextBrushBinding());
-        panel.AppendChild(text);
-
-        FrameworkElementFactory down = new(typeof(Controls.Button));
-        down.Name = downButtonName;
-        down.SetValue(Controls.Button.ContentProperty, "▼");
-        down.SetValue(FrameworkElement.WidthProperty, 48.0);
-        down.SetValue(FrameworkElement.HeightProperty, 22.0);
-        down.SetValue(Controls.Control.FontSizeProperty, 10.0);
-        down.SetValue(Controls.Button.TemplateProperty, BuildIconButtonTemplate());
-        down.SetBinding(Controls.Control.ForegroundProperty, PopupTextBrushBinding());
-        panel.AppendChild(down);
-
-        return panel;
-    }
-
-    /// <summary>
-    /// Un séparateur entre deux colonnes du sélecteur : « : » entre
-    /// heures / minutes / secondes, « . » avant les millisecondes.
-    /// </summary>
-    private static FrameworkElementFactory BuildPopupSeparator(string symbol)
-    {
-        FrameworkElementFactory separator = new(typeof(Controls.TextBlock));
-        separator.SetValue(Controls.TextBlock.TextProperty, symbol);
-        separator.SetValue(Controls.TextBlock.FontSizeProperty, 20.0);
-        separator.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        separator.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 0, 4, 0));
-        separator.SetBinding(Controls.TextBlock.ForegroundProperty, PopupTextBrushBinding());
-        return separator;
-    }
-
-    /// <summary>
-    /// Icône horloge 16x16, dessinée en code (que des formes, pas
-    /// d'image externe) : un cercle (le cadran), une aiguille vers le
-    /// haut (les heures) et une aiguille vers la droite (les minutes,
-    /// 3 h pile). Toutes les parties prennent la couleur de l'icône
-    /// (ClockIconColor, sinon Foreground). Centrée dans le bouton
-    /// 28x28 par le ContentPresenter du template du bouton.
-    /// </summary>
-    private static FrameworkElementFactory BuildClockIcon()
-    {
-        FrameworkElementFactory canvas = new(typeof(Controls.Canvas));
-        canvas.SetValue(FrameworkElement.WidthProperty, 16.0);
-        canvas.SetValue(FrameworkElement.HeightProperty, 16.0);
-
-        // Le cadran (cercle 14x14, bordure fine, fond transparent :
-        // on voit le fond du bouton à travers).
-        FrameworkElementFactory dial = new(typeof(WPF.Shapes.Ellipse));
-        dial.SetValue(FrameworkElement.WidthProperty, 14.0);
-        dial.SetValue(FrameworkElement.HeightProperty, 14.0);
-        dial.SetValue(Controls.Canvas.LeftProperty, 1.0);
-        dial.SetValue(Controls.Canvas.TopProperty, 1.0);
-        dial.SetValue(WPF.Shapes.Shape.StrokeThicknessProperty, 1.5);
-        dial.SetValue(WPF.Shapes.Shape.FillProperty, Media.Brushes.Transparent);
-        dial.SetBinding(WPF.Shapes.Shape.StrokeProperty, ClockIconBrushBinding());
-        canvas.AppendChild(dial);
-
-        // L'aiguille des heures (vers le haut : 1,5 de large, 5 de haut).
-        FrameworkElementFactory hourHand = new(typeof(WPF.Shapes.Rectangle));
-        hourHand.SetValue(FrameworkElement.WidthProperty, 1.5);
-        hourHand.SetValue(FrameworkElement.HeightProperty, 5.0);
-        hourHand.SetValue(Controls.Canvas.LeftProperty, 7.25);
-        hourHand.SetValue(Controls.Canvas.TopProperty, 3.0);
-        hourHand.SetBinding(WPF.Shapes.Shape.FillProperty, ClockIconBrushBinding());
-        canvas.AppendChild(hourHand);
-
-        // L'aiguille des minutes (vers la droite : 5 de large, 1,5 de haut).
-        FrameworkElementFactory minuteHand = new(typeof(WPF.Shapes.Rectangle));
-        minuteHand.SetValue(FrameworkElement.WidthProperty, 5.0);
-        minuteHand.SetValue(FrameworkElement.HeightProperty, 1.5);
-        minuteHand.SetValue(Controls.Canvas.LeftProperty, 8.0);
-        minuteHand.SetValue(Controls.Canvas.TopProperty, 7.25);
-        minuteHand.SetBinding(WPF.Shapes.Shape.FillProperty, ClockIconBrushBinding());
-        canvas.AppendChild(minuteHand);
-
-        return canvas;
-    }
-
     // Voile de survol du bouton horloge quand
     // ClockButtonHoverBackground vaut null (nouveau v53, P21) : le
     // même voile gris qu'avant (12 % noir), pour ne pas changer le
@@ -1451,11 +1407,49 @@ public class TimePickerCustom : Control
     /// (Source = this — le TemplatedParent de ce template est le
     /// Button, qui n'a ni ButtonCornerRadius ni
     /// ClockButtonHoverBackground).
+    /// Gardé en code au lot 5A (précédent Pagination / ComboBox) :
+    /// les flèches vivent dans un Popup, dont la frontière bloque
+    /// AncestorType — un template XAML en ressource ne pourrait
+    /// pas atteindre ButtonCornerRadius / ClockButtonHoverBackground
+    /// depuis la Popup. Posé dans OnApplyTemplate
+    /// (AppliquerTemplateBoutonsIcone), seulement si le template
+    /// consommateur n'a pas posé le sien.
     /// </summary>
+    /// <summary>
+    /// Pose le template des boutons (horloge + flèches) sur les
+    /// boutons du template appliqué (v59, lot 5A). Un seul
+    /// template partagé, construit à la demande. Garde sur la
+    /// source de valeur (patron ComboBox lot 4B) : un template
+    /// posé par le template consommateur (valeur locale ou du
+    /// template parent) n'est pas écrasé — avant la conversion,
+    /// seul le template par défaut imposait le nôtre.
+    /// </summary>
+    private void AppliquerTemplateBoutonsIcone()
+    {
+        Controls.ControlTemplate? templateIcone = null;
+        foreach (Controls.Button? bouton in new[]
+        {
+            _clockButton, _hourUpButton, _hourDownButton,
+            _minuteUpButton, _minuteDownButton,
+            _secondUpButton, _secondDownButton,
+            _millisecondUpButton, _millisecondDownButton
+        })
+        {
+            if (bouton == null) continue;
+            BaseValueSource source = DependencyPropertyHelper
+                .GetValueSource(bouton, Controls.Control.TemplateProperty).BaseValueSource;
+            if (source == BaseValueSource.Local
+                || source == BaseValueSource.ParentTemplate)
+                continue;
+            templateIcone ??= BuildIconButtonTemplate();
+            bouton.Template = templateIcone;
+        }
+    }
+
     private Controls.ControlTemplate BuildIconButtonTemplate()
     {
         FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "iconButtonBorder";
+        border.Name = "PART_IconButtonBorder";
         border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
         border.SetBinding(
             Controls.Border.CornerRadiusProperty,
@@ -1493,7 +1487,7 @@ public class TimePickerCustom : Control
         hoverTrigger.Setters.Add(new Setter
         {
             Property = Controls.Border.BackgroundProperty,
-            TargetName = "iconButtonBorder",
+            TargetName = "PART_IconButtonBorder",
             Value = hoverBinding
         });
         template.Triggers.Add(hoverTrigger);
@@ -1520,305 +1514,28 @@ public class TimePickerCustom : Control
     }
 
     #endregion
+}
 
-    #region Template
+/// <summary>
+/// Vrai si le format d'heure contient le fragment demandé
+/// (paramètre : "ss" pour les secondes, "fff" pour les
+/// millisecondes). Sert aux DataTrigger du template XAML qui
+/// montrent les sections secondes / millisecondes du sélecteur
+/// selon TimeFormat (v59, lot 5A : remplace la reconstruction
+/// du template à chaque changement de format).
+/// Détection Contains ordinale, exactement comme l'ancien
+/// code : un format contenant le fragment dans un littéral
+/// entre apostrophes montre aussi la section, et "ff" seul
+/// (centièmes) ne montre pas les millisecondes. Format null
+/// ou paramètre absent = faux (sections masquées).
+/// </summary>
+public sealed class TimeFormatContainsConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => value is string format && parameter is string fragment
+           && fragment.Length > 0
+           && format.Contains(fragment, StringComparison.Ordinal);
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : DEUX couches superposées.
-        // - "glowBorder" : le fond + la bordure du champ (c'est elle
-        //   qui porte la lueur néon).
-        // - le contenu (champ de frappe + bouton horloge), SANS
-        //   effet -> reste net et lisible.
-        // - "timePopup" : le sélecteur d'heure (fenêtre flottante, ne
-        //   prend pas de place dans la mise en page).
-        // NOTE — fond avec une image : pour le champ, pas de
-        // propriété pour ça, le Background hérité accepte déjà un
-        // ImageBrush (la bordure découpe l'image à ses coins arrondis,
-        // comme les images de piste du ToggleSwitch). Pour le
-        // sélecteur (la Popup), c'est PopupBackground (même principe,
-        // voir le dropBorder plus bas).
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "fieldGrid";
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // Contenu : [champ de frappe | bouton horloge]. Marge = le Padding
-        // du contrôle (rien ne touche les coins arrondis).
-        FrameworkElementFactory contentGrid = new(typeof(Controls.Grid));
-        contentGrid.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory colText = new(typeof(ColumnDefinition));
-        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colButton = new(typeof(ColumnDefinition));
-        colButton.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        contentGrid.AppendChild(colText);
-        contentGrid.AppendChild(colButton);
-
-        // Texte d'aide : visible seulement quand le champ est vide
-        // (RefreshWatermark). DERIÈRE le champ (ajouté avant) pour que
-        // le texte tapé passe toujours dessus, et il ne capte pas les
-        // clics : on clique « à travers » pour mettre le focus dans
-        // le champ.
-        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
-        watermark.Name = "watermark";
-        watermark.SetValue(Controls.Grid.ColumnProperty, 0);
-        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        // Toujours un peu transparente (0,6), comme un vrai placeholder :
-        // la couleur se choisit avec WatermarkColor, la transparence est fixe.
-        watermark.SetValue(UIElement.OpacityProperty, 0.6);
-        watermark.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        // Le champ de frappe : le texte est posé en code (SyncText),
-        // pas bindé. Fond transparent, sans bordure : c'est la
-        // glowBorder qui fait le cadre. La marge du contenu (Padding)
-        // le cale déjà : pas de marge en plus ici (sinon le texte
-        // serait décalé deux fois, comme le watermark du PasswordBox
-        // en v16).
-        FrameworkElementFactory timeTextBox = new(typeof(Controls.TextBox));
-        timeTextBox.Name = "timeTextBox";
-        timeTextBox.SetValue(Controls.Grid.ColumnProperty, 0);
-        timeTextBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        timeTextBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        timeTextBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
-        // Plafond de frappe (v59, Lot 2A) : 64 caractères suffisent
-        // à toute heure tapée ; un collage géant ne coûte plus un
-        // parse et un layout énormes au commit. (MaxLength borne la
-        // frappe et le collage, pas les poses programmatiques de
-        // SyncText.)
-        timeTextBox.SetValue(Controls.TextBox.MaxLengthProperty, 64);
-        timeTextBox.SetValue(FrameworkElement.FocusVisualStyleProperty, null);
-        timeTextBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        timeTextBox.SetValue(Controls.Control.VerticalContentAlignmentProperty, VerticalAlignment.Center);
-        timeTextBox.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        timeTextBox.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        // Le bouton horloge : 28x28, icône horloge dessinée
-        // en code, à droite du champ.
-        FrameworkElementFactory clockButton = new(typeof(Controls.Button));
-        clockButton.Name = "clockButton";
-        clockButton.SetValue(Controls.Grid.ColumnProperty, 1);
-        clockButton.SetValue(FrameworkElement.WidthProperty, 28.0);
-        clockButton.SetValue(FrameworkElement.HeightProperty, 28.0);
-        clockButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Right);
-        clockButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        clockButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
-        clockButton.SetValue(Controls.Button.TemplateProperty, BuildIconButtonTemplate());
-
-        clockButton.AppendChild(BuildClockIcon());
-
-        contentGrid.AppendChild(watermark);
-        contentGrid.AppendChild(timeTextBox);
-        contentGrid.AppendChild(clockButton);
-
-        rootGrid.AppendChild(border);
-        rootGrid.AppendChild(contentGrid);
-
-        // Le sélecteur d'heure : une Popup (fenêtre flottante) avec
-        // une colonne par unité (heures, minutes, et secondes /
-        // millisecondes si le format les contient), chacune avec ses
-        // flèches ▲ / ▼ et son nombre, séparées par « : » (« . »
-        // avant les millisecondes).
-        // StaysOpen=false : un clic ailleurs la ferme. Sa largeur
-        // n'est PAS liée à celle du champ : le sélecteur a sa propre
-        // largeur naturelle (~150 px avec heures + minutes, plus avec
-        // les secondes / millisecondes), le champ serait trop étroit
-        // pour lui.
-        FrameworkElementFactory popup = new(typeof(Popup));
-        popup.Name = "timePopup";
-        popup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
-        popup.SetValue(Popup.VerticalOffsetProperty, 2.0);
-        popup.SetValue(Popup.StaysOpenProperty, false);
-        popup.SetValue(Popup.AllowsTransparencyProperty, true);
-        popup.SetBinding(
-            Popup.IsOpenProperty,
-            new WPF.Data.Binding(nameof(IsDropDownOpen))
-            {
-                RelativeSource = templatedParent,
-                Mode = WPF.Data.BindingMode.TwoWay
-            });
-
-        FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
-        // Fond du sélecteur : PopupBackground, ou blanc si non
-        // définie (TargetNullValue). Accepte un ImageBrush pour une
-        // image en fond de la Popup (comme Background pour le champ).
-        dropBorder.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(PopupBackground))
-            {
-                RelativeSource = templatedParent,
-                TargetNullValue = Media.Brushes.White
-            });
-        dropBorder.SetValue(Controls.Border.BorderBrushProperty, PinceauHelper.Gele(
-            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
-        dropBorder.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
-        dropBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // Grille du sélecteur, avec une marge intérieure de 8 (rien
-        // ne touche les coins arrondis). Colonnes selon le format :
-        // [heures | ":" | minutes] + [":" | secondes] si TimeFormat
-        // contient "ss" + ["." | millisecondes] si TimeFormat
-        // contient "fff" (voir FormatHasSeconds /
-        // FormatHasMilliseconds ; le template est reconstruit quand
-        // le format change, voir RebuildTemplate).
-        FrameworkElementFactory pickerGrid = new(typeof(Controls.Grid));
-        pickerGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(8));
-
-        int pickerColumn = 0;
-        void AddPickerColumn(FrameworkElementFactory element)
-        {
-            FrameworkElementFactory column = new(typeof(ColumnDefinition));
-            column.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-            pickerGrid.AppendChild(column);
-            element.SetValue(Controls.Grid.ColumnProperty, pickerColumn++);
-            pickerGrid.AppendChild(element);
-        }
-
-        AddPickerColumn(BuildPopupColumn("hourUpButton", "hourText", "hourDownButton", "00"));
-        AddPickerColumn(BuildPopupSeparator(":"));
-        AddPickerColumn(BuildPopupColumn("minuteUpButton", "minuteText", "minuteDownButton", "00"));
-        if (FormatHasSeconds)
-        {
-            AddPickerColumn(BuildPopupSeparator(":"));
-            AddPickerColumn(BuildPopupColumn("secondUpButton", "secondText", "secondDownButton", "00"));
-        }
-        if (FormatHasMilliseconds)
-        {
-            AddPickerColumn(BuildPopupSeparator("."));
-            AddPickerColumn(BuildPopupColumn("millisecondUpButton", "millisecondText", "millisecondDownButton", "000"));
-        }
-
-        dropBorder.AppendChild(pickerGrid);
-        popup.AppendChild(dropBorder);
-        rootGrid.AppendChild(popup);
-
-        Controls.ControlTemplate template = new(typeof(TimePickerCustom));
-        template.VisualTree = rootGrid;
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
-        {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
-
-        // Survol du champ (nouveau v53, P21) : fond HoverBackground,
-        // ou Background si non défini ; bordure HoverBorderBrush, ou
-        // BorderBrush si non définie (FirstNonNullBrushConverter =
-        // premier Brush non nul, comme FocusedBorderBrush). Ajoutés
-        // AVANT le focus : quand le champ a le focus ET la souris
-        // dessus, c'est le focus qui gagne (comme sur FilePickerCustom).
-        Trigger hoverBackgroundTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        MultiBinding hoverBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        hoverBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBackground)) { RelativeSource = templatedParent });
-        hoverBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        hoverBackgroundTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "glowBorder",
-            Value = hoverBackgroundBinding
-        });
-        template.Triggers.Add(hoverBackgroundTrigger);
-
-        Trigger hoverBorderTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        MultiBinding hoverBorderBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        hoverBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBorderBrush)) { RelativeSource = templatedParent });
-        hoverBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        hoverBorderTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = hoverBorderBinding
-        });
-        template.Triggers.Add(hoverBorderTrigger);
-
-        // Sélecteur ouvert : on garde la bordure de focus tant qu'il
-        // est ouvert (le focus est dans la Popup, donc
-        // IsKeyboardFocusWithin ne le voit plus).
-        Trigger openTrigger = new()
-        {
-            Property = IsDropDownOpenProperty,
-            Value = true
-        };
-        MultiBinding openBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        openTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = openBinding
-        });
-        template.Triggers.Add(openTrigger);
-
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "fieldGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
-
-    #endregion
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => throw new NotSupportedException();
 }

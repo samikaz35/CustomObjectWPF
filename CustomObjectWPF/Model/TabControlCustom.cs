@@ -89,7 +89,8 @@ public enum TabPosition
 //        (un peu plus clair que le gris sombre), texte inchangé (blanc
 //        sur #FF404040 reste lisible).
 //    Technique (comme ListBoxCustom) : le style de l'onglet
-//    (BuildTabItemStyle) pose les couleurs "non sélectionné" en Setters,
+//    (ressource XAML TabControlCustomItemStyle) pose les couleurs
+//    "non sélectionné" en Setters,
 //    et le template de l'onglet a deux triggers — survol PUIS sélection,
 //    dans cet ordre : la sélection est ajoutée après, donc elle GAGNE sur
 //    le survol. (Si l'ordre était inversé, un onglet choisi survolé
@@ -136,9 +137,32 @@ public enum TabPosition
 /// TabItem, SelectedIndex / SelectedItem changent l'onglet actif, le clavier
 /// (flèches) fonctionne sans code. Voir le gros commentaire au-dessus de
 /// la classe pour le mode d'emploi complet.
+/// Template en XAML (Model/TabControlCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59 lot 5C) : les parties nommées PART_...
+/// sont le contrat du template (voir [TemplatePart] ci-dessous),
+/// dont PART_SelectedContentHost et la TabPanel du contrat natif
+/// TabControl. Le style d'onglet est une ressource XAML posée par
+/// un setter du style par défaut : un ItemContainerStyle
+/// consommateur gagne toujours (voir l'en-tête du fichier XAML).
 /// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_TabPanel", Type = typeof(TabPanel))]
+[TemplatePart(Name = "PART_ContentBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_SelectedContentHost", Type = typeof(ContentPresenter))]
 public class TabControlCustom : Controls.TabControl
 {
+    // v59 : le template vit en XAML (Model/TabControlCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur TabControlCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie ; ce style
+    // est BasedOn le style TabControl de WPF (voir le fichier XAML).
+    static TabControlCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(TabControlCustom),
+            new FrameworkPropertyMetadata(typeof(TabControlCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -398,6 +422,8 @@ public class TabControlCustom : Controls.TabControl
 
     #region Propriétés
 
+    [Category("Apparence")]
+    [Description("Coins arrondis des boutons d'onglet (et de la zone de contenu, qui reprend le même rayon).")]
     public CornerRadius TabCornerRadius
     {
         get => (CornerRadius)GetValue(TabCornerRadiusProperty);
@@ -408,114 +434,152 @@ public class TabControlCustom : Controls.TabControl
     /// Coins du contrôle entier (onglets + contenu). Null (défaut)
     /// = TabCornerRadius pilote. Voir la DP.
     /// </summary>
+    [Category("Apparence")]
+    [Description("Coins du contrôle entier (onglets + contenu).")]
     public CornerRadius? CornerRadius
     {
         get => (CornerRadius?)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond de l'onglet sélectionné.")]
     public Brush SelectedTabBackground
     {
         get => (Brush)GetValue(SelectedTabBackgroundProperty);
         set => SetValue(SelectedTabBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte de l'onglet sélectionné.")]
     public Brush SelectedTabForeground
     {
         get => (Brush)GetValue(SelectedTabForegroundProperty);
         set => SetValue(SelectedTabForegroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond des onglets non sélectionnés.")]
     public Brush UnselectedTabBackground
     {
         get => (Brush)GetValue(UnselectedTabBackgroundProperty);
         set => SetValue(UnselectedTabBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte des onglets non sélectionnés.")]
     public Brush UnselectedTabForeground
     {
         get => (Brush)GetValue(UnselectedTabForegroundProperty);
         set => SetValue(UnselectedTabForegroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure des boutons d'onglet.")]
     public Brush TabBorderBrush
     {
         get => (Brush)GetValue(TabBorderBrushProperty);
         set => SetValue(TabBorderBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure de l'onglet SÉLECTIONNÉ.")]
     public Brush SelectedTabBorderBrush
     {
         get => (Brush)GetValue(SelectedTabBorderBrushProperty);
         set => SetValue(SelectedTabBorderBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond de la zone de contenu (la carte sous les onglets).")]
     public Brush ContentBackground
     {
         get => (Brush)GetValue(ContentBackgroundProperty);
         set => SetValue(ContentBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure de la zone de contenu.")]
     public Brush ContentBorderBrush
     {
         get => (Brush)GetValue(ContentBorderBrushProperty);
         set => SetValue(ContentBorderBrushProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Marge intérieure de chaque bouton d'onglet (autour du titre).")]
     public Thickness TabPadding
     {
         get => (Thickness)GetValue(TabPaddingProperty);
         set => SetValue(TabPaddingProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Taille du texte des titres d'onglet.")]
     public double TabFontSize
     {
         get => (double)GetValue(TabFontSizeProperty);
         set => SetValue(TabFontSizeProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Hauteur des boutons d'onglet, en px.")]
     public double TabHeight
     {
         get => (double)GetValue(TabHeightProperty);
         set => SetValue(TabHeightProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond de la barre d'onglets (la TabPanel).")]
     public Brush TabBackground
     {
         get => (Brush)GetValue(TabBackgroundProperty);
         set => SetValue(TabBackgroundProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Graisse du texte des titres d'onglet.")]
     public FontWeight TabFontWeight
     {
         get => (FontWeight)GetValue(TabFontWeightProperty);
         set => SetValue(TabFontWeightProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Espace ENTRE deux onglets, en px.")]
     public double TabSpacing
     {
         get => (double)GetValue(TabSpacingProperty);
         set => SetValue(TabSpacingProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Position de la barre d'onglets : Top (défaut), Bottom, Left ou Right.")]
     public TabPosition TabPosition
     {
         get => (TabPosition)GetValue(TabPositionProperty);
         set => SetValue(TabPositionProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Lueur néon autour de la zone de contenu.")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Taille du flou de la lueur néon.")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Couleur de la lueur néon.")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -565,10 +629,17 @@ public class TabControlCustom : Controls.TabControl
         // pas les bords de la carte). C'est le Padding du TabControl :
         // change-le en XAML (Padding="...") pour l'ajuster.
         SetCurrentValue(PaddingProperty, new Thickness(12));
-        Template = BuildTemplate();
-        // Style des onglets : si tu définis ton propre ItemContainerStyle
-        // en XAML, le tien remplace celui-ci (posé après le constructeur).
-        ItemContainerStyle = BuildTabItemStyle();
+        // Template et style des onglets (v59, lot 5C) : plus rien
+        // à poser ici — le style par défaut XAML
+        // (TabControlCustom.xaml, via DefaultStyleKey) porte le
+        // template et pose le style d'onglet
+        // (TabControlCustomItemStyle) par un setter
+        // ItemContainerStyle. Si tu définis ton propre
+        // ItemContainerStyle en XAML, le tien remplace celui-ci
+        // (valeur locale, elle bat le setter de style) ; un
+        // setter de Style consommateur gagne aussi (avant le
+        // lot 5C, la valeur locale du constructeur le battait :
+        // nuance signalée dans l'en-tête du fichier XAML).
         // Cohérent avec TabPosition = Top (défaut) : la TabPanel oriente
         // les onglets d'après cette propriété de base (voir
         // RefreshTabPosition).
@@ -578,9 +649,13 @@ public class TabControlCustom : Controls.TabControl
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _tabPanel = Template.FindName("tabPanel", this) as TabPanel;
-        _contentBorder = Template.FindName("contentBorder", this) as Border;
-        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
+        // Parties du template XAML (v59, lot 5C) : contrat PART_
+        // déclaré par les [TemplatePart] de la classe. La grille
+        // racine (PART_RootGrid) n'est pas récupérée : aucun
+        // badge sur ce contrôle, elle ne sert que de support
+        // structurel (l'ancien code la cherchait sans l'utiliser).
+        _tabPanel = GetTemplateChild("PART_TabPanel") as TabPanel;
+        _contentBorder = GetTemplateChild("PART_ContentBorder") as Border;
         RefreshNeon();
         RefreshTabPosition();
     }
@@ -624,7 +699,7 @@ public class TabControlCustom : Controls.TabControl
     #region Néon (lueur sur la zone de contenu)
 
     // La lueur est appliquée sur le Border de la zone de contenu
-    // ("contentBorder"), PAS sur le contrôle entier : les titres des
+    // (PART_ContentBorder), PAS sur le contrôle entier : les titres des
     // onglets et le contenu restent nets (sinon ClearType désactivé
     // + texte flou). Même pattern que CardCustom. Depuis la v53
     // (audit RA8.1), le ContentPresenter est FRÈRE du Border, pas
@@ -646,232 +721,11 @@ public class TabControlCustom : Controls.TabControl
 
     #endregion
 
-    #region Template
-
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Racine : une Grille qui enveloppe un DockPanel. La TabPanel
-        // est dockée d'un côté (son Dock est posé en code par
-        // RefreshTabPosition, selon TabPosition) et la zone de contenu
-        // remplit le reste (LastChildFill = true : le dernier enfant
-        // prend tout l'espace qui reste). La grille, c'est aussi le
-        // support de la pastille badge (v38), posée par-dessus tout.
-        FrameworkElementFactory dock = new(typeof(Controls.DockPanel));
-        dock.Name = "rootDock";
-        // Pas de fond ici (v53, V6) : le DockPanel peignait Background
-        // sur TOUT le contrôle (barre + contenu), et la zone de contenu
-        // repeignait ContentBackground par-dessus — deux fonds superposés,
-        // ça donnait l'impression d'un double background. Un seul fond
-        // visible maintenant : Background (voir la barre et le contenu
-        // ci-dessous, qui y retombent tous les deux par défaut).
-        dock.SetValue(Controls.DockPanel.LastChildFillProperty, true);
-
-        // La barre d'onglets. IsItemsHost = true est OBLIGATOIRE : c'est
-        // comme ça que le TabControl sait où mettre les TabItem générés.
-        // Sans ça, les onglets n'apparaissent pas (le contrôle aurait
-        // l'air vide alors que les TabItem existent bien dans Items).
-        FrameworkElementFactory tabPanel = new(typeof(TabPanel));
-        tabPanel.Name = "tabPanel";
-        tabPanel.SetValue(Controls.Panel.IsItemsHostProperty, true);
-        // La barre d'onglets est AU-DESSUS de la zone de contenu : c'est
-        // ce qui permet à l'onglet sélectionné de chevaucher de 1 px la
-        // bordure du contenu et de la recouvrir (sinon le contenu, ajouté
-        // après, passerait devant et cacherait le chevauchement).
-        tabPanel.SetValue(Controls.Panel.ZIndexProperty, 1);
-        // Fond de la barre d'onglets : TabBackground telle quelle.
-        // Null (défaut) = transparent, la barre ne peint rien (v58,
-        // demande de Samuel — avant, elle retombait sur Background
-        // blanc et peignait un rectangle derrière les onglets).
-        tabPanel.SetBinding(
-            Controls.Panel.BackgroundProperty,
-            new WPF.Data.Binding(nameof(TabBackground)) { RelativeSource = templatedParent });
-
-        // La zone de contenu : un Border vide (la "carte" sous les
-        // onglets, c'est elle qui porte le néon) + le ContentPresenter
-        // que le TabControl de base cherche par son nom pour y afficher
-        // le contenu de l'onglet sélectionné. Les deux sont frères
-        // dans une Grille (v53, audit RA8.1) : le presenter ne doit
-        // pas être enfant du Border, sinon le néon floute son texte.
-        FrameworkElementFactory contentBorder = new(typeof(Controls.Border));
-        contentBorder.Name = "contentBorder";
-        // Fond de la zone de contenu : ContentBackground si elle est
-        // posée, sinon Background du contrôle (v53, V6 : un seul fond
-        // visible par défaut — la barre et le contenu partagent
-        // Background, sauf si on les distingue explicitement).
-        MultiBinding contentBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        contentBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(ContentBackground)) { RelativeSource = templatedParent });
-        contentBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        contentBorder.SetBinding(
-            Controls.Border.BackgroundProperty,
-            contentBackgroundBinding);
-        // Bordure du contenu (v58, audit Bordure) : ContentBorderBrush
-        // si elle est posée, sinon BorderBrush du contrôle (le
-        // standard WPF) ; épaisseur = BorderThickness du contrôle
-        // (1 par défaut, posée dans le constructeur). Avant, la
-        // bordure ignorait BorderBrush / BorderThickness du
-        // contrôle (épaisseur codée en dur à 1).
-        MultiBinding contentBorderBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        contentBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(ContentBorderBrush)) { RelativeSource = templatedParent });
-        contentBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        contentBorder.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            contentBorderBinding);
-        contentBorder.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        // Les coins du contenu : carrés côté onglets (v45, pour
-        // que la zone se pose à plat contre la barre), arrondis
-        // côté extérieur (TabCornerRadius). Avant, les 4 coins
-        // étaient arrondis : la carte flottait, détachée des onglets.
-        MultiBinding contentCornerBinding = new() { Converter = new TabContentCornerRadiusConverter() };
-        contentCornerBinding.Bindings.Add(
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        contentCornerBinding.Bindings.Add(
-            new WPF.Data.Binding(nameof(TabCornerRadius)) { RelativeSource = templatedParent });
-        contentCornerBinding.Bindings.Add(
-            new WPF.Data.Binding(nameof(TabPosition)) { RelativeSource = templatedParent });
-        contentBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty, contentCornerBinding);
-
-        FrameworkElementFactory contentHost = new(typeof(Controls.ContentPresenter));
-        contentHost.Name = "PART_SelectedContentHost";
-        // ContentSource = "SelectedContent" : le presenter affiche le
-        // contenu de l'onglet sélectionné (et son template, s'il y en
-        // a un). C'est le nom PART_SelectedContentHost qui compte : le
-        // TabControl de base le cherche dans le template (ne pas
-        // renommer). Le contenu est décalé de Padding des bords.
-        contentHost.SetValue(Controls.ContentPresenter.ContentSourceProperty, "SelectedContent");
-        contentHost.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-
-        // Le Border (avec la lueur) DERRIÈRE, le contenu DEVANT : deux
-        // enfants de la Grille, pas un parent et son enfant — sinon
-        // l'effet du fond floute le contenu (voir la région Néon).
-        // La Grille remplit le reste du DockPanel (LastChildFill) ;
-        // le Border s'étire dedans, le presenter garde sa marge =
-        // Padding : même géométrie qu'avant. Même patron que
-        // ToastCustom / PaginationCustom.
-        FrameworkElementFactory contentGrid = new(typeof(Controls.Grid));
-        contentGrid.AppendChild(contentBorder);
-        contentGrid.AppendChild(contentHost);
-        dock.AppendChild(tabPanel);
-        dock.AppendChild(contentGrid);
-
-        // Grille racine (v38) : le DockPanel seul ne peut pas porter
-        // la pastille badge en surimpression (un enfant ajouté au
-        // DockPanel serait docké ; LastChildFill le mettrait en
-        // remplissage). La grille laisse la pastille se poser sur
-        // le coin du contrôle entier, par-dessus les onglets et le
-        // contenu (ajoutée en dernier, donc au-dessus en Z).
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "rootGrid";
-        rootGrid.AppendChild(dock);
-
-        Controls.ControlTemplate template = new(typeof(TabControlCustom));
-        template.VisualTree = rootGrid;
-
-        return template;
-    }
-
-    #endregion
 
     #region Helpers
 
-    // Convertit un double (espacement) en Thickness uniforme, divisé
-    // par 2 de chaque côté : TabSpacing = 4 donne une Marge de 2 px
-    // autour de chaque onglet, donc 4 px de jour entre deux onglets.
-    // (Il n'existe pas de converter double -> Thickness uniforme dans
-    // le fichier : DoubleToLeftMarginConverter / DoubleToRightMargin-
-    // Converter ne font qu'un seul côté.)
-    // Convertit TabSpacing (le jour entre deux onglets) en Marge, selon
-    // le sens dans lequel les onglets se rangent :
-    //   - Top / Bottom (onglets en ligne) : TabSpacing / 2 à gauche et
-    //     à droite, RIEN en haut ni en bas (une marge verticale
-    //     décollerait l'onglet de la zone de contenu) ;
-    //   - Left / Right (onglets empilés) : TabSpacing / 2 en haut et en
-    //     bas, RIEN à gauche ni à droite (une marge horizontale laissait
-    //     un vide entre l'onglet et sa page, et aucun jour entre les
-    //     onglets).
-    // La marge est posée sur le tabBorder (dans le template), donc elle
-    // fait partie de la taille souhaitée de l'onglet : la TabPanel
-    // réserve toute la place dans les deux sens.
-    // Entrées : [0] TabSpacing (double), [1] TabPosition.
-    private class TabSpacingMarginConverter : IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            double d = values.Length > 0 && values[0] is double v ? v : 0;
-            TabPosition pos = values.Length > 1 && values[1] is TabPosition tp ? tp : TabPosition.Top;
-            double m = d / 2;
-            return pos is TabPosition.Left or TabPosition.Right
-                ? new Thickness(0, m, 0, m)
-                : new Thickness(m, 0, m, 0);
-        }
 
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
-        }
-    }
 
-    // Épaisseur de bordure de l'onglet SÉLECTIONNÉ : comme la bordure
-    // normale (1 px, ou celle posée sur le TabItem), mais SANS bordure
-    // côté contenu — c'est elle qui séparait l'onglet de sa page et
-    // l'empêchait d'avoir l'air incrusté dedans. L'onglet sélectionné
-    // et sa page ne font plus qu'une seule surface.
-    // Entrées : [0] TabPosition, [1] BorderThickness (du TabItem).
-    private class TabSelectedBorderThicknessConverter : IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            TabPosition pos = values.Length > 0 && values[0] is TabPosition tp ? tp : TabPosition.Top;
-            Thickness t = values.Length > 1 && values[1] is Thickness th ? th : new Thickness(1);
-            return pos switch
-            {
-                TabPosition.Top => new Thickness(t.Left, t.Top, t.Right, 0),
-                TabPosition.Bottom => new Thickness(t.Left, 0, t.Right, t.Bottom),
-                TabPosition.Left => new Thickness(t.Left, t.Top, 0, t.Bottom),
-                TabPosition.Right => new Thickness(0, t.Top, t.Right, t.Bottom),
-                _ => t
-            };
-        }
-
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
-        }
-    }
-
-    // Marge de l'onglet SÉLECTIONNÉ : il chevauche la zone de contenu
-    // de 1 px côté contenu, pour recouvrir la bordure du haut de la
-    // zone de contenu et fusionner avec sa page (sans ce chevauchement,
-    // la bordure du contenu resterait visible sous l'onglet et la
-    // jonction aurait l'air coupée). Les autres côtés restent à 0
-    // (l'espacement entre onglets est sur le tabBorder, pas ici).
-    private class TabSelectedMarginConverter : IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            TabPosition pos = value is TabPosition tp ? tp : TabPosition.Top;
-            return pos switch
-            {
-                TabPosition.Top => new Thickness(0, 0, 0, -1),
-                TabPosition.Bottom => new Thickness(0, -1, 0, 0),
-                TabPosition.Left => new Thickness(0, 0, -1, 0),
-                TabPosition.Right => new Thickness(-1, 0, 0, 0),
-                _ => new Thickness(0)
-            };
-        }
-
-        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
-        }
-    }
 
     // Rayon effectif (v58) : CornerRadius (général, nullable)
     // prime sur TabCornerRadius quand il est posé. Entrées des
@@ -894,286 +748,194 @@ public class TabControlCustom : Controls.TabControl
         return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
     }
 
-    private static CornerRadius RayonEffectif(object[] values)
+    internal static CornerRadius RayonEffectif(object[] values)
     {
         if (values.Length > 0 && values[0] is CornerRadius general) return general;
         if (values.Length > 1 && values[1] is CornerRadius fin) return fin;
         return new CornerRadius(0);
     }
 
-    // Coins arrondis de l'onglet, avec les coins côté contenu mis à 0.
-    // Un onglet aux 4 coins arrondis laisse une encoche sombre à chaque
-    // coin côté contenu (le coin remonte en arrondi au lieu de se poser
-    // à plat sur la zone de contenu) — l'onglet a l'air d'une pilule
-    // flottante. Les coins extérieurs gardent le rayon (TabCornerRadius),
-    // les coins côté contenu sont carrés : le bord de l'onglet devient
-    // une ligne droite qui se pose à plat sur le contenu.
-    // Entrées : [0] CornerRadius (CornerRadius?, v58 : prime si
-    // posée), [1] TabCornerRadius (CornerRadius), [2] TabPosition.
-    private class TabCornerRadiusConverter : IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            CornerRadius r = RayonEffectif(values);
-            TabPosition pos = values.Length > 2 && values[2] is TabPosition tp ? tp : TabPosition.Top;
-            return pos switch
-            {
-                TabPosition.Top => new CornerRadius(r.TopLeft, r.TopRight, 0, 0),
-                TabPosition.Bottom => new CornerRadius(0, 0, r.BottomRight, r.BottomLeft),
-                TabPosition.Left => new CornerRadius(r.TopLeft, 0, 0, r.BottomLeft),
-                TabPosition.Right => new CornerRadius(0, r.TopRight, r.BottomRight, 0),
-                _ => r
-            };
-        }
-
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
-        }
-    }
 
 
-    // Coins arrondis de la ZONE DE CONTENU, avec les coins côté
-    // onglets mis à 0 (v45). C'est l'inverse de
-    // TabCornerRadiusConverter (qui met les coins des ONGLETS à 0
-    // côté contenu) : ici, c'est la zone de contenu qui se pose à
-    // plat contre la barre d'onglets. Avant, ses 4 coins étaient
-    // arrondis (TabCornerRadius partout) : la carte avait l'air
-    // d'une carte flottante détachée des onglets, et en Left/Right
-    // le coin arrondi faisait une encoche qui donnait l'impression
-    // que le contenu recouvrait les onglets. Les coins extérieurs
-    // gardent le rayon (TabCornerRadius).
-    // Entrées : [0] CornerRadius (CornerRadius?, v58 : prime si
-    // posée), [1] TabCornerRadius (CornerRadius), [2] TabPosition.
-    private class TabContentCornerRadiusConverter : IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            CornerRadius r = RayonEffectif(values);
-            TabPosition pos = values.Length > 2 && values[2] is TabPosition tp ? tp : TabPosition.Top;
-            return pos switch
-            {
-                TabPosition.Top => new CornerRadius(0, 0, r.BottomRight, r.BottomLeft),
-                TabPosition.Bottom => new CornerRadius(r.TopLeft, r.TopRight, 0, 0),
-                TabPosition.Left => new CornerRadius(0, r.TopRight, r.BottomRight, 0),
-                TabPosition.Right => new CornerRadius(r.TopLeft, 0, 0, r.BottomLeft),
-                _ => r
-            };
-        }
-
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
-        }
-    }
-
-    // Binding vers une propriété du TabControlCustom qui contient
-    // l'onglet. (Dans le template d'un onglet, TemplatedParent = l'onglet
-    // lui-même, pas le contrôle : il faut remonter d'un cran avec
-    // FindAncestor.) Même helper que ListBoxCustom.
-    private static WPF.Data.Binding AncestorBinding(string path)
-    {
-        return new WPF.Data.Binding(path)
-        {
-            RelativeSource = new WPF.Data.RelativeSource(
-                WPF.Data.RelativeSourceMode.FindAncestor, typeof(TabControlCustom), 1)
-        };
-    }
 
     #endregion
 
-    #region Style des onglets (TabItem)
-
-    private static Style BuildTabItemStyle()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        Style style = new(typeof(Controls.TabItem));
-        // Couleurs "non sélectionné" par défaut (les triggers ci-dessous
-        // les remplacent au survol / à la sélection) : fond gris sombre,
-        // texte blanc, bordure TabBorderBrush.
-        style.Setters.Add(new Setter(Controls.TabItem.BackgroundProperty,
-            AncestorBinding(nameof(UnselectedTabBackground))));
-        style.Setters.Add(new Setter(Controls.TabItem.ForegroundProperty,
-            AncestorBinding(nameof(UnselectedTabForeground))));
-        style.Setters.Add(new Setter(Controls.TabItem.BorderBrushProperty,
-            AncestorBinding(nameof(TabBorderBrush))));
-        style.Setters.Add(new Setter(Controls.TabItem.BorderThicknessProperty,
-            new Thickness(1)));
-        // PAS de marge sur le TabItem lui-même : la TabPanel ne tient
-        // pas bien compte de la Margin des onglets quand elle les range
-        // (l'onglet reçoit un emplacement trop étroit et son fond est
-        // rogné à droite, bordure comprise). La marge est posée sur le
-        // tabBorder, dans le template (voir plus bas) : elle fait alors
-        // partie de la taille souhaitée de l'onglet, la TabPanel réserve
-        // toute la place, et l'onglet s'affiche entier.
-        style.Setters.Add(new Setter(Controls.TabItem.PaddingProperty,
-            AncestorBinding(nameof(TabPadding))));
-        style.Setters.Add(new Setter(Controls.TabItem.FontSizeProperty,
-            AncestorBinding(nameof(TabFontSize))));
-        style.Setters.Add(new Setter(Controls.TabItem.FontWeightProperty,
-            AncestorBinding(nameof(TabFontWeight))));
-        style.Setters.Add(new Setter(Controls.TabItem.HorizontalContentAlignmentProperty,
-            WPF.HorizontalAlignment.Center));
-        style.Setters.Add(new Setter(Controls.TabItem.VerticalContentAlignmentProperty,
-            WPF.VerticalAlignment.Center));
-
-        // Template d'un onglet : un Border (le fond de l'onglet) +
-        // un ContentPresenter qui affiche le Header — le TITRE de
-        // l'onglet, pas le contenu de la page : le contenu, c'est
-        // PART_SelectedContentHost qui l'affiche (voir BuildTemplate).
-        // HeaderTemplate est bindé aussi, sinon un HeaderTemplate défini
-        // sur le TabItem serait ignoré.
-        Controls.ControlTemplate itemTemplate = new(typeof(Controls.TabItem));
-
-        FrameworkElementFactory tabBorder = new(typeof(Controls.Border));
-        tabBorder.Name = "tabBorder";
-        tabBorder.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        tabBorder.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        tabBorder.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        // Marge autour de l'onglet : TabSpacing / 2 de chaque côté dans
-        // le sens de la barre (TabSpacingMarginConverter : gauche /
-        // droite en Top / Bottom, haut / bas en Left / Right) — donc
-        // TabSpacing de jour entre deux onglets (4 px par défaut).
-        // Posée ICI, sur le tabBorder (pas sur le TabItem) : elle fait
-        // partie de la taille souhaitée de l'onglet, donc la TabPanel
-        // réserve toute la place et le fond de l'onglet n'est plus
-        // rogné à droite.
-        MultiBinding spacingBinding = new() { Converter = new TabSpacingMarginConverter() };
-        spacingBinding.Bindings.Add(AncestorBinding(nameof(TabSpacing)));
-        spacingBinding.Bindings.Add(AncestorBinding(nameof(TabPosition)));
-        tabBorder.SetBinding(FrameworkElement.MarginProperty, spacingBinding);
-        // Coins de l'onglet : les coins côté contenu sont carrés
-        // (TabCornerRadiusConverter), pour que l'onglet se pose à plat
-        // sur la zone de contenu sans encoche aux coins.
-        MultiBinding tabCornerBinding = new() { Converter = new TabCornerRadiusConverter() };
-        tabCornerBinding.Bindings.Add(AncestorBinding(nameof(CornerRadius)));
-        tabCornerBinding.Bindings.Add(AncestorBinding(nameof(TabCornerRadius)));
-        tabCornerBinding.Bindings.Add(AncestorBinding(nameof(TabPosition)));
-        tabBorder.SetBinding(Controls.Border.CornerRadiusProperty, tabCornerBinding);
-        // Hauteur minimale des onglets : 32 px par défaut (TabHeight).
-        // Sans ça, un onglet pouvait être coupé (trop court / texte
-        // serré) : la hauteur est maintenant explicite et suffisante.
-        tabBorder.SetBinding(
-            FrameworkElement.MinHeightProperty,
-            AncestorBinding(nameof(TabHeight)));
-        tabBorder.SetBinding(
-            Controls.Border.PaddingProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding("Header") { RelativeSource = templatedParent });
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentTemplateProperty,
-            new WPF.Data.Binding("HeaderTemplate") { RelativeSource = templatedParent });
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentTemplateSelectorProperty,
-            new WPF.Data.Binding("HeaderTemplateSelector") { RelativeSource = templatedParent });
-        presenter.SetBinding(
-            Controls.ContentPresenter.HorizontalAlignmentProperty,
-            new WPF.Data.Binding(nameof(HorizontalContentAlignment)) { RelativeSource = templatedParent });
-        presenter.SetValue(
-            Controls.ContentPresenter.VerticalAlignmentProperty,
-            VerticalAlignment.Center);
-
-        tabBorder.AppendChild(presenter);
-        itemTemplate.VisualTree = tabBorder;
-
-        // Survolé (non sélectionné) : fond un peu plus clair (#FF404040).
-        // Le texte reste blanc : blanc sur #FF404040 reste lisible, pas
-        // besoin de le changer (contrairement à ListBoxCustom où le
-        // survol est clair et le texte doit devenir noir).
-        Trigger hoverTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        hoverTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "tabBorder",
-            Value = PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF404040"))
-        });
-        itemTemplate.Triggers.Add(hoverTrigger);
-
-        // Sélectionné : fond + texte pilotés par les propriétés du
-        // TabControlCustom. Ajouté APRÈS le survol : la sélection gagne
-        // sur le survol (même leçon que ListBoxCustom v16 — sinon un
-        // onglet choisi survolé reprendrait la couleur de survol).
-        // Sans TargetName, le setter de Foreground s'applique à l'onglet
-        // lui-même (TabItem) et le titre hérite de sa couleur, sauf
-        // s'il définit la sienne.
-        Trigger selectedTrigger = new()
-        {
-            Property = Controls.TabItem.IsSelectedProperty,
-            Value = true
-        };
-        selectedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "tabBorder",
-            Value = AncestorBinding(nameof(SelectedTabBackground))
-        });
-        // Bordure de l'onglet sélectionné : SelectedTabBorderBrush si
-        // elle est définie, sinon TabBorderBrush (FirstNonNullBrush-
-        // Converter : premier Brush non nul) — même pattern que le
-        // trigger de focus du DatePicker.
-        MultiBinding selectedBorderBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        selectedBorderBinding.Bindings.Add(AncestorBinding(nameof(SelectedTabBorderBrush)));
-        selectedBorderBinding.Bindings.Add(AncestorBinding(nameof(TabBorderBrush)));
-        selectedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "tabBorder",
-            Value = selectedBorderBinding
-        });
-        selectedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Control.ForegroundProperty,
-            Value = AncestorBinding(nameof(SelectedTabForeground))
-        });
-        // Onglet sélectionné incrusté dans sa page : plus de bordure
-        // côté contenu (TabSelectedBorderThicknessConverter) et un
-        // chevauchement de 1 px par-dessus la bordure du contenu
-        // (TabSelectedMarginConverter, posé sur le TabItem lui-même) :
-        // l'onglet recouvre la bordure du haut de sa page et ne fait
-        // plus qu'une seule surface avec elle. Sans TargetName, le
-        // setter de Marge s'applique à l'onglet (TabItem) lui-même.
-        MultiBinding selectedThicknessBinding = new() { Converter = new TabSelectedBorderThicknessConverter() };
-        selectedThicknessBinding.Bindings.Add(AncestorBinding(nameof(TabPosition)));
-        selectedThicknessBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderThickness))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        });
-        selectedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderThicknessProperty,
-            TargetName = "tabBorder",
-            Value = selectedThicknessBinding
-        });
-        WPF.Data.Binding selectedMarginBinding = AncestorBinding(nameof(TabPosition));
-        selectedMarginBinding.Converter = new TabSelectedMarginConverter();
-        selectedTrigger.Setters.Add(new Setter
-        {
-            Property = FrameworkElement.MarginProperty,
-            Value = selectedMarginBinding
-        });
-        itemTemplate.Triggers.Add(selectedTrigger);
-
-        style.Setters.Add(new Setter(Controls.Control.TemplateProperty, itemTemplate));
-
-        return style;
-    }
-
-    #endregion
 }
+
+// Convertit un double (espacement) en Thickness uniforme, divisé
+// par 2 de chaque côté : TabSpacing = 4 donne une Marge de 2 px
+// autour de chaque onglet, donc 4 px de jour entre deux onglets.
+// (Il n'existe pas de converter double -> Thickness uniforme dans
+// le fichier : DoubleToLeftMarginConverter / DoubleToRightMargin-
+// Converter ne font qu'un seul côté.)
+// Convertit TabSpacing (le jour entre deux onglets) en Marge, selon
+// le sens dans lequel les onglets se rangent :
+//   - Top / Bottom (onglets en ligne) : TabSpacing / 2 à gauche et
+//     à droite, RIEN en haut ni en bas (une marge verticale
+//     décollerait l'onglet de la zone de contenu) ;
+//   - Left / Right (onglets empilés) : TabSpacing / 2 en haut et en
+//     bas, RIEN à gauche ni à droite (une marge horizontale laissait
+//     un vide entre l'onglet et sa page, et aucun jour entre les
+//     onglets).
+// La marge est posée sur le tabBorder (dans le template), donc elle
+// fait partie de la taille souhaitée de l'onglet : la TabPanel
+// réserve toute la place dans les deux sens.
+// Entrées : [0] TabSpacing (double), [1] TabPosition.
+// (v59, lot 5C : rendu public top-level pour être instanciable
+// depuis le template XAML — il était une classe privée imbriquée
+// quand le template était construit en code. API additive :
+// aucun membre existant n'est modifié.)
+public sealed class TabSpacingMarginConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        double d = values.Length > 0 && values[0] is double v ? v : 0;
+        TabPosition pos = values.Length > 1 && values[1] is TabPosition tp ? tp : TabPosition.Top;
+        double m = d / 2;
+        return pos is TabPosition.Left or TabPosition.Right
+            ? new Thickness(0, m, 0, m)
+            : new Thickness(m, 0, m, 0);
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+
+// Épaisseur de bordure de l'onglet SÉLECTIONNÉ : comme la bordure
+// normale (1 px, ou celle posée sur le TabItem), mais SANS bordure
+// côté contenu — c'est elle qui séparait l'onglet de sa page et
+// l'empêchait d'avoir l'air incrusté dedans. L'onglet sélectionné
+// et sa page ne font plus qu'une seule surface.
+// Entrées : [0] TabPosition, [1] BorderThickness (du TabItem).
+// (v59, lot 5C : rendu public top-level pour être instanciable
+// depuis le template XAML — il était une classe privée imbriquée
+// quand le template était construit en code. API additive :
+// aucun membre existant n'est modifié.)
+public sealed class TabSelectedBorderThicknessConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        TabPosition pos = values.Length > 0 && values[0] is TabPosition tp ? tp : TabPosition.Top;
+        Thickness t = values.Length > 1 && values[1] is Thickness th ? th : new Thickness(1);
+        return pos switch
+        {
+            TabPosition.Top => new Thickness(t.Left, t.Top, t.Right, 0),
+            TabPosition.Bottom => new Thickness(t.Left, 0, t.Right, t.Bottom),
+            TabPosition.Left => new Thickness(t.Left, t.Top, 0, t.Bottom),
+            TabPosition.Right => new Thickness(0, t.Top, t.Right, t.Bottom),
+            _ => t
+        };
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+
+// Marge de l'onglet SÉLECTIONNÉ : il chevauche la zone de contenu
+// de 1 px côté contenu, pour recouvrir la bordure du haut de la
+// zone de contenu et fusionner avec sa page (sans ce chevauchement,
+// la bordure du contenu resterait visible sous l'onglet et la
+// jonction aurait l'air coupée). Les autres côtés restent à 0
+// (l'espacement entre onglets est sur le tabBorder, pas ici).
+// (v59, lot 5C : rendu public top-level pour être instanciable
+// depuis le template XAML — il était une classe privée imbriquée
+// quand le template était construit en code. API additive :
+// aucun membre existant n'est modifié.)
+public sealed class TabSelectedMarginConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        TabPosition pos = value is TabPosition tp ? tp : TabPosition.Top;
+        return pos switch
+        {
+            TabPosition.Top => new Thickness(0, 0, 0, -1),
+            TabPosition.Bottom => new Thickness(0, -1, 0, 0),
+            TabPosition.Left => new Thickness(0, 0, -1, 0),
+            TabPosition.Right => new Thickness(-1, 0, 0, 0),
+            _ => new Thickness(0)
+        };
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+
+// Coins arrondis de l'onglet, avec les coins côté contenu mis à 0.
+// Un onglet aux 4 coins arrondis laisse une encoche sombre à chaque
+// coin côté contenu (le coin remonte en arrondi au lieu de se poser
+// à plat sur la zone de contenu) — l'onglet a l'air d'une pilule
+// flottante. Les coins extérieurs gardent le rayon (TabCornerRadius),
+// les coins côté contenu sont carrés : le bord de l'onglet devient
+// une ligne droite qui se pose à plat sur le contenu.
+// Entrées : [0] CornerRadius (CornerRadius?, v58 : prime si
+// posée), [1] TabCornerRadius (CornerRadius), [2] TabPosition.
+// (v59, lot 5C : rendu public top-level pour être instanciable
+// depuis le template XAML — il était une classe privée imbriquée
+// quand le template était construit en code. API additive :
+// aucun membre existant n'est modifié.)
+public sealed class TabCornerRadiusConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        CornerRadius r = TabControlCustom.RayonEffectif(values);
+        TabPosition pos = values.Length > 2 && values[2] is TabPosition tp ? tp : TabPosition.Top;
+        return pos switch
+        {
+            TabPosition.Top => new CornerRadius(r.TopLeft, r.TopRight, 0, 0),
+            TabPosition.Bottom => new CornerRadius(0, 0, r.BottomRight, r.BottomLeft),
+            TabPosition.Left => new CornerRadius(r.TopLeft, 0, 0, r.BottomLeft),
+            TabPosition.Right => new CornerRadius(0, r.TopRight, r.BottomRight, 0),
+            _ => r
+        };
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+
+// Coins arrondis de la ZONE DE CONTENU, avec les coins côté
+// onglets mis à 0 (v45). C'est l'inverse de
+// TabCornerRadiusConverter (qui met les coins des ONGLETS à 0
+// côté contenu) : ici, c'est la zone de contenu qui se pose à
+// plat contre la barre d'onglets. Avant, ses 4 coins étaient
+// arrondis (TabCornerRadius partout) : la carte avait l'air
+// d'une carte flottante détachée des onglets, et en Left/Right
+// le coin arrondi faisait une encoche qui donnait l'impression
+// que le contenu recouvrait les onglets. Les coins extérieurs
+// gardent le rayon (TabCornerRadius).
+// Entrées : [0] CornerRadius (CornerRadius?, v58 : prime si
+// posée), [1] TabCornerRadius (CornerRadius), [2] TabPosition.
+// (v59, lot 5C : rendu public top-level pour être instanciable
+// depuis le template XAML — il était une classe privée imbriquée
+// quand le template était construit en code. API additive :
+// aucun membre existant n'est modifié.)
+public sealed class TabContentCornerRadiusConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        CornerRadius r = TabControlCustom.RayonEffectif(values);
+        TabPosition pos = values.Length > 2 && values[2] is TabPosition tp ? tp : TabPosition.Top;
+        return pos switch
+        {
+            TabPosition.Top => new CornerRadius(0, 0, r.BottomRight, r.BottomLeft),
+            TabPosition.Bottom => new CornerRadius(r.TopLeft, r.TopRight, 0, 0),
+            TabPosition.Left => new CornerRadius(0, r.TopRight, r.BottomRight, 0),
+            TabPosition.Right => new CornerRadius(r.TopLeft, 0, 0, r.BottomLeft),
+            _ => r
+        };
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+

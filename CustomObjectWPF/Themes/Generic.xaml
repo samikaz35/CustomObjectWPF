@@ -33,6 +33,13 @@
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/ListBoxCustom.xaml"/>
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/AutoCompleteBoxCustom.xaml"/>
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/SearchBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ColorPickerCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/RangeSliderCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/TabControlCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ScrollViewerCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ToastCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/DatePickerCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/TimePickerCustom.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
 </ResourceDictionary>

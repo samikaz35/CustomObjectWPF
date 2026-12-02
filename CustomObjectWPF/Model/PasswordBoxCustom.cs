@@ -310,48 +310,62 @@ public class PasswordBoxCustom : Control
     /// </summary>
     public void Clear() => PoserMotDePasse(new SecureString(), synchroniserInterne: true);
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du champ.")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    [Category("Texte")]
+    [Description("Texte d'aide affiché quand le champ est vide (ex.")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte d'aide.")]
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Caractère affiché à la place de chaque lettre.")]
     public char PasswordChar
     {
         get => (char)GetValue(PasswordCharProperty);
         set => SetValue(PasswordCharProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Longueur max du mot de passe (0 = illimitée, négatif ramené à 0).")]
     public int MaxLength
     {
         get => (int)GetValue(MaxLengthProperty);
         set => SetValue(MaxLengthProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -362,6 +376,8 @@ public class PasswordBoxCustom : Control
     /// Texte de la pastille de badge (ex. : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -371,6 +387,8 @@ public class PasswordBoxCustom : Control
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -381,6 +399,8 @@ public class PasswordBoxCustom : Control
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -390,6 +410,8 @@ public class PasswordBoxCustom : Control
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -399,6 +421,8 @@ public class PasswordBoxCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -408,12 +432,15 @@ public class PasswordBoxCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -506,6 +533,8 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(null, OnCustomRegexChanged));
 
+    [Category("Comportement")]
+    [Description("Regex personnalisé (nouveau v46) : ta propre règle pour le mot de passe, vérifiée à chaque frappe.")]
     public string? CustomRegex
     {
         get => (string?)GetValue(CustomRegexProperty);
@@ -539,6 +568,7 @@ public class PasswordBoxCustom : Control
     public static readonly DependencyProperty IsValidProperty =
         IsValidPropertyKey.DependencyProperty;
 
+    [Category("Comportement")]
     public bool IsValid
     {
         get => (bool)GetValue(IsValidProperty);
@@ -560,6 +590,7 @@ public class PasswordBoxCustom : Control
     public static readonly DependencyProperty IsRegexValidProperty =
         IsRegexValidPropertyKey.DependencyProperty;
 
+    [Category("Comportement")]
     public bool IsRegexValid
     {
         get => (bool)GetValue(IsRegexValidProperty);
@@ -579,6 +610,7 @@ public class PasswordBoxCustom : Control
     public static readonly DependencyProperty RegexErrorProperty =
         RegexErrorPropertyKey.DependencyProperty;
 
+    [Category("Comportement")]
     public string? RegexError
     {
         get => (string?)GetValue(RegexErrorProperty);

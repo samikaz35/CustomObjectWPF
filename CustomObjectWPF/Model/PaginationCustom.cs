@@ -434,126 +434,166 @@ public class PaginationCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("La page actuelle (1 = première page).")]
     public int CurrentPage
     {
         get => (int)GetValue(CurrentPageProperty);
         set => SetValue(CurrentPageProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Le nombre total de pages.")]
     public int TotalPages
     {
         get => (int)GetValue(TotalPagesProperty);
         set => SetValue(TotalPagesProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche les boutons Premier («) et Dernier (») (vrai par défaut).")]
     public bool ShowFirstLastButtons
     {
         get => (bool)GetValue(ShowFirstLastButtonsProperty);
         set => SetValue(ShowFirstLastButtonsProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche les boutons Précédent («) et Suivant (») (vrai par défaut).")]
     public bool ShowPreviousNextButtons
     {
         get => (bool)GetValue(ShowPreviousNextButtonsProperty);
         set => SetValue(ShowPreviousNextButtonsProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Le nombre de numéros de page affichés au maximum (les « … » ne comptent pas).")]
     public int MaxVisiblePages
     {
         get => (int)GetValue(MaxVisiblePagesProperty);
         set => SetValue(MaxVisiblePagesProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de fond de la page sélectionnée.")]
     public Brush? SelectedBackground
     {
         get => (Brush?)GetValue(SelectedBackgroundProperty);
         set => SetValue(SelectedBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte de la page sélectionnée.")]
     public Brush? SelectedForeground
     {
         get => (Brush?)GetValue(SelectedForegroundProperty);
         set => SetValue(SelectedForegroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis des boutons de page (et du cadre de la barre).")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Espacement horizontal entre deux boutons, en px.")]
     public double ButtonSpacing
     {
         get => (double)GetValue(ButtonSpacingProperty);
         set => SetValue(ButtonSpacingProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Rayon de flou du néon.")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Largeur minimale des boutons de page, en px.")]
     public double PageButtonWidth
     {
         get => (double)GetValue(PageButtonWidthProperty);
         set => SetValue(PageButtonWidthProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Hauteur des boutons de page, en px.")]
     public double PageButtonHeight
     {
         get => (double)GetValue(PageButtonHeightProperty);
         set => SetValue(PageButtonHeightProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de fond des boutons de page non sélectionnés (numéros et navigation).")]
     public Brush? PageButtonBackground
     {
         get => (Brush?)GetValue(PageButtonBackgroundProperty);
         set => SetValue(PageButtonBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte des boutons de page non sélectionnés.")]
     public Brush? PageButtonForeground
     {
         get => (Brush?)GetValue(PageButtonForegroundProperty);
         set => SetValue(PageButtonForegroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure des boutons de page.")]
     public Brush? PageButtonBorderBrush
     {
         get => (Brush?)GetValue(PageButtonBorderBrushProperty);
         set => SetValue(PageButtonBorderBrushProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Badge (contrat v38, comme le Néon) : texte de la pastille (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Badge : coin où se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Badge : fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Badge : couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -563,6 +603,8 @@ public class PaginationCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -572,6 +614,8 @@ public class PaginationCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);

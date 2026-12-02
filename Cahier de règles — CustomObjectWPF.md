@@ -211,7 +211,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **17.9** Questions ouvertes mises à jour (section 14)
 - **17.10** Gabarit de test mis à jour (ajouts, retraits, date de la version)
 - **17.11** Emplacements vérifiés : chaque ajout est du bon côté — librairie (fonctionnement, événements, propriétés) ou vitrine (exemples, explications, validation de démo). Un contrôle doit fonctionner tout seul dans un projet externe.
-- **17.12** Traduction vérifiée : chaque exemple a une traduction fonctionnelle français / anglais (aucun texte d'affichage en dur, hors noms de propriétés).
+- **17.12** ~~Traduction vérifiée : chaque exemple a une traduction fonctionnelle français / anglais (aucun texte d'affichage en dur, hors noms de propriétés).~~ **Retirée le 2026-12-02** (Lot 5 v59) : le mode anglais de la vitrine est supprimé à la demande de Samuel — la vitrine est française seulement, la règle est devenue sans objet. UiLanguage de la librairie et README EN restent. Le numéro 17.12 n'est pas réutilisé.
 - **17.13** Projets de test couverts : chaque propriété, événement, effet ou comportement ajouté à la librairie est ajouté dans la même version à MesFilms (exemple d'usage normal) et au StressTest (scénario qui le pousse à bout) ; les rapports de test des deux projets sont régénérés en conséquence (lignes ajoutées, retraits retirés, date de la version inscrite).
 
 ## 18. GitHub

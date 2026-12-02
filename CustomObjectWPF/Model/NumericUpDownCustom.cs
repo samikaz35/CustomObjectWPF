@@ -200,6 +200,8 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(null, OnAffixChanged, CoerceAffixe));
 
+    [Category("Comportement")]
+    [Description("Texte affiché AVANT le nombre (ex.")]
     public string? Prefix
     {
         get => (string?)GetValue(PrefixProperty);
@@ -220,6 +222,8 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(null, OnAffixChanged, CoerceAffixe));
 
+    [Category("Comportement")]
+    [Description("Texte affiché APRÈS le nombre (ex.")]
     public string? Suffix
     {
         get => (string?)GetValue(SuffixProperty);
@@ -264,6 +268,8 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(StepSymbols.Triangles, OnSymbolsChanged));
 
+    [Category("Comportement")]
+    [Description("Symboles des boutons +/− (dessinés, 10 x 10 — voir StepSymbols).")]
     public StepSymbols Symbols
     {
         get => (StepSymbols)GetValue(SymbolsProperty);
@@ -327,6 +333,8 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(true, OnStepButtonsChanged));
 
+    [Category("Comportement")]
+    [Description("Les boutons + / − sont-ils visibles ? Vrai par défaut (comportement actuel).")]
     public bool ShowUpDownButtons
     {
         get => (bool)GetValue(ShowUpDownButtonsProperty);
@@ -345,6 +353,8 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(true));
 
+    [Category("Comportement")]
+    [Description("La molette de la souris change-t-elle la valeur ? Vrai par défaut.")]
     public bool IsMouseWheelEnabled
     {
         get => (bool)GetValue(IsMouseWheelEnabledProperty);
@@ -363,6 +373,8 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(false, OnStepButtonsChanged));
 
+    [Category("Comportement")]
+    [Description("Les boutons + / − n'apparaissent que quand la souris survole le champ (et disparaissent quand elle part).")]
     public bool ShowButtonsOnHover
     {
         get => (bool)GetValue(ShowButtonsOnHoverProperty);
@@ -467,54 +479,70 @@ public class NumericUpDownCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("Valeur courante.")]
     public double Value
     {
         get => (double)GetValue(ValueProperty);
         set => SetValue(ValueProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Valeur minimale.")]
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
         set => SetValue(MinimumProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Valeur maximale.")]
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty);
         set => SetValue(MaximumProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Pas des boutons + / −, de la molette et des flèches.")]
     public double Increment
     {
         get => (double)GetValue(IncrementProperty);
         set => SetValue(IncrementProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Format d'affichage de la valeur (ex.")]
     public string? Format
     {
         get => (string?)GetValue(FormatProperty);
         set => SetValue(FormatProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du champ.")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -525,6 +553,8 @@ public class NumericUpDownCustom : Control
     /// Texte de la pastille de badge (ex. : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -534,6 +564,8 @@ public class NumericUpDownCustom : Control
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -544,6 +576,8 @@ public class NumericUpDownCustom : Control
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -553,6 +587,8 @@ public class NumericUpDownCustom : Control
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -562,6 +598,8 @@ public class NumericUpDownCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -571,12 +609,15 @@ public class NumericUpDownCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);

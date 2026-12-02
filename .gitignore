@@ -362,3 +362,6 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 /.github/copilot-instructions.md
+
+# Script de vérification de livraison (verifier-livraison.py)
+.verif/

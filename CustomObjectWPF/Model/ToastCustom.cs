@@ -109,9 +109,34 @@ public enum ToastType
 /// BadgeBackground / BadgeForeground posent une pastille dans un
 /// coin du toast (même contrat que le Néon, rendu factorisé dans
 /// BadgeHelper). BadgeText null = pas de pastille.
+/// Template en XAML (Model/ToastCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59 lot 5C) : les parties nommées
+/// PART_... sont le contrat du template (voir [TemplatePart]
+/// ci-dessous). La pastille Badge et le ScaleTransform de la
+/// barre de progression restent posés en code dans
+/// OnApplyTemplate (voir l'en-tête du fichier XAML) ; la logique
+/// hôte/empilement est inchangée.
 /// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_TitleText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_MessageText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_CloseButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_ProgressTrack", Type = typeof(Border))]
+[TemplatePart(Name = "PART_ProgressFill", Type = typeof(Border))]
 public class ToastCustom : Control
 {
+    // v59 : le template vit en XAML (Model/ToastCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur ToastCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static ToastCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ToastCustom),
+            new FrameworkPropertyMetadata(typeof(ToastCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -547,138 +572,182 @@ public class ToastCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("Le titre du toast (en gras, en haut).")]
     public string Title
     {
         get => (string)GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Le texte du toast (sous le titre, retour à la ligne automatique).")]
     public string Message
     {
         get => (string)GetValue(MessageProperty);
         set => SetValue(MessageProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Vrai = le toast est affiché, faux = il est caché.")]
     public bool IsOpen
     {
         get => (bool)GetValue(IsOpenProperty);
         set => SetValue(IsOpenProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Durée d'affichage en secondes (0 par défaut = reste affiché jusqu'au X, pas de disparition automatique).")]
     public double Duration
     {
         get => (double)GetValue(DurationProperty);
         set => SetValue(DurationProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche la barre qui se vide pendant Duration (vrai par défaut).")]
     public bool ShowProgressBar
     {
         get => (bool)GetValue(ShowProgressBarProperty);
         set => SetValue(ShowProgressBarProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Le coin de la fenêtre où le toast se place.")]
     public ToastPosition Position
     {
         get => (ToastPosition)GetValue(PositionProperty);
         set => SetValue(PositionProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Le genre de message (nouveau v56) : Info (défaut, neutre sombre), Success (vert), Warning (orange), Error (rouge).")]
     public ToastType Type
     {
         get => (ToastType)GetValue(TypeProperty);
         set => SetValue(TypeProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Le conteneur dont le toast devient « l'enfant » (nouveau v53, P24) : quand Host est défini, le toast s'affiche dans le coin Position DE L'HÔTE (marge 16, comme dans une fenêtre), comme si l'hôte était la fenêtre — peu importe où le toast est déclaré dans le XAML.")]
     public FrameworkElement? Host
     {
         get => (FrameworkElement?)GetValue(HostProperty);
         set => SetValue(HostProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche le bouton X pour fermer le toast (vrai par défaut).")]
     public bool ShowCloseButton
     {
         get => (bool)GetValue(ShowCloseButtonProperty);
         set => SetValue(ShowCloseButtonProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du titre.")]
     public Brush? TitleForeground
     {
         get => (Brush?)GetValue(TitleForegroundProperty);
         set => SetValue(TitleForegroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte.")]
     public Brush? MessageForeground
     {
         get => (Brush?)GetValue(MessageForegroundProperty);
         set => SetValue(MessageForegroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la barre qui se vide.")]
     public Brush? ProgressBarBrush
     {
         get => (Brush?)GetValue(ProgressBarBrushProperty);
         set => SetValue(ProgressBarBrushProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Hauteur de la barre qui se vide, en px.")]
     public double ProgressBarHeight
     {
         get => (double)GetValue(ProgressBarHeightProperty);
         set => SetValue(ProgressBarHeightProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond de la piste de la barre qui se vide (le fond derrière le remplissage).")]
     public Brush? ProgressTrackBrush
     {
         get => (Brush?)GetValue(ProgressTrackBrushProperty);
         set => SetValue(ProgressTrackBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis de la barre qui se vide (piste + remplissage).")]
     public CornerRadius ProgressBarCornerRadius
     {
         get => (CornerRadius)GetValue(ProgressBarCornerRadiusProperty);
         set => SetValue(ProgressBarCornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Arrondit les coins du toast.")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Rayon de flou du néon.")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (v38, comme le Néon : même contrat sur tous les contrôles).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Coin où se place la pastille de badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille de badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille de badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -688,6 +757,8 @@ public class ToastCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -697,6 +768,8 @@ public class ToastCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
@@ -709,7 +782,11 @@ public class ToastCustom : Control
 
     public ToastCustom()
     {
-        Template = BuildTemplate();
+        // Template (v59, lot 5C) : plus rien à poser ici — le
+        // style par défaut XAML (ToastCustom.xaml, via
+        // DefaultStyleKey) porte le template. Il ne pose aucun
+        // pinceau : RefreshTypeBrushes ci-dessous garde ses
+        // tests de source (Default) comme avant.
         // Couleurs par défaut : celles du Type (Info = neutre
         // sombre, nouveau v56 — avant, fond blanc / texte noir
         // RA5.7 pour tous les toasts, succès et erreurs
@@ -1459,14 +1536,14 @@ public class ToastCustom : Control
 
     #region Néon (lueur sur le fond, pas de texte à flouter)
 
-    // La lueur est appliquée sur le Border de fond ("glowBorder"),
+    // La lueur est appliquée sur le Border de fond (PART_GlowBorder),
     // PAS sur le contrôle entier (RA8.1 / RA8.2 : un effet sur le
     // contrôle entier désactive ClearType et floute le texte).
     // CAUSE DU FLOU (v38) : en v37 le contenu (titre + texte + X
-    // + barre) était ENFANT de "glowBorder", donc le
+    // + barre) était ENFANT de PART_GlowBorder, donc le
     // DropShadowEffect posé sur ce Border rasterisait tout le
     // sous-arbre — le texte y passait aussi. Depuis v38,
-    // "glowBorder" est une couche VIDE, sœur du contenu (même
+    // PART_GlowBorder est une couche VIDE, sœur du contenu (même
     // pattern que ButtonCustom / CardCustom) : l'effet ne touche
     // que le fond, le contenu au-dessus reste net.
     private Grid? _rootGrid;
@@ -1498,13 +1575,15 @@ public class ToastCustom : Control
             _progressTrack.SizeChanged -= ProgressTrack_SizeChanged;
         }
 
-        _rootGrid = Template.FindName("rootGrid", this) as Grid;
-        _glowBorder = Template.FindName("glowBorder", this) as Controls.Border;
-        _titleText = Template.FindName("titleText", this) as Controls.TextBlock;
-        _messageText = Template.FindName("messageText", this) as Controls.TextBlock;
-        _closeButton = Template.FindName("closeButton", this) as Controls.Button;
-        _progressTrack = Template.FindName("progressTrack", this) as Controls.Border;
-        _progressFill = Template.FindName("progressFill", this) as Controls.Border;
+        // Parties du template XAML (v59, lot 5C) : contrat PART_
+        // déclaré par les [TemplatePart] de la classe.
+        _rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Controls.Border;
+        _titleText = GetTemplateChild("PART_TitleText") as Controls.TextBlock;
+        _messageText = GetTemplateChild("PART_MessageText") as Controls.TextBlock;
+        _closeButton = GetTemplateChild("PART_CloseButton") as Controls.Button;
+        _progressTrack = GetTemplateChild("PART_ProgressTrack") as Controls.Border;
+        _progressFill = GetTemplateChild("PART_ProgressFill") as Controls.Border;
 
         if (_rootGrid != null)
         {
@@ -1679,252 +1758,6 @@ public class ToastCustom : Control
 
     #endregion
 
-    #region Template
-
-    // Premier pinceau non nul (RA5.1) : TitleForeground, sinon
-    // Foreground ; etc. Le convertisseur est sans état, une seule
-    // instance suffit.
-    private static readonly FirstNonNullBrushConverter FirstNonNullConverter = new();
-
-    private static WPF.Data.Binding TemplatedParentBinding(string propertyName)
-    {
-        return new WPF.Data.Binding(propertyName)
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        };
-    }
-
-    private static MultiBinding FirstNonNullBinding(params string[] propertyNames)
-    {
-        MultiBinding binding = new() { Converter = FirstNonNullConverter };
-        foreach (string name in propertyNames)
-        {
-            binding.Bindings.Add(TemplatedParentBinding(name));
-        }
-        return binding;
-    }
-
-    // Template minimal du X : un Border 24 x 24 (fond transparent)
-    // + le « ✕ » centré. Le survol et l'appui colorent le Border,
-    // donc la zone colorée = exactement le bouton (RA7.1 : la zone
-    // cliquable / de survol couvre le contrôle, ni plus ni moins).
-    private static Controls.ControlTemplate BuildCloseButtonTemplate()
-    {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "closeBg";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(4));
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        border.AppendChild(presenter);
-
-        Controls.ControlTemplate template = new(typeof(Controls.Button));
-        template.VisualTree = border;
-
-        // Survol : léger voile sombre (12 % noir) sur tout le bouton.
-        Trigger hoverTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        hoverTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "closeBg",
-            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0, 0, 0))
-        });
-        template.Triggers.Add(hoverTrigger);
-
-        // Appui : voile un peu plus marqué (20 % noir).
-        Trigger pressedTrigger = new()
-        {
-            Property = Controls.Primitives.ButtonBase.IsPressedProperty,
-            Value = true
-        };
-        pressedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "closeBg",
-            Value = PinceauHelper.Gele(Color.FromArgb(0x33, 0, 0, 0))
-        });
-        template.Triggers.Add(pressedTrigger);
-
-        return template;
-    }
-
-    private static Controls.ControlTemplate BuildTemplate()
-    {
-        // Grille racine : fond Transparent (pas null) pour que toute
-        // sa surface reçoive les clics (RA7.1) — une grille sans fond
-        // ne capte pas la souris dans ses zones vides.
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-        grid.SetValue(Controls.Grid.BackgroundProperty, Media.Brushes.Transparent);
-
-        // Border de fond : porte le fond, les coins, la bordure et le
-        // néon. C'est une couche VIDE, sœur du contenu (RA8.1 —
-        // jamais d'effet sur le contrôle entier, sinon le texte
-        // floute, RA8.2) : en v37 le contenu était son enfant, donc
-        // l'effet rasterisait aussi le texte. Voir la région Néon.
-        FrameworkElementFactory glowBorder = new(typeof(Controls.Border));
-        glowBorder.Name = "glowBorder";
-        glowBorder.SetBinding(
-            Controls.Border.BackgroundProperty, TemplatedParentBinding(nameof(Background)));
-        glowBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty, TemplatedParentBinding(nameof(CornerRadius)));
-        glowBorder.SetBinding(
-            Controls.Border.BorderBrushProperty, TemplatedParentBinding(nameof(BorderBrush)));
-        glowBorder.SetBinding(
-            Controls.Border.BorderThicknessProperty, TemplatedParentBinding(nameof(BorderThickness)));
-
-        // Contenu : marge de 12 px pour que le texte ne touche pas
-        // les bords, titre + texte + barre de progression.
-        FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
-        panel.SetValue(FrameworkElement.MarginProperty, new Thickness(12));
-
-        // Rangée titre / texte + X : un DockPanel (le X à droite,
-        // le texte remplit le reste — pas de ColumnDefinitions à
-        // construire en code, un DockPanel suffit).
-        FrameworkElementFactory contentDock = new(typeof(Controls.DockPanel));
-        contentDock.SetValue(Controls.DockPanel.LastChildFillProperty, true);
-
-        // Bouton X : ferme le toast sans lever Click (voir
-        // RootGrid_MouseLeftButtonDown, qui ignore les clics venant
-        // du X). Fond transparent, pas de bordure : juste le « ✕ ».
-        // Zone de hover EXACTEMENT le bouton (v38) : taille fixe
-        // 24 x 24, Padding 0, et un template minimal maison — le
-        // template par défaut du Button ajoute son propre chrome
-        // (bordure + Padding), et l'ancien Padding (6, 0, 0, 0)
-        // décalait le « ✕ » de 6 px vers la droite : le survol
-        // paraissait décalé par rapport au glyphe.
-        FrameworkElementFactory closeButton = new(typeof(Controls.Button));
-        closeButton.Name = "closeButton";
-        closeButton.SetValue(Controls.Button.ContentProperty, "✕");
-        closeButton.SetValue(Controls.Button.BackgroundProperty, Media.Brushes.Transparent);
-        closeButton.SetValue(Controls.Button.BorderThicknessProperty, new Thickness(0));
-        closeButton.SetValue(Controls.Button.PaddingProperty, new Thickness(0));
-        closeButton.SetValue(FrameworkElement.WidthProperty, 24.0);
-        closeButton.SetValue(FrameworkElement.HeightProperty, 24.0);
-        closeButton.SetValue(Controls.Control.FontSizeProperty, 16.0);
-        closeButton.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Top);
-        closeButton.SetValue(FrameworkElement.CursorProperty, Cursors.Hand);
-        closeButton.SetValue(Controls.DockPanel.DockProperty, Controls.Dock.Right);
-        closeButton.SetValue(Controls.Button.TemplateProperty, BuildCloseButtonTemplate());
-        closeButton.SetBinding(
-            Controls.Control.ForegroundProperty, TemplatedParentBinding(nameof(Foreground)));
-        closeButton.SetBinding(
-            UIElement.VisibilityProperty,
-            new WPF.Data.Binding(nameof(ShowCloseButton))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent),
-                Converter = new BooleanToVisibilityConverter()
-            });
-
-        // Titre + texte : un StackPanel qui remplit le reste.
-        FrameworkElementFactory textPanel = new(typeof(Controls.StackPanel));
-
-        FrameworkElementFactory title = new(typeof(Controls.TextBlock));
-        title.Name = "titleText";
-        title.SetValue(Controls.TextBlock.FontWeightProperty, FontWeights.Bold);
-        title.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 2));
-        title.SetBinding(
-            Controls.TextBlock.TextProperty, TemplatedParentBinding(nameof(Title)));
-        title.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            FirstNonNullBinding(nameof(TitleForeground), nameof(Foreground)));
-
-        FrameworkElementFactory message = new(typeof(Controls.TextBlock));
-        message.Name = "messageText";
-        message.SetValue(Controls.TextBlock.TextWrappingProperty, TextWrapping.Wrap);
-        message.SetBinding(
-            Controls.TextBlock.TextProperty, TemplatedParentBinding(nameof(Message)));
-        message.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            FirstNonNullBinding(nameof(MessageForeground), nameof(Foreground)));
-
-        textPanel.AppendChild(title);
-        textPanel.AppendChild(message);
-
-        contentDock.AppendChild(closeButton);
-        contentDock.AppendChild(textPanel);
-        panel.AppendChild(contentDock);
-
-        // Barre de progression : la piste (fond = ProgressTrackBrush,
-        // gris clair #FFE5E5E5 par défaut, posé en code par
-        // RefreshProgressTrackBrush) + le remplissage (animé par
-        // ScaleX à chaque tick du minuteur, voir UpdateProgressFill).
-        // En retrait du bord (dans le StackPanel à 12 px), donc pas
-        // de conflit avec les coins arrondis du Border.
-        FrameworkElementFactory progressTrack = new(typeof(Controls.Border));
-        progressTrack.Name = "progressTrack";
-        progressTrack.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 8, 0, 0));
-        progressTrack.SetValue(Controls.Border.BackgroundProperty,
-            PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5E5E5")));
-        progressTrack.SetBinding(
-            Controls.Border.CornerRadiusProperty, TemplatedParentBinding(nameof(ProgressBarCornerRadius)));
-        progressTrack.SetBinding(
-            FrameworkElement.HeightProperty, TemplatedParentBinding(nameof(ProgressBarHeight)));
-
-        FrameworkElementFactory progressFill = new(typeof(Controls.Border));
-        progressFill.Name = "progressFill";
-        progressFill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        progressFill.SetBinding(
-            Controls.Border.CornerRadiusProperty, TemplatedParentBinding(nameof(ProgressBarCornerRadius)));
-        progressFill.SetBinding(
-            FrameworkElement.HeightProperty, TemplatedParentBinding(nameof(ProgressBarHeight)));
-        progressFill.SetBinding(
-            Controls.Border.BackgroundProperty,
-            FirstNonNullBinding(nameof(ProgressBarBrush), nameof(Foreground)));
-
-        progressTrack.AppendChild(progressFill);
-        panel.AppendChild(progressTrack);
-
-        // Le fond (avec la lueur) DERRIÈRE, le contenu DEVANT : deux
-        // enfants de la grille, pas un parent et son enfant — sinon
-        // l'effet du fond floute le contenu (voir la région Néon).
-        grid.AppendChild(glowBorder);
-        grid.AppendChild(panel);
-
-        Controls.ControlTemplate template = new(typeof(ToastCustom));
-        template.VisualTree = grid;
-
-        // Fermé = caché (IsOpen faux -> la grille racine disparaît ;
-        // le contrôle ne prend plus de place). Géré par trigger, pas
-        // par une valeur locale en code (RA6.5 : une valeur locale
-        // bloquerait ce trigger).
-        Trigger closedTrigger = new()
-        {
-            Property = IsOpenProperty,
-            Value = false
-        };
-        closedTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "rootGrid",
-            Value = Visibility.Collapsed
-        });
-        template.Triggers.Add(closedTrigger);
-
-        // Désactivé : contrôle estompé (comme RatingCustom).
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
-
-    #endregion
 
     #region Clic : sur le toast (ferme + Click) / sur le X (ferme seulement)
 

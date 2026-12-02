@@ -1631,8 +1631,8 @@ public sealed class Val41CalendarCoins : ScenarioBase
         await ctx.PomperAsync();
         await ctx.AttendreAsync(100);
 
-        Border? cadre = V58Aide.Champ<Border>(dp, "_dropBorder");
-        ctx.Verifier(cadre != null, "_dropBorder introuvable");
+        Border? cadre = ValAide.Partie<Border>(dp, "PART_DropBorder");
+        ctx.Verifier(cadre != null, "PART_DropBorder introuvable");
         cadre!.UpdateLayout();
         ctx.Journal($"Cadre popup : {cadre.ActualWidth:0}×{cadre.ActualHeight:0}, Clip {cadre.Clip}, bornes {cadre.Clip?.Bounds}");
         Exiger(cadre.Clip != null, "CalendarBackground : Clip absent sur le cadre (coins carrés possibles)");
@@ -1867,8 +1867,8 @@ public sealed class Val43CalendarLignes : ScenarioBase
         await ctx.PomperAsync();
         await ctx.AttendreAsync(120);
 
-        System.Windows.Controls.Calendar? calendrier = V58Aide.Champ<System.Windows.Controls.Calendar>(dp, "_calendar");
-        ctx.Verifier(calendrier != null, "_calendar introuvable");
+        System.Windows.Controls.Calendar? calendrier = ValAide.Partie<System.Windows.Controls.Calendar>(dp, "PART_Calendar");
+        ctx.Verifier(calendrier != null, "PART_Calendar introuvable");
         calendrier!.UpdateLayout();
 
         Exiger(calendrier.CalendarDayButtonStyle != null, "CalendarDayButtonStyle absent (le thème repeint les cellules)");

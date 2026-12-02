@@ -1,0 +1,137 @@
+=== Vérification de livraison CustomObjectWPF ===
+Racine : /home/hatch/tmp/V59
+
+=== Étape 1/9 — Compilation (librairie 3 cibles + solution) ===
+  dotnet : /home/hatch/.dotnet/dotnet
+  librairie : 0 erreur (net6/8/10-windows)
+  solution complète : 0 erreur
+    WARNING CustomObjectWPF/Model/ButtonCustom.cs(588,12): warning CS8618: Non-nullable field '_glowBorder' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the field as nullable.
+    WARNING CustomObjectWPF/Model/ButtonCustom.cs(676,23): warning CS8601: Possible null reference assignment.
+    WARNING CustomObjectWPF/Model/CheckBoxCustom.cs(316,12): warning CS8618: Non-nullable field '_glowBox' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the field as nullable.
+    WARNING CustomObjectWPF/Model/CheckBoxCustom.cs(391,20): warning CS8601: Possible null reference assignment.
+    WARNING CustomObjectWPF/Model/RadioButtonCustom.cs(335,12): warning CS8618: Non-nullable field '_glowCircle' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the field as nullable.
+    WARNING CustomObjectWPF/Model/RadioButtonCustom.cs(430,23): warning CS8601: Possible null reference assignment.
+    WARNING CustomObjectWPF/Model/SliderCustom.cs(490,12): warning CS8618: Non-nullable field '_grid' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the field as nullable.
+    WARNING CustomObjectWPF/Model/SliderCustom.cs(490,12): warning CS8618: Non-nullable field '_thumb' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the field as nullable.
+    WARNING CustomObjectWPF/Model/SliderCustom.cs(490,12): warning CS8618: Non-nullable field '_track' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the field as nullable.
+    WARNING CustomObjectWPF/Model/SliderCustom.cs(582,18): warning CS8601: Possible null reference assignment.
+    WARNING CustomObjectWPF/Model/SliderCustom.cs(583,18): warning CS8601: Possible null reference assignment.
+    WARNING CustomObjectWPF/Model/SliderCustom.cs(586,17): warning CS8601: Possible null reference assignment.
+    WARNING CustomObjectWPF/Model/ToggleSwitchCustom.cs(459,12): warning CS8618: Non-nullable field '_glowTrack' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the field as nullable.
+    WARNING CustomObjectWPF/Model/ToggleSwitchCustom.cs(459,12): warning CS8618: Non-nullable field '_thumb' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the field as nullable.
+    WARNING CustomObjectWPF/Model/ToggleSwitchCustom.cs(511,22): warning CS8601: Possible null reference assignment.
+    WARNING CustomObjectWPF/Model/ToggleSwitchCustom.cs(512,18): warning CS8601: Possible null reference assignment.
+  AVERTISSEMENT : 16 warning(s) distinct(s) de compilation (informatif, pas un échec — à trier)
+[OK (1 avertissement(s))] Étape 1 — Compilation (librairie 3 cibles + solution) (38.1 s)
+
+=== Étape 2/9 — Parse XAML ===
+  44 fichier(s) .xaml à parser
+  tous les .xaml sont bien formés
+[OK] Étape 2 — Parse XAML (0.2 s)
+
+=== Étape 3/9 — Balayage des ressources ===
+  31 contrôle(s), 31 dictionnaire(s) XAML
+  AutoCompleteBoxCustom : 6 partie(s) principale(s), 0 de sous-template, 4 GetTemplateChild
+  ButtonCustom : 6 partie(s) principale(s), 0 de sous-template, 6 GetTemplateChild
+  CardCustom : 4 partie(s) principale(s), 0 de sous-template, 2 GetTemplateChild
+  CheckBoxCustom : 5 partie(s) principale(s), 0 de sous-template, 2 GetTemplateChild
+  CircularProgressBarCustom : 5 partie(s) principale(s), 0 de sous-template, 4 GetTemplateChild
+  ColorPickerCustom : 23 partie(s) principale(s), 2 de sous-template, 20 GetTemplateChild
+  ComboBoxCustom : 8 partie(s) principale(s), 1 de sous-template, 8 GetTemplateChild
+  DatePickerCustom : 8 partie(s) principale(s), 1 de sous-template, 8 GetTemplateChild
+  DividerCustom : 5 partie(s) principale(s), 0 de sous-template, 5 GetTemplateChild
+  ExpanderCustom : 9 partie(s) principale(s), 1 de sous-template, 8 GetTemplateChild
+  FilePickerCustom : 6 partie(s) principale(s), 1 de sous-template, 5 GetTemplateChild
+  ListBoxCustom : 4 partie(s) principale(s), 0 de sous-template, 2 GetTemplateChild
+  NumericUpDownCustom : 9 partie(s) principale(s), 1 de sous-template, 9 GetTemplateChild
+  PaginationCustom : 3 partie(s) principale(s), 0 de sous-template, 3 GetTemplateChild
+  PasswordBoxCustom : 4 partie(s) principale(s), 0 de sous-template, 4 GetTemplateChild
+  PasswordRevealCustom : 12 partie(s) principale(s), 1 de sous-template, 8 GetTemplateChild
+  ProgressBarCustom : 7 partie(s) principale(s), 0 de sous-template, 6 GetTemplateChild
+  RadioButtonCustom : 4 partie(s) principale(s), 0 de sous-template, 3 GetTemplateChild
+  RangeSliderCustom : 7 partie(s) principale(s), 0 de sous-template, 6 GetTemplateChild
+  RatingCustom : 2 partie(s) principale(s), 0 de sous-template, 2 GetTemplateChild
+  RichTextBoxCustom : 42 partie(s) principale(s), 0 de sous-template, 34 GetTemplateChild
+  ScrollViewerCustom : 6 partie(s) principale(s), 1 de sous-template, 3 GetTemplateChild
+  SearchBoxCustom : 10 partie(s) principale(s), 0 de sous-template, 8 GetTemplateChild
+  SegmentedControlCustom : 3 partie(s) principale(s), 0 de sous-template, 3 GetTemplateChild
+  SliderCustom : 3 partie(s) principale(s), 0 de sous-template, 3 GetTemplateChild
+  TabControlCustom : 4 partie(s) principale(s), 0 de sous-template, 2 GetTemplateChild
+  TagBoxCustom : 6 partie(s) principale(s), 0 de sous-template, 5 GetTemplateChild
+  TextBoxCustom : 7 partie(s) principale(s), 1 de sous-template, 5 GetTemplateChild
+  TimePickerCustom : 22 partie(s) principale(s), 0 de sous-template, 18 GetTemplateChild
+  ToastCustom : 7 partie(s) principale(s), 0 de sous-template, 7 GetTemplateChild
+  ToggleSwitchCustom : 5 partie(s) principale(s), 0 de sous-template, 4 GetTemplateChild
+  AVERTISSEMENT : AutoCompleteBoxCustom : sous-template(s) en code restant(s) : BuildDropDownListTemplate (précédents documentés, à convertir à terme)
+  AVERTISSEMENT : ColorPickerCustom : partie PART_FieldButtonBorder de sous-template déclarée [TemplatePart] (précédent des lots 3-4, toléré)
+  AVERTISSEMENT : ColorPickerCustom : partie PART_PresetBorder de sous-template déclarée [TemplatePart] (précédent des lots 3-4, toléré)
+  AVERTISSEMENT : ColorPickerCustom : sous-template(s) en code restant(s) : BuildPresetButtonTemplate (précédents documentés, à convertir à terme)
+  AVERTISSEMENT : ComboBoxCustom : partie PART_FieldButtonBorder de sous-template déclarée [TemplatePart] (précédent des lots 3-4, toléré)
+  AVERTISSEMENT : ComboBoxCustom : sous-template(s) en code restant(s) : BuildDropDownListTemplate (précédents documentés, à convertir à terme)
+  AVERTISSEMENT : DatePickerCustom : partie PART_CalendarButtonBorder de sous-template déclarée [TemplatePart] (précédent des lots 3-4, toléré)
+  AVERTISSEMENT : ExpanderCustom : partie PART_HeaderButtonBorder de sous-template non déclarée (précédent documenté : le sous-template a son propre contrat)
+  AVERTISSEMENT : FilePickerCustom : partie PART_BrowseButtonBorder de sous-template déclarée [TemplatePart] (précédent des lots 3-4, toléré)
+  AVERTISSEMENT : NumericUpDownCustom : partie PART_StepButtonBorder de sous-template déclarée [TemplatePart] (précédent des lots 3-4, toléré)
+  AVERTISSEMENT : PasswordRevealCustom : partie PART_EyeButtonBorder de sous-template déclarée [TemplatePart] (précédent des lots 3-4, toléré)
+  AVERTISSEMENT : ScrollViewerCustom : partie PART_Track de sous-template non déclarée (précédent documenté : le sous-template a son propre contrat)
+  AVERTISSEMENT : SearchBoxCustom : sous-template(s) en code restant(s) : BuildDropDownListTemplate (précédents documentés, à convertir à terme)
+  AVERTISSEMENT : TextBoxCustom : partie PART_ClearButtonBorder de sous-template non déclarée (précédent documenté : le sous-template a son propre contrat)
+  AVERTISSEMENT : TimePickerCustom : sous-template(s) en code restant(s) : BuildIconButtonTemplate (précédents documentés, à convertir à terme)
+[OK (15 avertissement(s))] Étape 3 — Balayage des ressources (1.1 s)
+
+=== Étape 4/9 — Parité UiLanguage (StringTable FR/EN/DE/ES) ===
+  table Fr : 37 clé(s)
+  table En : 37 clé(s)
+  table De : 37 clé(s)
+  table Es : 37 clé(s)
+  parité FR/EN/DE/ES : 37 clés identiques
+[OK] Étape 4 — Parité UiLanguage (StringTable FR/EN/DE/ES) (0.0 s)
+
+=== Étape 5/9 — Compteurs ===
+  contrôles : 31
+  DP : 750 · propriétés CLR : 755 · événements : 43 · méthodes publiques : 47 · TemplatePart : 259
+  contrôles convertis XAML : 31/31
+  cartes vitrine (CarteExemple, MainWindow.xaml) : 590 · cartes d'accueil : 41
+  scénarios harnais : 186
+  tests console Test_* : 287 (le bilan de l'étape 9 fait foi)
+  README : contrôles = 31, concordant
+  AVERTISSEMENT : README annonce 751 propriétés, extraction 755 (README mis à jour à la livraison, hors lot)
+  AVERTISSEMENT : README annonce 45 événements, extraction 43 (README mis à jour à la livraison, hors lot)
+  AVERTISSEMENT : README annonce 545 exemples (cartes CarteExemple), extraction 590 (README mis à jour à la livraison, hors lot)
+[OK (3 avertissement(s))] Étape 5 — Compteurs (0.1 s)
+
+=== Étape 6/9 — Gabarit 0 écart ===
+  aucun fichier *rapport-proprietes*.json sous le repo : comparaison sautée
+  (le gabarit complet est produit à la livraison de la version, hors lot)
+[SAUTÉE] Étape 6 — Gabarit 0 écart (0.0 s)
+
+=== Étape 7/9 — BAML dans les DLL ===
+  net6.0-windows : 32/32 BAML présents
+  net8.0-windows : 32/32 BAML présents
+  net10.0-windows : 32/32 BAML présents
+[OK] Étape 7 — BAML dans les DLL (0.2 s)
+
+=== Étape 8/9 — Encodages ===
+  librairie : 71 fichier(s) .cs/.xaml vérifiés (CRLF, sans BOM)
+  CustomObjectWPF.csproj : BOM présent (toléré), 0 LF seul(s)
+  MainWindow.xaml.cs : LF vérifié
+  README.md : LF vérifié
+  Cahier de règles — CustomObjectWPF.md : LF vérifié
+[OK] Étape 8 — Encodages (0.1 s)
+
+=== Étape 9/9 — Console StressTest ===
+  bilan : 287 OK, 0 échec
+[OK] Étape 9 — Console StressTest (8.3 s)
+
+=== Résumé ===
+  Étape 1 Compilation (librairie 3 cibles + solution)      OK (1 avertissement(s))
+  Étape 2 Parse XAML                                       OK
+  Étape 3 Balayage des ressources                          OK (15 avertissement(s))
+  Étape 4 Parité UiLanguage (StringTable FR/EN/DE/ES)      OK
+  Étape 5 Compteurs                                        OK (3 avertissement(s))
+  Étape 6 Gabarit 0 écart                                  SAUTÉE
+  Étape 7 BAML dans les DLL                                OK
+  Étape 8 Encodages                                        OK
+  Étape 9 Console StressTest                               OK
+Durée totale : 48.0 s
+Verdict : VERT — 0 échec, 19 avertissement(s) à trier. Code de sortie : 0

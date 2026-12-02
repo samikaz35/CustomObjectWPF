@@ -413,6 +413,16 @@ travail("RangeSlider.g.cs", ["System"], [
        "public static double CoerceThumbSize(double baseValue)"),
       ("double v = (double)baseValue;", "double v = baseValue;")],
      None, "callback DP -> fonction pure ; corps inchangé.", 4),
+    ("methode", "RangeSliderCustom.cs",
+     "private static double RayonSur(double rayon)",
+     [("private static double RayonSur(double rayon)",
+       "public static double RayonSur(double rayon)")],
+     None, "garde géométrique des rayons (v59, lot 5B — même garde que SliderCustom W8) : visibilité public ; corps inchangé (non fini ou négatif -> 0). La reconstruction CornerRadius de CoerceCornerRadius est de la colle WPF vérifiée par compilation.", 4),
+    ("methode", "RangeSliderCustom.cs",
+     "private static double? DeltaGlissement(double changement, double course, double plage, bool vertical)",
+     [("private static double? DeltaGlissement(double changement, double course, double plage, bool vertical)",
+       "public static double? DeltaGlissement(double changement, double course, double plage, bool vertical)")],
+     None, "delta de glissement (v59, lot 5B) : visibilité public ; corps inchangé (delta NaN -> null, delta infini conservé pour bornage par coercition).", 4),
     ("texte", "}\n"),
 ])
 
@@ -879,9 +889,11 @@ travail("ColorPicker.g.cs", ["System", "System.Globalization"], [
      "Media.Color -> uint ARGB (0xAARRGGBB) : Colors.Black -> 0xFF000000, "
      "Color.FromArgb(a,r,g,b) -> la valeur uint parsée telle quelle "
      "(les décalages de l'original recomposent exactement valeur). "
-     "Le reste (Trim, #, expansions 3/4 chiffres, préfixe FF des "
-     "6 chiffres, uint.TryParse HexNumber invariant — v58 W9 : "
-     "#AARRGGBB accepté, alpha préservé) est inchangé.", 4),
+     "Le reste (borne d'entrée par span v59 lot 5B : forme "
+     "trimée > 9 rejetée sans copie, Trim, #, expansions 3/4 "
+     "chiffres, préfixe FF des 6 chiffres, uint.TryParse "
+     "HexNumber invariant — v58 W9 : #AARRGGBB accepté, alpha "
+     "préservé) est inchangé.", 4),
     ("methode", "ColorPickerCustom.cs", "public static string ToHex(Media.Color couleur)",
      [("public static string ToHex(Media.Color couleur)",
        "public static string ToHex(uint argb)"),
@@ -893,6 +905,11 @@ travail("ColorPicker.g.cs", ["System", "System.Globalization"], [
      "Media.Color -> uint ARGB : .A/.R/.G/.B -> extractions par "
      "décalage. Alpha opaque -> #RRGGBB, sinon #AARRGGBB (v58 W9 : "
      "aller-retour hex sans perte d'alpha).", 4),
+    ("methode", "ColorPickerCustom.cs",
+     "private static byte CanalSur(double valeur)",
+     [("private static byte CanalSur(double valeur)",
+       "public static byte CanalSur(double valeur)")],
+     None, "canal RGB sûr (v59, lot 5B) : visibilité public ; corps inchangé (non fini -> 0, fini borné [0, 255] puis tronqué).", 4),
     ("texte", "}\n"),
 ])
 

@@ -137,9 +137,59 @@ public delegate void ColorConfirmedEventHandler(object sender, ColorConfirmedEve
 /// Ses propres textes (« Aucune couleur », « Copier » / « Copié ! »,
 /// lettres des curseurs) suivent UiLanguage, textes FR/EN/DE/ES
 /// embarqués (v57).
+///
+/// Template en XAML (Model/ColorPickerCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59 lot 5B) : les parties nommées
+/// PART_... sont le contrat du template (voir [TemplatePart]
+/// ci-dessous). Les textes localisés restent posés en code sur
+/// les parties (RefreshLangueUi, StringTable) ; le remplissage
+/// de la palette (RefreshPresets, plafond 512) et le suivi de
+/// la Popup (PopupFollowHelper) restent en code. Le
+/// sous-template d'une pastille est une ressource XAML
+/// partagée (ColorPickerPresetButtonTemplate) : ses coins et
+/// sa bordure de survol, valeurs de l'instance, sont posés en
+/// code en ressources sur PART_PresetGrid et lus en
+/// DynamicResource (la frontière du Popup bloque
+/// AncestorType, pas la recherche de ressource).
 /// </summary>
+[TemplatePart(Name = "PART_FieldGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_FieldButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_FieldButtonBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_SwatchBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_SwatchEmptyBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_HexText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_EmptyText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_Popup", Type = typeof(Popup))]
+[TemplatePart(Name = "PART_PresetGrid", Type = typeof(UniformGrid))]
+[TemplatePart(Name = "PART_ClearColorButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_ClearColorText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_LabelR", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_SliderR", Type = typeof(Slider))]
+[TemplatePart(Name = "PART_ValueR", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_LabelV", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_SliderV", Type = typeof(Slider))]
+[TemplatePart(Name = "PART_ValueV", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_LabelB", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_SliderB", Type = typeof(Slider))]
+[TemplatePart(Name = "PART_ValueB", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_HexWatermark", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_HexBox", Type = typeof(TextBox))]
+[TemplatePart(Name = "PART_CopyHexButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_PresetBorder", Type = typeof(Border))]
 public class ColorPickerCustom : Control
 {
+    // v59 : le template vit en XAML (Model/ColorPickerCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur ColorPickerCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static ColorPickerCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ColorPickerCustom),
+            new FrameworkPropertyMetadata(typeof(ColorPickerCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -491,150 +541,197 @@ public class ColorPickerCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("La couleur choisie.")]
     public Media.Color SelectedColor
     {
         get => (Media.Color)GetValue(SelectedColorProperty);
         set => SetValue(SelectedColorProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("La palette de couleurs prédéfinies (cliquables dans la Popup).")]
     public ObservableCollection<Media.Color>? PresetColors
     {
         get => (ObservableCollection<Media.Color>?)GetValue(PresetColorsProperty);
         set => SetValue(PresetColorsProperty, value);
     }
 
+    [Category("Données")]
+    [Description("La Popup est-elle ouverte ? (lecture/écriture en code/XAML).")]
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Autorise l'état « aucune couleur » (nouveau v56).")]
     public bool AllowEmpty
     {
         get => (bool)GetValue(AllowEmptyProperty);
         set => SetValue(AllowEmptyProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Vrai = aucune couleur n'est choisie (nouveau v56).")]
     public bool IsEmpty
     {
         get => (bool)GetValue(IsEmptyProperty);
         set => SetValue(IsEmptyProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du champ (et de la Popup).")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le champ a le focus (clavier) ou quand la Popup est ouverte.")]
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    [Category("Texte")]
+    [Description("Texte d'aide du champ Hex, dans la Popup (ex.")]
     public string HexWatermark
     {
         get => (string)GetValue(HexWatermarkProperty);
         set => SetValue(HexWatermarkProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte d'aide du champ Hex.")]
     public Brush HexWatermarkColor
     {
         get => (Brush)GetValue(HexWatermarkColorProperty);
         set => SetValue(HexWatermarkColorProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Langue des textes du contrôle (« Aucune couleur », « Copier » / « Copié ! », lettres R / V / B des curseurs) : une étiquette BCP 47 (\"fr-FR\", \"en-US\", \"de-DE\", \"es-ES\"...).")]
     public string UiLanguage
     {
         get => (string)GetValue(UiLanguageProperty);
         set => SetValue(UiLanguageProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond du cadre du dropdown (la boîte autour de la palette, des curseurs et du champ Hex).")]
     public Brush? DropdownBackground
     {
         get => (Brush?)GetValue(DropdownBackgroundProperty);
         set => SetValue(DropdownBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure du cadre du dropdown.")]
     public Brush? DropdownBorderBrush
     {
         get => (Brush?)GetValue(DropdownBorderBrushProperty);
         set => SetValue(DropdownBorderBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Épaisseur de la bordure du cadre du dropdown.")]
     public Thickness DropdownBorderThickness
     {
         get => (Thickness)GetValue(DropdownBorderThicknessProperty);
         set => SetValue(DropdownBorderThicknessProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du cadre du dropdown.")]
     public CornerRadius? DropdownCornerRadius
     {
         get => (CornerRadius?)GetValue(DropdownCornerRadiusProperty);
         set => SetValue(DropdownCornerRadiusProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Taille des pastilles de la palette (carrés cliquables), en px.")]
     public double PresetSwatchSize
     {
         get => (double)GetValue(PresetSwatchSizeProperty);
         set => SetValue(PresetSwatchSizeProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Espacement autour de chaque pastille de la palette, en px.")]
     public double PresetSwatchSpacing
     {
         get => (double)GetValue(PresetSwatchSpacingProperty);
         set => SetValue(PresetSwatchSpacingProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis des pastilles de la palette.")]
     public CornerRadius PresetSwatchCornerRadius
     {
         get => (CornerRadius)GetValue(PresetSwatchCornerRadiusProperty);
         set => SetValue(PresetSwatchCornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure des pastilles de la palette.")]
     public Brush? PresetSwatchBorderBrush
     {
         get => (Brush?)GetValue(PresetSwatchBorderBrushProperty);
         set => SetValue(PresetSwatchBorderBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure d'une pastille de la palette quand la souris est dessus.")]
     public Brush? PresetSwatchHoverBorderBrush
     {
         get => (Brush?)GetValue(PresetSwatchHoverBorderBrushProperty);
         set => SetValue(PresetSwatchHoverBorderBrushProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -644,6 +741,8 @@ public class ColorPickerCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -653,12 +752,16 @@ public class ColorPickerCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -764,6 +867,9 @@ public class ColorPickerCustom : Control
     private Controls.Button? _fieldButton;
     private Popup? _popup;
     private UniformGrid? _presetGrid;
+    // Sous-template XAML des pastilles, résolu une fois par
+    // instance (PresetButtonTemplate, v59 lot 5B).
+    private Controls.ControlTemplate? _presetButtonTemplate;
     private Controls.Slider? _sliderR;
     private Controls.Slider? _sliderV;
     private Controls.Slider? _sliderB;
@@ -870,7 +976,6 @@ public class ColorPickerCustom : Control
             () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
         _suiviPopup.Attacher();
 
-        Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -1113,8 +1218,9 @@ public class ColorPickerCustom : Control
     /// template simple (bordure + fond = la couleur).
     /// </summary>
     // Bordure des pastilles quand PresetSwatchBorderBrush vaut
-    // null : le gris d'avant (#FFABADB3). Même gris que la bordure
-    // du cadre du dropdown (voir DefaultDropdownBorderBrush).
+    // null : le gris d'avant (#FFABADB3). Même gris que la
+    // retombée de la bordure du cadre du dropdown (ressource
+    // ColorPickerDropdownBorderFallback du template XAML).
     private static readonly Brush DefaultPresetSwatchBorderBrush =
         PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFABADB3"));
 
@@ -1142,9 +1248,17 @@ public class ColorPickerCustom : Control
         // Au-delà du plafond, les premières couleurs s'affichent ;
         // la sélection par code (SelectedColor) reste possible
         // pour les autres.
-        Controls.ControlTemplate templatePastille = BuildPresetButtonTemplate(
-            PresetSwatchCornerRadius,
-            PresetSwatchHoverBorderBrush ?? Media.Brushes.Black);
+        // Coins et bordure de survol de l'instance (v59,
+        // lot 5B) : posés en ressources sur la grille des
+        // pastilles — le sous-template XAML les lit en
+        // DynamicResource (la frontière du Popup bloque
+        // AncestorType, pas la recherche de ressource, qui
+        // remonte jusqu'à la grille). Posés avant l'ajout des
+        // pastilles ; DynamicResource les suit aussi à chaud.
+        _presetGrid.Resources["ColorPickerPresetCornerRadius"] = PresetSwatchCornerRadius;
+        _presetGrid.Resources["ColorPickerPresetHoverBrush"] =
+            PresetSwatchHoverBorderBrush ?? Media.Brushes.Black;
+        Controls.ControlTemplate templatePastille = PresetButtonTemplate();
         int affichees = 0;
         foreach (Media.Color couleur in PresetColors)
         {
@@ -1216,11 +1330,22 @@ public class ColorPickerCustom : Control
         // d'être ramené à opaque par FromRgb.
         Media.Color couleur = Media.Color.FromArgb(
             SelectedColor.A,
-            (byte)_sliderR.Value,
-            (byte)_sliderV.Value,
-            (byte)_sliderB.Value);
+            CanalSur(_sliderR.Value),
+            CanalSur(_sliderV.Value),
+            CanalSur(_sliderB.Value));
         if (couleur != SelectedColor)
             SetCurrentValue(SelectedColorProperty, couleur);
+    }
+
+    // Canal 0-255 sûr (v59, lot 5B) : une valeur non finie
+    // (NaN, infinis — le Slider de base borne déjà NaN à
+    // Minimum, ceinture en plus) retombe sur 0 au lieu de
+    // traverser la conversion en byte ; les valeurs finies
+    // sont bornées à [0, 255] puis tronquées comme avant
+    // (le snap à 1 donne déjà des entiers).
+    private static byte CanalSur(double valeur)
+    {
+        return double.IsFinite(valeur) ? (byte)Math.Clamp(valeur, 0.0, 255.0) : (byte)0;
     }
 
     // Frappe dans le champ Hex : le watermark apparaît / disparaît.
@@ -1310,6 +1435,14 @@ public class ColorPickerCustom : Control
     {
         couleur = Media.Colors.Black;
         if (string.IsNullOrWhiteSpace(texte)) return false;
+        // Borne d'entrée (v59, lot 5B) : la forme valide la plus
+        // longue fait 9 caractères (« #AARRGGBB ») une fois les
+        // espaces retirés. Le contrôle par span rejette une
+        // entrée géante sans la recopier (le Trim ci-dessous ne
+        // copie alors qu'au plus 9 caractères utiles) ; les
+        // espaces autour restent tolérés, sémantique inchangée.
+        // Le champ Hex borne déjà la frappe à 9 (MaxLength).
+        if (texte.AsSpan().Trim().Length > 9) return false;
         string hex = texte.Trim();
         if (hex.StartsWith("#", StringComparison.Ordinal))
             hex = hex[1..];
@@ -1437,26 +1570,28 @@ public class ColorPickerCustom : Control
             _copyFeedbackTimer.Stop();
         }
 
-        _fieldButton = Template.FindName("fieldButton", this) as Controls.Button;
-        _popup = Template.FindName("popup", this) as Popup;
-        _presetGrid = Template.FindName("presetGrid", this) as UniformGrid;
-        _sliderR = Template.FindName("sliderR", this) as Controls.Slider;
-        _sliderV = Template.FindName("sliderV", this) as Controls.Slider;
-        _sliderB = Template.FindName("sliderB", this) as Controls.Slider;
-        _valueR = Template.FindName("valueR", this) as Controls.TextBlock;
-        _valueV = Template.FindName("valueV", this) as Controls.TextBlock;
-        _valueB = Template.FindName("valueB", this) as Controls.TextBlock;
-        _hexBox = Template.FindName("hexBox", this) as Controls.TextBox;
-        _copyHexButton = Template.FindName("copyHexButton", this) as Controls.Button;
-        _clearColorButton = Template.FindName("clearColorButton", this) as Controls.Button;
-        _clearColorText = Template.FindName("clearColorText", this) as Controls.TextBlock;
-        _hexWatermark = Template.FindName("hexWatermark", this) as Controls.TextBlock;
-        _emptyText = Template.FindName("emptyText", this) as Controls.TextBlock;
-        _labelR = Template.FindName("labelR", this) as Controls.TextBlock;
-        _labelV = Template.FindName("labelV", this) as Controls.TextBlock;
-        _labelB = Template.FindName("labelB", this) as Controls.TextBlock;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        Grid? fieldGrid = Template.FindName("fieldGrid", this) as Grid;
+        // Parties du template XAML (v59, lot 5B) : contrat
+        // PART_ déclaré par les [TemplatePart] de la classe.
+        _fieldButton = GetTemplateChild("PART_FieldButton") as Controls.Button;
+        _popup = GetTemplateChild("PART_Popup") as Popup;
+        _presetGrid = GetTemplateChild("PART_PresetGrid") as UniformGrid;
+        _sliderR = GetTemplateChild("PART_SliderR") as Controls.Slider;
+        _sliderV = GetTemplateChild("PART_SliderV") as Controls.Slider;
+        _sliderB = GetTemplateChild("PART_SliderB") as Controls.Slider;
+        _valueR = GetTemplateChild("PART_ValueR") as Controls.TextBlock;
+        _valueV = GetTemplateChild("PART_ValueV") as Controls.TextBlock;
+        _valueB = GetTemplateChild("PART_ValueB") as Controls.TextBlock;
+        _hexBox = GetTemplateChild("PART_HexBox") as Controls.TextBox;
+        _copyHexButton = GetTemplateChild("PART_CopyHexButton") as Controls.Button;
+        _clearColorButton = GetTemplateChild("PART_ClearColorButton") as Controls.Button;
+        _clearColorText = GetTemplateChild("PART_ClearColorText") as Controls.TextBlock;
+        _hexWatermark = GetTemplateChild("PART_HexWatermark") as Controls.TextBlock;
+        _emptyText = GetTemplateChild("PART_EmptyText") as Controls.TextBlock;
+        _labelR = GetTemplateChild("PART_LabelR") as Controls.TextBlock;
+        _labelV = GetTemplateChild("PART_LabelV") as Controls.TextBlock;
+        _labelB = GetTemplateChild("PART_LabelB") as Controls.TextBlock;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        Grid? fieldGrid = GetTemplateChild("PART_FieldGrid") as Grid;
 
         if (_fieldButton != null) _fieldButton.Click += FieldButton_Click;
         if (_popup != null)
@@ -1624,644 +1759,59 @@ public class ColorPickerCustom : Control
 
     #region Template
 
-    // Bordure du cadre du dropdown quand DropdownBorderBrush vaut
-    // null : le gris d'avant (#FFABADB3).
-    private static readonly Brush DefaultDropdownBorderBrush =
-        PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFABADB3"));
+    // Le template vit en XAML (Model/ColorPickerCustom.xaml,
+    // v59 lot 5B) : grille PART_FieldGrid, bordure
+    // PART_GlowBorder, bouton PART_FieldButton (sous-template
+    // PART_FieldButtonBorder), aperçu PART_SwatchBorder /
+    // PART_SwatchEmptyBorder, PART_HexText / PART_EmptyText,
+    // PART_Popup (palette PART_PresetGrid, bouton
+    // PART_ClearColorButton, curseurs PART_SliderR/V/B, champ
+    // PART_HexBox). Restent en code, posés dans
+    // RefreshPresets : le remplissage de la palette (plafond
+    // 512) et les ressources d'instance des pastilles (coins
+    // + survol, lues en DynamicResource par le sous-template
+    // XAML — la frontière du Popup bloque AncestorType).
 
-    // Fond de l'aperçu quand IsEmpty est vrai (nouveau v56) : un
-    // damier blanc / gris clair (la convention « transparent /
-    // aucune couleur ») barré d'une diagonale rouge (#FFE53935, le
-    // rouge des badges de la librairie). Dessiné en code, gelé,
-    // partagé par tous les pickers.
-    private static readonly Brush EmptySwatchBrush = BuildEmptySwatchBrush();
-
-    private static Brush BuildEmptySwatchBrush()
+    // Template d'une pastille : ressource XAML
+    // ColorPickerPresetButtonTemplate du dictionnaire
+    // ColorPickerCustom.xaml (bordure PART_PresetBorder,
+    // survol par trigger), partagée par toutes les pastilles.
+    // Résolue une fois par instance via TryFindResource (la
+    // ressource vit dans le dictionnaire du contrôle, fusionné
+    // par Generic.xaml — patron TagBoxCustom, lot 3D). Repli :
+    // si un style consommateur remplace le dictionnaire sans
+    // fournir la ressource, le même template est construit en
+    // code (BuildPresetButtonTemplate, coins et survol figés
+    // à la reconstruction, comme avant la v59) — jamais de
+    // crash, rendu identique.
+    private Controls.ControlTemplate PresetButtonTemplate()
     {
-        DrawingGroup dessin = new();
-        dessin.Children.Add(new GeometryDrawing(
-            Media.Brushes.White, null,
-            new RectangleGeometry(new Rect(0, 0, 28, 28))));
-        SolidColorBrush gris = new((Color)ColorConverter.ConvertFromString("#FFD9D9D9"));
-        foreach ((double x, double y) in new[]
+        if (_presetButtonTemplate != null) return _presetButtonTemplate;
+
+        if (TryFindResource("ColorPickerPresetButtonTemplate") is Controls.ControlTemplate ressource)
         {
-            (0.0, 0.0), (14.0, 0.0), (7.0, 7.0), (21.0, 7.0),
-            (0.0, 14.0), (14.0, 14.0), (7.0, 21.0), (21.0, 21.0)
-        })
-        {
-            dessin.Children.Add(new GeometryDrawing(
-                gris, null,
-                new RectangleGeometry(new Rect(x, y, 7, 7))));
+            _presetButtonTemplate = ressource;
+            return ressource;
         }
-        dessin.Children.Add(new GeometryDrawing(
-            null,
-            new Pen(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FFE53935")), 2.5),
-            new LineGeometry(new Point(2, 26), new Point(26, 2))));
-        DrawingBrush pinceau = new(dessin) { Stretch = Stretch.Fill };
-        pinceau.Freeze();
-        return pinceau;
-    }
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : DEUX couches superposées.
-        // - "glowBorder" : le fond + la bordure du champ (c'est elle
-        //   qui porte la lueur néon).
-        // - "fieldButton" : le champ cliquable (aperçu + hex + flèche),
-        //   SANS effet -> reste net et lisible.
-        // - "popup" : la palette + curseurs + champ Hex (fenêtre
-        //   flottante, ne prend pas de place dans la mise en page).
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "fieldGrid";
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // Bouton du champ : transparent, il couvre tout le champ.
-        // (Le focus reste sur lui : c'est l'arrêt Tab du contrôle.)
-        FrameworkElementFactory fieldButton = new(typeof(Controls.Button));
-        fieldButton.Name = "fieldButton";
-        fieldButton.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        fieldButton.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        fieldButton.SetValue(Controls.Control.TemplateProperty, BuildFieldButtonTemplate());
-
-        // Contenu du bouton : [aperçu | code hex | flèche ▼].
-        // Marge = le Padding du contrôle (rien ne touche les coins arrondis).
-        FrameworkElementFactory contentGrid = new(typeof(Controls.Grid));
-        contentGrid.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory colSwatch = new(typeof(ColumnDefinition));
-        colSwatch.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        FrameworkElementFactory colHex = new(typeof(ColumnDefinition));
-        colHex.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colArrow = new(typeof(ColumnDefinition));
-        colArrow.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        contentGrid.AppendChild(colSwatch);
-        contentGrid.AppendChild(colHex);
-        contentGrid.AppendChild(colArrow);
-
-        // L'aperçu : un rectangle qui montre la couleur choisie,
-        // visible même quand la Popup est fermée. Ses coins suivent
-        // le CornerRadius du champ.
-        FrameworkElementFactory swatch = new(typeof(Controls.Border));
-        swatch.Name = "swatchBorder";
-        swatch.SetValue(Controls.Grid.ColumnProperty, 0);
-        swatch.SetValue(FrameworkElement.WidthProperty, 28.0);
-        swatch.SetValue(FrameworkElement.HeightProperty, 28.0);
-        swatch.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        swatch.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
-        // v45 : bords nets, pas de flou de demi-pixel.
-        swatch.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
-        swatch.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        swatch.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        swatch.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(SelectedColor))
-            {
-                RelativeSource = templatedParent,
-                Converter = new ColorToBrushConverter()
-            });
-
-        // Le code hex de la couleur choisie, à côté de l'aperçu.
-        FrameworkElementFactory hexText = new(typeof(Controls.TextBlock));
-        hexText.Name = "hexText";
-        hexText.SetValue(Controls.Grid.ColumnProperty, 1);
-        hexText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        hexText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
-        hexText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        hexText.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        hexText.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(SelectedColor))
-            {
-                RelativeSource = templatedParent,
-                Converter = new ColorToHexConverter()
-            });
-
-        FrameworkElementFactory arrow = new(typeof(Controls.TextBlock));
-        arrow.SetValue(Controls.Grid.ColumnProperty, 2);
-        arrow.SetValue(Controls.TextBlock.TextProperty, "▼");
-        arrow.SetValue(Controls.TextBlock.FontSizeProperty, 10.0);
-        arrow.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        arrow.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 2, 0));
-        arrow.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-
-        // État vide (nouveau v56) : un second aperçu par-dessus le
-        // premier (damier barré, voir EmptySwatchBrush) et le texte
-        // « Aucune couleur » à la place du code hex. Cachés par
-        // défaut, montrés par le trigger IsEmpty (voir plus bas).
-        FrameworkElementFactory swatchEmpty = new(typeof(Controls.Border));
-        swatchEmpty.Name = "swatchEmptyBorder";
-        swatchEmpty.SetValue(Controls.Grid.ColumnProperty, 0);
-        swatchEmpty.SetValue(FrameworkElement.WidthProperty, 28.0);
-        swatchEmpty.SetValue(FrameworkElement.HeightProperty, 28.0);
-        swatchEmpty.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        swatchEmpty.SetValue(Controls.Border.BorderThicknessProperty, new Thickness(1));
-        swatchEmpty.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
-        swatchEmpty.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        swatchEmpty.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        swatchEmpty.SetValue(Controls.Border.BackgroundProperty, EmptySwatchBrush);
-        swatchEmpty.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        swatchEmpty.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory emptyText = new(typeof(Controls.TextBlock));
-        emptyText.Name = "emptyText";
-        emptyText.SetValue(Controls.Grid.ColumnProperty, 1);
-        emptyText.SetValue(Controls.TextBlock.TextProperty, "No color");
-        emptyText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        emptyText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
-        emptyText.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        emptyText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        emptyText.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        contentGrid.AppendChild(swatch);
-        contentGrid.AppendChild(swatchEmpty);
-        contentGrid.AppendChild(hexText);
-        contentGrid.AppendChild(emptyText);
-        contentGrid.AppendChild(arrow);
-        fieldButton.AppendChild(contentGrid);
-
-        rootGrid.AppendChild(border);
-        rootGrid.AppendChild(fieldButton);
-
-        // La Popup : StaysOpen=false, un clic ailleurs la ferme.
-        // (Une Popup peut être enfant de la grille du template : elle
-        // ne prend pas de place dans la mise en page, elle s'affiche
-        // comme une fenêtre séparée.)
-        FrameworkElementFactory popup = new(typeof(Popup));
-        popup.Name = "popup";
-        popup.SetValue(Popup.PlacementProperty, PlacementMode.Bottom);
-        popup.SetValue(Popup.VerticalOffsetProperty, 2.0);
-        popup.SetValue(Popup.StaysOpenProperty, false);
-        popup.SetValue(Popup.AllowsTransparencyProperty, true);
-        // G2 (v53) : PAS de Width fixe ici. Avant, la Popup avait
-        // exactement la largeur du champ, alors que la palette a une
-        // largeur minimale fixe — 8 colonnes × (PresetSwatchSize +
-        // 2 × PresetSwatchSpacing) + les marges (246 px par défaut) :
-        // dès que le champ était plus étroit (MinWidth 200, 220 dans
-        // le générateur…), les pastilles de droite dépassaient de la
-        // Popup et étaient coupées. La largeur minimale est posée
-        // sur le cadre (dropBorder, voir plus bas) : la Popup fait
-        // au moins la largeur du champ et s'élargit à la largeur de
-        // son contenu quand il le faut — même patron que le
-        // calendrier du DatePickerCustom (P2, v53). Le retournement
-        // vertical (pas assez de place en bas → la Popup s'ouvre
-        // au-dessus) est automatique en WPF pour PlacementMode.Bottom.
-        popup.SetBinding(
-            Popup.IsOpenProperty,
-            new WPF.Data.Binding(nameof(IsDropDownOpen))
-            {
-                RelativeSource = templatedParent,
-                Mode = WPF.Data.BindingMode.TwoWay
-            });
-
-        FrameworkElementFactory dropBorder = new(typeof(Controls.Border));
-        // Cadre du dropdown (nouveau v53, P28) : fond =
-        // DropdownBackground, sinon blanc (comme avant) ; bordure =
-        // DropdownBorderBrush, sinon gris #FFABADB3 (comme avant) ;
-        // coins = DropdownCornerRadius, sinon le CornerRadius du
-        // champ (comme avant). Les retombées passent par les
-        // convertisseurs « premier non nul » (RA5.1).
-        MultiBinding dropBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        dropBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownBackground)) { RelativeSource = templatedParent });
-        dropBackgroundBinding.Bindings.Add(new WPF.Data.Binding { Source = Media.Brushes.White });
-        dropBorder.SetBinding(
-            Controls.Border.BackgroundProperty, dropBackgroundBinding);
-        MultiBinding dropBorderBrushBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        dropBorderBrushBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownBorderBrush)) { RelativeSource = templatedParent });
-        dropBorderBrushBinding.Bindings.Add(new WPF.Data.Binding { Source = DefaultDropdownBorderBrush });
-        dropBorder.SetBinding(
-            Controls.Border.BorderBrushProperty, dropBorderBrushBinding);
-        dropBorder.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(DropdownBorderThickness)) { RelativeSource = templatedParent });
-        MultiBinding dropCornerRadiusBinding = new() { Converter = new FirstNonNullCornerRadiusConverter() };
-        dropCornerRadiusBinding.Bindings.Add(new WPF.Data.Binding(nameof(DropdownCornerRadius)) { RelativeSource = templatedParent });
-        dropCornerRadiusBinding.Bindings.Add(new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-        dropBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty, dropCornerRadiusBinding);
-        // G2 (v53) : largeur minimale = largeur du champ. Avant,
-        // la Popup avait une Width fixe = largeur du champ, alors
-        // que son contenu fait ~246 px par défaut : dès que le champ
-        // était plus étroit que son contenu, les pastilles de droite
-        // étaient coupées. MinWidth (pas Width) : si le champ est
-        // plus large que le contenu, c'est le champ qui donne la
-        // largeur, comme avant.
-        dropBorder.SetBinding(
-            FrameworkElement.MinWidthProperty,
-            new WPF.Data.Binding(nameof(ActualWidth)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory popupPanel = new(typeof(Controls.StackPanel));
-        popupPanel.SetValue(FrameworkElement.MarginProperty, new Thickness(10));
-
-        // Palette prédéfinie : 8 pastilles par rangée, remplies en
-        // code (RefreshPresets) à partir de PresetColors.
-        FrameworkElementFactory presetGrid = new(typeof(UniformGrid));
-        presetGrid.Name = "presetGrid";
-        presetGrid.SetValue(UniformGrid.ColumnsProperty, 8);
-        presetGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
-        popupPanel.AppendChild(presetGrid);
-
-        // Bouton « Aucune couleur » (nouveau v56) : visible
-        // seulement si AllowEmpty (trigger plus bas), caché sinon —
-        // avec AllowEmpty = False, la Popup est exactement celle
-        // d'avant.
-        FrameworkElementFactory clearColorButton = new(typeof(Controls.Button));
-        clearColorButton.Name = "clearColorButton";
-        clearColorButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        clearColorButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 8));
-        clearColorButton.SetValue(Controls.Control.PaddingProperty, new Thickness(8, 4, 10, 4));
-        clearColorButton.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.White);
-        clearColorButton.SetValue(Controls.Control.BorderBrushProperty, PinceauHelper.Gele(
-            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
-        clearColorButton.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        clearColorButton.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        clearColorButton.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        // Contenu (v58, item 4) : un cercle barré dessiné en
-        // géométrie (Ellipse + Line, pas d'image) suivi du texte
-        // « Aucune couleur » — avant, un bouton texte tout nu.
-        // Le cercle : fond blanc, anneau gris, barre diagonale
-        // rouge (#FFE53935, le rouge des badges de la librairie,
-        // comme la diagonale du damier de l'aperçu vide).
-        FrameworkElementFactory clearContent = new(typeof(Controls.StackPanel));
-        clearContent.SetValue(Controls.StackPanel.OrientationProperty, Orientation.Horizontal);
-
-        FrameworkElementFactory clearIcon = new(typeof(Controls.Grid));
-        clearIcon.SetValue(FrameworkElement.WidthProperty, 20.0);
-        clearIcon.SetValue(FrameworkElement.HeightProperty, 20.0);
-        clearIcon.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        clearIcon.SetValue(UIElement.IsHitTestVisibleProperty, false);
-
-        FrameworkElementFactory clearCircle = new(typeof(Ellipse));
-        clearCircle.SetValue(FrameworkElement.WidthProperty, 18.0);
-        clearCircle.SetValue(FrameworkElement.HeightProperty, 18.0);
-        clearCircle.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        clearCircle.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        clearCircle.SetValue(Shape.FillProperty, Media.Brushes.White);
-        clearCircle.SetValue(Shape.StrokeProperty, PinceauHelper.Gele(
-            (Color)ColorConverter.ConvertFromString("#FF9E9E9E")));
-        clearCircle.SetValue(Shape.StrokeThicknessProperty, 1.5);
-        clearIcon.AppendChild(clearCircle);
-
-        FrameworkElementFactory clearSlash = new(typeof(Line));
-        clearSlash.SetValue(Line.X1Property, 5.0);
-        clearSlash.SetValue(Line.Y1Property, 15.0);
-        clearSlash.SetValue(Line.X2Property, 15.0);
-        clearSlash.SetValue(Line.Y2Property, 5.0);
-        clearSlash.SetValue(Shape.StrokeProperty, PinceauHelper.Gele(
-            (Color)ColorConverter.ConvertFromString("#FFE53935")));
-        clearSlash.SetValue(Shape.StrokeThicknessProperty, 2.5);
-        clearSlash.SetValue(Shape.StrokeStartLineCapProperty, PenLineCap.Round);
-        clearSlash.SetValue(Shape.StrokeEndLineCapProperty, PenLineCap.Round);
-        clearIcon.AppendChild(clearSlash);
-
-        FrameworkElementFactory clearText = new(typeof(Controls.TextBlock));
-        clearText.Name = "clearColorText";
-        clearText.SetValue(Controls.TextBlock.TextProperty, "No color");
-        clearText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        clearText.SetValue(FrameworkElement.MarginProperty, new Thickness(7, 0, 0, 0));
-        clearText.SetValue(UIElement.IsHitTestVisibleProperty, false);
-
-        clearContent.AppendChild(clearIcon);
-        clearContent.AppendChild(clearText);
-        clearColorButton.AppendChild(clearContent);
-        popupPanel.AppendChild(clearColorButton);
-
-        // Les trois curseurs R / V / B, chacun avec sa valeur 0-255.
-        popupPanel.AppendChild(BuildSliderRow(templatedParent, "R", "labelR", "sliderR", "valueR"));
-        popupPanel.AppendChild(BuildSliderRow(templatedParent, "G", "labelV", "sliderV", "valueV"));
-        popupPanel.AppendChild(BuildSliderRow(templatedParent, "B", "labelB", "sliderB", "valueB"));
-
-        // Champ Hex : le TextBox par-dessus son watermark (comme le
-        // mode éditable du ComboBoxCustom). Le watermark est DERRIÈRE
-        // le champ et ne capte pas les clics : on clique « à travers »
-        // pour mettre le focus dans le champ.
-        FrameworkElementFactory hexGrid = new(typeof(Controls.Grid));
-        hexGrid.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 8, 0, 0));
-        FrameworkElementFactory colHexChamp = new(typeof(ColumnDefinition));
-        colHexChamp.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colHexBouton = new(typeof(ColumnDefinition));
-        colHexBouton.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        hexGrid.AppendChild(colHexChamp);
-        hexGrid.AppendChild(colHexBouton);
-
-        FrameworkElementFactory hexWatermark = new(typeof(Controls.TextBlock));
-        hexWatermark.Name = "hexWatermark";
-        hexWatermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        hexWatermark.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        hexWatermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        hexWatermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        hexWatermark.SetValue(UIElement.OpacityProperty, 0.6);
-        hexWatermark.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 0, 0));
-        hexWatermark.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(HexWatermark)) { RelativeSource = templatedParent });
-        hexWatermark.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(HexWatermarkColor)) { RelativeSource = templatedParent });
-        hexWatermark.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory hexBox = new(typeof(Controls.TextBox));
-        hexBox.Name = "hexBox";
-        hexBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        hexBox.SetValue(Controls.Control.BorderBrushProperty, PinceauHelper.Gele(
-            (Color)ColorConverter.ConvertFromString("#FFABADB3")));
-        hexBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(1));
-        hexBox.SetValue(Controls.Control.PaddingProperty, new Thickness(4, 2, 4, 2));
-        // 9 = "#AARRGGBB" au complet (v58, W9 : avant 7, un code
-        // avec alpha ne tenait pas dans le champ).
-        hexBox.SetValue(Controls.TextBox.MaxLengthProperty, 9);
-        hexBox.SetValue(Controls.Control.FontFamilyProperty, new FontFamily("Consolas"));
-        hexBox.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        hexBox.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        // Bouton « Copier » (nouveau v46) : copie le code Hex dans
-        // le presse-papiers. À droite du champ, colonne Auto.
-        FrameworkElementFactory copyHexButton = new(typeof(Controls.Button));
-        copyHexButton.Name = "copyHexButton";
-        copyHexButton.SetValue(Controls.Grid.ColumnProperty, 1);
-        copyHexButton.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 0, 0));
-        copyHexButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        copyHexButton.SetValue(Controls.Control.PaddingProperty, new Thickness(8, 2, 8, 2));
-        copyHexButton.SetValue(Controls.ContentControl.ContentProperty, "Copy");
-        copyHexButton.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        copyHexButton.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        hexGrid.AppendChild(hexWatermark);
-        hexGrid.AppendChild(hexBox);
-        hexGrid.AppendChild(copyHexButton);
-        popupPanel.AppendChild(hexGrid);
-
-        dropBorder.AppendChild(popupPanel);
-        popup.AppendChild(dropBorder);
-        rootGrid.AppendChild(popup);
-
-        Controls.ControlTemplate template = new(typeof(ColorPickerCustom));
-        template.VisualTree = rootGrid;
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
-        {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
-
-        // Popup ouverte : on garde la bordure de focus tant qu'elle
-        // est ouverte (le focus est dans la Popup, donc
-        // IsKeyboardFocusWithin ne le voit plus).
-        Trigger openTrigger = new()
-        {
-            Property = IsDropDownOpenProperty,
-            Value = true
-        };
-        MultiBinding openBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        openBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        openTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = openBinding
-        });
-        template.Triggers.Add(openTrigger);
-
-        // État vide autorisé (nouveau v56) : le bouton « Aucune
-        // couleur » apparaît dans la Popup.
-        Trigger allowEmptyTrigger = new()
-        {
-            Property = AllowEmptyProperty,
-            Value = true
-        };
-        allowEmptyTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "clearColorButton",
-            Value = Visibility.Visible
-        });
-        template.Triggers.Add(allowEmptyTrigger);
-
-        // État vide actif (nouveau v56) : l'aperçu montre le
-        // damier barré et le texte « Aucune couleur » remplace le
-        // code hex (SelectedColor garde la dernière couleur, mais
-        // elle n'est plus « choisie »).
-        Trigger emptyTrigger = new()
-        {
-            Property = IsEmptyProperty,
-            Value = true
-        };
-        emptyTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "swatchEmptyBorder",
-            Value = Visibility.Visible
-        });
-        emptyTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "hexText",
-            Value = Visibility.Collapsed
-        });
-        emptyTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "emptyText",
-            Value = Visibility.Visible
-        });
-        template.Triggers.Add(emptyTrigger);
-
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "fieldGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
+        return BuildPresetButtonTemplate(
+            PresetSwatchCornerRadius,
+            PresetSwatchHoverBorderBrush ?? Media.Brushes.Black);
     }
 
     /// <summary>
-    /// Une rangée de curseur : [lettre R/V/B | Slider 0-255 | valeur].
-    /// La valeur du Slider est posée en code (RefreshFromColor) et lue
-    /// dans Slider_ValueChanged ; la base Slider gère déjà le clavier
-    /// (flèches, Début, Fin...) : on ne touche pas à OnKeyDown (RA4.3).
-    /// </summary>
-    private static FrameworkElementFactory BuildSliderRow(
-        WPF.Data.RelativeSource templatedParent, string lettre, string nomEtiquette, string nomCurseur, string nomValeur)
-    {
-        FrameworkElementFactory rangee = new(typeof(Controls.Grid));
-        rangee.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 2, 0, 2));
-
-        FrameworkElementFactory colLettre = new(typeof(ColumnDefinition));
-        colLettre.SetValue(ColumnDefinition.WidthProperty, new GridLength(16));
-        FrameworkElementFactory colCurseur = new(typeof(ColumnDefinition));
-        colCurseur.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colValeur = new(typeof(ColumnDefinition));
-        colValeur.SetValue(ColumnDefinition.WidthProperty, new GridLength(32));
-        rangee.AppendChild(colLettre);
-        rangee.AppendChild(colCurseur);
-        rangee.AppendChild(colValeur);
-
-        FrameworkElementFactory etiquette = new(typeof(Controls.TextBlock));
-        etiquette.Name = nomEtiquette;
-        etiquette.SetValue(Controls.Grid.ColumnProperty, 0);
-        etiquette.SetValue(Controls.TextBlock.TextProperty, lettre);
-        etiquette.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        etiquette.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        rangee.AppendChild(etiquette);
-
-        FrameworkElementFactory curseur = new(typeof(Controls.Slider));
-        curseur.Name = nomCurseur;
-        curseur.SetValue(Controls.Grid.ColumnProperty, 1);
-        curseur.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        curseur.SetValue(Controls.Slider.MinimumProperty, 0.0);
-        curseur.SetValue(Controls.Slider.MaximumProperty, 255.0);
-        curseur.SetValue(Controls.Slider.TickFrequencyProperty, 1.0);
-        curseur.SetValue(Controls.Slider.IsSnapToTickEnabledProperty, true);
-        curseur.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        rangee.AppendChild(curseur);
-
-        FrameworkElementFactory valeur = new(typeof(Controls.TextBlock));
-        valeur.Name = nomValeur;
-        valeur.SetValue(Controls.Grid.ColumnProperty, 2);
-        valeur.SetValue(Controls.TextBlock.TextProperty, "0");
-        valeur.SetValue(Controls.TextBlock.TextAlignmentProperty, TextAlignment.Right);
-        valeur.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        valeur.SetValue(FrameworkElement.MarginProperty, new Thickness(6, 0, 0, 0));
-        valeur.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        rangee.AppendChild(valeur);
-
-        return rangee;
-    }
-
-    /// <summary>
-    /// Template du bouton du champ : fond transparent, léger voile
-    /// gris au survol (comme le bouton œil). Le contenu (aperçu +
-    /// hex + flèche) est affiché par le ContentPresenter.
-    /// </summary>
-    private static Controls.ControlTemplate BuildFieldButtonTemplate()
-    {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "fieldButtonBorder";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-
-        // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
-        // ColorPickerCustom n'a pas de propriété Content (c'est le Button,
-        // le TemplatedParent de ce template, qui l'a).
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding("Content")
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Stretch);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
-
-        border.AppendChild(presenter);
-
-        Controls.ControlTemplate template = new(typeof(Controls.Button));
-        template.VisualTree = border;
-
-        // Survol : léger voile gris (visible sur fond clair : le champ est blanc par défaut).
-        Trigger hoverTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        hoverTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "fieldButtonBorder",
-            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
-        });
-        template.Triggers.Add(hoverTrigger);
-
-        return template;
-    }
-
-    /// <summary>
-    /// Template d'une pastille de la palette : une bordure dont le
-    /// fond est la couleur (Background du Button), bordure grise,
-    /// coins à 4 px. Au survol, la bordure devient noire.
-    /// Coins et bordure de survol pilotés par les propriétés
-    /// (nouveau v53, P28) : le template est reconstruit à chaque
-    /// RefreshPresets, donc on les passe en paramètres (pas de
-    /// binding — le TemplatedParent est le Button de la pastille,
-    /// qui n'a pas ces propriétés).
+    /// Repli code du template d'une pastille (v59, lot 5B) :
+    /// même rendu que la ressource XAML
+    /// ColorPickerPresetButtonTemplate, construit seulement si
+    /// la ressource est introuvable (voir PresetButtonTemplate).
+    /// Une bordure dont le fond est la couleur (Background du
+    /// Button), bordure grise, coins à 4 px ; au survol, la
+    /// bordure devient noire. Coins et bordure de survol
+    /// pilotés par les propriétés (nouveau v53, P28) : passés
+    /// en paramètres et figés à la reconstruction (pas de
+    /// binding — le TemplatedParent est le Button de la
+    /// pastille, qui n'a pas ces propriétés ; la ressource
+    /// XAML, elle, les lit en DynamicResource).
     /// </summary>
     private static Controls.ControlTemplate BuildPresetButtonTemplate(
         CornerRadius coins, Brush bordureSurvol)
@@ -2270,7 +1820,7 @@ public class ColorPickerCustom : Control
             new(WPF.Data.RelativeSourceMode.TemplatedParent);
 
         FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "presetBorder";
+        border.Name = "PART_PresetBorder";
         border.SetBinding(
             Controls.Border.BackgroundProperty,
             new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
@@ -2293,7 +1843,7 @@ public class ColorPickerCustom : Control
         hoverTrigger.Setters.Add(new Setter
         {
             Property = Controls.Border.BorderBrushProperty,
-            TargetName = "presetBorder",
+            TargetName = "PART_PresetBorder",
             Value = bordureSurvol
         });
         template.Triggers.Add(hoverTrigger);
@@ -2303,25 +1853,4 @@ public class ColorPickerCustom : Control
 
     #endregion
 
-    // Convertisseur multi-valeurs (nouveau v53, P28) : renvoie la
-    // première valeur CornerRadius non nulle (DropdownCornerRadius,
-    // sinon le CornerRadius du champ). Utilisé par le cadre du
-    // dropdown. Même principe que FirstNonNullCornerRadiusConverter
-    // dans AutoCompleteBoxCustom.
-    private sealed class FirstNonNullCornerRadiusConverter : IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-        {
-            foreach (object v in values)
-            {
-                if (v is CornerRadius cornerRadius) return cornerRadius;
-            }
-            return DependencyProperty.UnsetValue;
-        }
-
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
-        }
-    }
 }

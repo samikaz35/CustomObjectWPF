@@ -96,6 +96,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnVisualChanged));
 
+    [Category("Comportement")]
+    [Description("Image de la piste quand l'interrupteur est ON (ex.")]
     public Media.ImageSource? OnTrackImage
     {
         get => (Media.ImageSource?)GetValue(OnTrackImageProperty);
@@ -113,6 +115,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnVisualChanged));
 
+    [Category("Comportement")]
+    [Description("Image de la piste quand l'interrupteur est OFF (ex.")]
     public Media.ImageSource? OffTrackImage
     {
         get => (Media.ImageSource?)GetValue(OffTrackImageProperty);
@@ -131,6 +135,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnVisualChanged));
 
+    [Category("Comportement")]
+    [Description("Image de la pastille quand l'interrupteur est ON (ex.")]
     public Media.ImageSource? OnThumbImage
     {
         get => (Media.ImageSource?)GetValue(OnThumbImageProperty);
@@ -148,6 +154,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnVisualChanged));
 
+    [Category("Comportement")]
+    [Description("Image de la pastille quand l'interrupteur est OFF (ex.")]
     public Media.ImageSource? OffThumbImage
     {
         get => (Media.ImageSource?)GetValue(OffThumbImageProperty);
@@ -171,6 +179,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnContentChanged));
 
+    [Category("Comportement")]
+    [Description("Texte affiché à droite de l'interrupteur quand il est ON (ex.")]
     public object? OnContent
     {
         get => GetValue(OnContentProperty);
@@ -189,6 +199,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnContentChanged));
 
+    [Category("Comportement")]
+    [Description("Texte affiché à droite de l'interrupteur quand il est OFF (ex.")]
     public object? OffContent
     {
         get => GetValue(OffContentProperty);
@@ -200,6 +212,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// changer IsChecked (v58). Faux par défaut (libellé à droite,
     /// pastille à droite quand c'est ON).
     /// </summary>
+    [Category("Comportement")]
+    [Description("Retourne l'affichage comme une rotation de 180 degrés, sans changer IsChecked (v58).")]
     public bool InvertOnOff
     {
         get => (bool)GetValue(InvertOnOffProperty);
@@ -321,30 +335,38 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     #region Propriétés
 
+    [Category("Apparence")]
+    [Description("Couleur de la piste quand l'interrupteur est ON.")]
     public Brush OnBrush
     {
         get => (Brush)GetValue(OnBrushProperty);
         set => SetValue(OnBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la piste quand l'interrupteur est OFF.")]
     public Brush OffBrush
     {
         get => (Brush)GetValue(OffBrushProperty);
         set => SetValue(OffBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la pastille mobile.")]
     public Brush ThumbBrush
     {
         get => (Brush)GetValue(ThumbBrushProperty);
         set => SetValue(ThumbBrushProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -355,6 +377,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// Texte de la pastille de badge (ex. : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -364,6 +388,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -374,6 +400,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -383,6 +411,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -392,6 +422,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -401,12 +433,15 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);

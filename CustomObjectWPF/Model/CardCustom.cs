@@ -74,6 +74,8 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(null));
 
+    [Category("Apparence")]
+    [Description("Lueur autour de la carte.")]
     public Brush? HeaderBackground
     {
         get => (Brush?)GetValue(HeaderBackgroundProperty);
@@ -151,18 +153,23 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Portée de la lueur (flou, en px).")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Néon")]
+    [Description("Couleur de la lueur.")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -173,6 +180,8 @@ public class CardCustom : ContentControl
     /// Texte de la pastille de badge (ex. : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -182,6 +191,8 @@ public class CardCustom : ContentControl
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -192,6 +203,8 @@ public class CardCustom : ContentControl
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -201,6 +214,8 @@ public class CardCustom : ContentControl
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -210,6 +225,8 @@ public class CardCustom : ContentControl
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -219,6 +236,8 @@ public class CardCustom : ContentControl
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
@@ -279,30 +298,37 @@ public class CardCustom : ContentControl
 
     #region Propriétés
 
+    [Category("Apparence")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Titre affiché en haut de la carte.")]
     public string Title
     {
         get => (string)GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);
     }
 
+    [Category("Apparence")]
     public Brush TitleForeground
     {
         get => (Brush)GetValue(TitleForegroundProperty);
         set => SetValue(TitleForegroundProperty, value);
     }
 
+    [Category("Disposition")]
     public double TitleFontSize
     {
         get => (double)GetValue(TitleFontSizeProperty);
         set => SetValue(TitleFontSizeProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Graisse du titre.")]
     public FontWeight TitleFontWeight
     {
         get => (FontWeight)GetValue(TitleFontWeightProperty);

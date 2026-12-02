@@ -1,14 +1,16 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RangeSliderCustom.cs:881 le 2026-12-02 — adaptations : borne effective haute (v57, C6) : DP Maximum -> paramètre ; corps inchangé (NaN -> défaut 100).
-// Extrait de RangeSliderCustom.cs:874 le 2026-12-02 — adaptations : borne effective basse (v57, C6) : DP Minimum -> paramètre, l'appel EffectiveMaximum() reçoit le paramètre maximum ; corps inchangé (NaN -> 0, inversion -> borne haute).
-// Extrait de RangeSliderCustom.cs:890 le 2026-12-02 — adaptations : DP Minimum/UpperValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:901 le 2026-12-02 — adaptations : DP Minimum/LowerValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:930 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule) est retiré, c.Maximum devient le paramètre maximum (v57, C6 : Minimum +infini borné à Maximum).
-// Extrait de RangeSliderCustom.cs:1300 le 2026-12-02 — adaptations : ratio géométrique borné (v57, C6) : DP Minimum/Maximum -> paramètres ; corps inchangé (range non positif ou NaN -> 0, ratio NaN -> 1 à Maximum sinon 0).
-// Extrait de RangeSliderCustom.cs:947 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule sur le contrôle) est retiré, c.Minimum devient le paramètre minimum.
-// Extrait de RangeSliderCustom.cs:970 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:976 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:958 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:969 le 2026-12-02 — adaptations : borne effective haute (v57, C6) : DP Maximum -> paramètre ; corps inchangé (NaN -> défaut 100).
+// Extrait de RangeSliderCustom.cs:962 le 2026-12-02 — adaptations : borne effective basse (v57, C6) : DP Minimum -> paramètre, l'appel EffectiveMaximum() reçoit le paramètre maximum ; corps inchangé (NaN -> 0, inversion -> borne haute).
+// Extrait de RangeSliderCustom.cs:978 le 2026-12-02 — adaptations : DP Minimum/UpperValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:989 le 2026-12-02 — adaptations : DP Minimum/LowerValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1018 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule) est retiré, c.Maximum devient le paramètre maximum (v57, C6 : Minimum +infini borné à Maximum).
+// Extrait de RangeSliderCustom.cs:1427 le 2026-12-02 — adaptations : ratio géométrique borné (v57, C6) : DP Minimum/Maximum -> paramètres ; corps inchangé (range non positif ou NaN -> 0, ratio NaN -> 1 à Maximum sinon 0).
+// Extrait de RangeSliderCustom.cs:1035 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule sur le contrôle) est retiré, c.Minimum devient le paramètre minimum.
+// Extrait de RangeSliderCustom.cs:1079 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1085 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1046 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1068 le 2026-12-02 — adaptations : garde géométrique des rayons (v59, lot 5B — même garde que SliderCustom W8) : visibilité public ; corps inchangé (non fini ou négatif -> 0). La reconstruction CornerRadius de CoerceCornerRadius est de la colle WPF vérifiée par compilation.
+// Extrait de RangeSliderCustom.cs:1477 le 2026-12-02 — adaptations : delta de glissement (v59, lot 5B) : visibilité public ; corps inchangé (delta NaN -> null, delta infini conservé pour bornage par coercition).
 
 #nullable enable
 
@@ -79,5 +81,14 @@ public static class RangeSliderExtrait
     {
         double v = baseValue;
         return double.IsFinite(v) ? Math.Max(0, v) : 18.0;
+    }
+    public static double RayonSur(double rayon)
+    {
+        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+    }
+    public static double? DeltaGlissement(double changement, double course, double plage, bool vertical)
+    {
+        double delta = (vertical ? -changement : changement) / course * plage;
+        return double.IsNaN(delta) ? null : delta;
     }
 }

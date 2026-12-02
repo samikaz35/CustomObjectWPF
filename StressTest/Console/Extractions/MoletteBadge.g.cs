@@ -5,8 +5,8 @@
 // Extrait de Common.cs:194 le 2026-12-02 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré).
 // Extrait de Common.cs:477 le 2026-12-02 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
 // Extrait de Common.cs:504 le 2026-12-02 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
-// Extrait de ScrollViewerCustom.cs:602 le 2026-12-02 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
-// Extrait de ScrollViewerCustom.cs:632 le 2026-12-02 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
+// Extrait de ScrollViewerCustom.cs:647 le 2026-12-02 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
+// Extrait de ScrollViewerCustom.cs:677 le 2026-12-02 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
 
 #nullable enable
 

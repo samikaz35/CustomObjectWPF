@@ -327,6 +327,8 @@ public class ComboBoxCustom : Control
             typeof(ComboBoxCustom),
             new PropertyMetadata(false, OnEditableChanged));
 
+    [Category("Comportement")]
+    [Description("Le champ est-il éditable : on peut taper dedans pour filtrer la liste (au lieu de juste la dérouler et choisir).")]
     public bool IsEditable
     {
         get => (bool)GetValue(IsEditableProperty);
@@ -738,6 +740,8 @@ public class ComboBoxCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("La liste des éléments à proposer (tableau, List, ObservableCollection…).")]
     public System.Collections.IEnumerable ItemsSource
     {
         get => (System.Collections.IEnumerable)GetValue(ItemsSourceProperty);
@@ -751,6 +755,8 @@ public class ComboBoxCustom : Control
     /// &lt;custom:ComboBoxCustom ItemsSource="{Binding Genres}"
     ///     DisplayMemberPath="Nom" SelectedItem="{Binding GenreChoisi}" /&gt;
     /// </summary>
+    [Category("Données")]
+    [Description("L'élément choisi (null = rien).")]
     public object SelectedItem
     {
         get => GetValue(SelectedItemProperty);
@@ -766,6 +772,8 @@ public class ComboBoxCustom : Control
     ///     SelectedIndex="{Binding GenreIndex}" /&gt;
     /// En code : combo.SelectedIndex = 0;
     /// </summary>
+    [Category("Données")]
+    [Description("La position de l'élément choisi (0 = premier), -1 = rien (défaut).")]
     public int SelectedIndex
     {
         get => (int)GetValue(SelectedIndexProperty);
@@ -782,6 +790,8 @@ public class ComboBoxCustom : Control
     ///     DisplayMemberPath="Nom" SelectedValuePath="Id"
     ///     SelectedValue="{Binding GenreId}" /&gt;
     /// </summary>
+    [Category("Données")]
+    [Description("La valeur de l'élément choisi selon SelectedValuePath (l'élément lui-même si le chemin est vide, null si rien n'est choisi).")]
     public object SelectedValue
     {
         get => GetValue(SelectedValueProperty);
@@ -793,6 +803,8 @@ public class ComboBoxCustom : Control
     /// "Genre.Id", "Extra[note]"… Défaut : "" = l'élément lui-même
     /// (nouveau v56). Null-safe : un maillon manquant donne null.
     /// </summary>
+    [Category("Données")]
+    [Description("Le chemin qui extrait SelectedValue de chaque élément : \"Id\", \"Genre.Id\", \"Extra[note]\"… Défaut : \"\" = l'élément lui-même (nouveau v56).")]
     public string SelectedValuePath
     {
         get => (string)GetValue(SelectedValuePathProperty);
@@ -807,84 +819,109 @@ public class ComboBoxCustom : Control
     /// &lt;custom:ComboBoxCustom IsEditable="True"
     ///     Text="{Binding Recherche}" /&gt;
     /// </summary>
+    [Category("Données")]
+    [Description("Le texte du champ (nouveau v58) : le texte tapé en mode éditable, le texte de l'élément choisi sinon (\"\" si rien n'est choisi).")]
     public string Text
     {
         get => (string)GetValue(TextProperty);
         set => SetValue(TextProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de fond de l'élément choisi dans la liste déroulante.")]
     public Brush SelectedItemBackground
     {
         get => (Brush)GetValue(SelectedItemBackgroundProperty);
         set => SetValue(SelectedItemBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte de l'élément choisi dans la liste déroulante.")]
     public Brush SelectedItemForeground
     {
         get => (Brush)GetValue(SelectedItemForegroundProperty);
         set => SetValue(SelectedItemForegroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure de l'élément choisi dans la liste déroulante.")]
     public Brush SelectedItemBorderBrush
     {
         get => (Brush)GetValue(SelectedItemBorderBrushProperty);
         set => SetValue(SelectedItemBorderBrushProperty, value);
     }
 
+    [Category("Données")]
+    [Description("Nom de la propriété à afficher pour chaque élément (ex.")]
     public string DisplayMemberPath
     {
         get => (string)GetValue(DisplayMemberPathProperty);
         set => SetValue(DisplayMemberPathProperty, value);
     }
 
+    [Category("Données")]
+    [Description("La liste est-elle déroulée ? (lecture/écriture en code/XAML).")]
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
+    [Category("Texte")]
+    [Description("Texte affiché quand rien n'est choisi (ex.")]
     public string Placeholder
     {
         get => (string)GetValue(PlaceholderProperty);
         set => SetValue(PlaceholderProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du Placeholder.")]
     public Brush PlaceholderColor
     {
         get => (Brush)GetValue(PlaceholderColorProperty);
         set => SetValue(PlaceholderColorProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Hauteur max de la liste déroulée (au-delà, elle défile).")]
     public double MaxDropDownHeight
     {
         get => (double)GetValue(MaxDropDownHeightProperty);
         set => SetValue(MaxDropDownHeightProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du champ (et de la liste).")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -895,72 +932,96 @@ public class ComboBoxCustom : Control
     // au ScrollViewerCustom interne du template de la liste
     // (voir BuildDropDownListTemplate).
 
+    [Category("Apparence")]
+    [Description("Couleur de la pastille de la scrollbar de la liste déroulée.")]
     public Brush ScrollBarThumbBrush
     {
         get => (Brush)GetValue(ScrollBarThumbBrushProperty);
         set => SetValue(ScrollBarThumbBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la piste de la scrollbar de la liste déroulée.")]
     public Brush ScrollBarTrackBrush
     {
         get => (Brush)GetValue(ScrollBarTrackBrushProperty);
         set => SetValue(ScrollBarTrackBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la pastille de la scrollbar de la liste déroulée au survol.")]
     public Brush ScrollBarHoverBrush
     {
         get => (Brush)GetValue(ScrollBarHoverBrushProperty);
         set => SetValue(ScrollBarHoverBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la pastille de la scrollbar de la liste déroulée pendant le drag.")]
     public Brush ScrollBarPressedBrush
     {
         get => (Brush)GetValue(ScrollBarPressedBrushProperty);
         set => SetValue(ScrollBarPressedBrushProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Largeur de la scrollbar de la liste déroulée, en px.")]
     public double ScrollBarWidth
     {
         get => (double)GetValue(ScrollBarWidthProperty);
         set => SetValue(ScrollBarWidthProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis de la pastille de la scrollbar de la liste déroulée.")]
     public CornerRadius ScrollBarCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
         set => SetValue(ScrollBarCornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Opacité de la scrollbar de la liste déroulée (0 = invisible, 1 = opaque).")]
     public double ScrollBarOpacity
     {
         get => (double)GetValue(ScrollBarOpacityProperty);
         set => SetValue(ScrollBarOpacityProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche des flèches aux deux bouts de la scrollbar de la liste déroulée (haut / bas) pour défiler ligne par ligne.")]
     public bool ShowArrowButtons
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
         set => SetValue(ShowArrowButtonsProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis de la PISTE de la scrollbar de la liste déroulée (la barre extérieure, pas la pastille).")]
     public CornerRadius ScrollBarTrackCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
         set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).")]
     public Brush? ScrollBarArrowBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
         set => SetValue(ScrollBarArrowBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond des flèches de la scrollbar de la liste déroulée quand la souris est dessus.")]
     public Brush? ScrollBarArrowHoverBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
         set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur des triangles des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).")]
     public Brush? ScrollBarArrowForeground
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
@@ -969,24 +1030,32 @@ public class ComboBoxCustom : Control
 
     // Badge (nouveau v38) : rendu factorisé dans BadgeHelper.
 
+    [Category("Badge")]
+    [Description("Texte de la pastille (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Le coin où se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -996,6 +1065,8 @@ public class ComboBoxCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -1005,6 +1076,8 @@ public class ComboBoxCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);

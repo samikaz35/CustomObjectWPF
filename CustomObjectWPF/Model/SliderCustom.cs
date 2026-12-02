@@ -294,36 +294,48 @@ public class SliderCustom : Slider
 
     #region Propriétés
 
+    [Category("Apparence")]
+    [Description("Couleur de la piste.")]
     public Brush TrackBrush
     {
         get => (Brush)GetValue(TrackBrushProperty);
         set => SetValue(TrackBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la pastille.")]
     public Brush ThumbBrush
     {
         get => (Brush)GetValue(ThumbBrushProperty);
         set => SetValue(ThumbBrushProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Diamètre (en px) de la pastille.")]
     public double ThumbSize
     {
         get => (double)GetValue(ThumbSizeProperty);
         set => SetValue(ThumbSizeProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Épaisseur (en px) de la piste.")]
     public double TrackHeight
     {
         get => (double)GetValue(TrackHeightProperty);
         set => SetValue(TrackHeightProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Forme de la piste : 0 = rectangle aux coins vifs, petite valeur = coins légèrement arrondis, grande valeur = pilule (défaut).")]
     public CornerRadius TrackCornerRadius
     {
         get => (CornerRadius)GetValue(TrackCornerRadiusProperty);
         set => SetValue(TrackCornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Forme de la pastille : 0 = carré, grande valeur = rond (défaut).")]
     public CornerRadius ThumbCornerRadius
     {
         get => (CornerRadius)GetValue(ThumbCornerRadiusProperty);
@@ -334,18 +346,22 @@ public class SliderCustom : Slider
     /// Coins du slider entier (piste + pastille). Null (défaut) =
     /// TrackCornerRadius / ThumbCornerRadius pilotent. Voir la DP.
     /// </summary>
+    [Category("Apparence")]
+    [Description("Coins du slider entier (piste + pastille).")]
     public CornerRadius? CornerRadius
     {
         get => (CornerRadius?)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -356,6 +372,8 @@ public class SliderCustom : Slider
     /// Texte de la pastille de badge (ex. : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -365,6 +383,8 @@ public class SliderCustom : Slider
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -375,6 +395,8 @@ public class SliderCustom : Slider
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -384,6 +406,8 @@ public class SliderCustom : Slider
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -393,6 +417,8 @@ public class SliderCustom : Slider
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -402,36 +428,47 @@ public class SliderCustom : Slider
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche une bulle avec la valeur pendant qu'on glisse la pastille.")]
     public bool ValueTooltip
     {
         get => (bool)GetValue(ValueTooltipProperty);
         set => SetValue(ValueTooltipProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Format de la valeur dans la bulle (ex.")]
     public string? ValueTooltipFormat
     {
         get => (string?)GetValue(ValueTooltipFormatProperty);
         set => SetValue(ValueTooltipFormatProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond de la bulle de valeur.")]
     public Brush ValueTooltipBackground
     {
         get => (Brush)GetValue(ValueTooltipBackgroundProperty);
         set => SetValue(ValueTooltipBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte de la bulle de valeur.")]
     public Brush ValueTooltipForeground
     {
         get => (Brush)GetValue(ValueTooltipForegroundProperty);

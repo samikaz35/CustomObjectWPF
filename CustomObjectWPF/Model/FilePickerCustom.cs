@@ -510,138 +510,181 @@ public class FilePickerCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("Le chemin complet du fichier choisi.")]
     public string SelectedFilePath
     {
         get => (string)GetValue(SelectedFilePathProperty);
         set => SetValue(SelectedFilePathProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Filtre de la boîte de dialogue, au format Windows : \"Nom|*.ext|Nom|*.ext\".")]
     public string? Filter
     {
         get => (string?)GetValue(FilterProperty);
         set => SetValue(FilterProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Titre de la boîte de dialogue.")]
     public string? DialogTitle
     {
         get => (string?)GetValue(DialogTitleProperty);
         set => SetValue(DialogTitleProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Open (défaut) = OpenFileDialog, Save = SaveFileDialog.")]
     public FilePickerMode Mode
     {
         get => (FilePickerMode)GetValue(ModeProperty);
         set => SetValue(ModeProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Contenu du bouton.")]
     public object ButtonContent
     {
         get => GetValue(ButtonContentProperty);
         set => SetValue(ButtonContentProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Dossier ouvert par la boîte de dialogue au départ.")]
     public string? InitialDirectory
     {
         get => (string?)GetValue(InitialDirectoryProperty);
         set => SetValue(InitialDirectoryProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Langue des textes par défaut du contrôle (bouton « Parcourir… », titre et filtre de la boîte de dialogue, texte d'aide) : une étiquette BCP 47 (\"fr-FR\", \"en-US\", \"de-DE\", \"es-ES\"...).")]
     public string UiLanguage
     {
         get => (string)GetValue(UiLanguageProperty);
         set => SetValue(UiLanguageProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Vrai = l'utilisateur peut aussi taper / coller un chemin à la main dans le champ (SelectedFilePath se met à jour à chaque lettre).")]
     public bool IsEditable
     {
         get => (bool)GetValue(IsEditableProperty);
         set => SetValue(IsEditableProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du champ.")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    [Category("Texte")]
+    [Description("Texte d'aide affiché quand aucun fichier n'est choisi.")]
     public string? Watermark
     {
         get => (string?)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte d'aide.")]
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond du champ quand la souris est dessus.")]
     public Brush? HoverBackground
     {
         get => (Brush?)GetValue(HoverBackgroundProperty);
         set => SetValue(HoverBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Bordure du champ quand la souris est dessus.")]
     public Brush? HoverBorderBrush
     {
         get => (Brush?)GetValue(HoverBorderBrushProperty);
         set => SetValue(HoverBorderBrushProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond du bouton « Parcourir… ».")]
     public Brush ButtonBackground
     {
         get => (Brush)GetValue(ButtonBackgroundProperty);
         set => SetValue(ButtonBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond du bouton « Parcourir… » quand la souris est dessus.")]
     public Brush? ButtonHoverBackground
     {
         get => (Brush?)GetValue(ButtonHoverBackgroundProperty);
         set => SetValue(ButtonHoverBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte du bouton « Parcourir… ».")]
     public Brush? ButtonForeground
     {
         get => (Brush?)GetValue(ButtonForegroundProperty);
         set => SetValue(ButtonForegroundProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Fond de la pastille badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -651,6 +694,8 @@ public class FilePickerCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -660,12 +705,16 @@ public class FilePickerCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -688,6 +737,8 @@ public class FilePickerCustom : Control
     /// <summary>
     /// Extension proposée en mode Save. Défaut : null.
     /// </summary>
+    [Category("Comportement")]
+    [Description("Extension proposée en mode Save.")]
     public string? DefaultExt
     {
         get => (string?)GetValue(DefaultExtProperty);
@@ -708,6 +759,8 @@ public class FilePickerCustom : Control
     /// <summary>
     /// En mode Save, ajoute l'extension automatiquement. Défaut : vrai.
     /// </summary>
+    [Category("Comportement")]
+    [Description("En mode Save, ajoute l'extension automatiquement.")]
     public bool AddExtension
     {
         get => (bool)GetValue(AddExtensionProperty);
@@ -734,6 +787,8 @@ public class FilePickerCustom : Control
     /// Affiche la zone de texte (vrai) ou juste le bouton (faux).
     /// Défaut : vrai.
     /// </summary>
+    [Category("Comportement")]
+    [Description("Affiche la zone de texte (vrai) ou juste le bouton (faux).")]
     public bool ShowTextBox
     {
         get => (bool)GetValue(ShowTextBoxProperty);

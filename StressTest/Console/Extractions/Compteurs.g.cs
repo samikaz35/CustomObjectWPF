@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RichTextBoxCustom.cs:1510 le 2026-12-02 — adaptations : verbatim sauf visibilité ; CompterMots (fenêtres) -> MarkdownExtrait.CompterMots (même fonction verbatim, extraite dans Markdown.g.cs). Compte par delta de fenêtre autour de l'édition, -1 = repli comptage complet (v58, lag à la frappe).
-// Extrait de RichTextBoxCustom.cs:1635 le 2026-12-02 — adaptations : verbatim sauf visibilité ; CompterMots -> MarkdownExtrait.CompterMots. Compteurs d'édition de bloc par delta (base capturée au début d'édition, v58).
-// Extrait de RichTextBoxCustom.cs:1615 le 2026-12-02 — adaptations : verbatim sauf visibilité. Référence brute-force (splice complet) : la librairie ne l'appelle plus par frappe depuis v58, les tests la gardent comme oracle du delta CompteursEditionBloc.
-// Extrait de RichTextBoxCustom.cs:1668 le 2026-12-02 — adaptations : verbatim sauf visibilité. Retours du champ d'édition (CRLF) ramenés au style de la source (v58 : un bloc confirmé sans changement ne paraît plus modifié).
+// Extrait de RichTextBoxCustom.cs:1616 le 2026-12-02 — adaptations : verbatim sauf visibilité ; CompterMots (fenêtres) -> MarkdownExtrait.CompterMots (même fonction verbatim, extraite dans Markdown.g.cs). Compte par delta de fenêtre autour de l'édition, -1 = repli comptage complet (v58, lag à la frappe).
+// Extrait de RichTextBoxCustom.cs:1741 le 2026-12-02 — adaptations : verbatim sauf visibilité ; CompterMots -> MarkdownExtrait.CompterMots. Compteurs d'édition de bloc par delta (base capturée au début d'édition, v58).
+// Extrait de RichTextBoxCustom.cs:1721 le 2026-12-02 — adaptations : verbatim sauf visibilité. Référence brute-force (splice complet) : la librairie ne l'appelle plus par frappe depuis v58, les tests la gardent comme oracle du delta CompteursEditionBloc.
+// Extrait de RichTextBoxCustom.cs:1774 le 2026-12-02 — adaptations : verbatim sauf visibilité. Retours du champ d'édition (CRLF) ramenés au style de la source (v58 : un bloc confirmé sans changement ne paraît plus modifié).
 
 #nullable enable
 

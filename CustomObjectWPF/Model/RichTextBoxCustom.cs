@@ -28,8 +28,15 @@
 // UNE seule série de propriétés pour TOUS les boutons de la barre
 // (ToolbarButtonBackground / Hover / Pressed / Active / Foreground /
 // CornerRadius) : le même réglage pour chaque bouton, pas 60 propriétés.
-// Chaque bouton a sa propre icône dessinée en code (formes géométriques),
-// dont la couleur suit le Foreground (icônes non changeables).
+// Depuis le lot 5F (v59), les boutons, combos, séparateurs et
+// icônes de la barre sont déclarés dans le template XAML
+// (parties PART_*, restylables et réordonnables par un template
+// consommateur) ; le code câble les parties du template courant
+// (handlers, états actifs, infobulles localisées, ItemsSource des
+// combos, débordement hamburger). Les trois popups de la barre
+// (couleur du texte, surligneur, recherche) restent construites
+// en code et ancrées sur les parties. La couleur des icônes suit
+// le Foreground du bouton (liaisons AncestorType ButtonBase).
 
 using System;
 using System.Collections.Generic;
@@ -52,6 +59,7 @@ using System.Windows.Threading;
 using Controls = System.Windows.Controls;
 using Media = System.Windows.Media;
 using WPF = System.Windows;
+using System.ComponentModel;
 
 namespace CustomObjectWPF.Model;
 
@@ -75,6 +83,39 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_StatusText", Type = typeof(Controls.TextBlock))]
 [TemplatePart(Name = "PART_OverflowPopup", Type = typeof(Controls.Primitives.Popup))]
 [TemplatePart(Name = "PART_OverflowPanel", Type = typeof(Controls.StackPanel))]
+// Barre d'outils (lot 5F) : parties déclarées dans
+// PART_ToolbarPanel, dans l'ordre d'affichage. Toutes sont
+// optionnelles : une partie absente du template consommateur
+// est simplement absente de la barre (le code garde le null).
+[TemplatePart(Name = "PART_ComboPolice", Type = typeof(Controls.ComboBox))]
+[TemplatePart(Name = "PART_ComboTaille", Type = typeof(Controls.ComboBox))]
+[TemplatePart(Name = "PART_BtnGras", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnItalique", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnSouligne", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnBarre", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnCouleurTexte", Type = typeof(Controls.Button))]
+[TemplatePart(Name = "PART_BtnSurligneur", Type = typeof(Controls.Button))]
+[TemplatePart(Name = "PART_BtnAlignGauche", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnAlignCentre", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnAlignDroite", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnAlignJustifie", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnPuces", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnNumeros", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnAnnuler", Type = typeof(Controls.Button))]
+[TemplatePart(Name = "PART_BtnRetablir", Type = typeof(Controls.Button))]
+[TemplatePart(Name = "PART_BtnEffacer", Type = typeof(Controls.Button))]
+[TemplatePart(Name = "PART_BtnRecherche", Type = typeof(Controls.Button))]
+[TemplatePart(Name = "PART_BtnBasculeApercu", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_TexteBasculeApercu", Type = typeof(Controls.TextBlock))]
+[TemplatePart(Name = "PART_BarreCouleurTexte", Type = typeof(System.Windows.Shapes.Rectangle))]
+[TemplatePart(Name = "PART_BarreSurligneur", Type = typeof(System.Windows.Shapes.Rectangle))]
+[TemplatePart(Name = "PART_Separateur1", Type = typeof(Controls.Border))]
+[TemplatePart(Name = "PART_Separateur2", Type = typeof(Controls.Border))]
+[TemplatePart(Name = "PART_Separateur3", Type = typeof(Controls.Border))]
+[TemplatePart(Name = "PART_Separateur4", Type = typeof(Controls.Border))]
+[TemplatePart(Name = "PART_Separateur5", Type = typeof(Controls.Border))]
+[TemplatePart(Name = "PART_Separateur6", Type = typeof(Controls.Border))]
+[TemplatePart(Name = "PART_Separateur7", Type = typeof(Controls.Border))]
 public class RichTextBoxCustom : Control
 {
     static RichTextBoxCustom()
@@ -558,42 +599,56 @@ public class RichTextBoxCustom : Control
 
     #region Propriétés
 
+    [Category("Données")]
+    [Description("Texte brut du contrôle (ou source Markdown quand MarkdownPreview est vrai).")]
     public string Text
     {
         get => (string)GetValue(TextProperty);
         set => SetValue(TextProperty, value ?? string.Empty);
     }
 
+    [Category("Données")]
+    [Description("Document mis en forme (FlowDocument du RichTextBox interne).")]
     public FlowDocument? Document
     {
         get => (FlowDocument?)GetValue(DocumentProperty);
         set => SetValue(DocumentProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Affiche la barre d'outils de mise en forme au-dessus du texte.")]
     public bool ShowToolbar
     {
         get => (bool)GetValue(ShowToolbarProperty);
         set => SetValue(ShowToolbarProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Mode lecture Markdown (comme Obsidian) : le texte s'affiche mis en forme au lieu de la zone d'édition.")]
     public bool MarkdownPreview
     {
         get => (bool)GetValue(MarkdownPreviewProperty);
         set => SetValue(MarkdownPreviewProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Édition de bloc dans l'aperçu Markdown (nouveau v57) : vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu révèle sa source pour l'éditer sur place, comme depuis la v54, et un clic dans le vide sous le document commence un nouveau bloc.")]
     public bool MarkdownBlockEditingEnabled
     {
         get => (bool)GetValue(MarkdownBlockEditingEnabledProperty);
         set => SetValue(MarkdownBlockEditingEnabledProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Zoom de la zone d'édition (éditeur + aperçu).")]
     public double Zoom
     {
         get => (double)GetValue(ZoomProperty);
         set => SetValue(ZoomProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Texte recherché par FindNext / FindPrevious (recherche insensible à la casse, avec retour au début en fin de document).")]
     public string SearchText
     {
         get => (string)GetValue(SearchTextProperty);
@@ -601,6 +656,8 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>Nombre de mots du texte (lecture seule, recalculé à chaque frappe, en direct aussi pendant l'édition d'un bloc de l'aperçu).</summary>
+    [Category("Comportement")]
+    [Description("Nombre de mots du texte (lecture seule, recalculé à chaque frappe, en direct aussi pendant l'édition d'un bloc de l'aperçu).")]
     public int WordCount
     {
         get => (int)GetValue(WordCountProperty);
@@ -608,18 +665,24 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>Nombre de caractères du texte (lecture seule, recalculé à chaque frappe, en direct aussi pendant l'édition d'un bloc de l'aperçu).</summary>
+    [Category("Comportement")]
+    [Description("Nombre de caractères du texte (lecture seule, recalculé à chaque frappe, en direct aussi pendant l'édition d'un bloc de l'aperçu).")]
     public int CharacterCount
     {
         get => (int)GetValue(CharacterCountProperty);
         private set => SetValue(CharacterCountPropertyKey, value);
     }
 
+    [Category("Comportement")]
+    [Description("Lecture seule (le texte ne s'édite plus, la sélection reste possible).")]
     public bool IsReadOnly
     {
         get => (bool)GetValue(IsReadOnlyProperty);
         set => SetValue(IsReadOnlyProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Correcteur orthographique du RichTextBox interne (soulignés rouges).")]
     public bool SpellCheckEnabled
     {
         get => (bool)GetValue(SpellCheckEnabledProperty);
@@ -631,54 +694,69 @@ public class RichTextBoxCustom : Control
     /// collé instancierait des types arbitraires, voir
     /// AllowXamlPasteProperty).
     /// </summary>
+    [Category("Comportement")]
+    [Description("Autorise le collage/dépôt XAML (faux par défaut : le XAML collé instancierait des types arbitraires, voir AllowXamlPasteProperty).")]
     public bool AllowXamlPaste
     {
         get => (bool)GetValue(AllowXamlPasteProperty);
         set => SetValue(AllowXamlPasteProperty, value);
     }
 
+    [Category("Comportement")]
+    [Description("Langue des textes du contrôle (infobulles de la barre d'outils, barre de statut, correcteur orthographique) : une étiquette BCP 47 (\"fr-FR\", \"en-US\", \"de-DE\", \"es-ES\"...).")]
     public string UiLanguage
     {
         get => (string)GetValue(UiLanguageProperty);
         set => SetValue(UiLanguageProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis du champ.")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    [Category("Texte")]
+    [Description("Texte d'aide affiché quand le document est vide (ex.")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur du texte d'aide.")]
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -689,6 +767,8 @@ public class RichTextBoxCustom : Control
     /// Texte de la pastille de badge (ex. : "3"). null par défaut
     /// (pas de pastille) ; chaîne vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -696,6 +776,8 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>Coin où se pose la pastille. Défaut : TopRight.</summary>
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -703,6 +785,8 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>Fond de la pastille. null par défaut = rouge vif #FFE53935.</summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -710,6 +794,8 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>Couleur du texte de la pastille. null par défaut = blanc.</summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -717,6 +803,8 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>Couleur de la bordure de la pastille. null par défaut = blanc.</summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -724,48 +812,64 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>Épaisseur de la bordure de la pastille. Défaut : 2.</summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond de la barre d'outils.")]
     public Brush? ToolbarBackground
     {
         get => (Brush?)GetValue(ToolbarBackgroundProperty);
         set => SetValue(ToolbarBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond de chaque bouton de la barre.")]
     public Brush? ToolbarButtonBackground
     {
         get => (Brush?)GetValue(ToolbarButtonBackgroundProperty);
         set => SetValue(ToolbarButtonBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond d'un bouton de la barre au survol.")]
     public Brush? ToolbarButtonHoverBackground
     {
         get => (Brush?)GetValue(ToolbarButtonHoverBackgroundProperty);
         set => SetValue(ToolbarButtonHoverBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond d'un bouton de la barre quand on appuie dessus.")]
     public Brush? ToolbarButtonPressedBackground
     {
         get => (Brush?)GetValue(ToolbarButtonPressedBackgroundProperty);
         set => SetValue(ToolbarButtonPressedBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Fond d'un bouton de la barre quand il est actif (ex.")]
     public Brush? ToolbarButtonActiveBackground
     {
         get => (Brush?)GetValue(ToolbarButtonActiveBackgroundProperty);
         set => SetValue(ToolbarButtonActiveBackgroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Couleur des icônes et du texte des boutons de la barre.")]
     public Brush? ToolbarButtonForeground
     {
         get => (Brush?)GetValue(ToolbarButtonForegroundProperty);
         set => SetValue(ToolbarButtonForegroundProperty, value);
     }
 
+    [Category("Apparence")]
+    [Description("Coins arrondis des boutons de la barre.")]
     public CornerRadius ToolbarButtonCornerRadius
     {
         get => (CornerRadius)GetValue(ToolbarButtonCornerRadiusProperty);
@@ -776,6 +880,8 @@ public class RichTextBoxCustom : Control
     /// Affiche la barre de statut en bas du controle (WordCount /
     /// CharacterCount, comme dans Word). Vrai par defaut.
     /// </summary>
+    [Category("Comportement")]
+    [Description("Affiche la barre de statut en bas du controle (WordCount / CharacterCount, comme dans Word).")]
     public bool ShowStatusBar
     {
         get => (bool)GetValue(ShowStatusBarProperty);
@@ -783,6 +889,8 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>Fond de la liste deroulante police/taille. null (defaut) = fond systeme.</summary>
+    [Category("Apparence")]
+    [Description("Fond de la liste deroulante police/taille.")]
     public Brush? ToolbarDropDownBackground
     {
         get => (Brush?)GetValue(ToolbarDropDownBackgroundProperty);
@@ -790,6 +898,8 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>Couleur du texte de la liste deroulante police/taille. null (defaut) = couleur systeme.</summary>
+    [Category("Apparence")]
+    [Description("Couleur du texte de la liste deroulante police/taille.")]
     public Brush? ToolbarDropDownForeground
     {
         get => (Brush?)GetValue(ToolbarDropDownForegroundProperty);
@@ -797,6 +907,8 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>Couleur de la bordure de la liste deroulante police/taille. null (defaut) = bordure systeme.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la bordure de la liste deroulante police/taille.")]
     public Brush? ToolbarDropDownBorderBrush
     {
         get => (Brush?)GetValue(ToolbarDropDownBorderBrushProperty);
@@ -870,7 +982,8 @@ public class RichTextBoxCustom : Control
     private bool _isSyncing;
 
     // --- Barre d'outils (lot 2) ---
-    private bool _barreCreee;
+    private bool _barreBranchee; // parties de la barre du template courant câblées (lot 5F)
+    private bool _popupsBarreCreees; // popups de la barre construites (une fois ; elles survivent aux réapplications du template)
     private bool _majBarre; // garde : RefreshBarreOutils ne doit pas redéclencher les handlers des combos
     private bool _syncPicker; // garde : ne pas appliquer la couleur quand on synchronise le picker en code
     private readonly List<FrameworkElement> _barreItems = new();
@@ -912,8 +1025,6 @@ public class RichTextBoxCustom : Control
     private Media.Color _derniereCouleurTexte = Media.Colors.Black;
     private Media.Color _dernierSurligneur = Media.Colors.Yellow;
 
-    private Style? _styleBoutonBarre;
-    private Style? _styleToggleBarre;
 
     // Position (en caracteres de texte brut) du debut de la
     // derniere occurrence trouvee par FindNext / FindPrevious (-1 =
@@ -995,15 +1106,10 @@ public class RichTextBoxCustom : Control
     // changement de langue, pas à chaque frappe.
     private string? _formatStatutCache;
 
-    // Retombées neutres des boutons de la barre (quand les DPs
-    // ToolbarButton* sont null) : survol et appuyé semi-transparents
-    // (visibles sur fond clair comme sur fond sombre), actif bleu pâle.
-    private static readonly Brush FallbackHoverBrush =
-        PinceauHelper.Gele(Color.FromArgb(0x14, 0x00, 0x00, 0x00));
-    private static readonly Brush FallbackPressedBrush =
-        PinceauHelper.Gele(Color.FromArgb(0x29, 0x00, 0x00, 0x00));
-    private static readonly Brush FallbackActiveBrush =
-        PinceauHelper.Gele(Color.FromRgb(0xC7, 0xE8, 0xF3));
+    // Retombées neutres des boutons de la barre (DPs
+    // ToolbarButton* null) : ressources XAML du template
+    // (RichTextBoxToolbar*FallbackBrush, mêmes valeurs que
+    // les anciens pinceaux en code, lot 5F).
 
     #endregion
 
@@ -2617,6 +2723,13 @@ public class RichTextBoxCustom : Control
             _previewBox.PreviewDrop -= Apercu_PreviewDrop;
         }
         if (_hamburgerBtn != null) _hamburgerBtn.Click -= HamburgerBtn_Click;
+        // Parties de la barre du template précédent : décâblées
+        // avant remplacement (lot 5F). _barreBranchee retombe
+        // jusqu'au branchement des nouvelles parties : les
+        // rafraîchissements intermédiaires (RefreshModeAffichage)
+        // ne touchent pas les anciennes instances abandonnées.
+        DesabonnerBarreOutils();
+        _barreBranchee = false;
 
         _innerBox = GetTemplateChild("PART_InnerBox") as Controls.RichTextBox;
         _previewBox = GetTemplateChild("PART_PreviewBox") as Controls.RichTextBox;
@@ -2629,6 +2742,28 @@ public class RichTextBoxCustom : Control
         _watermark = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         _statusText = GetTemplateChild("PART_StatusText") as Controls.TextBlock;
+        _comboPolice = GetTemplateChild("PART_ComboPolice") as Controls.ComboBox;
+        _comboTaille = GetTemplateChild("PART_ComboTaille") as Controls.ComboBox;
+        _btnGras = GetTemplateChild("PART_BtnGras") as Controls.Primitives.ToggleButton;
+        _btnItalique = GetTemplateChild("PART_BtnItalique") as Controls.Primitives.ToggleButton;
+        _btnSouligne = GetTemplateChild("PART_BtnSouligne") as Controls.Primitives.ToggleButton;
+        _btnBarre = GetTemplateChild("PART_BtnBarre") as Controls.Primitives.ToggleButton;
+        _btnCouleurTexte = GetTemplateChild("PART_BtnCouleurTexte") as Controls.Button;
+        _btnSurligneur = GetTemplateChild("PART_BtnSurligneur") as Controls.Button;
+        _btnAlignGauche = GetTemplateChild("PART_BtnAlignGauche") as Controls.Primitives.ToggleButton;
+        _btnAlignCentre = GetTemplateChild("PART_BtnAlignCentre") as Controls.Primitives.ToggleButton;
+        _btnAlignDroite = GetTemplateChild("PART_BtnAlignDroite") as Controls.Primitives.ToggleButton;
+        _btnAlignJustifie = GetTemplateChild("PART_BtnAlignJustifie") as Controls.Primitives.ToggleButton;
+        _btnPuces = GetTemplateChild("PART_BtnPuces") as Controls.Primitives.ToggleButton;
+        _btnNumeros = GetTemplateChild("PART_BtnNumeros") as Controls.Primitives.ToggleButton;
+        _btnAnnuler = GetTemplateChild("PART_BtnAnnuler") as Controls.Button;
+        _btnRetablir = GetTemplateChild("PART_BtnRetablir") as Controls.Button;
+        _btnEffacer = GetTemplateChild("PART_BtnEffacer") as Controls.Button;
+        _btnRecherche = GetTemplateChild("PART_BtnRecherche") as Controls.Button;
+        _btnBasculeApercu = GetTemplateChild("PART_BtnBasculeApercu") as Controls.Primitives.ToggleButton;
+        _texteBasculeApercu = GetTemplateChild("PART_TexteBasculeApercu") as TextBlock;
+        _barreCouleurTexte = GetTemplateChild("PART_BarreCouleurTexte") as Rectangle;
+        _barreSurligneur = GetTemplateChild("PART_BarreSurligneur") as Rectangle;
 
         if (_innerBox != null)
         {
@@ -2721,7 +2856,7 @@ public class RichTextBoxCustom : Control
         RefreshCounts();
         RefreshZoom();
         RefreshModeAffichage();
-        CreerBarreOutils();
+        BrancherBarreOutils();
         RefreshStatusBar();
     }
 
@@ -3450,157 +3585,98 @@ public class RichTextBoxCustom : Control
 
     #endregion
 
-    #region Barre d'outils (boutons, icônes, commandes, hamburger)
+    #region Barre d'outils (parties du template, commandes, hamburger)
 
     private static readonly double[] TaillesPolice =
         { 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72 };
 
-    // Style partagé des boutons de la barre : plat (fond transparent),
-    // coins ToolbarButtonCornerRadius, survol / appuyé / actif liés aux
-    // DPs partagés (retombées neutres quand ils sont null). Le style
-    // est créé une fois et partagé par tous les boutons (ToggleButton
-    // et Button ont chacun le leur, le Toggle ajoute le trigger actif).
-    private Style CreerStyleBoutonBarre(bool estToggle)
+    // Câble les parties de la barre du template courant (v59,
+    // lot 5F) : boutons, combos, séparateurs et icônes sont
+    // déclarés dans RichTextBoxCustom.xaml (PART_*) ; ici on
+    // pose ce qui reste dynamique — ItemsSource des combos
+    // (polices du système), handlers, popups (construites une
+    // fois, voir CreerPopupsBarre), placement initial et
+    // rafraîchissements d'état. Appelé dans OnApplyTemplate, à
+    // l'endroit exact où l'ancienne construction en code était
+    // appelée (document synchronisé, avant RefreshStatusBar),
+    // avec les mêmes rafraîchissements dans le même ordre.
+    // Une partie absente du template consommateur donne un
+    // champ null : tous les usages gardent le null (états,
+    // infobulles, débordement), le bouton manquant est
+    // simplement absent de la barre.
+    private void BrancherBarreOutils()
     {
-        Type typeBouton = estToggle
-            ? typeof(Controls.Primitives.ToggleButton)
-            : typeof(Controls.Button);
-        var style = new Style(typeBouton);
-        var template = new ControlTemplate(typeBouton);
+        // Bascule Source/Aperçu : visible dès que l'aperçu est
+        // actif (posé en XAML avant le chargement) et ensuite
+        // pour toujours (voir _basculeMarkdownVisible).
+        if (MarkdownPreview) _basculeMarkdownVisible = true;
 
-        WPF.Data.RelativeSource ancetre = new(
-            WPF.Data.RelativeSourceMode.FindAncestor, typeof(RichTextBoxCustom), 1);
+        CollecterItemsBarre();
 
-        var fond = new FrameworkElementFactory(typeof(Border));
-        fond.Name = "fondBouton";
-        fond.SetBinding(
-            Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(ToolbarButtonBackground))
-            {
-                RelativeSource = ancetre,
-                TargetNullValue = Media.Brushes.Transparent
-            });
-        fond.SetBinding(
-            Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(ToolbarButtonCornerRadius))
-            {
-                RelativeSource = ancetre
-            });
-        var presenteur = new FrameworkElementFactory(typeof(ContentPresenter));
-        presenteur.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        presenteur.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-        fond.AppendChild(presenteur);
-        template.VisualTree = fond;
-
-        // Actif (toggle coché) : fond ToolbarButtonActiveBackground.
-        if (estToggle)
+        // Police : toutes les polices du système, triées par nom.
+        // MaxDropDownHeight (v53, P10) : la liste est bornée, avec
+        // sa propre barre de défilement (déclaré en XAML).
+        // ItemsSource posé avant le branchement des handlers
+        // (même ordre que l'ancienne construction : poser
+        // ItemsSource ne doit pas déclencher SelectionChanged).
+        if (_comboPolice != null)
         {
-            var actif = new Trigger
-            {
-                Property = Controls.Primitives.ToggleButton.IsCheckedProperty,
-                Value = true
-            };
-            actif.Setters.Add(new Setter
-            {
-                Property = Border.BackgroundProperty,
-                TargetName = "fondBouton",
-                Value = new WPF.Data.Binding(nameof(ToolbarButtonActiveBackground))
-                {
-                    RelativeSource = ancetre,
-                    TargetNullValue = FallbackActiveBrush
-                }
-            });
-            template.Triggers.Add(actif);
+            _comboPolice.ItemsSource =
+                Fonts.SystemFontFamilies.OrderBy(f => f.Source).ToList();
+            _comboPolice.SelectionChanged += ComboPolice_SelectionChanged;
+            _comboPolice.DropDownOpened += Combo_DropDownOpened;
         }
 
-        // Survol : fond ToolbarButtonHoverBackground.
-        var survol = new Trigger
+        // Taille : liste + saisie libre (IsEditable déclaré en XAML).
+        if (_comboTaille != null)
         {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        survol.Setters.Add(new Setter
-        {
-            Property = Border.BackgroundProperty,
-            TargetName = "fondBouton",
-            Value = new WPF.Data.Binding(nameof(ToolbarButtonHoverBackground))
-            {
-                RelativeSource = ancetre,
-                TargetNullValue = FallbackHoverBrush
-            }
-        });
-        template.Triggers.Add(survol);
-
-        // Appuyé : fond ToolbarButtonPressedBackground (dernier = gagne sur le survol).
-        var appuye = new Trigger
-        {
-            Property = Controls.Primitives.ButtonBase.IsPressedProperty,
-            Value = true
-        };
-        appuye.Setters.Add(new Setter
-        {
-            Property = Border.BackgroundProperty,
-            TargetName = "fondBouton",
-            Value = new WPF.Data.Binding(nameof(ToolbarButtonPressedBackground))
-            {
-                RelativeSource = ancetre,
-                TargetNullValue = FallbackPressedBrush
-            }
-        });
-        template.Triggers.Add(appuye);
-
-        // Désactivé : bouton estompé.
-        var desactive = new Trigger
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        desactive.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            Value = 0.5
-        });
-        template.Triggers.Add(desactive);
-
-        style.Setters.Add(new Setter
-        {
-            Property = Control.TemplateProperty,
-            Value = template
-        });
-        return style;
-    }
-
-    // Crée les 17 éléments de la barre (combos police/taille, B/I/U/S,
-    // couleurs, alignements, puces/numéros, annuler/rétablir, effacer)
-    // et les ajoute au panneau. Appelé dans OnApplyTemplate.
-    private void CreerBarreOutils()
-    {
-        if (_toolbarPanel == null) return;
-        if (!_barreCreee)
-        {
-            ConstruireElementsBarre();
-            _barreCreee = true;
+            _comboTaille.ItemsSource = TaillesPolice.ToList();
+            _comboTaille.SelectionChanged += ComboTaille_SelectionChanged;
+            _comboTaille.LostFocus += ComboTaille_LostFocus;
+            _comboTaille.DropDownOpened += Combo_DropDownOpened;
         }
-        // (Ré)attacher les éléments au panneau courant (nouveau à chaque
-        // application du template) : on vide les deux panneaux d'abord
-        // (certains éléments peuvent être dans la Popup de débordement).
-        _toolbarPanel.Children.Clear();
-        _overflowPanel?.Children.Clear();
+
+        if (_btnGras != null) _btnGras.Click += BtnGras_Click;
+        if (_btnItalique != null) _btnItalique.Click += BtnItalique_Click;
+        if (_btnSouligne != null) _btnSouligne.Click += BtnSouligne_Click;
+        if (_btnBarre != null) _btnBarre.Click += BtnBarre_Click;
+        if (_btnCouleurTexte != null) _btnCouleurTexte.Click += BtnCouleurTexte_Click;
+        if (_btnSurligneur != null) _btnSurligneur.Click += BtnSurligneur_Click;
+        if (_btnAlignGauche != null) _btnAlignGauche.Click += BtnAlignGauche_Click;
+        if (_btnAlignCentre != null) _btnAlignCentre.Click += BtnAlignCentre_Click;
+        if (_btnAlignDroite != null) _btnAlignDroite.Click += BtnAlignDroite_Click;
+        if (_btnAlignJustifie != null) _btnAlignJustifie.Click += BtnAlignJustifie_Click;
+        if (_btnPuces != null) _btnPuces.Click += BtnPuces_Click;
+        if (_btnNumeros != null) _btnNumeros.Click += BtnNumeros_Click;
+        if (_btnAnnuler != null) _btnAnnuler.Click += BtnAnnuler_Click;
+        if (_btnRetablir != null) _btnRetablir.Click += BtnRetablir_Click;
+        if (_btnEffacer != null) _btnEffacer.Click += BtnEffacer_Click;
+        if (_btnRecherche != null) _btnRecherche.Click += BtnRecherche_Click;
+        if (_btnBasculeApercu != null) _btnBasculeApercu.Click += BtnBasculeApercu_Click;
+
+        CreerPopupsBarre();
+
+        // Placement initial : les parties sont déjà enfants du
+        // panneau (template frais), dans l'ordre déclaré ; on
+        // pose l'alignement et la visibilité comme l'ancienne
+        // construction, puis le débordement remesurera au Loaded.
+        // Bascule Source/Aperçu (v58) : hors mode Markdown, elle
+        // reste cachée et hors des panneaux (RefreshDebordement
+        // la ré-épingle dès que le mode Markdown est actif).
         foreach (FrameworkElement item in _barreItems)
         {
             item.HorizontalAlignment = HorizontalAlignment.Left;
-            // Bascule Source/Aperçu (v58) : hors mode Markdown, elle
-            // reste cachée et hors des panneaux (RefreshDebordement
-            // la ré-épingle dès que le mode Markdown est actif).
             if (item == _btnBasculeApercu && !_basculeMarkdownVisible)
             {
+                _toolbarPanel?.Children.Remove(item);
                 item.Visibility = Visibility.Collapsed;
                 continue;
             }
             item.Visibility = Visibility.Visible;
-            _toolbarPanel.Children.Add(item);
         }
-        _toolbarPanel.SizeChanged += PanneauBarre_SizeChanged;
+        if (_toolbarPanel != null) _toolbarPanel.SizeChanged += PanneauBarre_SizeChanged;
+
+        _barreBranchee = true;
         AppliquerStylesBarre();
         RefreshBarreOutils();
         RefreshEtatModeAffichage();
@@ -3613,202 +3689,191 @@ public class RichTextBoxCustom : Control
         RefreshDebordement();
     }
 
-    private void ConstruireElementsBarre()
+    // Décâble les parties du template précédent avant de les
+    // remplacer (réapplication du template) : les anciennes
+    // instances sont abandonnées avec l'ancien arbre, mais on
+    // se désabonne explicitement, comme pour _innerBox et
+    // _hamburgerBtn, pour qu'aucun handler ne survive à son
+    // instance. Les popups, elles, survivent (voir
+    // CreerPopupsBarre) : leurs handlers restent branchés.
+    private void DesabonnerBarreOutils()
     {
-        _styleBoutonBarre = CreerStyleBoutonBarre(estToggle: false);
-        _styleToggleBarre = CreerStyleBoutonBarre(estToggle: true);
-
-        // Police : toutes les polices du système, triées par nom.
-        // MaxDropDownHeight (v53, P10) : la liste est bornée, avec
-        // sa propre barre de défilement.
-        _comboPolice = new Controls.ComboBox
+        if (_toolbarPanel != null) _toolbarPanel.SizeChanged -= PanneauBarre_SizeChanged;
+        if (_comboPolice != null)
         {
-            Width = 130,
-            ToolTip = TexteLangue("RichTextBox_Toolbar_Font", "Font"),
-            ItemsSource = Fonts.SystemFontFamilies.OrderBy(f => f.Source).ToList(),
-            MaxDropDownHeight = 200,
-            Margin = new Thickness(1)
-        };
-        _comboPolice.SelectionChanged += ComboPolice_SelectionChanged;
-        _comboPolice.DropDownOpened += Combo_DropDownOpened;
-
-        // Taille : liste + saisie libre (comme dans Word).
-        _comboTaille = new Controls.ComboBox
+            _comboPolice.SelectionChanged -= ComboPolice_SelectionChanged;
+            _comboPolice.DropDownOpened -= Combo_DropDownOpened;
+        }
+        if (_comboTaille != null)
         {
-            Width = 64,
-            ToolTip = TexteLangue("RichTextBox_Toolbar_Size", "Size"),
-            ItemsSource = TaillesPolice.ToList(),
-            IsEditable = true,
-            MaxDropDownHeight = 200,
-            Margin = new Thickness(1)
-        };
-        _comboTaille.SelectionChanged += ComboTaille_SelectionChanged;
-        _comboTaille.LostFocus += ComboTaille_LostFocus;
-        _comboTaille.DropDownOpened += Combo_DropDownOpened;
-
-        _btnGras = CreerToggle(TexteLangue("RichTextBox_Toolbar_Bold", "Bold"), IconeLettre("B", FontWeights.Bold, null),
-            (s, e) => BasculerGras());
-        _btnItalique = CreerToggle(TexteLangue("RichTextBox_Toolbar_Italic", "Italic"), IconeLettre("I", FontWeights.Normal, FontStyles.Italic),
-            (s, e) => BasculerItalique());
-        _btnSouligne = CreerToggle(TexteLangue("RichTextBox_Toolbar_Underline", "Underline"), IconeLettre("U", FontWeights.Normal, null, TextDecorations.Underline),
-            (s, e) => BasculerSouligne());
-        _btnBarre = CreerToggle(TexteLangue("RichTextBox_Toolbar_Strikethrough", "Strikethrough"), IconeLettre("S", FontWeights.Normal, null, TextDecorations.Strikethrough),
-            (s, e) => BasculerBarre());
-
-        _btnCouleurTexte = CreerBoutonAction(TexteLangue("RichTextBox_Toolbar_TextColor", "Text color"), CreerIconeCouleurTexte(),
-            (s, e) => BasculerPopupCouleurTexte());
-        _btnSurligneur = CreerBoutonAction(TexteLangue("RichTextBox_Toolbar_Highlight", "Highlight"), CreerIconeSurligneur(),
-            (s, e) => BasculerPopupSurligneur());
-
-        _btnAlignGauche = CreerToggle(TexteLangue("RichTextBox_Toolbar_AlignLeft", "Align left"), CreerIconeAlignement(TextAlignment.Left),
-            (s, e) => AppliquerAlignement(TextAlignment.Left));
-        _btnAlignCentre = CreerToggle(TexteLangue("RichTextBox_Toolbar_AlignCenter", "Align center"), CreerIconeAlignement(TextAlignment.Center),
-            (s, e) => AppliquerAlignement(TextAlignment.Center));
-        _btnAlignDroite = CreerToggle(TexteLangue("RichTextBox_Toolbar_AlignRight", "Align right"), CreerIconeAlignement(TextAlignment.Right),
-            (s, e) => AppliquerAlignement(TextAlignment.Right));
-        _btnAlignJustifie = CreerToggle(TexteLangue("RichTextBox_Toolbar_Justify", "Justify"), CreerIconeAlignement(TextAlignment.Justify),
-            (s, e) => AppliquerAlignement(TextAlignment.Justify));
-
-        _btnPuces = CreerToggle(TexteLangue("RichTextBox_Toolbar_Bullets", "Bullets"), CreerIconePuces(),
-            (s, e) => BasculerPuces());
-        _btnNumeros = CreerToggle(TexteLangue("RichTextBox_Toolbar_Numbering", "Numbering"), CreerIconeNumeros(),
-            (s, e) => BasculerNumeros());
-
-        _btnAnnuler = CreerBoutonAction(TexteLangue("RichTextBox_Toolbar_Undo", "Undo"), IconeFleche(retour: true),
-            (s, e) => { _innerBox?.Undo(); RefreshBarreOutils(); });
-        _btnRetablir = CreerBoutonAction(TexteLangue("RichTextBox_Toolbar_Redo", "Redo"), IconeFleche(retour: false),
-            (s, e) => { _innerBox?.Redo(); RefreshBarreOutils(); });
-        _btnEffacer = CreerBoutonAction(TexteLangue("RichTextBox_Toolbar_ClearFormatting", "Clear formatting"), CreerIconeEffacer(),
-            (s, e) => { ClearFormatting(); RefreshBarreOutils(); });
-
-        // Recherche (v53, P9) : ouvre la mini boîte de dialogue de
-        // recherche (champ + Suivant/Précédent).
-        _btnRecherche = CreerBoutonAction(
-            TexteLangue("RichTextBox_Toolbar_Search", "Search"), CreerIconeLoupe(),
-            (s, e) => BasculerPopupRecherche());
-
-        // Bascule Markdown (v53, P8) : bouton VISIBLE avec libellé
-        // explicite (pas juste une icône) — Samuel n'avait pas vu
-        // qu'on pouvait basculer. Le clic inverse MarkdownPreview ;
-        // l'état coché suit la propriété (RefreshBarreOutils).
-        _btnBasculeApercu = new Controls.Primitives.ToggleButton
-        {
-            Height = 28,
-            MinWidth = 110,
-            Margin = new Thickness(1),
-            ToolTip = TexteLangue("RichTextBox_Toolbar_MarkdownTooltip",
-                "Switch between source and preview"),
-            Style = _styleToggleBarre
-        };
-        _texteBasculeApercu = new TextBlock
-        {
-            Text = TexteLangue("RichTextBox_Toolbar_Markdown", "Source ⇄ Preview"),
-            FontSize = 12,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(6, 0, 6, 0)
-        };
-        _btnBasculeApercu.Content = _texteBasculeApercu;
-        _btnBasculeApercu.Click += (s, e) => { MarkdownPreview = !MarkdownPreview; };
-        // Visible seulement en mode Markdown (v58) : dès la création
-        // si l'aperçu est déjà actif (posé en XAML), sinon cachée
-        // jusqu'à la première activation de l'aperçu.
-        if (MarkdownPreview) _basculeMarkdownVisible = true;
-        _btnBasculeApercu.Visibility = _basculeMarkdownVisible
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-
-        // Popup de recherche (v53, P9).
-        CreerPopupRecherche();
-
-        // Popups de couleur (ColorPickerCustom de la librairie, règle 8 de Samuel).
-        _popupCouleurTexte = CreerPopupCouleur(
-            _btnCouleurTexte, Media.Colors.Black,
-            c => AppliquerCouleurTexte(c), out _pickerCouleurTexte);
-        _popupSurligneur = CreerPopupCouleur(
-            _btnSurligneur, Media.Colors.Yellow,
-            c => AppliquerSurligneur(c), out _pickerSurligneur);
-
-        _barreItems.Add(_comboPolice);
-        _barreItems.Add(_comboTaille);
-        _barreItems.Add(CreerSeparateur());
-        _barreItems.Add(_btnGras);
-        _barreItems.Add(_btnItalique);
-        _barreItems.Add(_btnSouligne);
-        _barreItems.Add(_btnBarre);
-        _barreItems.Add(CreerSeparateur());
-        _barreItems.Add(_btnCouleurTexte);
-        _barreItems.Add(_btnSurligneur);
-        _barreItems.Add(CreerSeparateur());
-        _barreItems.Add(_btnAlignGauche);
-        _barreItems.Add(_btnAlignCentre);
-        _barreItems.Add(_btnAlignDroite);
-        _barreItems.Add(_btnAlignJustifie);
-        _barreItems.Add(CreerSeparateur());
-        _barreItems.Add(_btnPuces);
-        _barreItems.Add(_btnNumeros);
-        _barreItems.Add(CreerSeparateur());
-        _barreItems.Add(_btnAnnuler);
-        _barreItems.Add(_btnRetablir);
-        _barreItems.Add(_btnEffacer);
-        _barreItems.Add(CreerSeparateur());
-        _barreItems.Add(_btnRecherche);
-        _barreItems.Add(CreerSeparateur());
-        _barreItems.Add(_btnBasculeApercu);
+            _comboTaille.SelectionChanged -= ComboTaille_SelectionChanged;
+            _comboTaille.LostFocus -= ComboTaille_LostFocus;
+            _comboTaille.DropDownOpened -= Combo_DropDownOpened;
+        }
+        if (_btnGras != null) _btnGras.Click -= BtnGras_Click;
+        if (_btnItalique != null) _btnItalique.Click -= BtnItalique_Click;
+        if (_btnSouligne != null) _btnSouligne.Click -= BtnSouligne_Click;
+        if (_btnBarre != null) _btnBarre.Click -= BtnBarre_Click;
+        if (_btnCouleurTexte != null) _btnCouleurTexte.Click -= BtnCouleurTexte_Click;
+        if (_btnSurligneur != null) _btnSurligneur.Click -= BtnSurligneur_Click;
+        if (_btnAlignGauche != null) _btnAlignGauche.Click -= BtnAlignGauche_Click;
+        if (_btnAlignCentre != null) _btnAlignCentre.Click -= BtnAlignCentre_Click;
+        if (_btnAlignDroite != null) _btnAlignDroite.Click -= BtnAlignDroite_Click;
+        if (_btnAlignJustifie != null) _btnAlignJustifie.Click -= BtnAlignJustifie_Click;
+        if (_btnPuces != null) _btnPuces.Click -= BtnPuces_Click;
+        if (_btnNumeros != null) _btnNumeros.Click -= BtnNumeros_Click;
+        if (_btnAnnuler != null) _btnAnnuler.Click -= BtnAnnuler_Click;
+        if (_btnRetablir != null) _btnRetablir.Click -= BtnRetablir_Click;
+        if (_btnEffacer != null) _btnEffacer.Click -= BtnEffacer_Click;
+        if (_btnRecherche != null) _btnRecherche.Click -= BtnRecherche_Click;
+        if (_btnBasculeApercu != null) _btnBasculeApercu.Click -= BtnBasculeApercu_Click;
     }
 
-    private Controls.Primitives.ToggleButton CreerToggle(
-        string infoBulle, UIElement icone, RoutedEventHandler clic)
+    // Les 19 parties interactives de la barre (2 combos +
+    // 17 boutons), nullables : une partie absente du template
+    // consommateur vaut null.
+    private FrameworkElement?[] PartiesBarre() => new FrameworkElement?[]
     {
-        var bouton = new Controls.Primitives.ToggleButton
+        _comboPolice, _comboTaille,
+        _btnGras, _btnItalique, _btnSouligne, _btnBarre,
+        _btnCouleurTexte, _btnSurligneur,
+        _btnAlignGauche, _btnAlignCentre, _btnAlignDroite, _btnAlignJustifie,
+        _btnPuces, _btnNumeros,
+        _btnAnnuler, _btnRetablir, _btnEffacer,
+        _btnRecherche, _btnBasculeApercu
+    };
+
+    // Collecte les éléments gérés de la barre : les parties
+    // PART_* reconnues qui sont enfants directs de
+    // PART_ToolbarPanel, dans l'ordre déclaré du template
+    // (l'ordre du panneau à l'application du template). Le
+    // débordement déplace ces éléments, et eux seuls, entre le
+    // panneau et le menu hamburger ; un élément étranger
+    // déclaré dans le panneau par un template consommateur
+    // n'est ni déplacé ni retiré (sa largeur n'est pas mesurée
+    // par le débordement : elle reste à la charge du
+    // consommateur). Une partie déclarée hors du panneau est
+    // câblée (handlers, états, infobulles) mais hors
+    // débordement et hors activation par mode d'affichage.
+    private void CollecterItemsBarre()
+    {
+        _barreItems.Clear();
+        _separateurs.Clear();
+        var separateurs = new HashSet<FrameworkElement>();
+        for (int i = 1; i <= 7; i++)
         {
-            Width = 28,
-            Height = 28,
-            Margin = new Thickness(1),
-            ToolTip = infoBulle,
-            Style = _styleToggleBarre,
-            Content = icone
-        };
-        bouton.Click += clic;
-        return bouton;
+            if (GetTemplateChild($"PART_Separateur{i}") is Border separateur)
+                separateurs.Add(separateur);
+        }
+        if (_toolbarPanel == null) return;
+        var reconnus = new HashSet<FrameworkElement>(separateurs);
+        foreach (FrameworkElement? partie in PartiesBarre())
+        {
+            if (partie != null) reconnus.Add(partie);
+        }
+        foreach (UIElement enfant in _toolbarPanel.Children)
+        {
+            if (enfant is FrameworkElement element && reconnus.Contains(element))
+            {
+                _barreItems.Add(element);
+                if (separateurs.Contains(element)) _separateurs.Add(element);
+            }
+        }
     }
 
-    private Controls.Button CreerBoutonAction(
-        string infoBulle, UIElement icone, RoutedEventHandler clic)
+    // Popups de la barre (recherche, couleur du texte,
+    // surligneur) : construites en code, une seule fois, et
+    // conservées d'une réapplication du template à l'autre
+    // (état du picker, texte de recherche). Frontière du lot
+    // 5F : leur contenu (ColorPickerCustom, champ de
+    // recherche) et leurs règles d'ouverture/fermeture
+    // (StaysOpen, focus différé, finalisation à la fermeture)
+    // restent en code ; seul leur ancrage suit les parties
+    // (CiblePopup repose la cible à chaque ouverture, comme
+    // avant). À la réapplication, on repose la cible initiale
+    // sur la nouvelle instance du bouton.
+    private void CreerPopupsBarre()
     {
-        var bouton = new Controls.Button
+        if (!_popupsBarreCreees)
         {
-            Width = 28,
-            Height = 28,
-            Margin = new Thickness(1),
-            ToolTip = infoBulle,
-            Style = _styleBoutonBarre,
-            Content = icone
-        };
-        bouton.Click += clic;
-        return bouton;
+            // Popup de recherche (v53, P9).
+            CreerPopupRecherche();
+
+            // Popups de couleur (ColorPickerCustom de la librairie, règle 8 de Samuel).
+            _popupCouleurTexte = CreerPopupCouleur(
+                _btnCouleurTexte, Media.Colors.Black,
+                c => AppliquerCouleurTexte(c), out _pickerCouleurTexte);
+            _popupSurligneur = CreerPopupCouleur(
+                _btnSurligneur, Media.Colors.Yellow,
+                c => AppliquerSurligneur(c), out _pickerSurligneur);
+            _popupsBarreCreees = true;
+            return;
+        }
+        if (_popupRecherche != null) _popupRecherche.PlacementTarget = _btnRecherche;
+        if (_popupCouleurTexte != null) _popupCouleurTexte.PlacementTarget = _btnCouleurTexte;
+        if (_popupSurligneur != null) _popupSurligneur.PlacementTarget = _btnSurligneur;
     }
 
-    private Border CreerSeparateur()
+    // Handlers des boutons de la barre : mêmes corps que les
+    // anciennes lambdas de construction, en méthodes nommées
+    // pour pouvoir se désabonner à la réapplication du template.
+    private void BtnGras_Click(object sender, RoutedEventArgs e) => BasculerGras();
+
+    private void BtnItalique_Click(object sender, RoutedEventArgs e) => BasculerItalique();
+
+    private void BtnSouligne_Click(object sender, RoutedEventArgs e) => BasculerSouligne();
+
+    private void BtnBarre_Click(object sender, RoutedEventArgs e) => BasculerBarre();
+
+    private void BtnCouleurTexte_Click(object sender, RoutedEventArgs e) => BasculerPopupCouleurTexte();
+
+    private void BtnSurligneur_Click(object sender, RoutedEventArgs e) => BasculerPopupSurligneur();
+
+    private void BtnAlignGauche_Click(object sender, RoutedEventArgs e) => AppliquerAlignement(TextAlignment.Left);
+
+    private void BtnAlignCentre_Click(object sender, RoutedEventArgs e) => AppliquerAlignement(TextAlignment.Center);
+
+    private void BtnAlignDroite_Click(object sender, RoutedEventArgs e) => AppliquerAlignement(TextAlignment.Right);
+
+    private void BtnAlignJustifie_Click(object sender, RoutedEventArgs e) => AppliquerAlignement(TextAlignment.Justify);
+
+    private void BtnPuces_Click(object sender, RoutedEventArgs e) => BasculerPuces();
+
+    private void BtnNumeros_Click(object sender, RoutedEventArgs e) => BasculerNumeros();
+
+    private void BtnAnnuler_Click(object sender, RoutedEventArgs e)
     {
-        var separateur = new Border
-        {
-            Width = 1,
-            Height = 20,
-            Margin = new Thickness(4, 4, 4, 4),
-            VerticalAlignment = VerticalAlignment.Center,
-            Background = PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FFE0E0E0"))
-        };
-        _separateurs.Add(separateur);
-        return separateur;
+        _innerBox?.Undo();
+        RefreshBarreOutils();
+    }
+
+    private void BtnRetablir_Click(object sender, RoutedEventArgs e)
+    {
+        _innerBox?.Redo();
+        RefreshBarreOutils();
+    }
+
+    private void BtnEffacer_Click(object sender, RoutedEventArgs e)
+    {
+        ClearFormatting();
+        RefreshBarreOutils();
+    }
+
+    private void BtnRecherche_Click(object sender, RoutedEventArgs e) => BasculerPopupRecherche();
+
+    // Bascule Markdown (v53, P8) : le clic inverse
+    // MarkdownPreview ; l'état coché suit la propriété
+    // (RefreshBarreOutils).
+    private void BtnBasculeApercu_Click(object sender, RoutedEventArgs e)
+    {
+        MarkdownPreview = !MarkdownPreview;
     }
 
     // Popup de couleur : un ColorPickerCustom dans un cadre arrondi.
     // Le picker applique la couleur dès qu'elle change (clic sur une
     // pastille, curseur, champ Hex) ; la Popup se ferme au clic dehors.
     private Controls.Primitives.Popup CreerPopupCouleur(
-        Controls.Button cible, Media.Color initiale,
+        Controls.Button? cible, Media.Color initiale,
         Action<Media.Color> appliquer, out ColorPickerCustom picker)
     {
         // Poser SelectedColor lève ColorChanged (noir -> initiale) :
@@ -4024,208 +4089,12 @@ public class RichTextBoxCustom : Control
         if (ouverture) OuvrirPalettePicker(_pickerSurligneur, _popupSurligneur);
     }
 
-    #region Icônes (dessinées en code, formes géométriques)
-
-    // Les icônes TextBlock héritent du Foreground du bouton
-    // automatiquement ; les formes (Rectangle, Path, Ellipse) lient
-    // leur Fill / Stroke au Foreground du bouton englobant.
-    private static WPF.Data.Binding LierForegroundBouton()
-    {
-        return new WPF.Data.Binding(nameof(Control.Foreground))
-        {
-            RelativeSource = new WPF.Data.RelativeSource(
-                WPF.Data.RelativeSourceMode.FindAncestor,
-                typeof(Controls.Primitives.ButtonBase), 1)
-        };
-    }
-
-    private static TextBlock IconeLettre(
-        string lettre, FontWeight graisse, FontStyle? style,
-        TextDecorationCollection? soulignement = null)
-    {
-        var texte = new TextBlock
-        {
-            Text = lettre,
-            FontSize = 13,
-            FontWeight = graisse,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        if (style.HasValue) texte.FontStyle = style.Value;
-        if (soulignement != null) texte.TextDecorations = soulignement;
-        return texte;
-    }
-
-    // « A » gras + petite barre de couleur en dessous (couleur courante).
-    private Grid CreerIconeCouleurTexte()
-    {
-        var grille = new Grid { Width = 16, Height = 16 };
-        var a = new TextBlock
-        {
-            Text = "A",
-            FontSize = 13,
-            FontWeight = FontWeights.Bold,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        _barreCouleurTexte = new Rectangle
-        {
-            Width = 12,
-            Height = 3,
-            Fill = PinceauHelper.Gele(_derniereCouleurTexte),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, 1)
-        };
-        grille.Children.Add(a);
-        grille.Children.Add(_barreCouleurTexte);
-        return grille;
-    }
-
-    // « A » gras + petite barre de couleur en dessous (surligneur courant).
-    private Grid CreerIconeSurligneur()
-    {
-        var grille = new Grid { Width = 16, Height = 16 };
-        var a = new TextBlock
-        {
-            Text = "A",
-            FontSize = 13,
-            FontWeight = FontWeights.Bold,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Top
-        };
-        _barreSurligneur = new Rectangle
-        {
-            Width = 12,
-            Height = 3,
-            Fill = PinceauHelper.Gele(_dernierSurligneur),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 0, 1)
-        };
-        grille.Children.Add(a);
-        grille.Children.Add(_barreSurligneur);
-        return grille;
-    }
-
-    // 4 lignes : longueurs selon l'alignement.
-    private static UIElement CreerIconeAlignement(TextAlignment alignement)
-    {
-        double[] longueurs = alignement switch
-        {
-            TextAlignment.Center => new[] { 10.0, 14.0, 10.0, 14.0 },
-            TextAlignment.Right => new[] { 10.0, 14.0, 10.0, 14.0 },
-            TextAlignment.Justify => new[] { 14.0, 14.0, 14.0, 14.0 },
-            _ => new[] { 14.0, 10.0, 14.0, 10.0 },
-        };
-        HorizontalAlignment align = alignement switch
-        {
-            TextAlignment.Center => HorizontalAlignment.Center,
-            TextAlignment.Right => HorizontalAlignment.Right,
-            _ => HorizontalAlignment.Left,
-        };
-        var pile = new StackPanel
-        {
-            Orientation = Orientation.Vertical,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        foreach (double longueur in longueurs)
-        {
-            var ligne = new Rectangle
-            {
-                Width = longueur,
-                Height = 2,
-                Margin = new Thickness(0, 1, 0, 1),
-                HorizontalAlignment = align
-            };
-            ligne.SetBinding(Shape.FillProperty, LierForegroundBouton());
-            pile.Children.Add(ligne);
-        }
-        return pile;
-    }
-
-    // 3 points + 3 lignes.
-    private static UIElement CreerIconePuces()
-    {
-        var toile = new Canvas { Width = 16, Height = 16 };
-        double[] y = { 1, 6, 11 };
-        foreach (double haut in y)
-        {
-            var point = new Ellipse { Width = 3, Height = 3 };
-            Canvas.SetLeft(point, 1);
-            Canvas.SetTop(point, haut);
-            point.SetBinding(Shape.FillProperty, LierForegroundBouton());
-            toile.Children.Add(point);
-            var ligne = new Rectangle { Width = 9, Height = 2 };
-            Canvas.SetLeft(ligne, 6);
-            Canvas.SetTop(ligne, haut + 0.5);
-            ligne.SetBinding(Shape.FillProperty, LierForegroundBouton());
-            toile.Children.Add(ligne);
-        }
-        return toile;
-    }
-
-    // Chiffres 1/2/3 + 3 lignes.
-    private static UIElement CreerIconeNumeros()
-    {
-        var toile = new Canvas { Width = 16, Height = 16 };
-        string[] chiffres = { "1", "2", "3" };
-        double[] y = { 0, 5, 10 };
-        for (int i = 0; i < 3; i++)
-        {
-            var chiffre = new TextBlock { Text = chiffres[i], FontSize = 7 };
-            Canvas.SetLeft(chiffre, 0);
-            Canvas.SetTop(chiffre, y[i]);
-            toile.Children.Add(chiffre);
-            var ligne = new Rectangle { Width = 8, Height = 2 };
-            Canvas.SetLeft(ligne, 7);
-            Canvas.SetTop(ligne, y[i] + 1.5);
-            ligne.SetBinding(Shape.FillProperty, LierForegroundBouton());
-            toile.Children.Add(ligne);
-        }
-        return toile;
-    }
-
-    // Flèches d'annulation / rétablissement (glyphes ↶ ↷, police de symboles).
-    private static TextBlock IconeFleche(bool retour)
-    {
-        return new TextBlock
-        {
-            Text = retour ? "↶" : "↷",
-            FontSize = 15,
-            FontFamily = new FontFamily("Segoe UI Symbol"),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-    }
-
-    // « A » gras + petite croix en bas à droite.
-    private static UIElement CreerIconeEffacer()
-    {
-        var grille = new Grid { Width = 16, Height = 16 };
-        var a = new TextBlock
-        {
-            Text = "A",
-            FontSize = 13,
-            FontWeight = FontWeights.Bold,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        var croix = new Path
-        {
-            Data = Geometry.Parse("M 0,0 L 7,7 M 7,0 L 0,7"),
-            StrokeThickness = 1.6,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom
-        };
-        croix.SetBinding(Shape.StrokeProperty, LierForegroundBouton());
-        grille.Children.Add(a);
-        grille.Children.Add(croix);
-        return grille;
-    }
-
-    #endregion
+    // Icônes de la barre : déclarées en XAML dans le template
+    // (lot 5F) — formes géométriques et lettres, Fill / Stroke
+    // liés au Foreground du bouton englobant (AncestorType
+    // ButtonBase), barres de couleur PART_BarreCouleurTexte /
+    // PART_BarreSurligneur repeintes par RefreshBarreOutils et
+    // AppliquerCouleurTexte / AppliquerSurligneur.
 
     #region Commandes de mise en forme
 
@@ -4417,13 +4286,13 @@ public class RichTextBoxCustom : Control
     // Styles partagés de la barre (v58) : couleurs des boutons et
     // des combos (DP ToolbarButtonForeground), style des listes
     // déroulantes. Ne dépendent que des DPs Toolbar* : appliqués à
-    // la création de la barre et au changement d'un DP Toolbar*,
+    // le branchement de la barre et au changement d'un DP Toolbar*,
     // plus à chaque frappe (avant, chaque touche refaisait des
     // ClearValue et des retraits de ressources sur tous les
     // boutons — invalidations en cascade, lag à la frappe).
     private void AppliquerStylesBarre()
     {
-        if (!_barreCreee) return;
+        if (!_barreBranchee) return;
         foreach (Control bouton in TousLesBoutonsBarre())
         {
             if (ToolbarButtonForeground != null) bouton.Foreground = ToolbarButtonForeground;
@@ -4460,7 +4329,7 @@ public class RichTextBoxCustom : Control
     // dans RefreshEtatModeAffichage.
     private void RefreshBarreOutils()
     {
-        if (!_barreCreee || _innerBox == null) return;
+        if (!_barreBranchee || _innerBox == null) return;
         _majBarre = true;
         try
         {
@@ -4640,7 +4509,7 @@ public class RichTextBoxCustom : Control
 
     // (Ré)applique les textes de la barre dans la langue active :
     // infobulles des boutons et des combos, libellé de la bascule,
-    // titres de la popup de recherche. Appelé à la création de la
+    // titres de la popup de recherche. Appelé au branchement de la
     // barre et à chaque changement de langue (RefreshLangueUi).
     private void RefreshTextesBarreOutils()
     {
@@ -4683,7 +4552,7 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private void RefreshEtatModeAffichage()
     {
-        if (!_barreCreee) return;
+        if (!_barreBranchee) return;
         if (MarkdownPreview) _basculeMarkdownVisible = true;
         bool basculeVisibleAvant = _btnBasculeApercu?.Visibility == Visibility.Visible;
         if (_btnBasculeApercu != null)
@@ -5158,21 +5027,6 @@ public class RichTextBoxCustom : Control
             : TexteLangue("RichTextBox_Search_NotFound", "Not found");
     }
 
-    // Loupe (recherche) : cercle + manche, comme les autres icônes.
-    private static UIElement CreerIconeLoupe()
-    {
-        var toile = new Canvas { Width = 16, Height = 16 };
-        var cercle = new Ellipse { Width = 10, Height = 10, StrokeThickness = 1.8 };
-        Canvas.SetLeft(cercle, 1);
-        Canvas.SetTop(cercle, 1);
-        cercle.SetBinding(Shape.StrokeProperty, LierForegroundBouton());
-        var manche = new Line { X1 = 8.5, Y1 = 8.5, X2 = 14, Y2 = 14, StrokeThickness = 1.8 };
-        manche.SetBinding(Shape.StrokeProperty, LierForegroundBouton());
-        toile.Children.Add(cercle);
-        toile.Children.Add(manche);
-        return toile;
-    }
-
     // À la fermeture finale des popups de couleur (v58, avant :
     // après chaque application), on réduit la sélection à son
     // extrémité : tant que le texte est sélectionné, WPF le rend en
@@ -5205,14 +5059,23 @@ public class RichTextBoxCustom : Control
     {
         if (_toolbarPanel == null || _overflowPanel == null
             || _hamburgerBtn == null || _toolbarBorder == null) return;
-        if (!_barreCreee) return;
+        if (!_barreBranchee) return;
 
         bool basculeEpinglee = _basculeMarkdownVisible && _btnBasculeApercu != null;
 
         // Tout remettre dans la barre, on remesure depuis zéro
         // (sauf la bascule hors mode Markdown : cachée, exclue).
-        _toolbarPanel.Children.Clear();
-        _overflowPanel.Children.Clear();
+        // Retrait ciblé (lot 5F) : on retire les éléments gérés
+        // des deux panneaux, sans toucher à un élément étranger
+        // qu'un template consommateur aurait déclaré dans le
+        // panneau. Avec le template par défaut, les panneaux ne
+        // contiennent que les éléments gérés : même résultat que
+        // les anciens Children.Clear().
+        foreach (FrameworkElement item in _barreItems)
+        {
+            _toolbarPanel.Children.Remove(item);
+            _overflowPanel.Children.Remove(item);
+        }
         foreach (FrameworkElement item in _barreItems)
         {
             item.HorizontalAlignment = HorizontalAlignment.Left;

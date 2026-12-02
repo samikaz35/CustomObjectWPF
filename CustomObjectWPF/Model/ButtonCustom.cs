@@ -61,6 +61,8 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(IconPosition.Left, OnIconLayoutChanged));
 
+    [Category("Disposition")]
+    [Description("Position de l'icône par rapport au texte : Left (défaut, le comportement actuel) ou Right (icône à droite du texte).")]
     public IconPosition IconPosition
     {
         get => (IconPosition)GetValue(IconPositionProperty);
@@ -312,6 +314,8 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null, OnIconColorChanged));
 
+    [Category("Apparence")]
+    [Description("Couleur de l'icône (teinte).")]
     public Brush? IconColor
     {
         get => (Brush?)GetValue(IconColorProperty);
@@ -335,6 +339,8 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(false, OnIsLoadingChanged));
 
+    [Category("Comportement")]
+    [Description("Chargement en cours : le contenu (icône + texte) est remplacé par un arc qui tourne, et le clic est ignoré tant que c'est vrai.")]
     public bool IsLoading
     {
         get => (bool)GetValue(IsLoadingProperty);
@@ -359,6 +365,8 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null));
 
+    [Category("Apparence")]
+    [Description("Couleur de l'arc de chargement (le « logo » qui tourne quand IsLoading est vrai).")]
     public Brush? LoadingColor
     {
         get => (Brush?)GetValue(LoadingColorProperty);
@@ -367,12 +375,14 @@ public class ButtonCustom : Controls.Button
 
     #region Propriétés
 
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -383,6 +393,8 @@ public class ButtonCustom : Controls.Button
     /// Texte de la pastille de badge (ex. : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex.")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -392,6 +404,8 @@ public class ButtonCustom : Controls.Button
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -402,6 +416,8 @@ public class ButtonCustom : Controls.Button
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -411,6 +427,8 @@ public class ButtonCustom : Controls.Button
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -420,6 +438,8 @@ public class ButtonCustom : Controls.Button
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -429,18 +449,22 @@ public class ButtonCustom : Controls.Button
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    [Category("Apparence")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -451,6 +475,8 @@ public class ButtonCustom : Controls.Button
     /// Fond affiché au survol de la souris.
     /// null (défaut) = garde le Background actuel.
     /// </summary>
+    [Category("Apparence")]
+    [Description("Fond affiché au survol de la souris.")]
     public Brush HoverBackground
     {
         get => (Brush)GetValue(HoverBackgroundProperty);
@@ -461,6 +487,8 @@ public class ButtonCustom : Controls.Button
     /// Fond affiché pendant le clic.
     /// null (défaut) = garde HoverBackground si défini, sinon Background.
     /// </summary>
+    [Category("Apparence")]
+    [Description("Fond affiché pendant le clic.")]
     public Brush PressedBackground
     {
         get => (Brush)GetValue(PressedBackgroundProperty);
@@ -473,6 +501,8 @@ public class ButtonCustom : Controls.Button
     /// ou noir). Contrôlé par l'application : jamais basculé
     /// tout seul au clic. Faux par défaut, TwoWay par défaut.
     /// </summary>
+    [Category("Données")]
+    [Description("Vrai = le bouton est le chip / filtre actif (fond SelectedBackground ou cyan RA5.7, texte SelectedForeground ou noir).")]
     public bool IsSelected
     {
         get => (bool)GetValue(IsSelectedProperty);
@@ -483,6 +513,8 @@ public class ButtonCustom : Controls.Button
     /// Fond quand IsSelected est vrai. null (défaut) = cyan
     /// #FF00D1FF (RA5.7).
     /// </summary>
+    [Category("Apparence")]
+    [Description("Fond quand IsSelected est vrai.")]
     public Brush? SelectedBackground
     {
         get => (Brush?)GetValue(SelectedBackgroundProperty);
@@ -493,6 +525,8 @@ public class ButtonCustom : Controls.Button
     /// Couleur du texte quand IsSelected est vrai. null (défaut)
     /// = noir.
     /// </summary>
+    [Category("Apparence")]
+    [Description("Couleur du texte quand IsSelected est vrai.")]
     public Brush? SelectedForeground
     {
         get => (Brush?)GetValue(SelectedForegroundProperty);
@@ -503,6 +537,8 @@ public class ButtonCustom : Controls.Button
     /// Couleur de la bordure quand IsSelected est vrai. null
     /// (défaut) = BorderBrush.
     /// </summary>
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand IsSelected est vrai.")]
     public Brush? SelectedBorderBrush
     {
         get => (Brush?)GetValue(SelectedBorderBrushProperty);
@@ -514,6 +550,8 @@ public class ButtonCustom : Controls.Button
     /// après un clic sur ce bouton, même si la souris a glissé hors
     /// du bouton. Faux au relâché ou à la perte de capture.
     /// </summary>
+    [Category("Comportement")]
+    [Description("Vrai tant que le bouton gauche de la souris est tenu enfoncé après un clic sur ce bouton, même si la souris a glissé hors du bouton.")]
     public bool IsPressedHeld
     {
         get => (bool)GetValue(IsPressedHeldProperty);
@@ -521,18 +559,24 @@ public class ButtonCustom : Controls.Button
 
     #endregion
 
+    [Category("Comportement")]
+    [Description("Image affichée à gauche du texte (null = pas d'icône).")]
     public Media.ImageSource? Icon
     {
         get => (Media.ImageSource?)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Taille (en px) de l'icône, en largeur et en hauteur (carrée).")]
     public double IconWidth
     {
         get => (double)GetValue(IconWidthProperty);
         set => SetValue(IconWidthProperty, value);
     }
 
+    [Category("Disposition")]
+    [Description("Espacement (en px) entre l'icône et le texte.")]
     public double IconSpacing
     {
         get => (double)GetValue(IconSpacingProperty);
