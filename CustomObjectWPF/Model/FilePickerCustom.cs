@@ -5,6 +5,10 @@
 // héritée), textes FR/EN/DE/ES embarqués, repli anglais hors
 // des 4 langues — même mécanisme que RichTextBoxCustom (v55).
 // FilePicked transporte le chemin choisi (e.FilePath, v56).
+// Template en XAML (v59, lot 3) : Model/FilePickerCustom.xaml,
+// fusionne par Themes/Generic.xaml ; parties PART_... documentees
+// sur la classe. Dialogue durci (v59) : valeurs posees bornees
+// par FilePickerDialogue (logique pure, fin de fichier).
 
 using Microsoft.Win32;
 using System;
@@ -85,9 +89,42 @@ public delegate void FilePickedEventHandler(object sender, FilePickedEventArgs e
 /// texte d'aide) suivent UiLanguage (ou la Language héritée),
 /// textes FR/EN/DE/ES embarqués (v56) ; une valeur explicite
 /// (Filter, DialogTitle, ButtonContent, Watermark) gagne toujours.
+/// Template en XAML (Model/FilePickerCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
+/// le contrat du template (voir [TemplatePart] ci-dessous). Le
+/// sous-template du bouton « Parcourir… » est une ressource XAML
+/// du même dictionnaire, entièrement déclaratif (fond, survol et
+/// coins par bindings et triggers du sous-template, patron
+/// Expander lot 2) : le code n'accède jamais au template du
+/// bouton enfant, il ne pose que son contenu (langue) et écoute
+/// son clic.
+/// Sécurité (v59) : le contrôle ne fait aucune E/S fichier et
+/// SelectedFilePath est une chaîne brute non validée — la
+/// validation à la consommation (extension, existence,
+/// canonisation) est la responsabilité de l'app hôte ; les
+/// valeurs posées sur le dialogue Windows sont bornées et
+/// gardées (voir FilePickerDialogue, fin de fichier).
 /// </summary>
+[TemplatePart(Name = "PART_FieldGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_ContentGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_PathTextBox", Type = typeof(TextBox))]
+[TemplatePart(Name = "PART_Watermark", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_BrowseButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_BrowseButtonBorder", Type = typeof(Border))]
 public class FilePickerCustom : Control
 {
+    // v59 : le template vit en XAML (Model/FilePickerCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur FilePickerCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static FilePickerCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(FilePickerCustom),
+            new FrameworkPropertyMetadata(typeof(FilePickerCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -95,6 +132,15 @@ public class FilePickerCustom : Control
     /// TwoWay : tu peux le lire, le modifier en code, ou le binder
     /// (ex. : SelectedFilePath="{Binding CheminRapport}").
     /// null est ramené à "" (coercition) : la propriété n'est jamais null.
+    /// SÉCURITÉ : c'est une chaîne brute, NON validée (ni extension,
+    /// ni existence, ni canonisation) : un chemin tapé (IsEditable)
+    /// ou posé par binding peut être une traversée (..\..\),
+    /// un UNC (\\serveur\partage), un flux alternatif NTFS
+    /// (fichier.txt:hidden) ou contenir des guillemets. Le Filter
+    /// du dialogue n'est pas une validation. Avant d'ouvrir le
+    /// fichier, l'app hôte doit valider (extension dans une liste
+    /// blanche, Path.GetFullPath, existence) — la librairie ne
+    /// fait aucune E/S fichier et ne valide pas à sa place.
     /// </summary>
     public static readonly DependencyProperty SelectedFilePathProperty =
         DependencyProperty.Register(
@@ -135,6 +181,11 @@ public class FilePickerCustom : Control
     /// (v57, W12) : à l'ouverture, le dialogue retombe sur le filtre
     /// localisé « tous les fichiers » au lieu de lever
     /// ArgumentException comme un OpenFileDialog classique.
+    /// Un filtre de plus de 4096 caractères retombe aussi sur le
+    /// filtre localisé (v59 : borne anti-abus, aucun filtre
+    /// légitime n'approche cette longueur). Le filtre guide le
+    /// dialogue, il ne valide pas le chemin retourné (la saisie
+    /// manuelle le contourne) : voir SelectedFilePath.
     /// </summary>
     public static readonly DependencyProperty FilterProperty =
         DependencyProperty.Register(
@@ -250,12 +301,7 @@ public class FilePickerCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(FilePickerCustom),
-            new PropertyMetadata(new CornerRadius(10), OnCornerRadiusChanged));
-
-    private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is FilePickerCustom picker) picker.RefreshButtonCornerRadius();
-    }
+            new PropertyMetadata(new CornerRadius(10)));
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -330,13 +376,7 @@ public class FilePickerCustom : Control
             typeof(Brush),
             typeof(FilePickerCustom),
             new PropertyMetadata(
-                PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFF0F0F0")),
-                OnButtonBackgroundChanged));
-
-    private static void OnButtonBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is FilePickerCustom picker) picker.RefreshButtonBackground();
-    }
+                PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFF0F0F0"))));
 
     /// <summary>
     /// Fond du bouton « Parcourir… » quand la souris est dessus.
@@ -349,7 +389,7 @@ public class FilePickerCustom : Control
             nameof(ButtonHoverBackground),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null, OnButtonBackgroundChanged));
+            new PropertyMetadata(null));
 
     /// <summary>
     /// Couleur du texte du bouton « Parcourir… ».
@@ -360,12 +400,7 @@ public class FilePickerCustom : Control
             nameof(ButtonForeground),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null, OnButtonForegroundChanged));
-
-    private static void OnButtonForegroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is FilePickerCustom picker) picker.RefreshButtonForeground();
-    }
+            new PropertyMetadata(null));
 
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
@@ -732,7 +767,6 @@ public class FilePickerCustom : Control
         // un Setter de Style, non (valeur locale).
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
-        Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
 
         // Langue (v56) : le texte du bouton et le texte d'aide
@@ -783,21 +817,13 @@ public class FilePickerCustom : Control
 
     #region Néon (lueur sur la bordure, texte net)
 
-    // La lueur est appliquée sur la bordure du champ ("glowBorder"),
+    // La lueur est appliquée sur la bordure du champ (PART_GlowBorder),
     // PAS sur le contrôle entier : le texte reste net (sinon ClearType
     // désactivé + flou). RA8.1 / RA8.2.
     private Border? _glowBorder;
     private Controls.TextBox? _pathTextBox;
     private Controls.TextBlock? _watermarkText;
     private Controls.Button? _browseButton;
-    private Controls.Border? _browseButtonBorder;
-    private bool _isBrowseHovered;
-
-    // Fond du bouton au survol quand ButtonHoverBackground vaut null
-    // (gris un peu plus foncé que ButtonBackground, visible sur fond
-    // clair comme sur fond sombre).
-    private static readonly Brush DefaultButtonHoverBackground =
-        PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE0E0E0"));
 
     private void RefreshNeon()
     {
@@ -863,70 +889,11 @@ public class FilePickerCustom : Control
         _pathTextBox.IsReadOnly = !IsEditable;
     }
 
-    // La bordure du bouton vit dans le template du bouton : elle
-    // n'est pas encore créée quand OnApplyTemplate du contrôle tourne
-    // (le template du bouton s'applique après). On la retrouve à la
-    // demande (même piège que SearchBoxCustom, v24).
-    private void EnsureBrowseButtonBorder()
-    {
-        _browseButtonBorder ??= _browseButton?.Template?.FindName("browseButtonBorder", _browseButton) as Controls.Border;
-    }
-
-    // Le bouton suit les coins du champ. En mode normal, juste les coins
-    // de DROITE (coins de gauche à 0 : il est collé au champ, pas au bord
-    // extérieur). En mode bouton seul (ShowTextBox = faux), le CornerRadius
-    // COMPLET : le bouton est tout seul, il doit avoir les 4 coins arrondis
-    // (sinon il paraissait carré, alors que le champ est arrondi).
-    private void RefreshButtonCornerRadius()
-    {
-        EnsureBrowseButtonBorder();
-        if (_browseButtonBorder != null)
-        {
-            _browseButtonBorder.CornerRadius = ShowTextBox
-                ? new CornerRadius(0, CornerRadius.TopRight, CornerRadius.BottomRight, 0)
-                : CornerRadius;
-        }
-    }
-
-    // Fond du bouton : au survol, ButtonHoverBackground (ou le gris
-    // de repli) ; sinon ButtonBackground.
-    private void RefreshButtonBackground()
-    {
-        RefreshButtonCornerRadius();
-        if (_browseButtonBorder == null) return;
-        _browseButtonBorder.Background = _isBrowseHovered
-            ? (ButtonHoverBackground ?? DefaultButtonHoverBackground)
-            : ButtonBackground;
-    }
-
-    // Texte du bouton : ButtonForeground, ou Foreground du contrôle.
-    private void RefreshButtonForeground()
-    {
-        if (_browseButton == null) return;
-        _browseButton.Foreground = ButtonForeground ?? Foreground;
-    }
-
-    // Le template du bouton s'applique après celui du contrôle : au
-    // OnApplyTemplate, la bordure du bouton n'existe pas encore, donc
-    // RefreshButtonBackground (fond + coins) ne fait rien. Au Loaded,
-    // le template est appliqué : on pose le fond et les coins, sans
-    // attendre un premier survol.
-    private void BrowseButton_Loaded(object sender, RoutedEventArgs e)
-    {
-        RefreshButtonBackground();
-    }
-
-    private void BrowseButton_MouseEnter(object sender, MouseEventArgs e)
-    {
-        _isBrowseHovered = true;
-        RefreshButtonBackground();
-    }
-
-    private void BrowseButton_MouseLeave(object sender, MouseEventArgs e)
-    {
-        _isBrowseHovered = false;
-        RefreshButtonBackground();
-    }
+    // Fond, survol, coins et avant-plan du bouton sont déclaratifs
+    // (sous-template XAML FilePickerBrowseButtonTemplate, v59
+    // lot 3) : aucun accès au template du bouton enfant depuis le
+    // code. Le code ne pose que le contenu du bouton (langue,
+    // RefreshButtonContent) et écoute son clic.
 
     #endregion
 
@@ -966,7 +933,7 @@ public class FilePickerCustom : Control
     // Rafraîchit tout ce qui dépend de la langue et qui est
     // affiché en continu : contenu du bouton et texte d'aide.
     // Le titre et le filtre du dialogue sont résolus à
-    // l'ouverture (FiltreEffectif / TitreEffectif), pas ici.
+    // l'ouverture (FilePickerDialogue.FiltreAPoser / TitreEffectif), pas ici.
     // Appelé au changement de UiLanguage, au changement de la
     // Language héritée et au Loaded. Chaque méthode appelée
     // garde ses champs null (RA6.1 : template pas encore
@@ -997,14 +964,6 @@ public class FilePickerCustom : Control
     {
         if (_watermarkText == null) return;
         _watermarkText.Text = Watermark ?? TexteLangue("FilePicker_Watermark_NoFile", "No file selected");
-    }
-
-    // Filtre effectif du dialogue : Filter explicite, ou le
-    // filtre localisé « tous les fichiers » (libellé de la
-    // table + pattern *.*).
-    private string FiltreEffectif()
-    {
-        return Filter ?? (TexteLangue("FilePicker_Dialog_FilterAllFiles", "All files") + "|*.*");
     }
 
     // Titre effectif du dialogue : DialogTitle explicite, ou
@@ -1057,34 +1016,22 @@ public class FilePickerCustom : Control
         if (_browseButton != null)
         {
             _browseButton.Click -= BrowseButton_Click;
-            _browseButton.MouseEnter -= BrowseButton_MouseEnter;
-            _browseButton.MouseLeave -= BrowseButton_MouseLeave;
-            _browseButton.Loaded -= BrowseButton_Loaded;
         }
 
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _pathTextBox = Template.FindName("pathTextBox", this) as Controls.TextBox;
-        _watermarkText = Template.FindName("watermark", this) as Controls.TextBlock;
-        _browseButton = Template.FindName("browseButton", this) as Controls.Button;
-        Grid? fieldGrid = Template.FindName("fieldGrid", this) as Grid;
-        // La bordure du bouton n'existe pas encore ici (son template
-        // s'applique après) : EnsureBrowseButtonBorder la retrouve
-        // à la demande, la première fois qu'on en a besoin.
-        _browseButtonBorder = null;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _pathTextBox = GetTemplateChild("PART_PathTextBox") as Controls.TextBox;
+        _watermarkText = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
+        _browseButton = GetTemplateChild("PART_BrowseButton") as Controls.Button;
+        Grid? fieldGrid = GetTemplateChild("PART_FieldGrid") as Grid;
 
         if (_browseButton != null)
         {
             _browseButton.Click += BrowseButton_Click;
-            _browseButton.MouseEnter += BrowseButton_MouseEnter;
-            _browseButton.MouseLeave += BrowseButton_MouseLeave;
-            _browseButton.Loaded += BrowseButton_Loaded;
         }
 
         // RA6.2 : état visuel initial, à partir des valeurs actuelles
         // (les triggers ne se déclenchent que sur une transition).
         RefreshReadOnly();
-        RefreshButtonBackground();
-        RefreshButtonForeground();
         RefreshButtonContent();
         RefreshWatermarkText();
         RefreshTextBoxVisibility();
@@ -1096,7 +1043,7 @@ public class FilePickerCustom : Control
     // Zone de texte visible ou juste le bouton (ShowTextBox). Quand
     // c'est juste le bouton, il s'étire sur toute la largeur (il prend
     // les 2 colonnes de la grille), sans marge à gauche, et le cadre
-    // du champ (glowBorder) est masqué : il ne reste vraiment que
+    // du champ (PART_GlowBorder) est masqué : il ne reste vraiment que
     // le bouton. La zone de texte est masquée.
     private void RefreshTextBoxVisibility()
     {
@@ -1119,8 +1066,9 @@ public class FilePickerCustom : Control
             _browseButton.HorizontalAlignment = WPF.HorizontalAlignment.Stretch;
             _browseButton.Margin = new Thickness(0);
         }
-        // Le rayon des coins suit le mode : complet en bouton seul.
-        RefreshButtonCornerRadius();
+        // Le rayon des coins du bouton suit le mode par le trigger
+        // ShowTextBox du sous-template XAML (complet en bouton
+        // seul, coins de droite sinon) : rien à poser ici.
     }
 
     // Clic sur « Parcourir… » : ouvre la boîte de dialogue.
@@ -1133,73 +1081,65 @@ public class FilePickerCustom : Control
     {
         if (!IsEnabled) return;
 
+        // Mode hors énumération (cast venu de données) : seul Save
+        // donne le dialogue d'enregistrement, tout le reste retombe
+        // sur Open (échec fermé, comportement établi).
         FileDialog dialog = Mode == FilePickerMode.Save
             ? new SaveFileDialog()
             : new OpenFileDialog();
-        // Résolution à l'usage (v56) : valeur explicite si
-        // l'app en a posé une, sinon le texte localisé de la
-        // table (les DPs ne sont jamais réécrits).
-        // Filtre mal formé (v57, W12) : le setter de Filter lève
-        // ArgumentException — on retombe alors sur le filtre localisé
-        // « tous les fichiers » au lieu de planter l'ouverture du
-        // dialogue.
+        // Résolution à l'usage (v56) + bornes (v59, lot 3) : les
+        // valeurs posées sur le dialogue passent par
+        // FilePickerDialogue (logique pure bornée, fin de fichier),
+        // et chaque pose reste gardée (RA5.8) : une valeur venue de
+        // données hostiles ne doit ni empêcher l'ouverture ni
+        // planter le handler de clic.
+        string filtreLocalise = TexteLangue("FilePicker_Dialog_FilterAllFiles", "All files") + "|*.*";
         try
         {
-            dialog.Filter = FiltreEffectif();
+            dialog.Filter = FilePickerDialogue.FiltreAPoser(Filter, filtreLocalise);
         }
-        catch (ArgumentException)
+        catch (Exception)
         {
-            dialog.Filter = TexteLangue("FilePicker_Dialog_FilterAllFiles", "All files") + "|*.*";
+            // Filtre mal formé (v57, W12) : le setter de Filter
+            // lève — on retombe sur le filtre localisé « tous les
+            // fichiers » au lieu de planter l'ouverture.
+            try { dialog.Filter = filtreLocalise; } catch (Exception) { }
         }
-        // Setters du dialogue gardés (v59, Lot 2A ; cohérence
-        // RA5.8 avec le Filter ci-dessus) : un titre, une extension
-        // ou un dossier venus de données hostiles ne doivent pas
-        // empêcher l'ouverture — chaque pose qui lève est ignorée,
-        // le dialogue garde ses défauts.
-        try { dialog.Title = TitreEffectif(); } catch (Exception) { }
+        try
+        {
+            string? titre = FilePickerDialogue.TitreAPoser(TitreEffectif());
+            if (titre != null) dialog.Title = titre;
+        }
+        catch (Exception) { }
         // Extension par défaut (Save surtout) : si l'utilisateur tape
         // un nom sans extension, Windows ajoute celle-ci (si
-        // AddExtension est vrai). Sans le point : « json », pas « .json ».
+        // AddExtension est vrai). Extension assainie (v59) : une
+        // extension absurde (trop longue, caractères interdits)
+        // n'est pas posée, le dialogue garde son défaut.
         try
         {
-            if (!string.IsNullOrEmpty(DefaultExt))
-                dialog.DefaultExt = DefaultExt.TrimStart('.');
+            string? ext = FilePickerDialogue.ExtensionSure(DefaultExt);
+            if (ext != null) dialog.DefaultExt = ext;
             dialog.AddExtension = AddExtension;
         }
         catch (Exception) { }
 
-        // Dossier de départ : InitialDirectory si défini, sinon le
-        // dossier du fichier déjà choisi (pour rester à côté).
-        string? dossierInitial = InitialDirectory;
-        if (string.IsNullOrWhiteSpace(dossierInitial)
-            && !string.IsNullOrEmpty(SelectedFilePath))
-        {
-            try
-            {
-                string? dossier = System.IO.Path.GetDirectoryName(SelectedFilePath);
-                // Pas de sonde réseau synchrone (v59, Lot 2A) :
-                // Directory.Exists sur un dossier UNC dérivé des
-                // données déclencherait une connexion SMB sur le
-                // thread d'interface (gel, fuite d'authentification
-                // possible). Chemin réseau : on laisse Windows
-                // choisir le dossier sûr. Un InitialDirectory
-                // explicite de l'hôte, lui, reste honoré tel quel
-                // (choix de l'application, pas une sonde).
-                if (!string.IsNullOrEmpty(dossier)
-                    && !BornesSecurite.EstCheminReseau(dossier)
-                    && System.IO.Directory.Exists(dossier))
-                {
-                    dossierInitial = dossier;
-                }
-            }
-            catch (Exception)
-            {
-                // Chemin invalide : on laisse Windows choisir.
-            }
-        }
+        // Dossier de départ : InitialDirectory explicite s'il est
+        // posable, sinon le dossier du fichier déjà choisi (pour
+        // rester à côté). Aucune sonde disque ou réseau (v59,
+        // lot 3 ; le lot 2 avait déjà retiré la sonde UNC) : le
+        // dossier local dérivé est posé tel quel et Windows
+        // retombe sur son dossier par défaut s'il n'existe plus —
+        // un Directory.Exists synchrone pouvait aussi bloquer sur
+        // un lecteur réseau mappé. Un dossier réseau dérivé des
+        // données n'est jamais posé (connexion SMB initiée par la
+        // librairie) ; un InitialDirectory réseau explicite reste
+        // honoré (choix de l'app hôte, pas une sonde).
+        string? dossierInitial = FilePickerDialogue.DossierExpliciteAPoser(InitialDirectory)
+            ?? FilePickerDialogue.DossierDerive(SelectedFilePath);
         try
         {
-            if (!string.IsNullOrWhiteSpace(dossierInitial))
+            if (dossierInitial != null)
             {
                 dialog.InitialDirectory = dossierInitial;
             }
@@ -1207,19 +1147,33 @@ public class FilePickerCustom : Control
         catch (Exception) { }
 
         // Nom proposé : celui du fichier déjà choisi (utile en Save :
-        // « Enregistrer sous... » propose le même nom). Gardé
-        // (v59, Lot 2A) : un chemin hostile (caractères invalides,
-        // très long) ne doit pas faire échouer l'ouverture.
+        // « Enregistrer sous... » propose le même nom). Nom borné
+        // et assaini (v59) : un segment trop long ou à caractères
+        // interdits (dont le « : » d'un flux alternatif NTFS)
+        // n'est pas proposé, le dialogue s'ouvre sans nom.
         try
         {
-            if (!string.IsNullOrEmpty(SelectedFilePath))
+            string? nom = FilePickerDialogue.NomFichierPropose(SelectedFilePath);
+            if (nom != null)
             {
-                dialog.FileName = System.IO.Path.GetFileName(SelectedFilePath);
+                dialog.FileName = nom;
             }
         }
         catch (Exception) { }
 
-        bool? resultat = dialog.ShowDialog();
+        bool? resultat;
+        try
+        {
+            resultat = dialog.ShowDialog();
+        }
+        catch (Exception)
+        {
+            // Dialogue impossible à ouvrir (état refusé par
+            // Windows) : traité comme une annulation — rien ne
+            // change, aucun événement, pas de crash dans le
+            // handler de clic (v59).
+            return;
+        }
         if (resultat == true && !string.IsNullOrEmpty(dialog.FileName))
         {
             // SetCurrentValue : le choix met à jour la source du
@@ -1232,260 +1186,181 @@ public class FilePickerCustom : Control
 
     #endregion
 
-    #region Template
+}
 
-    private Controls.ControlTemplate BuildTemplate()
+/// <summary>
+/// Convertisseur des coins du bouton « Parcourir… » du
+/// FilePickerCustom (v59, lot 3) : ne garde que les coins de
+/// DROITE d'un CornerRadius (haut-droit et bas-droit), les
+/// coins de gauche passent à 0 — le bouton est collé au champ,
+/// pas au bord extérieur. Utilisé par le sous-template XAML du
+/// bouton ; en mode bouton seul (ShowTextBox faux), un trigger
+/// du sous-template pose le CornerRadius complet à la place.
+/// Valeur non-CornerRadius : UnsetValue (le binding retombe sur
+/// le défaut, aucun crash).
+/// </summary>
+public sealed class RightOnlyCornerRadiusConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+        return value is CornerRadius coins
+            ? new CornerRadius(0, coins.TopRight, coins.BottomRight, 0)
+            : DependencyProperty.UnsetValue;
+    }
 
-        // Grille racine : DEUX couches superposées.
-        // - "glowBorder" : le fond + la bordure du champ (c'est elle
-        //   qui porte la lueur néon).
-        // - la grille de contenu (chemin + bouton), SANS effet
-        //   -> reste nette et lisible.
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "fieldGrid";
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
 
-        FrameworkElementFactory colField = new(typeof(ColumnDefinition));
-        colField.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colButton = new(typeof(ColumnDefinition));
-        colButton.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        rootGrid.AppendChild(colField);
-        rootGrid.AppendChild(colButton);
+// =====================================================================
+// FilePickerDialogue — valeurs posées sur le dialogue Windows
+// (v59, lot 3). Logique pure : chaînes seulement, aucun type WPF,
+// aucune E/S, aucun appel système dépendant de la plateforme (les
+// extractions de dossier/nom sont manuelles (séparateurs \ et /) :
+// même résultat que Path.GetDirectoryName/GetFileName sous
+// Windows, testables en console sous Linux). Chaque fonction
+// borne ce que BrowseButton_Click pose sur le dialogue : une
+// valeur venue de données hostiles (binding, JSON, base) ne doit
+// ni empêcher l'ouverture ni faire travailler le dialogue sur
+// des chaînes absurdes. null = « ne pas poser » (le dialogue
+// garde son défaut). SelectedFilePath lui-même n'est jamais
+// modifié ici : c'est une chaîne brute documentée comme telle,
+// la validation à la consommation reste à l'app hôte.
+// =====================================================================
+internal static class FilePickerDialogue
+{
+    /// <summary>Longueur maximale d'un filtre posé (au-delà : repli localisé).</summary>
+    internal const int MaxLongueurFiltre = 4096;
 
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetValue(Controls.Grid.ColumnSpanProperty, 2);
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
+    /// <summary>Longueur maximale d'un titre posé (au-delà : titre par défaut du dialogue).</summary>
+    internal const int MaxLongueurTitre = 1024;
 
-        // Grille de contenu : [chemin | bouton].
-        // Marge = le Padding du contrôle (rien ne touche les coins arrondis).
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.SetValue(Controls.Grid.ColumnSpanProperty, 2);
-        grid.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
+    /// <summary>Longueur maximale d'une extension DefaultExt posée.</summary>
+    internal const int MaxLongueurExtension = 64;
 
-        FrameworkElementFactory colText = new(typeof(ColumnDefinition));
-        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colBrowse = new(typeof(ColumnDefinition));
-        colBrowse.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        grid.AppendChild(colText);
-        grid.AppendChild(colBrowse);
+    /// <summary>Longueur maximale d'un nom de fichier proposé (limite NTFS d'un segment).</summary>
+    internal const int MaxLongueurNomFichier = 255;
 
-        // Champ du chemin : un vrai TextBox, sans sa propre bordure
-        // (la bordure, c'est glowBorder). Son texte est lié en TwoWay
-        // à SelectedFilePath, mis à jour à chaque lettre : quand
-        // IsEditable est vrai, taper met à jour la propriété tout de
-        // suite ; quand il est faux, le champ est en lecture seule et
-        // seul le dialogue (ou le code) change le chemin.
-        FrameworkElementFactory pathTextBox = new(typeof(Controls.TextBox));
-        pathTextBox.Name = "pathTextBox";
-        pathTextBox.SetValue(Controls.Grid.ColumnProperty, 0);
-        pathTextBox.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        pathTextBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        pathTextBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        pathTextBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
-        pathTextBox.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        pathTextBox.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        pathTextBox.SetBinding(
-            Controls.TextBox.TextProperty,
-            new WPF.Data.Binding(nameof(SelectedFilePath))
-            {
-                RelativeSource = templatedParent,
-                Mode = BindingMode.TwoWay,
-                UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
-            });
+    /// <summary>Longueur maximale d'un chemin posé (limite des chemins longs Windows).</summary>
+    internal const int MaxLongueurChemin = 32767;
 
-        // Texte d'aide : visible seulement quand aucun fichier n'est
-        // choisi (trigger sur SelectedFilePath = ""). Ne capte pas les
-        // clics : on peut cliquer "à travers" pour mettre le focus
-        // dans le champ. Opacité fixe 0,6, comme un vrai placeholder.
-        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
-        watermark.Name = "watermark";
-        watermark.SetValue(Controls.Grid.ColumnProperty, 0);
-        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        watermark.SetValue(UIElement.OpacityProperty, 0.6);
-        // Texte posé en code (RefreshWatermarkText, v56) : la
-        // valeur effective dépend de la langue (Watermark null
-        // = texte localisé), un Binding direct sur la DP ne
-        // peut pas l'exprimer.
-        watermark.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
+    // Séparateurs de chemin Windows acceptés par les extractions
+    // manuelles (Windows accepte les deux).
+    private static readonly char[] Separateurs = { '\\', '/' };
 
-        // Bouton « Parcourir… » : un vrai bouton, cliquable, avec un
-        // fond de survol posé en code (RefreshButtonBackground).
-        // Focusable = faux : le focus reste dans le champ (et le
-        // clic ne fait pas perdre le focus au champ).
-        FrameworkElementFactory browseButton = new(typeof(Controls.Button));
-        browseButton.Name = "browseButton";
-        browseButton.SetValue(Controls.Grid.ColumnProperty, 1);
-        browseButton.SetValue(FrameworkElement.FocusableProperty, false);
-        browseButton.SetValue(FrameworkElement.MinWidthProperty, 90.0);
-        browseButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch);
-        browseButton.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
-        browseButton.SetValue(FrameworkElement.CursorProperty, Cursors.Hand);
-        browseButton.SetValue(Controls.Control.TemplateProperty, BuildBrowseButtonTemplate());
-        // Contenu posé en code (RefreshButtonContent, v56) :
-        // même raison que le texte d'aide (ButtonContent null
-        // = texte localisé selon la langue effective).
+    /// <summary>
+    /// Filtre à poser : le filtre explicite s'il tient dans la
+    /// borne, sinon le repli localisé « tous les fichiers ».
+    /// null explicite = repli (sémantique v56). Un filtre mal
+    /// formé mais court passe ici et retombe au setter (catch
+    /// dans BrowseButton_Click, v57 W12).
+    /// </summary>
+    internal static string FiltreAPoser(string? filtreExplicite, string filtreLocalise)
+        => filtreExplicite != null && filtreExplicite.Length <= MaxLongueurFiltre
+            ? filtreExplicite
+            : filtreLocalise;
 
-        grid.AppendChild(pathTextBox);
-        grid.AppendChild(watermark);
-        grid.AppendChild(browseButton);
-        rootGrid.AppendChild(border);
-        rootGrid.AppendChild(grid);
+    /// <summary>
+    /// Titre à poser, ou null = ne pas poser (titre absurde : le
+    /// dialogue garde son titre par défaut). "" reste posé
+    /// (dialogue sans titre, sémantique établie de DialogTitle).
+    /// </summary>
+    internal static string? TitreAPoser(string titreEffectif)
+        => titreEffectif.Length <= MaxLongueurTitre ? titreEffectif : null;
 
-        Controls.ControlTemplate template = new(typeof(FilePickerCustom));
-        template.VisualTree = rootGrid;
-
-        // Survol : fond HoverBackground, ou Background si non défini
-        // (FirstNonNullBrushConverter : premier Brush non nul).
-        Trigger hoverBackgroundTrigger = new()
+    /// <summary>
+    /// Extension DefaultExt assainie, ou null = ne pas poser.
+    /// Espaces de bord retirés, points de tête retirés (« .json »
+    /// et « json » marchent, comme avant) ; refusée si vide, trop
+    /// longue, à caractères interdits dans un nom de fichier, à
+    /// espaces intérieurs, ou terminée/doublée de points
+    /// (« gz. », « tar..gz » donneraient des noms bizarres). Un
+    /// point intérieur simple (« tar.gz ») reste permis.
+    /// </summary>
+    internal static string? ExtensionSure(string? extension)
+    {
+        if (string.IsNullOrWhiteSpace(extension)) return null;
+        string ext = extension.Trim().TrimStart('.');
+        if (ext.Length == 0 || ext.Length > MaxLongueurExtension) return null;
+        foreach (char c in ext)
         {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        MultiBinding hoverBackgroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        hoverBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBackground)) { RelativeSource = templatedParent });
-        hoverBackgroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        hoverBackgroundTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "glowBorder",
-            Value = hoverBackgroundBinding
-        });
-        template.Triggers.Add(hoverBackgroundTrigger);
-
-        // Survol : bordure HoverBorderBrush, ou BorderBrush si non définie.
-        // (Ajouté AVANT le focus : quand le champ a le focus ET la souris
-        // dessus, c'est le focus qui gagne, comme sur les autres champs.)
-        Trigger hoverBorderTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        MultiBinding hoverBorderBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        hoverBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBorderBrush)) { RelativeSource = templatedParent });
-        hoverBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        hoverBorderTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = hoverBorderBinding
-        });
-        template.Triggers.Add(hoverBorderTrigger);
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
-        {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
-
-        // Aucun fichier choisi ET zone de texte affichée : le texte
-        // d'aide apparaît. (Si ShowTextBox est faux, il n'y a pas de
-        // zone de texte, donc pas de texte d'aide non plus.)
-        MultiTrigger emptyTrigger = new();
-        emptyTrigger.Conditions.Add(new Condition
-        {
-            Property = SelectedFilePathProperty,
-            Value = ""
-        });
-        emptyTrigger.Conditions.Add(new Condition
-        {
-            Property = ShowTextBoxProperty,
-            Value = true
-        });
-        emptyTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "watermark",
-            Value = Visibility.Visible
-        });
-        template.Triggers.Add(emptyTrigger);
-
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "fieldGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
+            if (EstInterditNomFichier(c) || char.IsWhiteSpace(c)) return null;
+        }
+        if (ext.EndsWith(".", StringComparison.Ordinal)
+            || ext.Contains("..", StringComparison.Ordinal)) return null;
+        return ext;
     }
 
     /// <summary>
-    /// Template du bouton « Parcourir… » : une bordure (le fond de
-    /// survol est posé en code, RefreshButtonBackground) + le contenu
-    /// (contenu effectif du bouton, posé par RefreshButtonContent,
-    /// affiché par le ContentPresenter). Les coins de
-    /// gauche sont à 0, ceux de droite suivent le CornerRadius du
-    /// champ (RefreshButtonCornerRadius).
+    /// Nom de fichier à proposer (dialog.FileName), ou null = ne
+    /// pas poser. Dernier segment du chemin (extraction
+    /// manuelle) ; refusé si vide, plus long que la limite NTFS
+    /// d'un segment, à caractères interdits (dont le « : » d'un
+    /// flux alternatif NTFS, « fichier.txt:hidden »), ou égal à
+    /// « . » / « .. ». Un nom réservé (CON, NUL...) reste
+    /// proposé : c'est le dialogue Windows qui le refuse à la
+    /// confirmation (ValidateNames, défaut intact).
     /// </summary>
-    private static Controls.ControlTemplate BuildBrowseButtonTemplate()
+    internal static string? NomFichierPropose(string? chemin)
     {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "browseButtonBorder";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-
-        // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
-        // FilePickerCustom n'a pas de propriété Content (c'est le
-        // Button, le TemplatedParent de ce template, qui l'a).
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding("Content")
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        border.AppendChild(presenter);
-        Controls.ControlTemplate template = new(typeof(Controls.Button));
-        template.VisualTree = border;
-        return template;
+        if (string.IsNullOrEmpty(chemin)) return null;
+        int sep = chemin.LastIndexOfAny(Separateurs);
+        string nom = sep >= 0 ? chemin.Substring(sep + 1) : chemin;
+        if (nom.Length == 0 || nom.Length > MaxLongueurNomFichier) return null;
+        if (nom == "." || nom == "..") return null;
+        foreach (char c in nom)
+        {
+            if (EstInterditNomFichier(c)) return null;
+        }
+        return nom;
     }
 
-    #endregion
+    /// <summary>
+    /// Dossier de départ dérivé du chemin choisi, ou null =
+    /// laisser Windows choisir. Extraction manuelle du dossier
+    /// (tout avant le dernier séparateur ; un chemin qui est
+    /// déjà un dossier avec séparateur final donne ce dossier).
+    /// Aucune sonde disque ou réseau : le dossier local est posé
+    /// tel quel, Windows retombe sur son défaut s'il n'existe
+    /// plus. Un dossier réseau (UNC) dérivé des données n'est
+    /// jamais posé : la librairie ne doit pas initier de
+    /// connexion SMB (gel, fuite d'authentification possible).
+    /// </summary>
+    internal static string? DossierDerive(string? chemin)
+    {
+        if (string.IsNullOrEmpty(chemin) || chemin.Length > MaxLongueurChemin) return null;
+        int sep = chemin.LastIndexOfAny(Separateurs);
+        if (sep < 0) return null;
+        string dossier = chemin.Substring(0, sep + 1);
+        // Racine lecteur (« C:\ », « \ ») : garder le séparateur
+        // final, il fait partie de la racine ; sinon le retirer
+        // (« C:\a\ » -> « C:\a »).
+        if (dossier.Length > 3) dossier = dossier.TrimEnd(Separateurs);
+        if (dossier.Length == 0) return null;
+        if (BornesSecurite.EstCheminReseau(dossier)) return null;
+        return dossier;
+    }
+
+    /// <summary>
+    /// Dossier initial explicite à poser, ou null = ne pas poser
+    /// (vide/blanc, ou plus long que la limite des chemins longs
+    /// Windows). Un dossier réseau explicite reste honoré tel
+    /// quel : c'est le choix de l'app hôte, pas une sonde de la
+    /// librairie (décision du lot 2, conservée).
+    /// </summary>
+    internal static string? DossierExpliciteAPoser(string? dossier)
+        => !string.IsNullOrWhiteSpace(dossier) && dossier.Length <= MaxLongueurChemin
+            ? dossier
+            : null;
+
+    // Caractères interdits dans un segment de nom de fichier
+    // Windows : contrôles (0-31) + < > : " / \ | ? *. Jeu
+    // explicite (pas Path.GetInvalidFileNameChars, qui dépend
+    // de la plateforme d'exécution) : même verdict sous Windows
+    // et dans les tests console sous Linux.
+    private static bool EstInterditNomFichier(char c)
+        => c < 32 || c == '<' || c == '>' || c == ':' || c == '"'
+            || c == '/' || c == '\\' || c == '|' || c == '?' || c == '*';
 }

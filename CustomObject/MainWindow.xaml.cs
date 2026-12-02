@@ -1126,15 +1126,24 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
                 attrs += $" Content=\"{XmlAttr(texte)}\"";
             if (controle is TextBoxCustom champ && !string.IsNullOrEmpty(champ.Text))
                 attrs += $" Text=\"{XmlAttr(champ.Text)}\"";
-            if (controle is PasswordBoxCustom motDePasse && !string.IsNullOrEmpty(motDePasse.Password))
-                attrs += $" Password=\"{XmlAttr(motDePasse.Password)}\"";
-            if (controle is PasswordRevealCustom motDePasseVisible && !string.IsNullOrEmpty(motDePasseVisible.Password))
-                attrs += $" Password=\"{XmlAttr(motDePasseVisible.Password)}\"";
+            // v59 (lot 3) : le mot de passe réel n'est JAMAIS
+            // sérialisé dans le XAML généré (ni affiché, ni
+            // journalisé). Password est une propriété CLR non
+            // bindable : le code généré le laisse à poser en code
+            // (voir le commentaire ajouté par XamlGenere).
             return attrs;
         }
 
-        private static string XamlGenere(Control controle, string attributs) =>
-            $"<custom:{controle.GetType().Name}{AttributsDemo(controle)} {attributs} />";
+        private static string XamlGenere(Control controle, string attributs)
+        {
+            string xaml = $"<custom:{controle.GetType().Name}{AttributsDemo(controle)} {attributs} />";
+            // Champs mot de passe (v59, lot 3) : Password ne se
+            // pose pas en attribut généré — un commentaire dit
+            // où le lire (code, PasswordChanged, SecurePassword).
+            if (controle is PasswordBoxCustom || controle is PasswordRevealCustom)
+                xaml += "\n<!-- Password : pose et lecture en code (PasswordChanged, SecurePassword, Clear) — jamais sérialisé ici -->";
+            return xaml;
+        }
 
         // Panneau de lignes de démonstration (v58) : textes traduits
         // (fmt_ligne), en noir pour rester lisibles sur la scène

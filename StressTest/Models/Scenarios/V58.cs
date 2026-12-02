@@ -1297,7 +1297,7 @@ public sealed class Val39PasswordRevealLong : ScenarioBase
         List<double> largeursSegments = new();
         for (int i = 0; i < 4; i++)
         {
-            Border? seg = ValAide.Partie<Border>(reveal, "segment" + i);
+            Border? seg = ValAide.Partie<Border>(reveal, "PART_Segment" + i);
             if (seg != null) largeursSegments.Add(seg.ActualWidth);
         }
         ctx.Journal($"Segments : [{string.Join(", ", largeursSegments.Select(w => w.ToString("0.0", CultureInfo.InvariantCulture)))}]");
@@ -1310,7 +1310,7 @@ public sealed class Val39PasswordRevealLong : ScenarioBase
         // Révélé : le champ clair porte les 200 caractères, largeur stable.
         reveal.IsPasswordRevealed = true;
         await ctx.PomperAsync();
-        TextBox? clair = ValAide.Partie<TextBox>(reveal, "txtBox");
+        TextBox? clair = ValAide.Partie<TextBox>(reveal, "PART_TxtBox");
         ctx.Journal($"Révélé : champ clair {clair?.Text.Length} car., largeur {reveal.ActualWidth:0}");
         Exiger(clair != null && clair.Text.Length == 200,
             $"Révélé : champ clair {clair?.Text.Length} caractères, attendu 200");
@@ -1323,7 +1323,7 @@ public sealed class Val39PasswordRevealLong : ScenarioBase
         reveal.MaxLength = 4;
         reveal.Password = "12345678";
         await ctx.PomperAsync();
-        PasswordBox? interne = ValAide.Partie<PasswordBox>(reveal, "pwdBox");
+        PasswordBox? interne = ValAide.Partie<PasswordBox>(reveal, "PART_PwdBox");
         ctx.Journal($"W14 : DP {reveal.Password.Length}, interne {interne?.Password.Length}, MaxLength interne {interne?.MaxLength}");
         Exiger(reveal.Password.Length == 8 && interne != null && interne.Password.Length == 8,
             $"W14 : DP {reveal.Password.Length}/interne {interne?.Password.Length}, attendu 8/8");
@@ -1331,11 +1331,11 @@ public sealed class Val39PasswordRevealLong : ScenarioBase
         reveal.IsPasswordRevealed = true;
         await ctx.PomperAsync();
         Exiger(clair != null && clair.Text == "12345678",
-            $"W14 révélé : champ clair « {clair?.Text} », attendu 12345678 sans perte");
+            $"W14 révélé : champ clair {clair?.Text.Length} car., égalité={clair?.Text == "12345678"} (valeur jamais journalisée)");
         reveal.IsPasswordRevealed = false;
         await ctx.PomperAsync();
         Exiger(reveal.Password == "12345678",
-            $"W14 remasqué : DP « {reveal.Password} », attendu 12345678");
+            $"W14 remasqué : {reveal.Password.Length} car., égalité={reveal.Password == "12345678"} (valeur jamais journalisée)");
         reveal.MaxLength = 0;
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));

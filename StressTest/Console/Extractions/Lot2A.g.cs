@@ -1,26 +1,26 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:1422 le 2026-12-02 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
-// Extrait de Common.cs:1463 le 2026-12-02 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
-// Extrait de Common.cs:1504 le 2026-12-02 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
-// Extrait de Common.cs:1545 le 2026-12-02 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
-// Extrait de Common.cs:1591 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1609 le 2026-12-02 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
-// Extrait de Common.cs:1619 le 2026-12-02 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
-// Extrait de Common.cs:1063 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1066 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1069 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1072 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1075 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1078 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1086 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1095 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1108 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1127 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1141 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1155 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1168 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1179 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1198 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1424 le 2026-12-02 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
+// Extrait de Common.cs:1465 le 2026-12-02 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
+// Extrait de Common.cs:1506 le 2026-12-02 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
+// Extrait de Common.cs:1547 le 2026-12-02 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
+// Extrait de Common.cs:1593 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1611 le 2026-12-02 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
+// Extrait de Common.cs:1621 le 2026-12-02 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
+// Extrait de Common.cs:1065 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1068 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1071 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1074 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1077 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1080 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1088 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1097 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1110 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1129 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1143 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1157 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1170 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1181 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Common.cs:1200 le 2026-12-02 — adaptations : verbatim sauf visibilité.
 
 #nullable enable
 

@@ -77,7 +77,7 @@ Each control has its own useful properties (rounded corners, neon, help text, ic
 | `SliderCustom` | Slider with colored track and thumb. |
 | `ListBoxCustom` | List with styled selection — even cards inside — and customizable scrollbar. |
 | `TextBoxCustom` | Text field with Watermark and neon. |
-| `PasswordBoxCustom` | Classic password, with a bindable `Password`. |
+| `PasswordBoxCustom` | Classic password, aligned on the native `PasswordBox` contract (non-bindable `Password`, `SecurePassword`, `Clear()`). |
 | `PasswordRevealCustom` | Password + eye to reveal the text. |
 | `SearchBoxCustom` | Search bar: clickable magnifier, X to clear, Watermark, events. |
 | `NumericUpDownCustom` | Number with +/− buttons, wheel, arrows and display format. |
@@ -263,8 +263,7 @@ A `Binding` without `Mode` binds **TwoWay by default** on the value properties b
 | `FilePickerCustom` | `SelectedFilePath` |
 | `NumericUpDownCustom` | `Value` |
 | `PaginationCustom` | `CurrentPage` |
-| `PasswordBoxCustom` | `Password` |
-| `PasswordRevealCustom` | `Password`, `IsPasswordRevealed` |
+| `PasswordRevealCustom` | `IsPasswordRevealed` |
 | `ProgressBarCustom` | `Value` |
 | `RangeSliderCustom` | `LowerValue`, `UpperValue` |
 | `RatingCustom` | `Value` |
@@ -635,11 +634,13 @@ A classic text field (it's a real WPF `TextBox`, with `Text`, `MaxLength`, `IsRe
 
 ### PasswordBoxCustom
 
-A classic password. In WPF, `PasswordBox` is **sealed** (you can't inherit from it), so it's a wrapper (`Control`) around a real `PasswordBox` — with a bonus: the `Password` is **bindable** (the real one isn't).
+A classic password. In WPF, `PasswordBox` is **sealed** (you can't inherit from it), so it's a wrapper (`Control`) around a real `PasswordBox`. Since v59 the password contract matches the native one exactly: `Password` is a plain CLR property, **not bindable** — there is no `PasswordProperty`, so a `Binding` on it has no effect and the plain text never travels into a binding source. Read it in code, react to `PasswordChanged`, take a `SecurePassword` copy for real secrets, empty the field with `Clear()`. Internally the password lives in a `SecureString`; the unavoidable transient strings (the `Password` getter, the inner field, the regex match) are documented on the property. `MaxLength` constrains typing and pasting only: a longer password set in code is kept whole (the native precedent).
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `Password` | `string` | `""` | The password, bindable both ways — TwoWay **by default** since v56 (no `Mode=TwoWay` needed; every keystroke reaches your source). |
+| `Password` | `string` | `""` | The password. **Not bindable** (v59, like the native `PasswordBox`): read/write in code only, never `null` (setting `null` empties the field). Setting the same value raises nothing. |
+| `SecurePassword` | `SecureString` | — | A defensive copy of the password (read-only property): each read returns an independent copy you own (`using`/`Dispose`); changing it never touches the control. |
+| `Clear()` | method | — | Empties the field (inner field included), like `PasswordBox.Clear()`. Raises `PasswordChanged` only if the field was not already empty. |
 | `PasswordChar` | `char` | `•` | The character shown instead of the letters. |
 | `MaxLength` | `int` | `0` (= unlimited) | The max length. |
 | `CornerRadius` | `CornerRadius` | `10` | The field's rounded corners. |
@@ -654,13 +655,41 @@ A classic password. In WPF, `PasswordBox` is **sealed** (you can't inherit from 
 <custom:PasswordBoxCustom Password="1234" PasswordChar="*" MaxLength="4" Watermark="PIN code" />
 ```
 
+**MVVM without binding the password** — the standard attached-behavior pattern (the library ships no helper that would retain the plain text by default; this one lives in your app and forwards a `SecureString`):
+
+```csharp
+public static class PasswordBehavior
+{
+    public static readonly DependencyProperty SecurePasswordProperty =
+        DependencyProperty.RegisterAttached("SecurePassword", typeof(SecureString),
+            typeof(PasswordBehavior), new PropertyMetadata(null, OnSecurePasswordChanged));
+
+    public static SecureString GetSecurePassword(DependencyObject d) =>
+        (SecureString)d.GetValue(SecurePasswordProperty);
+    public static void SetSecurePassword(DependencyObject d, SecureString value) =>
+        d.SetValue(SecurePasswordProperty, value);
+
+    private static void OnSecurePasswordChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // The ViewModel pushes a SecureString in; keep this direction
+        // one-way unless you really need pre-fill.
+        if (d is PasswordBoxCustom pwd && e.NewValue is SecureString s)
+            pwd.Password = new System.Net.NetworkCredential(string.Empty, s).Password;
+    }
+}
+```
+
+Wire the other direction in code-behind (or an interaction trigger): on `PasswordChanged`, push `pwd.SecurePassword` into the ViewModel. The plain text then exists only where your code chooses to materialize it.
+
 ### PasswordRevealCustom
 
 The fusion of both: a password + an eye button to reveal the text. Both fields (masked and visible) share the same visual properties, so **the field doesn't change its look when you switch**.
 
 | Property | Type | Default | What it does |
 | --- | --- | --- | --- |
-| `Password` | `string` | `""` | The password, bindable both ways — TwoWay **by default** since v56. |
+| `Password` | `string` | `""` | The password. **Not bindable** (v59, like the native `PasswordBox`): read/write in code only, never `null`. The inner text field holds the plain text only while revealed — masking (and `Clear()`) wipes its text and its undo history. |
+| `SecurePassword` | `SecureString` | — | A defensive copy of the password (read-only property), same contract as `PasswordBoxCustom`. |
+| `Clear()` | method | — | Empties both inner fields (undo history included). Raises `PasswordChanged` only if the field was not already empty. |
 | `IsPasswordRevealed` | `bool` | `False` | The switch: `True` = visible text, `False` = masked. Read and change in code (`get`/`set`); TwoWay by default since v56, so a bound “show password” checkbox stays in sync with the eye. |
 | `RevealOnHover` | `bool` | `False` | The password reveals while the mouse hovers the field (no click). When `True`, the eye disappears (it's useless). The hover reveal writes through `SetCurrentValue` (v56 fix): it updates a TwoWay-bound source instead of destroying the binding. |
 | `ShowPasswordStrength` | `bool` | `False` | Shows 4 segments under the field: the password strength. False by default (you have to turn it on, like Neon). The strength is also readable in code: `Strength` (`PasswordStrength` enum: `Weak` / `Fair` / `Good` / `Strong`) — e.g.: `if (password.Strength >= PasswordStrength.Good)` to check your standard. Since v57 the strength counts Unicode letters (accented letters are letters — `É` is uppercase) and an emoji counts as one character. |

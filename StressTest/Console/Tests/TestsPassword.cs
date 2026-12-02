@@ -38,7 +38,7 @@ public static class TestsPassword
                 .Select(_ => alphabet[rnd.Next(alphabet.Length)]));
             char ajout = alphabet[rnd.Next(alphabet.Length)];
             Cadre.Verifier(F(s + ajout) >= F(s),
-                $"Monotonie : F(\"{s}\")={F(s)} mais F(\"{s + ajout}\")={F(s + ajout)} (ajouter un caractère ne doit pas affaiblir)");
+                $"Monotonie (itération {i}, longueur {s.Length}) : F={F(s)} puis F={F(s + ajout)} après ajout (valeur jamais journalisée)");
         }
     }
 
@@ -46,17 +46,16 @@ public static class TestsPassword
     {
         string mdp = "ÉÉÉÉÉÉÉÉÉé1!";
         Cadre.VerifierEgal(PasswordStrength.Strong, F(mdp),
-            $"\"{mdp}\" (12 caractères : majuscules É, minuscule é, chiffre, spécial !) : " +
-            $"attendu Strong (4 types), obtenu {F(mdp)} — les regex [a-z]/[A-Z] sont ASCII, " +
-            "É et é comptent comme « spéciaux », jamais comme lettres");
+            $"12 caractères accentués (majuscules É, minuscule é, chiffre, spécial) : " +
+            $"attendu Strong (4 types), obtenu {F(mdp)} — les classes Unicode comptent É/é comme lettres (valeur jamais journalisée)");
     }
 
     public static void Test_Force_EmojiComptentDouble()
     {
         string mdp = "aA1!🔒🔒🔒🔒";
         Cadre.VerifierEgal(PasswordStrength.Fair, F(mdp),
-            $"\"{mdp}\" (8 caractères visibles, 4 types) : attendu Fair, obtenu {F(mdp)} " +
-            $"— la longueur est comptée en unités UTF-16 (Length={mdp.Length}), chaque emoji compte pour 2");
+            $"8 caractères visibles, 4 types : attendu Fair, obtenu {F(mdp)} " +
+            $"— longueur comptée en scalaires Unicode (v57), pas en unités UTF-16 (Length={mdp.Length})");
     }
 
     public static void Test_Force_EmojiSeuls()

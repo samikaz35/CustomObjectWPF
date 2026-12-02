@@ -1,13 +1,15 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de NumericUpDownCustom.cs:697 le 2026-12-02 — adaptations : DP Minimum/Maximum -> paramètres ; corps inchangé.
-// Extrait de NumericUpDownCustom.cs:735 le 2026-12-02 — adaptations : corps de CommitText (v57, C17 : AllowThousands ajouté) : _valueBox.Text -> paramètre texte ; CurrentCulture -> paramètre culture (valeur au moment de l'appel) ; SetCurrentValue(ValueProperty, parsed) -> retour de parsed (l'appelant applique Clamp, comme CoerceValue le faisait) ; SyncTextFromValue() final (reformatage d'affichage) -> return false (texte invalide = valeur inchangée).
-// Extrait de NumericUpDownCustom.cs:150 le 2026-12-02 — adaptations : plafond du format (v59, lot 2C : 256 caractères), verbatim sauf visibilité.
-// Extrait de NumericUpDownCustom.cs:154 le 2026-12-02 — adaptations : plafonnement du format (v59, lot 2C), verbatim sauf visibilité.
-// Extrait de NumericUpDownCustom.cs:710 le 2026-12-02 — adaptations : corps de SyncTextFromValue : affectations _valueBox.Text -> retours ; DP Value/Format et CurrentCulture -> paramètres ; le try/catch FormatException v57 (C5, repli nombre brut) est conservé tel quel ; le paramètre format est plafonné en tête (v59, lot 2C : dans le contrôle, c'est la coercition DP CoerceFormat qui plafonne la valeur effective lue par SyncTextFromValue).
-// Extrait de NumericUpDownCustom.cs:632 le 2026-12-02 — adaptations : coercition Minimum (v58, W4) : callback DP -> fonction pure, DP Maximum -> paramètre maximum ; corps inchangé (NaN -> 0, +infini -> Maximum).
-// Extrait de NumericUpDownCustom.cs:647 le 2026-12-02 — adaptations : coercition Maximum (v58, W4) : callback DP -> fonction pure, DP Minimum -> paramètre minimum ; corps inchangé (NaN -> 100, sous Minimum fini -> Minimum).
-// Extrait de NumericUpDownCustom.cs:660 le 2026-12-02 — adaptations : coercition Increment (v58, W4) : callback DP -> fonction pure ; corps inchangé (non fini -> défaut 1, négatif et 0 respectés).
-// Extrait de NumericUpDownCustom.cs:912 le 2026-12-02 — adaptations : pose du bouton + / flèche haut (SetCurrentValue(Value + Increment), suivie dans l'original des coercitions CoerceIncrement (v58, W4 : Increment lu est la valeur effective) et Clamp) -> retour de Clamp(valeur + CoerceIncrement(increment)). Le pas négatif (Value - Increment) est le même appel avec un increment négatif.
+// Extrait de NumericUpDownCustom.cs:756 le 2026-12-02 — adaptations : DP Minimum/Maximum -> paramètres ; corps inchangé.
+// Extrait de NumericUpDownCustom.cs:806 le 2026-12-02 — adaptations : corps de CommitText (v57, C17 : AllowThousands ajouté) : _valueBox.Text -> paramètre texte ; CurrentCulture -> paramètre culture (valeur au moment de l'appel) ; SetCurrentValue(ValueProperty, parsed) -> retour de parsed (l'appelant applique Clamp, comme CoerceValue le faisait) ; SyncTextFromValue() final (reformatage d'affichage) -> return false (texte invalide = valeur inchangée) ; plafond de saisie 512 (v59, lot 3B) : garde -> return false sans parse.
+// Extrait de NumericUpDownCustom.cs:175 le 2026-12-02 — adaptations : plafond du format (v59, lot 2C : 256 caractères), verbatim sauf visibilité.
+// Extrait de NumericUpDownCustom.cs:179 le 2026-12-02 — adaptations : plafonnement du format (v59, lot 2C), verbatim sauf visibilité.
+// Extrait de NumericUpDownCustom.cs:797 le 2026-12-02 — adaptations : plafond de saisie (v59, lot 3B : 512 caractères), verbatim sauf visibilité.
+// Extrait de NumericUpDownCustom.cs:294 le 2026-12-02 — adaptations : verbatim sauf visibilité (coin NaN/infini/négatif -> 0, v59 lot 3B, miroir TagBox).
+// Extrait de NumericUpDownCustom.cs:769 le 2026-12-02 — adaptations : corps de SyncTextFromValue : affectations _valueBox.Text -> retours ; DP Value/Format et CurrentCulture -> paramètres ; le try/catch FormatException v57 (C5, repli nombre brut) est conservé tel quel ; le paramètre format est plafonné en tête (v59, lot 2C : dans le contrôle, c'est la coercition DP CoerceFormat qui plafonne la valeur effective lue par SyncTextFromValue).
+// Extrait de NumericUpDownCustom.cs:691 le 2026-12-02 — adaptations : coercition Minimum (v58, W4) : callback DP -> fonction pure, DP Maximum -> paramètre maximum ; corps inchangé (NaN -> 0, +infini -> Maximum).
+// Extrait de NumericUpDownCustom.cs:706 le 2026-12-02 — adaptations : coercition Maximum (v58, W4) : callback DP -> fonction pure, DP Minimum -> paramètre minimum ; corps inchangé (NaN -> 100, sous Minimum fini -> Minimum).
+// Extrait de NumericUpDownCustom.cs:719 le 2026-12-02 — adaptations : coercition Increment (v58, W4) : callback DP -> fonction pure ; corps inchangé (non fini -> défaut 1, négatif et 0 respectés).
+// Extrait de NumericUpDownCustom.cs:996 le 2026-12-02 — adaptations : pose du bouton + / flèche haut (SetCurrentValue(Value + Increment), suivie dans l'original des coercitions CoerceIncrement (v58, W4 : Increment lu est la valeur effective) et Clamp) -> retour de Clamp(valeur + CoerceIncrement(increment)). Le pas négatif (Value - Increment) est le même appel avec un increment négatif.
 
 #nullable enable
 
@@ -33,6 +35,15 @@ public static class NumericExtrait
     public static bool EssayerCommit(string? texte, CultureInfo culture, out double valeur)
     {
         valeur = 0;
+        // Plafond de saisie (v59, lot 3B — rapport sécurité §3.10,
+        // même famille que les champs date/heure du lot 2) : le
+        // MaxLength du template borne la frappe et le collage ;
+        // ce garde couvre les poses programmatiques du texte du
+        // champ interne (template consommateur, FindName) : au-delà
+        // du plafond, la saisie est invalide sans lancer le parse
+        // (restauration de la valeur), jamais tronquée puis parsée
+        // en silence.
+        if (texte != null && texte.Length > LongueurMaxSaisie) return false;
         if (double.TryParse(texte, NumberStyles.Float | NumberStyles.AllowThousands, culture, out double parsed)
             && double.IsFinite(parsed))
         {
@@ -50,6 +61,11 @@ public static class NumericExtrait
         format == null || format.Length <= LongueurMaxFormat
             ? format
             : format.Substring(0, LongueurMaxFormat);
+    public const int LongueurMaxSaisie = 256;
+    public static double AssainirEspacement(double valeur)
+    {
+        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : valeur;
+    }
     public static string Formater(double valeur, string? format, CultureInfo culture)
     {
         format = PlafonnerFormat(format);

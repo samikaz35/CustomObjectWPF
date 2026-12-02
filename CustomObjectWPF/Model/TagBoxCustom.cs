@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -82,9 +83,11 @@ public delegate void TagsChangedEventHandler(object sender, TagsChangedEventArgs
 /// Classe de base (RA4.1) : Control. WPF n'a pas de contrôle de tags
 /// (pas de TagBox, pas de ListBox qui fasse ça) : rien d'hérité ne
 /// fait le travail, donc on part de Control et on dessine tout.
-/// Le champ de saisie interne est un vrai TextBox WPF (créé en code
-/// dans OnApplyTemplate, dernier enfant du WrapPanel) : il apporte
-/// la saisie, le curseur, la sélection et le copier/coller.
+/// Le champ de saisie interne est un vrai TextBox WPF
+/// (PART_InputBox du template XAML, dernier enfant du WrapPanel,
+/// remis à la fin par RebuildTags après les pastilles) : il
+/// apporte la saisie, le curseur, la sélection et le
+/// copier/coller.
 /// Le clavier (Entrée, virgule, Backspace sur champ vide) est géré
 /// en PreviewKeyDown sur ce champ interne (RA4.3) : on devance la
 /// base avant qu'elle insère la virgule ou le retour, sinon le
@@ -125,10 +128,33 @@ public delegate void TagsChangedEventHandler(object sender, TagsChangedEventArgs
 /// TagsChanged (nouveau v56 : un seul événement par changement de
 /// la collection, y compris Tags.Clear() et le remplacement de la
 /// collection par Binding ou code — c'est lui qu'on écoute pour
-/// sauvegarder sans rater un cas).
+/// écoute TagsChanged pour sauvegarder sans rater un cas).
+/// Template en XAML (Model/TagBoxCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_...
+/// sont le contrat du template (voir [TemplatePart]
+/// ci-dessous) ; les pastilles restent générées en code dans
+/// PART_TagsPanel (leur nombre change tout le temps), avec un
+/// sous-template de bouton X partagé (RemoveButtonTemplate).
 /// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_Watermark", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_TagsScroll", Type = typeof(ScrollViewerCustom))]
+[TemplatePart(Name = "PART_TagsPanel", Type = typeof(WrapPanel))]
+[TemplatePart(Name = "PART_InputBox", Type = typeof(TextBox))]
 public class TagBoxCustom : Control
 {
+    // v59 : le template vit en XAML (Model/TagBoxCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur TagBoxCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static TagBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(TagBoxCustom),
+            new FrameworkPropertyMetadata(typeof(TagBoxCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -167,14 +193,35 @@ public class TagBoxCustom : Control
     /// <summary>
     /// Texte d'aide affiché quand il n'y a aucun tag et que le champ
     /// est vide (ex. "Ajoute un tag..."). Vide (défaut) = pas de
-    /// texte d'aide.
+    /// texte d'aide. Plafond de sécurité (v59, lot 3B) : la valeur
+    /// effective est tronquée à 256 caractères (la source d'un
+    /// Binding garde sa valeur) ; un texte d'aide légitime tient
+    /// en quelques dizaines de caractères.
     /// </summary>
     public static readonly DependencyProperty WatermarkProperty =
         DependencyProperty.Register(
             nameof(Watermark),
             typeof(string),
             typeof(TagBoxCustom),
-            new PropertyMetadata(""));
+            new PropertyMetadata("", null, CoerceWatermark));
+
+    // Plafond du texte d'aide (v59, lot 3B) : 256 caractères. Un
+    // watermark géant venu de données (Binding, JSON) serait
+    // mesuré par le TextBlock à chaque layout du champ vide ; la
+    // troncature garde le début du texte. Même plafond que les
+    // formats (256, lot 2) et les affixes du NumericUpDown.
+    internal const int LongueurMaxWatermark = 256;
+
+    // Plafonne le texte d'aide (fonction pure, testée en
+    // console) : null reste null, un texte de 256 caractères ou
+    // moins est inchangé.
+    internal static string? PlafonnerWatermark(string? texte) =>
+        texte == null || texte.Length <= LongueurMaxWatermark
+            ? texte
+            : texte.Substring(0, LongueurMaxWatermark);
+
+    private static object CoerceWatermark(DependencyObject d, object baseValue) =>
+        PlafonnerWatermark(baseValue as string)!;
 
     /// <summary>
     /// Couleur du texte d'aide. Défaut : gris #FF808080.
@@ -891,7 +938,6 @@ public class TagBoxCustom : Control
         // comportement, aucun Style n'est censé le définir (RA5.5).
         Focusable = true;
 
-        Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -930,6 +976,11 @@ public class TagBoxCustom : Control
     internal const int LongueurMaxTag = 1024;
     internal const int PlafondAjoutsParLot = 1000;
     internal const int PlafondMorceauxParLot = 10000;
+    // PlafondCaracteresRefuses : borne le texte des morceaux
+    // refusés remis dans le champ après un collage — le champ ne
+    // devient pas un dépôt de texte géant (constante du lot 3B ;
+    // le littéral 100000 du lot 2C, valeur inchangée).
+    internal const int PlafondCaracteresRefuses = 100000;
     internal const int PlafondTotalTags = 5000;
 
     // Miroir de présence des tags (v59, lot 2C) : comptes par tag,
@@ -992,14 +1043,24 @@ public class TagBoxCustom : Control
     }
 
     // Normalise un candidat tag (fonction pure, testée en
-    // console) : Trim, puis null si vide ou plus long que
-    // LongueurMaxTag (refusé, jamais tronqué : tronquer changerait
-    // le tag en silence et pourrait créer un doublon).
+    // console) : rogné (même rognage que string.Trim), puis null
+    // si vide ou plus long que LongueurMaxTag (refusé, jamais
+    // tronqué : tronquer changerait le tag en silence et pourrait
+    // créer un doublon). La plage rognée est calculée par indices
+    // (v59, lot 3B) : seul un candidat acceptable est matérialisé
+    // — un candidat géant (collage, Binding) ne coûte que le
+    // balayage de ses espaces de bord, pas une copie complète
+    // avant le verdict. Verdicts identiques à l'ancienne forme.
     internal static string? NormaliserTag(string? texte)
     {
-        string tag = (texte ?? string.Empty).Trim();
-        if (tag.Length == 0 || tag.Length > LongueurMaxTag) return null;
-        return tag;
+        if (texte == null) return null;
+        int debut = 0;
+        int fin = texte.Length;
+        while (debut < fin && char.IsWhiteSpace(texte[debut])) debut++;
+        while (fin > debut && char.IsWhiteSpace(texte[fin - 1])) fin--;
+        int longueur = fin - debut;
+        if (longueur == 0 || longueur > LongueurMaxTag) return null;
+        return texte.Substring(debut, longueur);
     }
 
     // Limite effective du nombre de tags (fonction pure, testée en
@@ -1009,15 +1070,13 @@ public class TagBoxCustom : Control
     internal static int LimiteEffectiveTags(int maxTags) =>
         maxTags > 0 ? Math.Min(maxTags, PlafondTotalTags) : PlafondTotalTags;
 
-    // Découpe un texte en morceaux sur les séparateurs,
-    // paresseusement (fonction pure, testée en console) : même
-    // découpage que string.Split(SeparateursTags) — mêmes
-    // morceaux, même ordre, morceaux vides inclus — mais sans
-    // allouer le tableau complet : au plus maxMorceaux morceaux
-    // sont produits et le reste du texte n'est même pas balayé. Un
-    // collage de plusieurs mégaoctets ne coûte donc que le
-    // balayage des premiers morceaux.
-    internal static IEnumerable<string> DecouperEnMorceaux(string texte, int maxMorceaux)
+    // Plages des morceaux d'un texte (fonction pure, testée en
+    // console) : mêmes frontières et même plafond que
+    // DecouperEnMorceaux, mais sans matérialiser les morceaux —
+    // l'appelant calcule la plage rognée par indices et ne
+    // construit que les candidats acceptables (v59, lot 3B :
+    // bornage avant allocation, sémantique inchangée).
+    internal static IEnumerable<(int Debut, int Longueur)> DecouperEnPlages(string texte, int maxMorceaux)
     {
         int debut = 0;
         int produits = 0;
@@ -1026,12 +1085,121 @@ public class TagBoxCustom : Control
             int sep = texte.IndexOfAny(SeparateursTags, debut);
             if (sep < 0)
             {
-                yield return texte.Substring(debut);
+                yield return (debut, texte.Length - debut);
                 yield break;
             }
-            yield return texte.Substring(debut, sep - debut);
+            yield return (debut, sep - debut);
             produits++;
             debut = sep + 1;
+        }
+    }
+
+    // Découpe un texte en morceaux sur les séparateurs,
+    // paresseusement (fonction pure, testée en console) : même
+    // découpage que string.Split(SeparateursTags) — mêmes
+    // morceaux, même ordre, morceaux vides inclus — mais sans
+    // allouer le tableau complet : au plus maxMorceaux morceaux
+    // sont produits et le reste du texte n'est même pas balayé. Un
+    // collage de plusieurs mégaoctets ne coûte donc que le
+    // balayage des premiers morceaux. Réimplémenté sur
+    // DecouperEnPlages (lot 3B) : contrat inchangé.
+    internal static IEnumerable<string> DecouperEnMorceaux(string texte, int maxMorceaux)
+    {
+        foreach ((int debut, int longueur) in DecouperEnPlages(texte, maxMorceaux))
+            yield return texte.Substring(debut, longueur);
+    }
+
+    // Le texte qui résulterait d'un collage contient-il un
+    // séparateur de tags ? (fonction pure, testée en console)
+    // Le candidat virtuel est actuel[0..debut) + colle +
+    // actuel[debut+longueurSelection..] : le séparateur est
+    // cherché segment par segment, sans matérialiser le candidat
+    // (v59, lot 3B — avant, la concaténation allouait une copie
+    // complète du texte collé avant tout bornage).
+    internal static bool ContientSeparateurCollage(string actuel, string colle, int debut, int longueurSelection)
+    {
+        if (actuel.IndexOfAny(SeparateursTags, 0, debut) >= 0) return true;
+        if (colle.IndexOfAny(SeparateursTags) >= 0) return true;
+        int reprise = debut + longueurSelection;
+        return actuel.IndexOfAny(SeparateursTags, reprise, actuel.Length - reprise) >= 0;
+    }
+
+    // Morceaux du candidat de collage, bornés avant allocation
+    // (fonction pure, testée en console) : même découpage que
+    // DecouperEnMorceaux(candidat) — mêmes morceaux, même ordre,
+    // même plafond de morceaux examinés — mais le candidat
+    // virtuel (actuel[0..debut) + colle +
+    // actuel[debut+longueurSelection..]) n'est jamais
+    // matérialisé : les frontières sont cherchées segment par
+    // segment (IndexOfAny), la longueur rognée de chaque morceau
+    // est calculée par indices, et le texte rogné n'est construit
+    // que s'il tient dans PlafondCaracteresRefuses caractères
+    // (au-delà, Texte est null et LongueurRognee suffit à
+    // l'appelant pour refuser sans allouer). Un collage de
+    // plusieurs mégaoctets ne coûte donc que des balayages
+    // linéaires et des allocations bornées par les plafonds du
+    // lot 2C (1000 ajouts / 10000 morceaux / 1024 caractères /
+    // 100 000 caractères de refusés) — sémantique inchangée.
+    internal static IEnumerable<(string? Texte, int LongueurRognee)> MorceauxCollage(
+        string actuel, string colle, int debut, int longueurSelection, int maxMorceaux)
+    {
+        int finPrefixe = debut;
+        int finColle = debut + colle.Length;
+        int reprise = debut + longueurSelection;
+        int longueur = finColle + (actuel.Length - reprise);
+
+        char Caractere(int i) =>
+            i < finPrefixe ? actuel[i]
+            : i < finColle ? colle[i - finPrefixe]
+            : actuel[reprise + (i - finColle)];
+
+        int SeparateurSuivant(int depuis)
+        {
+            if (depuis < finPrefixe)
+            {
+                int i = actuel.IndexOfAny(SeparateursTags, depuis, finPrefixe - depuis);
+                if (i >= 0) return i;
+            }
+            if (depuis < finColle)
+            {
+                int i = colle.IndexOfAny(SeparateursTags, Math.Max(depuis, finPrefixe) - finPrefixe);
+                if (i >= 0) return finPrefixe + i;
+            }
+            int j = actuel.IndexOfAny(SeparateursTags, reprise + Math.Max(0, depuis - finColle));
+            return j >= 0 ? finColle + (j - reprise) : -1;
+        }
+
+        string Materialiser(int debutRogne, int finRognee)
+        {
+            var sb = new StringBuilder(finRognee - debutRogne);
+            if (debutRogne < finPrefixe)
+                sb.Append(actuel, debutRogne, Math.Min(finRognee, finPrefixe) - debutRogne);
+            int debutColle = Math.Max(debutRogne, finPrefixe);
+            if (debutColle < Math.Min(finRognee, finColle))
+                sb.Append(colle, debutColle - finPrefixe, Math.Min(finRognee, finColle) - debutColle);
+            int debutSuffixe = Math.Max(debutRogne, finColle);
+            if (debutSuffixe < finRognee)
+                sb.Append(actuel, reprise + (debutSuffixe - finColle), finRognee - debutSuffixe);
+            return sb.ToString();
+        }
+
+        int debutMorceau = 0;
+        int produits = 0;
+        while (produits < maxMorceaux)
+        {
+            int sep = SeparateurSuivant(debutMorceau);
+            int finMorceau = sep < 0 ? longueur : sep;
+            int debutRogne = debutMorceau;
+            int finRognee = finMorceau;
+            while (debutRogne < finRognee && char.IsWhiteSpace(Caractere(debutRogne))) debutRogne++;
+            while (finRognee > debutRogne && char.IsWhiteSpace(Caractere(finRognee - 1))) finRognee--;
+            int longueurRognee = finRognee - debutRogne;
+            yield return (
+                longueurRognee <= PlafondCaracteresRefuses ? Materialiser(debutRogne, finRognee) : null,
+                longueurRognee);
+            if (sep < 0) yield break;
+            produits++;
+            debutMorceau = sep + 1;
         }
     }
 
@@ -1207,10 +1375,21 @@ public class TagBoxCustom : Control
         _suspensionsRebuild++;
         try
         {
-            foreach (string morceau in DecouperEnMorceaux(texte, PlafondMorceauxParLot))
+            foreach ((int debutMorceau, int longueurMorceau) in DecouperEnPlages(texte, PlafondMorceauxParLot))
             {
                 if (ajoutes >= PlafondAjoutsParLot) break;
-                if (TryAddTag(morceau)) ajoutes++;
+                // Bornage avant allocation (v59, lot 3B) : la plage
+                // rognée est calculée par indices ; seul un candidat
+                // de longueur acceptable est matérialisé. TryAddTag
+                // refuserait les autres de toute façon (NormaliserTag),
+                // sans effet de bord : comptes inchangés.
+                int debutRogne = debutMorceau;
+                int finRognee = debutMorceau + longueurMorceau;
+                while (debutRogne < finRognee && char.IsWhiteSpace(texte[debutRogne])) debutRogne++;
+                while (finRognee > debutRogne && char.IsWhiteSpace(texte[finRognee - 1])) finRognee--;
+                int longueurRognee = finRognee - debutRogne;
+                if (longueurRognee == 0 || longueurRognee > LongueurMaxTag) continue;
+                if (TryAddTag(texte.Substring(debutRogne, longueurRognee))) ajoutes++;
             }
         }
         finally
@@ -1239,7 +1418,7 @@ public class TagBoxCustom : Control
 
     #region Néon (lueur sur la bordure, texte net)
 
-    // La lueur est appliquée sur la bordure du champ ("glowBorder"),
+    // La lueur est appliquée sur la bordure du champ (PART_GlowBorder),
     // PAS sur le contrôle entier : le texte reste net (sinon ClearType
     // désactivé + flou, RA8.1 / RA8.2).
     private Grid? _rootGrid;
@@ -1272,10 +1451,11 @@ public class TagBoxCustom : Control
             DataObject.RemovePastingHandler(_inputBox, InputBox_Pasting);
         }
 
-        _rootGrid = Template.FindName("rootGrid", this) as Grid;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _tagsPanel = Template.FindName("tagsPanel", this) as WrapPanel;
-        _watermark = Template.FindName("watermark", this) as Controls.TextBlock;
+        _rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _tagsPanel = GetTemplateChild("PART_TagsPanel") as WrapPanel;
+        _watermark = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
+        _inputBox = GetTemplateChild("PART_InputBox") as Controls.TextBox;
 
         if (_rootGrid != null)
         {
@@ -1289,44 +1469,26 @@ public class TagBoxCustom : Control
         if (_tagsPanel != null)
             _tagsPanel.SizeChanged += TagsPanel_SizeChanged;
 
-        // Le champ de saisie interne : un vrai TextBox WPF, créé en
-        // code (il doit être le DERNIER enfant du WrapPanel, après
-        // les pastilles — RebuildTags le remet à la fin à chaque fois).
+        // Le champ de saisie interne (PART_InputBox du template) :
+        // un vrai TextBox WPF, dernier enfant du WrapPanel
+        // (RebuildTags le remet à la fin après les pastilles).
         // Sans bordure, fond transparent : on ne voit que le champ
-        // du TagBox autour.
-        _inputBox = new Controls.TextBox
+        // du TagBox autour. Ses propriétés de présentation
+        // (MinWidth 80, marge haute 7, MaxLength 8192, liaisons
+        // Foreground/FontSize) vivent dans le template XAML ; ici
+        // on branche seulement les événements (l'ancienne instance
+        // a été désabonnée en tête de méthode si le template est
+        // réappliqué — elle part avec l'ancien arbre visuel).
+        if (_inputBox != null)
         {
-            BorderThickness = new Thickness(0),
-            Background = Media.Brushes.Transparent,
-            MinWidth = 80,
-            VerticalAlignment = VerticalAlignment.Center,
-            // v45 : le texte se centre dans sa propre boîte (avant,
-            // il était en haut de la boîte, donc le curseur paraissait
-            // trop haut quand le champ est vide) et la zone descend
-            // de 2 px (marge haute 4 au lieu de 2, marge basse 0 au
-            // lieu de 2 : la hauteur totale ne change pas).
-            // v53 (V7) : +3 px de descente (marge haute 7) — la zone
-            // était encore trop haute à côté des pastilles. La hauteur
-            // du champ ne change pas : la ligne est pilotée par les
-            // pastilles (plus hautes que le champ de saisie), et à vide
-            // c'est MinHeight (32) qui tient le champ.
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Padding = new Thickness(0),
-            Margin = new Thickness(0, 7, 0, 0)
-        };
-        _inputBox.SetBinding(
-            Controls.TextBox.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { Source = this });
-        _inputBox.SetBinding(
-            Controls.TextBox.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { Source = this });
-        _inputBox.PreviewKeyDown += InputBox_PreviewKeyDown;
-        _inputBox.PreviewTextInput += InputBox_PreviewTextInput;
-        _inputBox.TextChanged += InputBox_TextChanged;
-        // Collage multi-séparateurs (v58, W8) : intercepté avant
-        // que le TextBox mono-ligne ne détruise les retours de
-        // ligne et les tabulations du texte collé.
-        DataObject.AddPastingHandler(_inputBox, InputBox_Pasting);
+            _inputBox.PreviewKeyDown += InputBox_PreviewKeyDown;
+            _inputBox.PreviewTextInput += InputBox_PreviewTextInput;
+            _inputBox.TextChanged += InputBox_TextChanged;
+            // Collage multi-séparateurs (v58, W8) : intercepté avant
+            // que le TextBox mono-ligne ne détruise les retours de
+            // ligne et les tabulations du texte collé.
+            DataObject.AddPastingHandler(_inputBox, InputBox_Pasting);
+        }
 
         // Si Tags a été remplie en XAML avant que le template existe,
         // la collection n'était pas encore abonnée au visuel : on
@@ -1399,174 +1561,27 @@ public class TagBoxCustom : Control
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
+    // Template du X d'une pastille : ressource XAML
+    // TagRemoveButtonTemplate du dictionnaire TagBoxCustom.xaml
+    // (bordure transparente + contenu « × »), partagée par tous
+    // les boutons X. Résolue une fois par instance via
+    // TryFindResource (la ressource vit dans le dictionnaire du
+    // contrôle, fusionné par Generic.xaml). Repli : si un style
+    // consommateur remplace le dictionnaire sans fournir la
+    // ressource, le même template est construit en code — jamais
+    // de crash, rendu identique.
+    private Controls.ControlTemplate? _removeButtonTemplate;
+
+    private Controls.ControlTemplate RemoveButtonTemplate()
     {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
+        if (_removeButtonTemplate != null) return _removeButtonTemplate;
 
-        // Grille racine : fond Transparent (pas null) pour que toute
-        // sa surface reçoive les clics (RA7.1).
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-        grid.SetValue(Controls.Grid.BackgroundProperty, Media.Brushes.Transparent);
-
-        // "glowBorder" : le fond + la bordure du champ (c'est elle
-        // qui porte la lueur néon, pas le texte — RA8.1).
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // Le défilement : les pastilles s'enroulent sur plusieurs
-        // lignes (WrapPanel) et le champ grandit en hauteur ; la
-        // barre verticale apparaît seulement si besoin. La barre
-        // horizontale est désactivée : sans ça, le WrapPanel ne
-        // s'enroulerait jamais (largeur infinie).
-        // ScrollViewerCustom (nouveau v53, P30) au lieu du ScrollViewer
-        // WPF : même défilement, mais la scrollbar est customisable
-        // (les 12 propriétés ci-dessous, liées au TagBoxCustom).
-        FrameworkElementFactory scroll = new(typeof(ScrollViewerCustom));
-        scroll.Name = "tagsScroll";
-        scroll.SetValue(Controls.ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
-        scroll.SetValue(Controls.ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
-        scroll.SetValue(FrameworkElement.FocusableProperty, false);
-        scroll.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        scroll.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        // Centré sur l'axe Y (v44) : quand le champ est vide (une
-        // seule ligne), la zone de texte flottait en haut — le
-        // WrapPanel ne centre pas son contenu tout seul. Avec
-        // plusieurs lignes de pastilles, le panneau remplit la
-        // hauteur et le centrage ne change rien.
-        scroll.SetValue(Controls.ScrollViewer.VerticalContentAlignmentProperty, VerticalAlignment.Center);
-        scroll.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarThumbBrushProperty,
-            new WPF.Data.Binding(nameof(ScrollBarThumbBrush)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarTrackBrushProperty,
-            new WPF.Data.Binding(nameof(ScrollBarTrackBrush)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarHoverBrushProperty,
-            new WPF.Data.Binding(nameof(ScrollBarHoverBrush)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarPressedBrushProperty,
-            new WPF.Data.Binding(nameof(ScrollBarPressedBrush)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarWidthProperty,
-            new WPF.Data.Binding(nameof(ScrollBarWidth)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarCornerRadiusProperty,
-            new WPF.Data.Binding(nameof(ScrollBarCornerRadius)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarTrackCornerRadiusProperty,
-            new WPF.Data.Binding(nameof(ScrollBarTrackCornerRadius)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarOpacityProperty,
-            new WPF.Data.Binding(nameof(ScrollBarOpacity)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ShowArrowButtonsProperty,
-            new WPF.Data.Binding(nameof(ShowArrowButtons)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarArrowBackgroundProperty,
-            new WPF.Data.Binding(nameof(ScrollBarArrowBackground)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarArrowHoverBackgroundProperty,
-            new WPF.Data.Binding(nameof(ScrollBarArrowHoverBackground)) { RelativeSource = templatedParent });
-        scroll.SetBinding(
-            ScrollViewerCustom.ScrollBarArrowForegroundProperty,
-            new WPF.Data.Binding(nameof(ScrollBarArrowForeground)) { RelativeSource = templatedParent });
-
-        // Le panneau des pastilles : rempli en code (RebuildTags),
-        // pas en XAML — le nombre de pastilles change tout le temps.
-        // Le champ de saisie interne est son dernier enfant.
-        FrameworkElementFactory tagsPanel = new(typeof(Controls.WrapPanel));
-        tagsPanel.Name = "tagsPanel";
-        tagsPanel.SetValue(Controls.WrapPanel.OrientationProperty, Orientation.Horizontal);
-        scroll.AppendChild(tagsPanel);
-
-        // Texte d'aide : visible seulement quand il n'y a aucun tag
-        // et que le champ est vide (géré en code, RefreshWatermark —
-        // un trigger sur Tags.Count n'existe pas en XAML). Ne capte
-        // pas les clics : on peut cliquer "à travers" pour mettre le
-        // focus dans le champ. Toujours un peu transparent (0,6),
-        // comme un vrai placeholder. Centré sur l'axe Y (v38 :
-        // avant, Top — le texte d'aide flottait en haut du champ).
-        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
-        watermark.Name = "watermark";
-        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        watermark.SetValue(UIElement.OpacityProperty, 0.6);
-        watermark.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        grid.AppendChild(border);
-        grid.AppendChild(watermark);
-        grid.AppendChild(scroll);
-
-        Controls.ControlTemplate template = new(typeof(TagBoxCustom));
-        template.VisualTree = grid;
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
+        if (TryFindResource("TagRemoveButtonTemplate") is Controls.ControlTemplate ressource)
         {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
+            _removeButtonTemplate = ressource;
+            return ressource;
+        }
 
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
-
-    // Template du X d'une pastille : une bordure transparente (pas de
-    // fond gris du bouton WPF par défaut) + le contenu (le "×").
-    private static Controls.ControlTemplate BuildRemoveButtonTemplate()
-    {
         FrameworkElementFactory border = new(typeof(Controls.Border));
         border.Name = "removeButtonBorder";
         border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
@@ -1585,6 +1600,8 @@ public class TagBoxCustom : Control
         border.AppendChild(presenter);
         Controls.ControlTemplate template = new(typeof(Controls.Button));
         template.VisualTree = border;
+
+        _removeButtonTemplate = template;
         return template;
     }
 
@@ -1719,7 +1736,7 @@ public class TagBoxCustom : Control
             Cursor = Cursors.Hand,
             Tag = tag,
             ToolTip = "Enlever « " + TextePastille(tag) + " »",
-            Template = BuildRemoveButtonTemplate(),
+            Template = RemoveButtonTemplate(),
             Content = croix
         };
         boutonX.Click += RemoveButton_Click;
@@ -1796,7 +1813,7 @@ public class TagBoxCustom : Control
         RefreshWatermark();
     }
 
-    // Collage (v58, W8 ; borné v59, lot 2C) : si le texte qui résulterait du collage
+    // Collage (v58, W8 ; borné v59, lots 2C et 3B) : si le texte qui résulterait du collage
     // contient un séparateur (virgule, point-virgule, tabulation,
     // retour de ligne — le cas Excel), on le convertit tout de
     // suite en tags au lieu de le laisser entrer tel quel : un
@@ -1817,36 +1834,46 @@ public class TagBoxCustom : Control
         string actuel = _inputBox.Text ?? string.Empty;
         int debut = Math.Clamp(_inputBox.SelectionStart, 0, actuel.Length);
         int longueurSelection = Math.Clamp(_inputBox.SelectionLength, 0, actuel.Length - debut);
-        string candidat = actuel.Substring(0, debut) + colle + actuel.Substring(debut + longueurSelection);
-        if (candidat.IndexOfAny(SeparateursTags) < 0) return;
+        // Bornage avant allocation (v59, lot 3B) : le candidat
+        // (actuel[0..debut) + colle + actuel[debut+longueurSelection..])
+        // n'est jamais matérialisé — séparateur cherché segment par
+        // segment, morceaux bornés par MorceauxCollage. Sémantique
+        // du lot 2C inchangée (1000 ajouts / 10000 morceaux /
+        // 5000 total / 1024 caractères / refusés bornés).
+        if (!ContientSeparateurCollage(actuel, colle, debut, longueurSelection)) return;
 
         var refuses = new List<string>();
         _suspensionsRebuild++;
         try
         {
-            // Plafonds du lot (v59, lot 2C) : au plus
-            // PlafondAjoutsParLot ajouts, PlafondMorceauxParLot
-            // morceaux examinés, et les refusés remis dans le champ
-            // sont bornés eux aussi (1000 morceaux, 100 000
-            // caractères au total) — au-delà, le reste du collage
-            // est ignoré plutôt que de remplir le champ d'un texte
-            // géant ou de construire des milliers de pastilles.
+            // Plafonds du lot (v59, lot 2C ; bornage avant
+            // allocation au lot 3B) : au plus PlafondAjoutsParLot
+            // ajouts, PlafondMorceauxParLot morceaux examinés, et
+            // les refusés remis dans le champ sont bornés eux aussi
+            // (1000 morceaux, PlafondCaracteresRefuses caractères au
+            // total) — au-delà, le reste du collage est ignoré plutôt
+            // que de remplir le champ d'un texte géant ou de
+            // construire des milliers de pastilles. Un morceau de
+            // plus de LongueurMaxTag caractères serait refusé par
+            // TryAddTag de toute façon : il n'est matérialisé que
+            // s'il peut entrer dans les refusés bornés (Texte est
+            // null au-delà de PlafondCaracteresRefuses, et le garde
+            // ci-dessous casse avant de l'ajouter).
             int ajoutes = 0;
             int caracteresRefuses = 0;
-            foreach (string morceau in DecouperEnMorceaux(candidat, PlafondMorceauxParLot))
+            foreach ((string? texteMorceau, int longueurRognee) in MorceauxCollage(actuel, colle, debut, longueurSelection, PlafondMorceauxParLot))
             {
                 if (ajoutes >= PlafondAjoutsParLot || refuses.Count >= PlafondAjoutsParLot) break;
-                string propre = morceau.Trim();
-                if (propre.Length == 0) continue;
-                if (TryAddTag(propre))
+                if (longueurRognee == 0) continue;
+                if (longueurRognee <= LongueurMaxTag && TryAddTag(texteMorceau))
                 {
                     ajoutes++;
                 }
                 else
                 {
-                    if (caracteresRefuses + propre.Length > 100000) break;
-                    refuses.Add(propre);
-                    caracteresRefuses += propre.Length;
+                    if (caracteresRefuses + longueurRognee > PlafondCaracteresRefuses) break;
+                    refuses.Add(texteMorceau!);
+                    caracteresRefuses += longueurRognee;
                 }
             }
         }

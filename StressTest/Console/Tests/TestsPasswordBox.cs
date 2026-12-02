@@ -29,4 +29,27 @@ public static class TestsPasswordBox
         Cadre.Verifier(!PasswordBoxExtrait.DepasseMaxLength("abc", -5),
             "MaxLength négatif brut (avant coercition) -> traité comme illimité par la garde > 0");
     }
+
+    public static void Test_PasswordBox_DepasseMaxLengthLongueur()
+    {
+        // v59 (lot 3) : même verdict à partir de la seule
+        // longueur (chemin SecureString, aucune chaîne créée).
+        Cadre.Verifier(PasswordBoxExtrait.DepasseMaxLengthLongueur(3, 2), "Longueur 3, MaxLength 2 -> dépasse");
+        Cadre.Verifier(!PasswordBoxExtrait.DepasseMaxLengthLongueur(2, 2), "Longueur 2, MaxLength 2 -> ne dépasse pas");
+        Cadre.Verifier(!PasswordBoxExtrait.DepasseMaxLengthLongueur(100, 0), "MaxLength 0 = illimité -> ne dépasse jamais");
+        Cadre.Verifier(!PasswordBoxExtrait.DepasseMaxLengthLongueur(0, 2), "Longueur 0 -> ne dépasse pas");
+        Cadre.Verifier(!PasswordBoxExtrait.DepasseMaxLengthLongueur(3, -5), "MaxLength négatif brut -> illimité (garde > 0)");
+
+        // Équivalence avec la version chaîne sur un balayage.
+        for (int longueur = 0; longueur <= 24; longueur++)
+        {
+            foreach (int max in new[] { -1, 0, 1, 4, 8, 24, 100 })
+            {
+                bool parChaine = PasswordBoxExtrait.DepasseMaxLength(new string('x', longueur), max);
+                bool parLongueur = PasswordBoxExtrait.DepasseMaxLengthLongueur(longueur, max);
+                Cadre.Verifier(parChaine == parLongueur,
+                    $"Équivalence longueur {longueur}/MaxLength {max} : chaîne={parChaine}, longueur={parLongueur}");
+            }
+        }
+    }
 }

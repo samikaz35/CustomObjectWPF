@@ -24,6 +24,11 @@
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/RatingCustom.xaml"/>
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/PaginationCustom.xaml"/>
         <ResourceDictionary Source="/CustomObjectWPF;component/Model/SegmentedControlCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/FilePickerCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/PasswordBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/PasswordRevealCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/NumericUpDownCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/TagBoxCustom.xaml"/>
     </ResourceDictionary.MergedDictionaries>
 
 </ResourceDictionary>

@@ -1,0 +1,91 @@
+using System.Security;
+using StressConsole.Extractions;
+
+namespace StressConsole.Tests;
+
+/// <summary>
+/// Helpers SecureString (v59, lot 3) : création, égalité sans
+/// chaîne, copie défensive, préfixe borné. Helper unique
+/// partagé (Common.cs) consommé par les deux contrôles.
+/// Aucune valeur n'apparaît dans les messages
+/// d'échec : longueurs et booléens seulement.
+/// </summary>
+public static class TestsMotDePasseSecurise
+{
+    private delegate SecureString Creer(string? valeur);
+    private delegate bool Egaux(SecureString a, SecureString b);
+    private delegate SecureString Copier(SecureString source);
+    private delegate string Prefixe(SecureString source, int maxCaracteres);
+
+    private static void VerifierContrat(string nom, Creer creer, Egaux egaux, Copier copier, Prefixe prefixe)
+    {
+        using SecureString vide = creer(null);
+        Cadre.Verifier(vide.Length == 0, $"{nom} : null -> longueur {vide.Length}, attendu 0");
+        using SecureString vide2 = creer(string.Empty);
+        Cadre.Verifier(egaux(vide, vide2), $"{nom} : deux vides doivent être égaux");
+
+        using SecureString a = creer("Alpha123!");
+        using SecureString b = creer("Alpha123!");
+        using SecureString c = creer("Alpha124!");
+        using SecureString d = creer("Alpha123");
+        Cadre.Verifier(egaux(a, b), $"{nom} : valeurs identiques déclarées différentes");
+        Cadre.Verifier(!egaux(a, c), $"{nom} : dernier caractère différent déclaré égal");
+        Cadre.Verifier(!egaux(a, d), $"{nom} : longueurs différentes déclarées égales");
+        Cadre.Verifier(!egaux(a, vide), $"{nom} : non-vide déclaré égal au vide");
+
+        // Copie défensive : instances distinctes, mutation sans effet.
+        SecureString copie = copier(a);
+        Cadre.Verifier(!ReferenceEquals(copie, a), $"{nom} : la copie est la même instance que la source");
+        Cadre.Verifier(egaux(copie, a), $"{nom} : la copie ne porte pas la même valeur (égalité booléenne)");
+        copie.AppendChar('X');
+        Cadre.Verifier(a.Length == 9, $"{nom} : copie modifiée, source à {a.Length} car., attendu 9");
+        Cadre.Verifier(!egaux(copie, a), $"{nom} : copie modifiée encore déclarée égale");
+        copie.Dispose();
+        Cadre.Verifier(a.Length == 9, $"{nom} : copie disposée, source à {a.Length} car., attendu 9");
+
+        // Préfixe borné.
+        Cadre.Verifier(prefixe(a, 0).Length == 0, $"{nom} : préfixe 0 non vide");
+        Cadre.Verifier(prefixe(a, -5).Length == 0, $"{nom} : préfixe négatif non vide");
+        Cadre.Verifier(prefixe(a, 4).Length == 4, $"{nom} : préfixe 4 de longueur {prefixe(a, 4).Length}");
+        Cadre.Verifier(prefixe(a, 4) == "Alph", $"{nom} : préfixe 4 incorrect (égalité booléenne)");
+        Cadre.Verifier(prefixe(a, 1000).Length == 9, $"{nom} : préfixe au-delà de la longueur tronqué");
+        Cadre.Verifier(prefixe(vide, 10).Length == 0, $"{nom} : préfixe du vide non vide");
+
+        // Aller-retour Unicode (surrogates compris).
+        using SecureString uni = creer("päss\U0001F511wörd");
+        Cadre.Verifier(uni.Length == 10, $"{nom} : longueur Unicode {uni.Length}, attendu 10 unités UTF-16 (emoji = 2)");
+        Cadre.Verifier(prefixe(uni, int.MaxValue) == "päss\U0001F511wörd",
+            $"{nom} : aller-retour Unicode incorrect (égalité booléenne)");
+    }
+
+    public static void Test_SecureString_Contrat()
+    {
+        // Helper unique partagé (Common.cs) : un seul contrat,
+        // consommé par PasswordBoxCustom et PasswordRevealCustom.
+        VerifierContrat("SecurePasswordHelper",
+            MotDePasseSecuriseExtrait.CreerSecureString,
+            MotDePasseSecuriseExtrait.SecureStringsEgaux,
+            MotDePasseSecuriseExtrait.CopierSecureString,
+            MotDePasseSecuriseExtrait.ExtrairePrefixe);
+    }
+
+    public static void Test_SecureString_EgaliteFuzz()
+    {
+        // Fuzz seedé : égalité SecureString == égalité de chaînes.
+        var rnd = new Random(59);
+        string alphabet = "aA1!éÉ \U0001F511";
+        for (int i = 0; i < 500; i++)
+        {
+            string s1 = string.Concat(Enumerable.Range(0, rnd.Next(0, 14))
+                .Select(_ => alphabet[rnd.Next(alphabet.Length)]));
+            string s2 = rnd.Next(3) == 0 ? s1 : string.Concat(Enumerable.Range(0, rnd.Next(0, 14))
+                .Select(_ => alphabet[rnd.Next(alphabet.Length)]));
+            using SecureString a = MotDePasseSecuriseExtrait.CreerSecureString(s1);
+            using SecureString b = MotDePasseSecuriseExtrait.CreerSecureString(s2);
+            bool attendu = s1 == s2;
+            bool obtenu = MotDePasseSecuriseExtrait.SecureStringsEgaux(a, b);
+            Cadre.Verifier(obtenu == attendu,
+                $"Fuzz égalité (itération {i}, longueurs {s1.Length}/{s2.Length}) : attendu {attendu}, obtenu {obtenu} (valeurs jamais journalisées)");
+        }
+    }
+}

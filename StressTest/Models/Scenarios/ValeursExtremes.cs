@@ -518,8 +518,8 @@ public sealed class ValNumericBornes : ScenarioBase
         var n = new NumericUpDownCustom { Minimum = 0, Maximum = 100, Value = 50, Width = 220 };
         ctx.Zone.Children.Add(n);
         await ctx.PomperAsync();
-        TextBox? boite = ValAide.Partie<TextBox>(n, "valueBox");
-        ctx.Verifier(boite != null, "valueBox introuvable dans le template NumericUpDownCustom");
+        TextBox? boite = ValAide.Partie<TextBox>(n, "PART_ValueBox");
+        ctx.Verifier(boite != null, "PART_ValueBox introuvable dans le template NumericUpDownCustom");
 
         int evenements = 0;
         n.ValueChanged += (s, e) => evenements++;
@@ -2273,7 +2273,7 @@ public sealed class ValTagBoxContrat : ScenarioBase
         {
             fautes.Add($"Tags.Add vide/null : exception {ex.GetType().Name} : {ex.Message}");
         }
-        WrapPanel? panneau = ValAide.Partie<WrapPanel>(tb, "tagsPanel");
+        WrapPanel? panneau = ValAide.Partie<WrapPanel>(tb, "PART_TagsPanel");
         if (panneau != null)
             Exiger(panneau.Children.Count == tb.Tags.Count + 1,
                 $"Rendu tags : {panneau.Children.Count} enfants (pastilles + champ), attendu {tb.Tags.Count + 1}");
@@ -2356,7 +2356,7 @@ public sealed class ValTagBoxPerf : ScenarioBase
         });
         Exiger(tb.Tags!.Count == 1000, $"Pose 1000 tags : relu {tb.Tags.Count}");
         Exiger(dureePose < 5000, $"Pose 1000 tags : {dureePose} ms, attendu < 5000 ms");
-        WrapPanel? panneau = ValAide.Partie<WrapPanel>(tb, "tagsPanel");
+        WrapPanel? panneau = ValAide.Partie<WrapPanel>(tb, "PART_TagsPanel");
         if (panneau != null)
             Exiger(panneau.Children.Count == 1001,
                 $"Rendu 1000 tags : {panneau.Children.Count} enfants, attendu 1001 (1000 pastilles + champ)");
@@ -3530,13 +3530,13 @@ public sealed class ValPasswordExtremes : ScenarioBase
         string unicode = "päss\U0001F511wörd\u0301e\u0301";
         pwd.Password = unicode;
         await ctx.PomperAsync();
-        Exiger(pwd.Password == unicode, $"Password unicode : relu « {pwd.Password} », attendu exact « {unicode} »");
+        Exiger(pwd.Password == unicode, $"Password unicode : égalité exacte={pwd.Password == unicode}, longueur relue {pwd.Password.Length} (valeur jamais journalisée)");
 
         try
         {
             pwd.PasswordChar = '\0';
             await ctx.PomperAsync();
-            PasswordBox? interne = ValAide.Partie<PasswordBox>(pwd, "innerPwd");
+            PasswordBox? interne = ValAide.Partie<PasswordBox>(pwd, "PART_InnerPwd");
             ctx.Journal($"PasswordChar='\\0' : survécu, relu DP '{pwd.PasswordChar}', interne '{interne?.PasswordChar}'");
         }
         catch (Exception ex) { fautes.Add($"PasswordChar='\\0' : exception {ex.GetType().Name} : {ex.Message}"); }
@@ -3545,7 +3545,7 @@ public sealed class ValPasswordExtremes : ScenarioBase
         pwd.MaxLength = 4;
         pwd.Password = "abcdefghij";
         await ctx.PomperAsync();
-        PasswordBox? internePwd = ValAide.Partie<PasswordBox>(pwd, "innerPwd");
+        PasswordBox? internePwd = ValAide.Partie<PasswordBox>(pwd, "PART_InnerPwd");
         ctx.Journal($"MaxLength=4, pose code 10 car. → relu {pwd.Password.Length}, interne {internePwd?.Password.Length}");
         Exiger(pwd.Password.Length == 10, $"MaxLength pose code : relu {pwd.Password.Length}, attendu 10 (frappe seulement)");
         Exiger(internePwd != null && internePwd.Password.Length == pwd.Password.Length,
@@ -3600,14 +3600,14 @@ public sealed class ValPasswordExtremes : ScenarioBase
         ctx.Journal($"Martelage : {dureeMartelage} ms, IsPasswordRevealedChanged {revelations}, final révélé {reveal.IsPasswordRevealed}");
         Exiger(revelations == 1000, $"IsPasswordRevealedChanged : {revelations} levées pour 1000 bascules, attendu 1000");
         Exiger(!reveal.IsPasswordRevealed, $"Après 1000 bascules (dernière i=999 impaire) : relu {reveal.IsPasswordRevealed}, attendu False");
-        Exiger(reveal.Password == "Secret123!", $"Après martelage : Password relu « {reveal.Password} », attendu intact");
+        Exiger(reveal.Password == "Secret123!", $"Après martelage : intact={reveal.Password == "Secret123!"}, longueur {reveal.Password.Length} (valeur jamais journalisée)");
 
         // Survol : MouseEnter/MouseLeave simulés sur le contrôle et ses parties.
         reveal.RevealOnHover = true;
         reveal.IsPasswordRevealed = false;
         await ctx.PomperAsync();
         ValAide.LeverSouris(reveal, Mouse.MouseEnterEvent);
-        PasswordBox? pwdInterne = ValAide.Partie<PasswordBox>(reveal, "pwdBox");
+        PasswordBox? pwdInterne = ValAide.Partie<PasswordBox>(reveal, "PART_PwdBox");
         if (pwdInterne != null) ValAide.LeverSouris(pwdInterne, Mouse.MouseEnterEvent);
         await ctx.PomperAsync();
         ctx.Journal($"Survol simulé → IsPasswordRevealed {reveal.IsPasswordRevealed}");
@@ -4136,8 +4136,8 @@ public sealed class ValNumericMilliersCultures : ScenarioBase
         var n = new NumericUpDownCustom { Minimum = 0, Maximum = 100000, Value = 0, Width = 220 };
         ctx.Zone.Children.Add(n);
         await ctx.PomperAsync();
-        TextBox? boite = ValAide.Partie<TextBox>(n, "valueBox");
-        ctx.Verifier(boite != null, "valueBox introuvable dans le template NumericUpDownCustom");
+        TextBox? boite = ValAide.Partie<TextBox>(n, "PART_ValueBox");
+        ctx.Verifier(boite != null, "PART_ValueBox introuvable dans le template NumericUpDownCustom");
 
         CultureInfo cultureAvant = Thread.CurrentThread.CurrentCulture;
         try

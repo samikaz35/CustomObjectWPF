@@ -465,6 +465,12 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
     ("corps", "NumericUpDownCustom.cs", "private void CommitText()",
      "    public static bool EssayerCommit(string? texte, CultureInfo culture, out double valeur)",
      [("if (_valueBox == null) return;", "valeur = 0;"),
+      ("if (_valueBox.Text.Length > LongueurMaxSaisie)\n"
+       "        {\n"
+       "            SyncTextFromValue();\n"
+       "            return;\n"
+       "        }",
+       "if (texte != null && texte.Length > LongueurMaxSaisie) return false;"),
       ("double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed)",
        "double.TryParse(texte, NumberStyles.Float | NumberStyles.AllowThousands, culture, out double parsed)"),
       ("SetCurrentValue(ValueProperty, parsed);", "valeur = parsed;\n            return true;"),
@@ -474,7 +480,8 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
      "paramètre culture (valeur au moment de l'appel) ; SetCurrentValue(ValueProperty, "
      "parsed) -> retour de parsed (l'appelant applique Clamp, comme CoerceValue le "
      "faisait) ; SyncTextFromValue() final (reformatage d'affichage) -> return false "
-     "(texte invalide = valeur inchangée)."),
+     "(texte invalide = valeur inchangée) ; plafond de saisie 512 "
+     "(v59, lot 3B) : garde -> return false sans parse."),
     ("extrait", "NumericUpDownCustom.cs",
      "internal const int LongueurMaxFormat",
      "internal const int LongueurMaxFormat",
@@ -485,6 +492,15 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
      [("internal static string? PlafonnerFormat", "public static string? PlafonnerFormat")],
      None,
      "plafonnement du format (v59, lot 2C), verbatim sauf visibilité.", 4),
+    ("extrait", "NumericUpDownCustom.cs",
+     "internal const int LongueurMaxSaisie",
+     "internal const int LongueurMaxSaisie",
+     [("internal const int", "public const int")], None,
+     "plafond de saisie (v59, lot 3B : 512 caractères), verbatim sauf visibilité.", 4),
+    ("methode", "NumericUpDownCustom.cs",
+     "internal static double AssainirEspacement(double valeur)",
+     [("internal static double AssainirEspacement", "public static double AssainirEspacement")],
+     None, "verbatim sauf visibilité (coin NaN/infini/négatif -> 0, v59 lot 3B, miroir TagBox).", 4),
     ("corps", "NumericUpDownCustom.cs", "private void SyncTextFromValue()",
      "    public static string Formater(double valeur, string? format, CultureInfo culture)",
      [("if (_valueBox == null) return;\n", "format = PlafonnerFormat(format);\n"),
@@ -642,6 +658,14 @@ travail("PasswordBox.g.cs", ["System"], [
        "public static bool DepasseMaxLength(string? password, int maxLength)")],
      None,
      "dépassement MaxLength (v58, W14) : visibilité public ; corps inchangé.", 4),
+    ("expression", "PasswordBoxCustom.cs",
+     "internal static bool DepasseMaxLengthLongueur(int longueur, int maxLength)",
+     [("internal static bool DepasseMaxLengthLongueur(int longueur, int maxLength)",
+       "public static bool DepasseMaxLengthLongueur(int longueur, int maxLength)")],
+     None,
+     "dépassement MaxLength par longueur (v59, lot 3) : le chemin "
+     "SecureString décide sans matérialiser la chaîne ; visibilité "
+     "public, corps inchangé.", 4),
     ("texte", "}\n"),
 ])
 
@@ -951,6 +975,8 @@ travail("RegexValidation.g.cs",
               "public sealed class RegexMotDePasseSim\n{\n"
               "    public string? CustomRegex { get; set; }\n"
               "    public string Password { get; set; } = string.Empty;\n"
+              "    private int LongueurMotDePasse => Password.Length;\n"
+              "    private string ExtraireMotDePasseTransitoire() => Password;\n"
               "    public bool IsValid { get; private set; } = true;\n"
               "    public bool IsRegexValid { get; private set; } = true;\n"
               "    public string? RegexError { get; private set; }\n"
@@ -985,6 +1011,8 @@ travail("RegexValidation.g.cs",
               "public sealed class RegexMotDePasseRevealSim\n{\n"
               "    public string? CustomRegex { get; set; }\n"
               "    public string? Password { get; set; }\n"
+              "    private int LongueurMotDePasse => Password?.Length ?? 0;\n"
+              "    private string ExtraireMotDePasseTransitoire() => Password ?? string.Empty;\n"
               "    public bool IsValid { get; private set; } = true;\n"
               "    public bool IsRegexValid { get; private set; } = true;\n"
               "    public string? RegexError { get; private set; }\n"
@@ -1009,11 +1037,42 @@ travail("RegexValidation.g.cs",
      "verbatim sauf visibilité (Regex v57 ancré strict \\A...\\z, timeout "
      "100 ms, dans ObtenirRegexCustom v59 lot 2C).", 4),
     ("methode", "PasswordRevealCustom.cs", "private void ValidateCustomRegex()",
-     [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()"),
-      ("_customRegex.IsMatch(Password)", "_customRegex.IsMatch(Password ?? string.Empty)")],
+     [("private void ValidateCustomRegex()", "public void ValidateCustomRegex()")],
      None,
-     "verbatim sauf visibilité et garde null sur Password (inatteignable à "
-     "cet endroit : la branche IsNullOrEmpty précède).", 4),
+     "verbatim sauf visibilité : l'original décide sur "
+     "LongueurMotDePasse et matérialise par "
+     "ExtraireMotDePasseTransitoire (v59, lot 3), repris ici "
+     "comme membres du simulateur.", 4),
+    ("texte", "}\n"),
+])
+
+
+# ==================================================================
+# Mot de passe sécurisé (v59, lot 3) — helpers SecureString purs,
+# factorisés dans Common.cs (SecurePasswordHelper, partagé par
+# les deux contrôles mot de passe).
+# ==================================================================
+travail("MotDePasseSecurise.g.cs",
+        ["System", "System.Runtime.InteropServices", "System.Security"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "// SecurePasswordHelper de Common.cs (v59, lot 3).\n"
+              "public static class MotDePasseSecuriseExtrait\n{\n"),
+    ("methode", "Common.cs",
+     "internal static SecureString CreerSecureString(string? valeur)",
+     [("internal static SecureString CreerSecureString", "public static SecureString CreerSecureString")],
+     None, "verbatim sauf visibilité (null = vide).", 4),
+    ("methode", "Common.cs",
+     "internal static bool SecureStringsEgaux(SecureString a, SecureString b)",
+     [("internal static bool SecureStringsEgaux", "public static bool SecureStringsEgaux")],
+     None, "verbatim sauf visibilité (comparaison BSTR, tampons effacés).", 4),
+    ("methode", "Common.cs",
+     "internal static SecureString CopierSecureString(SecureString source)",
+     [("internal static SecureString CopierSecureString", "public static SecureString CopierSecureString")],
+     None, "verbatim sauf visibilité (copie défensive).", 4),
+    ("methode", "Common.cs",
+     "internal static string ExtrairePrefixe(SecureString source, int maxCaracteres)",
+     [("internal static string ExtrairePrefixe", "public static string ExtrairePrefixe")],
+     None, "verbatim sauf visibilité (préfixe borné).", 4),
     ("texte", "}\n"),
 ])
 
@@ -1049,7 +1108,7 @@ travail("PasswordStrength.g.cs",
 # ==================================================================
 # 9. TagBoxCustom — TryAddTag / AddTagsFromText / RemoveTag
 # ==================================================================
-travail("TagBox.g.cs", ["System", "System.Collections.Generic"], [
+travail("TagBox.g.cs", ["System", "System.Collections.Generic", "System.Text"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "// Simulateur TagBox : ObservableCollection<string> -> List<string>\n"
               "// (Contains/Add/Remove/Count ont la même sémantique pour des\n"
@@ -1072,7 +1131,7 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic"], [
      "internal const int PlafondTotalTags",
      None, None,
      "plafonds de sécurité (v59, lot 2C : tag 1024, lot 1000 ajouts / "
-     "10000 morceaux, total 5000), verbatim.", 4),
+     "10000 morceaux, total 5000 ; lot 3B : refusés 100000), verbatim.", 4),
     ("methode", "TagBoxCustom.cs", "private void ReconstruireMiroir()",
      None, None, "verbatim (miroir de présence O(1), v59 lot 2C).", 4),
     ("methode", "TagBoxCustom.cs", "private void MiroirAjouter(object? item)",
@@ -1084,22 +1143,45 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic"], [
     ("methode", "TagBoxCustom.cs",
      "internal static string? NormaliserTag(string? texte)",
      [("internal static string? NormaliserTag", "public static string? NormaliserTag")],
-     None, "verbatim sauf visibilité (Trim + longueur max, v59 lot 2C).", 4),
+     None, "verbatim sauf visibilité (rognage par indices + longueur max, "
+     "v59 lots 2C/3B : aucun candidat géant matérialisé).", 4),
     ("expression", "TagBoxCustom.cs",
      "internal static int LimiteEffectiveTags(int maxTags)",
      [("internal static int LimiteEffectiveTags", "public static int LimiteEffectiveTags")],
      None, "verbatim sauf visibilité (MaxTags borné au plafond total).", 4),
+    ("methode", "TagBoxCustom.cs",
+     "internal static IEnumerable<(int Debut, int Longueur)> DecouperEnPlages(string texte, int maxMorceaux)",
+     [("internal static IEnumerable<(int Debut, int Longueur)> DecouperEnPlages",
+       "public static IEnumerable<(int Debut, int Longueur)> DecouperEnPlages")],
+     None,
+     "verbatim sauf visibilité (plages des morceaux sans matérialisation, "
+     "v59 lot 3B : bornage avant allocation).", 4),
     ("methode", "TagBoxCustom.cs",
      "internal static IEnumerable<string> DecouperEnMorceaux(string texte, int maxMorceaux)",
      [("internal static IEnumerable<string> DecouperEnMorceaux",
        "public static IEnumerable<string> DecouperEnMorceaux")],
      None,
      "verbatim sauf visibilité (découpage paresseux borné, v59 lot 2C : "
-     "même résultat que Split, sans le tableau complet).", 4),
+     "même résultat que Split, sans le tableau complet ; réimplémenté "
+     "sur DecouperEnPlages au lot 3B).", 4),
     ("expression", "TagBoxCustom.cs",
      "internal static string TextePastille(string? tag)",
      [("internal static string TextePastille", "public static string TextePastille")],
      None, "verbatim sauf visibilité (texte de pastille plafonné).", 4),
+    ("methode", "TagBoxCustom.cs",
+     "internal static bool ContientSeparateurCollage(string actuel, string colle, int debut, int longueurSelection)",
+     [("internal static bool ContientSeparateurCollage",
+       "public static bool ContientSeparateurCollage")],
+     None,
+     "verbatim sauf visibilité (séparateur du candidat de collage "
+     "virtuel, v59 lot 3B).", 4),
+    ("methode", "TagBoxCustom.cs",
+     "internal static IEnumerable<(string? Texte, int LongueurRognee)> MorceauxCollage(",
+     [("internal static IEnumerable<(string? Texte, int LongueurRognee)> MorceauxCollage",
+       "public static IEnumerable<(string? Texte, int LongueurRognee)> MorceauxCollage")],
+     None,
+     "verbatim sauf visibilité (morceaux du collage bornés avant "
+     "allocation, v59 lot 3B : candidat jamais matérialisé).", 4),
     ("methode", "TagBoxCustom.cs", "public bool TryAddTag(string? texte)",
      [("Tags.Add(tag);", "Tags.Add(tag); MiroirAjouter(tag); RebuildTags();")], None,
      "verbatim + MiroirAjouter(tag) et RebuildTags() après l'ajout : "
@@ -1107,8 +1189,8 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic"], [
      "miroir à jour puis RebuildTags, suspendu pendant un lot v58).", 4),
     ("methode", "TagBoxCustom.cs", "public int AddTagsFromText(string? texte)",
      None, None, "verbatim (v58 : séparateurs , ; tabulation et retours, "
-     "rebuild regroupé en lot ; v59 lot 2C : plafonds par lot via "
-     "DecouperEnMorceaux).", 4),
+     "rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : "
+     "plages bornées avant allocation via DecouperEnPlages).", 4),
     ("methode", "TagBoxCustom.cs", "public bool RemoveTag(string tag)",
      [("return Tags.Remove(tag);",
        "bool retire = Tags.Remove(tag); if (retire) MiroirRetirer(tag); return retire;")],
@@ -1124,6 +1206,15 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic"], [
      [("internal static double CalculerLargeurSaisie", "public static double CalculerLargeurSaisie")],
      None, "verbatim sauf visibilité (largeur cible stable : reste - 1 px "
      "de jeu, v58 anti-oscillation).", 4),
+    ("extrait", "TagBoxCustom.cs",
+     "internal const int LongueurMaxWatermark",
+     "internal const int LongueurMaxWatermark",
+     [("internal const int", "public const int")], None,
+     "plafond du texte d'aide (v59, lot 3B : 256 caractères), verbatim sauf visibilité.", 4),
+    ("expression", "TagBoxCustom.cs",
+     "internal static string? PlafonnerWatermark(string? texte)",
+     [("internal static string? PlafonnerWatermark", "public static string? PlafonnerWatermark")],
+     None, "verbatim sauf visibilité (watermark plafonné, v59 lot 3B).", 4),
     ("texte", "}\n"),
 ])
 
@@ -1462,6 +1553,24 @@ travail("Lot2A.g.cs", ["System", "System.Collections.Concurrent", "System.Collec
      [("internal static void PurgerSiPlein", "public static void PurgerSiPlein")],
      None, "verbatim sauf visibilité.", 4),
     ("texte", "}\n"),
+])
+
+# ==================================================================
+# 12b. FilePickerCustom — valeurs du dialogue bornées (v59, Lot 3C)
+# FilePickerDialogue est une classe interne top-level sans aucun
+# type WPF (chaînes seulement, extractions manuelles \ et /) :
+# extraction verbatim sauf visibilité ; BornesSecurite ->
+# BornesExtrait (même extraction, Lot2A.g.cs).
+# ==================================================================
+travail("FilePicker.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"),
+    ("extrait_equilibre", "FilePickerCustom.cs", "internal static class FilePickerDialogue",
+     [("internal static", "public static"),
+      ("internal const", "public const"),
+      ("BornesSecurite.EstCheminReseau", "BornesExtrait.EstCheminReseau")],
+     None,
+     "verbatim sauf visibilité (filtre/titre/extension/nom/dossiers "
+     "bornés avant pose sur le dialogue, v59 Lot 3C).", 0),
 ])
 
 travail("SilentUpdate.g.cs", ["System", "System.Diagnostics", "System.Threading"], [

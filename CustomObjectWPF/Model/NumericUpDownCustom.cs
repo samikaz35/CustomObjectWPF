@@ -46,9 +46,35 @@ public enum StepSymbols
 /// à la sortie du champ ou sur Entrée : un texte non numérique
 /// restaure la dernière valeur. Les flèches Haut/Bas du clavier
 /// incrémentent / décrémentent aussi.
+/// Template en XAML (Model/NumericUpDownCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
+/// le contrat du template (voir [TemplatePart] ci-dessous) ; le
+/// sous-template des boutons + / − y vit aussi en ressource
+/// (NumericStepButtonTemplate).
 /// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_PrefixText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_ValueBox", Type = typeof(TextBox))]
+[TemplatePart(Name = "PART_SuffixText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_UpButton", Type = typeof(RepeatButton))]
+[TemplatePart(Name = "PART_DownButton", Type = typeof(RepeatButton))]
+[TemplatePart(Name = "PART_StepButtonBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_UpSymbol", Type = typeof(Path))]
+[TemplatePart(Name = "PART_DownSymbol", Type = typeof(Path))]
 public class NumericUpDownCustom : Control
 {
+    // v59 : le template vit en XAML (Model/NumericUpDownCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur NumericUpDownCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static NumericUpDownCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(NumericUpDownCustom),
+            new FrameworkPropertyMetadata(typeof(NumericUpDownCustom)));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -162,14 +188,17 @@ public class NumericUpDownCustom : Control
     /// <summary>
     /// Texte affiché AVANT le nombre (ex. : "$", "≈"). Null (défaut) =
     /// rien. C'est de l'affichage seulement : quand on tape, on tape
-    /// juste le nombre, le préfixe n'est pas dans le champ.
+    /// juste le nombre, le préfixe n'est pas dans le champ. Plafond
+    /// de sécurité (v59, lot 3B) : la valeur effective est tronquée
+    /// à 256 caractères, comme Format (la source d'un Binding garde
+    /// sa valeur) ; un préfixe légitime tient en quelques caractères.
     /// </summary>
     public static readonly DependencyProperty PrefixProperty =
         DependencyProperty.Register(
             nameof(Prefix),
             typeof(string),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null, OnAffixChanged));
+            new PropertyMetadata(null, OnAffixChanged, CoerceAffixe));
 
     public string? Prefix
     {
@@ -180,14 +209,16 @@ public class NumericUpDownCustom : Control
     /// <summary>
     /// Texte affiché APRÈS le nombre (ex. : "kg", " %", " €"). Null
     /// (défaut) = rien. Affichage seulement : quand on tape, on tape
-    /// juste le nombre, le suffixe n'est pas dans le champ.
+    /// juste le nombre, le suffixe n'est pas dans le champ. Même
+    /// plafond de sécurité que Prefix (v59, lot 3B) : 256 caractères
+    /// en valeur effective.
     /// </summary>
     public static readonly DependencyProperty SuffixProperty =
         DependencyProperty.Register(
             nameof(Suffix),
             typeof(string),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null, OnAffixChanged));
+            new PropertyMetadata(null, OnAffixChanged, CoerceAffixe));
 
     public string? Suffix
     {
@@ -199,6 +230,16 @@ public class NumericUpDownCustom : Control
     {
         if (d is NumericUpDownCustom control) control.RefreshAffixes();
     }
+
+    // Plafond des affixes (v59, lot 3B) : même plafond et même
+    // fonction pure que Format (PlafonnerFormat, 256 caractères).
+    // Un préfixe ou un suffixe géant venu de données (Binding,
+    // JSON) serait mesuré par le TextBlock à chaque layout ; la
+    // troncature garde le début du texte, la source d'un Binding
+    // garde sa valeur, et aucun affixe légitime n'approche 256
+    // caractères.
+    private static object CoerceAffixe(DependencyObject d, object baseValue) =>
+        PlafonnerFormat(baseValue as string)!;
 
     // Cache le préfixe / le suffixe quand il est vide (sinon il prend
     // de la place, même vide, à cause de sa marge).
@@ -235,14 +276,34 @@ public class NumericUpDownCustom : Control
     }
 
     /// <summary>
-    /// Coins arrondis du champ. 0 = rectangle vif.
+    /// Coins arrondis du champ. 0 = rectangle vif. Une composante
+    /// NaN, infinie ou négative est coercée à 0 en valeur effective
+    /// (v59, lot 3B — harmonisation RA5.8 avec TagBoxCustom, v58 :
+    /// un CornerRadius NaN donne une géométrie NaN à la bordure).
     /// </summary>
     public static readonly DependencyProperty CornerRadiusProperty =
         DependencyProperty.Register(
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), null, CoerceCornerRadius));
+
+    // Composante de coin saine (fonction pure, testée en console,
+    // miroir de TagBoxCustom.AssainirEspacement, RA5.8) : NaN,
+    // infini ou négatif -> 0. Math.Max(0, x) ne suffit pas :
+    // Math.Max(0, NaN) vaut NaN.
+    internal static double AssainirEspacement(double valeur)
+    {
+        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : valeur;
+    }
+
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        CornerRadius coins = (CornerRadius)baseValue;
+        return new CornerRadius(
+            AssainirEspacement(coins.TopLeft), AssainirEspacement(coins.TopRight),
+            AssainirEspacement(coins.BottomRight), AssainirEspacement(coins.BottomLeft));
+    }
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -566,7 +627,6 @@ public class NumericUpDownCustom : Control
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
-        Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -725,6 +785,18 @@ public class NumericUpDownCustom : Control
         }
     }
 
+    // Plafond de saisie du champ interne (v59, lot 3B) : 256
+    // caractères, aligné sur le plafond du Format
+    // (BornesSecurite.MaxLongueurFormat). Toute saisie légitime
+    // tient dedans (un nombre fini en notation scientifique
+    // ≈ 25 caractères ; en forme groupée, 256 caractères
+    // couvrent environ 10^190) ; au-delà, la saisie est refusée
+    // par CommitText au lieu d'être parsée. Le même plafond
+    // borne la frappe et le collage (MaxLength de PART_ValueBox
+    // dans le template XAML) ; l'affichage formaté n'est pas
+    // touché (poses programmatiques de SyncTextFromValue).
+    internal const int LongueurMaxSaisie = 256;
+
     /// <summary>
     /// Valide le texte tapé : nombre accepté (borné), texte invalide
     /// = retour à la dernière valeur. Les séparateurs de milliers
@@ -735,6 +807,19 @@ public class NumericUpDownCustom : Control
     private void CommitText()
     {
         if (_valueBox == null) return;
+        // Plafond de saisie (v59, lot 3B — rapport sécurité §3.10,
+        // même famille que les champs date/heure du lot 2) : le
+        // MaxLength du template borne la frappe et le collage ;
+        // ce garde couvre les poses programmatiques du texte du
+        // champ interne (template consommateur, FindName) : au-delà
+        // du plafond, la saisie est invalide sans lancer le parse
+        // (restauration de la valeur), jamais tronquée puis parsée
+        // en silence.
+        if (_valueBox.Text.Length > LongueurMaxSaisie)
+        {
+            SyncTextFromValue();
+            return;
+        }
         if (double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed)
             && double.IsFinite(parsed))
         {
@@ -818,14 +903,14 @@ public class NumericUpDownCustom : Control
         MouseEnter -= Control_MouseEnter;
         MouseLeave -= Control_MouseLeave;
 
-        _valueBox = Template.FindName("valueBox", this) as Controls.TextBox;
-        _prefixText = Template.FindName("prefixText", this) as Controls.TextBlock;
-        _suffixText = Template.FindName("suffixText", this) as Controls.TextBlock;
-        _upButton = Template.FindName("upButton", this) as RepeatButton;
-        _downButton = Template.FindName("downButton", this) as RepeatButton;
-        _upSymbol = Template.FindName("upSymbol", this) as Path;
-        _downSymbol = Template.FindName("downSymbol", this) as Path;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
+        _valueBox = GetTemplateChild("PART_ValueBox") as Controls.TextBox;
+        _prefixText = GetTemplateChild("PART_PrefixText") as Controls.TextBlock;
+        _suffixText = GetTemplateChild("PART_SuffixText") as Controls.TextBlock;
+        _upButton = GetTemplateChild("PART_UpButton") as RepeatButton;
+        _downButton = GetTemplateChild("PART_DownButton") as RepeatButton;
+        _upSymbol = GetTemplateChild("PART_UpSymbol") as Path;
+        _downSymbol = GetTemplateChild("PART_DownSymbol") as Path;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
 
         if (_valueBox != null)
         {
@@ -844,7 +929,7 @@ public class NumericUpDownCustom : Control
         SyncTextFromValue();
         SyncSymbols();
         RefreshNeon();
-        AttachBadge(Template.FindName("fieldGrid", this) as Controls.Grid);
+        AttachBadge(GetTemplateChild("PART_RootGrid") as Controls.Grid);
         RefreshStepButtons();
         RefreshAffixes();
     }
@@ -982,7 +1067,7 @@ public class NumericUpDownCustom : Control
     /// Maintenant, quand Width est Auto, la largeur désirée est
     /// MinWidth (200 par défaut, RA5.7), quelle que soit la
     /// contrainte : le contenu ne pilote plus jamais la
-    /// largeur, le nombre défile dans le champ interne (valueBox, NoWrap + défilement sans barre, posé dans le template). Width explicite : inchangé (le
+    /// largeur, le nombre défile dans le champ interne (PART_ValueBox, NoWrap + défilement sans barre, posé dans le template). Width explicite : inchangé (le
     /// système de layout l'applique). Parent qui étire
     /// (Stretch) : inchangé (l'arrangement impose la largeur
     /// du parent, fixe elle aussi). Hauteur : inchangée.
@@ -1003,289 +1088,6 @@ public class NumericUpDownCustom : Control
         if (!double.IsNaN(width)) return largeurBase;
         if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
         return minWidth;
-    }
-
-    #endregion
-
-    #region Template
-
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : DEUX couches superposées.
-        // - "glowBorder" : le fond + la bordure du champ (c'est elle
-        //   qui porte la lueur néon).
-        // - "grid" : le contenu (champ + boutons), SANS effet
-        //   -> reste net et lisible.
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "fieldGrid";
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // Grille de contenu : [champ | boutons].
-        // Marge = le Padding du contrôle (rien ne touche les coins arrondis).
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory colText = new(typeof(ColumnDefinition));
-        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colButtons = new(typeof(ColumnDefinition));
-        colButtons.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        grid.AppendChild(colText);
-        grid.AppendChild(colButtons);
-
-        // Champ nombre (vrai TextBox, transparent, sans bordure).
-        // Le texte n'est PAS bindé : c'est le code qui le pose
-        // (SyncTextFromValue) et le valide (CommitText).
-        // Sous-grille : préfixe | valeur | suffixe (3 colonnes).
-        FrameworkElementFactory textGrid = new(typeof(Controls.Grid));
-        textGrid.SetValue(Controls.Grid.ColumnProperty, 0);
-        FrameworkElementFactory colPrefix = new(typeof(ColumnDefinition));
-        colPrefix.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        FrameworkElementFactory colValue = new(typeof(ColumnDefinition));
-        colValue.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colSuffix = new(typeof(ColumnDefinition));
-        colSuffix.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        textGrid.AppendChild(colPrefix);
-        textGrid.AppendChild(colValue);
-        textGrid.AppendChild(colSuffix);
-
-        // Préfixe (ex. : "$") : collé à gauche du nombre.
-        FrameworkElementFactory prefixText = new(typeof(Controls.TextBlock));
-        prefixText.Name = "prefixText";
-        prefixText.SetValue(Controls.Grid.ColumnProperty, 0);
-        prefixText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        prefixText.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
-        prefixText.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Prefix)) { RelativeSource = templatedParent });
-        prefixText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        prefixText.SetBinding(
-            Controls.TextBlock.FontFamilyProperty,
-            new WPF.Data.Binding(nameof(FontFamily)) { RelativeSource = templatedParent });
-        prefixText.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        // Suffixe (ex. : "kg") : collé à droite du nombre.
-        FrameworkElementFactory suffixText = new(typeof(Controls.TextBlock));
-        suffixText.Name = "suffixText";
-        suffixText.SetValue(Controls.Grid.ColumnProperty, 2);
-        suffixText.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        suffixText.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 0, 0, 0));
-        suffixText.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Suffix)) { RelativeSource = templatedParent });
-        suffixText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        suffixText.SetBinding(
-            Controls.TextBlock.FontFamilyProperty,
-            new WPF.Data.Binding(nameof(FontFamily)) { RelativeSource = templatedParent });
-        suffixText.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-
-        FrameworkElementFactory valueBox = new(typeof(Controls.TextBox));
-        valueBox.Name = "valueBox";
-        valueBox.SetValue(Controls.Grid.ColumnProperty, 1);
-        valueBox.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        valueBox.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        valueBox.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
-        // Taille fixe (v58) : le nombre défile horizontalement
-        // dans le champ interne au lieu d'élargir le contrôle
-        // (voir MeasureOverride) — pas de retour à la ligne, pas
-        // de barre de défilement visible, comme le champ révélé
-        // du PasswordRevealCustom.
-        valueBox.SetValue(Controls.TextBox.TextWrappingProperty, TextWrapping.NoWrap);
-        valueBox.SetValue(Controls.TextBox.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
-        valueBox.SetValue(KeyboardNavigation.IsTabStopProperty, false);
-        valueBox.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        valueBox.SetBinding(
-            Controls.Control.FontFamilyProperty,
-            new WPF.Data.Binding(nameof(FontFamily)) { RelativeSource = templatedParent });
-        valueBox.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        valueBox.SetBinding(
-            Controls.Control.FontStyleProperty,
-            new WPF.Data.Binding(nameof(FontStyle)) { RelativeSource = templatedParent });
-        valueBox.SetBinding(
-            Controls.Control.FontWeightProperty,
-            new WPF.Data.Binding(nameof(FontWeight)) { RelativeSource = templatedParent });
-        valueBox.SetBinding(
-            Controls.Control.FontStretchProperty,
-            new WPF.Data.Binding(nameof(FontStretch)) { RelativeSource = templatedParent });
-        valueBox.SetBinding(
-            Controls.Control.VerticalContentAlignmentProperty,
-            new WPF.Data.Binding(nameof(VerticalContentAlignment)) { RelativeSource = templatedParent });
-        valueBox.SetBinding(
-            Controls.Control.HorizontalContentAlignmentProperty,
-            new WPF.Data.Binding(nameof(HorizontalContentAlignment)) { RelativeSource = templatedParent });
-
-        // Colonne des boutons : + en haut, − en bas.
-        FrameworkElementFactory buttonsGrid = new(typeof(Controls.Grid));
-        buttonsGrid.SetValue(Controls.Grid.ColumnProperty, 1);
-        buttonsGrid.SetValue(FrameworkElement.WidthProperty, 28.0);
-
-        FrameworkElementFactory rowUp = new(typeof(RowDefinition));
-        rowUp.SetValue(RowDefinition.HeightProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory rowDown = new(typeof(RowDefinition));
-        rowDown.SetValue(RowDefinition.HeightProperty, new GridLength(1, GridUnitType.Star));
-        buttonsGrid.AppendChild(rowUp);
-        buttonsGrid.AppendChild(rowDown);
-
-        // RepeatButton : maintenir le bouton répète le clic.
-        FrameworkElementFactory upButton = new(typeof(RepeatButton));
-        upButton.Name = "upButton";
-        upButton.SetValue(Controls.Grid.RowProperty, 0);
-        upButton.SetValue(FrameworkElement.FocusableProperty, false);
-        upButton.SetValue(Controls.Control.TemplateProperty, BuildStepButtonTemplate());
-        // Symbole dessiné (Path 10 x 10, nouveau v53, V3) : la
-        // géométrie est posée en code par SyncSymbols (triangles par
-        // défaut), la couleur suit Foreground. Centré dans le bouton.
-        FrameworkElementFactory upSymbol = new(typeof(Path));
-        upSymbol.Name = "upSymbol";
-        upSymbol.SetValue(Path.DataProperty, Geometry.Parse("M 1,8 L 5,1 L 9,8 Z"));
-        upSymbol.SetValue(FrameworkElement.WidthProperty, 10.0);
-        upSymbol.SetValue(FrameworkElement.HeightProperty, 10.0);
-        upSymbol.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        upSymbol.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        upSymbol.SetBinding(
-            Path.FillProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        upButton.AppendChild(upSymbol);
-
-        FrameworkElementFactory downButton = new(typeof(RepeatButton));
-        downButton.Name = "downButton";
-        downButton.SetValue(Controls.Grid.RowProperty, 1);
-        downButton.SetValue(FrameworkElement.FocusableProperty, false);
-        downButton.SetValue(Controls.Control.TemplateProperty, BuildStepButtonTemplate());
-        FrameworkElementFactory downSymbol = new(typeof(Path));
-        downSymbol.Name = "downSymbol";
-        downSymbol.SetValue(Path.DataProperty, Geometry.Parse("M 1,2 L 5,9 L 9,2 Z"));
-        downSymbol.SetValue(FrameworkElement.WidthProperty, 10.0);
-        downSymbol.SetValue(FrameworkElement.HeightProperty, 10.0);
-        downSymbol.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        downSymbol.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        downSymbol.SetBinding(
-            Path.FillProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        downButton.AppendChild(downSymbol);
-
-        buttonsGrid.AppendChild(upButton);
-        buttonsGrid.AppendChild(downButton);
-
-        textGrid.AppendChild(prefixText);
-        textGrid.AppendChild(valueBox);
-        textGrid.AppendChild(suffixText);
-        grid.AppendChild(textGrid);
-        grid.AppendChild(buttonsGrid);
-        rootGrid.AppendChild(border);
-        rootGrid.AppendChild(grid);
-
-        Controls.ControlTemplate template = new(typeof(NumericUpDownCustom));
-        template.VisualTree = rootGrid;
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
-        {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
-
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "fieldGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
-
-    /// <summary>
-    /// Template des boutons + / − : fond transparent, léger voile
-    /// blanc au survol (comme le bouton œil). La flèche est le
-    /// Contenu du bouton, affichée par le ContentPresenter.
-    /// </summary>
-    private static Controls.ControlTemplate BuildStepButtonTemplate()
-    {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "stepButtonBorder";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-
-        // NOTE : "Content" en chaîne, pas nameof(Content) : la classe
-        // NumericUpDownCustom n'a pas de propriété Content (c'est le
-        // RepeatButton, le TemplatedParent de ce template, qui l'a).
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding("Content")
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        border.AppendChild(presenter);
-
-        Controls.ControlTemplate template = new(typeof(RepeatButton));
-        template.VisualTree = border;
-
-        // Survol : léger voile gris (visible sur fond clair : le champ est blanc par défaut).
-        Trigger hoverTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        hoverTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "stepButtonBorder",
-            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00))
-        });
-        template.Triggers.Add(hoverTrigger);
-
-        return template;
     }
 
     #endregion

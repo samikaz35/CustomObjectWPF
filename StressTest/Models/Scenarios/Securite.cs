@@ -910,9 +910,14 @@ public sealed class Sec11NullsTexte : ScenarioBase
             recherche.Text = v!; recherche.Watermark = v!;
             await ctx.PomperAsync();
 
+            // v59 (lot 3) : Password n'est jamais null (CLR
+            // alignée PasswordBox natif, null posé = vide) et
+            // sa valeur n'est jamais journalisée : longueurs.
             ctx.Journal($"{etiquette} : TextBox.Text=[{tb.Text}] (null={tb.Text == null}), IsValid={tb.IsValid}, " +
-                $"PasswordBox.Password null={pwd.Password == null}, Reveal.Password null={reveal.Password == null}, " +
+                $"PasswordBox {pwd.Password.Length} car., Reveal {reveal.Password.Length} car., " +
                 $"RichTextBox.Text=[{rtb.Text}], WordCount={rtb.WordCount}");
+            ctx.Verifier(pwd.Password != null && reveal.Password != null,
+                "Password ne doit jamais être null après pose (null = vide, contrat v59).");
             ctx.Verifier(tb.Text != null, $"TextBox.Text ne doit jamais être null après pose de {etiquette}.");
             ctx.Verifier(tb.IsValid, $"Sans masque (InputMask={etiquette}), IsValid doit rester True.");
             foreach (FrameworkElement c in new FrameworkElement[] { tb, pwd, reveal, combo, carte, expander, tags, picker, rtb, recherche })
@@ -1303,8 +1308,16 @@ public sealed class Sec16PasswordBoxLimites : ScenarioBase
         ctx.Verifier(pwd.IsVisible, "Le contrôle doit survivre à PasswordChar='\\0'.");
         pwd.PasswordChar = '●';
 
-        // Password en clair par conception (DP TwoWay v56) : constat journalisé.
-        ctx.Journal($"Constat : Password est lisible en clair via la propriété ([{pwd.Password}]) — par conception v56 (bindable), à connaître avant de l'utiliser pour de vrais secrets.");
+        // Contrat v59 (lot 3) : Password est une CLR non
+        // bindable stockée en SecureString ; la lecture en code
+        // reste possible (comme le natif) mais la valeur n'est
+        // jamais journalisée — longueur et copie seulement.
+        using (System.Security.SecureString copie = pwd.SecurePassword)
+        {
+            ctx.Journal($"Constat v59 : SecurePassword {copie.Length} car., PasswordProperty absente={typeof(PasswordBoxCustom).GetField("PasswordProperty") == null} (non bindable, comme le natif).");
+            ctx.Verifier(copie.Length == pwd.Password.Length,
+                "SecurePassword doit porter la même longueur que Password.");
+        }
 
         // PasswordReveal W14 : MaxLength=4, Password 8 posé en
         // code — DP et champs internes à 8, bascule œil sans perte.
@@ -1324,13 +1337,15 @@ public sealed class Sec16PasswordBoxLimites : ScenarioBase
         reveal.IsPasswordRevealed = true;
         await ctx.PomperAsync();
         Controls.TextBox? boiteClaire = SecAide.TrouverEnfant<Controls.TextBox>(reveal);
-        ctx.Journal($"Révélé : TextBox interne trouvé={boiteClaire != null}, texte=[{boiteClaire?.Text}], Strength={reveal.Strength}.");
+        ctx.Journal($"Révélé : TextBox interne trouvé={boiteClaire != null}, {boiteClaire?.Text.Length} car. (valeur jamais journalisée), Strength={reveal.Strength}.");
         reveal.IsPasswordRevealed = false;
         await ctx.PomperAsync();
-        ctx.Journal($"Remasqué : Password toujours [{reveal.Password}], IsPasswordRevealed={reveal.IsPasswordRevealed}.");
+        ctx.Journal($"Remasqué : {reveal.Password.Length} car., clair interne {boiteClaire?.Text.Length} car. (0 attendu, v59), IsPasswordRevealed={reveal.IsPasswordRevealed}.");
         ctx.Verifier(reveal.Password == "Visible123!", "La bascule révélation ne doit pas altérer le mot de passe.");
+        ctx.Verifier(boiteClaire != null && boiteClaire.Text.Length == 0,
+            "Au masquage, le TextBox interne ne doit plus retenir le texte clair (v59, lot 3).");
         ctx.Verifier(reveal.Strength >= PasswordStrength.Good,
-            $"« Visible123! » (11 car., 4 types) devrait être au moins Good, obtenu {reveal.Strength}.");
+            $"Mot de passe de 11 car. / 4 types : force au moins Good attendue, obtenu {reveal.Strength}.");
     }
 }
 

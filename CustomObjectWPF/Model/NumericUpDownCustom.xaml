@@ -1,0 +1,167 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- NumericUpDownCustom — template par défaut (v59, lot 3B).
+         Remplace l'ancien BuildTemplate() en code
+         (FrameworkElementFactory) : même structure (deux couches
+         superposées : bordure Néon + contenu ; contenu = champ
+         [préfixe | valeur | suffixe] + colonne des boutons + / −),
+         mêmes liaisons, mêmes triggers dans le même ordre (focus
+         clavier, puis désactivé). Le texte du champ n'est PAS lié :
+         c'est le code qui le pose (SyncTextFromValue) et le valide
+         (CommitText), comme avant.
+
+         Ajout du lot 3B (sécurité, rapport §3.10 — dernier item
+         ouvert pour les champs) : MaxLength=256 sur
+         PART_ValueBox, aligné sur le plafond du Format — la
+         frappe et le collage sont bornés (les poses
+         programmatiques de SyncTextFromValue ne le sont pas :
+         l'affichage formaté reste entier). CommitText refuse en
+         plus toute saisie de plus de 256 caractères sans la
+         parser (restauration, jamais troncature silencieuse).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans NumericUpDownCustom.cs) :
+           PART_RootGrid    : Grid racine (le badge y est ajouté
+                              en code, en surimpression)
+           PART_GlowBorder  : Border fond/bordure (porte le Néon ;
+                              bordure de focus par trigger)
+           PART_PrefixText  : TextBlock du préfixe (visibilité en
+                              code : masqué quand Prefix est vide)
+           PART_ValueBox    : TextBox de la valeur (texte posé et
+                              validé en code ; flèches/Entrée en
+                              code)
+           PART_SuffixText  : TextBlock du suffixe (visibilité en
+                              code, comme le préfixe)
+           PART_UpButton    : RepeatButton + (clic en code,
+                              visibilité en code)
+           PART_DownButton  : RepeatButton − (idem)
+           PART_UpSymbol    : Path du symbole + (géométrie posée
+                              en code par SyncSymbols selon
+                              Symbols ; triangles par défaut ici)
+           PART_DownSymbol  : Path du symbole − (idem)
+           PART_StepButtonBorder : Border du sous-template des
+                              boutons + / − (voile de survol par
+                              trigger, ci-dessous) -->
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <!-- Sous-template des boutons + / − : fond transparent, léger
+         voile noir au survol (#1F000000, visible sur le fond blanc
+         par défaut du champ). Le symbole (Path) est le contenu du
+         bouton, affiché par le ContentPresenter. -->
+    <ControlTemplate x:Key="NumericStepButtonTemplate" TargetType="RepeatButton">
+        <Border x:Name="PART_StepButtonBorder" Background="Transparent">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="PART_StepButtonBorder" Property="Background" Value="#1F000000"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style TargetType="{x:Type local:NumericUpDownCustom}" BasedOn="{StaticResource {x:Type Control}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:NumericUpDownCustom}">
+                    <Grid x:Name="PART_RootGrid">
+                        <Border x:Name="PART_GlowBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
+                        <!-- Contenu : [champ | boutons]. Marge = le Padding
+                             du contrôle (rien ne touche les coins arrondis). -->
+                        <Grid Margin="{TemplateBinding Padding}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <!-- Champ nombre : préfixe | valeur | suffixe. -->
+                            <Grid Grid.Column="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="PART_PrefixText" Grid.Column="0"
+                                           VerticalAlignment="Center" Margin="0,0,4,0"
+                                           Text="{TemplateBinding Prefix}"
+                                           Foreground="{TemplateBinding Foreground}"
+                                           FontFamily="{TemplateBinding FontFamily}"
+                                           FontSize="{TemplateBinding FontSize}"/>
+                                <!-- Taille fixe (v58) : le nombre défile
+                                     horizontalement dans le champ au lieu
+                                     d'élargir le contrôle (MeasureOverride) —
+                                     pas de retour à la ligne, pas de barre
+                                     visible. MaxLength 256 (v59, lot 3B) :
+                                     voir l'en-tête du fichier. -->
+                                <TextBox x:Name="PART_ValueBox" Grid.Column="1"
+                                         Background="Transparent" BorderThickness="0" Padding="0"
+                                         TextWrapping="NoWrap" HorizontalScrollBarVisibility="Hidden"
+                                         KeyboardNavigation.IsTabStop="False" MaxLength="256"
+                                         Foreground="{TemplateBinding Foreground}"
+                                         FontFamily="{TemplateBinding FontFamily}"
+                                         FontSize="{TemplateBinding FontSize}"
+                                         FontStyle="{TemplateBinding FontStyle}"
+                                         FontWeight="{TemplateBinding FontWeight}"
+                                         FontStretch="{TemplateBinding FontStretch}"
+                                         VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                         HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                                <TextBlock x:Name="PART_SuffixText" Grid.Column="2"
+                                           VerticalAlignment="Center" Margin="4,0,0,0"
+                                           Text="{TemplateBinding Suffix}"
+                                           Foreground="{TemplateBinding Foreground}"
+                                           FontFamily="{TemplateBinding FontFamily}"
+                                           FontSize="{TemplateBinding FontSize}"/>
+                            </Grid>
+                            <!-- Colonne des boutons : + en haut, − en bas.
+                                 RepeatButton : maintenir répète le clic. -->
+                            <Grid Grid.Column="1" Width="28">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <RepeatButton x:Name="PART_UpButton" Grid.Row="0" Focusable="False"
+                                              Template="{StaticResource NumericStepButtonTemplate}">
+                                    <Path x:Name="PART_UpSymbol" Data="M 1,8 L 5,1 L 9,8 Z"
+                                          Width="10" Height="10"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Fill="{TemplateBinding Foreground}"/>
+                                </RepeatButton>
+                                <RepeatButton x:Name="PART_DownButton" Grid.Row="1" Focusable="False"
+                                              Template="{StaticResource NumericStepButtonTemplate}">
+                                    <Path x:Name="PART_DownSymbol" Data="M 1,2 L 5,9 L 9,2 Z"
+                                          Width="10" Height="10"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Fill="{TemplateBinding Foreground}"/>
+                                </RepeatButton>
+                            </Grid>
+                        </Grid>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie. -->
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Désactivé : champ estompé. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_RootGrid" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

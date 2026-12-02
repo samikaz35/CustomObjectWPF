@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:1659 le 2026-12-02 — adaptations : plafond de pixels teintés (v59, lot 2C : 4 Mpx), verbatim sauf visibilité.
-// Extrait de Common.cs:1693 le 2026-12-02 — adaptations : verbatim sauf visibilité (garde anti-bombe de décompression).
-// Extrait de Common.cs:1707 le 2026-12-02 — adaptations : verbatim sauf visibilité (même boucle que les anciens sites).
-// Extrait de Common.cs:1727 le 2026-12-02 — adaptations : verbatim sauf visibilité (même verdict que l'ancien scan Button).
+// Extrait de Common.cs:1661 le 2026-12-02 — adaptations : plafond de pixels teintés (v59, lot 2C : 4 Mpx), verbatim sauf visibilité.
+// Extrait de Common.cs:1695 le 2026-12-02 — adaptations : verbatim sauf visibilité (garde anti-bombe de décompression).
+// Extrait de Common.cs:1709 le 2026-12-02 — adaptations : verbatim sauf visibilité (même boucle que les anciens sites).
+// Extrait de Common.cs:1729 le 2026-12-02 — adaptations : verbatim sauf visibilité (même verdict que l'ancien scan Button).
 
 #nullable enable
 

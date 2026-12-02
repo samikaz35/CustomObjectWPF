@@ -39,6 +39,12 @@ public partial class LoginWindow : Window
 
     private void VerifierChamps()
     {
+        // Patron mot de passe v59 : Password n'est pas bindable
+        // (comme le PasswordBox natif) — on réagit à
+        // PasswordChanged (Champ_Change) et on lit la valeur en
+        // code, au moment du besoin. SecurePassword donnerait
+        // une copie SecureString si un vrai secret devait
+        // voyager sans passer par une string.
         btnConnexion.IsEnabled =
             !string.IsNullOrWhiteSpace(txtUtilisateur.Text) &&
             !string.IsNullOrEmpty(txtMotDePasse.Password);

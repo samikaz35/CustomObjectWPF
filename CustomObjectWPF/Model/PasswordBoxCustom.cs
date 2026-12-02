@@ -4,6 +4,8 @@ using Microsoft.Win32;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Security;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,38 +29,37 @@ namespace CustomObjectWPF.Model;
 /// en hériter (erreur CS0509 : "cannot derive from sealed type").
 /// Ce contrôle est donc un wrapper : il hérite de Control et contient
 /// un vrai PasswordBox dans son template.
-/// Bonus par rapport au PasswordBox classique : Password est exposé
-/// comme DependencyProperty, donc BINDABLE en XAML et lié en TwoWay
-/// par défaut (v56) : la frappe met à jour la source du Binding
-/// (le PasswordBox d'origine ne le permet pas, par sécurité).
-/// PasswordChar et MaxLength
-/// sont relayés au champ interne.
+/// Mot de passe aligné sur le PasswordBox de WPF (v59, lot 3) :
+/// Password est une propriété CLR NON bindable (il n'y a plus de
+/// PasswordProperty) — un Binding posé dessus n'a aucun effet, comme
+/// sur le PasswordBox natif. On lit le mot de passe en code
+/// (Password, ou SecurePassword pour une copie SecureString), on
+/// réagit avec l'événement PasswordChanged, on vide avec Clear().
+/// En interne, le mot de passe vit dans un SecureString ; les
+/// chaînes transitoires inévitables sont documentées sur Password.
+/// PasswordChar et MaxLength sont relayés au champ interne.
+/// Template en XAML (Model/PasswordBoxCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
+/// le contrat du template (voir [TemplatePart] ci-dessous).
 /// </summary>
+[TemplatePart(Name = "PART_FieldGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_Watermark", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_InnerPwd", Type = typeof(Controls.PasswordBox))]
 public class PasswordBoxCustom : Control
 {
-    #region Dependency Properties
-
-    /// <summary>
-    /// Le mot de passe. Bindable (contrairement au PasswordBox
-    /// d'origine) et lié en TwoWay par défaut (nouveau v56) :
-    /// Password="{Binding MotDePasse}" met à jour la source à chaque
-    /// frappe, sans avoir à écrire Mode=TwoWay. Synchronisé dans les
-    /// deux sens avec le champ interne (la frappe pose la valeur
-    /// avec SetCurrentValue, donc le Binding survit).
-    /// Posé en code (ou par Binding) plus long que MaxLength, il
-    /// est conservé tel quel et affiché en entier : c'est le
-    /// précédent du PasswordBox WPF, où MaxLength contraint la
-    /// frappe et le collage, pas les poses en code (v58, W14 —
-    /// voir MaxLength).
-    /// </summary>
-    public static readonly DependencyProperty PasswordProperty =
-        DependencyProperty.Register(
-            nameof(Password),
-            typeof(string),
+    // v59 : le template vit en XAML (Model/PasswordBoxCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur PasswordBoxCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static PasswordBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
             typeof(PasswordBoxCustom),
-            new FrameworkPropertyMetadata(string.Empty,
-                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnPasswordChanged));
+            new FrameworkPropertyMetadata(typeof(PasswordBoxCustom)));
+    }
+
+    #region Dependency Properties
 
     /// <summary>
     /// Coins arrondis du champ. 0 = rectangle vif.
@@ -159,6 +160,13 @@ public class PasswordBoxCustom : Control
     private static bool DepasseMaxLength(string? password, int maxLength) =>
         maxLength > 0 && (password?.Length ?? 0) > maxLength;
 
+    // Même verdict à partir de la seule longueur (v59, lot 3) :
+    // le chemin SecureString décide de lever la limite du champ
+    // interne sans matérialiser le mot de passe en chaîne.
+    // Logique pure, extraite en test console.
+    internal static bool DepasseMaxLengthLongueur(int longueur, int maxLength) =>
+        maxLength > 0 && longueur > maxLength;
+
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -229,9 +237,11 @@ public class PasswordBoxCustom : Control
     #region Événement PasswordChanged
 
     /// <summary>
-    /// Se déclenche quand Password change (frappe, code ou
-    /// Binding), comme le PasswordBox de WPF. Le mot de passe
-    /// lui-même se lit dans la propriété Password (nouveau v54).
+    /// Se déclenche quand le mot de passe change (frappe, pose en
+    /// code, Clear), comme le PasswordBox de WPF. Poser la même
+    /// valeur ne déclenche rien. Le mot de passe se lit dans
+    /// Password ou SecurePassword (v59, lot 3 : Password n'est
+    /// plus bindable, l'événement est le canal de notification).
     /// En XAML : PasswordChanged="MonMotDePasse_PasswordChanged".
     /// En code : monMotDePasse.PasswordChanged += (s, e) => { string n = monMotDePasse.Password; };
     /// </summary>
@@ -252,11 +262,53 @@ public class PasswordBoxCustom : Control
 
     #region Propriétés
 
+    /// <summary>
+    /// Le mot de passe. Propriété CLR NON bindable (v59, lot 3),
+    /// comme le PasswordBox de WPF : il n'existe pas de
+    /// PasswordProperty, un Binding posé sur Password n'a donc
+    /// aucun effet (le texte clair ne voyage jamais dans une
+    /// source de Binding). Lecture et écriture en code seulement :
+    /// la frappe lève PasswordChanged, Clear() vide le champ.
+    /// Poser null vaut poser "" (le PasswordBox natif ne retourne
+    /// jamais null). Posé plus long que MaxLength, il est conservé
+    /// tel quel et affiché en entier : MaxLength contraint la
+    /// frappe et le collage, pas les poses en code (v58, W14 —
+    /// voir MaxLength).
+    /// Sécurité, en toute honnêteté : le mot de passe est stocké
+    /// dans un SecureString interne et la frappe est adoptée via
+    /// SecurePassword du champ interne, sans chaîne. Trois
+    /// chaînes transitoires restent inévitables : le get de cette
+    /// propriété (une string est immuable et non effaçable — pour
+    /// un vrai secret, préfère SecurePassword), la pose dans le
+    /// PasswordBox interne (son API n'accepte qu'une string) et
+    /// le match CustomRegex (Regex exige une string ; borné à
+    /// 100 000 caractères). Aucune n'est journalisée.
+    /// Patron MVVM : un attached behavior côté app qui écoute
+    /// PasswordChanged et pousse SecurePassword (ou Password)
+    /// dans le ViewModel — la librairie n'impose aucun helper
+    /// qui retiendrait le clair par défaut (exemple au README).
+    /// </summary>
     public string Password
     {
-        get => (string)GetValue(PasswordProperty);
-        set => SetValue(PasswordProperty, value);
+        get => ExtraireMotDePasseTransitoire();
+        set => PoserMotDePasse(SecurePasswordHelper.CreerSecureString(value), synchroniserInterne: true);
     }
+
+    /// <summary>
+    /// Copie défensive du mot de passe en SecureString (v59,
+    /// lot 3), comme PasswordBox.SecurePassword : chaque lecture
+    /// retourne une copie indépendante — la modifier ou la
+    /// disposer ne touche pas le mot de passe du contrôle.
+    /// L'appelant possède la copie (using / Dispose).
+    /// </summary>
+    public SecureString SecurePassword => SecurePasswordHelper.CopierSecureString(_motDePasseSecurise);
+
+    /// <summary>
+    /// Vide le mot de passe (champ interne inclus), comme
+    /// PasswordBox.Clear(). Lève PasswordChanged si le champ
+    /// n'était pas déjà vide.
+    /// </summary>
+    public void Clear() => PoserMotDePasse(new SecureString(), synchroniserInterne: true);
 
     public CornerRadius CornerRadius
     {
@@ -373,6 +425,12 @@ public class PasswordBoxCustom : Control
     #region Champs
 
     private Controls.PasswordBox? _innerPwd;
+    private Controls.TextBlock? _watermark;
+
+    // Le mot de passe, en SecureString (v59, lot 3) : jamais
+    // stocké en string ni dans une DependencyProperty. Remplacé
+    // (et l'ancien disposé) à chaque changement effectif.
+    private SecureString _motDePasseSecurise = new();
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
@@ -419,24 +477,12 @@ public class PasswordBoxCustom : Control
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
-        Template = BuildTemplate();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
     #endregion
 
     #region Callbacks
-
-    private static void OnPasswordChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is PasswordBoxCustom c)
-        {
-            c.SyncPasswordToInner();
-            c.ValidateCustomRegex();
-            if (!SilentUpdate.IsSilent) c.RaiseEvent(new RoutedEventArgs(PasswordChangedEvent, c));
-        }
-    }
-
 
     /// <summary>
     /// Regex personnalisé (nouveau v46) : ta propre règle pour le
@@ -635,13 +681,13 @@ public class PasswordBoxCustom : Control
             IsRegexValid = true;
             RegexError = null;
         }
-        else if (string.IsNullOrEmpty(Password))
+        else if (LongueurMotDePasse == 0)
         {
             IsValid = true;
             IsRegexValid = true;
             RegexError = null;
         }
-        else if (Password.Length > LongueurMaxTexteRegex)
+        else if (LongueurMotDePasse > LongueurMaxTexteRegex)
         {
             // Mot de passe géant (v59, lot 2C) : invalide sans
             // lancer le regex (agrégat par frappe sur le thread
@@ -661,7 +707,7 @@ public class PasswordBoxCustom : Control
             bool matches;
             try
             {
-                matches = _customRegex.IsMatch(Password);
+                matches = _customRegex.IsMatch(ExtraireMotDePasseTransitoire());
             }
             catch (RegexMatchTimeoutException)
             {
@@ -702,10 +748,49 @@ public class PasswordBoxCustom : Control
 
     #region Synchronisation
 
+    // Longueur du mot de passe sans le matérialiser (v59, lot 3).
+    private int LongueurMotDePasse => _motDePasseSecurise.Length;
+
+    private string ExtraireMotDePasseTransitoire() =>
+        SecurePasswordHelper.ExtrairePrefixe(_motDePasseSecurise, int.MaxValue);
+
+    // Pose centrale (v59, lot 3) : remplace le SecureString si
+    // la valeur change vraiment (même valeur = aucun événement,
+    // comme l'ancien callback DP), synchronise le champ interne
+    // au besoin, rafraîchit le watermark, revalide, puis lève
+    // PasswordChanged (sauf SilentUpdate, comme avant).
+    // nouveau est consommé : disposé si inchangé, adopté sinon.
+    private void PoserMotDePasse(SecureString nouveau, bool synchroniserInterne)
+    {
+        if (SecurePasswordHelper.SecureStringsEgaux(_motDePasseSecurise, nouveau))
+        {
+            nouveau.Dispose();
+            if (synchroniserInterne) SyncPasswordToInner();
+            RefreshWatermark();
+            return;
+        }
+        _motDePasseSecurise.Dispose();
+        _motDePasseSecurise = nouveau;
+        if (synchroniserInterne) SyncPasswordToInner();
+        RefreshWatermark();
+        ValidateCustomRegex();
+        if (!SilentUpdate.IsSilent) RaiseEvent(new RoutedEventArgs(PasswordChangedEvent, this));
+    }
+
+    // Le texte d'aide n'apparaît que champ vide. Piloté en code
+    // (v59, lot 3) : l'ancien trigger lisait la DP Password,
+    // qui n'existe plus — la longueur du SecureString suffit,
+    // sans matérialiser le mot de passe.
+    private void RefreshWatermark()
+    {
+        if (_watermark != null)
+            _watermark.Visibility = LongueurMotDePasse == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     /// <summary>
-    /// Copie Password dans le champ interne (si différent).
-    /// Appelé quand Password change en code, quand MaxLength
-    /// change, et au chargement du template.
+    /// Copie le mot de passe dans le champ interne (si différent,
+    /// comparé en SecureString). Appelé quand Password change en
+    /// code, quand MaxLength change, et au chargement du template.
     /// Précédent WPF (v58, W14) : un mot de passe posé en code
     /// plus long que MaxLength s'affiche en entier — MaxLength ne
     /// contraint que la frappe. Pour que la pose ne soit pas
@@ -713,28 +798,29 @@ public class PasswordBoxCustom : Control
     /// temps de la pose (SetCurrentValue : le Binding de
     /// MaxLength survit), puis remise. La frappe suivante est
     /// alors bloquée / tronquée par le champ interne, comme un
-    /// PasswordBox natif, et InnerPwd_PasswordChanged
-    /// resynchronise la propriété sur le contenu réel du champ.
+    /// PasswordBox natif, et InnerPwd_PasswordChanged adopte le
+    /// contenu réel du champ. La pose elle-même passe par une
+    /// chaîne transitoire : l'API du PasswordBox natif n'a pas
+    /// de poseur SecureString (voir Password).
     /// </summary>
     private void SyncPasswordToInner()
     {
-        if (_isSyncing) return;
+        if (_isSyncing || _innerPwd == null) return;
+        using SecureString copieInterne = _innerPwd.SecurePassword;
+        if (SecurePasswordHelper.SecureStringsEgaux(copieInterne, _motDePasseSecurise)) return;
         _isSyncing = true;
         try
         {
-            string pwd = Password ?? string.Empty;
-            if (_innerPwd != null && _innerPwd.Password != pwd)
+            string pwd = ExtraireMotDePasseTransitoire();
+            if (DepasseMaxLengthLongueur(LongueurMotDePasse, MaxLength))
             {
-                if (DepasseMaxLength(pwd, MaxLength))
-                {
-                    _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, 0);
-                    _innerPwd.Password = pwd;
-                    _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, MaxLength);
-                }
-                else
-                {
-                    _innerPwd.Password = pwd;
-                }
+                _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, 0);
+                _innerPwd.Password = pwd;
+                _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, MaxLength);
+            }
+            else
+            {
+                _innerPwd.Password = pwd;
             }
         }
         finally
@@ -745,21 +831,11 @@ public class PasswordBoxCustom : Control
 
     private void InnerPwd_PasswordChanged(object sender, RoutedEventArgs e)
     {
-        if (_isSyncing) return;
-        if (_innerPwd == null) return;
-        _isSyncing = true;
-        try
-        {
-            // SetCurrentValue : la frappe met à jour la source du
-            // Binding TwoWay sur Password au lieu de le détruire.
-            SetCurrentValue(PasswordProperty, _innerPwd.Password);
-        }
-        finally
-        {
-            _isSyncing = false;
-        }
+        if (_isSyncing || _innerPwd == null) return;
+        // Adoption via SecurePassword (copie du champ interne) :
+        // la frappe ne crée aucune chaîne côté librairie.
+        PoserMotDePasse(_innerPwd.SecurePassword, synchroniserInterne: false);
     }
-
 
     #endregion
 
@@ -824,16 +900,18 @@ public class PasswordBoxCustom : Control
         // On se désabonne d'abord (sécurité si le template est réappliqué).
         if (_innerPwd != null) _innerPwd.PasswordChanged -= InnerPwd_PasswordChanged;
 
-        _innerPwd = Template.FindName("innerPwd", this) as Controls.PasswordBox;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
+        _innerPwd = GetTemplateChild("PART_InnerPwd") as Controls.PasswordBox;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _watermark = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
 
         if (_innerPwd != null) _innerPwd.PasswordChanged += InnerPwd_PasswordChanged;
 
         // État initial : la valeur posée en XAML/code avant le
         // chargement doit remplir le champ interne.
         SyncPasswordToInner();
+        RefreshWatermark();
         RefreshNeon();
-        AttachBadge(Template.FindName("fieldGrid", this) as Controls.Grid);
+        AttachBadge(GetTemplateChild("PART_FieldGrid") as Controls.Grid);
     }
 
     /// <summary>
@@ -868,166 +946,6 @@ public class PasswordBoxCustom : Control
         if (!double.IsNaN(width)) return largeurBase;
         if (double.IsNaN(minWidth) || double.IsInfinity(minWidth) || minWidth <= 0) return 200.0;
         return minWidth;
-    }
-
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Bordure externe : c'est elle qui porte Background,
-        // BorderBrush, BorderThickness et CornerRadius. Le champ
-        // interne est transparent et sans bordure.
-        // Grille racine : "glowBorder" (fond + bordure, porte la
-        // lueur néon) derrière le champ interne (texte net).
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "fieldGrid";
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-
-        FrameworkElementFactory innerPwd = new(typeof(Controls.PasswordBox));
-        innerPwd.Name = "innerPwd";
-        innerPwd.SetValue(Controls.Control.BackgroundProperty, Media.Brushes.Transparent);
-        innerPwd.SetValue(Controls.Control.BorderThicknessProperty, new Thickness(0));
-        innerPwd.SetBinding(
-            Controls.Control.ForegroundProperty,
-            new WPF.Data.Binding(nameof(Foreground)) { RelativeSource = templatedParent });
-        innerPwd.SetBinding(
-            Controls.Control.FontFamilyProperty,
-            new WPF.Data.Binding(nameof(FontFamily)) { RelativeSource = templatedParent });
-        innerPwd.SetBinding(
-            Controls.Control.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        innerPwd.SetBinding(
-            Controls.Control.FontStyleProperty,
-            new WPF.Data.Binding(nameof(FontStyle)) { RelativeSource = templatedParent });
-        innerPwd.SetBinding(
-            Controls.Control.FontWeightProperty,
-            new WPF.Data.Binding(nameof(FontWeight)) { RelativeSource = templatedParent });
-        innerPwd.SetBinding(
-            Controls.Control.FontStretchProperty,
-            new WPF.Data.Binding(nameof(FontStretch)) { RelativeSource = templatedParent });
-        // Marge = le Padding du contrôle (le texte ne touche pas les
-        // coins) ; Padding interne à 0 pour ne pas le compter 2 fois.
-        innerPwd.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-        innerPwd.SetValue(Controls.Control.PaddingProperty, new Thickness(0));
-        innerPwd.SetBinding(
-            Controls.Control.VerticalContentAlignmentProperty,
-            new WPF.Data.Binding(nameof(VerticalContentAlignment)) { RelativeSource = templatedParent });
-        innerPwd.SetBinding(
-            Controls.Control.HorizontalContentAlignmentProperty,
-            new WPF.Data.Binding(nameof(HorizontalContentAlignment)) { RelativeSource = templatedParent });
-        innerPwd.SetBinding(
-            Controls.PasswordBox.PasswordCharProperty,
-            new WPF.Data.Binding(nameof(PasswordChar)) { RelativeSource = templatedParent });
-        innerPwd.SetBinding(
-            Controls.PasswordBox.MaxLengthProperty,
-            new WPF.Data.Binding(nameof(MaxLength)) { RelativeSource = templatedParent });
-
-
-        // Texte d'aide : visible seulement quand le champ est vide
-        // (trigger sur Text/Password = ""). Ne capte pas les clics :
-        // on peut cliquer "à travers" pour mettre le focus dans le champ.
-        // Taille = celle du texte (FontSize du contrôle), couleur =
-        // WatermarkColor, toujours un peu transparente (0,6) : la couleur
-        // se choisit, la transparence est fixe (pas de propriété pour ça).
-        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
-        watermark.Name = "watermark";
-        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        // Toujours un peu transparente (0,6), comme un vrai placeholder :
-        // la couleur se choisit avec WatermarkColor, la transparence est fixe.
-        watermark.SetValue(UIElement.OpacityProperty, 0.6);
-        watermark.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        // Aligné avec le curseur : le champ interne a Margin = Padding
-        // et Padding = 0, donc son texte est à 1x Padding. Le watermark
-        // a la même marge (Margin = Padding) et pas de Padding : il
-        // commence exactement au même endroit. (Le Padding.Left ajouté
-        // en v16 le poussait à 2x Padding, trop à droite — retiré.)
-
-        // Le watermark est DERRIÈRE le champ : les points du mot de passe
-        // et le curseur peignent par-dessus, toujours visibles.
-        grid.AppendChild(border);
-        grid.AppendChild(watermark);
-        grid.AppendChild(innerPwd);
-
-        Controls.ControlTemplate template = new(typeof(PasswordBoxCustom));
-        template.VisualTree = grid;
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
-        {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
-
-        // Champ vide : le texte d'aide apparaît.
-        Trigger emptyTrigger = new()
-        {
-            Property = PasswordProperty,
-            Value = ""
-        };
-        emptyTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "watermark",
-            Value = Visibility.Visible
-        });
-        template.Triggers.Add(emptyTrigger);
-
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "fieldGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
     }
 
     #endregion

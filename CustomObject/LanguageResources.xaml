@@ -198,7 +198,7 @@
     <sys:String x:Key="t0238">Concrete case: an email</sys:String>
     <sys:String x:Key="t0239">Use case: an email. Type anything: red border + “This email doesn't look valid”. Type jean@email.com, it passes.</sys:String>
     <sys:String x:Key="t0241">A password field like WPF's, but with a Password you can bind. One card = one property.</sys:String>
-    <sys:String x:Key="t0242">The field as-is, with a password already typed: the dots are black and clearly visible. Password is bound TwoWay by default (v56): Password="{Binding MotDePasse}" pushes typing back to the source with no explicit Mode.</sys:String>
+    <sys:String x:Key="t0242">The field as-is, with a password already typed: the dots are black and clearly visible. Password is not bindable (v59, like the native PasswordBox): read it in code, react to PasswordChanged, or take a SecurePassword copy.</sys:String>
     <sys:String x:Key="t0246">Changes the character hiding the letters. Here, * (asterisk) instead of dots.</sys:String>
     <sys:String x:Key="t0247">MaxLength (PIN code)</sys:String>
     <sys:String x:Key="t0248">Use case: a 4-digit PIN code. MaxLength blocks typing at 4 characters. A longer password set in code is kept and shown in full (WPF precedent): MaxLength constrains typing, not code assignment. Here, 8 dots shown with MaxLength 4.</sys:String>
@@ -208,7 +208,7 @@
     <sys:String x:Key="t0252">Check</sys:String>
     <sys:String x:Key="t0253">Type a password then click Check.</sys:String>
     <sys:String x:Key="t0254">A password field with an eye to see the text. Click the eye to show or hide. One card = one property.</sys:String>
-    <sys:String x:Key="t0255">The field as-is. Click the eye on the right to see the password, click again to hide it. Password is bound TwoWay by default (v56): Password="{Binding MotDePasse}" pushes typing back to the source with no explicit Mode.</sys:String>
+    <sys:String x:Key="t0255">The field as-is. Click the eye on the right to see the password, click again to hide it. Password is not bindable (v59, like the native PasswordBox): read it in code, react to PasswordChanged, or take a SecurePassword copy.</sys:String>
     <sys:String x:Key="t0256">Shows the password from the start (true) or hides it (false, default). Here, true: the text is visible, not the dots. IsPasswordRevealed is bound TwoWay by default (v56): the check box below is bound to the same boolean — check it or click the eye, both follow.</sys:String>
     <sys:String x:Key="t0257">The password reveals while the mouse hovers the field (without clicking). The eye disappears (it's useless then). Hover the field to see.</sys:String>
     <sys:String x:Key="t0259">Changes the eye color. Here, red.</sys:String>
@@ -986,7 +986,9 @@ bool valid = pwd.IsValid; // does the password match your regex?
 bool regexOk = pwd.IsRegexValid; // is your regex legit?
 string? error = pwd.RegexError; // why it isn't
 pwd.PasswordChanged += (s, e) =&gt; VerifierMotDePasse(pwd.Password);
-SeConnecter(pwd.Password); // the password is read in code</sys:String>
+SeConnecter(pwd.Password); // the password is read in code
+using var securise = pwd.SecurePassword; // defensive copy, yours to dispose
+pwd.Clear(); // empties the field</sys:String>
     <sys:String x:Key="t1344">var pwd = new PasswordRevealCustom();
 pwd.Password = "secret";
 pwd.IsPasswordRevealed = false;
@@ -1000,7 +1002,9 @@ pwd.CustomRegex = "(?=.*[A-Z])(?=.*\\d).{10,}";
 bool valid = pwd.IsValid; // does the password match your regex?
 bool regexOk = pwd.IsRegexValid; // is your regex legit?
 string? error = pwd.RegexError; // why it isn't
-pwd.PasswordChanged += (s, e) =&gt; VerifierMotDePasse(pwd.Password);</sys:String>
+pwd.PasswordChanged += (s, e) =&gt; VerifierMotDePasse(pwd.Password);
+using var securise = pwd.SecurePassword; // defensive copy, yours to dispose
+pwd.Clear(); // empties both inner fields</sys:String>
     <sys:String x:Key="b0005">var radio = new RadioButtonCustom();
 radio.Content = "Small";
 radio.GroupName = "Size";
@@ -1147,13 +1151,13 @@ myButton.BadgeBackground = new SolidColorBrush((Color)ColorConverter.ConvertFrom
 myButton.Neon = true;
 myButton.NeonColor = Colors.Cyan;
 myButton.NeonRadius = 20;</sys:String>
-    <sys:String x:Key="b0018">&lt;custom:PasswordBoxCustom Password="secret" PasswordChar="•" PasswordChanged="MotDePasse_PasswordChanged" MaxLength="0"
+    <sys:String x:Key="b0018">&lt;custom:PasswordBoxCustom PasswordChar="•" PasswordChanged="MotDePasse_PasswordChanged" MaxLength="0"
                           Watermark="Password" WatermarkColor="#FF808080"
                           CornerRadius="10" FocusedBorderBrush="DarkBlue"
                           CustomRegex="(?=.*[A-Z])(?=.*\d).{10,}"
                           BadgeText="3" BadgePosition="TopRight" BadgeBackground="#FFE53935" BadgeForeground="White"
                           Neon="True" NeonColor="Cyan" NeonRadius="20" /&gt;</sys:String>
-    <sys:String x:Key="b0019">&lt;custom:PasswordRevealCustom Password="secret" IsPasswordRevealed="False" PasswordChanged="MotDePasse_PasswordChanged" IsPasswordRevealedChanged="Oeil_IsPasswordRevealedChanged" PasswordChar="•"
+    <sys:String x:Key="b0019">&lt;custom:PasswordRevealCustom IsPasswordRevealed="False" PasswordChanged="MotDePasse_PasswordChanged" IsPasswordRevealedChanged="Oeil_IsPasswordRevealedChanged" PasswordChar="•"
                              MaxLength="0" RevealImage="Images/oeil-ouvert.png"
                              HideImage="Images/oeil-ferme.png" EyeColor="Black"
                              EyeHoverColor="Orange" EyeWidth="45" Watermark="Password"

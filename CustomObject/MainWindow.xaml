@@ -1352,6 +1352,11 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource t0051}" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="{DynamicResource t0242}" Style="{StaticResource Description}" />
+                            <!-- v59 (lot 3) : Password="secret" ci-dessous est une pose
+                                 littérale de démo (valeur fictive). Password est une
+                                 propriété CLR non bindable, comme le PasswordBox natif :
+                                 posable en XAML, jamais liée — lecture en code,
+                                 PasswordChanged, SecurePassword, Clear(). -->
                             <custom:PasswordBoxCustom Password="secret" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>

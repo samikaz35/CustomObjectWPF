@@ -7,6 +7,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Security;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -45,9 +47,12 @@ public static class NeonHelper
 
         // Garde géométrique (audit v54, lot G) : un rayon NaN ou
         // négatif n'a pas de sens pour un flou — NaN retombe sur le
-        // défaut 20 (RA5.8.1), négatif sur 0 (pas de flou). Un seul
-        // endroit à protéger : les 31 contrôles passent par ici.
-        double rayon = double.IsFinite(radius) ? Math.Max(0, radius) : 20.0;
+        // défaut 20 (RA5.8.1), négatif sur 0 (pas de flou). Plafond
+        // 256 (v59, lot 3) : un rayon fini énorme (1e9) ne change
+        // plus rien visuellement au-delà de la taille de l'élément
+        // mais coûte un tampon de flou démesuré — borné ici, au
+        // seul endroit où les 31 contrôles passent (RA5.8).
+        double rayon = double.IsFinite(radius) ? Math.Min(256.0, Math.Max(0, radius)) : 20.0;
 
         target.Effect = new DropShadowEffect
         {
@@ -423,7 +428,15 @@ public static class BadgeHelper
             // minimum du mode texte (ils ont pu être écrasés par
             // un passage en mode point juste avant).
             textBlock.Visibility = Visibility.Visible;
-            textBlock.Text = text;
+            // Plafond d'affichage (v59, lot 3) : un BadgeText
+            // géant (données hostiles) coûterait un layout démesuré
+            // pour une pastille de notification. Seul le texte
+            // AFFICHÉ est borné à 256 caractères (coupe sans
+            // casser une paire de substitution) ; la valeur de la
+            // propriété BadgeText de l'hôte n'est jamais touchée.
+            textBlock.Text = text.Length <= 256
+                ? text
+                : text.Substring(0, char.IsHighSurrogate(text[255]) ? 255 : 256);
             badge.MinWidth = TextModeMinSize;
             badge.MinHeight = TextModeMinSize;
             badge.Padding = new Thickness(6, 2, 6, 2);
@@ -1893,5 +1906,92 @@ internal static class IconTintHelper
             }
         }
         return resultat;
+    }
+}
+
+/// <summary>
+/// Helpers SecureString partagés par PasswordBoxCustom et
+/// PasswordRevealCustom (v59, lot 3 — alignement sur le
+/// PasswordBox de WPF). Logique pure : création (null = vide),
+/// égalité sans matérialiser de chaîne (tampons BSTR effacés),
+/// copie défensive, préfixe borné. Aucune valeur n'est jamais
+/// journalisée ici.
+/// </summary>
+internal static class SecurePasswordHelper
+{
+    // Crée un SecureString depuis une chaîne (null = vide). La
+    // chaîne source reste celle de l'appelant : inévitable à
+    // cette frontière, documentée sur Password.
+    internal static SecureString CreerSecureString(string? valeur)
+    {
+        SecureString securise = new();
+        if (valeur != null)
+        {
+            foreach (char c in valeur) securise.AppendChar(c);
+        }
+        return securise;
+    }
+
+    // Égalité de deux SecureString sans créer de chaîne : les
+    // tampons BSTR sont comparés caractère par caractère puis
+    // effacés (ZeroFreeBSTR). Logique pure, extraite en console.
+    internal static bool SecureStringsEgaux(SecureString a, SecureString b)
+    {
+        if (a.Length != b.Length) return false;
+        if (a.Length == 0) return true;
+        IntPtr tamponA = Marshal.SecureStringToBSTR(a);
+        IntPtr tamponB = Marshal.SecureStringToBSTR(b);
+        try
+        {
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (Marshal.ReadInt16(tamponA, i * 2) != Marshal.ReadInt16(tamponB, i * 2))
+                    return false;
+            }
+            return true;
+        }
+        finally
+        {
+            Marshal.ZeroFreeBSTR(tamponA);
+            Marshal.ZeroFreeBSTR(tamponB);
+        }
+    }
+
+    // Copie défensive : nouveau SecureString, mêmes caractères,
+    // tampon intermédiaire effacé. Logique pure, extraite.
+    internal static SecureString CopierSecureString(SecureString source)
+    {
+        SecureString copie = new();
+        if (source.Length == 0) return copie;
+        IntPtr tampon = Marshal.SecureStringToBSTR(source);
+        try
+        {
+            for (int i = 0; i < source.Length; i++)
+                copie.AppendChar((char)Marshal.ReadInt16(tampon, i * 2));
+            return copie;
+        }
+        finally
+        {
+            Marshal.ZeroFreeBSTR(tampon);
+        }
+    }
+
+    // Les maxCaracteres premiers caractères en chaîne transitoire
+    // (bornée : la validation regex ne matérialise jamais un mot
+    // de passe géant). Le tampon BSTR est effacé ; la chaîne
+    // retournée, elle, ne peut pas l'être (voir Password).
+    internal static string ExtrairePrefixe(SecureString source, int maxCaracteres)
+    {
+        int nombre = Math.Min(source.Length, Math.Max(0, maxCaracteres));
+        if (nombre == 0) return string.Empty;
+        IntPtr tampon = Marshal.SecureStringToBSTR(source);
+        try
+        {
+            return Marshal.PtrToStringUni(tampon, nombre) ?? string.Empty;
+        }
+        finally
+        {
+            Marshal.ZeroFreeBSTR(tampon);
+        }
     }
 }

@@ -1,0 +1,717 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using CustomObjectWPF.Model;
+
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
+
+// =====================================================================
+// Scénarios v59 — Lot 3B (conversions XAML champs : NumericUpDown,
+// TagBox).
+//
+// NumericUpDownCustom et TagBoxCustom passent de BuildTemplate() en
+// code à des templates XAML (Model/NumericUpDownCustom.xaml,
+// Model/TagBoxCustom.xaml, DefaultStyleKey, parties PART_...). Le
+// champ de saisie de TagBox devient la partie PART_InputBox du
+// template (avant : créé en code dans OnApplyTemplate). Le
+// sous-template des boutons +/− de Numeric devient la ressource
+// XAML NumericStepButtonTemplate ; le template du bouton X des
+// pastilles TagBox reste en code (pastilles générées, patron
+// Pagination) mais est partagé entre toutes les pastilles.
+//
+// Durcissements du lot prouvés ici : Numeric MaxLength=256 sur le
+// champ interne + garde de CommitText (saisie > 256 refusée sans
+// parse, restauration), CornerRadius assaini (NaN/infini/négatif
+// -> 0, miroir TagBox RA5.8), Prefix/Suffix plafonnés à 256 ;
+// TagBox MaxLength=8192 sur le champ de saisie, Watermark plafonné
+// à 256, collage borné avant allocation (candidat virtuel :
+// sémantique du lot 2C inchangée — 1000 ajouts / 10000 morceaux /
+// 1024 caractères / refusés bornés — prouvée en console par
+// équivalence, re-prouvée ici au runtime sur les cas géants).
+//
+// Les comportements déjà couverts ailleurs (bornes, cultures,
+// molette : VAL-03/VAL-27/SEC-09 ; collages massifs, plafonds :
+// VAL-13/VAL-14/SEC-18) ne sont pas dupliqués : ces scénarios
+// prouvent le template, les parties, les états et les
+// durcissements nouveaux, avec des preuves de câblage minimales.
+//
+// Le harnais ne s'exécute que sous Windows : prouvé ici par
+// compilation + relecture ; le run de Samuel est la preuve
+// d'exécution.
+// =====================================================================
+
+// =====================================================================
+// TPL-09 — NumericUpDownCustom : template XAML, états, durcissements
+// =====================================================================
+public sealed class Tpl09NumericTemplate : ScenarioBase
+{
+    public override string Id => "TPL-09";
+    public override string Groupe => "Templates XAML";
+    public override string Titre => "NumericUpDown : template XAML, parties, saisie bornée 256, restylage";
+    public override string Controle => "NumericUpDownCustom";
+    public override string Description =>
+        "Conversion XAML lot 3B : parties PART_ (racine, bordure, champ, préfixe/suffixe, boutons +/− et " +
+        "symboles), TemplateBinding fond/bordure/coins, synchronisation Value <-> texte (Format), commit " +
+        "valide/invalide, clics +/−, visibilité des boutons, symboles Triangles/PlusMinus/Chevrons/Arrows, " +
+        "sous-template XAML des boutons (survol), focus (bordure FocusedBorderBrush), désactivé 0,5, Néon " +
+        "sur la bordure, badge. Durcissements : MaxLength=256, saisie programmatique > 256 refusée sans " +
+        "parse (restauration), CornerRadius assaini, Prefix/Suffix plafonnés à 256. Restylage sans " +
+        "BasedOn : le code pilote le nouveau template ; sans parties : aucun crash, Néon en repli.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+
+        var n = new NumericUpDownCustom
+        {
+            Width = 260,
+            Minimum = -1000,
+            Maximum = 1000,
+            Increment = 2,
+            Value = 40,
+            Background = Brushes.LightBlue,
+            BorderBrush = Brushes.Gray,
+            FocusedBorderBrush = Brushes.Blue,
+        };
+        panneau.Children.Add(n);
+        await ctx.PomperAsync();
+        n.UpdateLayout();
+
+        // =============================================================
+        // 1) Template appliqué + parties.
+        // =============================================================
+        ctx.Verifier(n.Style != null && n.Template != null, "Numeric : style/template par défaut absent");
+        Grid? racine = ValAide.Partie<Grid>(n, "PART_RootGrid");
+        Border? bordure = ValAide.Partie<Border>(n, "PART_GlowBorder");
+        TextBox? boite = ValAide.Partie<TextBox>(n, "PART_ValueBox");
+        TextBlock? prefixe = ValAide.Partie<TextBlock>(n, "PART_PrefixText");
+        TextBlock? suffixe = ValAide.Partie<TextBlock>(n, "PART_SuffixText");
+        RepeatButton? haut = ValAide.Partie<RepeatButton>(n, "PART_UpButton");
+        RepeatButton? bas = ValAide.Partie<RepeatButton>(n, "PART_DownButton");
+        Path? symHaut = ValAide.Partie<Path>(n, "PART_UpSymbol");
+        Path? symBas = ValAide.Partie<Path>(n, "PART_DownSymbol");
+        ctx.Verifier(racine != null && bordure != null && boite != null && prefixe != null && suffixe != null
+            && haut != null && bas != null && symHaut != null && symBas != null,
+            "Numeric : une partie PART_ est introuvable");
+        ctx.Journal("Numeric : 9 parties PART_ trouvées");
+
+        // =============================================================
+        // 2) TemplateBinding : fond/bordure/coins/texte.
+        // =============================================================
+        ctx.VerifierEgal(Brushes.LightBlue, bordure!.Background, "Numeric : Background -> PART_GlowBorder");
+        ctx.VerifierEgal(Brushes.Gray, bordure.BorderBrush, "Numeric : BorderBrush -> PART_GlowBorder");
+        n.CornerRadius = new CornerRadius(6);
+        n.BorderThickness = new Thickness(2);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(new CornerRadius(6), bordure.CornerRadius, "Numeric : CornerRadius -> PART_GlowBorder");
+        ctx.VerifierEgal(new Thickness(2), bordure.BorderThickness, "Numeric : BorderThickness -> PART_GlowBorder");
+        n.Foreground = Brushes.DarkGreen;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Brushes.DarkGreen, boite!.Foreground, "Numeric : Foreground -> PART_ValueBox");
+        ctx.VerifierEgal(Brushes.DarkGreen, symHaut!.Fill, "Numeric : Foreground -> PART_UpSymbol.Fill");
+
+        // =============================================================
+        // 3) Synchronisation valeur <-> texte + commits.
+        // =============================================================
+        ctx.VerifierEgal((40.0).ToString(CultureInfo.CurrentCulture), boite.Text, "Numeric : Value 40 affichée");
+        n.Format = "0.00";
+        n.Value = 42.5;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal((42.5).ToString("0.00", CultureInfo.CurrentCulture), boite.Text, "Numeric : Format 0.00 appliqué");
+        n.Format = null;
+
+        int changements = 0;
+        n.ValueChanged += (_, _) => changements++;
+        ValAide.ValiderTexte(boite, "12");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(12.0, n.Value, "Numeric : commit « 12 »");
+        ValAide.ValiderTexte(boite, "abc");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(12.0, n.Value, "Numeric : commit invalide refusé");
+        ctx.VerifierEgal((12.0).ToString(CultureInfo.CurrentCulture), boite.Text, "Numeric : texte restauré après refus");
+        ctx.Journal("Numeric : synchronisation et commits OK");
+
+        // =============================================================
+        // 4) Boutons +/−, visibilité, symboles, sous-template XAML.
+        // =============================================================
+        n.Value = 40;
+        haut!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(42.0, n.Value, "Numeric : clic + (Increment 2)");
+        bas!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(40.0, n.Value, "Numeric : clic − (Increment 2)");
+        ctx.Verifier(changements >= 2, "Numeric : événements ValueChanged des clics");
+
+        // Sous-template XAML des boutons : bordure nommée + voile survol.
+        ctx.Verifier(haut.Template != null, "Numeric : sous-template du bouton + absent");
+        Border? bordureBouton = haut.Template!.FindName("PART_StepButtonBorder", haut) as Border;
+        ctx.Verifier(bordureBouton != null, "Numeric : PART_StepButtonBorder introuvable dans le sous-template");
+        bool voileSurvol = haut.Template.Triggers.OfType<Trigger>()
+            .Any(t => t.Property == UIElement.IsMouseOverProperty);
+        ctx.Verifier(voileSurvol, "Numeric : trigger de survol absent du sous-template XAML");
+
+        n.ShowUpDownButtons = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Collapsed, haut.Visibility, "Numeric : boutons cachés (ShowUpDownButtons=false)");
+        n.ShowUpDownButtons = true;
+        n.ShowButtonsOnHover = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Visible, haut.Visibility, "Numeric : boutons visibles");
+        n.ShowButtonsOnHover = true;
+        await ctx.PomperAsync();
+        if (!n.IsMouseOver)
+            ctx.VerifierEgal(Visibility.Collapsed, haut.Visibility, "Numeric : boutons au survol seulement, hors survol");
+        else
+            ctx.Journal("Numeric : IsMouseOver système vrai, visibilité au survol non forcée");
+        n.ShowButtonsOnHover = false;
+
+        string geoTriangles = symHaut.Data?.ToString() ?? "";
+        ctx.Verifier(geoTriangles.Length > 0, "Numeric : symbole Triangles absent");
+        n.Symbols = StepSymbols.PlusMinus;
+        await ctx.PomperAsync();
+        string geoPlus = symHaut.Data?.ToString() ?? "";
+        ctx.Verifier(geoPlus.Length > 0 && geoPlus != geoTriangles, "Numeric : symbole PlusMinus non appliqué");
+        n.Symbols = StepSymbols.Chevrons;
+        await ctx.PomperAsync();
+        string geoChevrons = symHaut.Data?.ToString() ?? "";
+        ctx.Verifier(geoChevrons.Length > 0 && geoChevrons != geoPlus, "Numeric : symbole Chevrons non appliqué");
+        n.Symbols = StepSymbols.Arrows;
+        await ctx.PomperAsync();
+        ctx.Verifier(symHaut.Data != null && symBas!.Data != null, "Numeric : symboles Arrows absents");
+        n.Symbols = StepSymbols.Triangles;
+        ctx.Journal("Numeric : boutons, visibilité, symboles et sous-template XAML OK");
+
+        // =============================================================
+        // 5) Préfixe/suffixe + plafonds 256 (lot 3B).
+        // =============================================================
+        ctx.VerifierEgal(Visibility.Collapsed, prefixe!.Visibility, "Numeric : préfixe vide caché");
+        n.Prefix = "$ ";
+        n.Suffix = " kg";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Visible, prefixe.Visibility, "Numeric : préfixe visible");
+        ctx.VerifierEgal("$ ", prefixe.Text, "Numeric : texte du préfixe");
+        ctx.VerifierEgal(" kg", suffixe!.Text, "Numeric : texte du suffixe");
+
+        n.Prefix = new string('p', 300);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(256, n.Prefix!.Length, "Numeric : Prefix plafonné à 256 (lot 3B)");
+        ctx.VerifierEgal(256, prefixe.Text.Length, "Numeric : préfixe affiché plafonné à 256");
+        n.Suffix = new string('s', 300);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(256, n.Suffix!.Length, "Numeric : Suffix plafonné à 256 (lot 3B)");
+        n.Prefix = null;
+        n.Suffix = null;
+
+        // =============================================================
+        // 6) Saisie bornée : MaxLength 256 + garde CommitText.
+        // =============================================================
+        ctx.VerifierEgal(256, boite.MaxLength, "Numeric : MaxLength du champ interne (lot 3B, aligné Format)");
+
+        n.Value = 40;
+        // Pose programmatique (MaxLength ne la borne pas) : 300
+        // caractères valides -> refusés par le garde, sans parse.
+        ValAide.ValiderTexte(boite, new string('0', 299) + "7");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(40.0, n.Value, "Numeric : saisie de 300 caractères refusée sans parse (lot 3B)");
+        ctx.VerifierEgal((40.0).ToString(CultureInfo.CurrentCulture), boite.Text,
+            "Numeric : saisie géante restaurée, jamais tronquée puis parsée");
+        // Frontière incluse : 256 caractères valides -> parsés.
+        ValAide.ValiderTexte(boite, new string('0', 255) + "7");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(7.0, n.Value, "Numeric : saisie de 256 caractères acceptée (frontière)");
+        n.Value = 40;
+        ctx.Journal("Numeric : saisie bornée à 256 prouvée (MaxLength + garde CommitText)");
+
+        // =============================================================
+        // 7) CornerRadius assaini (lot 3B, miroir TagBox RA5.8).
+        // =============================================================
+        CornerRadius hostile;
+        try
+        {
+            hostile = new CornerRadius(double.NaN, 5, -1, double.PositiveInfinity);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // Le struct WPF refuse NaN/négatif à la construction :
+            // seul +Infini peut atteindre la coercition par l'API.
+            ctx.Journal("Numeric : CornerRadius NaN/négatif refusé par le struct WPF, repli sur +Infini");
+            hostile = new CornerRadius(double.PositiveInfinity, 5, 0, double.PositiveInfinity);
+        }
+        n.CornerRadius = hostile;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(new CornerRadius(0, 5, 0, 0), n.CornerRadius,
+            "Numeric : CornerRadius assaini (non fini -> 0, lot 3B)");
+        ctx.VerifierEgal(new CornerRadius(0, 5, 0, 0), bordure.CornerRadius,
+            "Numeric : coins assainis transmis à la bordure");
+        n.CornerRadius = new CornerRadius(6);
+
+        // =============================================================
+        // 8) Focus, désactivé, Néon, badge.
+        // =============================================================
+        bool triggerFocus = n.Template!.Triggers.OfType<Trigger>()
+            .Any(t => t.Property == UIElement.IsKeyboardFocusWithinProperty
+                && t.Setters.OfType<Setter>().Any(s => s.TargetName == "PART_GlowBorder"));
+        ctx.Verifier(triggerFocus, "Numeric : trigger focus absent du template XAML");
+        boite.Focus();
+        await ctx.PomperAsync();
+        if (n.IsKeyboardFocusWithin)
+            ctx.VerifierEgal(Brushes.Blue, bordure.BorderBrush, "Numeric focus : bordure FocusedBorderBrush");
+        else
+            ctx.Journal("Numeric : focus système non forcé, preuve structurelle ci-dessus");
+
+        n.IsEnabled = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0.5, racine!.Opacity, "Numeric désactivé : opacité 0,5 sur PART_RootGrid");
+        n.IsEnabled = true;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1.0, racine.Opacity, "Numeric réactivé : opacité 1");
+
+        n.Neon = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(bordure.Effect != null && n.Effect == null, "Numeric Néon : effet sur PART_GlowBorder seulement");
+        n.Neon = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(bordure.Effect == null, "Numeric Néon éteint : effet retiré");
+
+        int enfantsAvant = racine.Children.Count;
+        n.BadgeText = "3";
+        await ctx.PomperAsync();
+        Border? badge = racine.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, bordure));
+        ctx.Verifier(badge != null && badge.Visibility == Visibility.Visible && racine.Children.Count == enfantsAvant + 1,
+            "Numeric badge : bordure ajoutée à PART_RootGrid et visible");
+        n.BadgeText = null;
+        await ctx.PomperAsync();
+        ctx.Verifier(badge!.Visibility != Visibility.Visible, "Numeric badge retiré : masqué");
+        ctx.Journal("Numeric : focus, désactivé, Néon, badge OK");
+
+        // =============================================================
+        // 9) Restylage SANS BasedOn : le code pilote le nouveau template.
+        // =============================================================
+        var n2 = new NumericUpDownCustom { Minimum = -100, Maximum = 100, Increment = 3, Value = 10, Width = 240 };
+        var styleSansBase = new Style(typeof(NumericUpDownCustom));
+        styleSansBase.Setters.Add(new Setter(Control.TemplateProperty, TemplateNumericPerso()));
+        n2.Style = styleSansBase;
+        panneau.Children.Add(n2);
+        await ctx.PomperAsync();
+        n2.UpdateLayout();
+
+        Grid? racine2 = ValAide.Partie<Grid>(n2, "PART_RootGrid");
+        TextBox? boite2 = ValAide.Partie<TextBox>(n2, "PART_ValueBox");
+        RepeatButton? haut2 = ValAide.Partie<RepeatButton>(n2, "PART_UpButton");
+        Border? bordure2 = ValAide.Partie<Border>(n2, "PART_GlowBorder");
+        ctx.Verifier(racine2 != null && boite2 != null && haut2 != null && bordure2 != null,
+            "Numeric restylé sans BasedOn : parties introuvables");
+        ctx.Verifier(racine2!.Background is SolidColorBrush fond2 && fond2.Color == Colors.LightYellow,
+            "Numeric restylé sans BasedOn : le template consommateur n'a pas remplacé le défaut");
+        ctx.VerifierEgal((10.0).ToString(CultureInfo.CurrentCulture), boite2!.Text,
+            "Numeric restylé : valeur synchronisée dans le nouveau champ");
+        haut2!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(13.0, n2.Value, "Numeric restylé : clic + piloté (Increment 3)");
+        n2.Neon = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(bordure2!.Effect != null, "Numeric restylé : Néon sur la nouvelle bordure");
+        int enfants2 = racine2.Children.Count;
+        n2.BadgeText = "9";
+        await ctx.PomperAsync();
+        ctx.Verifier(racine2.Children.Count == enfants2 + 1, "Numeric restylé : badge attaché à la nouvelle racine");
+        ctx.Journal("Numeric restylé sans BasedOn : défaut remplacé, code pilote le nouveau template (standard WPF)");
+
+        // =============================================================
+        // 10) Sans parties : aucun crash, Néon en repli sur le contrôle.
+        // =============================================================
+        var n3 = new NumericUpDownCustom { Value = 5 };
+        var styleVide = new Style(typeof(NumericUpDownCustom));
+        styleVide.Setters.Add(new Setter(Control.TemplateProperty,
+            new ControlTemplate(typeof(NumericUpDownCustom)) { VisualTree = new FrameworkElementFactory(typeof(Grid)) }));
+        n3.Style = styleVide;
+        panneau.Children.Add(n3);
+        await ctx.PomperAsync();
+        n3.UpdateLayout();
+        n3.Value = 42;
+        n3.Symbols = StepSymbols.Arrows;
+        n3.Neon = true;
+        n3.BadgeText = "x";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(42.0, n3.Value, "Numeric sans parties : Value posée sans crash");
+        ctx.Verifier(n3.Effect != null, "Numeric sans parties : Néon en repli sur le contrôle");
+        ctx.Verifier(double.IsFinite(n3.DesiredSize.Width), "Numeric sans parties : taille non finie");
+        ctx.Journal("TPL-09 terminé : parité template Numeric + durcissements lot 3B prouvés.");
+    }
+
+    // Template consommateur Numeric : mêmes parties PART_, fond
+    // jaune sur la racine (preuve visuelle du remplacement).
+    private static ControlTemplate TemplateNumericPerso()
+    {
+        var racine = new FrameworkElementFactory(typeof(Grid));
+        racine.Name = "PART_RootGrid";
+        racine.SetValue(Panel.BackgroundProperty, Brushes.LightYellow);
+
+        var bordure = new FrameworkElementFactory(typeof(Border));
+        bordure.Name = "PART_GlowBorder";
+        racine.AppendChild(bordure);
+
+        var prefixe = new FrameworkElementFactory(typeof(TextBlock));
+        prefixe.Name = "PART_PrefixText";
+        racine.AppendChild(prefixe);
+
+        var boite = new FrameworkElementFactory(typeof(TextBox));
+        boite.Name = "PART_ValueBox";
+        racine.AppendChild(boite);
+
+        var suffixe = new FrameworkElementFactory(typeof(TextBlock));
+        suffixe.Name = "PART_SuffixText";
+        racine.AppendChild(suffixe);
+
+        var haut = new FrameworkElementFactory(typeof(RepeatButton));
+        haut.Name = "PART_UpButton";
+        var symHaut = new FrameworkElementFactory(typeof(Path));
+        symHaut.Name = "PART_UpSymbol";
+        haut.AppendChild(symHaut);
+        racine.AppendChild(haut);
+
+        var bas = new FrameworkElementFactory(typeof(RepeatButton));
+        bas.Name = "PART_DownButton";
+        var symBas = new FrameworkElementFactory(typeof(Path));
+        symBas.Name = "PART_DownSymbol";
+        bas.AppendChild(symBas);
+        racine.AppendChild(bas);
+
+        return new ControlTemplate(typeof(NumericUpDownCustom)) { VisualTree = racine };
+    }
+}
+
+// =====================================================================
+// TPL-10 — TagBoxCustom : template XAML, PART_InputBox, collage borné
+// =====================================================================
+public sealed class Tpl10TagBoxTemplate : ScenarioBase
+{
+    public override string Id => "TPL-10";
+    public override string Groupe => "Templates XAML";
+    public override string Titre => "TagBox : template XAML, PART_InputBox, collage borné avant split, restylage";
+    public override string Controle => "TagBoxCustom";
+    public override string Description =>
+        "Conversion XAML lot 3B : parties PART_ (racine, bordure, watermark, défilement, panneau, champ " +
+        "PART_InputBox devenu partie de template), watermark visible/masqué, pastilles rendues (libellé, X, " +
+        "espacement, coins), clavier Entrée/virgule/Backspace sur PART_InputBox, collage Excel converti, " +
+        "bindings scrollbar, focus, désactivé 0,5, Néon, badge. Durcissements : MaxLength=8192 (collage " +
+        "sans séparateur tronqué dans le champ), Watermark plafonné à 256, template du bouton X partagé, " +
+        "collage borné avant allocation (morceau de 200 000 caractères : casse sans matérialiser, sémantique " +
+        "lot 2C). Restylage sans BasedOn : pastilles dans le nouveau panneau ; sans parties : données " +
+        "intactes, aucun crash.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+
+        var tb = new TagBoxCustom
+        {
+            Width = 340,
+            Watermark = "Ajoute un tag",
+            FocusedBorderBrush = Brushes.Blue,
+            TagSpacing = 9,
+            TagCornerRadius = new CornerRadius(3),
+        };
+        panneau.Children.Add(tb);
+        await ctx.PomperAsync();
+        tb.UpdateLayout();
+
+        // =============================================================
+        // 1) Template appliqué + parties.
+        // =============================================================
+        ctx.Verifier(tb.Style != null && tb.Template != null, "TagBox : style/template par défaut absent");
+        Grid? racine = ValAide.Partie<Grid>(tb, "PART_RootGrid");
+        Border? bordure = ValAide.Partie<Border>(tb, "PART_GlowBorder");
+        TextBlock? aide = ValAide.Partie<TextBlock>(tb, "PART_Watermark");
+        ScrollViewerCustom? defilement = ValAide.Partie<ScrollViewerCustom>(tb, "PART_TagsScroll");
+        WrapPanel? panneauTags = ValAide.Partie<WrapPanel>(tb, "PART_TagsPanel");
+        TextBox? saisie = ValAide.Partie<TextBox>(tb, "PART_InputBox");
+        ctx.Verifier(racine != null && bordure != null && aide != null && defilement != null
+            && panneauTags != null && saisie != null,
+            "TagBox : une partie PART_ est introuvable");
+        ctx.VerifierEgal(1, panneauTags!.Children.Count, "TagBox vide : le champ est l'enfant initial du panneau");
+        ctx.Verifier(ReferenceEquals(saisie, panneauTags.Children[0]), "TagBox : PART_InputBox est dans PART_TagsPanel");
+        ctx.Journal("TagBox : 6 parties PART_ trouvées, PART_InputBox dans le panneau");
+
+        // =============================================================
+        // 2) Watermark + plafond 256 (lot 3B).
+        // =============================================================
+        ctx.VerifierEgal(Visibility.Visible, aide!.Visibility, "TagBox vide : watermark visible");
+        ctx.VerifierEgal("Ajoute un tag", aide.Text, "TagBox : texte du watermark");
+        tb.Watermark = new string('w', 300);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(256, tb.Watermark!.Length, "TagBox : Watermark plafonné à 256 (lot 3B)");
+        ctx.VerifierEgal(256, aide.Text.Length, "TagBox : watermark affiché plafonné à 256");
+        tb.Watermark = "Ajoute un tag";
+
+        // =============================================================
+        // 3) Pastilles : rendu, libellé, X, espacement, coins, template partagé.
+        // =============================================================
+        int ajouts = 0, retraits = 0;
+        tb.TagAdded += (_, _) => ajouts++;
+        tb.TagRemoved += (_, _) => retraits++;
+        ctx.Verifier(tb.TryAddTag("WPF"), "TagBox : TryAddTag WPF refusé");
+        await ctx.PomperAsync();
+        tb.UpdateLayout();
+        ctx.VerifierEgal(2, panneauTags.Children.Count, "TagBox : pastille + champ dans le panneau");
+        ctx.Verifier(ReferenceEquals(saisie, panneauTags.Children[1]), "TagBox : le champ suit la pastille");
+        ctx.VerifierEgal(Visibility.Collapsed, aide.Visibility, "TagBox avec tag : watermark masqué");
+        ctx.VerifierEgal(1, ajouts, "TagBox : événement TagAdded");
+
+        Border pastille = panneauTags.Children.OfType<Border>().First();
+        ctx.VerifierEgal(9.0, pastille.Margin.Right, "TagBox : TagSpacing -> marge de pastille");
+        ctx.VerifierEgal(new CornerRadius(3), pastille.CornerRadius, "TagBox : TagCornerRadius -> pastille");
+        TextBlock? libelle = TrouverDescendant<TextBlock>(pastille, t => t.Text == "WPF");
+        ctx.Verifier(libelle != null, "TagBox : libellé de pastille introuvable");
+        Button? boutonX = TrouverDescendant<Button>(pastille, _ => true);
+        ctx.Verifier(boutonX != null, "TagBox : bouton X de pastille introuvable");
+
+        ctx.Verifier(tb.TryAddTag("XAML"), "TagBox : TryAddTag XAML refusé");
+        await ctx.PomperAsync();
+        Border pastille2 = panneauTags.Children.OfType<Border>().ElementAt(1);
+        Button? boutonX2 = TrouverDescendant<Button>(pastille2, _ => true);
+        ctx.Verifier(boutonX2 != null && ReferenceEquals(boutonX!.Template, boutonX2.Template),
+            "TagBox : template du bouton X partagé entre pastilles (lot 3B)");
+
+        boutonX!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, tb.Tags!.Count, "TagBox : clic X retire le tag");
+        ctx.VerifierEgal("XAML", tb.Tags[0], "TagBox : le bon tag est retiré");
+        ctx.VerifierEgal(1, retraits, "TagBox : événement TagRemoved");
+        ctx.Verifier(tb.RemoveTag("XAML"), "TagBox : RemoveTag XAML");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, panneauTags.Children.Count, "TagBox vide : panneau revenu au champ seul");
+        ctx.VerifierEgal(Visibility.Visible, aide.Visibility, "TagBox vide : watermark revenu");
+        ctx.Journal("TagBox : pastilles, X, watermark OK");
+
+        // =============================================================
+        // 4) Clavier sur PART_InputBox : Entrée, virgule, Backspace.
+        // =============================================================
+        saisie!.Text = "C#";
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.Return, preview: true), "TagBox : touche Entrée non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, tb.Tags!.Count, "TagBox : Entrée ajoute le tag");
+        ctx.VerifierEgal("", saisie.Text, "TagBox : champ vidé après Entrée");
+
+        saisie.Text = "MVVM";
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.OemComma, preview: true), "TagBox : touche virgule non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, tb.Tags.Count, "TagBox : virgule ajoute le tag");
+
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.Back, preview: true), "TagBox : touche Backspace non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, tb.Tags.Count, "TagBox : Backspace sur champ vide retire le dernier tag");
+        ctx.VerifierEgal("C#", tb.Tags[0], "TagBox : le dernier tag est retiré");
+        tb.RemoveTag("C#");
+        await ctx.PomperAsync();
+        ctx.Journal("TagBox : clavier Entrée/virgule/Backspace sur PART_InputBox OK");
+
+        // =============================================================
+        // 5) Collage Excel + bornage avant split (lot 3B).
+        // =============================================================
+        ctx.VerifierEgal(8192, saisie.MaxLength, "TagBox : MaxLength du champ de saisie (lot 3B)");
+
+        var sauvegarde = SecEAide.SauvegarderPressePapiers();
+        try
+        {
+            await CollerAsync(ctx, saisie, "a\tb\r\nc");
+            ctx.VerifierEgal(3, tb.Tags!.Count, "TagBox : collage Excel converti en 3 tags");
+            ctx.VerifierEgal("", saisie.Text, "TagBox : champ vidé après collage Excel");
+            tb.Tags.Clear();
+            await ctx.PomperAsync();
+
+            // Morceau géant : le plafond des refusés casse avant
+            // « ok », sans matérialiser le morceau (sémantique lot 2C).
+            await CollerAsync(ctx, saisie, new string('x', 200000) + ",ok");
+            ctx.VerifierEgal(0, tb.Tags.Count, "TagBox : morceau de 200 000 casse le lot avant « ok »");
+            ctx.VerifierEgal("", saisie.Text, "TagBox : morceau géant non remis dans le champ");
+
+            // Morceau de 5 000 : refusé (> 1024) mais gardé dans le
+            // champ, « ok » ajouté.
+            await CollerAsync(ctx, saisie, new string('y', 5000) + ",ok");
+            ctx.VerifierEgal(1, tb.Tags.Count, "TagBox : « ok » ajouté après morceau refusé");
+            ctx.VerifierEgal(5000, saisie.Text.Length, "TagBox : morceau refusé de 5 000 gardé dans le champ");
+            saisie.Text = "";
+            tb.Tags.Clear();
+            await ctx.PomperAsync();
+
+            // Sans séparateur : collage ordinaire borné par MaxLength.
+            await CollerAsync(ctx, saisie, new string('z', 50000));
+            ctx.VerifierEgal(8192, saisie.Text.Length, "TagBox : collage sans séparateur borné à 8192 (MaxLength)");
+            ctx.VerifierEgal(0, tb.Tags.Count, "TagBox : aucun tag créé sans séparateur");
+            saisie.Text = "";
+            await ctx.PomperAsync();
+        }
+        finally
+        {
+            SecEAide.RestaurerPressePapiers(sauvegarde);
+        }
+        ctx.Journal("TagBox : collage Excel + bornage avant split prouvés au runtime");
+
+        // =============================================================
+        // 6) Bindings scrollbar, focus, désactivé, Néon, badge.
+        // =============================================================
+        tb.ScrollBarThumbBrush = Brushes.Red;
+        tb.ScrollBarWidth = 20;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Brushes.Red, defilement!.ScrollBarThumbBrush, "TagBox : ScrollBarThumbBrush -> PART_TagsScroll");
+        ctx.VerifierEgal(20.0, defilement.ScrollBarWidth, "TagBox : ScrollBarWidth -> PART_TagsScroll");
+
+        bool triggerFocus = tb.Template!.Triggers.OfType<Trigger>()
+            .Any(t => t.Property == UIElement.IsKeyboardFocusWithinProperty
+                && t.Setters.OfType<Setter>().Any(s => s.TargetName == "PART_GlowBorder"));
+        ctx.Verifier(triggerFocus, "TagBox : trigger focus absent du template XAML");
+        saisie.Focus();
+        await ctx.PomperAsync();
+        if (tb.IsKeyboardFocusWithin)
+            ctx.VerifierEgal(Brushes.Blue, bordure!.BorderBrush, "TagBox focus : bordure FocusedBorderBrush");
+        else
+            ctx.Journal("TagBox : focus système non forcé, preuve structurelle ci-dessus");
+
+        tb.IsEnabled = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0.5, racine!.Opacity, "TagBox désactivé : opacité 0,5 sur PART_RootGrid");
+        tb.IsEnabled = true;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1.0, racine.Opacity, "TagBox réactivé : opacité 1");
+
+        tb.Neon = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(bordure!.Effect != null && tb.Effect == null, "TagBox Néon : effet sur PART_GlowBorder seulement");
+        tb.Neon = false;
+
+        int enfantsAvant = racine.Children.Count;
+        tb.BadgeText = "2";
+        await ctx.PomperAsync();
+        Border? badge = racine.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, bordure));
+        ctx.Verifier(badge != null && badge.Visibility == Visibility.Visible && racine.Children.Count == enfantsAvant + 1,
+            "TagBox badge : bordure ajoutée à PART_RootGrid et visible");
+        tb.BadgeText = null;
+        await ctx.PomperAsync();
+        ctx.Verifier(badge!.Visibility != Visibility.Visible, "TagBox badge retiré : masqué");
+        ctx.Journal("TagBox : scrollbar, focus, désactivé, Néon, badge OK");
+
+        // =============================================================
+        // 7) Restylage SANS BasedOn : pastilles dans le nouveau panneau.
+        // =============================================================
+        var tb2 = new TagBoxCustom { Width = 320, Watermark = "Tags ici" };
+        var styleSansBase = new Style(typeof(TagBoxCustom));
+        styleSansBase.Setters.Add(new Setter(Control.TemplateProperty, TemplateTagBoxPerso()));
+        tb2.Style = styleSansBase;
+        panneau.Children.Add(tb2);
+        await ctx.PomperAsync();
+        tb2.UpdateLayout();
+
+        Grid? racine2 = ValAide.Partie<Grid>(tb2, "PART_RootGrid");
+        WrapPanel? panneau2 = ValAide.Partie<WrapPanel>(tb2, "PART_TagsPanel");
+        TextBox? saisie2 = ValAide.Partie<TextBox>(tb2, "PART_InputBox");
+        TextBlock? aide2 = ValAide.Partie<TextBlock>(tb2, "PART_Watermark");
+        ctx.Verifier(racine2 != null && panneau2 != null && saisie2 != null && aide2 != null,
+            "TagBox restylé sans BasedOn : parties introuvables");
+        ctx.Verifier(racine2!.Background is SolidColorBrush fond2 && fond2.Color == Colors.LightYellow,
+            "TagBox restylé sans BasedOn : le template consommateur n'a pas remplacé le défaut");
+        ctx.Verifier(tb2.TryAddTag("restylé"), "TagBox restylé : TryAddTag refusé");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, panneau2!.Children.Count, "TagBox restylé : pastille rendue dans le nouveau panneau");
+        ctx.VerifierEgal(Visibility.Collapsed, aide2!.Visibility, "TagBox restylé : watermark masqué après ajout");
+        saisie2!.Text = "clavier";
+        ctx.Verifier(ValAide.LeverTouche(saisie2, Key.Return, preview: true), "TagBox restylé : Entrée non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, tb2.Tags!.Count, "TagBox restylé : clavier piloté par le nouveau PART_InputBox");
+        int enfants2 = racine2.Children.Count;
+        tb2.BadgeText = "5";
+        await ctx.PomperAsync();
+        ctx.Verifier(racine2.Children.Count == enfants2 + 1, "TagBox restylé : badge attaché à la nouvelle racine");
+        ctx.Journal("TagBox restylé sans BasedOn : défaut remplacé, code pilote le nouveau template (standard WPF)");
+
+        // =============================================================
+        // 8) Sans parties : données intactes, aucun crash.
+        // =============================================================
+        var tb3 = new TagBoxCustom();
+        var styleVide = new Style(typeof(TagBoxCustom));
+        styleVide.Setters.Add(new Setter(Control.TemplateProperty,
+            new ControlTemplate(typeof(TagBoxCustom)) { VisualTree = new FrameworkElementFactory(typeof(Grid)) }));
+        tb3.Style = styleVide;
+        panneau.Children.Add(tb3);
+        await ctx.PomperAsync();
+        tb3.UpdateLayout();
+        ctx.Verifier(tb3.TryAddTag("solo"), "TagBox sans parties : TryAddTag refusé à tort");
+        ctx.VerifierEgal(2, tb3.AddTagsFromText("a,b"), "TagBox sans parties : AddTagsFromText");
+        ctx.VerifierEgal(3, tb3.Tags!.Count, "TagBox sans parties : données présentes sans rendu");
+        tb3.Neon = true;
+        tb3.BadgeText = "x";
+        await ctx.PomperAsync();
+        ctx.Verifier(tb3.Effect != null, "TagBox sans parties : Néon en repli sur le contrôle");
+        ctx.Verifier(double.IsFinite(tb3.DesiredSize.Width), "TagBox sans parties : taille non finie");
+        ctx.Journal("TPL-10 terminé : parité template TagBox + collage borné lot 3B prouvés.");
+    }
+
+    // Colle un texte dans le champ via le presse-papiers réel
+    // (chemin TextEditor complet : DataObject.Pasting -> handler).
+    private static async Task CollerAsync(ContexteScenario ctx, TextBox saisie, string texte)
+    {
+        var donnees = new DataObject();
+        donnees.SetText(texte);
+        await SecEAide.PoserPressePapiersAsync(ctx, donnees);
+        saisie.Focus();
+        saisie.CaretIndex = saisie.Text.Length;
+        await ctx.PomperAsync();
+        saisie.Paste();
+        await ctx.PomperAsync();
+    }
+
+    private static T? TrouverDescendant<T>(DependencyObject racine, Func<T, bool> predicat) where T : DependencyObject
+    {
+        int n = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < n; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+            if (enfant is T candidat && predicat(candidat)) return candidat;
+            T? trouve = TrouverDescendant(enfant, predicat);
+            if (trouve != null) return trouve;
+        }
+        return null;
+    }
+
+    // Template consommateur TagBox : mêmes parties PART_, fond
+    // jaune sur la racine, champ dans le panneau (contrat).
+    private static ControlTemplate TemplateTagBoxPerso()
+    {
+        var racine = new FrameworkElementFactory(typeof(Grid));
+        racine.Name = "PART_RootGrid";
+        racine.SetValue(Panel.BackgroundProperty, Brushes.LightYellow);
+
+        var bordure = new FrameworkElementFactory(typeof(Border));
+        bordure.Name = "PART_GlowBorder";
+        racine.AppendChild(bordure);
+
+        var aide = new FrameworkElementFactory(typeof(TextBlock));
+        aide.Name = "PART_Watermark";
+        racine.AppendChild(aide);
+
+        var defilement = new FrameworkElementFactory(typeof(ScrollViewerCustom));
+        defilement.Name = "PART_TagsScroll";
+        var panneauTags = new FrameworkElementFactory(typeof(WrapPanel));
+        panneauTags.Name = "PART_TagsPanel";
+        var saisie = new FrameworkElementFactory(typeof(TextBox));
+        saisie.Name = "PART_InputBox";
+        panneauTags.AppendChild(saisie);
+        defilement.AppendChild(panneauTags);
+        racine.AppendChild(defilement);
+
+        return new ControlTemplate(typeof(TagBoxCustom)) { VisualTree = racine };
+    }
+}

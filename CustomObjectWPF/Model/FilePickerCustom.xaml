@@ -1,0 +1,189 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- FilePickerCustom — template par défaut (v59, lot 3).
+         Remplace l'ancien BuildTemplate() en code
+         (FrameworkElementFactory) : même structure (grille racine
+         deux colonnes : couche bordure « glowBorder » + grille de
+         contenu [chemin | bouton]), mêmes liaisons, mêmes triggers
+         dans le même ordre (survol fond, survol bordure, focus —
+         le focus après le survol bordure : le focus gagne —,
+         texte d'aide, désactivé).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans FilePickerCustom.cs) :
+           PART_FieldGrid   : Grid racine (le badge y est ajouté
+                              en code, en surimpression ; opacité
+                              0,5 quand désactivé, par trigger)
+           PART_GlowBorder  : Border fond/bordure (porte le Néon,
+                              RA8.1 ; fond/bordure survol et
+                              bordure focus par triggers)
+           PART_ContentGrid : Grid de contenu (marge = Padding ;
+                              2 colonnes * / Auto — le mode
+                              bouton seul, ShowTextBox faux, pose
+                              le bouton sur les 2 colonnes en code)
+           PART_PathTextBox : TextBox du chemin (texte lié TwoWay
+                              à SelectedFilePath, mise à jour à
+                              chaque lettre ; lecture seule posée
+                              en code selon IsEditable)
+           PART_Watermark   : TextBlock du texte d'aide (texte
+                              posé en code selon la langue ;
+                              visible par trigger quand aucun
+                              fichier n'est choisi)
+           PART_BrowseButton: Button « Parcourir… » (contenu posé
+                              en code selon la langue ; avant-plan
+                              par MultiBinding ci-dessous)
+
+         Sous-template du bouton (ressource ci-dessous, patron
+         Expander lot 2) : bordure PART_BrowseButtonBorder +
+         contenu centré, entièrement déclaratif — fond
+         (ButtonBackground, survol par trigger IsMouseOver) et
+         coins (coins de droite par convertisseur, les 4 en mode
+         bouton seul par trigger ShowTextBox) vivent dans le
+         sous-template. Le code n'accède jamais au template du
+         bouton enfant (fragile si l'hôte restyle le bouton) :
+         il ne pose que le contenu (langue) et écoute le clic. -->
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+    <local:RightOnlyCornerRadiusConverter x:Key="RightOnlyCornerRadius"/>
+
+    <!-- Fond de survol du bouton quand ButtonHoverBackground vaut
+         null : gris un peu plus foncé que ButtonBackground,
+         visible sur fond clair comme sur fond sombre (l'ancien
+         repli posé en code, devenu ressource). -->
+    <SolidColorBrush x:Key="FilePickerButtonHoverFallback" Color="#FFE0E0E0"/>
+
+    <!-- Sous-template du bouton « Parcourir… » : bordure + contenu
+         centré. Fond : ButtonBackground du FilePicker, survolé
+         par trigger (ButtonHoverBackground, sinon le gris de
+         repli). Coins : ceux de droite du champ (convertisseur),
+         les 4 en mode bouton seul (trigger ShowTextBox). -->
+    <ControlTemplate x:Key="FilePickerBrowseButtonTemplate" TargetType="Button">
+        <Border x:Name="PART_BrowseButtonBorder"
+                Background="{Binding ButtonBackground, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}"
+                CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}, Converter={StaticResource RightOnlyCornerRadius}}">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+            <!-- Survol du bouton : ButtonHoverBackground, ou le gris de repli. -->
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="PART_BrowseButtonBorder" Property="Background">
+                    <Setter.Value>
+                        <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                            <Binding Path="ButtonHoverBackground" RelativeSource="{RelativeSource AncestorType={x:Type local:FilePickerCustom}}"/>
+                            <Binding Source="{StaticResource FilePickerButtonHoverFallback}"/>
+                        </MultiBinding>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+            <!-- Bouton seul (ShowTextBox faux) : les 4 coins du champ. -->
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Binding="{Binding ShowTextBox, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}" Value="False"/>
+                </MultiTrigger.Conditions>
+                <Setter TargetName="PART_BrowseButtonBorder" Property="CornerRadius"
+                        Value="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}"/>
+            </MultiTrigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style TargetType="{x:Type local:FilePickerCustom}" BasedOn="{StaticResource {x:Type Control}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:FilePickerCustom}">
+                    <Grid x:Name="PART_FieldGrid">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="PART_GlowBorder" Grid.ColumnSpan="2"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
+                        <Grid x:Name="PART_ContentGrid" Grid.ColumnSpan="2"
+                              Margin="{TemplateBinding Padding}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="PART_PathTextBox" Grid.Column="0"
+                                     VerticalAlignment="Center"
+                                     BorderThickness="0" Background="Transparent" Padding="0"
+                                     Foreground="{TemplateBinding Foreground}"
+                                     FontSize="{TemplateBinding FontSize}"
+                                     Text="{Binding SelectedFilePath, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock x:Name="PART_Watermark" Grid.Column="0"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False" Visibility="Collapsed" Opacity="0.6"
+                                       Foreground="{TemplateBinding WatermarkColor}"
+                                       FontSize="{TemplateBinding FontSize}"/>
+                            <Button x:Name="PART_BrowseButton" Grid.Column="1"
+                                    Focusable="False" MinWidth="90"
+                                    VerticalAlignment="Stretch" Margin="8,0,0,0" Cursor="Hand"
+                                    Template="{StaticResource FilePickerBrowseButtonTemplate}">
+                                <Button.Foreground>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="ButtonForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Button.Foreground>
+                            </Button>
+                        </Grid>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- Survol : fond HoverBackground, ou Background si non défini. -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="Background">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="HoverBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Survol : bordure HoverBorderBrush, ou BorderBrush si non définie.
+                             Avant le focus : focus + souris = le focus gagne. -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="HoverBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie. -->
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Aucun fichier choisi ET zone de texte affichée : le texte d'aide apparaît. -->
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="SelectedFilePath" Value=""/>
+                                <Condition Property="ShowTextBox" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="PART_Watermark" Property="Visibility" Value="Visible"/>
+                        </MultiTrigger>
+                        <!-- Désactivé : champ estompé. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>
