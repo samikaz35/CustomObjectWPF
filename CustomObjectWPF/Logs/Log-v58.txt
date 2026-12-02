@@ -762,7 +762,20 @@ silencieux) :
   Priorité : orange > jaune > bleu.
   Mécanisme régénéré à chaque version depuis le
   rapport rempli précédent (règle proposée à
-  Samuel, §7 point 22).
+  Samuel, §7 point 22). Accumulation (précision
+  de Samuel, 2026-12-02) : les couleurs
+  s'accumulent depuis le dernier rapport rempli
+  (état persistant etat-surlignage.json côté
+  génération) — sans rapport pendant 5 versions,
+  le gabarit montre l'union des 5 versions ;
+  l'arrivée d'un rapport rempli réinitialise
+  (orange = ses constats, jaune/bleu repartent de
+  zéro). Sémantique de Samuel : orange = modifs
+  qu'il a demandées (constats + demandes, ex.
+  IconColor), jaune = nouveau, bleu = aurait pu
+  être affecté. But : triage — regarder en
+  priorité les lignes coloriées et comprendre
+  pourquoi on les regarde.
 17.11 Emplacements vérifiés : librairie =
   fonctionnement/événements/propriétés (VIE-02,
   molette, RichTextBox, badge, bordures, Freeze,
