@@ -94,7 +94,9 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_BtnSouligne", Type = typeof(Controls.Primitives.ToggleButton))]
 [TemplatePart(Name = "PART_BtnBarre", Type = typeof(Controls.Primitives.ToggleButton))]
 [TemplatePart(Name = "PART_BtnCouleurTexte", Type = typeof(Controls.Button))]
-[TemplatePart(Name = "PART_BtnSurligneur", Type = typeof(Controls.Button))]
+[TemplatePart(Name = "PART_BtnSurligneur", Type = typeof(Controls.Primitives.ToggleButton))]
+[TemplatePart(Name = "PART_BtnCouleurTextePalette", Type = typeof(Controls.Button))]
+[TemplatePart(Name = "PART_BtnSurligneurPalette", Type = typeof(Controls.Button))]
 [TemplatePart(Name = "PART_BtnAlignGauche", Type = typeof(Controls.Primitives.ToggleButton))]
 [TemplatePart(Name = "PART_BtnAlignCentre", Type = typeof(Controls.Primitives.ToggleButton))]
 [TemplatePart(Name = "PART_BtnAlignDroite", Type = typeof(Controls.Primitives.ToggleButton))]
@@ -996,7 +998,9 @@ public class RichTextBoxCustom : Control
     private Controls.Primitives.ToggleButton? _btnSouligne;
     private Controls.Primitives.ToggleButton? _btnBarre;
     private Controls.Button? _btnCouleurTexte;
-    private Controls.Button? _btnSurligneur;
+    private Controls.Primitives.ToggleButton? _btnSurligneur;
+    private Controls.Button? _btnCouleurTextePalette;
+    private Controls.Button? _btnSurligneurPalette;
     private Controls.Primitives.ToggleButton? _btnAlignGauche;
     private Controls.Primitives.ToggleButton? _btnAlignCentre;
     private Controls.Primitives.ToggleButton? _btnAlignDroite;
@@ -2749,7 +2753,9 @@ public class RichTextBoxCustom : Control
         _btnSouligne = GetTemplateChild("PART_BtnSouligne") as Controls.Primitives.ToggleButton;
         _btnBarre = GetTemplateChild("PART_BtnBarre") as Controls.Primitives.ToggleButton;
         _btnCouleurTexte = GetTemplateChild("PART_BtnCouleurTexte") as Controls.Button;
-        _btnSurligneur = GetTemplateChild("PART_BtnSurligneur") as Controls.Button;
+        _btnSurligneur = GetTemplateChild("PART_BtnSurligneur") as Controls.Primitives.ToggleButton;
+        _btnCouleurTextePalette = GetTemplateChild("PART_BtnCouleurTextePalette") as Controls.Button;
+        _btnSurligneurPalette = GetTemplateChild("PART_BtnSurligneurPalette") as Controls.Button;
         _btnAlignGauche = GetTemplateChild("PART_BtnAlignGauche") as Controls.Primitives.ToggleButton;
         _btnAlignCentre = GetTemplateChild("PART_BtnAlignCentre") as Controls.Primitives.ToggleButton;
         _btnAlignDroite = GetTemplateChild("PART_BtnAlignDroite") as Controls.Primitives.ToggleButton;
@@ -3641,7 +3647,9 @@ public class RichTextBoxCustom : Control
         if (_btnSouligne != null) _btnSouligne.Click += BtnSouligne_Click;
         if (_btnBarre != null) _btnBarre.Click += BtnBarre_Click;
         if (_btnCouleurTexte != null) _btnCouleurTexte.Click += BtnCouleurTexte_Click;
+        if (_btnCouleurTextePalette != null) _btnCouleurTextePalette.Click += BtnCouleurTextePalette_Click;
         if (_btnSurligneur != null) _btnSurligneur.Click += BtnSurligneur_Click;
+        if (_btnSurligneurPalette != null) _btnSurligneurPalette.Click += BtnSurligneurPalette_Click;
         if (_btnAlignGauche != null) _btnAlignGauche.Click += BtnAlignGauche_Click;
         if (_btnAlignCentre != null) _btnAlignCentre.Click += BtnAlignCentre_Click;
         if (_btnAlignDroite != null) _btnAlignDroite.Click += BtnAlignDroite_Click;
@@ -3715,7 +3723,9 @@ public class RichTextBoxCustom : Control
         if (_btnSouligne != null) _btnSouligne.Click -= BtnSouligne_Click;
         if (_btnBarre != null) _btnBarre.Click -= BtnBarre_Click;
         if (_btnCouleurTexte != null) _btnCouleurTexte.Click -= BtnCouleurTexte_Click;
+        if (_btnCouleurTextePalette != null) _btnCouleurTextePalette.Click -= BtnCouleurTextePalette_Click;
         if (_btnSurligneur != null) _btnSurligneur.Click -= BtnSurligneur_Click;
+        if (_btnSurligneurPalette != null) _btnSurligneurPalette.Click -= BtnSurligneurPalette_Click;
         if (_btnAlignGauche != null) _btnAlignGauche.Click -= BtnAlignGauche_Click;
         if (_btnAlignCentre != null) _btnAlignCentre.Click -= BtnAlignCentre_Click;
         if (_btnAlignDroite != null) _btnAlignDroite.Click -= BtnAlignDroite_Click;
@@ -3729,14 +3739,14 @@ public class RichTextBoxCustom : Control
         if (_btnBasculeApercu != null) _btnBasculeApercu.Click -= BtnBasculeApercu_Click;
     }
 
-    // Les 19 parties interactives de la barre (2 combos +
-    // 17 boutons), nullables : une partie absente du template
+    // Les 21 parties interactives de la barre (2 combos +
+    // 19 boutons), nullables : une partie absente du template
     // consommateur vaut null.
     private FrameworkElement?[] PartiesBarre() => new FrameworkElement?[]
     {
         _comboPolice, _comboTaille,
         _btnGras, _btnItalique, _btnSouligne, _btnBarre,
-        _btnCouleurTexte, _btnSurligneur,
+        _btnCouleurTexte, _btnCouleurTextePalette, _btnSurligneur, _btnSurligneurPalette,
         _btnAlignGauche, _btnAlignCentre, _btnAlignDroite, _btnAlignJustifie,
         _btnPuces, _btnNumeros,
         _btnAnnuler, _btnRetablir, _btnEffacer,
@@ -3825,9 +3835,46 @@ public class RichTextBoxCustom : Control
 
     private void BtnBarre_Click(object sender, RoutedEventArgs e) => BasculerBarre();
 
-    private void BtnCouleurTexte_Click(object sender, RoutedEventArgs e) => BasculerPopupCouleurTexte();
+    // Boutons partagés couleur (2026-12-04, demande de Samuel) :
+    // le bouton principal applique la couleur courante d'un clic
+    // (surligneur en bascule, comme gras/italique : réappliquer
+    // la même couleur la retire), le chevron ouvre la palette.
+    private void BtnCouleurTexte_Click(object sender, RoutedEventArgs e) => AppliquerCouleurTexteDirecte();
 
-    private void BtnSurligneur_Click(object sender, RoutedEventArgs e) => BasculerPopupSurligneur();
+    private void BtnCouleurTextePalette_Click(object sender, RoutedEventArgs e) => BasculerPopupCouleurTexte();
+
+    private void BtnSurligneur_Click(object sender, RoutedEventArgs e) => BasculerSurligneur();
+
+    private void BtnSurligneurPalette_Click(object sender, RoutedEventArgs e) => BasculerPopupSurligneur();
+
+    // Surligneur en bascule : sélection déjà surlignée
+    // uniformément de la couleur courante -> fond retiré ;
+    // sinon (aucun fond, autre couleur, mixte) -> couleur
+    // courante appliquée. Curseur seul : la bascule règle la
+    // mise en forme du prochain texte tapé.
+    private void BasculerSurligneur()
+    {
+        if (_innerBox == null) return;
+        object actuel = _innerBox.Selection.GetPropertyValue(TextElement.BackgroundProperty);
+        bool deja = actuel is SolidColorBrush pinceau && pinceau.Color == _dernierSurligneur;
+        _innerBox.Selection.ApplyPropertyValue(
+            TextElement.BackgroundProperty,
+            deja ? null : PinceauHelper.Gele(_dernierSurligneur));
+        _innerBox.Focus();
+        RefreshBarreOutils();
+    }
+
+    // Couleur de texte directe : applique la dernière couleur
+    // choisie sans ouvrir la palette (pas de bascule : retirer
+    // une couleur de texte n'a pas d'équivalent Word).
+    private void AppliquerCouleurTexteDirecte()
+    {
+        if (_innerBox == null) return;
+        _innerBox.Selection.ApplyPropertyValue(
+            TextElement.ForegroundProperty, PinceauHelper.Gele(_derniereCouleurTexte));
+        _innerBox.Focus();
+        RefreshBarreOutils();
+    }
 
     private void BtnAlignGauche_Click(object sender, RoutedEventArgs e) => AppliquerAlignement(TextAlignment.Left);
 
@@ -3873,7 +3920,7 @@ public class RichTextBoxCustom : Control
     // Le picker applique la couleur dès qu'elle change (clic sur une
     // pastille, curseur, champ Hex) ; la Popup se ferme au clic dehors.
     private Controls.Primitives.Popup CreerPopupCouleur(
-        Controls.Button? cible, Media.Color initiale,
+        FrameworkElement? cible, Media.Color initiale,
         Action<Media.Color> appliquer, out ColorPickerCustom picker)
     {
         // Poser SelectedColor lève ColorChanged (noir -> initiale) :
@@ -4061,7 +4108,7 @@ public class RichTextBoxCustom : Control
             {
                 _syncPicker = false;
             }
-            _popupCouleurTexte.PlacementTarget = CiblePopup(_btnCouleurTexte);
+            _popupCouleurTexte.PlacementTarget = CiblePopup((FrameworkElement?)_btnCouleurTextePalette ?? _btnCouleurTexte);
         }
         _popupCouleurTexte.IsOpen = ouverture;
         if (ouverture) OuvrirPalettePicker(_pickerCouleurTexte, _popupCouleurTexte);
@@ -4097,7 +4144,7 @@ public class RichTextBoxCustom : Control
             {
                 _syncPicker = false;
             }
-            _popupSurligneur.PlacementTarget = CiblePopup(_btnSurligneur);
+            _popupSurligneur.PlacementTarget = CiblePopup((FrameworkElement?)_btnSurligneurPalette ?? _btnSurligneur);
         }
         _popupSurligneur.IsOpen = ouverture;
         if (ouverture) OuvrirPalettePicker(_pickerSurligneur, _popupSurligneur);
@@ -4356,6 +4403,10 @@ public class RichTextBoxCustom : Control
                 is FontStyle styleI && styleI == FontStyles.Italic);
             PoserCoche(_btnSouligne, DecorationPresente(sel, TextDecorationLocation.Underline));
             PoserCoche(_btnBarre, DecorationPresente(sel, TextDecorationLocation.Strikethrough));
+            // Surligneur coché quand la sélection porte déjà la
+            // couleur courante (même règle que la bascule).
+            PoserCoche(_btnSurligneur, sel.GetPropertyValue(TextElement.BackgroundProperty)
+                is SolidColorBrush fond && fond.Color == _dernierSurligneur);
 
             // Alignement du paragraphe sous le curseur.
             Paragraph? para = sel.Start.Paragraph;
@@ -4465,7 +4516,7 @@ public class RichTextBoxCustom : Control
         Control?[] boutons =
         {
             _btnGras, _btnItalique, _btnSouligne, _btnBarre,
-            _btnCouleurTexte, _btnSurligneur,
+            _btnCouleurTexte, _btnCouleurTextePalette, _btnSurligneur, _btnSurligneurPalette,
             _btnAlignGauche, _btnAlignCentre, _btnAlignDroite, _btnAlignJustifie,
             _btnPuces, _btnNumeros, _btnAnnuler, _btnRetablir, _btnEffacer,
             _btnRecherche, _btnBasculeApercu
@@ -4535,6 +4586,8 @@ public class RichTextBoxCustom : Control
         if (_btnBarre != null) _btnBarre.ToolTip = TexteLangue("RichTextBox_Toolbar_Strikethrough", "Strikethrough");
         if (_btnCouleurTexte != null) _btnCouleurTexte.ToolTip = TexteLangue("RichTextBox_Toolbar_TextColor", "Text color");
         if (_btnSurligneur != null) _btnSurligneur.ToolTip = TexteLangue("RichTextBox_Toolbar_Highlight", "Highlight");
+        if (_btnCouleurTextePalette != null) _btnCouleurTextePalette.ToolTip = TexteLangue("RichTextBox_Toolbar_TextColorPalette", "Choose text color");
+        if (_btnSurligneurPalette != null) _btnSurligneurPalette.ToolTip = TexteLangue("RichTextBox_Toolbar_HighlightPalette", "Choose highlight color");
         if (_btnAlignGauche != null) _btnAlignGauche.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignLeft", "Align left");
         if (_btnAlignCentre != null) _btnAlignCentre.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignCenter", "Align center");
         if (_btnAlignDroite != null) _btnAlignDroite.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignRight", "Align right");

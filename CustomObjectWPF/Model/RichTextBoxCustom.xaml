@@ -18,7 +18,8 @@
          l'ordre d'affichage — 2 combos (PART_ComboPolice,
          PART_ComboTaille), 17 boutons (PART_BtnGras, PART_BtnItalique,
          PART_BtnSouligne, PART_BtnBarre, PART_BtnCouleurTexte,
-         PART_BtnSurligneur, PART_BtnAlignGauche, PART_BtnAlignCentre,
+         PART_BtnCouleurTextePalette, PART_BtnSurligneur,
+         PART_BtnSurligneurPalette, PART_BtnAlignGauche, PART_BtnAlignCentre,
          PART_BtnAlignDroite, PART_BtnAlignJustifie, PART_BtnPuces,
          PART_BtnNumeros, PART_BtnAnnuler, PART_BtnRetablir,
          PART_BtnEffacer, PART_BtnRecherche, PART_BtnBasculeApercu)
@@ -268,8 +269,13 @@
                                                        VerticalAlignment="Bottom" Margin="0,0,0,1" />
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="PART_BtnSurligneur" Width="28" Height="28" Margin="1"
+                                    <Button x:Name="PART_BtnCouleurTextePalette" Width="14" Height="28" Margin="0,1,1,1"
                                             Style="{StaticResource RichTextBoxToolbarButtonStyle}">
+                                        <Path Data="M0,0 L8,0 L4,5 Z" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                    </Button>
+                                    <ToggleButton x:Name="PART_BtnSurligneur" Width="28" Height="28" Margin="1"
+                                            Style="{StaticResource RichTextBoxToolbarToggleStyle}">
                                         <Grid Width="16" Height="16">
                                             <TextBlock Text="A" FontSize="13" FontWeight="Bold"
                                                        HorizontalAlignment="Center" VerticalAlignment="Top" />
@@ -277,6 +283,11 @@
                                                        Fill="Yellow" HorizontalAlignment="Center"
                                                        VerticalAlignment="Bottom" Margin="0,0,0,1" />
                                         </Grid>
+                                    </ToggleButton>
+                                    <Button x:Name="PART_BtnSurligneurPalette" Width="14" Height="28" Margin="0,1,1,1"
+                                            Style="{StaticResource RichTextBoxToolbarButtonStyle}">
+                                        <Path Data="M0,0 L8,0 L4,5 Z" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
                                     </Button>
                                     <Border x:Name="PART_Separateur3" Width="1" Height="20" Margin="4"
                                             VerticalAlignment="Center" Background="#FFE0E0E0" />

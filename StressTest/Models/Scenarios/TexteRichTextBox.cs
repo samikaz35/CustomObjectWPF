@@ -1780,3 +1780,90 @@ public sealed class TxtSurligneurCouleurCourante : ScenarioBase
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
+
+// =====================================================================
+// TXT-20 — Boutons partagés couleur (2026-12-04) : le bouton
+// principal du surligneur bascule la couleur courante (applique,
+// puis retire), le chevron ouvre la palette ; le bouton principal
+// de couleur de texte applique la dernière couleur sans palette.
+// =====================================================================
+public sealed class TxtBoutonsPartagesCouleur : ScenarioBase
+{
+    public override string Id => "TXT-20";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Boutons partagés : surligneur en bascule, couleur directe";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Clic principal surligneur : fond jaune ; deuxième clic : fond retiré ; troisième : fond jaune. " +
+        "Chevron surligneur : la palette s'ouvre. Bouton principal couleur de texte : dernière couleur appliquée sans palette.";
+
+    private static void Invoquer(object objet, string methode, params object[] args)
+    {
+        MethodInfo? m = objet.GetType().GetMethod(methode,
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        if (m == null) throw new AnomalieException($"Méthode privée introuvable : {methode}");
+        m.Invoke(objet, args);
+    }
+
+    private static Color? CouleurPlage(RichTextBox box, DependencyProperty propriete)
+    {
+        object valeur = new TextRange(box.Document.ContentStart, box.Document.ContentEnd)
+            .GetPropertyValue(propriete);
+        return valeur is SolidColorBrush pinceau ? pinceau.Color : null;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var rtb = new RichTextBoxCustom { Width = 800, Height = 300, ShowToolbar = true };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        rtb.Text = "Texte pour la bascule du surligneur.";
+        await ctx.PomperAsync();
+        RichTextBox? box = TxtAide.BoiteInterne(rtb);
+        Exiger(box != null, "Boîte interne introuvable");
+        if (box == null) { ctx.Verifier(false, string.Join(" | ", fautes)); return; }
+
+        void ToutSelectionner() =>
+            box.Selection.Select(box.Document.ContentStart, box.Document.ContentEnd);
+
+        // Bascule surligneur : appliquer, retirer, réappliquer.
+        ToutSelectionner();
+        Invoquer(rtb, "BtnSurligneur_Click", rtb, new RoutedEventArgs());
+        await ctx.PomperAsync();
+        Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == Colors.Yellow,
+            $"Après 1er clic surligneur : fond {CouleurPlage(box, TextElement.BackgroundProperty)}, attendu jaune");
+        ToutSelectionner();
+        Invoquer(rtb, "BtnSurligneur_Click", rtb, new RoutedEventArgs());
+        await ctx.PomperAsync();
+        Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == null,
+            $"Après 2e clic surligneur : fond {CouleurPlage(box, TextElement.BackgroundProperty)}, attendu retiré");
+        ToutSelectionner();
+        Invoquer(rtb, "BtnSurligneur_Click", rtb, new RoutedEventArgs());
+        await ctx.PomperAsync();
+        Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == Colors.Yellow,
+            $"Après 3e clic surligneur : fond {CouleurPlage(box, TextElement.BackgroundProperty)}, attendu jaune");
+
+        // Chevron : la palette s'ouvre.
+        Invoquer(rtb, "BtnSurligneurPalette_Click", rtb, new RoutedEventArgs());
+        await ctx.PomperAsync();
+        Popup? popup = TxtAide.Champ<Popup>(rtb, "_popupSurligneur");
+        Exiger(popup?.IsOpen == true, "Chevron surligneur : palette non ouverte");
+        Invoquer(rtb, "BtnSurligneurPalette_Click", rtb, new RoutedEventArgs());
+        await ctx.PomperAsync();
+
+        // Couleur de texte directe : dernière couleur (noir par défaut).
+        ToutSelectionner();
+        new TextRange(box.Document.ContentStart, box.Document.ContentEnd)
+            .ApplyPropertyValue(TextElement.ForegroundProperty, new SolidColorBrush(Colors.Green));
+        ToutSelectionner();
+        Invoquer(rtb, "BtnCouleurTexte_Click", rtb, new RoutedEventArgs());
+        await ctx.PomperAsync();
+        Exiger(CouleurPlage(box, TextElement.ForegroundProperty) == Colors.Black,
+            $"Couleur de texte directe : {CouleurPlage(box, TextElement.ForegroundProperty)}, attendu noir (dernière couleur)");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
