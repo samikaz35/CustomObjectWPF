@@ -109,7 +109,7 @@ public class ListBoxCustom : Controls.ListBox
                 (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
 
     /// <summary>
-    /// Texte affiché au centre de la liste quand elle est vide (ex. :
+    /// Texte affiché au centre de la liste quand elle est vide (ex. « Aucun élément »). :
     /// "Aucun élément"). Vide par défaut (rien ne s'affiche) : mets le
     /// texte qui convient à ton contexte.
     /// </summary>
@@ -283,7 +283,7 @@ public class ListBoxCustom : Controls.ListBox
     // null = blanc (les retombées sont appliquées par UpdateBadge).
 
     /// <summary>
-    /// Texte de la pastille (ex. : "3", "99+", "Nouveau"). null
+    /// Texte de la pastille (ex. « Nouveau »). : "3", "99+", "Nouveau"). null
     /// (défaut) = pas de pastille ; vide = simple point, sans texte.
     /// </summary>
     public static readonly DependencyProperty BadgeTextProperty =
@@ -474,54 +474,54 @@ public class ListBoxCustom : Controls.ListBox
 
     #region Propriétés
 
+    /// <summary>Coins arrondis de la liste elle-même.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de la liste elle-même.")]
-    /// <summary>Coins arrondis de la liste elle-même.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Coins arrondis de chaque item (la carte de fond de la ligne).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de chaque item (la carte de fond de la ligne).")]
-    /// <summary>Coins arrondis de chaque item (la carte de fond de la ligne).</summary>
     public CornerRadius ItemCornerRadius
     {
         get => (CornerRadius)GetValue(ItemCornerRadiusProperty);
         set => SetValue(ItemCornerRadiusProperty, value);
     }
 
+    /// <summary>Fond de l'item sélectionné.</summary>
     [Category("Apparence")]
     [Description("Fond de l'item sélectionné.")]
-    /// <summary>Fond de l'item sélectionné.</summary>
     public Brush SelectedItemBackground
     {
         get => (Brush)GetValue(SelectedItemBackgroundProperty);
         set => SetValue(SelectedItemBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de l'item sélectionné.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte de l'item sélectionné.")]
-    /// <summary>Couleur du texte de l'item sélectionné.</summary>
     public Brush SelectedItemForeground
     {
         get => (Brush)GetValue(SelectedItemForegroundProperty);
         set => SetValue(SelectedItemForegroundProperty, value);
     }
 
+    /// <summary>Couleur de la bordure de l'item sélectionné.</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure de l'item sélectionné.")]
-    /// <summary>Couleur de la bordure de l'item sélectionné.</summary>
     public Brush SelectedItemBorderBrush
     {
         get => (Brush)GetValue(SelectedItemBorderBrushProperty);
         set => SetValue(SelectedItemBorderBrushProperty, value);
     }
 
+    /// <summary>Texte affiché au centre de la liste quand elle est vide (ex. « Aucun élément »).</summary>
     [Category("Comportement")]
-    [Description("Texte affiché au centre de la liste quand elle est vide (ex.")]
-    /// <summary>Texte affiché au centre de la liste quand elle est vide (ex.</summary>
+    [Description("Texte affiché au centre de la liste quand elle est vide (ex. « Aucun élément »).")]
     public string EmptyText
     {
         get => (string)GetValue(EmptyTextProperty);
@@ -531,108 +531,108 @@ public class ListBoxCustom : Controls.ListBox
     // Scrollbar (nouveau v37) : transmises au ScrollViewerCustom
     // interne du template (voir ListBoxCustom.xaml).
 
+    /// <summary>Couleur de la pastille de la scrollbar.</summary>
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar.")]
-    /// <summary>Couleur de la pastille de la scrollbar.</summary>
     public Brush ScrollBarThumbBrush
     {
         get => (Brush)GetValue(ScrollBarThumbBrushProperty);
         set => SetValue(ScrollBarThumbBrushProperty, value);
     }
 
+    /// <summary>Couleur de la piste de la scrollbar.</summary>
     [Category("Apparence")]
     [Description("Couleur de la piste de la scrollbar.")]
-    /// <summary>Couleur de la piste de la scrollbar.</summary>
     public Brush ScrollBarTrackBrush
     {
         get => (Brush)GetValue(ScrollBarTrackBrushProperty);
         set => SetValue(ScrollBarTrackBrushProperty, value);
     }
 
+    /// <summary>Couleur de la pastille de la scrollbar au survol.</summary>
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar au survol.")]
-    /// <summary>Couleur de la pastille de la scrollbar au survol.</summary>
     public Brush ScrollBarHoverBrush
     {
         get => (Brush)GetValue(ScrollBarHoverBrushProperty);
         set => SetValue(ScrollBarHoverBrushProperty, value);
     }
 
+    /// <summary>Couleur de la pastille de la scrollbar pendant le drag.</summary>
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar pendant le drag.")]
-    /// <summary>Couleur de la pastille de la scrollbar pendant le drag.</summary>
     public Brush ScrollBarPressedBrush
     {
         get => (Brush)GetValue(ScrollBarPressedBrushProperty);
         set => SetValue(ScrollBarPressedBrushProperty, value);
     }
 
+    /// <summary>Largeur de la scrollbar, en px.</summary>
     [Category("Disposition")]
     [Description("Largeur de la scrollbar, en px.")]
-    /// <summary>Largeur de la scrollbar, en px.</summary>
     public double ScrollBarWidth
     {
         get => (double)GetValue(ScrollBarWidthProperty);
         set => SetValue(ScrollBarWidthProperty, value);
     }
 
+    /// <summary>Coins arrondis de la pastille de la scrollbar.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de la pastille de la scrollbar.")]
-    /// <summary>Coins arrondis de la pastille de la scrollbar.</summary>
     public CornerRadius ScrollBarCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
         set => SetValue(ScrollBarCornerRadiusProperty, value);
     }
 
+    /// <summary>Opacité de la scrollbar (0 = invisible, 1 = opaque).</summary>
     [Category("Apparence")]
     [Description("Opacité de la scrollbar (0 = invisible, 1 = opaque).")]
-    /// <summary>Opacité de la scrollbar (0 = invisible, 1 = opaque).</summary>
     public double ScrollBarOpacity
     {
         get => (double)GetValue(ScrollBarOpacityProperty);
         set => SetValue(ScrollBarOpacityProperty, value);
     }
 
+    /// <summary>Affiche des flèches aux deux bouts de la scrollbar (haut / bas) pour défiler ligne par ligne.</summary>
     [Category("Comportement")]
     [Description("Affiche des flèches aux deux bouts de la scrollbar (haut / bas) pour défiler ligne par ligne.")]
-    /// <summary>Affiche des flèches aux deux bouts de la scrollbar (haut / bas) pour défiler ligne par ligne.</summary>
     public bool ShowArrowButtons
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
         set => SetValue(ShowArrowButtonsProperty, value);
     }
 
+    /// <summary>Coins arrondis de la PISTE de la scrollbar de la liste déroulée (la barre extérieure, pas la pastille).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de la PISTE de la scrollbar de la liste déroulée (la barre extérieure, pas la pastille).")]
-    /// <summary>Coins arrondis de la PISTE de la scrollbar de la liste déroulée (la barre extérieure, pas la pastille).</summary>
     public CornerRadius ScrollBarTrackCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
         set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
     }
 
+    /// <summary>Fond des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).</summary>
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).")]
-    /// <summary>Fond des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
         set => SetValue(ScrollBarArrowBackgroundProperty, value);
     }
 
+    /// <summary>Fond des flèches de la scrollbar de la liste déroulée quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar de la liste déroulée quand la souris est dessus.")]
-    /// <summary>Fond des flèches de la scrollbar de la liste déroulée quand la souris est dessus.</summary>
     public Brush? ScrollBarArrowHoverBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
         set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
     }
 
+    /// <summary>Couleur des triangles des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).</summary>
     [Category("Apparence")]
     [Description("Couleur des triangles des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).")]
-    /// <summary>Couleur des triangles des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowForeground
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
@@ -641,36 +641,36 @@ public class ListBoxCustom : Controls.ListBox
 
     // Badge (nouveau v38) : rendu factorisé dans BadgeHelper.
 
+    /// <summary>Texte de la pastille (ex. « Nouveau »).</summary>
     [Category("Badge")]
-    [Description("Texte de la pastille (ex.")]
-    /// <summary>Texte de la pastille (ex.</summary>
+    [Description("Texte de la pastille (ex. « Nouveau »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Le coin où se pose la pastille.</summary>
     [Category("Badge")]
     [Description("Le coin où se pose la pastille.")]
-    /// <summary>Le coin où se pose la pastille.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    /// <summary>Fond de la pastille.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille.")]
-    /// <summary>Fond de la pastille.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille.")]
-    /// <summary>Couleur du texte de la pastille.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -699,18 +699,18 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>Chemin de la propriété de CHAQUE item qui donne le texte de sa pastille (nouveau v56, résolution revue en v58) : chaque ligne affiche alors sa propre pastille (BadgeHelper, comme celle du contrôle).</summary>
     [Category("Données")]
     [Description("Chemin de la propriété de CHAQUE item qui donne le texte de sa pastille (nouveau v56, résolution revue en v58) : chaque ligne affiche alors sa propre pastille (BadgeHelper, comme celle du contrôle).")]
-    /// <summary>Chemin de la propriété de CHAQUE item qui donne le texte de sa pastille (nouveau v56, résolution revue en v58) : chaque ligne affiche alors sa propre pastille (BadgeHelper, comme celle du contrôle).</summary>
     public string? ItemBadgeTextPath
     {
         get => (string?)GetValue(ItemBadgeTextPathProperty);
         set => SetValue(ItemBadgeTextPathProperty, value);
     }
 
+    /// <summary>Fond d'une ligne survolée par la souris (nouveau v58).</summary>
     [Category("Apparence")]
     [Description("Fond d'une ligne survolée par la souris (nouveau v58).")]
-    /// <summary>Fond d'une ligne survolée par la souris (nouveau v58).</summary>
     public Brush? ItemHoverBackground
     {
         get => (Brush?)GetValue(ItemHoverBackgroundProperty);

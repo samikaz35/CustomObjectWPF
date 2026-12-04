@@ -434,7 +434,7 @@ public class FilePickerCustom : Control
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
 
     /// <summary>
-    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// Texte de la pastille badge (ex. « 3 »). : "3", "Nouveau"). null
     /// (défaut) = pas de pastille. Vide = simple point, sans texte.
     /// </summary>
     public static readonly DependencyProperty BadgeTextProperty =
@@ -523,204 +523,204 @@ public class FilePickerCustom : Control
 
     #region Propriétés
 
+    /// <summary>Le chemin complet du fichier choisi.</summary>
     [Category("Données")]
     [Description("Le chemin complet du fichier choisi.")]
-    /// <summary>Le chemin complet du fichier choisi.</summary>
     public string SelectedFilePath
     {
         get => (string)GetValue(SelectedFilePathProperty);
         set => SetValue(SelectedFilePathProperty, value);
     }
 
+    /// <summary>Filtre de la boîte de dialogue, au format Windows : "Nom|*.ext|Nom|*.ext".</summary>
     [Category("Comportement")]
     [Description("Filtre de la boîte de dialogue, au format Windows : \"Nom|*.ext|Nom|*.ext\".")]
-    /// <summary>Filtre de la boîte de dialogue, au format Windows : "Nom|*.ext|Nom|*.ext".</summary>
     public string? Filter
     {
         get => (string?)GetValue(FilterProperty);
         set => SetValue(FilterProperty, value);
     }
 
+    /// <summary>Titre de la boîte de dialogue.</summary>
     [Category("Comportement")]
     [Description("Titre de la boîte de dialogue.")]
-    /// <summary>Titre de la boîte de dialogue.</summary>
     public string? DialogTitle
     {
         get => (string?)GetValue(DialogTitleProperty);
         set => SetValue(DialogTitleProperty, value);
     }
 
+    /// <summary>Open (défaut) = OpenFileDialog, Save = SaveFileDialog.</summary>
     [Category("Comportement")]
     [Description("Open (défaut) = OpenFileDialog, Save = SaveFileDialog.")]
-    /// <summary>Open (défaut) = OpenFileDialog, Save = SaveFileDialog.</summary>
     public FilePickerMode Mode
     {
         get => (FilePickerMode)GetValue(ModeProperty);
         set => SetValue(ModeProperty, value);
     }
 
+    /// <summary>Contenu du bouton.</summary>
     [Category("Comportement")]
     [Description("Contenu du bouton.")]
-    /// <summary>Contenu du bouton.</summary>
     public object ButtonContent
     {
         get => GetValue(ButtonContentProperty);
         set => SetValue(ButtonContentProperty, value);
     }
 
+    /// <summary>Dossier ouvert par la boîte de dialogue au départ.</summary>
     [Category("Comportement")]
     [Description("Dossier ouvert par la boîte de dialogue au départ.")]
-    /// <summary>Dossier ouvert par la boîte de dialogue au départ.</summary>
     public string? InitialDirectory
     {
         get => (string?)GetValue(InitialDirectoryProperty);
         set => SetValue(InitialDirectoryProperty, value);
     }
 
+    /// <summary>Langue des textes par défaut du contrôle (bouton « Parcourir… », titre et filtre de la boîte de dialogue, texte d'aide) : une étiquette BCP 47 ("fr-FR", "en-US", "de-DE", "es-ES"...).</summary>
     [Category("Comportement")]
     [Description("Langue des textes par défaut du contrôle (bouton « Parcourir… », titre et filtre de la boîte de dialogue, texte d'aide) : une étiquette BCP 47 (\"fr-FR\", \"en-US\", \"de-DE\", \"es-ES\"...).")]
-    /// <summary>Langue des textes par défaut du contrôle (bouton « Parcourir… », titre et filtre de la boîte de dialogue, texte d'aide) : une étiquette BCP 47 ("fr-FR", "en-US", "de-DE", "es-ES"...).</summary>
     public string UiLanguage
     {
         get => (string)GetValue(UiLanguageProperty);
         set => SetValue(UiLanguageProperty, value);
     }
 
+    /// <summary>Vrai = l'utilisateur peut aussi taper / coller un chemin à la main dans le champ (SelectedFilePath se met à jour à chaque lettre).</summary>
     [Category("Comportement")]
     [Description("Vrai = l'utilisateur peut aussi taper / coller un chemin à la main dans le champ (SelectedFilePath se met à jour à chaque lettre).")]
-    /// <summary>Vrai = l'utilisateur peut aussi taper / coller un chemin à la main dans le champ (SelectedFilePath se met à jour à chaque lettre).</summary>
     public bool IsEditable
     {
         get => (bool)GetValue(IsEditableProperty);
         set => SetValue(IsEditableProperty, value);
     }
 
+    /// <summary>Coins arrondis du champ.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
-    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
-    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    /// <summary>Texte d'aide affiché quand aucun fichier n'est choisi.</summary>
     [Category("Texte")]
     [Description("Texte d'aide affiché quand aucun fichier n'est choisi.")]
-    /// <summary>Texte d'aide affiché quand aucun fichier n'est choisi.</summary>
     public string? Watermark
     {
         get => (string?)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    /// <summary>Couleur du texte d'aide.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
-    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    /// <summary>Fond du champ quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Fond du champ quand la souris est dessus.")]
-    /// <summary>Fond du champ quand la souris est dessus.</summary>
     public Brush? HoverBackground
     {
         get => (Brush?)GetValue(HoverBackgroundProperty);
         set => SetValue(HoverBackgroundProperty, value);
     }
 
+    /// <summary>Bordure du champ quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Bordure du champ quand la souris est dessus.")]
-    /// <summary>Bordure du champ quand la souris est dessus.</summary>
     public Brush? HoverBorderBrush
     {
         get => (Brush?)GetValue(HoverBorderBrushProperty);
         set => SetValue(HoverBorderBrushProperty, value);
     }
 
+    /// <summary>Fond du bouton « Parcourir… ».</summary>
     [Category("Apparence")]
     [Description("Fond du bouton « Parcourir… ».")]
-    /// <summary>Fond du bouton « Parcourir… ».</summary>
     public Brush ButtonBackground
     {
         get => (Brush)GetValue(ButtonBackgroundProperty);
         set => SetValue(ButtonBackgroundProperty, value);
     }
 
+    /// <summary>Fond du bouton « Parcourir… » quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Fond du bouton « Parcourir… » quand la souris est dessus.")]
-    /// <summary>Fond du bouton « Parcourir… » quand la souris est dessus.</summary>
     public Brush? ButtonHoverBackground
     {
         get => (Brush?)GetValue(ButtonHoverBackgroundProperty);
         set => SetValue(ButtonHoverBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte du bouton « Parcourir… ».</summary>
     [Category("Apparence")]
     [Description("Couleur du texte du bouton « Parcourir… ».")]
-    /// <summary>Couleur du texte du bouton « Parcourir… ».</summary>
     public Brush? ButtonForeground
     {
         get => (Brush?)GetValue(ButtonForegroundProperty);
         set => SetValue(ButtonForegroundProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
     [Category("Badge")]
-    [Description("Texte de la pastille badge (ex.")]
-    /// <summary>Texte de la pastille badge (ex.</summary>
+    [Description("Texte de la pastille badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Fond de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
-    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
-    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -749,9 +749,9 @@ public class FilePickerCustom : Control
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>Coin où se pose la pastille badge.</summary>
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
-    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);

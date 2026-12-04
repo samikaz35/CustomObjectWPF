@@ -316,7 +316,7 @@ public class ColorPickerCustom : Control
             new PropertyMetadata(null));
 
     /// <summary>
-    /// Texte d'aide du champ Hex, dans la Popup (ex. "#RRGGBB").
+    /// Texte d'aide du champ Hex, dans la Popup (ex. « #RRGGBB »). "#RRGGBB").
     /// Il apparaît seulement quand le champ Hex est vide (quand on
     /// efface son contenu pour taper un nouveau code).
     /// </summary>
@@ -502,7 +502,7 @@ public class ColorPickerCustom : Control
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
 
     /// <summary>
-    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// Texte de la pastille badge (ex. « 3 »). : "3", "Nouveau"). null
     /// (défaut) = pas de pastille. Vide = simple point, sans texte.
     /// </summary>
     public static readonly DependencyProperty BadgeTextProperty =
@@ -563,222 +563,222 @@ public class ColorPickerCustom : Control
 
     #region Propriétés
 
+    /// <summary>La couleur choisie.</summary>
     [Category("Données")]
     [Description("La couleur choisie.")]
-    /// <summary>La couleur choisie.</summary>
     public Media.Color SelectedColor
     {
         get => (Media.Color)GetValue(SelectedColorProperty);
         set => SetValue(SelectedColorProperty, value);
     }
 
+    /// <summary>La palette de couleurs prédéfinies (cliquables dans la Popup).</summary>
     [Category("Comportement")]
     [Description("La palette de couleurs prédéfinies (cliquables dans la Popup).")]
-    /// <summary>La palette de couleurs prédéfinies (cliquables dans la Popup).</summary>
     public ObservableCollection<Media.Color>? PresetColors
     {
         get => (ObservableCollection<Media.Color>?)GetValue(PresetColorsProperty);
         set => SetValue(PresetColorsProperty, value);
     }
 
+    /// <summary>La Popup est-elle ouverte ? (lecture/écriture en code/XAML).</summary>
     [Category("Données")]
     [Description("La Popup est-elle ouverte ? (lecture/écriture en code/XAML).")]
-    /// <summary>La Popup est-elle ouverte ? (lecture/écriture en code/XAML).</summary>
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
+    /// <summary>Autorise l'état « aucune couleur » (nouveau v56).</summary>
     [Category("Comportement")]
     [Description("Autorise l'état « aucune couleur » (nouveau v56).")]
-    /// <summary>Autorise l'état « aucune couleur » (nouveau v56).</summary>
     public bool AllowEmpty
     {
         get => (bool)GetValue(AllowEmptyProperty);
         set => SetValue(AllowEmptyProperty, value);
     }
 
+    /// <summary>Vrai = aucune couleur n'est choisie (nouveau v56).</summary>
     [Category("Comportement")]
     [Description("Vrai = aucune couleur n'est choisie (nouveau v56).")]
-    /// <summary>Vrai = aucune couleur n'est choisie (nouveau v56).</summary>
     public bool IsEmpty
     {
         get => (bool)GetValue(IsEmptyProperty);
         set => SetValue(IsEmptyProperty, value);
     }
 
+    /// <summary>Coins arrondis du champ (et de la Popup).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du champ (et de la Popup).")]
-    /// <summary>Coins arrondis du champ (et de la Popup).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier) ou quand la Popup est ouverte.</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier) ou quand la Popup est ouverte.")]
-    /// <summary>Couleur de la bordure quand le champ a le focus (clavier) ou quand la Popup est ouverte.</summary>
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    /// <summary>Texte d'aide du champ Hex, dans la Popup (ex. « #RRGGBB »).</summary>
     [Category("Texte")]
-    [Description("Texte d'aide du champ Hex, dans la Popup (ex.")]
-    /// <summary>Texte d'aide du champ Hex, dans la Popup (ex.</summary>
+    [Description("Texte d'aide du champ Hex, dans la Popup (ex. « #RRGGBB »).")]
     public string HexWatermark
     {
         get => (string)GetValue(HexWatermarkProperty);
         set => SetValue(HexWatermarkProperty, value);
     }
 
+    /// <summary>Couleur du texte d'aide du champ Hex.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte d'aide du champ Hex.")]
-    /// <summary>Couleur du texte d'aide du champ Hex.</summary>
     public Brush HexWatermarkColor
     {
         get => (Brush)GetValue(HexWatermarkColorProperty);
         set => SetValue(HexWatermarkColorProperty, value);
     }
 
+    /// <summary>Langue des textes du contrôle (« Aucune couleur », « Copier » / « Copié ! », lettres R / V / B des curseurs) : une étiquette BCP 47 ("fr-FR", "en-US", "de-DE", "es-ES"...).</summary>
     [Category("Comportement")]
     [Description("Langue des textes du contrôle (« Aucune couleur », « Copier » / « Copié ! », lettres R / V / B des curseurs) : une étiquette BCP 47 (\"fr-FR\", \"en-US\", \"de-DE\", \"es-ES\"...).")]
-    /// <summary>Langue des textes du contrôle (« Aucune couleur », « Copier » / « Copié ! », lettres R / V / B des curseurs) : une étiquette BCP 47 ("fr-FR", "en-US", "de-DE", "es-ES"...).</summary>
     public string UiLanguage
     {
         get => (string)GetValue(UiLanguageProperty);
         set => SetValue(UiLanguageProperty, value);
     }
 
+    /// <summary>Fond du cadre du dropdown (la boîte autour de la palette, des curseurs et du champ Hex).</summary>
     [Category("Apparence")]
     [Description("Fond du cadre du dropdown (la boîte autour de la palette, des curseurs et du champ Hex).")]
-    /// <summary>Fond du cadre du dropdown (la boîte autour de la palette, des curseurs et du champ Hex).</summary>
     public Brush? DropdownBackground
     {
         get => (Brush?)GetValue(DropdownBackgroundProperty);
         set => SetValue(DropdownBackgroundProperty, value);
     }
 
+    /// <summary>Couleur de la bordure du cadre du dropdown.</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure du cadre du dropdown.")]
-    /// <summary>Couleur de la bordure du cadre du dropdown.</summary>
     public Brush? DropdownBorderBrush
     {
         get => (Brush?)GetValue(DropdownBorderBrushProperty);
         set => SetValue(DropdownBorderBrushProperty, value);
     }
 
+    /// <summary>Épaisseur de la bordure du cadre du dropdown.</summary>
     [Category("Apparence")]
     [Description("Épaisseur de la bordure du cadre du dropdown.")]
-    /// <summary>Épaisseur de la bordure du cadre du dropdown.</summary>
     public Thickness DropdownBorderThickness
     {
         get => (Thickness)GetValue(DropdownBorderThicknessProperty);
         set => SetValue(DropdownBorderThicknessProperty, value);
     }
 
+    /// <summary>Coins arrondis du cadre du dropdown.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du cadre du dropdown.")]
-    /// <summary>Coins arrondis du cadre du dropdown.</summary>
     public CornerRadius? DropdownCornerRadius
     {
         get => (CornerRadius?)GetValue(DropdownCornerRadiusProperty);
         set => SetValue(DropdownCornerRadiusProperty, value);
     }
 
+    /// <summary>Taille des pastilles de la palette (carrés cliquables), en px.</summary>
     [Category("Disposition")]
     [Description("Taille des pastilles de la palette (carrés cliquables), en px.")]
-    /// <summary>Taille des pastilles de la palette (carrés cliquables), en px.</summary>
     public double PresetSwatchSize
     {
         get => (double)GetValue(PresetSwatchSizeProperty);
         set => SetValue(PresetSwatchSizeProperty, value);
     }
 
+    /// <summary>Espacement autour de chaque pastille de la palette, en px.</summary>
     [Category("Disposition")]
     [Description("Espacement autour de chaque pastille de la palette, en px.")]
-    /// <summary>Espacement autour de chaque pastille de la palette, en px.</summary>
     public double PresetSwatchSpacing
     {
         get => (double)GetValue(PresetSwatchSpacingProperty);
         set => SetValue(PresetSwatchSpacingProperty, value);
     }
 
+    /// <summary>Coins arrondis des pastilles de la palette.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis des pastilles de la palette.")]
-    /// <summary>Coins arrondis des pastilles de la palette.</summary>
     public CornerRadius PresetSwatchCornerRadius
     {
         get => (CornerRadius)GetValue(PresetSwatchCornerRadiusProperty);
         set => SetValue(PresetSwatchCornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure des pastilles de la palette.</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure des pastilles de la palette.")]
-    /// <summary>Couleur de la bordure des pastilles de la palette.</summary>
     public Brush? PresetSwatchBorderBrush
     {
         get => (Brush?)GetValue(PresetSwatchBorderBrushProperty);
         set => SetValue(PresetSwatchBorderBrushProperty, value);
     }
 
+    /// <summary>Couleur de la bordure d'une pastille de la palette quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure d'une pastille de la palette quand la souris est dessus.")]
-    /// <summary>Couleur de la bordure d'une pastille de la palette quand la souris est dessus.</summary>
     public Brush? PresetSwatchHoverBorderBrush
     {
         get => (Brush?)GetValue(PresetSwatchHoverBorderBrushProperty);
         set => SetValue(PresetSwatchHoverBorderBrushProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
     [Category("Badge")]
-    [Description("Texte de la pastille badge (ex.")]
-    /// <summary>Texte de la pastille badge (ex.</summary>
+    [Description("Texte de la pastille badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Fond de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
-    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
-    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -807,9 +807,9 @@ public class ColorPickerCustom : Control
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>Coin où se pose la pastille badge.</summary>
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
-    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);

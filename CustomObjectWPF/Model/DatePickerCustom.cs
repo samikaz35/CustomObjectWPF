@@ -160,7 +160,7 @@ public class DatePickerCustom : Control
             new PropertyMetadata("dd/MM/yyyy", OnDateFormatChanged, CoerceDateFormat));
 
     /// <summary>
-    /// Texte affiché quand le champ est vide (ex. "Choisir une date...").
+    /// Texte affiché quand le champ est vide (ex. « Nom… »). "Choisir une date...").
     /// </summary>
     public static readonly DependencyProperty WatermarkProperty =
         DependencyProperty.Register(
@@ -288,7 +288,7 @@ public class DatePickerCustom : Control
             new PropertyMetadata((Color)ColorConverter.ConvertFromString("#FF00D1FF"), OnNeonPropertyChanged));
 
     /// <summary>
-    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// Texte de la pastille badge (ex. « 3 »). : "3", "Nouveau"). null
     /// (défaut) = pas de pastille. Vide = simple point, sans texte.
     /// </summary>
     public static readonly DependencyProperty BadgeTextProperty =
@@ -432,150 +432,150 @@ public class DatePickerCustom : Control
 
     #region Propriétés
 
+    /// <summary>La date choisie (null = rien).</summary>
     [Category("Données")]
     [Description("La date choisie (null = rien).")]
-    /// <summary>La date choisie (null = rien).</summary>
     public DateTime? SelectedDate
     {
         get => (DateTime?)GetValue(SelectedDateProperty);
         set => SetValue(SelectedDateProperty, value);
     }
 
+    /// <summary>Le mois affiché dans le calendrier quand il s'ouvre (la date choisie, elle, est SelectedDate).</summary>
     [Category("Données")]
     [Description("Le mois affiché dans le calendrier quand il s'ouvre (la date choisie, elle, est SelectedDate).")]
-    /// <summary>Le mois affiché dans le calendrier quand il s'ouvre (la date choisie, elle, est SelectedDate).</summary>
     public DateTime DisplayDate
     {
         get => (DateTime)GetValue(DisplayDateProperty);
         set => SetValue(DisplayDateProperty, value);
     }
 
+    /// <summary>Format d'affichage de la date dans le champ (et format reconnu en priorité quand on tape une date).</summary>
     [Category("Comportement")]
     [Description("Format d'affichage de la date dans le champ (et format reconnu en priorité quand on tape une date).")]
-    /// <summary>Format d'affichage de la date dans le champ (et format reconnu en priorité quand on tape une date).</summary>
     public string DateFormat
     {
         get => (string)GetValue(DateFormatProperty);
         set => SetValue(DateFormatProperty, value);
     }
 
+    /// <summary>Texte affiché quand le champ est vide (ex. « Nom… »).</summary>
     [Category("Texte")]
-    [Description("Texte affiché quand le champ est vide (ex.")]
-    /// <summary>Texte affiché quand le champ est vide (ex.</summary>
+    [Description("Texte affiché quand le champ est vide (ex. « Nom… »).")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    /// <summary>Couleur du Watermark.</summary>
     [Category("Apparence")]
     [Description("Couleur du Watermark.")]
-    /// <summary>Couleur du Watermark.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    /// <summary>Coins arrondis du champ (et du cadre du calendrier).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du champ (et du cadre du calendrier).")]
-    /// <summary>Coins arrondis du champ (et du cadre du calendrier).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
-    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    /// <summary>Couleur de l'icône calendrier du bouton (dessinée en code).</summary>
     [Category("Apparence")]
     [Description("Couleur de l'icône calendrier du bouton (dessinée en code).")]
-    /// <summary>Couleur de l'icône calendrier du bouton (dessinée en code).</summary>
     public Brush CalendarIconColor
     {
         get => (Brush)GetValue(CalendarIconColorProperty);
         set => SetValue(CalendarIconColorProperty, value);
     }
 
+    /// <summary>Fond du calendrier (la Popup qui s'ouvre).</summary>
     [Category("Apparence")]
     [Description("Fond du calendrier (la Popup qui s'ouvre).")]
-    /// <summary>Fond du calendrier (la Popup qui s'ouvre).</summary>
     public Brush CalendarBackground
     {
         get => (Brush)GetValue(CalendarBackgroundProperty);
         set => SetValue(CalendarBackgroundProperty, value);
     }
 
+    /// <summary>Premier jour de la semaine dans le calendrier = la PREMIÈRE COLONNE (à gauche).</summary>
     [Category("Comportement")]
     [Description("Premier jour de la semaine dans le calendrier = la PREMIÈRE COLONNE (à gauche).")]
-    /// <summary>Premier jour de la semaine dans le calendrier = la PREMIÈRE COLONNE (à gauche).</summary>
     public DayOfWeek FirstDayOfWeek
     {
         get => (DayOfWeek)GetValue(FirstDayOfWeekProperty);
         set => SetValue(FirstDayOfWeekProperty, value);
     }
 
+    /// <summary>Le calendrier est-il ouvert ? (lecture/écriture en code/XAML).</summary>
     [Category("Données")]
     [Description("Le calendrier est-il ouvert ? (lecture/écriture en code/XAML).")]
-    /// <summary>Le calendrier est-il ouvert ? (lecture/écriture en code/XAML).</summary>
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
     [Category("Badge")]
-    [Description("Texte de la pastille badge (ex.")]
-    /// <summary>Texte de la pastille badge (ex.</summary>
+    [Description("Texte de la pastille badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Fond de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
-    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
-    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -604,9 +604,9 @@ public class DatePickerCustom : Control
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>Coin où se pose la pastille badge.</summary>
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
-    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);

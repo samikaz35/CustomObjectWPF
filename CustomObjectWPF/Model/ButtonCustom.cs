@@ -31,13 +31,13 @@ public enum IconPosition
     Right
 }
 
+/// <summary>ButtonCustom.</summary>
 [TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_ContentPanel", Type = typeof(StackPanel))]
 [TemplatePart(Name = "PART_IconImage", Type = typeof(Image))]
 [TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
 [TemplatePart(Name = "PART_LoadingSpinner", Type = typeof(Ellipse))]
-/// <summary>ButtonCustom.</summary>
 public class ButtonCustom : Controls.Button
 {
     // v59 : le template vit en XAML (Model/ButtonCustom.xaml,
@@ -64,9 +64,9 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(IconPosition.Left, OnIconLayoutChanged));
 
+    /// <summary>Position de l'icône par rapport au texte : Left (défaut, le comportement actuel) ou Right (icône à droite du texte).</summary>
     [Category("Disposition")]
     [Description("Position de l'icône par rapport au texte : Left (défaut, le comportement actuel) ou Right (icône à droite du texte).")]
-    /// <summary>Position de l'icône par rapport au texte : Left (défaut, le comportement actuel) ou Right (icône à droite du texte).</summary>
     public IconPosition IconPosition
     {
         get => (IconPosition)GetValue(IconPositionProperty);
@@ -331,9 +331,9 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null, OnIconColorChanged));
 
+    /// <summary>Couleur de l'icône (teinte).</summary>
     [Category("Apparence")]
     [Description("Couleur de l'icône (teinte).")]
-    /// <summary>Couleur de l'icône (teinte).</summary>
     public Brush? IconColor
     {
         get => (Brush?)GetValue(IconColorProperty);
@@ -357,9 +357,9 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(false, OnIsLoadingChanged));
 
+    /// <summary>Chargement en cours : le contenu (icône + texte) est remplacé par un arc qui tourne, et le clic est ignoré tant que c'est vrai.</summary>
     [Category("Comportement")]
     [Description("Chargement en cours : le contenu (icône + texte) est remplacé par un arc qui tourne, et le clic est ignoré tant que c'est vrai.")]
-    /// <summary>Chargement en cours : le contenu (icône + texte) est remplacé par un arc qui tourne, et le clic est ignoré tant que c'est vrai.</summary>
     public bool IsLoading
     {
         get => (bool)GetValue(IsLoadingProperty);
@@ -384,9 +384,9 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null));
 
+    /// <summary>Couleur de l'arc de chargement (le « logo » qui tourne quand IsLoading est vrai).</summary>
     [Category("Apparence")]
     [Description("Couleur de l'arc de chargement (le « logo » qui tourne quand IsLoading est vrai).")]
-    /// <summary>Couleur de l'arc de chargement (le « logo » qui tourne quand IsLoading est vrai).</summary>
     public Brush? LoadingColor
     {
         get => (Brush?)GetValue(LoadingColorProperty);
@@ -395,16 +395,16 @@ public class ButtonCustom : Controls.Button
 
     #region Propriétés
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -412,11 +412,11 @@ public class ButtonCustom : Controls.Button
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
     [Category("Badge")]
-    [Description("Texte de la pastille de badge (ex.")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -479,16 +479,16 @@ public class ButtonCustom : Controls.Button
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
-    [Category("Apparence")]
     /// <summary>CornerRadius.</summary>
+    [Category("Apparence")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -583,27 +583,27 @@ public class ButtonCustom : Controls.Button
 
     #endregion
 
+    /// <summary>Image affichée à gauche du texte (null = pas d'icône).</summary>
     [Category("Comportement")]
     [Description("Image affichée à gauche du texte (null = pas d'icône).")]
-    /// <summary>Image affichée à gauche du texte (null = pas d'icône).</summary>
     public Media.ImageSource? Icon
     {
         get => (Media.ImageSource?)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
     }
 
+    /// <summary>Taille (en px) de l'icône, en largeur et en hauteur (carrée).</summary>
     [Category("Disposition")]
     [Description("Taille (en px) de l'icône, en largeur et en hauteur (carrée).")]
-    /// <summary>Taille (en px) de l'icône, en largeur et en hauteur (carrée).</summary>
     public double IconWidth
     {
         get => (double)GetValue(IconWidthProperty);
         set => SetValue(IconWidthProperty, value);
     }
 
+    /// <summary>Espacement (en px) entre l'icône et le texte.</summary>
     [Category("Disposition")]
     [Description("Espacement (en px) entre l'icône et le texte.")]
-    /// <summary>Espacement (en px) entre l'icône et le texte.</summary>
     public double IconSpacing
     {
         get => (double)GetValue(IconSpacingProperty);

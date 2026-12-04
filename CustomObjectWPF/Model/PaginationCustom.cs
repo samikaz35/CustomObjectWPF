@@ -73,8 +73,8 @@ namespace CustomObjectWPF.Model;
 /// empêchait un usage légitime (une barre compacte à 1 numéro).
 ///
 /// Utilisation de base (XAML) :
-///   <custom:PaginationCustom CurrentPage="1" TotalPages="10" />
-///   <custom:PaginationCustom CurrentPage="5" TotalPages="10" MaxVisiblePages="5" PageChanged="MaPagination_PageChanged" />
+///   &lt;custom:PaginationCustom CurrentPage="1" TotalPages="10" /&gt;
+///   &lt;custom:PaginationCustom CurrentPage="5" TotalPages="10" MaxVisiblePages="5" PageChanged="MaPagination_PageChanged" /&gt;
 /// En code : maPagination.CurrentPage = 3; int page = maPagination.CurrentPage;
 /// </summary>
 /// <summary>
@@ -448,187 +448,187 @@ public class PaginationCustom : Control
 
     #region Propriétés
 
+    /// <summary>La page actuelle (1 = première page).</summary>
     [Category("Données")]
     [Description("La page actuelle (1 = première page).")]
-    /// <summary>La page actuelle (1 = première page).</summary>
     public int CurrentPage
     {
         get => (int)GetValue(CurrentPageProperty);
         set => SetValue(CurrentPageProperty, value);
     }
 
+    /// <summary>Le nombre total de pages.</summary>
     [Category("Données")]
     [Description("Le nombre total de pages.")]
-    /// <summary>Le nombre total de pages.</summary>
     public int TotalPages
     {
         get => (int)GetValue(TotalPagesProperty);
         set => SetValue(TotalPagesProperty, value);
     }
 
+    /// <summary>Affiche les boutons Premier («) et Dernier (») (vrai par défaut).</summary>
     [Category("Comportement")]
     [Description("Affiche les boutons Premier («) et Dernier (») (vrai par défaut).")]
-    /// <summary>Affiche les boutons Premier («) et Dernier (») (vrai par défaut).</summary>
     public bool ShowFirstLastButtons
     {
         get => (bool)GetValue(ShowFirstLastButtonsProperty);
         set => SetValue(ShowFirstLastButtonsProperty, value);
     }
 
+    /// <summary>Affiche les boutons Précédent («) et Suivant (») (vrai par défaut).</summary>
     [Category("Comportement")]
     [Description("Affiche les boutons Précédent («) et Suivant (») (vrai par défaut).")]
-    /// <summary>Affiche les boutons Précédent («) et Suivant (») (vrai par défaut).</summary>
     public bool ShowPreviousNextButtons
     {
         get => (bool)GetValue(ShowPreviousNextButtonsProperty);
         set => SetValue(ShowPreviousNextButtonsProperty, value);
     }
 
+    /// <summary>Le nombre de numéros de page affichés au maximum (les « … » ne comptent pas).</summary>
     [Category("Comportement")]
     [Description("Le nombre de numéros de page affichés au maximum (les « … » ne comptent pas).")]
-    /// <summary>Le nombre de numéros de page affichés au maximum (les « … » ne comptent pas).</summary>
     public int MaxVisiblePages
     {
         get => (int)GetValue(MaxVisiblePagesProperty);
         set => SetValue(MaxVisiblePagesProperty, value);
     }
 
+    /// <summary>Couleur de fond de la page sélectionnée.</summary>
     [Category("Apparence")]
     [Description("Couleur de fond de la page sélectionnée.")]
-    /// <summary>Couleur de fond de la page sélectionnée.</summary>
     public Brush? SelectedBackground
     {
         get => (Brush?)GetValue(SelectedBackgroundProperty);
         set => SetValue(SelectedBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la page sélectionnée.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte de la page sélectionnée.")]
-    /// <summary>Couleur du texte de la page sélectionnée.</summary>
     public Brush? SelectedForeground
     {
         get => (Brush?)GetValue(SelectedForegroundProperty);
         set => SetValue(SelectedForegroundProperty, value);
     }
 
+    /// <summary>Coins arrondis des boutons de page (et du cadre de la barre).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis des boutons de page (et du cadre de la barre).")]
-    /// <summary>Coins arrondis des boutons de page (et du cadre de la barre).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Espacement horizontal entre deux boutons, en px.</summary>
     [Category("Disposition")]
     [Description("Espacement horizontal entre deux boutons, en px.")]
-    /// <summary>Espacement horizontal entre deux boutons, en px.</summary>
     public double ButtonSpacing
     {
         get => (double)GetValue(ButtonSpacingProperty);
         set => SetValue(ButtonSpacingProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    /// <summary>Rayon de flou du néon.</summary>
     [Category("Néon")]
     [Description("Rayon de flou du néon.")]
-    /// <summary>Rayon de flou du néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Largeur minimale des boutons de page, en px.</summary>
     [Category("Disposition")]
     [Description("Largeur minimale des boutons de page, en px.")]
-    /// <summary>Largeur minimale des boutons de page, en px.</summary>
     public double PageButtonWidth
     {
         get => (double)GetValue(PageButtonWidthProperty);
         set => SetValue(PageButtonWidthProperty, value);
     }
 
+    /// <summary>Hauteur des boutons de page, en px.</summary>
     [Category("Disposition")]
     [Description("Hauteur des boutons de page, en px.")]
-    /// <summary>Hauteur des boutons de page, en px.</summary>
     public double PageButtonHeight
     {
         get => (double)GetValue(PageButtonHeightProperty);
         set => SetValue(PageButtonHeightProperty, value);
     }
 
+    /// <summary>Couleur de fond des boutons de page non sélectionnés (numéros et navigation).</summary>
     [Category("Apparence")]
     [Description("Couleur de fond des boutons de page non sélectionnés (numéros et navigation).")]
-    /// <summary>Couleur de fond des boutons de page non sélectionnés (numéros et navigation).</summary>
     public Brush? PageButtonBackground
     {
         get => (Brush?)GetValue(PageButtonBackgroundProperty);
         set => SetValue(PageButtonBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte des boutons de page non sélectionnés.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte des boutons de page non sélectionnés.")]
-    /// <summary>Couleur du texte des boutons de page non sélectionnés.</summary>
     public Brush? PageButtonForeground
     {
         get => (Brush?)GetValue(PageButtonForegroundProperty);
         set => SetValue(PageButtonForegroundProperty, value);
     }
 
+    /// <summary>Couleur de la bordure des boutons de page.</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure des boutons de page.")]
-    /// <summary>Couleur de la bordure des boutons de page.</summary>
     public Brush? PageButtonBorderBrush
     {
         get => (Brush?)GetValue(PageButtonBorderBrushProperty);
         set => SetValue(PageButtonBorderBrushProperty, value);
     }
 
+    /// <summary>Badge (contrat v38, comme le Néon) : texte de la pastille (ex. « 3 »).</summary>
     [Category("Badge")]
-    [Description("Badge (contrat v38, comme le Néon) : texte de la pastille (ex.")]
-    /// <summary>Badge (contrat v38, comme le Néon) : texte de la pastille (ex.</summary>
+    [Description("Badge (contrat v38, comme le Néon) : texte de la pastille (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Badge : coin où se pose la pastille.</summary>
     [Category("Badge")]
     [Description("Badge : coin où se pose la pastille.")]
-    /// <summary>Badge : coin où se pose la pastille.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    /// <summary>Badge : fond de la pastille.</summary>
     [Category("Badge")]
     [Description("Badge : fond de la pastille.")]
-    /// <summary>Badge : fond de la pastille.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Badge : couleur du texte de la pastille.</summary>
     [Category("Badge")]
     [Description("Badge : couleur du texte de la pastille.")]
-    /// <summary>Badge : couleur du texte de la pastille.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);

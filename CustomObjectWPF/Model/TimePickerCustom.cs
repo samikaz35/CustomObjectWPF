@@ -168,7 +168,7 @@ public class TimePickerCustom : Control
             new PropertyMetadata("HH:mm", OnTimeFormatChanged, CoerceTimeFormat));
 
     /// <summary>
-    /// Texte affiché quand le champ est vide (ex. "Choisir une heure...").
+    /// Texte affiché quand le champ est vide (ex. « Nom… »). "Choisir une heure...").
     /// </summary>
     public static readonly DependencyProperty WatermarkProperty =
         DependencyProperty.Register(
@@ -344,7 +344,7 @@ public class TimePickerCustom : Control
             new PropertyMetadata(null));
 
     /// <summary>
-    /// Texte de la pastille badge (ex. : "3"). null (défaut) = pas
+    /// Texte de la pastille badge (ex. « 3 »). : "3"). null (défaut) = pas
     /// de badge. Vide = simple point, sans texte (voir BadgeHelper).
     /// </summary>
     public static readonly DependencyProperty BadgeTextProperty =
@@ -492,180 +492,180 @@ public class TimePickerCustom : Control
 
     #region Propriétés
 
+    /// <summary>L'heure choisie (null = rien).</summary>
     [Category("Données")]
     [Description("L'heure choisie (null = rien).")]
-    /// <summary>L'heure choisie (null = rien).</summary>
     public TimeSpan? SelectedTime
     {
         get => (TimeSpan?)GetValue(SelectedTimeProperty);
         set => SetValue(SelectedTimeProperty, value);
     }
 
+    /// <summary>Format d'affichage de l'heure dans le champ (et format reconnu en priorité quand on tape une heure).</summary>
     [Category("Comportement")]
     [Description("Format d'affichage de l'heure dans le champ (et format reconnu en priorité quand on tape une heure).")]
-    /// <summary>Format d'affichage de l'heure dans le champ (et format reconnu en priorité quand on tape une heure).</summary>
     public string TimeFormat
     {
         get => (string)GetValue(TimeFormatProperty);
         set => SetValue(TimeFormatProperty, value);
     }
 
+    /// <summary>Texte affiché quand le champ est vide (ex. « Nom… »).</summary>
     [Category("Texte")]
-    [Description("Texte affiché quand le champ est vide (ex.")]
-    /// <summary>Texte affiché quand le champ est vide (ex.</summary>
+    [Description("Texte affiché quand le champ est vide (ex. « Nom… »).")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    /// <summary>Couleur du Watermark.</summary>
     [Category("Apparence")]
     [Description("Couleur du Watermark.")]
-    /// <summary>Couleur du Watermark.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    /// <summary>Coins arrondis du champ (et du cadre de la Popup).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du champ (et du cadre de la Popup).")]
-    /// <summary>Coins arrondis du champ (et du cadre de la Popup).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
-    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    /// <summary>Fond du champ quand la souris est dessus (nouveau v53, P21).</summary>
     [Category("Apparence")]
     [Description("Fond du champ quand la souris est dessus (nouveau v53, P21).")]
-    /// <summary>Fond du champ quand la souris est dessus (nouveau v53, P21).</summary>
     public Brush? HoverBackground
     {
         get => (Brush?)GetValue(HoverBackgroundProperty);
         set => SetValue(HoverBackgroundProperty, value);
     }
 
+    /// <summary>Bordure du champ quand la souris est dessus (nouveau v53, P21).</summary>
     [Category("Apparence")]
     [Description("Bordure du champ quand la souris est dessus (nouveau v53, P21).")]
-    /// <summary>Bordure du champ quand la souris est dessus (nouveau v53, P21).</summary>
     public Brush? HoverBorderBrush
     {
         get => (Brush?)GetValue(HoverBorderBrushProperty);
         set => SetValue(HoverBorderBrushProperty, value);
     }
 
+    /// <summary>Fond du bouton horloge quand la souris est dessus (nouveau v53, P21).</summary>
     [Category("Apparence")]
     [Description("Fond du bouton horloge quand la souris est dessus (nouveau v53, P21).")]
-    /// <summary>Fond du bouton horloge quand la souris est dessus (nouveau v53, P21).</summary>
     public Brush? ClockButtonHoverBackground
     {
         get => (Brush?)GetValue(ClockButtonHoverBackgroundProperty);
         set => SetValue(ClockButtonHoverBackgroundProperty, value);
     }
 
+    /// <summary>Coins arrondis du bouton horloge (nouveau v53, P21 : « un peu de corner radius sur le bouton » — il était carré, 0).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du bouton horloge (nouveau v53, P21 : « un peu de corner radius sur le bouton » — il était carré, 0).")]
-    /// <summary>Coins arrondis du bouton horloge (nouveau v53, P21 : « un peu de corner radius sur le bouton » — il était carré, 0).</summary>
     public CornerRadius ButtonCornerRadius
     {
         get => (CornerRadius)GetValue(ButtonCornerRadiusProperty);
         set => SetValue(ButtonCornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de l'icône horloge du bouton (dessinée en code).</summary>
     [Category("Apparence")]
     [Description("Couleur de l'icône horloge du bouton (dessinée en code).")]
-    /// <summary>Couleur de l'icône horloge du bouton (dessinée en code).</summary>
     public Brush ClockIconColor
     {
         get => (Brush)GetValue(ClockIconColorProperty);
         set => SetValue(ClockIconColorProperty, value);
     }
 
+    /// <summary>Fond du sélecteur d'heure (la Popup qui s'ouvre).</summary>
     [Category("Apparence")]
     [Description("Fond du sélecteur d'heure (la Popup qui s'ouvre).")]
-    /// <summary>Fond du sélecteur d'heure (la Popup qui s'ouvre).</summary>
     public Brush PopupBackground
     {
         get => (Brush)GetValue(PopupBackgroundProperty);
         set => SetValue(PopupBackgroundProperty, value);
     }
 
+    /// <summary>Le sélecteur d'heure est-il ouvert ? (lecture/écriture en code/XAML, bindable dans les deux sens).</summary>
     [Category("Données")]
     [Description("Le sélecteur d'heure est-il ouvert ? (lecture/écriture en code/XAML, bindable dans les deux sens).")]
-    /// <summary>Le sélecteur d'heure est-il ouvert ? (lecture/écriture en code/XAML, bindable dans les deux sens).</summary>
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
+    /// <summary>Le pas des flèches des minutes, en minutes (1 = une minute à la fois, 15 = par quarts d'heure — pratique pour un rendez-vous).</summary>
     [Category("Comportement")]
     [Description("Le pas des flèches des minutes, en minutes (1 = une minute à la fois, 15 = par quarts d'heure — pratique pour un rendez-vous).")]
-    /// <summary>Le pas des flèches des minutes, en minutes (1 = une minute à la fois, 15 = par quarts d'heure — pratique pour un rendez-vous).</summary>
     public int MinuteStep
     {
         get => (int)GetValue(MinuteStepProperty);
         set => SetValue(MinuteStepProperty, value);
     }
 
+    /// <summary>Le pas des flèches des millisecondes, en millisecondes (100 = un dixième de seconde à la fois).</summary>
     [Category("Comportement")]
     [Description("Le pas des flèches des millisecondes, en millisecondes (100 = un dixième de seconde à la fois).")]
-    /// <summary>Le pas des flèches des millisecondes, en millisecondes (100 = un dixième de seconde à la fois).</summary>
     public int MillisecondStep
     {
         get => (int)GetValue(MillisecondStepProperty);
         set => SetValue(MillisecondStepProperty, value);
     }
 
+    /// <summary>Couleur du texte dans le sélecteur d'heure (la Popup : nombres et séparateurs « : » / « .</summary>
     [Category("Apparence")]
     [Description("Couleur du texte dans le sélecteur d'heure (la Popup : nombres et séparateurs « : » / « .")]
-    /// <summary>Couleur du texte dans le sélecteur d'heure (la Popup : nombres et séparateurs « : » / « .</summary>
     public Brush PopupForeground
     {
         get => (Brush)GetValue(PopupForegroundProperty);
         set => SetValue(PopupForegroundProperty, value);
     }
 
+    /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
     [Category("Badge")]
-    [Description("Texte de la pastille badge (ex.")]
-    /// <summary>Texte de la pastille badge (ex.</summary>
+    [Description("Texte de la pastille badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Coin où se pose la pastille badge.</summary>
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
-    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    /// <summary>Fond de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
-    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
-    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -694,24 +694,24 @@ public class TimePickerCustom : Control
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);

@@ -63,7 +63,7 @@ namespace CustomObjectWPF.Model;
 ///   incrémental == balayage complet est prouvée par fuzz en
 ///   console (TestsAutoComplete) ;
 /// - plafond effectif : MaxSuggestions > 0 est respecté tel
-///   quel ; MaxSuggestions <= 0 (0 = « pas de limite » avant)
+///   quel ; MaxSuggestions &lt;= 0 (0 = « pas de limite » avant)
 ///   donne PlafondDefaut (1000) au lieu d'illimité — changement
 ///   de comportement signalé (v59) : au-delà de 1000 suggestions
 ///   affichées, la liste ne montrait de toute façon que les

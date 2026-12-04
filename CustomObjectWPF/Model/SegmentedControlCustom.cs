@@ -200,7 +200,6 @@ public class SegmentedItem : DependencyObject
     public override string ToString() => Text ?? string.Empty;
 }
 
-[ContentProperty(nameof(Items))]
 /// <summary>
 /// Contrôle segmenté (choix exclusif parmi des segments). Les
 /// segments sont générés en code dans PART_SegmentsPanel
@@ -211,10 +210,10 @@ public class SegmentedItem : DependencyObject
 /// nommées PART_... sont le contrat du template (voir
 /// [TemplatePart] ci-dessous).
 /// </summary>
+[ContentProperty(nameof(Items))]
 [TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_GroupBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_SegmentsPanel", Type = typeof(Grid))]
-/// <summary>SegmentedControlCustom.</summary>
 public class SegmentedControlCustom : Control
 {
 
@@ -600,169 +599,169 @@ public class SegmentedControlCustom : Control
     /// </summary>
     public ObservableCollection<object> Items { get; }
 
+    /// <summary>La liste des segments : un tableau, une List, une ObservableCollection… chaque élément devient un segment (chaîne ou objet — avec DisplayMemberPath, on choisit la propriété à afficher).</summary>
     [Category("Données")]
     [Description("La liste des segments : un tableau, une List, une ObservableCollection… chaque élément devient un segment (chaîne ou objet — avec DisplayMemberPath, on choisit la propriété à afficher).")]
-    /// <summary>La liste des segments : un tableau, une List, une ObservableCollection… chaque élément devient un segment (chaîne ou objet — avec DisplayMemberPath, on choisit la propriété à afficher).</summary>
     public IEnumerable? ItemsSource
     {
         get => (IEnumerable?)GetValue(ItemsSourceProperty);
         set => SetValue(ItemsSourceProperty, value);
     }
 
+    /// <summary>L'élément choisi (null seulement quand la liste est vide, v56 : avec des items, un segment est toujours actif).</summary>
     [Category("Données")]
     [Description("L'élément choisi (null seulement quand la liste est vide, v56 : avec des items, un segment est toujours actif).")]
-    /// <summary>L'élément choisi (null seulement quand la liste est vide, v56 : avec des items, un segment est toujours actif).</summary>
     public object? SelectedItem
     {
         get => GetValue(SelectedItemProperty);
         set => SetValue(SelectedItemProperty, value);
     }
 
+    /// <summary>L'index du segment choisi (0 = le premier).</summary>
     [Category("Données")]
     [Description("L'index du segment choisi (0 = le premier).")]
-    /// <summary>L'index du segment choisi (0 = le premier).</summary>
     public int SelectedIndex
     {
         get => (int)GetValue(SelectedIndexProperty);
         set => SetValue(SelectedIndexProperty, value);
     }
 
+    /// <summary>La propriété à afficher pour chaque élément (comme ComboBoxCustom, RA2.3 : propriété de base de WPF, importante au fonctionnement).</summary>
     [Category("Données")]
     [Description("La propriété à afficher pour chaque élément (comme ComboBoxCustom, RA2.3 : propriété de base de WPF, importante au fonctionnement).")]
-    /// <summary>La propriété à afficher pour chaque élément (comme ComboBoxCustom, RA2.3 : propriété de base de WPF, importante au fonctionnement).</summary>
     public string? DisplayMemberPath
     {
         get => (string?)GetValue(DisplayMemberPathProperty);
         set => SetValue(DisplayMemberPathProperty, value);
     }
 
+    /// <summary>Fond du segment actif.</summary>
     [Category("Apparence")]
     [Description("Fond du segment actif.")]
-    /// <summary>Fond du segment actif.</summary>
     public Brush? SelectedBackground
     {
         get => (Brush?)GetValue(SelectedBackgroundProperty);
         set => SetValue(SelectedBackgroundProperty, value);
     }
 
+    /// <summary>Texte du segment actif.</summary>
     [Category("Apparence")]
     [Description("Texte du segment actif.")]
-    /// <summary>Texte du segment actif.</summary>
     public Brush? SelectedForeground
     {
         get => (Brush?)GetValue(SelectedForegroundProperty);
         set => SetValue(SelectedForegroundProperty, value);
     }
 
+    /// <summary>Fond d'un segment au survol (les segments non actifs seulement).</summary>
     [Category("Apparence")]
     [Description("Fond d'un segment au survol (les segments non actifs seulement).")]
-    /// <summary>Fond d'un segment au survol (les segments non actifs seulement).</summary>
     public Brush? HoverBackground
     {
         get => (Brush?)GetValue(HoverBackgroundProperty);
         set => SetValue(HoverBackgroundProperty, value);
     }
 
+    /// <summary>Coins arrondis du groupe (les coins EXTÉRIEURS seulement : les coins intérieurs des segments restent carrés quand ils sont collés).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du groupe (les coins EXTÉRIEURS seulement : les coins intérieurs des segments restent carrés quand ils sont collés).")]
-    /// <summary>Coins arrondis du groupe (les coins EXTÉRIEURS seulement : les coins intérieurs des segments restent carrés quand ils sont collés).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>L'espacement entre deux segments, en px.</summary>
     [Category("Disposition")]
     [Description("L'espacement entre deux segments, en px.")]
-    /// <summary>L'espacement entre deux segments, en px.</summary>
     public double SegmentSpacing
     {
         get => (double)GetValue(SegmentSpacingProperty);
         set => SetValue(SegmentSpacingProperty, value);
     }
 
+    /// <summary>Le sens des segments : Horizontal (défaut, côte à côte) ou Vertical (empilés).</summary>
     [Category("Disposition")]
     [Description("Le sens des segments : Horizontal (défaut, côte à côte) ou Vertical (empilés).")]
-    /// <summary>Le sens des segments : Horizontal (défaut, côte à côte) ou Vertical (empilés).</summary>
     public Orientation Orientation
     {
         get => (Orientation)GetValue(OrientationProperty);
         set => SetValue(OrientationProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    /// <summary>Rayon de flou du néon.</summary>
     [Category("Néon")]
     [Description("Rayon de flou du néon.")]
-    /// <summary>Rayon de flou du néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Taille (largeur et hauteur, en px) des images des segments.</summary>
     [Category("Disposition")]
     [Description("Taille (largeur et hauteur, en px) des images des segments.")]
-    /// <summary>Taille (largeur et hauteur, en px) des images des segments.</summary>
     public double ImageSize
     {
         get => (double)GetValue(ImageSizeProperty);
         set => SetValue(ImageSizeProperty, value);
     }
 
+    /// <summary>Écart horizontal entre l'image et le texte, en px, quand un segment a les deux.</summary>
     [Category("Disposition")]
     [Description("Écart horizontal entre l'image et le texte, en px, quand un segment a les deux.")]
-    /// <summary>Écart horizontal entre l'image et le texte, en px, quand un segment a les deux.</summary>
     public double ImageSpacing
     {
         get => (double)GetValue(ImageSpacingProperty);
         set => SetValue(ImageSpacingProperty, value);
     }
 
+    /// <summary>Texte de la pastille (contrat badge v38, comme le Néon).</summary>
     [Category("Badge")]
     [Description("Texte de la pastille (contrat badge v38, comme le Néon).")]
-    /// <summary>Texte de la pastille (contrat badge v38, comme le Néon).</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Coin où se pose la pastille.</summary>
     [Category("Badge")]
     [Description("Coin où se pose la pastille.")]
-    /// <summary>Coin où se pose la pastille.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    /// <summary>Fond de la pastille.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille.")]
-    /// <summary>Fond de la pastille.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille.")]
-    /// <summary>Couleur du texte de la pastille.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -1874,7 +1873,7 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
     /// <summary>Sélectionne ce segment (SelectionItem).</summary>
     public void Select()
     {
-        if (!_owner.IsEnabled) return;
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
         _owner.Focus();
         _owner.SetCurrentValue(SegmentedControlCustom.SelectedIndexProperty, _index);
     }

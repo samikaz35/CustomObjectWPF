@@ -152,7 +152,7 @@ public class RadioButtonCustom : Controls.RadioButton
                 OnNeonPropertyChanged));
 
     /// <summary>
-    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// Texte de la pastille badge (ex. « 3 »). : "3", "Nouveau"). null
     /// (défaut) = pas de pastille. Vide = simple point, sans texte.
     /// </summary>
     public static readonly DependencyProperty BadgeTextProperty =
@@ -214,16 +214,16 @@ public class RadioButtonCustom : Controls.RadioButton
 
     #region Propriétés
 
-    [Category("Comportement")]
     /// <summary>BorderHover.</summary>
+    [Category("Comportement")]
     public Brush BorderHover
     {
         get => (Brush)GetValue(BorderHoverProperty);
         set => SetValue(BorderHoverProperty, value);
     }
 
-    [Category("Apparence")]
     /// <summary>CheckColor.</summary>
+    [Category("Apparence")]
     public Brush CheckColor
     {
         get => (Brush)GetValue(CheckColorProperty);
@@ -241,69 +241,69 @@ public class RadioButtonCustom : Controls.RadioButton
         set => SetValue(HoverBackgroundProperty, value);
     }
 
+    /// <summary>Diamètre (en px) du cercle.</summary>
     [Category("Disposition")]
     [Description("Diamètre (en px) du cercle.")]
-    /// <summary>Diamètre (en px) du cercle.</summary>
     public double BoxSize
     {
         get => (double)GetValue(BoxSizeProperty);
         set => SetValue(BoxSizeProperty, value);
     }
 
+    /// <summary>Espacement horizontal (en px) entre le cercle et le libellé.</summary>
     [Category("Disposition")]
     [Description("Espacement horizontal (en px) entre le cercle et le libellé.")]
-    /// <summary>Espacement horizontal (en px) entre le cercle et le libellé.</summary>
     public double BoxSpacing
     {
         get => (double)GetValue(BoxSpacingProperty);
         set => SetValue(BoxSpacingProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
     [Category("Badge")]
-    [Description("Texte de la pastille badge (ex.")]
-    /// <summary>Texte de la pastille badge (ex.</summary>
+    [Description("Texte de la pastille badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Fond de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
-    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
-    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -332,9 +332,9 @@ public class RadioButtonCustom : Controls.RadioButton
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>Coin où se pose la pastille badge.</summary>
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
-    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);

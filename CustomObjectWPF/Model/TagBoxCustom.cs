@@ -421,7 +421,7 @@ public class TagBoxCustom : Control
     }
 
     /// <summary>
-    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// Texte de la pastille badge (ex. « 3 »). : "3", "Nouveau"). null
     /// (défaut) = pas de badge. Vide = simple point 12 x 12,
     /// sans texte. Le rendu est factorisé dans BadgeHelper
     /// (Common.cs), comme le Néon : ce contrôle ne dessine rien
@@ -721,160 +721,160 @@ public class TagBoxCustom : Control
 
     #region Propriétés
 
+    /// <summary>La liste des tags.</summary>
     [Category("Données")]
     [Description("La liste des tags.")]
-    /// <summary>La liste des tags.</summary>
     public ObservableCollection<string>? Tags
     {
         get => (ObservableCollection<string>?)GetValue(TagsProperty);
         set => SetValue(TagsProperty, value);
     }
 
+    /// <summary>Texte d'aide affiché quand il n'y a aucun tag et que le champ est vide (ex. « Ajouter un tag… »).</summary>
     [Category("Texte")]
-    [Description("Texte d'aide affiché quand il n'y a aucun tag et que le champ est vide (ex.")]
-    /// <summary>Texte d'aide affiché quand il n'y a aucun tag et que le champ est vide (ex.</summary>
+    [Description("Texte d'aide affiché quand il n'y a aucun tag et que le champ est vide (ex. « Ajouter un tag… »).")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    /// <summary>Couleur du texte d'aide.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
-    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    /// <summary>Coins arrondis du champ.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
-    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
-    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    /// <summary>Fond d'une pastille (tag).</summary>
     [Category("Apparence")]
     [Description("Fond d'une pastille (tag).")]
-    /// <summary>Fond d'une pastille (tag).</summary>
     public Brush? TagBackground
     {
         get => (Brush?)GetValue(TagBackgroundProperty);
         set => SetValue(TagBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte d'une pastille (et de son X).</summary>
     [Category("Apparence")]
     [Description("Couleur du texte d'une pastille (et de son X).")]
-    /// <summary>Couleur du texte d'une pastille (et de son X).</summary>
     public Brush? TagForeground
     {
         get => (Brush?)GetValue(TagForegroundProperty);
         set => SetValue(TagForegroundProperty, value);
     }
 
+    /// <summary>Coins arrondis d'une pastille.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis d'une pastille.")]
-    /// <summary>Coins arrondis d'une pastille.</summary>
     public CornerRadius TagCornerRadius
     {
         get => (CornerRadius)GetValue(TagCornerRadiusProperty);
         set => SetValue(TagCornerRadiusProperty, value);
     }
 
+    /// <summary>Espacement horizontal entre deux pastilles (en px), et entre la dernière pastille et le champ de saisie.</summary>
     [Category("Disposition")]
     [Description("Espacement horizontal entre deux pastilles (en px), et entre la dernière pastille et le champ de saisie.")]
-    /// <summary>Espacement horizontal entre deux pastilles (en px), et entre la dernière pastille et le champ de saisie.</summary>
     public double TagSpacing
     {
         get => (double)GetValue(TagSpacingProperty);
         set => SetValue(TagSpacingProperty, value);
     }
 
+    /// <summary>Autorise deux fois le même tag (faux par défaut).</summary>
     [Category("Comportement")]
     [Description("Autorise deux fois le même tag (faux par défaut).")]
-    /// <summary>Autorise deux fois le même tag (faux par défaut).</summary>
     public bool AllowDuplicates
     {
         get => (bool)GetValue(AllowDuplicatesProperty);
         set => SetValue(AllowDuplicatesProperty, value);
     }
 
+    /// <summary>Nombre maximum de tags.</summary>
     [Category("Comportement")]
     [Description("Nombre maximum de tags.")]
-    /// <summary>Nombre maximum de tags.</summary>
     public int MaxTags
     {
         get => (int)GetValue(MaxTagsProperty);
         set => SetValue(MaxTagsProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    /// <summary>Rayon de flou du néon.</summary>
     [Category("Néon")]
     [Description("Rayon de flou du néon.")]
-    /// <summary>Rayon de flou du néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
     [Category("Badge")]
-    [Description("Texte de la pastille badge (ex.")]
-    /// <summary>Texte de la pastille badge (ex.</summary>
+    [Description("Texte de la pastille badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Le coin où se pose la pastille badge.</summary>
     [Category("Badge")]
     [Description("Le coin où se pose la pastille badge.")]
-    /// <summary>Le coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    /// <summary>Fond de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
-    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
-    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -906,108 +906,108 @@ public class TagBoxCustom : Control
     // ---- Scrollbar du champ (nouveau v53, P30) : transmises au
     // ScrollViewerCustom interne du template.
 
+    /// <summary>Couleur de la pastille de la scrollbar du champ de tags.</summary>
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar du champ de tags.")]
-    /// <summary>Couleur de la pastille de la scrollbar du champ de tags.</summary>
     public Brush ScrollBarThumbBrush
     {
         get => (Brush)GetValue(ScrollBarThumbBrushProperty);
         set => SetValue(ScrollBarThumbBrushProperty, value);
     }
 
+    /// <summary>Couleur de la piste de la scrollbar du champ de tags.</summary>
     [Category("Apparence")]
     [Description("Couleur de la piste de la scrollbar du champ de tags.")]
-    /// <summary>Couleur de la piste de la scrollbar du champ de tags.</summary>
     public Brush ScrollBarTrackBrush
     {
         get => (Brush)GetValue(ScrollBarTrackBrushProperty);
         set => SetValue(ScrollBarTrackBrushProperty, value);
     }
 
+    /// <summary>Couleur de la pastille de la scrollbar du champ de tags au survol.</summary>
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar du champ de tags au survol.")]
-    /// <summary>Couleur de la pastille de la scrollbar du champ de tags au survol.</summary>
     public Brush ScrollBarHoverBrush
     {
         get => (Brush)GetValue(ScrollBarHoverBrushProperty);
         set => SetValue(ScrollBarHoverBrushProperty, value);
     }
 
+    /// <summary>Couleur de la pastille de la scrollbar du champ de tags pendant le drag.</summary>
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar du champ de tags pendant le drag.")]
-    /// <summary>Couleur de la pastille de la scrollbar du champ de tags pendant le drag.</summary>
     public Brush ScrollBarPressedBrush
     {
         get => (Brush)GetValue(ScrollBarPressedBrushProperty);
         set => SetValue(ScrollBarPressedBrushProperty, value);
     }
 
+    /// <summary>Largeur de la scrollbar du champ de tags, en px.</summary>
     [Category("Disposition")]
     [Description("Largeur de la scrollbar du champ de tags, en px.")]
-    /// <summary>Largeur de la scrollbar du champ de tags, en px.</summary>
     public double ScrollBarWidth
     {
         get => (double)GetValue(ScrollBarWidthProperty);
         set => SetValue(ScrollBarWidthProperty, value);
     }
 
+    /// <summary>Coins arrondis de la pastille de la scrollbar du champ de tags.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de la pastille de la scrollbar du champ de tags.")]
-    /// <summary>Coins arrondis de la pastille de la scrollbar du champ de tags.</summary>
     public CornerRadius ScrollBarCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
         set => SetValue(ScrollBarCornerRadiusProperty, value);
     }
 
+    /// <summary>Opacité de la scrollbar du champ de tags (0 = invisible, 1 = opaque).</summary>
     [Category("Apparence")]
     [Description("Opacité de la scrollbar du champ de tags (0 = invisible, 1 = opaque).")]
-    /// <summary>Opacité de la scrollbar du champ de tags (0 = invisible, 1 = opaque).</summary>
     public double ScrollBarOpacity
     {
         get => (double)GetValue(ScrollBarOpacityProperty);
         set => SetValue(ScrollBarOpacityProperty, value);
     }
 
+    /// <summary>Affiche des flèches aux deux bouts de la scrollbar du champ de tags (haut / bas) pour défiler ligne par ligne.</summary>
     [Category("Comportement")]
     [Description("Affiche des flèches aux deux bouts de la scrollbar du champ de tags (haut / bas) pour défiler ligne par ligne.")]
-    /// <summary>Affiche des flèches aux deux bouts de la scrollbar du champ de tags (haut / bas) pour défiler ligne par ligne.</summary>
     public bool ShowArrowButtons
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
         set => SetValue(ShowArrowButtonsProperty, value);
     }
 
+    /// <summary>Coins arrondis de la PISTE de la scrollbar du champ de tags (la barre extérieure, pas la pastille).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de la PISTE de la scrollbar du champ de tags (la barre extérieure, pas la pastille).")]
-    /// <summary>Coins arrondis de la PISTE de la scrollbar du champ de tags (la barre extérieure, pas la pastille).</summary>
     public CornerRadius ScrollBarTrackCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
         set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
     }
 
+    /// <summary>Fond des flèches de la scrollbar du champ de tags (quand ShowArrowButtons est vrai).</summary>
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar du champ de tags (quand ShowArrowButtons est vrai).")]
-    /// <summary>Fond des flèches de la scrollbar du champ de tags (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
         set => SetValue(ScrollBarArrowBackgroundProperty, value);
     }
 
+    /// <summary>Fond des flèches de la scrollbar du champ de tags quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar du champ de tags quand la souris est dessus.")]
-    /// <summary>Fond des flèches de la scrollbar du champ de tags quand la souris est dessus.</summary>
     public Brush? ScrollBarArrowHoverBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
         set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
     }
 
+    /// <summary>Couleur des triangles des flèches de la scrollbar du champ de tags (quand ShowArrowButtons est vrai).</summary>
     [Category("Apparence")]
     [Description("Couleur des triangles des flèches de la scrollbar du champ de tags (quand ShowArrowButtons est vrai).")]
-    /// <summary>Couleur des triangles des flèches de la scrollbar du champ de tags (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowForeground
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);

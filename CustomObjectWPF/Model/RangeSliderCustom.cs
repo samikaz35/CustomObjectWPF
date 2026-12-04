@@ -440,7 +440,7 @@ public class RangeSliderCustom : Control
     }
 
     /// <summary>
-    /// Texte de la pastille badge (ex. : "3", "Nouveau"). Défaut :
+    /// Texte de la pastille badge (ex. « 3 »). : "3", "Nouveau"). Défaut :
     /// null = pas de badge. Vide ("") = simple point, sans texte
     /// (c'est BadgeHelper qui tranche).
     /// </summary>
@@ -523,7 +523,7 @@ public class RangeSliderCustom : Control
             new PropertyMetadata(false));
 
     /// <summary>
-    /// Format des valeurs dans les bulles (ex. : "0.0", "0 %").
+    /// Format des valeurs dans les bulles (ex. « 0 % »). : "0.0", "0 %").
     /// « 0.## » par défaut : 2 décimales max, pour ne pas afficher
     /// un méga-float quand on glisse. Null = la valeur telle quelle.
     /// Un format invalide est ignoré.
@@ -639,36 +639,36 @@ public class RangeSliderCustom : Control
 
     #region Propriétés
 
+    /// <summary>La plus petite valeur possible.</summary>
     [Category("Données")]
     [Description("La plus petite valeur possible.")]
-    /// <summary>La plus petite valeur possible.</summary>
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
         set => SetValue(MinimumProperty, value);
     }
 
+    /// <summary>La plus grande valeur possible.</summary>
     [Category("Données")]
     [Description("La plus grande valeur possible.")]
-    /// <summary>La plus grande valeur possible.</summary>
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty);
         set => SetValue(MaximumProperty, value);
     }
 
+    /// <summary>La borne basse de la plage (bindable dans les deux sens).</summary>
     [Category("Données")]
     [Description("La borne basse de la plage (bindable dans les deux sens).")]
-    /// <summary>La borne basse de la plage (bindable dans les deux sens).</summary>
     public double LowerValue
     {
         get => (double)GetValue(LowerValueProperty);
         set => SetValue(LowerValueProperty, value);
     }
 
+    /// <summary>La borne haute de la plage (bindable dans les deux sens).</summary>
     [Category("Données")]
     [Description("La borne haute de la plage (bindable dans les deux sens).")]
-    /// <summary>La borne haute de la plage (bindable dans les deux sens).</summary>
     public double UpperValue
     {
         get => (double)GetValue(UpperValueProperty);
@@ -697,36 +697,36 @@ public class RangeSliderCustom : Control
         set => SetValue(LargeChangeProperty, value);
     }
 
+    /// <summary>Couleur de la plage entre les deux pastilles.</summary>
     [Category("Apparence")]
     [Description("Couleur de la plage entre les deux pastilles.")]
-    /// <summary>Couleur de la plage entre les deux pastilles.</summary>
     public Brush? FillBrush
     {
         get => (Brush?)GetValue(FillBrushProperty);
         set => SetValue(FillBrushProperty, value);
     }
 
+    /// <summary>Couleur de la piste (toute la barre).</summary>
     [Category("Apparence")]
     [Description("Couleur de la piste (toute la barre).")]
-    /// <summary>Couleur de la piste (toute la barre).</summary>
     public Brush? TrackBrush
     {
         get => (Brush?)GetValue(TrackBrushProperty);
         set => SetValue(TrackBrushProperty, value);
     }
 
+    /// <summary>Couleur des deux pastilles.</summary>
     [Category("Apparence")]
     [Description("Couleur des deux pastilles.")]
-    /// <summary>Couleur des deux pastilles.</summary>
     public Brush? ThumbBrush
     {
         get => (Brush?)GetValue(ThumbBrushProperty);
         set => SetValue(ThumbBrushProperty, value);
     }
 
+    /// <summary>Diamètre (en px) des pastilles.</summary>
     [Category("Disposition")]
     [Description("Diamètre (en px) des pastilles.")]
-    /// <summary>Diamètre (en px) des pastilles.</summary>
     public double ThumbSize
     {
         get => (double)GetValue(ThumbSizeProperty);
@@ -745,27 +745,27 @@ public class RangeSliderCustom : Control
         set => SetValue(ValueTooltipProperty, value);
     }
 
+    /// <summary>Format des valeurs dans les bulles (ex. « 0 % »).</summary>
     [Category("Comportement")]
-    [Description("Format des valeurs dans les bulles (ex.")]
-    /// <summary>Format des valeurs dans les bulles (ex.</summary>
+    [Description("Format des valeurs dans les bulles (ex. « 0 % »).")]
     public string? ValueTooltipFormat
     {
         get => (string?)GetValue(ValueTooltipFormatProperty);
         set => SetValue(ValueTooltipFormatProperty, value);
     }
 
+    /// <summary>Fond des bulles de valeur.</summary>
     [Category("Apparence")]
     [Description("Fond des bulles de valeur.")]
-    /// <summary>Fond des bulles de valeur.</summary>
     public Brush ValueTooltipBackground
     {
         get => (Brush)GetValue(ValueTooltipBackgroundProperty);
         set => SetValue(ValueTooltipBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte des bulles de valeur.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte des bulles de valeur.")]
-    /// <summary>Couleur du texte des bulles de valeur.</summary>
     public Brush ValueTooltipForeground
     {
         get => (Brush)GetValue(ValueTooltipForegroundProperty);
@@ -804,9 +804,9 @@ public class RangeSliderCustom : Control
         if (d is RangeSliderCustom control) control.RefreshValuesLabel();
     }
 
+    /// <summary>Une seule bulle pour la plage entière (« 20 – 80 ») au lieu d'une bulle par pastille.</summary>
     [Category("Comportement")]
     [Description("Une seule bulle pour la plage entière (« 20 – 80 ») au lieu d'une bulle par pastille.")]
-    /// <summary>Une seule bulle pour la plage entière (« 20 – 80 ») au lieu d'une bulle par pastille.</summary>
     public bool ValueTooltipCombined
     {
         get => (bool)GetValue(ValueTooltipCombinedProperty);
@@ -836,70 +836,70 @@ public class RangeSliderCustom : Control
         set => SetValue(OrientationProperty, value);
     }
 
+    /// <summary>Coins arrondis de la piste, de la plage et des pastilles.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de la piste, de la plage et des pastilles.")]
-    /// <summary>Coins arrondis de la piste, de la plage et des pastilles.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    /// <summary>Rayon de flou du néon.</summary>
     [Category("Néon")]
     [Description("Rayon de flou du néon.")]
-    /// <summary>Rayon de flou du néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
     [Category("Badge")]
-    [Description("Texte de la pastille badge (ex.")]
-    /// <summary>Texte de la pastille badge (ex.</summary>
+    [Description("Texte de la pastille badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Le coin où se pose la pastille badge.</summary>
     [Category("Badge")]
     [Description("Le coin où se pose la pastille badge.")]
-    /// <summary>Le coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    /// <summary>Fond de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
-    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
-    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);

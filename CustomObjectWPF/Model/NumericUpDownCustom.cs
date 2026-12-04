@@ -150,7 +150,7 @@ public class NumericUpDownCustom : Control
             new PropertyMetadata(1.0, null, CoerceIncrement));
 
     /// <summary>
-    /// Format d'affichage de la valeur (ex. : "0.00" pour 2 décimales,
+    /// Format d'affichage de la valeur (ex. « 0.00 »). : "0.00" pour 2 décimales,
     /// "C2" pour un prix, "0' %'" pour un pourcentage). Null = nombre brut.
     /// C'est de l'affichage seulement : quand on tape, on tape le nombre
     /// brut (ex. : 9,99, pas 9,99 €). Un format invalide ne plante
@@ -193,7 +193,7 @@ public class NumericUpDownCustom : Control
         PlafonnerFormat(baseValue as string)!;
 
     /// <summary>
-    /// Texte affiché AVANT le nombre (ex. : "$", "≈"). Null (défaut) =
+    /// Texte affiché AVANT le nombre (ex. « $ »). : "$", "≈"). Null (défaut) =
     /// rien. C'est de l'affichage seulement : quand on tape, on tape
     /// juste le nombre, le préfixe n'est pas dans le champ. Plafond
     /// de sécurité (v59, lot 3B) : la valeur effective est tronquée
@@ -207,9 +207,9 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(null, OnAffixChanged, CoerceAffixe));
 
+    /// <summary>Texte affiché AVANT le nombre (ex. « $ »).</summary>
     [Category("Comportement")]
-    [Description("Texte affiché AVANT le nombre (ex.")]
-    /// <summary>Texte affiché AVANT le nombre (ex.</summary>
+    [Description("Texte affiché AVANT le nombre (ex. « $ »).")]
     public string? Prefix
     {
         get => (string?)GetValue(PrefixProperty);
@@ -217,7 +217,7 @@ public class NumericUpDownCustom : Control
     }
 
     /// <summary>
-    /// Texte affiché APRÈS le nombre (ex. : "kg", " %", " €"). Null
+    /// Texte affiché APRÈS le nombre (ex. « kg »). : "kg", " %", " €"). Null
     /// (défaut) = rien. Affichage seulement : quand on tape, on tape
     /// juste le nombre, le suffixe n'est pas dans le champ. Même
     /// plafond de sécurité que Prefix (v59, lot 3B) : 256 caractères
@@ -230,9 +230,9 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(null, OnAffixChanged, CoerceAffixe));
 
+    /// <summary>Texte affiché APRÈS le nombre (ex. « kg »).</summary>
     [Category("Comportement")]
-    [Description("Texte affiché APRÈS le nombre (ex.")]
-    /// <summary>Texte affiché APRÈS le nombre (ex.</summary>
+    [Description("Texte affiché APRÈS le nombre (ex. « kg »).")]
     public string? Suffix
     {
         get => (string?)GetValue(SuffixProperty);
@@ -277,9 +277,9 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(StepSymbols.Triangles, OnSymbolsChanged));
 
+    /// <summary>Symboles des boutons +/− (dessinés, 10 x 10 — voir StepSymbols).</summary>
     [Category("Comportement")]
     [Description("Symboles des boutons +/− (dessinés, 10 x 10 — voir StepSymbols).")]
-    /// <summary>Symboles des boutons +/− (dessinés, 10 x 10 — voir StepSymbols).</summary>
     public StepSymbols Symbols
     {
         get => (StepSymbols)GetValue(SymbolsProperty);
@@ -343,9 +343,9 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(true, OnStepButtonsChanged));
 
+    /// <summary>Les boutons + / − sont-ils visibles ? Vrai par défaut (comportement actuel).</summary>
     [Category("Comportement")]
     [Description("Les boutons + / − sont-ils visibles ? Vrai par défaut (comportement actuel).")]
-    /// <summary>Les boutons + / − sont-ils visibles ? Vrai par défaut (comportement actuel).</summary>
     public bool ShowUpDownButtons
     {
         get => (bool)GetValue(ShowUpDownButtonsProperty);
@@ -364,9 +364,9 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(true));
 
+    /// <summary>La molette de la souris change-t-elle la valeur ? Vrai par défaut.</summary>
     [Category("Comportement")]
     [Description("La molette de la souris change-t-elle la valeur ? Vrai par défaut.")]
-    /// <summary>La molette de la souris change-t-elle la valeur ? Vrai par défaut.</summary>
     public bool IsMouseWheelEnabled
     {
         get => (bool)GetValue(IsMouseWheelEnabledProperty);
@@ -385,9 +385,9 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(false, OnStepButtonsChanged));
 
+    /// <summary>Les boutons + / − n'apparaissent que quand la souris survole le champ (et disparaissent quand elle part).</summary>
     [Category("Comportement")]
     [Description("Les boutons + / − n'apparaissent que quand la souris survole le champ (et disparaissent quand elle part).")]
-    /// <summary>Les boutons + / − n'apparaissent que quand la souris survole le champ (et disparaissent quand elle part).</summary>
     public bool ShowButtonsOnHover
     {
         get => (bool)GetValue(ShowButtonsOnHoverProperty);
@@ -502,79 +502,79 @@ public class NumericUpDownCustom : Control
 
     #region Propriétés
 
+    /// <summary>Valeur courante.</summary>
     [Category("Données")]
     [Description("Valeur courante.")]
-    /// <summary>Valeur courante.</summary>
     public double Value
     {
         get => (double)GetValue(ValueProperty);
         set => SetValue(ValueProperty, value);
     }
 
+    /// <summary>Valeur minimale.</summary>
     [Category("Données")]
     [Description("Valeur minimale.")]
-    /// <summary>Valeur minimale.</summary>
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
         set => SetValue(MinimumProperty, value);
     }
 
+    /// <summary>Valeur maximale.</summary>
     [Category("Données")]
     [Description("Valeur maximale.")]
-    /// <summary>Valeur maximale.</summary>
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty);
         set => SetValue(MaximumProperty, value);
     }
 
+    /// <summary>Pas des boutons + / −, de la molette et des flèches.</summary>
     [Category("Comportement")]
     [Description("Pas des boutons + / −, de la molette et des flèches.")]
-    /// <summary>Pas des boutons + / −, de la molette et des flèches.</summary>
     public double Increment
     {
         get => (double)GetValue(IncrementProperty);
         set => SetValue(IncrementProperty, value);
     }
 
+    /// <summary>Format d'affichage de la valeur (ex. « 0.00 »).</summary>
     [Category("Comportement")]
-    [Description("Format d'affichage de la valeur (ex.")]
-    /// <summary>Format d'affichage de la valeur (ex.</summary>
+    [Description("Format d'affichage de la valeur (ex. « 0.00 »).")]
     public string? Format
     {
         get => (string?)GetValue(FormatProperty);
         set => SetValue(FormatProperty, value);
     }
 
+    /// <summary>Coins arrondis du champ.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
-    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
-    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -582,11 +582,11 @@ public class NumericUpDownCustom : Control
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
     [Category("Badge")]
-    [Description("Texte de la pastille de badge (ex.")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -649,8 +649,8 @@ public class NumericUpDownCustom : Control
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);

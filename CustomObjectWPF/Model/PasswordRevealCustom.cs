@@ -685,9 +685,9 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(false, OnRevealOnHoverChanged));
 
+    /// <summary>Le mot de passe se révèle tant que la souris survole le champ (sans cliquer).</summary>
     [Category("Comportement")]
     [Description("Le mot de passe se révèle tant que la souris survole le champ (sans cliquer).")]
-    /// <summary>Le mot de passe se révèle tant que la souris survole le champ (sans cliquer).</summary>
     public bool RevealOnHover
     {
         get => (bool)GetValue(RevealOnHoverProperty);
@@ -721,7 +721,7 @@ public class PasswordRevealCustom : Control
             new PropertyMetadata(null));
 
     /// <summary>
-    /// Texte d'aide affiché quand le champ est vide (ex. "Mot de passe").
+    /// Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »). "Mot de passe").
     /// Vide (défaut) = pas de texte d'aide.
     /// </summary>
     public static readonly DependencyProperty WatermarkProperty =
@@ -1021,124 +1021,124 @@ public class PasswordRevealCustom : Control
     /// </summary>
     public void Clear() => PoserMotDePasse(new SecureString());
 
+    /// <summary>True = mot de passe visible (mode texte), False = masqué (mode mot de passe).</summary>
     [Category("Comportement")]
     [Description("True = mot de passe visible (mode texte), False = masqué (mode mot de passe).")]
-    /// <summary>True = mot de passe visible (mode texte), False = masqué (mode mot de passe).</summary>
     public bool IsPasswordRevealed
     {
         get => (bool)GetValue(IsPasswordRevealedProperty);
         set => SetValue(IsPasswordRevealedProperty, value);
     }
 
+    /// <summary>Coins arrondis du champ.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
-    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
-    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    /// <summary>Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »).</summary>
     [Category("Texte")]
-    [Description("Texte d'aide affiché quand le champ est vide (ex.")]
-    /// <summary>Texte d'aide affiché quand le champ est vide (ex.</summary>
+    [Description("Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »).")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    /// <summary>Couleur du texte d'aide.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
-    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    /// <summary>Caractère affiché à la place de chaque lettre en mode masqué.</summary>
     [Category("Comportement")]
     [Description("Caractère affiché à la place de chaque lettre en mode masqué.")]
-    /// <summary>Caractère affiché à la place de chaque lettre en mode masqué.</summary>
     public char PasswordChar
     {
         get => (char)GetValue(PasswordCharProperty);
         set => SetValue(PasswordCharProperty, value);
     }
 
+    /// <summary>Longueur max du mot de passe (0 = illimitée ; une valeur négative est coercée à 0, v58 — le MaxLength natif refuse les négatifs et la liaison interne serait rejetée).</summary>
     [Category("Comportement")]
     [Description("Longueur max du mot de passe (0 = illimitée ; une valeur négative est coercée à 0, v58 — le MaxLength natif refuse les négatifs et la liaison interne serait rejetée).")]
-    /// <summary>Longueur max du mot de passe (0 = illimitée ; une valeur négative est coercée à 0, v58 — le MaxLength natif refuse les négatifs et la liaison interne serait rejetée).</summary>
     public int MaxLength
     {
         get => (int)GetValue(MaxLengthProperty);
         set => SetValue(MaxLengthProperty, value);
     }
 
+    /// <summary>Image de l'œil affichée quand le mot de passe est VISIBLE.</summary>
     [Category("Comportement")]
     [Description("Image de l'œil affichée quand le mot de passe est VISIBLE.")]
-    /// <summary>Image de l'œil affichée quand le mot de passe est VISIBLE.</summary>
     public ImageSource RevealImage
     {
         get => (ImageSource)GetValue(RevealImageProperty);
         set => SetValue(RevealImageProperty, value);
     }
 
+    /// <summary>Image de l'œil affichée quand le mot de passe est MASQUÉ.</summary>
     [Category("Comportement")]
     [Description("Image de l'œil affichée quand le mot de passe est MASQUÉ.")]
-    /// <summary>Image de l'œil affichée quand le mot de passe est MASQUÉ.</summary>
     public ImageSource HideImage
     {
         get => (ImageSource)GetValue(HideImageProperty);
         set => SetValue(HideImageProperty, value);
     }
 
+    /// <summary>Couleur de l'œil.</summary>
     [Category("Apparence")]
     [Description("Couleur de l'œil.")]
-    /// <summary>Couleur de l'œil.</summary>
     public Brush EyeColor
     {
         get => (Brush)GetValue(EyeColorProperty);
         set => SetValue(EyeColorProperty, value);
     }
 
+    /// <summary>Couleur de l'œil quand la souris le survole.</summary>
     [Category("Apparence")]
     [Description("Couleur de l'œil quand la souris le survole.")]
-    /// <summary>Couleur de l'œil quand la souris le survole.</summary>
     public Brush EyeHoverColor
     {
         get => (Brush)GetValue(EyeHoverColorProperty);
         set => SetValue(EyeHoverColorProperty, value);
     }
 
+    /// <summary>Largeur (en px) du bouton œil.</summary>
     [Category("Disposition")]
     [Description("Largeur (en px) du bouton œil.")]
-    /// <summary>Largeur (en px) du bouton œil.</summary>
     public double EyeWidth
     {
         get => (double)GetValue(EyeWidthProperty);
         set => SetValue(EyeWidthProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -1146,11 +1146,11 @@ public class PasswordRevealCustom : Control
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
     [Category("Badge")]
-    [Description("Texte de la pastille de badge (ex.")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -1213,8 +1213,8 @@ public class PasswordRevealCustom : Control
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -1306,9 +1306,9 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(false, OnShowPasswordStrengthChanged));
 
+    /// <summary>Affiche l'indicateur de force sous le champ (4 segments).</summary>
     [Category("Comportement")]
     [Description("Affiche l'indicateur de force sous le champ (4 segments).")]
-    /// <summary>Affiche l'indicateur de force sous le champ (4 segments).</summary>
     public bool ShowPasswordStrength
     {
         get => (bool)GetValue(ShowPasswordStrengthProperty);
@@ -1341,8 +1341,8 @@ public class PasswordRevealCustom : Control
     public static readonly DependencyProperty StrengthProperty =
         StrengthPropertyKey.DependencyProperty;
 
-    [Category("Comportement")]
     /// <summary>Strength.</summary>
+    [Category("Comportement")]
     public PasswordStrength Strength
     {
         get => (PasswordStrength)GetValue(StrengthProperty);
@@ -1479,8 +1479,8 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(PasswordStrength.Weak, OnMinimumStrengthChanged));
 
-    [Category("Comportement")]
     /// <summary>MinimumStrength.</summary>
+    [Category("Comportement")]
     public PasswordStrength MinimumStrength
     {
         get => (PasswordStrength)GetValue(MinimumStrengthProperty);
@@ -1506,8 +1506,8 @@ public class PasswordRevealCustom : Control
     public static readonly DependencyProperty IsStrongEnoughProperty =
         IsStrongEnoughPropertyKey.DependencyProperty;
 
-    [Category("Comportement")]
     /// <summary>IsStrongEnough.</summary>
+    [Category("Comportement")]
     public bool IsStrongEnough
     {
         get => (bool)GetValue(IsStrongEnoughProperty);
@@ -1537,9 +1537,9 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(null, OnCustomRegexChanged));
 
+    /// <summary>Regex personnalisé (nouveau v46) : ta propre règle, vérifiée INDÉPENDAMMENT de la force (Strength / MinimumStrength).</summary>
     [Category("Comportement")]
     [Description("Regex personnalisé (nouveau v46) : ta propre règle, vérifiée INDÉPENDAMMENT de la force (Strength / MinimumStrength).")]
-    /// <summary>Regex personnalisé (nouveau v46) : ta propre règle, vérifiée INDÉPENDAMMENT de la force (Strength / MinimumStrength).</summary>
     public string? CustomRegex
     {
         get => (string?)GetValue(CustomRegexProperty);
@@ -1574,8 +1574,8 @@ public class PasswordRevealCustom : Control
     public static readonly DependencyProperty IsValidProperty =
         IsValidPropertyKey.DependencyProperty;
 
-    [Category("Comportement")]
     /// <summary>IsValid.</summary>
+    [Category("Comportement")]
     public bool IsValid
     {
         get => (bool)GetValue(IsValidProperty);
@@ -1598,8 +1598,8 @@ public class PasswordRevealCustom : Control
     public static readonly DependencyProperty IsRegexValidProperty =
         IsRegexValidPropertyKey.DependencyProperty;
 
-    [Category("Comportement")]
     /// <summary>IsRegexValid.</summary>
+    [Category("Comportement")]
     public bool IsRegexValid
     {
         get => (bool)GetValue(IsRegexValidProperty);
@@ -1620,8 +1620,8 @@ public class PasswordRevealCustom : Control
     public static readonly DependencyProperty RegexErrorProperty =
         RegexErrorPropertyKey.DependencyProperty;
 
-    [Category("Comportement")]
     /// <summary>RegexError.</summary>
+    [Category("Comportement")]
     public string? RegexError
     {
         get => (string?)GetValue(RegexErrorProperty);

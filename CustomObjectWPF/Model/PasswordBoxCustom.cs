@@ -86,7 +86,7 @@ public class PasswordBoxCustom : Control
             new PropertyMetadata(null));
 
     /// <summary>
-    /// Texte d'aide affiché quand le champ est vide (ex. "Mot de passe").
+    /// Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »). "Mot de passe").
     /// Vide (défaut) = pas de texte d'aide.
     /// </summary>
     public static readonly DependencyProperty WatermarkProperty =
@@ -323,70 +323,70 @@ public class PasswordBoxCustom : Control
     /// </summary>
     public void Clear() => PoserMotDePasse(new SecureString(), synchroniserInterne: true);
 
+    /// <summary>Coins arrondis du champ.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
-    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
-    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    /// <summary>Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »).</summary>
     [Category("Texte")]
-    [Description("Texte d'aide affiché quand le champ est vide (ex.")]
-    /// <summary>Texte d'aide affiché quand le champ est vide (ex.</summary>
+    [Description("Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »).")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    /// <summary>Couleur du texte d'aide.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
-    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    /// <summary>Caractère affiché à la place de chaque lettre.</summary>
     [Category("Comportement")]
     [Description("Caractère affiché à la place de chaque lettre.")]
-    /// <summary>Caractère affiché à la place de chaque lettre.</summary>
     public char PasswordChar
     {
         get => (char)GetValue(PasswordCharProperty);
         set => SetValue(PasswordCharProperty, value);
     }
 
+    /// <summary>Longueur max du mot de passe (0 = illimitée, négatif ramené à 0).</summary>
     [Category("Comportement")]
     [Description("Longueur max du mot de passe (0 = illimitée, négatif ramené à 0).")]
-    /// <summary>Longueur max du mot de passe (0 = illimitée, négatif ramené à 0).</summary>
     public int MaxLength
     {
         get => (int)GetValue(MaxLengthProperty);
         set => SetValue(MaxLengthProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -394,11 +394,11 @@ public class PasswordBoxCustom : Control
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
     [Category("Badge")]
-    [Description("Texte de la pastille de badge (ex.")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -461,8 +461,8 @@ public class PasswordBoxCustom : Control
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -556,9 +556,9 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(null, OnCustomRegexChanged));
 
+    /// <summary>Regex personnalisé (nouveau v46) : ta propre règle pour le mot de passe, vérifiée à chaque frappe.</summary>
     [Category("Comportement")]
     [Description("Regex personnalisé (nouveau v46) : ta propre règle pour le mot de passe, vérifiée à chaque frappe.")]
-    /// <summary>Regex personnalisé (nouveau v46) : ta propre règle pour le mot de passe, vérifiée à chaque frappe.</summary>
     public string? CustomRegex
     {
         get => (string?)GetValue(CustomRegexProperty);
@@ -593,8 +593,8 @@ public class PasswordBoxCustom : Control
     public static readonly DependencyProperty IsValidProperty =
         IsValidPropertyKey.DependencyProperty;
 
-    [Category("Comportement")]
     /// <summary>IsValid.</summary>
+    [Category("Comportement")]
     public bool IsValid
     {
         get => (bool)GetValue(IsValidProperty);
@@ -617,8 +617,8 @@ public class PasswordBoxCustom : Control
     public static readonly DependencyProperty IsRegexValidProperty =
         IsRegexValidPropertyKey.DependencyProperty;
 
-    [Category("Comportement")]
     /// <summary>IsRegexValid.</summary>
+    [Category("Comportement")]
     public bool IsRegexValid
     {
         get => (bool)GetValue(IsRegexValidProperty);
@@ -639,8 +639,8 @@ public class PasswordBoxCustom : Control
     public static readonly DependencyProperty RegexErrorProperty =
         RegexErrorPropertyKey.DependencyProperty;
 
-    [Category("Comportement")]
     /// <summary>RegexError.</summary>
+    [Category("Comportement")]
     public string? RegexError
     {
         get => (string?)GetValue(RegexErrorProperty);

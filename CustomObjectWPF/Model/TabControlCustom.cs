@@ -426,9 +426,9 @@ public class TabControlCustom : Controls.TabControl
 
     #region Propriétés
 
+    /// <summary>Coins arrondis des boutons d'onglet (et de la zone de contenu, qui reprend le même rayon).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis des boutons d'onglet (et de la zone de contenu, qui reprend le même rayon).")]
-    /// <summary>Coins arrondis des boutons d'onglet (et de la zone de contenu, qui reprend le même rayon).</summary>
     public CornerRadius TabCornerRadius
     {
         get => (CornerRadius)GetValue(TabCornerRadiusProperty);
@@ -447,162 +447,162 @@ public class TabControlCustom : Controls.TabControl
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Fond de l'onglet sélectionné.</summary>
     [Category("Apparence")]
     [Description("Fond de l'onglet sélectionné.")]
-    /// <summary>Fond de l'onglet sélectionné.</summary>
     public Brush SelectedTabBackground
     {
         get => (Brush)GetValue(SelectedTabBackgroundProperty);
         set => SetValue(SelectedTabBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de l'onglet sélectionné.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte de l'onglet sélectionné.")]
-    /// <summary>Couleur du texte de l'onglet sélectionné.</summary>
     public Brush SelectedTabForeground
     {
         get => (Brush)GetValue(SelectedTabForegroundProperty);
         set => SetValue(SelectedTabForegroundProperty, value);
     }
 
+    /// <summary>Fond des onglets non sélectionnés.</summary>
     [Category("Apparence")]
     [Description("Fond des onglets non sélectionnés.")]
-    /// <summary>Fond des onglets non sélectionnés.</summary>
     public Brush UnselectedTabBackground
     {
         get => (Brush)GetValue(UnselectedTabBackgroundProperty);
         set => SetValue(UnselectedTabBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte des onglets non sélectionnés.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte des onglets non sélectionnés.")]
-    /// <summary>Couleur du texte des onglets non sélectionnés.</summary>
     public Brush UnselectedTabForeground
     {
         get => (Brush)GetValue(UnselectedTabForegroundProperty);
         set => SetValue(UnselectedTabForegroundProperty, value);
     }
 
+    /// <summary>Couleur de la bordure des boutons d'onglet.</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure des boutons d'onglet.")]
-    /// <summary>Couleur de la bordure des boutons d'onglet.</summary>
     public Brush TabBorderBrush
     {
         get => (Brush)GetValue(TabBorderBrushProperty);
         set => SetValue(TabBorderBrushProperty, value);
     }
 
+    /// <summary>Couleur de la bordure de l'onglet SÉLECTIONNÉ.</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure de l'onglet SÉLECTIONNÉ.")]
-    /// <summary>Couleur de la bordure de l'onglet SÉLECTIONNÉ.</summary>
     public Brush SelectedTabBorderBrush
     {
         get => (Brush)GetValue(SelectedTabBorderBrushProperty);
         set => SetValue(SelectedTabBorderBrushProperty, value);
     }
 
+    /// <summary>Fond de la zone de contenu (la carte sous les onglets).</summary>
     [Category("Apparence")]
     [Description("Fond de la zone de contenu (la carte sous les onglets).")]
-    /// <summary>Fond de la zone de contenu (la carte sous les onglets).</summary>
     public Brush ContentBackground
     {
         get => (Brush)GetValue(ContentBackgroundProperty);
         set => SetValue(ContentBackgroundProperty, value);
     }
 
+    /// <summary>Couleur de la bordure de la zone de contenu.</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure de la zone de contenu.")]
-    /// <summary>Couleur de la bordure de la zone de contenu.</summary>
     public Brush ContentBorderBrush
     {
         get => (Brush)GetValue(ContentBorderBrushProperty);
         set => SetValue(ContentBorderBrushProperty, value);
     }
 
+    /// <summary>Marge intérieure de chaque bouton d'onglet (autour du titre).</summary>
     [Category("Disposition")]
     [Description("Marge intérieure de chaque bouton d'onglet (autour du titre).")]
-    /// <summary>Marge intérieure de chaque bouton d'onglet (autour du titre).</summary>
     public Thickness TabPadding
     {
         get => (Thickness)GetValue(TabPaddingProperty);
         set => SetValue(TabPaddingProperty, value);
     }
 
+    /// <summary>Taille du texte des titres d'onglet.</summary>
     [Category("Disposition")]
     [Description("Taille du texte des titres d'onglet.")]
-    /// <summary>Taille du texte des titres d'onglet.</summary>
     public double TabFontSize
     {
         get => (double)GetValue(TabFontSizeProperty);
         set => SetValue(TabFontSizeProperty, value);
     }
 
+    /// <summary>Hauteur des boutons d'onglet, en px.</summary>
     [Category("Disposition")]
     [Description("Hauteur des boutons d'onglet, en px.")]
-    /// <summary>Hauteur des boutons d'onglet, en px.</summary>
     public double TabHeight
     {
         get => (double)GetValue(TabHeightProperty);
         set => SetValue(TabHeightProperty, value);
     }
 
+    /// <summary>Fond de la barre d'onglets (la TabPanel).</summary>
     [Category("Apparence")]
     [Description("Fond de la barre d'onglets (la TabPanel).")]
-    /// <summary>Fond de la barre d'onglets (la TabPanel).</summary>
     public Brush TabBackground
     {
         get => (Brush)GetValue(TabBackgroundProperty);
         set => SetValue(TabBackgroundProperty, value);
     }
 
+    /// <summary>Graisse du texte des titres d'onglet.</summary>
     [Category("Comportement")]
     [Description("Graisse du texte des titres d'onglet.")]
-    /// <summary>Graisse du texte des titres d'onglet.</summary>
     public FontWeight TabFontWeight
     {
         get => (FontWeight)GetValue(TabFontWeightProperty);
         set => SetValue(TabFontWeightProperty, value);
     }
 
+    /// <summary>Espace ENTRE deux onglets, en px.</summary>
     [Category("Disposition")]
     [Description("Espace ENTRE deux onglets, en px.")]
-    /// <summary>Espace ENTRE deux onglets, en px.</summary>
     public double TabSpacing
     {
         get => (double)GetValue(TabSpacingProperty);
         set => SetValue(TabSpacingProperty, value);
     }
 
+    /// <summary>Position de la barre d'onglets : Top (défaut), Bottom, Left ou Right.</summary>
     [Category("Disposition")]
     [Description("Position de la barre d'onglets : Top (défaut), Bottom, Left ou Right.")]
-    /// <summary>Position de la barre d'onglets : Top (défaut), Bottom, Left ou Right.</summary>
     public TabPosition TabPosition
     {
         get => (TabPosition)GetValue(TabPositionProperty);
         set => SetValue(TabPositionProperty, value);
     }
 
+    /// <summary>Lueur néon autour de la zone de contenu.</summary>
     [Category("Néon")]
     [Description("Lueur néon autour de la zone de contenu.")]
-    /// <summary>Lueur néon autour de la zone de contenu.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    /// <summary>Taille du flou de la lueur néon.</summary>
     [Category("Néon")]
     [Description("Taille du flou de la lueur néon.")]
-    /// <summary>Taille du flou de la lueur néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la lueur néon.</summary>
     [Category("Néon")]
     [Description("Couleur de la lueur néon.")]
-    /// <summary>Couleur de la lueur néon.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);

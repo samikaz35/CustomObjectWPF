@@ -27,7 +27,7 @@ namespace CustomObjectWPF.Model;
 /// ProgressBar WPF dessous : on contrôle le style à 100 %).
 ///
 /// Utilisation de base (XAML) :
-///   <custom:ProgressBarCustom Value="42" Maximum="100"
+///   &lt;custom:ProgressBarCustom Value="42" Maximum="100"
 ///                            ShowPercentage="True" />
 ///   — Value : la progression (0 par défaut, entre Minimum et Maximum).
 ///   — Maximum : la valeur qui correspond à une barre pleine (100 par
@@ -213,7 +213,7 @@ public class ProgressBarCustom : Control
             new PropertyMetadata(new CornerRadius(6)));
 
     /// <summary>
-    /// Affiche le pourcentage centré sur la barre (ex. : "42 %").
+    /// Affiche le pourcentage centré sur la barre (ex. « 50 % »). : "42 %").
     /// Faux par défaut (juste la barre, sans texte).
     /// </summary>
     public static readonly DependencyProperty ShowPercentageProperty =
@@ -402,63 +402,63 @@ public class ProgressBarCustom : Control
 
     #region Propriétés
 
+    /// <summary>Valeur courante (la progression).</summary>
     [Category("Données")]
     [Description("Valeur courante (la progression).")]
-    /// <summary>Valeur courante (la progression).</summary>
     public double Value
     {
         get => (double)GetValue(ValueProperty);
         set => SetValue(ValueProperty, value);
     }
 
+    /// <summary>Valeur minimale.</summary>
     [Category("Données")]
     [Description("Valeur minimale.")]
-    /// <summary>Valeur minimale.</summary>
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
         set => SetValue(MinimumProperty, value);
     }
 
+    /// <summary>Valeur maximale : la valeur qui correspond à une barre pleine.</summary>
     [Category("Données")]
     [Description("Valeur maximale : la valeur qui correspond à une barre pleine.")]
-    /// <summary>Valeur maximale : la valeur qui correspond à une barre pleine.</summary>
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty);
         set => SetValue(MaximumProperty, value);
     }
 
+    /// <summary>Couleur de la piste (le fond de la barre).</summary>
     [Category("Apparence")]
     [Description("Couleur de la piste (le fond de la barre).")]
-    /// <summary>Couleur de la piste (le fond de la barre).</summary>
     public Brush TrackBrush
     {
         get => (Brush)GetValue(TrackBrushProperty);
         set => SetValue(TrackBrushProperty, value);
     }
 
+    /// <summary>Couleur du remplissage.</summary>
     [Category("Apparence")]
     [Description("Couleur du remplissage.")]
-    /// <summary>Couleur du remplissage.</summary>
     public Brush FillBrush
     {
         get => (Brush)GetValue(FillBrushProperty);
         set => SetValue(FillBrushProperty, value);
     }
 
+    /// <summary>Coins arrondis de la piste et du remplissage (les deux ont les mêmes coins, sinon le remplissage dépasserait de la piste).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de la piste et du remplissage (les deux ont les mêmes coins, sinon le remplissage dépasserait de la piste).")]
-    /// <summary>Coins arrondis de la piste et du remplissage (les deux ont les mêmes coins, sinon le remplissage dépasserait de la piste).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Affiche le pourcentage centré sur la barre (ex. « 50 % »).</summary>
     [Category("Comportement")]
-    [Description("Affiche le pourcentage centré sur la barre (ex.")]
-    /// <summary>Affiche le pourcentage centré sur la barre (ex.</summary>
+    [Description("Affiche le pourcentage centré sur la barre (ex. « 50 % »).")]
     public bool ShowPercentage
     {
         get => (bool)GetValue(ShowPercentageProperty);
@@ -476,54 +476,54 @@ public class ProgressBarCustom : Control
         set => SetValue(IsIndeterminateProperty, value);
     }
 
+    /// <summary>Couleur du texte du pourcentage.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte du pourcentage.")]
-    /// <summary>Couleur du texte du pourcentage.</summary>
     public Brush? PercentageForeground
     {
         get => (Brush?)GetValue(PercentageForegroundProperty);
         set => SetValue(PercentageForegroundProperty, value);
     }
 
+    /// <summary>Hauteur (en px) de la barre.</summary>
     [Category("Disposition")]
     [Description("Hauteur (en px) de la barre.")]
-    /// <summary>Hauteur (en px) de la barre.</summary>
     public double BarHeight
     {
         get => (double)GetValue(BarHeightProperty);
         set => SetValue(BarHeightProperty, value);
     }
 
+    /// <summary>Texte du badge (pastille en surimpression sur un coin de la barre, ex.</summary>
     [Category("Badge")]
     [Description("Texte du badge (pastille en surimpression sur un coin de la barre, ex.")]
-    /// <summary>Texte du badge (pastille en surimpression sur un coin de la barre, ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Coin où se pose le badge.</summary>
     [Category("Badge")]
     [Description("Coin où se pose le badge.")]
-    /// <summary>Coin où se pose le badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    /// <summary>Fond du badge.</summary>
     [Category("Badge")]
     [Description("Fond du badge.")]
-    /// <summary>Fond du badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte du badge.</summary>
     [Category("Badge")]
     [Description("Couleur du texte du badge.")]
-    /// <summary>Couleur du texte du badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -552,24 +552,24 @@ public class ProgressBarCustom : Control
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);

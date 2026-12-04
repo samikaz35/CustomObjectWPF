@@ -334,9 +334,9 @@ public class ComboBoxCustom : Control
             typeof(ComboBoxCustom),
             new PropertyMetadata(false, OnEditableChanged));
 
+    /// <summary>Le champ est-il éditable : on peut taper dedans pour filtrer la liste (au lieu de juste la dérouler et choisir).</summary>
     [Category("Comportement")]
     [Description("Le champ est-il éditable : on peut taper dedans pour filtrer la liste (au lieu de juste la dérouler et choisir).")]
-    /// <summary>Le champ est-il éditable : on peut taper dedans pour filtrer la liste (au lieu de juste la dérouler et choisir).</summary>
     public bool IsEditable
     {
         get => (bool)GetValue(IsEditableProperty);
@@ -349,7 +349,7 @@ public class ComboBoxCustom : Control
     }
 
     /// <summary>
-    /// Texte affiché quand rien n'est choisi (ex. "Choisir...").
+    /// Texte affiché quand rien n'est choisi (ex. « Choisir… »). "Choisir...").
     /// </summary>
     public static readonly DependencyProperty PlaceholderProperty =
         DependencyProperty.Register(
@@ -594,7 +594,7 @@ public class ComboBoxCustom : Control
     // null = blanc (les retombées sont appliquées par UpdateBadge).
 
     /// <summary>
-    /// Texte de la pastille (ex. : "3", "99+", "Nouveau"). null
+    /// Texte de la pastille (ex. « Nouveau »). : "3", "99+", "Nouveau"). null
     /// (défaut) = pas de pastille ; vide = simple point, sans texte.
     /// </summary>
     public static readonly DependencyProperty BadgeTextProperty =
@@ -755,9 +755,9 @@ public class ComboBoxCustom : Control
 
     #region Propriétés
 
+    /// <summary>La liste des éléments à proposer (tableau, List, ObservableCollection…).</summary>
     [Category("Données")]
     [Description("La liste des éléments à proposer (tableau, List, ObservableCollection…).")]
-    /// <summary>La liste des éléments à proposer (tableau, List, ObservableCollection…).</summary>
     public System.Collections.IEnumerable ItemsSource
     {
         get => (System.Collections.IEnumerable)GetValue(ItemsSourceProperty);
@@ -843,114 +843,114 @@ public class ComboBoxCustom : Control
         set => SetValue(TextProperty, value);
     }
 
+    /// <summary>Couleur de fond de l'élément choisi dans la liste déroulante.</summary>
     [Category("Apparence")]
     [Description("Couleur de fond de l'élément choisi dans la liste déroulante.")]
-    /// <summary>Couleur de fond de l'élément choisi dans la liste déroulante.</summary>
     public Brush SelectedItemBackground
     {
         get => (Brush)GetValue(SelectedItemBackgroundProperty);
         set => SetValue(SelectedItemBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de l'élément choisi dans la liste déroulante.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte de l'élément choisi dans la liste déroulante.")]
-    /// <summary>Couleur du texte de l'élément choisi dans la liste déroulante.</summary>
     public Brush SelectedItemForeground
     {
         get => (Brush)GetValue(SelectedItemForegroundProperty);
         set => SetValue(SelectedItemForegroundProperty, value);
     }
 
+    /// <summary>Couleur de la bordure de l'élément choisi dans la liste déroulante.</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure de l'élément choisi dans la liste déroulante.")]
-    /// <summary>Couleur de la bordure de l'élément choisi dans la liste déroulante.</summary>
     public Brush SelectedItemBorderBrush
     {
         get => (Brush)GetValue(SelectedItemBorderBrushProperty);
         set => SetValue(SelectedItemBorderBrushProperty, value);
     }
 
+    /// <summary>Nom de la propriété à afficher pour chaque élément (ex. « Nom »).</summary>
     [Category("Données")]
-    [Description("Nom de la propriété à afficher pour chaque élément (ex.")]
-    /// <summary>Nom de la propriété à afficher pour chaque élément (ex.</summary>
+    [Description("Nom de la propriété à afficher pour chaque élément (ex. « Nom »).")]
     public string DisplayMemberPath
     {
         get => (string)GetValue(DisplayMemberPathProperty);
         set => SetValue(DisplayMemberPathProperty, value);
     }
 
+    /// <summary>La liste est-elle déroulée ? (lecture/écriture en code/XAML).</summary>
     [Category("Données")]
     [Description("La liste est-elle déroulée ? (lecture/écriture en code/XAML).")]
-    /// <summary>La liste est-elle déroulée ? (lecture/écriture en code/XAML).</summary>
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
+    /// <summary>Texte affiché quand rien n'est choisi (ex. « Choisir… »).</summary>
     [Category("Texte")]
-    [Description("Texte affiché quand rien n'est choisi (ex.")]
-    /// <summary>Texte affiché quand rien n'est choisi (ex.</summary>
+    [Description("Texte affiché quand rien n'est choisi (ex. « Choisir… »).")]
     public string Placeholder
     {
         get => (string)GetValue(PlaceholderProperty);
         set => SetValue(PlaceholderProperty, value);
     }
 
+    /// <summary>Couleur du Placeholder.</summary>
     [Category("Apparence")]
     [Description("Couleur du Placeholder.")]
-    /// <summary>Couleur du Placeholder.</summary>
     public Brush PlaceholderColor
     {
         get => (Brush)GetValue(PlaceholderColorProperty);
         set => SetValue(PlaceholderColorProperty, value);
     }
 
+    /// <summary>Hauteur max de la liste déroulée (au-delà, elle défile).</summary>
     [Category("Disposition")]
     [Description("Hauteur max de la liste déroulée (au-delà, elle défile).")]
-    /// <summary>Hauteur max de la liste déroulée (au-delà, elle défile).</summary>
     public double MaxDropDownHeight
     {
         get => (double)GetValue(MaxDropDownHeightProperty);
         set => SetValue(MaxDropDownHeightProperty, value);
     }
 
+    /// <summary>Coins arrondis du champ (et de la liste).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du champ (et de la liste).")]
-    /// <summary>Coins arrondis du champ (et de la liste).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
-    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -961,108 +961,108 @@ public class ComboBoxCustom : Control
     // au ScrollViewerCustom interne du template de la liste
     // (voir BuildDropDownListTemplate).
 
+    /// <summary>Couleur de la pastille de la scrollbar de la liste déroulée.</summary>
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste déroulée.")]
-    /// <summary>Couleur de la pastille de la scrollbar de la liste déroulée.</summary>
     public Brush ScrollBarThumbBrush
     {
         get => (Brush)GetValue(ScrollBarThumbBrushProperty);
         set => SetValue(ScrollBarThumbBrushProperty, value);
     }
 
+    /// <summary>Couleur de la piste de la scrollbar de la liste déroulée.</summary>
     [Category("Apparence")]
     [Description("Couleur de la piste de la scrollbar de la liste déroulée.")]
-    /// <summary>Couleur de la piste de la scrollbar de la liste déroulée.</summary>
     public Brush ScrollBarTrackBrush
     {
         get => (Brush)GetValue(ScrollBarTrackBrushProperty);
         set => SetValue(ScrollBarTrackBrushProperty, value);
     }
 
+    /// <summary>Couleur de la pastille de la scrollbar de la liste déroulée au survol.</summary>
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste déroulée au survol.")]
-    /// <summary>Couleur de la pastille de la scrollbar de la liste déroulée au survol.</summary>
     public Brush ScrollBarHoverBrush
     {
         get => (Brush)GetValue(ScrollBarHoverBrushProperty);
         set => SetValue(ScrollBarHoverBrushProperty, value);
     }
 
+    /// <summary>Couleur de la pastille de la scrollbar de la liste déroulée pendant le drag.</summary>
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste déroulée pendant le drag.")]
-    /// <summary>Couleur de la pastille de la scrollbar de la liste déroulée pendant le drag.</summary>
     public Brush ScrollBarPressedBrush
     {
         get => (Brush)GetValue(ScrollBarPressedBrushProperty);
         set => SetValue(ScrollBarPressedBrushProperty, value);
     }
 
+    /// <summary>Largeur de la scrollbar de la liste déroulée, en px.</summary>
     [Category("Disposition")]
     [Description("Largeur de la scrollbar de la liste déroulée, en px.")]
-    /// <summary>Largeur de la scrollbar de la liste déroulée, en px.</summary>
     public double ScrollBarWidth
     {
         get => (double)GetValue(ScrollBarWidthProperty);
         set => SetValue(ScrollBarWidthProperty, value);
     }
 
+    /// <summary>Coins arrondis de la pastille de la scrollbar de la liste déroulée.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de la pastille de la scrollbar de la liste déroulée.")]
-    /// <summary>Coins arrondis de la pastille de la scrollbar de la liste déroulée.</summary>
     public CornerRadius ScrollBarCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
         set => SetValue(ScrollBarCornerRadiusProperty, value);
     }
 
+    /// <summary>Opacité de la scrollbar de la liste déroulée (0 = invisible, 1 = opaque).</summary>
     [Category("Apparence")]
     [Description("Opacité de la scrollbar de la liste déroulée (0 = invisible, 1 = opaque).")]
-    /// <summary>Opacité de la scrollbar de la liste déroulée (0 = invisible, 1 = opaque).</summary>
     public double ScrollBarOpacity
     {
         get => (double)GetValue(ScrollBarOpacityProperty);
         set => SetValue(ScrollBarOpacityProperty, value);
     }
 
+    /// <summary>Affiche des flèches aux deux bouts de la scrollbar de la liste déroulée (haut / bas) pour défiler ligne par ligne.</summary>
     [Category("Comportement")]
     [Description("Affiche des flèches aux deux bouts de la scrollbar de la liste déroulée (haut / bas) pour défiler ligne par ligne.")]
-    /// <summary>Affiche des flèches aux deux bouts de la scrollbar de la liste déroulée (haut / bas) pour défiler ligne par ligne.</summary>
     public bool ShowArrowButtons
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
         set => SetValue(ShowArrowButtonsProperty, value);
     }
 
+    /// <summary>Coins arrondis de la PISTE de la scrollbar de la liste déroulée (la barre extérieure, pas la pastille).</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de la PISTE de la scrollbar de la liste déroulée (la barre extérieure, pas la pastille).")]
-    /// <summary>Coins arrondis de la PISTE de la scrollbar de la liste déroulée (la barre extérieure, pas la pastille).</summary>
     public CornerRadius ScrollBarTrackCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
         set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
     }
 
+    /// <summary>Fond des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).</summary>
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).")]
-    /// <summary>Fond des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
         set => SetValue(ScrollBarArrowBackgroundProperty, value);
     }
 
+    /// <summary>Fond des flèches de la scrollbar de la liste déroulée quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar de la liste déroulée quand la souris est dessus.")]
-    /// <summary>Fond des flèches de la scrollbar de la liste déroulée quand la souris est dessus.</summary>
     public Brush? ScrollBarArrowHoverBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
         set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
     }
 
+    /// <summary>Couleur des triangles des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).</summary>
     [Category("Apparence")]
     [Description("Couleur des triangles des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).")]
-    /// <summary>Couleur des triangles des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowForeground
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
@@ -1071,36 +1071,36 @@ public class ComboBoxCustom : Control
 
     // Badge (nouveau v38) : rendu factorisé dans BadgeHelper.
 
+    /// <summary>Texte de la pastille (ex. « Nouveau »).</summary>
     [Category("Badge")]
-    [Description("Texte de la pastille (ex.")]
-    /// <summary>Texte de la pastille (ex.</summary>
+    [Description("Texte de la pastille (ex. « Nouveau »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Le coin où se pose la pastille.</summary>
     [Category("Badge")]
     [Description("Le coin où se pose la pastille.")]
-    /// <summary>Le coin où se pose la pastille.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    /// <summary>Fond de la pastille.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille.")]
-    /// <summary>Fond de la pastille.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille.")]
-    /// <summary>Couleur du texte de la pastille.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);

@@ -382,7 +382,7 @@ public class RichTextBoxCustom : Control
             new PropertyMetadata(null));
 
     /// <summary>
-    /// Texte d'aide affiché quand le document est vide (ex. « Écris
+    /// Texte d'aide affiché quand le document est vide (ex. « Écris ici… »). « Écris
     /// ton texte... »). Vide (défaut) = pas de texte d'aide.
     /// </summary>
     public static readonly DependencyProperty WatermarkProperty =
@@ -528,7 +528,7 @@ public class RichTextBoxCustom : Control
             new PropertyMetadata(null, OnToolbarPropertyChanged));
 
     /// <summary>
-    /// Fond d'un bouton de la barre quand il est actif (ex. : gras
+    /// Fond d'un bouton de la barre quand il est actif (ex. fond violet). : gras
     /// activé sur la sélection). null (défaut) = bleu pâle #FFC7E8F3.
     /// </summary>
     public static readonly DependencyProperty ToolbarButtonActiveBackgroundProperty =
@@ -613,63 +613,63 @@ public class RichTextBoxCustom : Control
 
     #region Propriétés
 
+    /// <summary>Texte brut du contrôle (ou source Markdown quand MarkdownPreview est vrai).</summary>
     [Category("Données")]
     [Description("Texte brut du contrôle (ou source Markdown quand MarkdownPreview est vrai).")]
-    /// <summary>Texte brut du contrôle (ou source Markdown quand MarkdownPreview est vrai).</summary>
     public string Text
     {
         get => (string)GetValue(TextProperty);
         set => SetValue(TextProperty, value ?? string.Empty);
     }
 
+    /// <summary>Document mis en forme (FlowDocument du RichTextBox interne).</summary>
     [Category("Données")]
     [Description("Document mis en forme (FlowDocument du RichTextBox interne).")]
-    /// <summary>Document mis en forme (FlowDocument du RichTextBox interne).</summary>
     public FlowDocument? Document
     {
         get => (FlowDocument?)GetValue(DocumentProperty);
         set => SetValue(DocumentProperty, value);
     }
 
+    /// <summary>Affiche la barre d'outils de mise en forme au-dessus du texte.</summary>
     [Category("Comportement")]
     [Description("Affiche la barre d'outils de mise en forme au-dessus du texte.")]
-    /// <summary>Affiche la barre d'outils de mise en forme au-dessus du texte.</summary>
     public bool ShowToolbar
     {
         get => (bool)GetValue(ShowToolbarProperty);
         set => SetValue(ShowToolbarProperty, value);
     }
 
+    /// <summary>Mode lecture Markdown (comme Obsidian) : le texte s'affiche mis en forme au lieu de la zone d'édition.</summary>
     [Category("Comportement")]
     [Description("Mode lecture Markdown (comme Obsidian) : le texte s'affiche mis en forme au lieu de la zone d'édition.")]
-    /// <summary>Mode lecture Markdown (comme Obsidian) : le texte s'affiche mis en forme au lieu de la zone d'édition.</summary>
     public bool MarkdownPreview
     {
         get => (bool)GetValue(MarkdownPreviewProperty);
         set => SetValue(MarkdownPreviewProperty, value);
     }
 
+    /// <summary>Édition de bloc dans l'aperçu Markdown (nouveau v57) : vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu révèle sa source pour l'éditer sur place, comme depuis la v54, et un clic dans le vide sous le document commence un nouveau bloc.</summary>
     [Category("Comportement")]
     [Description("Édition de bloc dans l'aperçu Markdown (nouveau v57) : vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu révèle sa source pour l'éditer sur place, comme depuis la v54, et un clic dans le vide sous le document commence un nouveau bloc.")]
-    /// <summary>Édition de bloc dans l'aperçu Markdown (nouveau v57) : vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu révèle sa source pour l'éditer sur place, comme depuis la v54, et un clic dans le vide sous le document commence un nouveau bloc.</summary>
     public bool MarkdownBlockEditingEnabled
     {
         get => (bool)GetValue(MarkdownBlockEditingEnabledProperty);
         set => SetValue(MarkdownBlockEditingEnabledProperty, value);
     }
 
+    /// <summary>Zoom de la zone d'édition (éditeur + aperçu).</summary>
     [Category("Comportement")]
     [Description("Zoom de la zone d'édition (éditeur + aperçu).")]
-    /// <summary>Zoom de la zone d'édition (éditeur + aperçu).</summary>
     public double Zoom
     {
         get => (double)GetValue(ZoomProperty);
         set => SetValue(ZoomProperty, value);
     }
 
+    /// <summary>Texte recherché par FindNext / FindPrevious (recherche insensible à la casse, avec retour au début en fin de document).</summary>
     [Category("Comportement")]
     [Description("Texte recherché par FindNext / FindPrevious (recherche insensible à la casse, avec retour au début en fin de document).")]
-    /// <summary>Texte recherché par FindNext / FindPrevious (recherche insensible à la casse, avec retour au début en fin de document).</summary>
     public string SearchText
     {
         get => (string)GetValue(SearchTextProperty);
@@ -694,18 +694,18 @@ public class RichTextBoxCustom : Control
         private set => SetValue(CharacterCountPropertyKey, value);
     }
 
+    /// <summary>Lecture seule (le texte ne s'édite plus, la sélection reste possible).</summary>
     [Category("Comportement")]
     [Description("Lecture seule (le texte ne s'édite plus, la sélection reste possible).")]
-    /// <summary>Lecture seule (le texte ne s'édite plus, la sélection reste possible).</summary>
     public bool IsReadOnly
     {
         get => (bool)GetValue(IsReadOnlyProperty);
         set => SetValue(IsReadOnlyProperty, value);
     }
 
+    /// <summary>Correcteur orthographique du RichTextBox interne (soulignés rouges).</summary>
     [Category("Comportement")]
     [Description("Correcteur orthographique du RichTextBox interne (soulignés rouges).")]
-    /// <summary>Correcteur orthographique du RichTextBox interne (soulignés rouges).</summary>
     public bool SpellCheckEnabled
     {
         get => (bool)GetValue(SpellCheckEnabledProperty);
@@ -725,69 +725,69 @@ public class RichTextBoxCustom : Control
         set => SetValue(AllowXamlPasteProperty, value);
     }
 
+    /// <summary>Langue des textes du contrôle (infobulles de la barre d'outils, barre de statut, correcteur orthographique) : une étiquette BCP 47 ("fr-FR", "en-US", "de-DE", "es-ES"...).</summary>
     [Category("Comportement")]
     [Description("Langue des textes du contrôle (infobulles de la barre d'outils, barre de statut, correcteur orthographique) : une étiquette BCP 47 (\"fr-FR\", \"en-US\", \"de-DE\", \"es-ES\"...).")]
-    /// <summary>Langue des textes du contrôle (infobulles de la barre d'outils, barre de statut, correcteur orthographique) : une étiquette BCP 47 ("fr-FR", "en-US", "de-DE", "es-ES"...).</summary>
     public string UiLanguage
     {
         get => (string)GetValue(UiLanguageProperty);
         set => SetValue(UiLanguageProperty, value);
     }
 
+    /// <summary>Coins arrondis du champ.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
-    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
-    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    /// <summary>Texte d'aide affiché quand le document est vide (ex. « Écris ici… »).</summary>
     [Category("Texte")]
-    [Description("Texte d'aide affiché quand le document est vide (ex.")]
-    /// <summary>Texte d'aide affiché quand le document est vide (ex.</summary>
+    [Description("Texte d'aide affiché quand le document est vide (ex. « Écris ici… »).")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    /// <summary>Couleur du texte d'aide.</summary>
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
-    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -795,11 +795,11 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par défaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par défaut
     /// (pas de pastille) ; chaîne vide = pastille sans texte (point).
     /// </summary>
     [Category("Badge")]
-    [Description("Texte de la pastille de badge (ex.")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -851,63 +851,63 @@ public class RichTextBoxCustom : Control
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>Fond de la barre d'outils.</summary>
     [Category("Apparence")]
     [Description("Fond de la barre d'outils.")]
-    /// <summary>Fond de la barre d'outils.</summary>
     public Brush? ToolbarBackground
     {
         get => (Brush?)GetValue(ToolbarBackgroundProperty);
         set => SetValue(ToolbarBackgroundProperty, value);
     }
 
+    /// <summary>Fond de chaque bouton de la barre.</summary>
     [Category("Apparence")]
     [Description("Fond de chaque bouton de la barre.")]
-    /// <summary>Fond de chaque bouton de la barre.</summary>
     public Brush? ToolbarButtonBackground
     {
         get => (Brush?)GetValue(ToolbarButtonBackgroundProperty);
         set => SetValue(ToolbarButtonBackgroundProperty, value);
     }
 
+    /// <summary>Fond d'un bouton de la barre au survol.</summary>
     [Category("Apparence")]
     [Description("Fond d'un bouton de la barre au survol.")]
-    /// <summary>Fond d'un bouton de la barre au survol.</summary>
     public Brush? ToolbarButtonHoverBackground
     {
         get => (Brush?)GetValue(ToolbarButtonHoverBackgroundProperty);
         set => SetValue(ToolbarButtonHoverBackgroundProperty, value);
     }
 
+    /// <summary>Fond d'un bouton de la barre quand on appuie dessus.</summary>
     [Category("Apparence")]
     [Description("Fond d'un bouton de la barre quand on appuie dessus.")]
-    /// <summary>Fond d'un bouton de la barre quand on appuie dessus.</summary>
     public Brush? ToolbarButtonPressedBackground
     {
         get => (Brush?)GetValue(ToolbarButtonPressedBackgroundProperty);
         set => SetValue(ToolbarButtonPressedBackgroundProperty, value);
     }
 
+    /// <summary>Fond d'un bouton de la barre quand il est actif (ex. fond violet).</summary>
     [Category("Apparence")]
-    [Description("Fond d'un bouton de la barre quand il est actif (ex.")]
-    /// <summary>Fond d'un bouton de la barre quand il est actif (ex.</summary>
+    [Description("Fond d'un bouton de la barre quand il est actif (ex. fond violet).")]
     public Brush? ToolbarButtonActiveBackground
     {
         get => (Brush?)GetValue(ToolbarButtonActiveBackgroundProperty);
         set => SetValue(ToolbarButtonActiveBackgroundProperty, value);
     }
 
+    /// <summary>Couleur des icônes et du texte des boutons de la barre.</summary>
     [Category("Apparence")]
     [Description("Couleur des icônes et du texte des boutons de la barre.")]
-    /// <summary>Couleur des icônes et du texte des boutons de la barre.</summary>
     public Brush? ToolbarButtonForeground
     {
         get => (Brush?)GetValue(ToolbarButtonForegroundProperty);
         set => SetValue(ToolbarButtonForegroundProperty, value);
     }
 
+    /// <summary>Coins arrondis des boutons de la barre.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis des boutons de la barre.")]
-    /// <summary>Coins arrondis des boutons de la barre.</summary>
     public CornerRadius ToolbarButtonCornerRadius
     {
         get => (CornerRadius)GetValue(ToolbarButtonCornerRadiusProperty);

@@ -85,7 +85,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             new PropertyMetadata(Media.Brushes.White, OnVisualChanged));
 
     /// <summary>
-    /// Image de la piste quand l'interrupteur est ON (ex. : ciel de
+    /// Image de la piste quand l'interrupteur est ON (ex. piste verte). : ciel de
     /// nuit). null (défaut) = la couleur OnBrush. Une image remplace
     /// la couleur pour cet état (découpée par la forme pilule).
     /// </summary>
@@ -96,9 +96,9 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnVisualChanged));
 
+    /// <summary>Image de la piste quand l'interrupteur est ON (ex. piste verte).</summary>
     [Category("Comportement")]
-    [Description("Image de la piste quand l'interrupteur est ON (ex.")]
-    /// <summary>Image de la piste quand l'interrupteur est ON (ex.</summary>
+    [Description("Image de la piste quand l'interrupteur est ON (ex. piste verte).")]
     public Media.ImageSource? OnTrackImage
     {
         get => (Media.ImageSource?)GetValue(OnTrackImageProperty);
@@ -106,7 +106,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Image de la piste quand l'interrupteur est OFF (ex. : ciel de
+    /// Image de la piste quand l'interrupteur est OFF (ex. piste grise). : ciel de
     /// jour). null (défaut) = la couleur OffBrush.
     /// </summary>
     public static readonly DependencyProperty OffTrackImageProperty =
@@ -116,9 +116,9 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnVisualChanged));
 
+    /// <summary>Image de la piste quand l'interrupteur est OFF (ex. piste grise).</summary>
     [Category("Comportement")]
-    [Description("Image de la piste quand l'interrupteur est OFF (ex.")]
-    /// <summary>Image de la piste quand l'interrupteur est OFF (ex.</summary>
+    [Description("Image de la piste quand l'interrupteur est OFF (ex. piste grise).")]
     public Media.ImageSource? OffTrackImage
     {
         get => (Media.ImageSource?)GetValue(OffTrackImageProperty);
@@ -126,7 +126,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Image de la pastille quand l'interrupteur est ON (ex. : lune).
+    /// Image de la pastille quand l'interrupteur est ON (ex. pastille blanche). : lune).
     /// null (défaut) = la couleur ThumbBrush. Une image remplace la
     /// couleur pour cet état (découpée en cercle par la pastille).
     /// </summary>
@@ -137,9 +137,9 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnVisualChanged));
 
+    /// <summary>Image de la pastille quand l'interrupteur est ON (ex. pastille blanche).</summary>
     [Category("Comportement")]
-    [Description("Image de la pastille quand l'interrupteur est ON (ex.")]
-    /// <summary>Image de la pastille quand l'interrupteur est ON (ex.</summary>
+    [Description("Image de la pastille quand l'interrupteur est ON (ex. pastille blanche).")]
     public Media.ImageSource? OnThumbImage
     {
         get => (Media.ImageSource?)GetValue(OnThumbImageProperty);
@@ -147,7 +147,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Image de la pastille quand l'interrupteur est OFF (ex. : soleil).
+    /// Image de la pastille quand l'interrupteur est OFF (ex. pastille grise). : soleil).
     /// null (défaut) = la couleur ThumbBrush.
     /// </summary>
     public static readonly DependencyProperty OffThumbImageProperty =
@@ -157,9 +157,9 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnVisualChanged));
 
+    /// <summary>Image de la pastille quand l'interrupteur est OFF (ex. pastille grise).</summary>
     [Category("Comportement")]
-    [Description("Image de la pastille quand l'interrupteur est OFF (ex.")]
-    /// <summary>Image de la pastille quand l'interrupteur est OFF (ex.</summary>
+    [Description("Image de la pastille quand l'interrupteur est OFF (ex. pastille grise).")]
     public Media.ImageSource? OffThumbImage
     {
         get => (Media.ImageSource?)GetValue(OffThumbImageProperty);
@@ -172,7 +172,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Texte affiché à droite de l'interrupteur quand il est ON (ex. :
+    /// Texte affiché à droite de l'interrupteur quand il est ON (ex. « Activé »). :
     /// "Oui", "Activé"). null (défaut) = pas de texte : c'est Content
     /// qui s'affiche (comportement actuel).
     /// </summary>
@@ -183,9 +183,9 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnContentChanged));
 
+    /// <summary>Texte affiché à droite de l'interrupteur quand il est ON (ex. « Activé »).</summary>
     [Category("Comportement")]
-    [Description("Texte affiché à droite de l'interrupteur quand il est ON (ex.")]
-    /// <summary>Texte affiché à droite de l'interrupteur quand il est ON (ex.</summary>
+    [Description("Texte affiché à droite de l'interrupteur quand il est ON (ex. « Activé »).")]
     public object? OnContent
     {
         get => GetValue(OnContentProperty);
@@ -193,7 +193,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Texte affiché à droite de l'interrupteur quand il est OFF (ex. :
+    /// Texte affiché à droite de l'interrupteur quand il est OFF (ex. « Désactivé »). :
     /// "Non", "Désactivé"). null (défaut) = pas de texte : c'est Content
     /// qui s'affiche.
     /// </summary>
@@ -204,9 +204,9 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnContentChanged));
 
+    /// <summary>Texte affiché à droite de l'interrupteur quand il est OFF (ex. « Désactivé »).</summary>
     [Category("Comportement")]
-    [Description("Texte affiché à droite de l'interrupteur quand il est OFF (ex.")]
-    /// <summary>Texte affiché à droite de l'interrupteur quand il est OFF (ex.</summary>
+    [Description("Texte affiché à droite de l'interrupteur quand il est OFF (ex. « Désactivé »).")]
     public object? OffContent
     {
         get => GetValue(OffContentProperty);
@@ -350,43 +350,43 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     #region Propriétés
 
+    /// <summary>Couleur de la piste quand l'interrupteur est ON.</summary>
     [Category("Apparence")]
     [Description("Couleur de la piste quand l'interrupteur est ON.")]
-    /// <summary>Couleur de la piste quand l'interrupteur est ON.</summary>
     public Brush OnBrush
     {
         get => (Brush)GetValue(OnBrushProperty);
         set => SetValue(OnBrushProperty, value);
     }
 
+    /// <summary>Couleur de la piste quand l'interrupteur est OFF.</summary>
     [Category("Apparence")]
     [Description("Couleur de la piste quand l'interrupteur est OFF.")]
-    /// <summary>Couleur de la piste quand l'interrupteur est OFF.</summary>
     public Brush OffBrush
     {
         get => (Brush)GetValue(OffBrushProperty);
         set => SetValue(OffBrushProperty, value);
     }
 
+    /// <summary>Couleur de la pastille mobile.</summary>
     [Category("Apparence")]
     [Description("Couleur de la pastille mobile.")]
-    /// <summary>Couleur de la pastille mobile.</summary>
     public Brush ThumbBrush
     {
         get => (Brush)GetValue(ThumbBrushProperty);
         set => SetValue(ThumbBrushProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -394,11 +394,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
     [Category("Badge")]
-    [Description("Texte de la pastille de badge (ex.")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -461,8 +461,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);

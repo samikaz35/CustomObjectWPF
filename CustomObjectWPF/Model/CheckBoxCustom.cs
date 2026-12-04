@@ -191,58 +191,58 @@ public class CheckBoxCustom : Controls.CheckBox
 
     #region Propriétés
 
-    [Category("Apparence")]
     /// <summary>CornerRadius.</summary>
+    [Category("Apparence")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
-    [Category("Comportement")]
     /// <summary>BorderHover.</summary>
+    [Category("Comportement")]
     public Brush BorderHover
     {
         get => (Brush)GetValue(BorderHoverProperty);
         set => SetValue(BorderHoverProperty, value);
     }
 
-    [Category("Apparence")]
     /// <summary>CheckColor.</summary>
+    [Category("Apparence")]
     public Brush CheckColor
     {
         get => (Brush)GetValue(CheckColorProperty);
         set => SetValue(CheckColorProperty, value);
     }
 
+    /// <summary>Taille (côté, en px) de la case.</summary>
     [Category("Disposition")]
     [Description("Taille (côté, en px) de la case.")]
-    /// <summary>Taille (côté, en px) de la case.</summary>
     public double BoxSize
     {
         get => (double)GetValue(BoxSizeProperty);
         set => SetValue(BoxSizeProperty, value);
     }
 
+    /// <summary>Espacement horizontal (en px) entre la case et le libellé.</summary>
     [Category("Disposition")]
     [Description("Espacement horizontal (en px) entre la case et le libellé.")]
-    /// <summary>Espacement horizontal (en px) entre la case et le libellé.</summary>
     public double BoxSpacing
     {
         get => (double)GetValue(BoxSpacingProperty);
         set => SetValue(BoxSpacingProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -250,11 +250,11 @@ public class CheckBoxCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
     [Category("Badge")]
-    [Description("Texte de la pastille de badge (ex.")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -317,8 +317,8 @@ public class CheckBoxCustom : Controls.CheckBox
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
-    [Category("Néon")]
     /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);

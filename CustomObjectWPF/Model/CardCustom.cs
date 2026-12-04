@@ -75,9 +75,9 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(null));
 
+    /// <summary>Lueur autour de la carte.</summary>
     [Category("Apparence")]
     [Description("Lueur autour de la carte.")]
-    /// <summary>Lueur autour de la carte.</summary>
     public Brush? HeaderBackground
     {
         get => (Brush?)GetValue(HeaderBackgroundProperty);
@@ -162,26 +162,26 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
 
-    [Category("Néon")]
     /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    /// <summary>Portée de la lueur (flou, en px).</summary>
     [Category("Néon")]
     [Description("Portée de la lueur (flou, en px).")]
-    /// <summary>Portée de la lueur (flou, en px).</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la lueur.</summary>
     [Category("Néon")]
     [Description("Couleur de la lueur.")]
-    /// <summary>Couleur de la lueur.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -189,11 +189,11 @@ public class CardCustom : ContentControl
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
     [Category("Badge")]
-    [Description("Texte de la pastille de badge (ex.")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -312,42 +312,42 @@ public class CardCustom : ContentControl
 
     #region Propriétés
 
-    [Category("Apparence")]
     /// <summary>CornerRadius.</summary>
+    [Category("Apparence")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Titre affiché en haut de la carte.</summary>
     [Category("Données")]
     [Description("Titre affiché en haut de la carte.")]
-    /// <summary>Titre affiché en haut de la carte.</summary>
     public string Title
     {
         get => (string)GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);
     }
 
-    [Category("Apparence")]
     /// <summary>TitleForeground.</summary>
+    [Category("Apparence")]
     public Brush TitleForeground
     {
         get => (Brush)GetValue(TitleForegroundProperty);
         set => SetValue(TitleForegroundProperty, value);
     }
 
-    [Category("Disposition")]
     /// <summary>TitleFontSize.</summary>
+    [Category("Disposition")]
     public double TitleFontSize
     {
         get => (double)GetValue(TitleFontSizeProperty);
         set => SetValue(TitleFontSizeProperty, value);
     }
 
+    /// <summary>Graisse du titre.</summary>
     [Category("Comportement")]
     [Description("Graisse du titre.")]
-    /// <summary>Graisse du titre.</summary>
     public FontWeight TitleFontWeight
     {
         get => (FontWeight)GetValue(TitleFontWeightProperty);

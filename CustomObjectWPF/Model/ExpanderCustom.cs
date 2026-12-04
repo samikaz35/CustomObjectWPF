@@ -257,7 +257,7 @@ public class ExpanderCustom : ContentControl
             new PropertyMetadata(Media.Color.FromRgb(0x00, 0xD1, 0xFF), OnNeonPropertyChanged));
 
     /// <summary>
-    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// Texte de la pastille badge (ex. « 3 »). : "3", "Nouveau"). null
     /// (défaut) = pas de pastille. Vide = simple point, sans texte.
     /// </summary>
     public static readonly DependencyProperty BadgeTextProperty =
@@ -409,159 +409,159 @@ public class ExpanderCustom : ContentControl
 
     #region Propriétés
 
+    /// <summary>Titre de l'en-tête (texte ou contenu quelconque).</summary>
     [Category("Données")]
     [Description("Titre de l'en-tête (texte ou contenu quelconque).")]
-    /// <summary>Titre de l'en-tête (texte ou contenu quelconque).</summary>
     public object? Header
     {
         get => GetValue(HeaderProperty);
         set => SetValue(HeaderProperty, value);
     }
 
+    /// <summary>Couleur du bandeau derrière l'en-tête.</summary>
     [Category("Apparence")]
     [Description("Couleur du bandeau derrière l'en-tête.")]
-    /// <summary>Couleur du bandeau derrière l'en-tête.</summary>
     public Brush? HeaderBackground
     {
         get => (Brush?)GetValue(HeaderBackgroundProperty);
         set => SetValue(HeaderBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du bandeau de l'en-tête quand la souris est dessus (nouveau v56).</summary>
     [Category("Apparence")]
     [Description("Couleur du bandeau de l'en-tête quand la souris est dessus (nouveau v56).")]
-    /// <summary>Couleur du bandeau de l'en-tête quand la souris est dessus (nouveau v56).</summary>
     public Brush? HeaderHoverBackground
     {
         get => (Brush?)GetValue(HeaderHoverBackgroundProperty);
         set => SetValue(HeaderHoverBackgroundProperty, value);
     }
 
+    /// <summary>Couleur de la bordure de focus de l'en-tête (nouveau v56, RA4.5.a : les autres champs de la librairie l'avaient déjà, l'Expander ne l'avait pas — il n'avait pas de focus clavier).</summary>
     [Category("Apparence")]
     [Description("Couleur de la bordure de focus de l'en-tête (nouveau v56, RA4.5.a : les autres champs de la librairie l'avaient déjà, l'Expander ne l'avait pas — il n'avait pas de focus clavier).")]
-    /// <summary>Couleur de la bordure de focus de l'en-tête (nouveau v56, RA4.5.a : les autres champs de la librairie l'avaient déjà, l'Expander ne l'avait pas — il n'avait pas de focus clavier).</summary>
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
-    [Category("Apparence")]
     /// <summary>HeaderForeground.</summary>
+    [Category("Apparence")]
     public Brush HeaderForeground
     {
         get => (Brush)GetValue(HeaderForegroundProperty);
         set => SetValue(HeaderForegroundProperty, value);
     }
 
-    [Category("Disposition")]
     /// <summary>HeaderFontSize.</summary>
+    [Category("Disposition")]
     public double HeaderFontSize
     {
         get => (double)GetValue(HeaderFontSizeProperty);
         set => SetValue(HeaderFontSizeProperty, value);
     }
 
+    /// <summary>Graisse du titre.</summary>
     [Category("Comportement")]
     [Description("Graisse du titre.")]
-    /// <summary>Graisse du titre.</summary>
     public FontWeight HeaderFontWeight
     {
         get => (FontWeight)GetValue(HeaderFontWeightProperty);
         set => SetValue(HeaderFontWeightProperty, value);
     }
 
+    /// <summary>Vrai = le contenu est déplié (visible).</summary>
     [Category("Comportement")]
     [Description("Vrai = le contenu est déplié (visible).")]
-    /// <summary>Vrai = le contenu est déplié (visible).</summary>
     public bool IsExpanded
     {
         get => (bool)GetValue(IsExpandedProperty);
         set => SetValue(IsExpandedProperty, value);
     }
 
+    /// <summary>Sens du dépliage : Down (défaut, le contenu s'ouvre sous l'en-tête) ou Up (le contenu s'ouvre au-dessus).</summary>
     [Category("Comportement")]
     [Description("Sens du dépliage : Down (défaut, le contenu s'ouvre sous l'en-tête) ou Up (le contenu s'ouvre au-dessus).")]
-    /// <summary>Sens du dépliage : Down (défaut, le contenu s'ouvre sous l'en-tête) ou Up (le contenu s'ouvre au-dessus).</summary>
     public ExpandDirection ExpandDirection
     {
         get => (ExpandDirection)GetValue(ExpandDirectionProperty);
         set => SetValue(ExpandDirectionProperty, value);
     }
 
+    /// <summary>Couleur de la flèche (▸/▾/▴).</summary>
     [Category("Apparence")]
     [Description("Couleur de la flèche (▸/▾/▴).")]
-    /// <summary>Couleur de la flèche (▸/▾/▴).</summary>
     public Brush ArrowColor
     {
         get => (Brush)GetValue(ArrowColorProperty);
         set => SetValue(ArrowColorProperty, value);
     }
 
+    /// <summary>Marge du contenu déplié (autour du contenu, dans l'expandeur).</summary>
     [Category("Disposition")]
     [Description("Marge du contenu déplié (autour du contenu, dans l'expandeur).")]
-    /// <summary>Marge du contenu déplié (autour du contenu, dans l'expandeur).</summary>
     public Thickness ContentPadding
     {
         get => (Thickness)GetValue(ContentPaddingProperty);
         set => SetValue(ContentPaddingProperty, value);
     }
 
-    [Category("Apparence")]
     /// <summary>CornerRadius.</summary>
+    [Category("Apparence")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Lueur autour de l'expandeur.</summary>
     [Category("Néon")]
     [Description("Lueur autour de l'expandeur.")]
-    /// <summary>Lueur autour de l'expandeur.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    /// <summary>Couleur de la lueur.</summary>
     [Category("Néon")]
     [Description("Couleur de la lueur.")]
-    /// <summary>Couleur de la lueur.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    /// <summary>Portée de la lueur (flou, en px).</summary>
     [Category("Néon")]
     [Description("Portée de la lueur (flou, en px).")]
-    /// <summary>Portée de la lueur (flou, en px).</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
     [Category("Badge")]
-    [Description("Texte de la pastille badge (ex.")]
-    /// <summary>Texte de la pastille badge (ex.</summary>
+    [Description("Texte de la pastille badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Fond de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
-    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
-    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -590,9 +590,9 @@ public class ExpanderCustom : ContentControl
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>Coin où se pose la pastille badge.</summary>
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
-    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
