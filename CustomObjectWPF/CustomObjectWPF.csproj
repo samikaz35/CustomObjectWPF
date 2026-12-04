@@ -41,6 +41,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="buildTransitive\CustomObjectWPF.props" Pack="true" PackagePath="buildTransitive\$(TargetFramework)" />
     <None Include="../README.md" Pack="true" PackagePath="\" />
     <None Include="../icon.png" Pack="true" PackagePath="\" />
     <!-- Assembly design-time (2026-12-04) : Visual Studio la

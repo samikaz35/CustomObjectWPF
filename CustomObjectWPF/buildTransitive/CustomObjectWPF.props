@@ -1,0 +1,21 @@
+<Project>
+  <!-- CustomObjectWPF.Design.dll est une assembly design-time :
+       Visual Studio la charge depuis le dossier lib du package
+       (à côté de CustomObjectWPF.dll), mais elle ne doit jamais
+       devenir une référence de compilation — ses dépendances
+       d'extensibilité designer casseraient MarkupCompile chez
+       le consommateur (MC1000). On retire donc la référence
+       générée par NuGet après la résolution des références. -->
+  <Target Name="CustomObjectWPF_RetirerReferenceDesign" AfterTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)"
+                 Condition="'%(Reference.Filename)' == 'CustomObjectWPF.Design'" />
+      <ReferencePath Remove="@(ReferencePath)"
+                     Condition="'%(ReferencePath.Filename)' == 'CustomObjectWPF.Design'" />
+      <ReferencePathWithRefAssemblies Remove="@(ReferencePathWithRefAssemblies)"
+                     Condition="'%(ReferencePathWithRefAssemblies.Filename)' == 'CustomObjectWPF.Design'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                     Condition="'%(ReferenceCopyLocalPaths.Filename)' == 'CustomObjectWPF.Design'" />
+    </ItemGroup>
+  </Target>
+</Project>
