@@ -267,3 +267,26 @@ Livraison v59 (fusion master par Samuel, NuGet
 1.0.0-beta.1 publié) seulement après ses validations
 complètes. .NET Framework 4.8 = phase 2 (audit
 séparé), après stabilisation.
+
+ADDENDUM (2026-12-04, après durcissement — demandes de Samuel)
+----------------------------------------------------------------
+- Consommation NuGet locale à bascule : Directory.Build.props pose
+  UseCustomObjectPackage (défaut false = ProjectReference, boucle de
+  développement ; true = PackageReference 1.0.0-beta.1 depuis la
+  source locale ./nuget-local, comme un consommateur externe).
+  MesFilms consomme le package par défaut (app externe simulée) ;
+  vitrine et StressTest restent en projet par défaut (ils testent le
+  code courant). nuget.config à la racine ; le .nupkg n'est pas
+  commité (repo public) : déposer le fichier livré dans nuget-local/.
+  Preuves : les deux modes compilent à 0 erreur ; DLL consommée
+  identique au cache NuGet (SHA-256) ; clone frais sans .nupkg =
+  NU1101 documenté dans nuget-local/LISEZMOI.txt.
+- Balises sans préfixe : vitrine (MainWindow, Window1) et MesFilms
+  (Login, Main, 4 pages) converties — xmlns:custom retiré, exemples
+  copiables mis à jour. StressTest conserve ses préfixes (harnais).
+- Stress maximal : 10 scénarios MAX-01..MAX-10 (1 000 contrôles /
+  31 types, 100 cycles de thème, 200 popups, Markdown ~999k dans le
+  contrôle complet, ListBox 100 000, 10 000 bindings entrelacés,
+  50 fenêtres fuites, cultures fr-CA/en-US/de-DE, collage hostile
+  x100, 200 redimensionnements). Harnais : 207 scénarios. Rapport
+  StressTest régénéré (MAX en jaune).

@@ -7,10 +7,14 @@
     <Nullable>enable</Nullable>
     <UseWPF>true</UseWPF>
     <RootNamespace>MesFilms</RootNamespace>
+    <!-- MesFilms simule l'app externe : consommation par package par défaut
+         (voir Directory.Build.props). Surcharge : -p:UseCustomObjectPackage=false -->
+    <UseCustomObjectPackage>true</UseCustomObjectPackage>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CustomObjectWPF\CustomObjectWPF.csproj" />
+    <ProjectReference Include="..\CustomObjectWPF\CustomObjectWPF.csproj" Condition="'$(UseCustomObjectPackage)' != 'true'" />
+    <PackageReference Include="CustomObjectWPF" Version="1.0.0-beta.1" Condition="'$(UseCustomObjectPackage)' == 'true'" />
   </ItemGroup>
 
 </Project>

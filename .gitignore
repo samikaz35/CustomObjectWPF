@@ -365,3 +365,7 @@ FodyWeavers.xsd
 
 # Script de vérification de livraison (verifier-livraison.py)
 .verif/
+
+# Source NuGet locale : le .nupkg est livré en direct, jamais commité (repo public)
+nuget-local/*
+!nuget-local/LISEZMOI.txt

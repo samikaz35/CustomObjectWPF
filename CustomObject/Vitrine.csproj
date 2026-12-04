@@ -23,7 +23,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CustomObjectWPF\CustomObjectWPF.csproj" />
+    <ProjectReference Include="..\CustomObjectWPF\CustomObjectWPF.csproj" Condition="'$(UseCustomObjectPackage)' != 'true'" />
+    <PackageReference Include="CustomObjectWPF" Version="1.0.0-beta.1" Condition="'$(UseCustomObjectPackage)' == 'true'" />
   </ItemGroup>
 
 </Project>

@@ -153,6 +153,7 @@ IDS_NOUVEAUX_V58 = {
     "VIE-12", "PERSO-13",
 }
 IDS_NOUVEAUX_V59 = IDS_NOUVEAUX_V58 | {
+    "MAX-01", "MAX-02", "MAX-03", "MAX-04", "MAX-05", "MAX-06", "MAX-07", "MAX-08", "MAX-09", "MAX-10",
     "DAT-01", "DAT-02", "DAT-03", "DAT-04", "DAT-05", "DSG-01",
     "L2A-01", "L2A-02", "L2A-03", "L2A-04", "L2A-05", "L4B-01",
     "L4B-02", "L4B-03", "L4B-04", "L4B-05", "L4B-06", "L4C-01",
@@ -1265,6 +1266,19 @@ ATTENDUS.update({
     'UIA-07': "Chaque peer ouvre/ferme son menu (Expand/Collapse) et pose sa valeur par SetValue (texte d'élément, hex, date, heure).",
     'UIA-08': 'Value sur chemin et tags ; champs mot de passe IsPassword avec valeur toujours vide ; Expander Expand/Collapse ; RichTextBox Document avec motif Text.',
 })
+ATTENDUS.update({
+    "MAX-01": "1 000 contrôles (31 types) créés et mesurés sans crash ; bascule de thème complète ; total sous le seuil Lent de 30 s.",
+    "MAX-02": "100 cycles de thème sans crash ; compteur ThemeChanged = 100 exact ; ThemeBackground final = couleur du dernier thème.",
+    "MAX-03": "200 ouvertures/fermetures de popups cohérentes ; aucun popup orphelin à la fin.",
+    "MAX-04": "Markdown ~999 000 caractères rendu et défilé ; document 1,2M borné au plafond 1M sans crash ni gel.",
+    "MAX-05": "100 000 items : ScrollIntoView début/milieu/fin, sélection du dernier, 2 000 sélections aléatoires bornées.",
+    "MAX-06": "10 000 cycles bidirectionnels entrelacés : notifications source = 10 000 exactes, 4 contrôles cohérents.",
+    "MAX-07": "50 fenêtres créées/fermées : 0 instance vivante après GC ; mémoire ≤ 50 Mio.",
+    "MAX-08": "Cultures fr-CA/en-US/de-DE : date dd/MM/yyyy et heure HH:mm invariantes, nombre suit CurrentCulture, aucun crash.",
+    "MAX-09": "100 collages hostiles : XAML refusé 25/25, autres charges acceptées, chaque collage < 3 s.",
+    "MAX-10": "200 redimensionnements : hamburger visible et dans les bornes à 300 px, replié à 1200 px, 31 contrôles survivants.",
+})
+
 
 # Questions W tranchées en v58 : reformulées en confirmations du
 # comportement corrigé (le verdict du run les confirme ou les rouvre).

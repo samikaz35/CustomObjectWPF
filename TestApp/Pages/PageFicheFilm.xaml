@@ -1,7 +1,6 @@
 <UserControl x:Class="MesFilms.Pages.PageFicheFilm"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
         <!-- Titre de la page : « Nouveau film » ou « Modifier le film »
              (posé en code dans Rafraichir, selon le film ouvert). -->
@@ -16,7 +15,7 @@
              défaut, y compris DatePicker, NumericUpDown, ComboBox
              et RichTextBox depuis la v56 — aucun Mode=TwoWay à
              écrire, aucune pose/lecture en code. -->
-        <custom:TextBoxCustom x:Name="titre" Height="36" Margin="0,0,0,12" Text="{Binding Titre}"
+        <TextBoxCustom x:Name="titre" Height="36" Margin="0,0,0,12" Text="{Binding Titre}"
                               Foreground="{DynamicResource ThemeForeground}"
                               Background="{DynamicResource ThemeBackground}"
                               BorderBrush="{DynamicResource ThemeBorder}" />
@@ -35,7 +34,7 @@
                      la liste OU tapé (éditable) ; le binding TwoWay
                      sur Text remplace SelectedItem — un genre tapé
                      hors liste est conservé tel quel. -->
-                <custom:ComboBoxCustom x:Name="genre" Height="36" IsEditable="True" Text="{Binding Genre}"
+                <ComboBoxCustom x:Name="genre" Height="36" IsEditable="True" Text="{Binding Genre}"
                                        Foreground="{DynamicResource ThemeForeground}"
                                        Background="{DynamicResource ThemeBackground}"
                                        BorderBrush="{DynamicResource ThemeBorder}" />
@@ -47,7 +46,7 @@
                 <!-- DropDownClosed (v58, W16) : à la fermeture des
                      suggestions, le nom est normalisé (espaces) —
                      validation à la fermeture, voir le code-behind. -->
-                <custom:AutoCompleteBoxCustom x:Name="realisateur" Height="36" Text="{Binding Realisateur}"
+                <AutoCompleteBoxCustom x:Name="realisateur" Height="36" Text="{Binding Realisateur}"
                                               Foreground="{DynamicResource ThemeForeground}"
                                               Background="{DynamicResource ThemeBackground}"
                                               BorderBrush="{DynamicResource ThemeBorder}"
@@ -61,7 +60,7 @@
              champ pour correction. -->
         <TextBlock Text="{DynamicResource fiche_acteurs}" FontSize="13" FontWeight="SemiBold"
                    Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-        <custom:TagBoxCustom x:Name="acteurs" MinHeight="36" Margin="0,0,0,12" Tags="{Binding Tags}"
+        <TagBoxCustom x:Name="acteurs" MinHeight="36" Margin="0,0,0,12" Tags="{Binding Tags}"
                              Foreground="{DynamicResource ThemeForeground}"
                              Background="{DynamicResource ThemeBackground}"
                              BorderBrush="{DynamicResource ThemeBorder}" />
@@ -75,7 +74,7 @@
         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
             <TextBlock Text="{DynamicResource fiche_critique}" FontSize="13" FontWeight="SemiBold"
                        Foreground="{DynamicResource ThemeForeground}" VerticalAlignment="Center" />
-            <custom:ToggleSwitchCustom x:Name="tglEditionBloc" Margin="16,0,0,0"
+            <ToggleSwitchCustom x:Name="tglEditionBloc" Margin="16,0,0,0"
                                        Content="{DynamicResource fiche_edition_bloc}"
                                        IsChecked="{Binding MarkdownBlockEditingEnabled, ElementName=critique}"
                                        Foreground="{DynamicResource ThemeForeground}"
@@ -93,7 +92,7 @@
              visible en vue Source (elle n'existe qu'en mode
              Markdown). À tester : surligner un passage en vue
              Source, rechercher dans l'aperçu. -->
-        <custom:RichTextBoxCustom x:Name="critique" ShowToolbar="True" MarkdownPreview="True" MinHeight="220" Text="{Binding Critique}"
+        <RichTextBoxCustom x:Name="critique" ShowToolbar="True" MarkdownPreview="True" MinHeight="220" Text="{Binding Critique}"
                                   Margin="0,0,0,12"
                                   Foreground="{DynamicResource ThemeForeground}"
                                   Background="{DynamicResource ThemeBackground}"
@@ -127,7 +126,7 @@
                 <!-- IconColor (v58) : la partie remplie des étoiles
                      prend la couleur d'erreur du thème (rouge) ;
                      les étoiles vides gardent leur gris. -->
-                <custom:RatingCustom x:Name="note" AllowHalfIcons="True" Value="{Binding Note}"
+                <RatingCustom x:Name="note" AllowHalfIcons="True" Value="{Binding Note}"
                                      IconColor="{DynamicResource ThemeError}"
                                      HorizontalAlignment="Left"
                                      Foreground="{DynamicResource ThemeForeground}"
@@ -136,7 +135,7 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
-                <custom:CheckBoxCustom x:Name="vu" Content="{DynamicResource fiche_vu}" IsChecked="{Binding Vu}"
+                <CheckBoxCustom x:Name="vu" Content="{DynamicResource fiche_vu}" IsChecked="{Binding Vu}"
                                        Foreground="{DynamicResource ThemeForeground}"
                                        Background="{DynamicResource ThemeBackground}"
                                        BorderBrush="{DynamicResource ThemeBorder}" />
@@ -153,7 +152,7 @@
             <StackPanel Grid.Column="0" Margin="0,0,8,0">
                 <TextBlock Text="{DynamicResource fiche_date_sortie}" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-                <custom:DatePickerCustom x:Name="dateSortie" Height="36" SelectedDate="{Binding DateSortie}"
+                <DatePickerCustom x:Name="dateSortie" Height="36" SelectedDate="{Binding DateSortie}"
                                          Foreground="{DynamicResource ThemeForeground}"
                                          Background="{DynamicResource ThemeBackground}"
                                          BorderBrush="{DynamicResource ThemeBorder}"
@@ -163,7 +162,7 @@
             <StackPanel Grid.Column="1" Margin="8,0,0,0">
                 <TextBlock Text="{DynamicResource fiche_duree}" FontSize="13" FontWeight="SemiBold"
                            Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
-                <custom:NumericUpDownCustom x:Name="duree" Height="36" Value="{Binding DureeMinutes}"
+                <NumericUpDownCustom x:Name="duree" Height="36" Value="{Binding DureeMinutes}"
                                             Minimum="0" Maximum="600" Format="0"
                                             Foreground="{DynamicResource ThemeForeground}"
                                             Background="{DynamicResource ThemeBackground}"
@@ -176,7 +175,7 @@
              la librairie (v56) : ils suivent la Language de la
              fenêtre, plus besoin de les écraser en DynamicResource.
              Le Filter reste explicite : ses libellés sont à l'app. -->
-        <custom:FilePickerCustom x:Name="importeur" Height="36" Margin="0,0,0,16"
+        <FilePickerCustom x:Name="importeur" Height="36" Margin="0,0,0,16"
                                  Filter="Fichiers texte (*.txt)|*.txt"
                                  Watermark=""
                                  Foreground="{DynamicResource ThemeForeground}"
@@ -190,7 +189,7 @@
         <StackPanel x:Name="zoneSauvegarde" Visibility="Collapsed" Margin="0,0,0,12">
             <TextBlock Text="{DynamicResource fiche_sauvegarde_en_cours}" FontSize="13"
                        Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,0,0,4" />
-            <custom:ProgressBarCustom x:Name="barreSauvegarde" Height="18"
+            <ProgressBarCustom x:Name="barreSauvegarde" Height="18"
                                       IsIndeterminate="True"
                                       FillBrush="{DynamicResource ThemeAccent}"
                                       TrackBrush="{DynamicResource ThemeSurface}" />
@@ -200,7 +199,7 @@
         <StackPanel Orientation="Horizontal">
             <!-- Badge « * » en BottomRight (v58) : la pastille de
                  modification se pose au vrai bas du bouton. -->
-            <custom:ButtonCustom x:Name="btnSauvegarder"
+            <ButtonCustom x:Name="btnSauvegarder"
                                  Content="{DynamicResource fiche_sauvegarder}"
                                  Height="38" Width="160" Neon="True" BadgePosition="BottomRight"
                                  Background="{DynamicResource ThemeAccent}"
@@ -208,13 +207,13 @@
                                  BadgeBackground="{DynamicResource ThemeError}"
                                  BadgeForeground="{DynamicResource ThemeAccentForeground}"
                                  Click="Sauvegarder_Click" />
-            <custom:ButtonCustom x:Name="btnSupprimer"
+            <ButtonCustom x:Name="btnSupprimer"
                                  Content="{DynamicResource fiche_supprimer}"
                                  Height="38" Width="140" Margin="10,0,0,0"
                                  Background="{DynamicResource ThemeError}"
                                  Foreground="{DynamicResource ThemeAccentForeground}"
                                  Click="Supprimer_Click" />
-            <custom:ButtonCustom x:Name="btnRetour"
+            <ButtonCustom x:Name="btnRetour"
                                  Content="{DynamicResource fiche_retour}"
                                  Height="38" Width="120" Margin="10,0,0,0"
                                  Background="{DynamicResource ThemeSurface}"

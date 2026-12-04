@@ -1,7 +1,6 @@
 <Window x:Class="MesFilms.LoginWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
         Title="{DynamicResource app_titre}" Width="420" Height="380"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource ThemeBackground}">
@@ -13,7 +12,7 @@
 
             <TextBlock Text="{DynamicResource login_utilisateur}" Margin="0,0,0,4"
                        Foreground="{DynamicResource ThemeForeground}" />
-            <custom:TextBoxCustom x:Name="txtUtilisateur" KeyDown="Champ_Entree" Height="38" Margin="0,0,0,14"
+            <TextBoxCustom x:Name="txtUtilisateur" KeyDown="Champ_Entree" Height="38" Margin="0,0,0,14"
                                   Watermark="{DynamicResource login_utilisateur}"
                                   Foreground="{DynamicResource ThemeForeground}"
                                   Background="{DynamicResource ThemeSurface}"
@@ -25,17 +24,17 @@
             <!-- Frappe longue (v58) : un mot de passe très long
                  défile dans le champ sans élargir le contrôle ;
                  les segments de force restent alignés. -->
-            <custom:PasswordRevealCustom x:Name="txtMotDePasse" KeyDown="Champ_Entree" Height="38" Margin="0,0,0,14"
+            <PasswordRevealCustom x:Name="txtMotDePasse" KeyDown="Champ_Entree" Height="38" Margin="0,0,0,14"
                                          Watermark="{DynamicResource login_motdepasse}"
                                          Foreground="{DynamicResource ThemeForeground}"
                                          Background="{DynamicResource ThemeSurface}"
                                          BorderBrush="{DynamicResource ThemeBorder}"
                                          PasswordChanged="Champ_Change" />
 
-            <custom:CheckBoxCustom x:Name="chkSouvenir" Content="{DynamicResource login_souvenir}"
+            <CheckBoxCustom x:Name="chkSouvenir" Content="{DynamicResource login_souvenir}"
                                    Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,20" />
 
-            <custom:ButtonCustom x:Name="btnConnexion" Content="{DynamicResource login_connexion}"
+            <ButtonCustom x:Name="btnConnexion" Content="{DynamicResource login_connexion}"
                                  Height="42" Neon="True" IsEnabled="False"
                                  Background="{DynamicResource ThemeAccent}"
                                  Foreground="{DynamicResource ThemeAccentForeground}"
