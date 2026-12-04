@@ -13,6 +13,7 @@ namespace MesFilms.Pages;
 /// Un seul état de genre (_genreChoisi) : les chips et le ComboBox le
 /// posent tous les deux, Rafraichir() synchronise l'affichage.
 /// </summary>
+[System.ComponentModel.ToolboxItem(false)]
 public partial class PageFilms : UserControl
 {
     // Segment choisi : 0 = Tous, 1 = Vus, 2 = À voir.

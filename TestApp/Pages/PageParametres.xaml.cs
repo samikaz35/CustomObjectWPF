@@ -16,6 +16,7 @@ namespace MesFilms.Pages;
 /// Chaque changement écrit dans DonneesService.Parametres puis
 /// sauvegarde tout de suite.
 /// </summary>
+[System.ComponentModel.ToolboxItem(false)]
 public partial class PageParametres : UserControl
 {
     // Vrai pendant qu'on recharge les contrôles depuis les paramètres

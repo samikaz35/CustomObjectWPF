@@ -20,6 +20,7 @@ namespace MesFilms.Pages;
 /// UiLanguage de la librairie (v55), posée dans Rafraichir() depuis
 /// la langue de l'app ; ses textes viennent des tables embarquées.
 /// </summary>
+[System.ComponentModel.ToolboxItem(false)]
 public partial class PageFicheFilm : UserControl
 {
     // Le film ouvert dans la liste (null = nouveau film pas encore
