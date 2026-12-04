@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 58
+// VERSION : 59
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -586,6 +586,36 @@
 //        31 contrôles, 42 pages, 751 propriétés, 45 événements,
 //        1229 clés de langue. Tests : console 187 OK, harnais
 //        119 scénarios. Détails : Log-v58.txt.
+//   v59 (2026-12-04) — Transfert d'architecture (lots 1-5) +
+//        durcissement. Templates : les 31 contrôles en XAML
+//        (Themes/Generic.xaml, DefaultStyleKey, TemplatePart),
+//        multi-cible net6/8/10 sans #if. Helpers partagés
+//        (popups, table de chaînes 37 clés x4 langues, teintes,
+//        bornes). RichTextBox découpé : MarkdownParser /
+//        MarkdownRenderer publics durcis (plafonds 1M/10 000,
+//        liens contrôlés). Mot de passe aligné WPF de base
+//        (RUPTURE : Password n'est plus une DP ; SecurePassword
+//        copie défensive, Clear(), révélation effacée texte +
+//        undo au masquage). DataHelper JSON versionné, lecture
+//        double format (ancien conservé). ComboBox : vue dédiée
+//        (ordre = source, état hôte intact). Collage XAML
+//        bloqué par défaut (AllowXamlPaste). Vitrine en
+//        français seulement (UiLanguage librairie conservée).
+//        Correctifs de validation : BasedOn Control retiré,
+//        ressources de templates en ControlTemplate.Resources,
+//        MultiDataTrigger (scellage), surligneur bascule +
+//        bouton unique à chevron intégré + fermeture au clic
+//        extérieur (Échap annule). Durcissement : AutomationPeers
+//        UIA sur 17 contrôles, Common.cs découpé en 6 fichiers,
+//        résumés XML complets, packaging NuGet 1.0.0-beta.1
+//        (SourceLink, symboles, validation), XmlnsDefinition
+//        (contrôles sans déclaration xmlns), designer (tailles
+//        minimales + assembly design-time, poignées Width/Height).
+//        Compteurs : 31 contrôles, 750 DP, 755 propriétés,
+//        43 événements, 259 TemplatePart, vitrine 590 exemples.
+//        Tests : console 287 OK, harnais 197 scénarios
+//        (dont UIA-01..08, DSG-01, TXT-19/20). Détails :
+//        Log-v59.txt.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -597,6 +627,7 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class LibraryVersion
 {
-    public const int Version = 58;
+    /// <summary>Version.</summary>
+    public const int Version = 59;
 }
 

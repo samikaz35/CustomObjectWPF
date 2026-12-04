@@ -32,7 +32,7 @@ import datetime
 import sys
 from pathlib import Path
 
-VERSION_LIBRAIRIE = "v58"
+VERSION_LIBRAIRIE = "v59"
 
 REGLE_PERMANENTE = (
     "Règle permanente : chaque ajout futur à la librairie (propriété, événement, "
@@ -133,17 +133,45 @@ def _repeter_en_tete(ligne):
     trPr.append(tblHeader)
 
 
-MOTS_AFFECTES_V58 = (
-    "molette", "popup", "badge", "bordure", "thème", "theme",
-    "maxlength", "itemssource", "survol", "hover", "empil",
-    "calendrier", "calendar", "gelé", "freeze", "défilement",
+# Mots-clés des mécanismes touchés en v59 (bleu = potentiellement
+# affecté) : transfert XAML, popups partagés, DataHelper JSON, collage,
+# Markdown, mots de passe, sélection, molette, badges, thèmes,
+# ItemsSource, designer, accessibilité UIA.
+MOTS_AFFECTES_V59 = (
+    "template", "xaml", "popup", "json", "collage", "markdown",
+    "mot de passe", "password", "sélection", "molette", "badge",
+    "thème", "itemsource", "designer", "accessibilité", "uia",
 )
 
+# Jaune = nouveau jamais validé sous Windows. Accumulation (Samuel,
+# 2026-12-02) : aucun rapport rempli depuis la v57, donc les nouveaux
+# v58 restent jaunes et s'ajoutent aux nouveaux v59 (Ids présents dans
+# Models/Scenarios/*.cs v59, absents de l'arbre v58).
 IDS_NOUVEAUX_V58 = {
     "VAL-34", "VAL-35", "VAL-36", "VAL-37", "VAL-38", "VAL-39", "VAL-40",
     "VAL-41", "VAL-42", "VAL-43", "TXT-15", "TXT-16", "TXT-17", "TXT-18",
     "VIE-12", "PERSO-13",
 }
+IDS_NOUVEAUX_V59 = IDS_NOUVEAUX_V58 | {
+    "DAT-01", "DAT-02", "DAT-03", "DAT-04", "DAT-05", "DSG-01",
+    "L2A-01", "L2A-02", "L2A-03", "L2A-04", "L2A-05", "L4B-01",
+    "L4B-02", "L4B-03", "L4B-04", "L4B-05", "L4B-06", "L4C-01",
+    "L4C-02", "L4C-03", "L4C-04", "L4D-01", "L4D-02", "L4D-03",
+    "L5F-01", "L5F-02", "L5F-03", "L5F-04", "L5F-05", "MD-01",
+    "MD-02", "MD-03", "MD-04", "MD-05", "SEC-18", "SEC-19",
+    "SEC-20", "SEC-21", "SEC-22", "SEC-23", "SEC-24", "SEC-25",
+    "SEC-26", "SEC-27", "SEC-28", "SEC-29", "SEC-30", "SEC-31",
+    "SEC-32", "SEC-33", "TPL-01", "TPL-02", "TPL-03", "TPL-04",
+    "TPL-05", "TPL-06", "TPL-07", "TPL-08", "TPL-09", "TPL-10",
+    "TPL-11", "TPL-12", "TPL-13", "TPL-14", "TPL-15", "TPL-16",
+    "TPL-17", "TXT-19", "TXT-20", "UIA-01", "UIA-02", "UIA-03",
+    "UIA-04", "UIA-05", "UIA-06", "UIA-07", "UIA-08"
+}
+
+# Orange = à revoir en premier : confirmations W, retests C, VIE-02,
+# et les demandes de Samuel du 2026-12-04 (TXT-19 surligneur couleur
+# courante, TXT-20 bouton unique/bascules). Orange prime sur jaune.
+IDS_ORANGE_V59 = {"VIE-02", "TXT-19", "TXT-20"}
 
 
 def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5):
@@ -170,21 +198,19 @@ def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5):
         p.paragraph_format.space_before = Pt(1)
     for ligne in lignes:
         cellules = t.add_row().cells
-        # Surlignage (demande de Samuel, 2026-12-02) : jaune =
-        # scénario nouveau v58 ; orange = à revoir (confirmations
-        # W et retests C, jamais validés sous Windows).
+        # Surlignage (demande de Samuel, 2026-12-02) : orange = à
+        # revoir (W, C, VIE-02, TXT-19/20) ; jaune = nouveau jamais
+        # validé (v58 accumulés + v59) ; bleu = potentiellement
+        # affecté (mécanisme v59). Précédence orange > jaune > bleu.
         _id0 = str(ligne[0]).strip() if ligne else ""
         _couleur = None
-        if _id0 in IDS_NOUVEAUX_V58:
-            _couleur = "FFF2CC"
-        elif _id0 == "VIE-02" or (_id0.startswith("W") and _id0[1:].isdigit()):
+        if _id0 in IDS_ORANGE_V59 or (_id0.startswith("W") and _id0[1:].isdigit()):
             _couleur = "FCE4D6"
         elif _id0.startswith("C") and _id0[1:].isdigit():
             _couleur = "FCE4D6"
-        elif any(m in " ".join(str(x) for x in ligne).lower() for m in MOTS_AFFECTES_V58):
-            # Bleu : scénario existant qui exerce un mécanisme
-            # modifié en v58 (molette, popups, badges, bordures,
-            # thèmes, ItemsSource...) sans être nouveau.
+        elif _id0 in IDS_NOUVEAUX_V59:
+            _couleur = "FFF2CC"
+        elif any(m in " ".join(str(x) for x in ligne).lower() for m in MOTS_AFFECTES_V59):
             _couleur = "DDEBF7"
         if _couleur:
             for _c in cellules:
@@ -1153,6 +1179,93 @@ ATTENDUS.update({
     "TXT-14": "Défaut true : F2 ouvre, Échap annule ; false : F2 sans effet ; passage à false pendant une édition : éditeur fermé et texte CONFIRMÉ appliqué (sémantique librairie v58, arbitrage à valider par Samuel) ; retour à true fonctionnel.",
 })
 
+# VAL-43 (v58) : attendu manquant comblé depuis sa Description.
+ATTENDUS.update({
+    'VAL-43': 'Précision de Samuel (2026-12-01) : « dans le background ya des ligne blanche sur le background color » — les cellules du Calendar WPF peignaient avec le style du thème Windows (fond/bordure blancs) par-dessus CalendarBackground. Correctif : styles explicites transparents sans bordure (jour, mois/année, CalendarItem). Le scénario vérifie les valeurs résolues sur de vraies cellules, en vue mois et en vue année, et que la sélection fonctionne toujours.',
+})
+
+# --- v59 : attendus des nouveaux scénarios (repris de leur
+# Description du code du harnais, lots 1-5 + durcissement). ---
+ATTENDUS.update({
+    'DAT-01': "SetData avec une chaîne ancien format (comme en XAML) : GetDataValue relit groupe/priorite, et l'échappement \\; de « Drame; comédie » (cas MesFilms) reste décodé par l'ancien parseur inchangé.",
+    'DAT-02': 'SetDataValue avec des valeurs à ; / = et espaces de bord : GetData commence par le marqueur JSON v1, GetDataValue relit les valeurs au caractère près, y compris la clé « a=b ».',
+    'DAT-03': 'Pose ancien format (événement), puis SetDataValue de la même valeur : la chaîne devient du JSON mais le dictionnaire ne change pas, donc aucun DataChanged. Un vrai changement ensuite = 1 événement précis.',
+    'DAT-04': 'SetData avec JSON tronqué, version v99, déchets après le JSON, puis une chaîne ancien format de plus de 1 000 000 caractères : GetAllData vide et GetDataValue null à chaque fois (échec propre), puis SetDataValue repart.',
+    'DAT-05': 'Trois boutons sous un panneau : deux du groupe menu (un en ancien format, un en JSON), un du groupe autre. FindByData(menu) = 2 en pré-ordre, FindByDataName(groupe) = 3, valeur sensible à la casse (Menu = 0).',
+    'DSG-01': 'Chaque contrôle instancié sans taille posée mesure une DesiredSize strictement positive (800x600) ; Button/CheckBox/RadioButton/Card portent leur contenu par défaut.',
+    'L2A-01': 'PresetColors de 600 couleurs : la Popup affiche au plus 512 pastilles (plafond v59) au lieu de 600 Button + 600 templates. PresetSwatchSize=+Infini et PresetSwatchSpacing=NaN : aucun crash, pastilles à la taille par défaut (24). Le clic sur une pastille choisit toujours la couleur et ferme la Popup (fonctionnalité préservée).',
+    'L2A-02': "Items IDictionary dont Contains et l'indexeur lèvent : SelectedValue et l'affichage rendent null/vide au lieu de planter (garde dictionnaire v59). DisplayMemberPath/SelectedValuePath de 600 caractères ou 40 segments : résolution refusée (bornes 512/32), aucun coût par élément. Les items normaux continuent de fonctionner (suggestions, sélection).",
+    'L2A-03': "Rafale de 12 ToastCustom.Show persistants (durée 0) sur le même Panel et le même coin : la pile est plafonnée à 10 (v59) — les toasts T0 et T1 (les plus anciens) sont fermés et retirés de l'arbre, T2..T11 restent ouverts et empilés sans recouvrement.",
+    'L2A-04': "ListBoxCustom de 5000 items dans 200 px de haut : seuls les conteneurs visibles sont réalisés (compteur d'items réalisés très inférieur à 5000). Idem pour la liste déroulée du ComboBoxCustom. VirtualizingStackPanel.IsVirtualizing et VirtualizationMode=Recycling sont posés explicitement par la librairie (pas hérités du style de l'hôte).",
+    'L2A-05': "Extension de VIE-02 aux mécanismes de suivi du Lot 2A (PopupFollowHelper) : ComboBox ouvert, le panneau parent est déplacé (Margin) -> la Popup suit (position écran déplacée d'autant, toujours ouverte). Toast avec Host : retrait du parent -> suivi arrêté et RenderTransform rendue ; ré-ajout -> le suivi repart et le toast se replace sur le coin de l'hôte.",
+    'L4B-01': 'Deux ComboBoxCustom éditables et une ListBox WPF hôte partagent la même ObservableCollection. Taper « Po » dans le premier filtre sa seule liste (2 items) : le second combo garde ses 5 items et sa sélection, la ListBox hôte garde ses 5 items, et la vue par défaut de la source reste sans filtre (avant le lot 4B, le filtre vivait sur cette vue partagée).',
+    'L4B-02': "L'hôte pose un filtre « commence par P » sur la vue par défaut de la source (sa ListBox montre 3 items). Le combo éditable sur la même source montre les 4 items (vue dédiée : le filtre hôte ne s'applique plus au dropdown, changement signalé du lot 4B), sa frappe « Ba » filtre sa seule liste, et après fermeture le filtre hôte est toujours là (avant le lot 4B, ClearFilter le détruisait).",
+    'L4B-03': "Sur une ObservableCollection : insertion avant l'élément choisi (l'index suit), Move de l'élément choisi, Replace de l'élément choisi (effacée), retraits (index suit puis effacée), surlignage du doublon à l'index 1 à l'ouverture, et demande d'index en attente résolue par ajouts successifs.",
+    'L4B-04': "Chargement de 10 000 items par Add un par un sur une ObservableCollection liée (le cas normal d'un chargement de données) : durée bornée par une garde généreuse (avant le lot 4B, chaque Add re-matérialisait toute la source, O(n²) copies), puis sélection du dernier item, ouverture (10 000 lignes) et insertion pendant l'ouverture suivie par l'index.",
+    'L4B-05': "Le template XAML est appliqué (style par défaut Generic) : les 8 parties PART_ existent avec leurs types, le sous-template du bouton porte PART_FieldButtonBorder, la ListBox interne reçoit une ListCollectionView dédiée (pas la source hôte) avec virtualisation Recycling, le dropdown s'ouvre et le surlignage vise la 2e occurrence de [a, a, b] à l'index 1.",
+    'L4B-06': 'Mode éditable : taper « Rock » ouvre et filtre (2 items) sans changer la sélection (Jazz, index 1) ; Entrée valide le premier visible (Rock, index 0) et ferme ; taper « garbage » puis Échap annule la frappe (Text resynchronisé sur Rock, sélection intacte) ; réouverture : filtre retiré, 4 items.',
+    'L4C-01': 'Templates XAML du Lot 4C : toutes les parties PART_ des deux contrôles sont trouvées (dont PART_ContentHost, obligatoire pour TextBoxBase). Le focus ouvre la liste (champ vide = toutes les suggestions), la frappe filtre, un filtre sans match ferme la Popup.',
+    'L4C-02': 'Entrée sur liste ouverte choisit la suggestion surlignée (la première), pose Text, lève SuggestionSelected/SuggestionChosen et ferme — et la liste reste fermée après pompage (garde anti-réouverture du Focus du choix). Bas rouvre, Échap ferme sans changer Text. SearchBox : Entrée liste fermée lève Search ; le choix, lui, ne lève pas Search.',
+    'L4C-03': 'Changement de comportement du Lot 4C, prouvé ici : MaxSuggestions = 0 ne veut plus dire illimité — la liste affichée plafonne à 1000 (source de 5000, filtre vide). Un MaxSuggestions positif reste respecté tel quel. La ListBox de suggestions porte la virtualisation explicite (IsVirtualizing + Recycling, posée en XAML).',
+    'L4C-04': "Le helper partagé observe INotifyCollectionChanged : ajouter/retirer un élément d'une ObservableCollection met les suggestions à jour sans reposer ItemsSource. Changer DisplayMemberPath invalide les textes cachés : le filtrage suit le nouveau chemin.",
+    'L4D-01': 'Le nouveau template XAML (BasedOn ListBox) expose PART_ListBorder, PART_RootGrid, PART_Scroll (ScrollViewerCustom) et PART_EmptyText ; CornerRadius, Background et les propriétés ScrollBar* sont relayées par TemplateBinding ; le texte « liste vide » suit Items.Count et EmptyText (piloté en code, comme avant) ; la pastille Badge du contrôle est ajoutée à PART_RootGrid et suit BadgeText.',
+    'L4D-02': 'Le style de ligne (gardé en code au lot 4D) se comporte comme avant la conversion : ItemBadgeTextPath affiche la pastille de chaque ligne (3, rien si null, 7), un clic réel sélectionne la ligne cliquée (SelectedItem/SelectedIndex/IsSelected) et son fond devient SelectedItemBackground ; la sélection programmatique suit ; retirer le chemin masque les pastilles.',
+    'L4D-03': 'Sécurité §2.8 : la virtualisation est posée par le style de la librairie (IsVirtualizing, Recycling, VirtualizingStackPanel, CanContentScroll). Avec 100 000 items, le nombre de conteneurs réalisés reste celui de la fenêtre visible (+ cache du panneau), ScrollIntoView atteint le dernier item puis le milieu sans réaliser la source, les conteneurs du haut sont recyclés, et la sélection reste exacte à cette échelle.',
+    'L5F-01': "Le template XAML déclare les 26 éléments de la barre (2 combos, 17 boutons, 7 séparateurs) dans l'ordre historique ; hors mode Markdown la bascule est hors panneau. Infobulles françaises posées au branchement, ItemsSource des combos posés en code, style des boutons lié aux DPs ToolbarButton* par AncestorType (coins, fond, fond actif avec retombée), Foreground relayé aux icônes, barres de couleur initiales noir/jaune.",
+    'L5F-02': "Les parties reflètent l'état du document comme les anciens boutons en code : gras coché suit la sélection, alignement centré coche le bon bouton et décoche les autres, Annuler/Rétablir suivent CanUndo/CanRedo et agissent, en aperçu Markdown seuls la bascule et la recherche restent actifs, la bascule devient visible et le reste au retour en source.",
+    'L5F-03': 'À 320 px, les parties qui dépassent partent dans le menu hamburger (mêmes instances, ordre déclaré gardé, séparateurs masqués, boutons étirés) ; le total barre + menu reste 25 hors mode Markdown, puis 26 avec la bascule épinglée dans la barre en mode Markdown ; retour à 900 px : tout revient, hamburger masqué.',
+    'L5F-04': "La popup de recherche s'ouvre depuis PART_BtnRecherche ancrée sur le bouton à 900 px, puis depuis le menu hamburger à 320 px réancrée sur le hamburger (CiblePopup) avec fermeture du menu ; la frappe y sélectionne l'occurrence. La popup couleur s'ouvre depuis PART_BtnCouleurTexte, le picker recolore la sélection et la barre de couleur, la fermeture réduit la sélection.",
+    'L5F-05': 'Un Style consommateur remplace le template : PART_BtnEffacer omis (absent sans crash), PART_BtnRecherche déclaré en premier (ordre respecté), un TextBlock étranger dans le panneau survit au débordement (retrait ciblé), gras et recherche fonctionnent sur les nouvelles parties ; le retour au style par défaut réapplique le template et restaure les états (gras coché, infobulles, ItemsSource).',
+    'MD-01': "Render d'un document riche : 9 blocs WPF (Paragraph/List/BlockUIContainer), titres gras 24/20/16, marge basse de paragraphe 8, citation italique à bordure gauche 3, listes Disc/Decimal, code littéral, règle en BlockUIContainer, inlines gras/italique/code/lien. Parse puis Render(document) = Render(texte).",
+    'MD-02': "https et mailto deviennent des Hyperlink avec NavigateUri ; javascript:, file: et les liens relatifs restent du texte (aucun Hyperlink). Le handler RequestNavigate est prouvé sans navigation réelle : levé avec un URI javascript:, il doit marquer l'événement Handled (schéma bloqué, aucun Process.Start).",
+    'MD-03': "Le FlowDocument de MarkdownRenderer.Render(md) a la même structure (types de blocs, textes des Run concaténés, liens) que l'aperçu d'un RichTextBoxCustom avec MarkdownPreview sur le même texte : l'extraction publique ne change pas le rendu établi.",
+    'MD-04': 'MarkdownOptions personnalisées appliquées au rendu : LinkBrush sur les Hyperlink, Heading1/2/3FontSize, ParagraphSpacing (marges basses), CodeBlockBackground, InlineCodeBackground, QuoteBorderBrush, RuleBrush, CodeFontFamily ; MaxBlocks borne aussi Render(texte, options).',
+    'MD-05': "200 000 '[' rendus sans gel (scan linéaire), 5000 emphases imbriquées rendues sans crash, « ** » x5000 littéral, 2M caractères bornés au préfixe de 1M, 20 000 paragraphes bornés à 10 000 blocs. Render(null texte) = document vide ; Render(document null) = ArgumentNullException.",
+    'SEC-18': 'Collage presse-papiers de 50000 tags : 1000 ajouts seulement, durée bornée, champ sans résidu géant. Collage de 50000 doublons : 1 tag, refusés remis dans le champ bornés. Lots répétés : arrêt au plafond total de 5000. Tag de 1025 caractères refusé, 1024 accepté. Collection de 6000 tags posée par Binding : données intactes mais 5000 pastilles au plus dessinées (pas de gel de layout).',
+    'SEC-19': "Un faux BitmapSource annonce 100000x100000 pixels et lève si on lit ses pixels : posé comme icône de bouton, X de TextBox et œil de PasswordReveal avec une couleur de teinte, il doit s'afficher non teinté sans crash ni allocation géante (garde de dimensions). Une petite icône monochrome se teinte comme avant (pixels vérifiés, alpha gardé), la deuxième teinte de même couleur vient du cache (même instance). Frontière : 2000x2000 teinté, 2001x2000 non teinté.",
+    'SEC-20': 'Pattern de 100000 caractères : invalide proprement (Masque invalide / RegexError explicite), sans compilation. Pattern de 4096 caractères : fonctionne. Texte de 100001 caractères qui matcherait : invalide sans lancer le regex ; 100000 : valide. Champ vide avec masque : valide (sémantique documentée, inchangée). Pattern catastrophique : toujours borné par le timeout de 100 ms.',
+    'SEC-21': 'Format de 300 caractères : valeur effective tronquée à 256, affichage égal au format tronqué. Format légitime « 0.00 » inchangé. Littéral coupé par la troncature : émis borné sans crash (.NET le tolère) ; format invalide « x » : repli sur le nombre brut.',
+    'SEC-22': 'Presse-papiers réel : fragment XAML avec Button (instanciation si parsé) seul -> document inchangé ; XAML + texte sûr -> seul le texte colle ; XamlPackage réel seul -> refusé ; Annuler/Rétablir ne ramènent aucun XAML. Aperçu Markdown : collage refusé ; éditeur de bloc : texte seul, géant refusé.',
+    'SEC-23': 'Contrepartie fonctionnelle de SEC-22 : texte Unicode collé tel quel, RTF réel (Run gras) collé avec sa mise en forme, image 8x8 collée en InlineUIContainer. La sécurité ne casse pas le collage normal.',
+    'SEC-24': 'AllowXamlPaste=true : fragment XAML gras collé avec sa mise en forme, XamlPackage réel collé ; retour à faux : le même fragment est de nouveau refusé.',
+    'SEC-25': 'Texte de 10 000 001 caractères (plafond + 1) : refusé vite, document borné. RTF de 20 000 001 caractères + texte : repli texte brut. Texte de 1 000 000 caractères : accepté (borne exacte prouvée en console, TestsPastePolicy).',
+    'SEC-26': 'Événements DragDrop routés réels : XAML seul refusé dès PreviewDragOver (Effects=None) ; XAML + texte déposé au point de dépôt en texte pur (aucun Button) ; RTF sans XAML déposé avec son gras (base) ; dépôt géant refusé en PreviewDrop sans perdre la sélection source.',
+    'SEC-27': "Pose code différente = 1 événement ; même valeur = 0 ; null après non-vide = 1 et champ vide ; frappe simulée par le champ interne = 1 par changement ; SilentUpdate supprime l'événement mais pas la synchronisation. Aucune valeur journalisée : compteurs et longueurs seulement.",
+    'SEC-28': 'SecurePassword retourne le mot de passe (égalité booléenne, jamais journalisée) ; modifier ou disposer la copie ne touche pas le contrôle ; deux lectures donnent deux instances ; Clear vide propriété, SecurePassword et champs internes, avec un seul PasswordChanged, et Clear sur vide ne lève rien.',
+    'SEC-29': 'Password n\'est plus une DependencyProperty (réflexion : aucun champ PasswordProperty) : un XAML qui tente Password="{Binding ...}" est refusé au chargement comme sur le PasswordBox natif, sans crash du harnais et sans effet sur un contrôle existant ; un Binding posé sur une vraie DP (Watermark) continue de fonctionner.',
+    'SEC-30': 'Révélé : le TextBox interne porte le clair (longueur et égalité booléenne). Remasqué : son texte est vide et CanUndo est faux (historique purgé), le mot de passe est intact. Clear pendant la révélation vide les deux champs. RevealOnHover suit le même chemin (masquage = purge).',
+    'SEC-31': "Précédent WPF (W14) préservé par le nouveau contrat : poser en code plus long que MaxLength conserve la valeur entière dans la propriété et le champ interne ; baisser MaxLength resynchronise l'affichage (PasswordBoxCustom) ; MaxLength négatif est coercé à 0 ; SecurePassword suit la même longueur.",
+    'SEC-32': "Les parties PART_ du nouveau template XAML existent ; le watermark (piloté en code depuis la longueur du SecureString, l'ancien trigger lisait la DP disparue) est visible champ vide et masqué dès le premier caractère, dans les deux contrôles et les deux modes ; PasswordChar est relayé au champ interne.",
+    'SEC-33': 'NeonRadius énorme (1e9) : BlurRadius effectif borné à 256 ; rayon normal (20) inchangé ; NaN retombe sur 20. BadgeText de 10 000 caractères : texte affiché borné à 256, valeur de la propriété intacte ; badge court inchangé ; coupe sans casser une paire de substitution.',
+    'TPL-01': 'Divider : style par défaut (Generic.xaml) appliqué, parties PART_ trouvées, trait pleine largeur, texte/pastille, TextLineGap (2e segment), tirets/couleur/épaisseur, vertical, IsEnabled -> opacité 0.5, CornerRadius sur la pastille. Card : TemplateBinding (Background/Border/CornerRadius/Titre/HeaderBackground), trigger titre vide (PART_Title masqué, bandeau conservé — parité), titre null sans crash, contenu affiché, Néon sur PART_GlowBorder (pas sur le contrôle), badge attaché à PART_RootGrid. Restylage : Style BasedOn le défaut avec template consommateur (mêmes PART_) -> le code pilote le nouveau template ; template sans parties -> aucun crash (gardes null, fallback Néon sur le contrôle).',
+    'TPL-02': 'Toggle : parties, pastille gauche/droite (marge 3 / 23 sans bordure), fonds On/Off, libellés On/Off, InvertOnOff (ordre + bord), Néon sur PART_Track, badge. TextBox : PART_ContentHost ScrollViewer, watermark vide/non-vide, bouton X (affiche/efface), validation InputMask (bordure rouge + message), focus (FocusedBorderBrush), Néon, désactivé 0.5. Button : icône null/posée, sélection (fond/texte/bordure + cyan par défaut), pressé tenu, sélection+pressé, IsLoading (spinner + rotation code), badge, clic, survol (preuve structurelle du trigger + runtime si IsMouseOver suit). Slider : position par Value, drag (DragDelta + relais DragCompleted), clavier, vertical par trigger (aller-retour), CornerRadius piste/pastille, Néon. Restylage BasedOn pour chaque pilote ; template sans parties sans crash.',
+    'TPL-03': "Template XAML appliqué (Generic.xaml) : les 13 parties PART_ trouvées, barre d'outils construite en code dans PART_ToolbarPanel, ShowToolbar/ShowStatusBar masquent leurs bordures (triggers), MarkdownPreview bascule PART_InnerBox/PART_PreviewBox et rend le Markdown (parseur/renderer publics), frappe -> Text remonte et compteurs vivent, Néon sur PART_GlowBorder, IsEnabled -> opacité 0.5 sur PART_FieldGrid. Restylage BasedOn avec template consommateur minimal (PART_InnerBox seul) -> frappe toujours fonctionnelle ; template sans parties -> aucun crash (gardes null).",
+    'TPL-04': 'Chaque contrôle : style par défaut (Generic.xaml) appliqué, parties PART_ trouvées, état de base fonctionnel. CheckBox : coché -> PART_OptionMark opacité 1, décoché -> 0, BoxSize/BoxSpacing suivis, coercitions finies (NaN -> défauts, négatif -> 0, v59), Néon sur PART_CheckBoxBorder, badge dans PART_ContentPanel. Radio : coché -> PART_OptionDot visible, taille du point = BoxSize/2, désactivé -> opacité 0,5 sur PART_RootGrid, badge en colonne 2. ProgressBar : Value 50/100 -> remplissage moitié largeur, pourcentage « 50 % », indéterminé -> bloc visible + animation, Néon sur PART_TrackBorder. Circular : Value 25 -> arc présent, pourcentage, indéterminé -> rotation, Néon sur PART_TrackEllipse. Restylage sans parties sur CheckBox : aucun crash (gardes null).',
+    'TPL-05': 'Expander : parties PART_, clic en-tête déplie/replie (Expanded/Collapsed), flèche, voile de survol conditionnel du sous-template XAML (MultiTrigger : présent sans HeaderHoverBackground, absent avec — remplace la reconstruction en code v56), fond du bandeau au survol, direction Up. Rating : 5 icônes générées dans PART_StarsPanel, Value 3, Maximum=1000000 plafonné à 100 (v59), clic -> valeur. Pagination : boutons générés dans PART_ButtonsPanel, clic page 3, MaxVisiblePages/TotalPages géants bornés (<= 102 boutons, v59). Segmented : 3 segments générés, clic sélectionne, ItemsSource qui lève absorbé (v59), plafond 100 items, ImageSize=+Infini sans crash, DisplayMemberPath sur getter qui lève absorbé. Restylage : Style consommateur SANS BasedOn sur Rating remplace tout le défaut (comportement WPF standard, lot 1 §8.1) : le panneau hôte du nouveau template reçoit les icônes ; style sans parties sur Segmented : aucun crash.',
+    'TPL-06': 'Correctif lot 2 v59 : le ContentPresenter du template Card transmet ContentTemplate, ContentTemplateSelector et ContentStringFormat (TemplateBinding, contrat ContentControl). Preuves : liaisons TemplateBinding sur le présentateur (structure), objet + ContentTemplate rendu par le template (posé après affichage, contenu changé, template retiré), sélecteur choisi selon le contenu (objet -> template film, texte -> template texte), ContentStringFormat appliqué (42 -> 0042, retiré -> 42), parité sans template (texte brut, élément direct, contenu null) et bandeau à titre vide conservé (quirk préservé).',
+    'TPL-07': "Harmonisation lot 2 v59 : les présentateurs de CheckBox, Radio et du contenu d'Expander transmettent ContentTemplate/Selector/StringFormat (TemplateBinding, comme Card TPL-06) ; Button applique son ContentTemplate via ContentSource automatique. Preuves : liaisons TemplateBinding (structure), objet + template rendu par le template sur chaque contrôle, StringFormat appliqué, parité sans template. Radio : BoxSize/BoxSpacing NaN/Infini -> défauts (16/5), négatifs -> 0.",
+    'TPL-08': "Style par défaut (Generic.xaml, BasedOn Control, DefaultStyleKey) et parties PART_ trouvées ; liaisons TemplateBinding (fond/bordure/coins) et Text TwoWay PropertyChanged vers SelectedFilePath ; texte d'aide visible si chemin vide, masqué sinon et en mode bouton seul ; langue FR/EN/DE (bouton + aide, valeurs explicites gagnantes) ; IsEditable pilote IsReadOnly et la frappe met à jour SelectedFilePath sans lever FilePicked ; ShowTextBox faux = bouton seul (2 colonnes, coins complets, cadre masqué) ; fond/coins/avant-plan du bouton déclaratifs (sous-template XAML : bindings + triggers IsMouseOver/ShowTextBox, aucun accès code au template enfant) ; triggers survol/focus/désactivé (structure + opacité 0,5) ; Néon sur PART_GlowBorder ; badge en surimpression ; restylage sans parties sans crash ; poses hostiles des propriétés du dialogue sans crash (dialogue natif jamais ouvert).",
+    'TPL-09': 'Conversion XAML lot 3B : parties PART_ (racine, bordure, champ, préfixe/suffixe, boutons +/− et symboles), TemplateBinding fond/bordure/coins, synchronisation Value <-> texte (Format), commit valide/invalide, clics +/−, visibilité des boutons, symboles Triangles/PlusMinus/Chevrons/Arrows, sous-template XAML des boutons (survol), focus (bordure FocusedBorderBrush), désactivé 0,5, Néon sur la bordure, badge. Durcissements : MaxLength=256, saisie programmatique > 256 refusée sans parse (restauration), CornerRadius assaini, Prefix/Suffix plafonnés à 256. Restylage sans BasedOn : le code pilote le nouveau template ; sans parties : aucun crash, Néon en repli.',
+    'TPL-10': 'Conversion XAML lot 3B : parties PART_ (racine, bordure, watermark, défilement, panneau, champ PART_InputBox devenu partie de template), watermark visible/masqué, pastilles rendues (libellé, X, espacement, coins), clavier Entrée/virgule/Backspace sur PART_InputBox, collage Excel converti, bindings scrollbar, focus, désactivé 0,5, Néon, badge. Durcissements : MaxLength=8192 (collage sans séparateur tronqué dans le champ), Watermark plafonné à 256, template du bouton X partagé, collage borné avant allocation (morceau de 200 000 caractères : casse sans matérialiser, sémantique lot 2C). Restylage sans BasedOn : pastilles dans le nouveau panneau ; sans parties : données intactes, aucun crash.',
+    'TPL-11': 'Le template XAML est appliqué (style par défaut Generic) : les 9 parties PART_ existent avec leurs types, le sous-template du bouton porte PART_CalendarButtonBorder, les styles de cellules du calendrier (ressources XAML du correctif v58) se résolvent transparents sans bordure en vue mois et en vue année, la sélection dans le Calendar ferme le popup et pose SelectedDate, le cadre suit la largeur du champ et les fonds CalendarBackground / repli blanc, le watermark suit le vide, la saisie tapée se valide.',
+    'TPL-12': 'Le template XAML unique est appliqué : les parties PART_ existent (sections secondes et millisecondes comprises, masquées par défaut), TimeFormat montre les sections par DataTrigger (ss -> secondes, fff -> millisecondes, indépendantes) SANS reconstruire le template (mêmes éléments avant/après), les steppers ▲ / ▼ posent les pas et bouclent sur la journée, le clavier haut/bas suit MinuteStep, le template des boutons gardé en code applique ButtonCornerRadius, PopupForeground colore le sélecteur.',
+    'TPL-13': "Le template XAML est appliqué (style par défaut Generic) : les parties PART_ existent avec leurs types, les sous-templates portent PART_FieldButtonBorder et PART_PresetBorder, les pastilles partagent la ressource XAML (coins et survol de l'instance via DynamicResource), 600 presets donnent 512 pastilles, les tailles non finies ne plantent pas, un hex invalide restaure la couleur sans confirmer, un hex alpha est confirmé, les curseurs RGB préservent l'alpha, l'état vide montre le damier, la Popup suit IsDropDownOpen.",
+    'TPL-14': "Le template XAML est appliqué : les 7 parties PART_ existent, les pastilles partagent la ressource XAML avec taille explicite, l'orientation bascule par trigger (aller-retour : alignements et dimensions de la plage reposées, pastilles fidèles aux valeurs dans les deux sens), le croisement est bloqué à l'autre pastille, NaN/infinis sont bornés (Minimum +infini -> Maximum, C6), un glissement à delta NaN (plage infinie) est ignoré, les coins non finis sont coercés, le clavier et le label suivent.",
+    'TPL-15': "Le template XAML (BasedOn TabControl) expose PART_RootGrid, PART_TabPanel (TabPanel, IsItemsHost), PART_ContentBorder et PART_SelectedContentHost (ContentSource SelectedContent) ; la sélection s'affiche dans le host, les couleurs d'onglet et le chevauchement de 1 px suivent les propriétés, un ItemContainerStyle consommateur (valeur locale ou Style) n'est jamais écrasé, TabPosition re-docke la barre aux 4 positions (TabStripPlacement synchronisée, onglets contre le contenu), le Néon est sur PART_ContentBorder sans toucher au presenter.",
+    'TPL-16': 'Le template XAML (BasedOn ScrollViewer) expose PART_RootBorder, PART_RootGrid, PART_Corner, PART_ScrollContentPresenter, PART_VerticalScrollBar et PART_HorizontalScrollBar (contrat natif) ; chaque barre porte son PART_Track déclaratif (pastille Min 20 + zones de page), les liaisons ScrollBar* (largeur, opacité, couleurs, flèches, rayons avec repli CornerRadius) suivent, Value suit les offsets, le cadre CornerRadius détoure le contenu, la molette garde son arbitrage (propriétaire unique, relais au bout), et un template consommateur sans pastille est complété par le filet ConfigureScrollBarTrack.',
+    'TPL-17': "Le template XAML expose PART_RootGrid, PART_GlowBorder, PART_TitleText, PART_MessageText, PART_CloseButton, PART_ProgressTrack et PART_ProgressFill ; les lignes vides sont masquées, le X ferme sans lever Click, le clic lève Click puis ferme, IsOpen pilote la visibilité par trigger, la progression suit Duration (ScaleX décroissant, couleurs, hauteur, coins), Type colore sans écraser un pinceau consommateur, le Néon est sur PART_GlowBorder, la pastille Badge est ajoutée à PART_RootGrid, et l'empilement Show (écart 8 px) tient après conversion.",
+    'TXT-19': 'Sélection, ouverture du surligneur, clic sur la pastille jaune (couleur déjà courante) : le fond doit devenir jaune. Puis pastille cyan (changement de couleur) : fond cyan. Même chemin pour la couleur de texte : pastille de la couleur courante appliquée (session marquée).',
+    'TXT-20': "Clic principal surligneur : fond jaune ; deuxième clic : fond retiré ; troisième : fond jaune. Zone chevron : la palette s'ouvre ; clic intérieur : reste ouverte ; clic extérieur : se ferme ; Échap annule le choix et ferme ; glisser-dehors désarme la zone. Bouton principal couleur de texte : dernière couleur appliquée sans palette.",
+    'UIA-01': 'Le peer offre IRangeValueProvider (bornes, SetValue) et IValueProvider (texte invariant).',
+    'UIA-02': 'Le peer offre IRangeValueProvider (0..Maximum) et IValueProvider ; SetValue pose la note.',
+    'UIA-03': 'Les peers offrent IRangeValueProvider en lecture seule : bornes et valeur suivent le contrôle, SetValue est refusé.',
+    'UIA-04': 'IRangeValueProvider pilote la borne basse ; IValueProvider lit et pose la plage « bas - haut ».',
+    'UIA-05': 'IRangeValueProvider expose la page courante (1..TotalPages) ; SetValue change de page.',
+    'UIA-06': "ISelectionProvider sur le contrôle ; les peers d'items offrent ISelectionItemProvider et Select() change la sélection.",
+    'UIA-07': "Chaque peer ouvre/ferme son menu (Expand/Collapse) et pose sa valeur par SetValue (texte d'élément, hex, date, heure).",
+    'UIA-08': 'Value sur chemin et tags ; champs mot de passe IsPassword avec valeur toujours vide ; Expander Expand/Collapse ; RichTextBox Document avec motif Text.',
+})
+
 # Questions W tranchées en v58 : reformulées en confirmations du
 # comportement corrigé (le verdict du run les confirme ou les rouvre).
 for _w in W_ITEMS:
@@ -1216,10 +1329,13 @@ def construire(scenarios, chemin_sortie):
     puce(doc, "les scénarios dangereux sont calibrés (gels de quelques secondes au plus). "
               "Aucun scénario n'ouvre de dialogue bloquant, ne crée de fichier hors des "
               "dossiers temporaires, ni n'active de lien dangereux.", "Sécurité : ")
-    puce(doc, "surlignage : jaune = scénario nouveau v58 ; orange = à revoir "
-              "(VIE-02, confirmations W1–W17 et retests C1–C27, jamais validés sous "
-              "Windows) ; bleu = scénario existant qui exerce un mécanisme modifié "
-              "en v58 (potentiellement affecté).",
+    puce(doc, "surlignage (accumulé depuis le dernier rapport rempli, v57) : "
+              "orange = à revoir en premier (VIE-02, TXT-19/20 — surligneur et "
+              "bouton unique, demandes du 2026-12-04 — confirmations W1–W17 et "
+              "retests C1–C27) ; jaune = scénario nouveau jamais validé sous "
+              "Windows (v58 accumulés + v59 : transfert XAML, sécurité, "
+              "accessibilité UIA, designer) ; bleu = scénario existant qui "
+              "exerce un mécanisme modifié en v59 (potentiellement affecté).",
          "Surlignage : ")
     paragraphe(doc, REGLE_PERMANENTE, italique=True, taille=9.5)
 

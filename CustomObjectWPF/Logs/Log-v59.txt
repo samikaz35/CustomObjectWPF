@@ -1,0 +1,269 @@
+Log v59 — CustomObjectWPF
+====================================
+Version 59 (2026-12-04). Mission : transfert
+d'architecture décidé le 2026-12-02 (critique
+d'architecture demandée par Samuel : « une librairie
+qu'on connecte à n'importe quel projet WPF », sûre et
+efficace, NuGet 1.0.0-beta.1 puis 1.0.0), puis
+durcissement ordonné le 2026-12-04 15:19 (« durci la
+v59 avec tout ses patch et correctif... faut vraiment
+que ça ressemble le plus possible a une bibliothèque
+full fonctionnel avant de créé le package nuget »).
+Construction par lots (1-5 transfert, correctifs de
+validation, durcissement) avec équipes, vérifications
+complètes à chaque lot (verifier-livraison.py VERT,
+console StressTest, harnais), sur branche RebuildXAML ;
+master intact, fusion par Samuel (RA18.3.a) après ses
+validations complètes.
+
+Base de sync : cbe0565 (master v58 + surlignage des
+rapports). Chaîne RebuildXAML : lots 1-5 (3ea20e3 →
+0e9efa3), validation fusionnée 931bdc9, correctifs
+2a2c35a / 0df438f / 83a21f1 / 3cbfc7f / db2446b /
+edce21f / 61b9fd1 / 6d7f916, puis durcissement v59.
+
+------------------------------------
+1. TRANSFERT (LOTS 1-5)
+------------------------------------
+- Lot 1 : infrastructure XAML (Themes/Generic.xaml,
+  ThemeInfo, DefaultStyleKey) + 6 conversions pilotes ;
+  RichTextBox découpé : MarkdownParser /
+  MarkdownRenderer / MarkdownOptions publics (analyseur
+  pur séparable, rendu découplé, lecture seule).
+  Multi-cible net6/8/10, aucun #if. Balayage sécurité
+  9 surfaces : plafonds Markdown 1M caractères /
+  10 000 blocs, garde RequestNavigate, recherche
+  itérative (fin du StackOverflow récursif), URLs à
+  caractères de contrôle refusées.
+- Lot 2 : helpers partagés (PopupFollowHelper,
+  PopupAnchorHelper, StringTable 37 clés x4 langues,
+  IconTintHelper, BornesSecurite). Collage XAML bloqué
+  par défaut (AllowXamlPaste=false : Xaml/XamlPackage
+  refusés au collage ET au glisser-déposer, politique
+  fail-closed, SEC-22..26). ContentTemplate corrigé
+  (Card, CheckBox/RadioButton/Expander). Plafonds
+  anti-DoS (Rating/Pagination/Segmented 100, Toast 10,
+  presets ColorPicker 512, FilePicker sans sondage UNC).
+  15/31 conversions.
+- Lot 3 : mot de passe aligné WPF de base (rupture
+  assumée, annoncée) : Password n'est plus une DP
+  (propriété CLR), SecurePassword copie défensive,
+  Clear() ; SecureString interne ; champ de révélation
+  effacé (texte + undo) au masquage ; le générateur ne
+  sérialise jamais le vrai mot de passe (SEC-27..33).
+  MesFilms : zéro migration. 20/31.
+- Lot 4 : DataHelper JSON versionné
+  ({"format":"CustomObjectWPF.Data;v1",...}), lecture
+  double format (ancien parseur conservé bit pour bit,
+  fuzz 14 560 comparaisons 0 divergence), borne lecture
+  1 000 000 caractères. ComboBox : vue dédiée
+  (ListCollectionView propre, corruption d'état hôte
+  fermée ; ordre du dropdown = ordre de la source).
+  SuggestionFilterHelper (plafond 1000). ListBox
+  virtualisation prouvée à 100 000 items. 24/31.
+- Lot 5 : 7 dernières conversions (DatePicker,
+  TimePicker, ColorPicker, RangeSlider, TabControl,
+  ScrollViewer, Toast) — 31/31. Correctif calendrier
+  v58 porté en XAML. Mode anglais de la vitrine retiré
+  (décision Samuel 2026-12-02 ; UiLanguage librairie et
+  README anglais conservés). verifier-livraison.py créé
+  (racine du repo). Métadonnées design-time : Category
+  sur 750 DP, Description sur 660. Barre d'outils
+  RichTextBox en PART_ XAML (26 éléments).
+
+------------------------------------
+2. CORRECTIFS DE VALIDATION (2026-12-04)
+------------------------------------
+Samuel a testé sur Windows et remonté, dans l'ordre :
+- XDG0066 + crash démarrage : BasedOn {x:Type Control}
+  sur 17 styles — Control n'a aucun style implicite de
+  thème WPF, le chargement casse (build 0 erreur).
+  Retiré ; champs de parties nullable (0 avertissement).
+  Vérificateur renforcé (types avec style de thème).
+- XDG0066 persistant : ressources de templates au
+  niveau dictionnaire inaccessibles au designer
+  (XDG0066) ; sous-templates/styles déplacés dans
+  ControlTemplate.Resources (81 ressources, 24 XAML).
+- XDG0031 : déplacement trop large — converters et
+  pinceaux restent au dictionnaire (résolution par
+  contexte), seuls sous-templates/styles sont locaux ;
+  références en avant interdites au designer
+  (définition avant usage). Vérificateur : portées
+  lexicales + ordre documentaire.
+- Crash runtime « Property non null » : MultiTrigger
+  scelle ses Condition en mode Property ; les
+  conditions Binding (Expander, FilePicker) passent en
+  MultiDataTrigger. Balayage proactif des pièges de
+  scellage (753 DP résolues, TargetName vérifiés) :
+  aucun autre piège.
+- Surligneur RichTextBox : cliquer la pastille de la
+  couleur courante ne levait pas ColorChanged ; écoute
+  aussi ColorConfirmed (scénario TXT-19).
+- Demandes Samuel : surligneur en bascule (clic =
+  appliquer/retirer), bouton unique par couleur avec
+  chevron intégré (zone chevron = palette), fermeture
+  des popups couleur au clic extérieur (surveillance
+  fenêtre, test par bornes écran protégeant les
+  pastilles ; StaysOpen=true conservé, v53 P10), Échap
+  annule le choix du picker (AnnulerChoix), zone
+  chevron tranchée au relâchement (scénario TXT-20).
+
+------------------------------------
+3. DURCISSEMENT (2026-12-04)
+------------------------------------
+- AutomationPeers UIA sur les 17 contrôles sans peer
+  hérité : NumericUpDown/Rating/RangeSlider/Pagination
+  (RangeValue+Value), ProgressBar/CircularProgressBar
+  (RangeValue lecture seule), SegmentedControl
+  (Selection+SelectionItem, segments SegmentBorder),
+  ComboBox/ColorPicker/DatePicker/TimePicker
+  (ExpandCollapse+Value), FilePicker/TagBox (Value),
+  PasswordBox/PasswordReveal (Value IsPassword=true,
+  valeur toujours vide — le mot de passe ne sort jamais
+  par UIA), Expander (ExpandCollapse), RichTextBox
+  (TextProvider délégué à la boîte interne). Événements
+  PropertyChanged gardés par ListenerExists. Scénarios
+  UIA-01..08. Choix documentés : Pagination sans
+  SelectionProvider (boutons de page = vrais Button,
+  noms accessibles posés) ; ComboBox sans Selection
+  (items = données sans élément propre).
+- Common.cs (2 215 lignes) découpé en 6 fichiers
+  thématiques (déplacements verbatim prouvés : 2 056
+  lignes conservées, parité API 95 types) : Common.cs,
+  Convertisseurs.cs, Langues.cs, Popups.cs,
+  Securite.cs, HelpersInternes.cs.
+- Résumés XML complets (1 070 ajoutés ; GenerateDocu-
+  mentationFile actif, le XML livré dans le package).
+- Packaging NuGet 1.0.0-beta.1 : métadonnées
+  (samikaz35, Unlicense, icône, README), SourceLink
+  GitHub 10.0.200, symboles .snupkg, validation du
+  package, déterministe. Pré-NuGet local livré à Samuel
+  (non publié). NU1902 (outil de build SourceLink,
+  jamais livré) supprimé avec justification.
+- XmlnsDefinition : les contrôles s'utilisent sans
+  déclaration xmlns (<ButtonCustom />) + mapping
+  urn:customobjectwpf préfixe co. Prouvé par projet
+  consommateur neuf (0 erreur, les deux formes).
+- Designer : tailles minimales par défaut (19
+  contrôles complétés, contenus par défaut Button/
+  CheckBox/RadioButton/Card en setters de style) +
+  assembly design-time CustomObjectWPF.Design
+  (initializers : Width/Height explicites au dépôt —
+  les poignées éditent la taille, pas les Margin —
+  contenus d'exemple, catégorie boîte à outils).
+  Scénario DSG-01 (31 contrôles mesurent > 0).
+  Assembly design incluse au package (3 cibles).
+
+------------------------------------
+4. NOUVEAUTÉS ET POURQUOI (RA3.5.b)
+------------------------------------
+- AllowXamlPaste (RichTextBoxCustom, défaut false) :
+  un collage XAML peut instancier des types arbitraires
+  dans l'app hôte ; bloqué par défaut, réactivable.
+- SecurePassword + Clear() (2 mots de passe) : contrat
+  WPF de base, le mot de passe ne transite plus en
+  clair par le Binding.
+- MarkdownParser/MarkdownRenderer/MarkdownOptions :
+  API publique séparée du contrôle (décision Samuel :
+  public seulement si séparable — verdict : séparable).
+- AutomationPeers (17 contrôles) : lecteurs d'écran et
+  tests UI voient des contrôles muets sans eux.
+- XmlnsDefinition : zéro ligne xmlns à écrire.
+- Assembly design-time : dépôt boîte à outils comme
+  les contrôles natifs (taille + contenu + poignées).
+- Tailles minimales designer : un contrôle déposé ne
+  mesure plus zéro. Changements de défauts demandés
+  explicitement par Samuel le 2026-12-04.
+- Surligneur bascule + bouton unique : demandes
+  explicites de Samuel (2026-12-04).
+
+------------------------------------
+5. PROPRIÉTÉS HÉRITÉES VÉRIFIÉES (RA17.5)
+------------------------------------
+- Templates : DefaultStyleKey + ThemeInfo ; un Style
+  consommateur sans BasedOn remplace tout le style par
+  défaut (comportement WPF standard, à confirmer en
+  validation, pas un défaut).
+- DividerCustom dans un Menu : suit SeparatorStyleKey
+  (précédent WPF).
+- Password : aligné sur PasswordBox de base (Password
+  non bindable, SecurePassword, Clear).
+- ComboBox : vue dédiée ; le tri/filtre de la vue hôte
+  est ignoré (c'est le correctif, pas un effet de bord).
+- MinWidth/MinHeight : propriétés héritées posées en
+  setters de style (le consommateur écrase librement).
+- Aucune propriété publique renommée ni supprimée hors
+  Password (rupture annoncée, lot 3). DP 752 → 750
+  (Password x2), propriétés CLR 755, événements 43,
+  méthodes 47, TemplatePart 259.
+
+------------------------------------
+6. PREUVES
+------------------------------------
+- Compilation 0 erreur x3 cibles (net6/8/10), solution
+  complète 0 erreur ; aucun #if.
+- verifier-livraison.py : VERT (compilation, parse
+  XAML, balayage ressources/portées/triggers/scellage,
+  parité UiLanguage 37 clés, compteurs, BAML 32/32 x3,
+  encodages CRLF/BOM, console 287/287). Tests négatifs
+  prouvés à chaque renforcement du vérificateur.
+- Harnais : 197 scénarios (dont SEC-22..33, TXT-19/20,
+  UIA-01..08, DSG-01). Parseur Markdown différentiel
+  0 divergence / 24 000 documents ; DataHelper fuzz
+  14 560 / 0 divergence.
+- Package : .nupkg inspecté (3 cibles DLL+XML, README,
+  icône, assembly design), projet consommateur neuf
+  compile sans xmlns et avec préfixe co (0 erreur).
+- WPF et designer ne roulent pas ici (Linux) : la
+  preuve visuelle/runtime/designer est le test Windows
+  de Samuel (gabarit v59 + journaux).
+
+------------------------------------
+7. QUESTIONS OUVERTES / À VALIDER
+------------------------------------
+Décisions du rapport fusionné Lots 1-5 (défauts
+appliqués si sans réponse, tous révocables) :
+Divider-en-Menu standard ; plafonds Markdown ;
+famille HeaderTemplate Expander non ajoutée ; valeurs
+des plafonds anti-DoS ; repli culture Date/Time ;
+copie presse-papiers en mode révélé ; Paste() non
+ajouté ; état « requis » documentation seulement ;
+bornes Data 1M/profondeur 8 ; ordre ComboBox = source ;
+plafond suggestions 1000 ; virtualisation ListBox
+surchargée par style ; ordre focus/survol TimePicker
+(parité stricte) ; textes vitrine décrivant l'ancien
+mécanisme bilingue conservés ; fonds survol/actif du
+menu hamburger RichTextBox préexistants préservés ;
+90 propriétés sans Description laissées (résumés XML
+générés depuis Description quand présente).
+Nouvelles décisions v59 durcissement :
+- Pagination UIA en RangeValue+Value plutôt que
+  Selection (défaut appliqué).
+- Événements UIA levés même sous SilentUpdate (ils
+  décrivent l'état ; défaut appliqué).
+- Tailles minimales + contenus par défaut designer
+  (demandés par Samuel, valeurs à valider).
+- SegmentedControl : segments en SegmentBorder
+  (changement d'élément visuel, aucun impact attendu,
+  à valider : clic/survol/flèches).
+- Workflow CI Windows : fichier prêt
+  (stress-windows.yml), collage par Samuel en attente
+  (le PAT n'a pas le scope Actions).
+- Règle 11.9 (surlignage accumulé) : proposée en v58,
+  accord toujours en attente (RA1.4.1).
+
+------------------------------------
+8. VALIDATION ATTENDUE (SAMUEL)
+------------------------------------
+Pull RebuildXAML, Rebuild, Ctrl+F5 (pas F5) :
+vitrine, MesFilms, StressTest (journal dans
+journaux/). Gabarit v59 à remplir (orange d'abord :
+démarrage/designer, surligneur, mot de passe, collage
+XAML), rapports StressTest/MesFilms régénérés avec
+surlignage accumulé depuis v57. Designer : glisser
+des contrôles dans un projet test (pré-NuGet local),
+vérifier taille/contenu/poignées Width-Height.
+Livraison v59 (fusion master par Samuel, NuGet
+1.0.0-beta.1 publié) seulement après ses validations
+complètes. .NET Framework 4.8 = phase 2 (audit
+séparé), après stabilisation.
