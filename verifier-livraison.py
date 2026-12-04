@@ -181,6 +181,31 @@ PART_BASE_TYPES_OK = {
     "FrameworkContentElement", "DependencyObject",
 }
 
+# Types WPF qui ont un style implicite de thème (fichiers
+# Themes/XAML/*.xaml du dépôt dotnet/wpf, relevés le 2026-12-04).
+# Un BasedOn="{StaticResource {x:Type X}}" vers un type absent de cette
+# liste (Control, FrameworkElement...) lève une XamlParseException au
+# chargement : crash v59 du 2026-12-04 (17 styles BasedOn Control).
+TYPES_STYLE_THEME = {
+    "BrowserWindow", "Button", "Calendar", "CheckBox", "CollectionViewGroup",
+    "ComboBox", "ComboBoxItem", "ContentControl", "ContextMenu", "DataGrid",
+    "DatePicker", "DocumentViewer", "Expander", "FocusVisual", "Frame",
+    "GridSplitter", "GroupBox", "GroupItem", "HeaderedContentControl",
+    "HyperLink", "ItemsControl", "Label", "ListBox", "ListBoxItem",
+    "ListView", "ListViewItem", "Menu", "MenuItem", "NavigationWindow",
+    "Page", "ProgressBar", "RadioButton", "ResizeGrip", "ScrollBar",
+    "ScrollViewer", "Separator", "Slider", "StatusBar", "TabControl",
+    "TabItem", "TextBox", "Thumb", "ToolBar", "ToolTip", "TreeView",
+    "TreeViewItem", "UserControl", "Window",
+}
+
+# Types de base WPF sans style implicite de thème : un BasedOn vers eux
+# est un crash garanti au chargement, où qu'il apparaisse.
+TYPES_SANS_STYLE_THEME = {
+    "Control", "FrameworkElement", "UIElement", "DependencyObject",
+    "FrameworkContentElement", "Visual", "ContainerVisual", "DrawingVisual",
+}
+
 BUILD_TIMEOUT = 1800
 CONSOLE_TIMEOUT = 600
 
@@ -792,8 +817,11 @@ def _analyser_parties(ctx, res, ctrl, xinfo, info):
             res.echec("%s : GetTemplateChild(\"%s\") vise un nom hors du template principal (namescope inaccessible, retournera null)" % (ctrl, nom))
         elif not nom.startswith("PART_"):
             res.avertir("%s : GetTemplateChild(\"%s\") ne suit pas la convention PART_" % (ctrl, nom))
-    # BasedOn du style par défaut : avertissement seulement (régression
-    # visuelle possible, pas un crash ; le build et le harnais tranchent).
+    # BasedOn du style par défaut : un BasedOn {x:Type X} exige un style
+    # implicite de thème pour X (TYPES_STYLE_THEME) ; sinon
+    # XamlParseException au chargement (crash v59 du 2026-12-04).
+    # Sans BasedOn : avertissement seulement si la classe de base a un
+    # style de thème à hériter (régression visuelle possible, pas un crash).
     style_defaut = None
     for el in xinfo.root.iter():
         if local_name(el.tag) == "Style" and re.search(r"\b" + re.escape(ctrl) + r"\b", el.get("TargetType") or ""):
@@ -801,8 +829,18 @@ def _analyser_parties(ctx, res, ctrl, xinfo, info):
             if not cle or ctrl in cle:
                 style_defaut = el
                 break
-    if style_defaut is not None and style_defaut.get("BasedOn") is None:
-        res.avertir("%s : style par défaut sans BasedOn (le style de base WPF n'est pas hérité)" % ctrl)
+    if style_defaut is not None:
+        based_on = style_defaut.get("BasedOn")
+        if based_on is None:
+            base_simple = (info.get("base") or "").rsplit(".", 1)[-1].strip()
+            if base_simple in TYPES_STYLE_THEME:
+                res.avertir("%s : style par défaut sans BasedOn (le style de base WPF %s n'est pas hérité)" % (ctrl, base_simple))
+        else:
+            m = re.search(r"\{x:Type\s+([\w\.]+)\}", based_on)
+            if m:
+                type_simple = m.group(1).rsplit(".", 1)[-1]
+                if type_simple not in TYPES_STYLE_THEME and type_simple not in ctx.controls:
+                    res.echec("%s : BasedOn {x:Type %s} sans style implicite de thème (XamlParseException au chargement)" % (ctrl, type_simple))
     out("  %s : %d partie(s) principale(s), %d de sous-template, %d GetTemplateChild"
         % (ctrl, len(main_parts), len(sous_parts), len(info["get_template_child"])))
 
@@ -912,6 +950,12 @@ def etape3_balayage(ctx, res):
                 rk = el.get("ResourceKey")
                 if rk and not rk.startswith("{") and rk not in pool:
                     res.echec("%s : StaticResource '%s' non résolvable" % (rel(ctx.root, p), rk))
+            if ln == "Style":
+                based_on = el.get("BasedOn") or ""
+                m = re.search(r"\{x:Type\s+([\w\.]+)\}", based_on)
+                if m and m.group(1).rsplit(".", 1)[-1] in TYPES_SANS_STYLE_THEME:
+                    res.echec("%s : BasedOn {x:Type %s} sans style implicite de thème (XamlParseException au chargement)"
+                              % (rel(ctx.root, p), m.group(1).rsplit(".", 1)[-1]))
             if ln == "Binding":
                 en = el.get("ElementName")
                 if en and en not in noms:

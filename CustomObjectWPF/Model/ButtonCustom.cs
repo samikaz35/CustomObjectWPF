@@ -664,7 +664,7 @@ public class ButtonCustom : Controls.Button
 
     // La lueur est appliquée sur le Border interne ("PART_GlowBorder"), PAS sur le
     // contrôle entier : le texte reste net (sinon ClearType désactivé + flou).
-    private Border _glowBorder;
+    private Border? _glowBorder;
     private Controls.StackPanel? _contentPanel;
     private WPF.Shapes.Ellipse? _spinner;
     private Controls.Image? _iconImage;

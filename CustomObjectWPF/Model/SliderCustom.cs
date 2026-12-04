@@ -479,9 +479,9 @@ public class SliderCustom : Slider
 
     #region Champs
 
-    private Border _track;
-    private Thumb _thumb;
-    private Grid _grid;
+    private Border? _track;
+    private Thumb? _thumb;
+    private Grid? _grid;
 
     #endregion
 

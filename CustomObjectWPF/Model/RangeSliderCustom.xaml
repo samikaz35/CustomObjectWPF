@@ -62,7 +62,8 @@
                 Height="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"/>
     </ControlTemplate>
 
-    <Style TargetType="{x:Type local:RangeSliderCustom}" BasedOn="{StaticResource {x:Type Control}}">
+    <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <Style TargetType="{x:Type local:RangeSliderCustom}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:RangeSliderCustom}">

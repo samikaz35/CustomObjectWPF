@@ -417,7 +417,7 @@ public class RadioButtonCustom : Controls.RadioButton
 
     // La lueur est appliquée sur le cercle ("PART_RadioBorder"), pas sur le
     // contrôle entier : le libellé à côté reste net et lisible.
-    private Border _glowCircle;
+    private Border? _glowCircle;
     private WPF.Shapes.Ellipse? _dot;
 
     public override void OnApplyTemplate()

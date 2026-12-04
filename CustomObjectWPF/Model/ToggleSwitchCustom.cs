@@ -499,8 +499,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     // La lueur est appliquée sur la piste ("PART_Track"), pas sur le contrôle
     // entier : le libellé à côté reste net et lisible.
-    private Border _glowTrack;
-    private Border _thumb;
+    private Border? _glowTrack;
+    private Border? _thumb;
     private ContentPresenter? _contentPresenter;
     private Controls.StackPanel? _contentPanel;
 

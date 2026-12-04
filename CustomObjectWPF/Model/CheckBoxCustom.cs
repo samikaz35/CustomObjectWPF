@@ -379,7 +379,7 @@ public class CheckBoxCustom : Controls.CheckBox
 
     // La lueur est appliquée sur la case ("PART_CheckBoxBorder"), pas sur le contrôle
     // entier : le libellé à côté reste net et lisible.
-    private Border _glowBox;
+    private Border? _glowBox;
 
     public override void OnApplyTemplate()
     {
