@@ -43,33 +43,39 @@
          ExpanderCustom n'a pas de HeaderTemplate (décision
          séparée). -->
 
-    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-    <local:HeaderHoverBrushConverter x:Key="HeaderHoverBrush"/>
-
     <!-- Sous-template du bouton d'en-tête : Border transparent +
          contenu étiré. Le voile gris de survol (#1F000000) ne
          s'applique que si HeaderHoverBackground est null (sinon le
          bandeau porte déjà la couleur de survol exacte). -->
-    <ControlTemplate x:Key="ExpanderHeaderButtonTemplate" TargetType="Button">
-        <Border x:Name="PART_HeaderButtonBorder" Background="Transparent">
-            <ContentPresenter Content="{TemplateBinding Content}"
-                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-        </Border>
-        <ControlTemplate.Triggers>
-            <MultiTrigger>
-                <MultiTrigger.Conditions>
-                    <Condition Property="IsMouseOver" Value="True"/>
-                    <Condition Binding="{Binding HeaderHoverBackground, RelativeSource={RelativeSource AncestorType={x:Type local:ExpanderCustom}}}" Value="{x:Null}"/>
-                </MultiTrigger.Conditions>
-                <Setter TargetName="PART_HeaderButtonBorder" Property="Background" Value="#1F000000"/>
-            </MultiTrigger>
-        </ControlTemplate.Triggers>
-    </ControlTemplate>
-
     <Style TargetType="{x:Type local:ExpanderCustom}" BasedOn="{StaticResource {x:Type ContentControl}}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ExpanderCustom}">
+                    <!-- Ressources locales au template : les StaticResource
+                         internes se résolvent ici, sans dépendre de la
+                         recherche différée entre dictionnaires fusionnés
+                         (échec designer XDG0066). -->
+                    <ControlTemplate.Resources>
+                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+                        <local:HeaderHoverBrushConverter x:Key="HeaderHoverBrush"/>
+
+                        <ControlTemplate x:Key="ExpanderHeaderButtonTemplate" TargetType="Button">
+                            <Border x:Name="PART_HeaderButtonBorder" Background="Transparent">
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsMouseOver" Value="True"/>
+                                        <Condition Binding="{Binding HeaderHoverBackground, RelativeSource={RelativeSource AncestorType={x:Type local:ExpanderCustom}}}" Value="{x:Null}"/>
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="PART_HeaderButtonBorder" Property="Background" Value="#1F000000"/>
+                                </MultiTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ControlTemplate.Resources>
                     <Grid x:Name="PART_RootGrid">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>

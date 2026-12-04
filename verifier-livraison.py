@@ -841,6 +841,44 @@ def _analyser_parties(ctx, res, ctrl, xinfo, info):
                 type_simple = m.group(1).rsplit(".", 1)[-1]
                 if type_simple not in TYPES_STYLE_THEME and type_simple not in ctx.controls:
                     res.echec("%s : BasedOn {x:Type %s} sans style implicite de thème (XamlParseException au chargement)" % (ctrl, type_simple))
+    # Ressources locales au template : un StaticResource interne à un
+    # template vers une ressource définie au niveau dictionnaire échoue
+    # dans le designer VS (XDG0066 StaticResourceHolder, 2026-12-04 :
+    # ExpanderHeaderButtonTemplate). Les ressources utilisées par les
+    # templates vivent dans ControlTemplate.Resources ; le dictionnaire
+    # ne garde que ce que le code retrouve par TryFindResource ou ce
+    # qu'un setter de style référence hors template. Une clé présente
+    # aux deux endroits (copie locale + original dictionnaire pour le
+    # code) doit rester identique des deux côtés.
+    cles_dict = {}
+    for el in xinfo.root:
+        cle = el.get(X_NS + "Key")
+        if cle:
+            cles_dict[cle] = el
+    cles_template = {}
+    for el in xinfo.root.iter():
+        if local_name(el.tag) == "ControlTemplate.Resources":
+            for enfant in el:
+                cle = enfant.get(X_NS + "Key")
+                if cle:
+                    cles_template[cle] = enfant
+    def _canon(el):
+        return re.sub(r"\s+", " ", ET.tostring(el, encoding="unicode")).strip()
+    for cle in sorted(set(cles_dict) & set(cles_template)):
+        if _canon(cles_dict[cle]) != _canon(cles_template[cle]):
+            res.echec("%s : ressource %s différente entre dictionnaire et ControlTemplate.Resources (copies désynchronisées)" % (ctrl, cle))
+    def _refs_template(el, dans_template):
+        if local_name(el.tag) == "ControlTemplate":
+            dans_template = True
+        if dans_template:
+            for val in el.attrib.values():
+                for m in re.finditer(r"\{StaticResource\s+([A-Za-z_]\w*)", val):
+                    cle = m.group(1)
+                    if cle in cles_dict and cle not in cles_template:
+                        res.echec("%s : StaticResource %s interne à un template mais défini au dictionnaire (échec designer XDG0066 ; déplacer dans ControlTemplate.Resources)" % (ctrl, cle))
+        for enfant in el:
+            _refs_template(enfant, dans_template)
+    _refs_template(xinfo.root, False)
     out("  %s : %d partie(s) principale(s), %d de sous-template, %d GetTemplateChild"
         % (ctrl, len(main_parts), len(sous_parts), len(info["get_template_child"])))
 

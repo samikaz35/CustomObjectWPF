@@ -71,62 +71,68 @@
          passer par un TemplateBinding sur une propriété en
          lecture seule (patron ComboBoxCustom, lot 4B). -->
 
-    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
     <!-- Fonds de repli quand CalendarBackground vaut null :
          blanc pour le cadre de la Popup, transparent pour le
          Calendar lui-même (c'est alors le blanc du cadre qui
          se voit). Équivalent XAML des TargetNullValue de
          l'ancien code, via le convertisseur partagé
          (patron FilePickerCustom, lot 3). -->
-    <SolidColorBrush x:Key="DatePickerPopupFallback" Color="White"/>
-    <SolidColorBrush x:Key="DatePickerCalendarFallback" Color="Transparent"/>
-
     <!-- Cellules de jour transparentes, sans bordure (v58,
          VAL-43) : seul CalendarBackground se voit. Aucun
          BasedOn, aucun Template : exactement les trois
          setters de l'ancien style construit en code. -->
-    <Style x:Key="DatePickerCalendarDayButtonStyle" TargetType="CalendarDayButton">
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="BorderBrush" Value="Transparent"/>
-        <Setter Property="BorderThickness" Value="0"/>
-    </Style>
-
-    <!-- Boutons mois/année (vue année) : même traitement. -->
-    <Style x:Key="DatePickerCalendarButtonStyle" TargetType="CalendarButton">
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="BorderBrush" Value="Transparent"/>
-        <Setter Property="BorderThickness" Value="0"/>
-    </Style>
-
     <!-- Fond interne du CalendarItem : rien ne repeint du
          blanc par-dessus CalendarBackground. -->
-    <Style x:Key="DatePickerCalendarItemStyle" TargetType="CalendarItem">
-        <Setter Property="Background" Value="Transparent"/>
-    </Style>
-
     <!-- Sous-template du bouton calendrier : fond transparent,
          léger voile noir au survol, contenu (l'icône) centré.
          Converti de l'ancien template de bouton construit en
          code ; aucun coin arrondi, comme avant. -->
-    <ControlTemplate x:Key="DatePickerCalendarButtonTemplate" TargetType="Button">
-        <Border x:Name="PART_CalendarButtonBorder" Background="Transparent">
-            <ContentPresenter Content="{TemplateBinding Content}"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
-        <ControlTemplate.Triggers>
-            <!-- Survol : léger voile noir (visible sur fond clair : le champ est blanc par défaut). -->
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="PART_CalendarButtonBorder" Property="Background" Value="#1F000000"/>
-            </Trigger>
-        </ControlTemplate.Triggers>
-    </ControlTemplate>
-
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <Style TargetType="{x:Type local:DatePickerCustom}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:DatePickerCustom}">
+                    <!-- Ressources locales au template : les StaticResource
+                         internes se résolvent ici, sans dépendre de la
+                         recherche différée entre dictionnaires fusionnés
+                         (échec designer XDG0066). -->
+                    <ControlTemplate.Resources>
+                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+                        <SolidColorBrush x:Key="DatePickerPopupFallback" Color="White"/>
+
+                        <SolidColorBrush x:Key="DatePickerCalendarFallback" Color="Transparent"/>
+
+                        <Style x:Key="DatePickerCalendarDayButtonStyle" TargetType="CalendarDayButton">
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="BorderBrush" Value="Transparent"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                        </Style>
+
+                        <!-- Boutons mois/année (vue année) : même traitement. -->
+                        <Style x:Key="DatePickerCalendarButtonStyle" TargetType="CalendarButton">
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="BorderBrush" Value="Transparent"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                        </Style>
+
+                        <Style x:Key="DatePickerCalendarItemStyle" TargetType="CalendarItem">
+                            <Setter Property="Background" Value="Transparent"/>
+                        </Style>
+
+                        <ControlTemplate x:Key="DatePickerCalendarButtonTemplate" TargetType="Button">
+                            <Border x:Name="PART_CalendarButtonBorder" Background="Transparent">
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <!-- Survol : léger voile noir (visible sur fond clair : le champ est blanc par défaut). -->
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="PART_CalendarButtonBorder" Property="Background" Value="#1F000000"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ControlTemplate.Resources>
                     <Grid x:Name="PART_FieldGrid">
                         <!-- Couche fond/bordure : c'est elle qui porte la lueur néon. -->
                         <Border x:Name="PART_GlowBorder"

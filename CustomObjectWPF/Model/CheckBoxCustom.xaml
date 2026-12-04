@@ -24,12 +24,17 @@
          ContentControl standard ; harmonisation v59 lot 2, même
          correctif que Card). -->
 
-    <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
-
     <Style TargetType="{x:Type local:CheckBoxCustom}" BasedOn="{StaticResource {x:Type CheckBox}}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:CheckBoxCustom}">
+                    <!-- Ressources locales au template : les StaticResource
+                         internes se résolvent ici, sans dépendre de la
+                         recherche différée entre dictionnaires fusionnés
+                         (échec designer XDG0066). -->
+                    <ControlTemplate.Resources>
+                        <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
+                    </ControlTemplate.Resources>
                     <Grid x:Name="PART_RootGrid">
                         <StackPanel x:Name="PART_ContentPanel" Orientation="Horizontal" VerticalAlignment="Center">
                             <Border x:Name="PART_CheckBoxBorder"

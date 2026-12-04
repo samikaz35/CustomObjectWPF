@@ -40,14 +40,21 @@
          CornerRadius du champ) ; remplace le convertisseur privé
          imbriqué de l'ancien code, inaccessible au XAML. -->
 
-    <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
-    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-    <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
-
     <Style TargetType="{x:Type local:AutoCompleteBoxCustom}" BasedOn="{StaticResource {x:Type TextBox}}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:AutoCompleteBoxCustom}">
+                    <!-- Ressources locales au template : les StaticResource
+                         internes se résolvent ici, sans dépendre de la
+                         recherche différée entre dictionnaires fusionnés
+                         (échec designer XDG0066). -->
+                    <ControlTemplate.Resources>
+                        <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
+
+                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+                        <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
+                    </ControlTemplate.Resources>
                     <Grid x:Name="PART_FieldGrid">
                         <Border x:Name="PART_GlowBorder"
                                 Background="{TemplateBinding Background}"

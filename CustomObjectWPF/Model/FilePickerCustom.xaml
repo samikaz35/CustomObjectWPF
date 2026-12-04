@@ -45,55 +45,61 @@
          bouton enfant (fragile si l'hôte restyle le bouton) :
          il ne pose que le contenu (langue) et écoute le clic. -->
 
-    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-    <local:RightOnlyCornerRadiusConverter x:Key="RightOnlyCornerRadius"/>
-
     <!-- Fond de survol du bouton quand ButtonHoverBackground vaut
          null : gris un peu plus foncé que ButtonBackground,
          visible sur fond clair comme sur fond sombre (l'ancien
          repli posé en code, devenu ressource). -->
-    <SolidColorBrush x:Key="FilePickerButtonHoverFallback" Color="#FFE0E0E0"/>
-
     <!-- Sous-template du bouton « Parcourir… » : bordure + contenu
          centré. Fond : ButtonBackground du FilePicker, survolé
          par trigger (ButtonHoverBackground, sinon le gris de
          repli). Coins : ceux de droite du champ (convertisseur),
          les 4 en mode bouton seul (trigger ShowTextBox). -->
-    <ControlTemplate x:Key="FilePickerBrowseButtonTemplate" TargetType="Button">
-        <Border x:Name="PART_BrowseButtonBorder"
-                Background="{Binding ButtonBackground, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}"
-                CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}, Converter={StaticResource RightOnlyCornerRadius}}">
-            <ContentPresenter Content="{TemplateBinding Content}"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
-        <ControlTemplate.Triggers>
-            <!-- Survol du bouton : ButtonHoverBackground, ou le gris de repli. -->
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="PART_BrowseButtonBorder" Property="Background">
-                    <Setter.Value>
-                        <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
-                            <Binding Path="ButtonHoverBackground" RelativeSource="{RelativeSource AncestorType={x:Type local:FilePickerCustom}}"/>
-                            <Binding Source="{StaticResource FilePickerButtonHoverFallback}"/>
-                        </MultiBinding>
-                    </Setter.Value>
-                </Setter>
-            </Trigger>
-            <!-- Bouton seul (ShowTextBox faux) : les 4 coins du champ. -->
-            <MultiTrigger>
-                <MultiTrigger.Conditions>
-                    <Condition Binding="{Binding ShowTextBox, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}" Value="False"/>
-                </MultiTrigger.Conditions>
-                <Setter TargetName="PART_BrowseButtonBorder" Property="CornerRadius"
-                        Value="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}"/>
-            </MultiTrigger>
-        </ControlTemplate.Triggers>
-    </ControlTemplate>
-
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <Style TargetType="{x:Type local:FilePickerCustom}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:FilePickerCustom}">
+                    <!-- Ressources locales au template : les StaticResource
+                         internes se résolvent ici, sans dépendre de la
+                         recherche différée entre dictionnaires fusionnés
+                         (échec designer XDG0066). -->
+                    <ControlTemplate.Resources>
+                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+                        <local:RightOnlyCornerRadiusConverter x:Key="RightOnlyCornerRadius"/>
+
+                        <SolidColorBrush x:Key="FilePickerButtonHoverFallback" Color="#FFE0E0E0"/>
+
+                        <ControlTemplate x:Key="FilePickerBrowseButtonTemplate" TargetType="Button">
+                            <Border x:Name="PART_BrowseButtonBorder"
+                                    Background="{Binding ButtonBackground, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}"
+                                    CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}, Converter={StaticResource RightOnlyCornerRadius}}">
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <!-- Survol du bouton : ButtonHoverBackground, ou le gris de repli. -->
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="PART_BrowseButtonBorder" Property="Background">
+                                        <Setter.Value>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ButtonHoverBackground" RelativeSource="{RelativeSource AncestorType={x:Type local:FilePickerCustom}}"/>
+                                                <Binding Source="{StaticResource FilePickerButtonHoverFallback}"/>
+                                            </MultiBinding>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                                <!-- Bouton seul (ShowTextBox faux) : les 4 coins du champ. -->
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Binding="{Binding ShowTextBox, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}" Value="False"/>
+                                    </MultiTrigger.Conditions>
+                                    <Setter TargetName="PART_BrowseButtonBorder" Property="CornerRadius"
+                                            Value="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}"/>
+                                </MultiTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ControlTemplate.Resources>
                     <Grid x:Name="PART_FieldGrid">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>

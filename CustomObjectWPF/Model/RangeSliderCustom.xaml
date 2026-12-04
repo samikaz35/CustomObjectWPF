@@ -53,20 +53,25 @@
          (Width/Height ci-dessous, fix v38) ne dépend pas des
          liaisons internes. Converti de l'ancien
          BuildThumbTemplate(). -->
-    <ControlTemplate x:Key="RangeSliderThumbTemplate" TargetType="Thumb">
-        <Border Background="{Binding ThumbBrush, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
-                BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
-                BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
-                CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
-                Width="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
-                Height="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"/>
-    </ControlTemplate>
-
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <Style TargetType="{x:Type local:RangeSliderCustom}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:RangeSliderCustom}">
+                    <!-- Ressources locales au template : les StaticResource
+                         internes se résolvent ici, sans dépendre de la
+                         recherche différée entre dictionnaires fusionnés
+                         (échec designer XDG0066). -->
+                    <ControlTemplate.Resources>
+                        <ControlTemplate x:Key="RangeSliderThumbTemplate" TargetType="Thumb">
+                            <Border Background="{Binding ThumbBrush, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                    BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                    BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                    CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                    Width="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                    Height="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"/>
+                        </ControlTemplate>
+                    </ControlTemplate.Resources>
                     <Grid x:Name="PART_RangeGrid" Background="Transparent"
                           MinHeight="{TemplateBinding ThumbSize}">
                         <Grid.RowDefinitions>

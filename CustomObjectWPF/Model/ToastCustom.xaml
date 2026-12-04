@@ -68,37 +68,43 @@
          appartient au template du Button, pas à celui du
          ToastCustom. -->
 
-    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-    <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
-
     <!-- Sous-template du bouton X : Border 24x24 (fond
          transparent, coins 4) + « ✕ » centré. Le survol et
          l'appui colorent le Border : la zone colorée =
          exactement le bouton. Content lié explicitement
          (l'ancien code laissait le ContentPresenter prendre
          le Content du bouton automatiquement : même résultat). -->
-    <ControlTemplate x:Key="ToastCloseButtonTemplate" TargetType="{x:Type Button}">
-        <Border x:Name="closeBg" Background="Transparent" CornerRadius="4">
-            <ContentPresenter Content="{TemplateBinding Content}"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
-        <ControlTemplate.Triggers>
-            <!-- Survol : léger voile sombre (12 % noir). -->
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="closeBg" Property="Background" Value="#1F000000"/>
-            </Trigger>
-            <!-- Appui : voile un peu plus marqué (20 % noir). -->
-            <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="closeBg" Property="Background" Value="#33000000"/>
-            </Trigger>
-        </ControlTemplate.Triggers>
-    </ControlTemplate>
-
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <Style TargetType="{x:Type local:ToastCustom}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ToastCustom}">
+                    <!-- Ressources locales au template : les StaticResource
+                         internes se résolvent ici, sans dépendre de la
+                         recherche différée entre dictionnaires fusionnés
+                         (échec designer XDG0066). -->
+                    <ControlTemplate.Resources>
+                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+                        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
+                        <ControlTemplate x:Key="ToastCloseButtonTemplate" TargetType="{x:Type Button}">
+                            <Border x:Name="closeBg" Background="Transparent" CornerRadius="4">
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <!-- Survol : léger voile sombre (12 % noir). -->
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="closeBg" Property="Background" Value="#1F000000"/>
+                                </Trigger>
+                                <!-- Appui : voile un peu plus marqué (20 % noir). -->
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="closeBg" Property="Background" Value="#33000000"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ControlTemplate.Resources>
                     <!-- Grille racine : fond Transparent (pas
                          null) pour que toute sa surface reçoive
                          les clics. -->

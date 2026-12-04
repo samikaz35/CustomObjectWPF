@@ -24,13 +24,18 @@
            PART_PercentageText      : pourcentage centré (texte et
                                       visibilité en code) -->
 
-    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <Style TargetType="{x:Type local:ProgressBarCustom}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ProgressBarCustom}">
+                    <!-- Ressources locales au template : les StaticResource
+                         internes se résolvent ici, sans dépendre de la
+                         recherche différée entre dictionnaires fusionnés
+                         (échec designer XDG0066). -->
+                    <ControlTemplate.Resources>
+                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+                    </ControlTemplate.Resources>
                     <Grid x:Name="PART_RootGrid">
                         <Border x:Name="PART_TrackBorder"
                                 Background="{TemplateBinding TrackBrush}"
