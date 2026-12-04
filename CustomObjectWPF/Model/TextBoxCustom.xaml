@@ -29,6 +29,12 @@
     <!-- Sous-template du bouton X : une bordure (le fond de survol,
          posé en code) + le contenu (l'image du X). Le CornerRadius
          suit celui du champ (RefreshClearButtonCornerRadius). -->
+    <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <local:FirstNonNullThicknessConverter x:Key="FirstNonNullThickness"/>
+
     <Style TargetType="{x:Type local:TextBoxCustom}" BasedOn="{StaticResource {x:Type TextBox}}">
         <Setter Property="Template">
             <Setter.Value>
@@ -38,12 +44,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
-
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-                        <local:FirstNonNullThicknessConverter x:Key="FirstNonNullThickness"/>
-
                         <ControlTemplate x:Key="TextBoxClearButtonTemplate" TargetType="Button">
                             <Border x:Name="PART_ClearButtonBorder" Background="Transparent" CornerRadius="1000">
                                 <ContentPresenter Content="{TemplateBinding Content}"

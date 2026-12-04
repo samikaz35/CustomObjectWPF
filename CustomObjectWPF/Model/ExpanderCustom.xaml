@@ -47,6 +47,10 @@
          contenu étiré. Le voile gris de survol (#1F000000) ne
          s'applique que si HeaderHoverBackground est null (sinon le
          bandeau porte déjà la couleur de survol exacte). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <local:HeaderHoverBrushConverter x:Key="HeaderHoverBrush"/>
+
     <Style TargetType="{x:Type local:ExpanderCustom}" BasedOn="{StaticResource {x:Type ContentControl}}">
         <Setter Property="Template">
             <Setter.Value>
@@ -56,10 +60,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-                        <local:HeaderHoverBrushConverter x:Key="HeaderHoverBrush"/>
-
                         <ControlTemplate x:Key="ExpanderHeaderButtonTemplate" TargetType="Button">
                             <Border x:Name="PART_HeaderButtonBorder" Background="Transparent">
                                 <ContentPresenter Content="{TemplateBinding Content}"

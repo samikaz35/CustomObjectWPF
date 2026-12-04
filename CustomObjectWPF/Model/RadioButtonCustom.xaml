@@ -25,19 +25,14 @@
          ContentControl standard ; harmonisation v59 lot 2, même
          correctif que Card). -->
 
+    <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
     <Style TargetType="{x:Type local:RadioButtonCustom}" BasedOn="{StaticResource {x:Type RadioButton}}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:RadioButtonCustom}">
-                    <!-- Ressources locales au template : les StaticResource
-                         internes se résolvent ici, sans dépendre de la
-                         recherche différée entre dictionnaires fusionnés
-                         (échec designer XDG0066). -->
-                    <ControlTemplate.Resources>
-                        <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
-
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-                    </ControlTemplate.Resources>
                     <Grid x:Name="PART_RootGrid" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>

@@ -55,6 +55,12 @@
          repli). Coins : ceux de droite du champ (convertisseur),
          les 4 en mode bouton seul (trigger ShowTextBox). -->
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <local:RightOnlyCornerRadiusConverter x:Key="RightOnlyCornerRadius"/>
+
+    <SolidColorBrush x:Key="FilePickerButtonHoverFallback" Color="#FFE0E0E0"/>
+
     <Style TargetType="{x:Type local:FilePickerCustom}">
         <Setter Property="Template">
             <Setter.Value>
@@ -64,12 +70,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-                        <local:RightOnlyCornerRadiusConverter x:Key="RightOnlyCornerRadius"/>
-
-                        <SolidColorBrush x:Key="FilePickerButtonHoverFallback" Color="#FFE0E0E0"/>
-
                         <ControlTemplate x:Key="FilePickerBrowseButtonTemplate" TargetType="Button">
                             <Border x:Name="PART_BrowseButtonBorder"
                                     Background="{Binding ButtonBackground, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}"

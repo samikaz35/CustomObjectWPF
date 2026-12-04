@@ -60,6 +60,12 @@
          avec SearchIconHoverBackground) + le contenu (la loupe). -->
     <!-- Sous-template du bouton effacer : même principe (fond de
          survol en code, ClearIconHoverBackground). -->
+    <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
+
     <Style TargetType="{x:Type local:SearchBoxCustom}" BasedOn="{StaticResource {x:Type TextBox}}">
         <Setter Property="Template">
             <Setter.Value>
@@ -69,12 +75,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
-
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-                        <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
-
                         <ControlTemplate x:Key="SearchBoxSearchButtonTemplate" TargetType="Button">
                             <Border x:Name="searchButtonBorder" Background="Transparent" CornerRadius="1000">
                                 <ContentPresenter Content="{TemplateBinding Content}"

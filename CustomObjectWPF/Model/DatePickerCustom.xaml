@@ -88,6 +88,12 @@
          Converti de l'ancien template de bouton construit en
          code ; aucun coin arrondi, comme avant. -->
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <SolidColorBrush x:Key="DatePickerPopupFallback" Color="White"/>
+
+    <SolidColorBrush x:Key="DatePickerCalendarFallback" Color="Transparent"/>
+
     <Style TargetType="{x:Type local:DatePickerCustom}">
         <Setter Property="Template">
             <Setter.Value>
@@ -97,12 +103,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-                        <SolidColorBrush x:Key="DatePickerPopupFallback" Color="White"/>
-
-                        <SolidColorBrush x:Key="DatePickerCalendarFallback" Color="Transparent"/>
-
                         <Style x:Key="DatePickerCalendarDayButtonStyle" TargetType="CalendarDayButton">
                             <Setter Property="Background" Value="Transparent"/>
                             <Setter Property="BorderBrush" Value="Transparent"/>

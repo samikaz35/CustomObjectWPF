@@ -167,6 +167,22 @@
     <!-- Template de la barre horizontale : miroir de la
          verticale (colonnes au lieu de rangées,
          IsDirectionReversed=False, MinWidth 20). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
+    <local:ScrollBarCornerRadiusConverter x:Key="ScrollBarThumbRadius" Piste="False"/>
+
+    <local:ScrollBarCornerRadiusConverter x:Key="ScrollBarTrackRadius" Piste="True"/>
+
+    <SolidColorBrush x:Key="ScrollBarThumbDefaultBrush" Color="#FFC8C8C8"/>
+
+    <SolidColorBrush x:Key="ScrollBarTrackDefaultBrush" Color="#FFF0F0F0"/>
+
+    <SolidColorBrush x:Key="ScrollBarHoverDefaultBrush" Color="#FFA8A8A8"/>
+
+    <SolidColorBrush x:Key="ScrollBarPressedDefaultBrush" Color="#FF808080"/>
+
     <Style TargetType="{x:Type local:ScrollViewerCustom}" BasedOn="{StaticResource {x:Type ScrollViewer}}">
         <Setter Property="Template">
             <Setter.Value>
@@ -176,22 +192,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-                        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
-
-                        <local:ScrollBarCornerRadiusConverter x:Key="ScrollBarThumbRadius" Piste="False"/>
-
-                        <local:ScrollBarCornerRadiusConverter x:Key="ScrollBarTrackRadius" Piste="True"/>
-
-                        <SolidColorBrush x:Key="ScrollBarThumbDefaultBrush" Color="#FFC8C8C8"/>
-
-                        <SolidColorBrush x:Key="ScrollBarTrackDefaultBrush" Color="#FFF0F0F0"/>
-
-                        <SolidColorBrush x:Key="ScrollBarHoverDefaultBrush" Color="#FFA8A8A8"/>
-
-                        <SolidColorBrush x:Key="ScrollBarPressedDefaultBrush" Color="#FF808080"/>
-
                         <ControlTemplate x:Key="ScrollBarThumbTemplate" TargetType="{x:Type Thumb}">
                             <Border x:Name="thumbBorder">
                                 <Border.Background>

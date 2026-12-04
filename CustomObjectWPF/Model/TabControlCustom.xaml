@@ -191,6 +191,20 @@
         </Setter>
     </Style>
 
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <local:TabSpacingMarginConverter x:Key="TabSpacingMargin"/>
+
+    <local:TabSelectedBorderThicknessConverter x:Key="TabSelectedBorderThickness"/>
+
+    <local:TabSelectedMarginConverter x:Key="TabSelectedMargin"/>
+
+    <local:TabCornerRadiusConverter x:Key="TabCornerRadiusConverter"/>
+
+    <local:TabContentCornerRadiusConverter x:Key="TabContentCornerRadiusConverter"/>
+
+    <SolidColorBrush x:Key="TabHoverBackground" Color="#FF404040"/>
+
     <Style TargetType="{x:Type local:TabControlCustom}" BasedOn="{StaticResource {x:Type TabControl}}">
         <!-- Style des onglets : un ItemContainerStyle
              consommateur (attribut XAML ou Style) le remplace
@@ -199,25 +213,6 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:TabControlCustom}">
-                    <!-- Ressources locales au template : les StaticResource
-                         internes se résolvent ici, sans dépendre de la
-                         recherche différée entre dictionnaires fusionnés
-                         (échec designer XDG0066). -->
-                    <ControlTemplate.Resources>
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-                        <local:TabSpacingMarginConverter x:Key="TabSpacingMargin"/>
-
-                        <local:TabSelectedBorderThicknessConverter x:Key="TabSelectedBorderThickness"/>
-
-                        <local:TabSelectedMarginConverter x:Key="TabSelectedMargin"/>
-
-                        <local:TabCornerRadiusConverter x:Key="TabCornerRadiusConverter"/>
-
-                        <local:TabContentCornerRadiusConverter x:Key="TabContentCornerRadiusConverter"/>
-
-                        <SolidColorBrush x:Key="TabHoverBackground" Color="#FF404040"/>
-                    </ControlTemplate.Resources>
                     <Grid x:Name="PART_RootGrid">
                         <DockPanel x:Name="rootDock" LastChildFill="True">
                             <!-- Barre d'onglets : IsItemsHost

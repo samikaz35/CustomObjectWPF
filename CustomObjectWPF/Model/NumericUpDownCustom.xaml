@@ -50,6 +50,8 @@
          par défaut du champ). Le symbole (Path) est le contenu du
          bouton, affiché par le ContentPresenter. -->
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
     <Style TargetType="{x:Type local:NumericUpDownCustom}">
         <Setter Property="Template">
             <Setter.Value>
@@ -59,8 +61,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
                         <ControlTemplate x:Key="NumericStepButtonTemplate" TargetType="RepeatButton">
                             <Border x:Name="PART_StepButtonBorder" Background="Transparent">
                                 <ContentPresenter Content="{TemplateBinding Content}"

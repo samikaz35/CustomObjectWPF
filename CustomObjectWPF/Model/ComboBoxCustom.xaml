@@ -87,6 +87,8 @@
          patron du bouton « Parcourir… » de FilePickerCustom).
          Converti de l'ancien BuildFieldButtonTemplate(). -->
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
     <Style TargetType="{x:Type local:ComboBoxCustom}">
         <Setter Property="Template">
             <Setter.Value>
@@ -96,8 +98,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
                         <ControlTemplate x:Key="ComboBoxFieldButtonTemplate" TargetType="Button">
                             <Border x:Name="PART_FieldButtonBorder" Background="Transparent"
                                     CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:ComboBoxCustom}}}">

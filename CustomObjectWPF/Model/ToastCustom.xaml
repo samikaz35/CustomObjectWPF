@@ -75,6 +75,10 @@
          (l'ancien code laissait le ContentPresenter prendre
          le Content du bouton automatiquement : même résultat). -->
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
     <Style TargetType="{x:Type local:ToastCustom}">
         <Setter Property="Template">
             <Setter.Value>
@@ -84,10 +88,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-                        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
-
                         <ControlTemplate x:Key="ToastCloseButtonTemplate" TargetType="{x:Type Button}">
                             <Border x:Name="closeBg" Background="Transparent" CornerRadius="4">
                                 <ContentPresenter Content="{TemplateBinding Content}"

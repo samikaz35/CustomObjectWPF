@@ -31,19 +31,14 @@
          (premier pinceau non nul) : survol/pressé retombent sur
          Background, la sélection sur le cyan RA5.7 #FF00D1FF. -->
 
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <SolidColorBrush x:Key="SelectedDefaultBackground" Color="#FF00D1FF"/>
+
     <Style TargetType="{x:Type local:ButtonCustom}" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ButtonCustom}">
-                    <!-- Ressources locales au template : les StaticResource
-                         internes se résolvent ici, sans dépendre de la
-                         recherche différée entre dictionnaires fusionnés
-                         (échec designer XDG0066). -->
-                    <ControlTemplate.Resources>
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-                        <SolidColorBrush x:Key="SelectedDefaultBackground" Color="#FF00D1FF"/>
-                    </ControlTemplate.Resources>
                     <Grid x:Name="PART_RootGrid">
                         <Border x:Name="PART_GlowBorder"
                                 Background="{TemplateBinding Background}"

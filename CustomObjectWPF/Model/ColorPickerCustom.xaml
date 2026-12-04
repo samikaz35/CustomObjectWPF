@@ -151,6 +151,78 @@
     </ControlTemplate>
 
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:ColorToBrushConverter x:Key="ColorToBrush"/>
+
+    <local:ColorToHexConverter x:Key="ColorToHex"/>
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
+
+    <SolidColorBrush x:Key="ColorPickerDropdownBackgroundFallback" Color="White"/>
+
+    <SolidColorBrush x:Key="ColorPickerDropdownBorderFallback" Color="#FFABADB3"/>
+
+    <DrawingBrush x:Key="ColorPickerEmptySwatchBrush" Stretch="Fill">
+        <DrawingBrush.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="White">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,28,28"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="14,0,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="7,7,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="21,7,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,14,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="14,14,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="7,21,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="21,21,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#FFE53935" Thickness="2.5"/>
+                    </GeometryDrawing.Pen>
+                    <GeometryDrawing.Geometry>
+                        <LineGeometry StartPoint="2,26" EndPoint="26,2"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+
     <Style TargetType="{x:Type local:ColorPickerCustom}">
         <Setter Property="Template">
             <Setter.Value>
@@ -160,78 +232,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:ColorToBrushConverter x:Key="ColorToBrush"/>
-
-                        <local:ColorToHexConverter x:Key="ColorToHex"/>
-
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-                        <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
-
-                        <SolidColorBrush x:Key="ColorPickerDropdownBackgroundFallback" Color="White"/>
-
-                        <SolidColorBrush x:Key="ColorPickerDropdownBorderFallback" Color="#FFABADB3"/>
-
-                        <DrawingBrush x:Key="ColorPickerEmptySwatchBrush" Stretch="Fill">
-                            <DrawingBrush.Drawing>
-                                <DrawingGroup>
-                                    <GeometryDrawing Brush="White">
-                                        <GeometryDrawing.Geometry>
-                                            <RectangleGeometry Rect="0,0,28,28"/>
-                                        </GeometryDrawing.Geometry>
-                                    </GeometryDrawing>
-                                    <GeometryDrawing Brush="#FFD9D9D9">
-                                        <GeometryDrawing.Geometry>
-                                            <RectangleGeometry Rect="0,0,7,7"/>
-                                        </GeometryDrawing.Geometry>
-                                    </GeometryDrawing>
-                                    <GeometryDrawing Brush="#FFD9D9D9">
-                                        <GeometryDrawing.Geometry>
-                                            <RectangleGeometry Rect="14,0,7,7"/>
-                                        </GeometryDrawing.Geometry>
-                                    </GeometryDrawing>
-                                    <GeometryDrawing Brush="#FFD9D9D9">
-                                        <GeometryDrawing.Geometry>
-                                            <RectangleGeometry Rect="7,7,7,7"/>
-                                        </GeometryDrawing.Geometry>
-                                    </GeometryDrawing>
-                                    <GeometryDrawing Brush="#FFD9D9D9">
-                                        <GeometryDrawing.Geometry>
-                                            <RectangleGeometry Rect="21,7,7,7"/>
-                                        </GeometryDrawing.Geometry>
-                                    </GeometryDrawing>
-                                    <GeometryDrawing Brush="#FFD9D9D9">
-                                        <GeometryDrawing.Geometry>
-                                            <RectangleGeometry Rect="0,14,7,7"/>
-                                        </GeometryDrawing.Geometry>
-                                    </GeometryDrawing>
-                                    <GeometryDrawing Brush="#FFD9D9D9">
-                                        <GeometryDrawing.Geometry>
-                                            <RectangleGeometry Rect="14,14,7,7"/>
-                                        </GeometryDrawing.Geometry>
-                                    </GeometryDrawing>
-                                    <GeometryDrawing Brush="#FFD9D9D9">
-                                        <GeometryDrawing.Geometry>
-                                            <RectangleGeometry Rect="7,21,7,7"/>
-                                        </GeometryDrawing.Geometry>
-                                    </GeometryDrawing>
-                                    <GeometryDrawing Brush="#FFD9D9D9">
-                                        <GeometryDrawing.Geometry>
-                                            <RectangleGeometry Rect="21,21,7,7"/>
-                                        </GeometryDrawing.Geometry>
-                                    </GeometryDrawing>
-                                    <GeometryDrawing>
-                                        <GeometryDrawing.Pen>
-                                            <Pen Brush="#FFE53935" Thickness="2.5"/>
-                                        </GeometryDrawing.Pen>
-                                        <GeometryDrawing.Geometry>
-                                            <LineGeometry StartPoint="2,26" EndPoint="26,2"/>
-                                        </GeometryDrawing.Geometry>
-                                    </GeometryDrawing>
-                                </DrawingGroup>
-                            </DrawingBrush.Drawing>
-                        </DrawingBrush>
-
                         <ControlTemplate x:Key="ColorPickerFieldButtonTemplate" TargetType="Button">
                             <Border x:Name="PART_FieldButtonBorder" Background="Transparent">
                                 <ContentPresenter Content="{TemplateBinding Content}"

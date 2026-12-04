@@ -28,6 +28,8 @@
     <!-- Sous-template de la pastille : les liaisons remontent au
          SliderCustom ancêtre (le TemplatedParent de ce template
          est le Thumb). -->
+    <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
+
     <Style TargetType="{x:Type local:SliderCustom}" BasedOn="{StaticResource {x:Type Slider}}">
         <Setter Property="Template">
             <Setter.Value>
@@ -37,8 +39,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
-
                         <ControlTemplate x:Key="SliderThumbTemplate" TargetType="Thumb">
                             <Border Background="{Binding ThumbBrush, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}"
                                     BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}"

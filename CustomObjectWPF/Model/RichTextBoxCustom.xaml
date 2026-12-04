@@ -69,6 +69,14 @@
     <!-- Style des boutons bascule de la barre : même template,
          plus le fond actif quand le bouton est coché. -->
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrushConverter" />
+
+    <SolidColorBrush x:Key="RichTextBoxToolbarHoverFallbackBrush" Color="#14000000" />
+
+    <SolidColorBrush x:Key="RichTextBoxToolbarPressedFallbackBrush" Color="#29000000" />
+
+    <SolidColorBrush x:Key="RichTextBoxToolbarActiveFallbackBrush" Color="#FFC7E8F3" />
+
     <Style TargetType="{x:Type local:RichTextBoxCustom}"
           >
         <Setter Property="Template">
@@ -79,14 +87,6 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
-                        <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrushConverter" />
-
-                        <SolidColorBrush x:Key="RichTextBoxToolbarHoverFallbackBrush" Color="#14000000" />
-
-                        <SolidColorBrush x:Key="RichTextBoxToolbarPressedFallbackBrush" Color="#29000000" />
-
-                        <SolidColorBrush x:Key="RichTextBoxToolbarActiveFallbackBrush" Color="#FFC7E8F3" />
-
                         <Style x:Key="RichTextBoxToolbarButtonStyle" TargetType="{x:Type Button}">
                             <Setter Property="Template">
                                 <Setter.Value>
