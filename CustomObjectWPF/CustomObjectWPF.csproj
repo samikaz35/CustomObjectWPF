@@ -11,6 +11,12 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- System.IO.Hashing (dépendance build-time de SourceLink) ne déclare pas net6.0-windows : avertissement de support TFM sans objet, le package n'est jamais livré. -->
     <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    <!-- Pas d'assembly de référence : le service de langage XAML de Visual Studio
+         résout les XmlnsDefinition (balises sans préfixe) depuis l'assembly complète ;
+         avec l'assembly de référence d'un ProjectReference, la première balise de
+         chaque fichier échoue en MC3074 design-time (build sain, designer en erreur).
+         Le package NuGet ne contient de toute façon que lib/ : aucun effet consommateur. -->
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
