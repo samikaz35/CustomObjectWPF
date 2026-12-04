@@ -1795,7 +1795,7 @@ public sealed class TxtBoutonsPartagesCouleur : ScenarioBase
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
         "Clic principal surligneur : fond jaune ; deuxième clic : fond retiré ; troisième : fond jaune. " +
-        "Zone chevron : la palette s'ouvre ; clic intérieur : reste ouverte ; clic extérieur : se ferme. Bouton principal couleur de texte : dernière couleur appliquée sans palette.";
+        "Zone chevron : la palette s'ouvre ; clic intérieur : reste ouverte ; clic extérieur : se ferme ; Échap annule le choix et ferme ; glisser-dehors désarme la zone. Bouton principal couleur de texte : dernière couleur appliquée sans palette.";
 
     private static void Invoquer(object objet, string methode, params object[] args)
     {
@@ -1874,6 +1874,46 @@ public sealed class TxtBoutonsPartagesCouleur : ScenarioBase
         Invoquer(rtb, "FermerPopupsSiClicExterieur", new Point(-1000, -1000));
         await ctx.PomperAsync();
         Exiger(popup?.IsOpen == false, "Clic extérieur : popup toujours ouverte");
+
+        // Échap avec palette ouverte : annule le choix (restaure
+        // la couleur d'ouverture) et ferme la popup.
+        PoserZoneChevron(rtb);
+        Invoquer(rtb, "BtnSurligneur_Click", rtb, new RoutedEventArgs());
+        await ctx.PomperAsync();
+        ColorPickerCustom? pickerSurl = TxtAide.Champ<ColorPickerCustom>(rtb, "_pickerSurligneur");
+        Exiger(pickerSurl != null, "Picker surligneur introuvable");
+        if (pickerSurl != null)
+        {
+            ToutSelectionner();
+            pickerSurl.SetCurrentValue(ColorPickerCustom.SelectedColorProperty, Colors.Cyan);
+            await ctx.PomperAsync();
+            Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == Colors.Cyan,
+                $"Changement curseur simulé : fond {CouleurPlage(box, TextElement.BackgroundProperty)}, attendu cyan");
+            var source = PresentationSource.FromVisual(rtb);
+            Invoquer(rtb, "Fenetre_PreviewKeyDownPopups", rtb,
+                new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Escape));
+            await ctx.PomperAsync();
+            Exiger(popup?.IsOpen == false, "Échap : popup toujours ouverte");
+            Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == Colors.Yellow,
+                $"Échap : fond {CouleurPlage(box, TextElement.BackgroundProperty)}, attendu jaune restauré (annulation)");
+        }
+
+        // Glisser-dehors : le relâchement hors du bouton annule
+        // la zone chevron (pas de drapeau périmé pour le clavier).
+        FrameworkElement? boutonSurl = TxtAide.Champ<FrameworkElement>(rtb, "_btnSurligneur");
+        if (boutonSurl != null)
+        {
+            FieldInfo? champPresse = rtb.GetType().GetField("_boutonCouleurPresse",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            FieldInfo? champZone = rtb.GetType().GetField("_clicZoneChevron",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            champPresse?.SetValue(rtb, boutonSurl);
+            champZone?.SetValue(rtb, true);
+            Invoquer(rtb, "BoutonCouleur_PreviewMouseLeftButtonUp", boutonSurl,
+                new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left));
+            Exiger(champZone?.GetValue(rtb) is false,
+                "Glisser-dehors : zone chevron toujours armée après relâchement hors bouton");
+        }
 
         // Couleur de texte directe : dernière couleur (noir par défaut).
         ToutSelectionner();

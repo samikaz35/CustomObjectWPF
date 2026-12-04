@@ -998,10 +998,14 @@ public class RichTextBoxCustom : Control
     private Controls.Button? _btnCouleurTexte;
     private Controls.Primitives.ToggleButton? _btnSurligneur;
     // Zone chevron des boutons couleur uniques (2026-12-04) :
-    // posée au PreviewMouseLeftButtonDown, consommée au Click
-    // (un clic clavier ne passe pas par la souris : zone
-    // principale, donc application directe).
+    // le bouton pressé est noté au PreviewMouseLeftButtonDown,
+    // la zone est tranchée à la position du relâchement
+    // (PreviewMouseLeftButtonUp, capture du bouton : un
+    // glisser-dehors annule la zone), consommée au Click. Un
+    // clic clavier ne passe pas par la souris : zone
+    // principale, donc application directe.
     private bool _clicZoneChevron;
+    private FrameworkElement? _boutonCouleurPresse;
     // Fenêtre surveillée pour fermer les popups de couleur au
     // clic extérieur (2026-12-04) ; null quand aucune popup
     // de couleur n'est ouverte.
@@ -3653,11 +3657,13 @@ public class RichTextBoxCustom : Control
         {
             _btnCouleurTexte.Click += BtnCouleurTexte_Click;
             _btnCouleurTexte.PreviewMouseLeftButtonDown += BoutonCouleur_PreviewMouseLeftButtonDown;
+            _btnCouleurTexte.PreviewMouseLeftButtonUp += BoutonCouleur_PreviewMouseLeftButtonUp;
         }
         if (_btnSurligneur != null)
         {
             _btnSurligneur.Click += BtnSurligneur_Click;
             _btnSurligneur.PreviewMouseLeftButtonDown += BoutonCouleur_PreviewMouseLeftButtonDown;
+            _btnSurligneur.PreviewMouseLeftButtonUp += BoutonCouleur_PreviewMouseLeftButtonUp;
         }
         if (_btnAlignGauche != null) _btnAlignGauche.Click += BtnAlignGauche_Click;
         if (_btnAlignCentre != null) _btnAlignCentre.Click += BtnAlignCentre_Click;
@@ -3735,11 +3741,13 @@ public class RichTextBoxCustom : Control
         {
             _btnCouleurTexte.Click -= BtnCouleurTexte_Click;
             _btnCouleurTexte.PreviewMouseLeftButtonDown -= BoutonCouleur_PreviewMouseLeftButtonDown;
+            _btnCouleurTexte.PreviewMouseLeftButtonUp -= BoutonCouleur_PreviewMouseLeftButtonUp;
         }
         if (_btnSurligneur != null)
         {
             _btnSurligneur.Click -= BtnSurligneur_Click;
             _btnSurligneur.PreviewMouseLeftButtonDown -= BoutonCouleur_PreviewMouseLeftButtonDown;
+            _btnSurligneur.PreviewMouseLeftButtonUp -= BoutonCouleur_PreviewMouseLeftButtonUp;
         }
         if (_btnAlignGauche != null) _btnAlignGauche.Click -= BtnAlignGauche_Click;
         if (_btnAlignCentre != null) _btnAlignCentre.Click -= BtnAlignCentre_Click;
@@ -3855,13 +3863,27 @@ public class RichTextBoxCustom : Control
     // applique la couleur courante d'un clic (surligneur en
     // bascule, comme gras/italique : réappliquer la même couleur
     // la retire), la zone chevron (15 derniers pixels) ouvre la
-    // palette. La zone est repérée au PreviewMouseLeftButtonDown
-    // et consommée au Click ; au clavier, pas de souris donc
-    // zone principale.
+    // palette. La zone est tranchée à la position du
+    // relâchement et consommée au Click ; au clavier, pas de
+    // souris donc zone principale.
+    private static bool ZoneChevron(Point position, double largeur)
+        => position.X >= largeur - 13;
+
     private void BoutonCouleur_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        _clicZoneChevron = sender is FrameworkElement bouton
-            && Mouse.GetPosition(bouton).X >= bouton.ActualWidth - 15;
+        _boutonCouleurPresse = sender as FrameworkElement;
+        _clicZoneChevron = false;
+    }
+
+    private void BoutonCouleur_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement bouton
+            || !ReferenceEquals(bouton, _boutonCouleurPresse)) return;
+        _boutonCouleurPresse = null;
+        Point position = Mouse.GetPosition(bouton);
+        bool dedans = position.X >= 0 && position.X <= bouton.ActualWidth
+            && position.Y >= 0 && position.Y <= bouton.ActualHeight;
+        _clicZoneChevron = dedans && ZoneChevron(position, bouton.ActualWidth);
     }
 
     private bool ConsommerZoneChevron()
@@ -4120,7 +4142,25 @@ public class RichTextBoxCustom : Control
 
     private void Fenetre_PreviewKeyDownPopups(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) FermerPopupsCouleur();
+        if (e.Key != Key.Escape) return;
+        // Échap = annuler, comme dans le ColorPicker : si une
+        // palette interne est ouverte, on annule son choix
+        // (restaure la couleur d'ouverture) avant de fermer —
+        // fermer directement confirmerait les changements faits
+        // aux curseurs. Focus dans la palette : son propre Échap
+        // (fenêtre séparée) a déjà annulé, ce handler ne reçoit
+        // que les Échap de la fenêtre principale.
+        AnnulerPaletteInterne(_popupCouleurTexte);
+        AnnulerPaletteInterne(_popupSurligneur);
+        FermerPopupsCouleur();
+    }
+
+    private static void AnnulerPaletteInterne(Controls.Primitives.Popup? popup)
+    {
+        if (popup?.IsOpen == true
+            && popup.Child is Border cadre && cadre.Child is ColorPickerCustom picker
+            && picker.IsDropDownOpen)
+            picker.AnnulerChoix();
     }
 
     // Ferme chaque popup de couleur ouverte dont les bornes (et

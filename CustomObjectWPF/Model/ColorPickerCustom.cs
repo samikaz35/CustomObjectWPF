@@ -1687,6 +1687,12 @@ public class ColorPickerCustom : Control
     // changement de comportement, et il rend Échap cohérent avec
     // « pas de choix ». Le clic extérieur, lui, confirme toujours
     // les changements faits (modèle en direct inchangé).
+    // Annulation du choix en cours (interne, 2026-12-04) : le
+    // RichTextBox s'en sert pour son Échap quand le focus est
+    // hors de la palette — même effet que l'Échap du picker
+    // (restaure la couleur d'ouverture, ferme sans confirmer).
+    internal void AnnulerChoix() => AnnulerEtFermer();
+
     private void AnnulerEtFermer()
     {
         _annulation = true;
