@@ -32,9 +32,13 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public enum ToastPosition
 {
+    /// <summary>BottomLeft.</summary>
     BottomLeft,  // Bas-gauche (défaut)
+    /// <summary>BottomRight.</summary>
     BottomRight, // Bas-droite
+    /// <summary>TopLeft.</summary>
     TopLeft,     // Haut-gauche
+    /// <summary>TopRight.</summary>
     TopRight     // Haut-droite
 }
 
@@ -49,9 +53,13 @@ public enum ToastPosition
 /// </summary>
 public enum ToastType
 {
+    /// <summary>Info.</summary>
     Info,    // Neutre sombre (défaut)
+    /// <summary>Success.</summary>
     Success, // Vert : confirmation, réussite
+    /// <summary>Warning.</summary>
     Warning, // Orange : avertissement
+    /// <summary>Error.</summary>
     Error    // Rouge : erreur, échec
 }
 
@@ -411,6 +419,7 @@ public class ToastCustom : Control
             typeof(ToastCustom),
             new PropertyMetadata(new CornerRadius(8)));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -418,6 +427,7 @@ public class ToastCustom : Control
             typeof(ToastCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -488,6 +498,7 @@ public class ToastCustom : Control
             typeof(ToastCustom),
             new PropertyMetadata(null, OnBadgeChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -495,6 +506,7 @@ public class ToastCustom : Control
             typeof(ToastCustom),
             new PropertyMetadata(null, OnBadgeChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -526,6 +538,7 @@ public class ToastCustom : Control
             typeof(RoutedEventHandler),
             typeof(ToastCustom));
 
+    /// <summary>Click.</summary>
     public event RoutedEventHandler Click
     {
         add => AddHandler(ClickEvent, value);
@@ -544,6 +557,7 @@ public class ToastCustom : Control
             typeof(RoutedEventHandler),
             typeof(ToastCustom));
 
+    /// <summary>Closed.</summary>
     public event RoutedEventHandler Closed
     {
         add => AddHandler(ClosedEvent, value);
@@ -562,6 +576,7 @@ public class ToastCustom : Control
             typeof(RoutedEventHandler),
             typeof(ToastCustom));
 
+    /// <summary>Opened.</summary>
     public event RoutedEventHandler Opened
     {
         add => AddHandler(OpenedEvent, value);
@@ -574,6 +589,7 @@ public class ToastCustom : Control
 
     [Category("Données")]
     [Description("Le titre du toast (en gras, en haut).")]
+    /// <summary>Le titre du toast (en gras, en haut).</summary>
     public string Title
     {
         get => (string)GetValue(TitleProperty);
@@ -582,6 +598,7 @@ public class ToastCustom : Control
 
     [Category("Données")]
     [Description("Le texte du toast (sous le titre, retour à la ligne automatique).")]
+    /// <summary>Le texte du toast (sous le titre, retour à la ligne automatique).</summary>
     public string Message
     {
         get => (string)GetValue(MessageProperty);
@@ -590,6 +607,7 @@ public class ToastCustom : Control
 
     [Category("Données")]
     [Description("Vrai = le toast est affiché, faux = il est caché.")]
+    /// <summary>Vrai = le toast est affiché, faux = il est caché.</summary>
     public bool IsOpen
     {
         get => (bool)GetValue(IsOpenProperty);
@@ -598,6 +616,7 @@ public class ToastCustom : Control
 
     [Category("Comportement")]
     [Description("Durée d'affichage en secondes (0 par défaut = reste affiché jusqu'au X, pas de disparition automatique).")]
+    /// <summary>Durée d'affichage en secondes (0 par défaut = reste affiché jusqu'au X, pas de disparition automatique).</summary>
     public double Duration
     {
         get => (double)GetValue(DurationProperty);
@@ -606,6 +625,7 @@ public class ToastCustom : Control
 
     [Category("Comportement")]
     [Description("Affiche la barre qui se vide pendant Duration (vrai par défaut).")]
+    /// <summary>Affiche la barre qui se vide pendant Duration (vrai par défaut).</summary>
     public bool ShowProgressBar
     {
         get => (bool)GetValue(ShowProgressBarProperty);
@@ -614,6 +634,7 @@ public class ToastCustom : Control
 
     [Category("Disposition")]
     [Description("Le coin de la fenêtre où le toast se place.")]
+    /// <summary>Le coin de la fenêtre où le toast se place.</summary>
     public ToastPosition Position
     {
         get => (ToastPosition)GetValue(PositionProperty);
@@ -622,6 +643,7 @@ public class ToastCustom : Control
 
     [Category("Comportement")]
     [Description("Le genre de message (nouveau v56) : Info (défaut, neutre sombre), Success (vert), Warning (orange), Error (rouge).")]
+    /// <summary>Le genre de message (nouveau v56) : Info (défaut, neutre sombre), Success (vert), Warning (orange), Error (rouge).</summary>
     public ToastType Type
     {
         get => (ToastType)GetValue(TypeProperty);
@@ -630,6 +652,7 @@ public class ToastCustom : Control
 
     [Category("Comportement")]
     [Description("Le conteneur dont le toast devient « l'enfant » (nouveau v53, P24) : quand Host est défini, le toast s'affiche dans le coin Position DE L'HÔTE (marge 16, comme dans une fenêtre), comme si l'hôte était la fenêtre — peu importe où le toast est déclaré dans le XAML.")]
+    /// <summary>Le conteneur dont le toast devient « l'enfant » (nouveau v53, P24) : quand Host est défini, le toast s'affiche dans le coin Position DE L'HÔTE (marge 16, comme dans une fenêtre), comme si l'hôte était la fenêtre — peu importe où le toast est déclaré dans le XAML.</summary>
     public FrameworkElement? Host
     {
         get => (FrameworkElement?)GetValue(HostProperty);
@@ -638,6 +661,7 @@ public class ToastCustom : Control
 
     [Category("Comportement")]
     [Description("Affiche le bouton X pour fermer le toast (vrai par défaut).")]
+    /// <summary>Affiche le bouton X pour fermer le toast (vrai par défaut).</summary>
     public bool ShowCloseButton
     {
         get => (bool)GetValue(ShowCloseButtonProperty);
@@ -646,6 +670,7 @@ public class ToastCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du titre.")]
+    /// <summary>Couleur du titre.</summary>
     public Brush? TitleForeground
     {
         get => (Brush?)GetValue(TitleForegroundProperty);
@@ -654,6 +679,7 @@ public class ToastCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte.")]
+    /// <summary>Couleur du texte.</summary>
     public Brush? MessageForeground
     {
         get => (Brush?)GetValue(MessageForegroundProperty);
@@ -662,6 +688,7 @@ public class ToastCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la barre qui se vide.")]
+    /// <summary>Couleur de la barre qui se vide.</summary>
     public Brush? ProgressBarBrush
     {
         get => (Brush?)GetValue(ProgressBarBrushProperty);
@@ -670,6 +697,7 @@ public class ToastCustom : Control
 
     [Category("Disposition")]
     [Description("Hauteur de la barre qui se vide, en px.")]
+    /// <summary>Hauteur de la barre qui se vide, en px.</summary>
     public double ProgressBarHeight
     {
         get => (double)GetValue(ProgressBarHeightProperty);
@@ -678,6 +706,7 @@ public class ToastCustom : Control
 
     [Category("Apparence")]
     [Description("Fond de la piste de la barre qui se vide (le fond derrière le remplissage).")]
+    /// <summary>Fond de la piste de la barre qui se vide (le fond derrière le remplissage).</summary>
     public Brush? ProgressTrackBrush
     {
         get => (Brush?)GetValue(ProgressTrackBrushProperty);
@@ -686,6 +715,7 @@ public class ToastCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis de la barre qui se vide (piste + remplissage).")]
+    /// <summary>Coins arrondis de la barre qui se vide (piste + remplissage).</summary>
     public CornerRadius ProgressBarCornerRadius
     {
         get => (CornerRadius)GetValue(ProgressBarCornerRadiusProperty);
@@ -694,6 +724,7 @@ public class ToastCustom : Control
 
     [Category("Apparence")]
     [Description("Arrondit les coins du toast.")]
+    /// <summary>Arrondit les coins du toast.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -701,6 +732,7 @@ public class ToastCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -708,6 +740,7 @@ public class ToastCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -716,6 +749,7 @@ public class ToastCustom : Control
 
     [Category("Néon")]
     [Description("Rayon de flou du néon.")]
+    /// <summary>Rayon de flou du néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -724,6 +758,7 @@ public class ToastCustom : Control
 
     [Category("Badge")]
     [Description("Texte de la pastille de badge (v38, comme le Néon : même contrat sur tous les contrôles).")]
+    /// <summary>Texte de la pastille de badge (v38, comme le Néon : même contrat sur tous les contrôles).</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -732,6 +767,7 @@ public class ToastCustom : Control
 
     [Category("Badge")]
     [Description("Coin où se place la pastille de badge.")]
+    /// <summary>Coin où se place la pastille de badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -740,6 +776,7 @@ public class ToastCustom : Control
 
     [Category("Badge")]
     [Description("Fond de la pastille de badge.")]
+    /// <summary>Fond de la pastille de badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -748,6 +785,7 @@ public class ToastCustom : Control
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille de badge.")]
+    /// <summary>Couleur du texte de la pastille de badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -780,6 +818,7 @@ public class ToastCustom : Control
 
     #region Constructeur
 
+    /// <summary>ToastCustom().</summary>
     public ToastCustom()
     {
         // Template (v59, lot 5C) : plus rien à poser ici — le
@@ -917,6 +956,7 @@ public class ToastCustom : Control
     // notre valeur (sinon notre SetValue de Foreground battrait
     // le Style, RA5.4) ; si l'application retire ensuite sa
     // valeur (ClearValue, Style retiré), Type reprend la main.
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
@@ -1555,6 +1595,7 @@ public class ToastCustom : Control
     private Controls.Border? _progressFill;
     private Controls.Border? _badge; // pastille de badge (v38 — créée dans OnApplyTemplate, rendu par BadgeHelper)
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();

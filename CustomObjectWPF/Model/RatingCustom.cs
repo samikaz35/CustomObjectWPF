@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -29,12 +32,19 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public enum RatingShape
 {
+    /// <summary>Star.</summary>
     Star,      // Étoile (défaut)
+    /// <summary>Heart.</summary>
     Heart,     // Cœur
+    /// <summary>Circle.</summary>
     Circle,    // Rond
+    /// <summary>Diamond.</summary>
     Diamond,   // Losange
+    /// <summary>Chili.</summary>
     Chili,     // Piment
+    /// <summary>Flame.</summary>
     Flame,     // Flamme
+    /// <summary>Lightning.</summary>
     Lightning  // Éclair
 }
 
@@ -154,7 +164,13 @@ public class RatingCustom : Control
 
     private static void OnMaximumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RatingCustom control) control.OnMaximumChangedInternal();
+        if (d is RatingCustom control)
+        {
+            control.OnMaximumChangedInternal();
+            control.LeverEvenementBorneUia(
+                RangeValuePatternIdentifiers.MaximumProperty,
+                (double)(int)e.OldValue, (double)(int)e.NewValue);
+        }
     }
 
     /// <summary>
@@ -190,7 +206,13 @@ public class RatingCustom : Control
 
     private static void OnIsReadOnlyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RatingCustom control && control.IsReadOnly) control.ClearHover();
+        if (d is RatingCustom control)
+        {
+            if (control.IsReadOnly) control.ClearHover();
+            control.LeverEvenementLectureSeuleUia(
+                (bool)e.OldValue || !control.IsEnabled,
+                (bool)e.NewValue || !control.IsEnabled);
+        }
     }
 
     /// <summary>
@@ -332,6 +354,7 @@ public class RatingCustom : Control
         if (d is RatingCustom control) control.RefreshIcons();
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -339,6 +362,7 @@ public class RatingCustom : Control
             typeof(RatingCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -390,6 +414,7 @@ public class RatingCustom : Control
             typeof(RatingCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -397,6 +422,7 @@ public class RatingCustom : Control
             typeof(RatingCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -443,6 +469,7 @@ public class RatingCustom : Control
             typeof(RoutedPropertyChangedEventHandler<double>),
             typeof(RatingCustom));
 
+    /// <summary>ValueChanged.</summary>
     public event RoutedPropertyChangedEventHandler<double> ValueChanged
     {
         add => AddHandler(ValueChangedEvent, value);
@@ -455,6 +482,7 @@ public class RatingCustom : Control
 
     [Category("Données")]
     [Description("La note actuelle (0 par défaut, entre 0 et Maximum, bindable dans les deux sens : on récupère la valeur ET on met la nôtre).")]
+    /// <summary>La note actuelle (0 par défaut, entre 0 et Maximum, bindable dans les deux sens : on récupère la valeur ET on met la nôtre).</summary>
     public double Value
     {
         get => (double)GetValue(ValueProperty);
@@ -463,6 +491,7 @@ public class RatingCustom : Control
 
     [Category("Données")]
     [Description("Le nombre d'étoiles.")]
+    /// <summary>Le nombre d'étoiles.</summary>
     public int Maximum
     {
         get => (int)GetValue(MaximumProperty);
@@ -471,6 +500,7 @@ public class RatingCustom : Control
 
     [Category("Comportement")]
     [Description("Autorise les demi-icônes (faux par défaut).")]
+    /// <summary>Autorise les demi-icônes (faux par défaut).</summary>
     public bool AllowHalfIcons
     {
         get => (bool)GetValue(AllowHalfIconsProperty);
@@ -479,6 +509,7 @@ public class RatingCustom : Control
 
     [Category("Comportement")]
     [Description("Affichage seul (faux par défaut).")]
+    /// <summary>Affichage seul (faux par défaut).</summary>
     public bool IsReadOnly
     {
         get => (bool)GetValue(IsReadOnlyProperty);
@@ -487,6 +518,7 @@ public class RatingCustom : Control
 
     [Category("Disposition")]
     [Description("La taille d'une icône, en px (largeur = hauteur).")]
+    /// <summary>La taille d'une icône, en px (largeur = hauteur).</summary>
     public double IconSize
     {
         get => (double)GetValue(IconSizeProperty);
@@ -495,6 +527,7 @@ public class RatingCustom : Control
 
     [Category("Disposition")]
     [Description("L'espacement horizontal entre deux icônes, en px.")]
+    /// <summary>L'espacement horizontal entre deux icônes, en px.</summary>
     public double IconSpacing
     {
         get => (double)GetValue(IconSpacingProperty);
@@ -528,6 +561,7 @@ public class RatingCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur des étoiles remplies.")]
+    /// <summary>Couleur des étoiles remplies.</summary>
     public Brush? FilledBrush
     {
         get => (Brush?)GetValue(FilledBrushProperty);
@@ -536,6 +570,7 @@ public class RatingCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur des étoiles vides.")]
+    /// <summary>Couleur des étoiles vides.</summary>
     public Brush? EmptyBrush
     {
         get => (Brush?)GetValue(EmptyBrushProperty);
@@ -544,6 +579,7 @@ public class RatingCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la prévisualisation au survol.")]
+    /// <summary>Couleur de la prévisualisation au survol.</summary>
     public Brush? HoverBrush
     {
         get => (Brush?)GetValue(HoverBrushProperty);
@@ -551,6 +587,7 @@ public class RatingCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -558,6 +595,7 @@ public class RatingCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -566,6 +604,7 @@ public class RatingCustom : Control
 
     [Category("Néon")]
     [Description("Rayon de flou du néon.")]
+    /// <summary>Rayon de flou du néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -574,6 +613,7 @@ public class RatingCustom : Control
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -582,6 +622,7 @@ public class RatingCustom : Control
 
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
+    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -590,6 +631,7 @@ public class RatingCustom : Control
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -620,6 +662,7 @@ public class RatingCustom : Control
 
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
+    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -630,6 +673,7 @@ public class RatingCustom : Control
 
     #region Constructeur
 
+    /// <summary>RatingCustom().</summary>
     public RatingCustom()
     {
         // Clavier : le contrôle doit pouvoir prendre le focus pour que
@@ -701,6 +745,7 @@ public class RatingCustom : Control
         // oldValue / newValue sont les valeurs EFFECTIVES, donc
         // ValueChanged se lève une fois par changement effectif.
         RefreshIcons();
+        LeverEvenementsValeurUia(oldValue, newValue);
         if (!SilentUpdate.IsSilent && oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
@@ -734,6 +779,51 @@ public class RatingCustom : Control
     private Grid? _rootGrid;
     private StackPanel? _starsPanel;
 
+    // --- Accessibilité (UIA, v59 durcissement) ---
+    // Peer dédié : le contrôle dérive de Control, sans peer
+    // propre — sans cette surcharge, les lecteurs d'écran voient
+    // un élément muet. Voir RatingCustomAutomationPeer en fin
+    // de fichier.
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new RatingCustomAutomationPeer(this);
+
+    // Lève les événements de changement de propriété UIA de la
+    // valeur (RangeValue + Value texte). Gardé par
+    // ListenerExists : sans client UIA, aucun coût et aucun
+    // peer créé. Les événements UIA se lèvent même sous
+    // SilentUpdate (ils décrivent l'état, pas l'interaction).
+    private void LeverEvenementsValeurUia(double oldValue, double newValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
+        {
+            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+            peer.RaisePropertyChangedEvent(
+                ValuePatternIdentifiers.ValueProperty,
+                oldValue.ToString(CultureInfo.InvariantCulture),
+                newValue.ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
+    private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
+            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+    }
+
+    private void LeverEvenementLectureSeuleUia(bool oldValue, bool newValue)
+    {
+        if (oldValue == newValue) return;
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
+        {
+            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, oldValue, newValue);
+            peer.RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, oldValue, newValue);
+        }
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -773,6 +863,7 @@ public class RatingCustom : Control
     // BorderBrush / BorderThickness sont héritées de Control (pas de
     // callback possible) : on passe par OnPropertyChanged pour
     // rafraîchir le contour des icônes quand elles changent.
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
@@ -1258,6 +1349,7 @@ public class RatingCustom : Control
 
     #region Clavier : flèches, Début, Fin (la base ne les gère pas, RA4.3)
 
+    /// <summary>OnKeyDown(KeyEventArgs).</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (IsReadOnly || !IsEnabled)
@@ -1297,4 +1389,97 @@ public class RatingCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer UIA de <see cref="RatingCustom"/> (v59,
+/// durcissement) : RangeValue + Value (texte invariant).
+/// Type UIA : Slider (valeur réglable au clavier comme un
+/// curseur ; WPF n'a pas de type Rating). Plage : 0..
+/// Maximum (nombre d'icônes). SmallChange = pas
+/// d'arrondissement du contrôle (0,5 si AllowHalfIcons,
+/// sinon 1), LargeChange = 1 (une icône pleine).
+/// IsReadOnly = IsReadOnly du contrôle ou contrôle
+/// désactivé. SetValue passe par SetCurrentValue : la
+/// coercition borne et arrondit sans détruire un Binding
+/// TwoWay. Nom par défaut : « valeur / Maximum » en
+/// invariant (ex. « 3.5 / 5 ») ; un AutomationProperties.Name
+/// posé par l'app a toujours priorité.
+/// </summary>
+public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRangeValueProvider, IValueProvider
+{
+    private readonly RatingCustom _owner;
+
+    /// <summary>Crée le peer UIA du contrôle.</summary>
+    public RatingCustomAutomationPeer(RatingCustom owner) : base(owner)
+    {
+        _owner = owner;
+        _owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool readOnly = IsReadOnly;
+        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(RatingCustom);
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Slider;
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        string name = AutomationProperties.GetName(_owner);
+        return string.IsNullOrEmpty(name)
+            ? TexteValeur(_owner.Value) + " / " + _owner.Maximum.ToString(CultureInfo.InvariantCulture)
+            : name;
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.RangeValue || patternInterface == PatternInterface.Value)
+            return this;
+        return base.GetPattern(patternInterface);
+    }
+
+    // IRangeValueProvider
+    /// <summary>Borne minimale de la plage (RangeValue).</summary>
+    public double Minimum => 0.0;
+    /// <summary>Borne maximale de la plage (RangeValue).</summary>
+    public double Maximum => _owner.Maximum;
+    /// <summary>Valeur courante de la plage (RangeValue).</summary>
+    public double Value => _owner.Value;
+    /// <summary>Petit pas de la plage (RangeValue).</summary>
+    public double SmallChange => _owner.AllowHalfIcons ? 0.5 : 1.0;
+    /// <summary>Grand pas de la plage (RangeValue).</summary>
+    public double LargeChange => 1.0;
+    /// <summary>Vrai si la valeur ne peut pas être réglée par UIA (RangeValue / Value).</summary>
+    public bool IsReadOnly => _owner.IsReadOnly || !_owner.IsEnabled;
+
+    /// <summary>Règle la valeur par UIA (bornée par la coercition du contrôle).</summary>
+    public void SetValue(double value)
+    {
+        if (IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
+        _owner.SetCurrentValue(RatingCustom.ValueProperty, value);
+    }
+
+    // IValueProvider
+    string IValueProvider.Value => TexteValeur(_owner.Value);
+    bool IValueProvider.IsReadOnly => IsReadOnly;
+
+    void IValueProvider.SetValue(string value)
+    {
+        if (IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
+        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
+            throw new ArgumentException("Invalid numeric value.", nameof(value));
+        _owner.SetCurrentValue(RatingCustom.ValueProperty, parsed);
+    }
+
+    private static string TexteValeur(double value) => value.ToString(CultureInfo.InvariantCulture);
 }

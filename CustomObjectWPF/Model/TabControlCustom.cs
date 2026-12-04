@@ -25,9 +25,13 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public enum TabPosition
 {
+    /// <summary>Top.</summary>
     Top,    // Onglets en haut (défaut)
+    /// <summary>Bottom.</summary>
     Bottom, // Onglets en bas
+    /// <summary>Left.</summary>
     Left,   // Onglets à gauche (verticaux)
+    /// <summary>Right.</summary>
     Right   // Onglets à droite (verticaux)
 }
 
@@ -424,6 +428,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Apparence")]
     [Description("Coins arrondis des boutons d'onglet (et de la zone de contenu, qui reprend le même rayon).")]
+    /// <summary>Coins arrondis des boutons d'onglet (et de la zone de contenu, qui reprend le même rayon).</summary>
     public CornerRadius TabCornerRadius
     {
         get => (CornerRadius)GetValue(TabCornerRadiusProperty);
@@ -444,6 +449,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Apparence")]
     [Description("Fond de l'onglet sélectionné.")]
+    /// <summary>Fond de l'onglet sélectionné.</summary>
     public Brush SelectedTabBackground
     {
         get => (Brush)GetValue(SelectedTabBackgroundProperty);
@@ -452,6 +458,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Apparence")]
     [Description("Couleur du texte de l'onglet sélectionné.")]
+    /// <summary>Couleur du texte de l'onglet sélectionné.</summary>
     public Brush SelectedTabForeground
     {
         get => (Brush)GetValue(SelectedTabForegroundProperty);
@@ -460,6 +467,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Apparence")]
     [Description("Fond des onglets non sélectionnés.")]
+    /// <summary>Fond des onglets non sélectionnés.</summary>
     public Brush UnselectedTabBackground
     {
         get => (Brush)GetValue(UnselectedTabBackgroundProperty);
@@ -468,6 +476,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Apparence")]
     [Description("Couleur du texte des onglets non sélectionnés.")]
+    /// <summary>Couleur du texte des onglets non sélectionnés.</summary>
     public Brush UnselectedTabForeground
     {
         get => (Brush)GetValue(UnselectedTabForegroundProperty);
@@ -476,6 +485,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Apparence")]
     [Description("Couleur de la bordure des boutons d'onglet.")]
+    /// <summary>Couleur de la bordure des boutons d'onglet.</summary>
     public Brush TabBorderBrush
     {
         get => (Brush)GetValue(TabBorderBrushProperty);
@@ -484,6 +494,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Apparence")]
     [Description("Couleur de la bordure de l'onglet SÉLECTIONNÉ.")]
+    /// <summary>Couleur de la bordure de l'onglet SÉLECTIONNÉ.</summary>
     public Brush SelectedTabBorderBrush
     {
         get => (Brush)GetValue(SelectedTabBorderBrushProperty);
@@ -492,6 +503,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Apparence")]
     [Description("Fond de la zone de contenu (la carte sous les onglets).")]
+    /// <summary>Fond de la zone de contenu (la carte sous les onglets).</summary>
     public Brush ContentBackground
     {
         get => (Brush)GetValue(ContentBackgroundProperty);
@@ -500,6 +512,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Apparence")]
     [Description("Couleur de la bordure de la zone de contenu.")]
+    /// <summary>Couleur de la bordure de la zone de contenu.</summary>
     public Brush ContentBorderBrush
     {
         get => (Brush)GetValue(ContentBorderBrushProperty);
@@ -508,6 +521,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Disposition")]
     [Description("Marge intérieure de chaque bouton d'onglet (autour du titre).")]
+    /// <summary>Marge intérieure de chaque bouton d'onglet (autour du titre).</summary>
     public Thickness TabPadding
     {
         get => (Thickness)GetValue(TabPaddingProperty);
@@ -516,6 +530,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Disposition")]
     [Description("Taille du texte des titres d'onglet.")]
+    /// <summary>Taille du texte des titres d'onglet.</summary>
     public double TabFontSize
     {
         get => (double)GetValue(TabFontSizeProperty);
@@ -524,6 +539,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Disposition")]
     [Description("Hauteur des boutons d'onglet, en px.")]
+    /// <summary>Hauteur des boutons d'onglet, en px.</summary>
     public double TabHeight
     {
         get => (double)GetValue(TabHeightProperty);
@@ -532,6 +548,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Apparence")]
     [Description("Fond de la barre d'onglets (la TabPanel).")]
+    /// <summary>Fond de la barre d'onglets (la TabPanel).</summary>
     public Brush TabBackground
     {
         get => (Brush)GetValue(TabBackgroundProperty);
@@ -540,6 +557,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Comportement")]
     [Description("Graisse du texte des titres d'onglet.")]
+    /// <summary>Graisse du texte des titres d'onglet.</summary>
     public FontWeight TabFontWeight
     {
         get => (FontWeight)GetValue(TabFontWeightProperty);
@@ -548,6 +566,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Disposition")]
     [Description("Espace ENTRE deux onglets, en px.")]
+    /// <summary>Espace ENTRE deux onglets, en px.</summary>
     public double TabSpacing
     {
         get => (double)GetValue(TabSpacingProperty);
@@ -556,6 +575,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Disposition")]
     [Description("Position de la barre d'onglets : Top (défaut), Bottom, Left ou Right.")]
+    /// <summary>Position de la barre d'onglets : Top (défaut), Bottom, Left ou Right.</summary>
     public TabPosition TabPosition
     {
         get => (TabPosition)GetValue(TabPositionProperty);
@@ -564,6 +584,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Néon")]
     [Description("Lueur néon autour de la zone de contenu.")]
+    /// <summary>Lueur néon autour de la zone de contenu.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -572,6 +593,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Néon")]
     [Description("Taille du flou de la lueur néon.")]
+    /// <summary>Taille du flou de la lueur néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -580,6 +602,7 @@ public class TabControlCustom : Controls.TabControl
 
     [Category("Néon")]
     [Description("Couleur de la lueur néon.")]
+    /// <summary>Couleur de la lueur néon.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -607,6 +630,7 @@ public class TabControlCustom : Controls.TabControl
     private TabPanel? _tabPanel;
     private Border? _contentBorder;
 
+    /// <summary>TabControlCustom().</summary>
     public TabControlCustom()
     {
         // Fond blanc + texte noir par défaut : sans ça, le contrôle
@@ -646,6 +670,7 @@ public class TabControlCustom : Controls.TabControl
         TabStripPlacement = Dock.Top;
     }
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -785,8 +810,10 @@ public class TabControlCustom : Controls.TabControl
 // depuis le template XAML — il était une classe privée imbriquée
 // quand le template était construit en code. API additive :
 // aucun membre existant n'est modifié.)
+/// <summary>TabSpacingMarginConverter.</summary>
 public sealed class TabSpacingMarginConverter : IMultiValueConverter
 {
+    /// <summary>Convert(object[], Type, object, CultureInfo).</summary>
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         double d = values.Length > 0 && values[0] is double v ? v : 0;
@@ -797,6 +824,7 @@ public sealed class TabSpacingMarginConverter : IMultiValueConverter
             : new Thickness(m, 0, m, 0);
     }
 
+    /// <summary>ConvertBack(object, Type[], object, CultureInfo).</summary>
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
@@ -813,8 +841,10 @@ public sealed class TabSpacingMarginConverter : IMultiValueConverter
 // depuis le template XAML — il était une classe privée imbriquée
 // quand le template était construit en code. API additive :
 // aucun membre existant n'est modifié.)
+/// <summary>TabSelectedBorderThicknessConverter.</summary>
 public sealed class TabSelectedBorderThicknessConverter : IMultiValueConverter
 {
+    /// <summary>Convert(object[], Type, object, CultureInfo).</summary>
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         TabPosition pos = values.Length > 0 && values[0] is TabPosition tp ? tp : TabPosition.Top;
@@ -829,6 +859,7 @@ public sealed class TabSelectedBorderThicknessConverter : IMultiValueConverter
         };
     }
 
+    /// <summary>ConvertBack(object, Type[], object, CultureInfo).</summary>
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
@@ -845,8 +876,10 @@ public sealed class TabSelectedBorderThicknessConverter : IMultiValueConverter
 // depuis le template XAML — il était une classe privée imbriquée
 // quand le template était construit en code. API additive :
 // aucun membre existant n'est modifié.)
+/// <summary>TabSelectedMarginConverter.</summary>
 public sealed class TabSelectedMarginConverter : IValueConverter
 {
+    /// <summary>Convert(object, Type, object, CultureInfo).</summary>
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         TabPosition pos = value is TabPosition tp ? tp : TabPosition.Top;
@@ -860,6 +893,7 @@ public sealed class TabSelectedMarginConverter : IValueConverter
         };
     }
 
+    /// <summary>ConvertBack(object, Type, object, CultureInfo).</summary>
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
@@ -879,8 +913,10 @@ public sealed class TabSelectedMarginConverter : IValueConverter
 // depuis le template XAML — il était une classe privée imbriquée
 // quand le template était construit en code. API additive :
 // aucun membre existant n'est modifié.)
+/// <summary>TabCornerRadiusConverter.</summary>
 public sealed class TabCornerRadiusConverter : IMultiValueConverter
 {
+    /// <summary>Convert(object[], Type, object, CultureInfo).</summary>
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         CornerRadius r = TabControlCustom.RayonEffectif(values);
@@ -895,6 +931,7 @@ public sealed class TabCornerRadiusConverter : IMultiValueConverter
         };
     }
 
+    /// <summary>ConvertBack(object, Type[], object, CultureInfo).</summary>
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
@@ -917,8 +954,10 @@ public sealed class TabCornerRadiusConverter : IMultiValueConverter
 // depuis le template XAML — il était une classe privée imbriquée
 // quand le template était construit en code. API additive :
 // aucun membre existant n'est modifié.)
+/// <summary>TabContentCornerRadiusConverter.</summary>
 public sealed class TabContentCornerRadiusConverter : IMultiValueConverter
 {
+    /// <summary>Convert(object[], Type, object, CultureInfo).</summary>
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         CornerRadius r = TabControlCustom.RayonEffectif(values);
@@ -933,6 +972,7 @@ public sealed class TabContentCornerRadiusConverter : IMultiValueConverter
         };
     }
 
+    /// <summary>ConvertBack(object, Type[], object, CultureInfo).</summary>
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();

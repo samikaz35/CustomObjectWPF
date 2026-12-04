@@ -38,6 +38,7 @@ public enum AutoCompleteFilterMode
 /// </summary>
 public class SuggestionSelectedEventArgs : RoutedEventArgs
 {
+    /// <summary>SuggestionSelectedEventArgs(RoutedEvent, object?).</summary>
     public SuggestionSelectedEventArgs(RoutedEvent routedEvent, object? suggestion)
         : base(routedEvent)
     {
@@ -48,6 +49,7 @@ public class SuggestionSelectedEventArgs : RoutedEventArgs
     public object? Suggestion { get; }
 }
 
+/// <summary>SuggestionSelectedEventHandler.</summary>
 public delegate void SuggestionSelectedEventHandler(object sender, SuggestionSelectedEventArgs e);
 
 /// <summary>
@@ -627,6 +629,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(AutoCompleteBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -634,6 +637,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(AutoCompleteBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -641,6 +645,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(AutoCompleteBoxCustom),
             new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -648,6 +653,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(AutoCompleteBoxCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -655,6 +661,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(AutoCompleteBoxCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -678,6 +685,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Données")]
     [Description("La liste des éléments à proposer.")]
+    /// <summary>La liste des éléments à proposer.</summary>
     public System.Collections.IEnumerable ItemsSource
     {
         get => (System.Collections.IEnumerable)GetValue(ItemsSourceProperty);
@@ -686,6 +694,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Données")]
     [Description("Chemin de la propriété à afficher pour chaque élément (ex.")]
+    /// <summary>Chemin de la propriété à afficher pour chaque élément (ex.</summary>
     public string DisplayMemberPath
     {
         get => (string)GetValue(DisplayMemberPathProperty);
@@ -694,6 +703,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Comment le texte tapé filtre les suggestions : Contains (défaut : la suggestion contient le texte) ou StartsWith (la suggestion commence par le texte).")]
+    /// <summary>Comment le texte tapé filtre les suggestions : Contains (défaut : la suggestion contient le texte) ou StartsWith (la suggestion commence par le texte).</summary>
     public AutoCompleteFilterMode FilterMode
     {
         get => (AutoCompleteFilterMode)GetValue(FilterModeProperty);
@@ -702,6 +712,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Nombre max de suggestions affichées.")]
+    /// <summary>Nombre max de suggestions affichées.</summary>
     public int MaxSuggestions
     {
         get => (int)GetValue(MaxSuggestionsProperty);
@@ -710,6 +721,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Données")]
     [Description("La liste de suggestions est-elle ouverte ? (lecture/écriture en code/XAML, comme IsDropDownOpen du ComboBoxCustom.) La Popup s'ouvre toute seule quand il y a des suggestions pendant qu'on tape ; la mettre à vrai sans suggestion ne montre qu'une liste vide.")]
+    /// <summary>La liste de suggestions est-elle ouverte ? (lecture/écriture en code/XAML, comme IsDropDownOpen du ComboBoxCustom.) La Popup s'ouvre toute seule quand il y a des suggestions pendant qu'on tape ; la mettre à vrai sans suggestion ne montre qu'une liste vide.</summary>
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
@@ -718,6 +730,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Disposition")]
     [Description("Hauteur max de la liste de suggestions (au-delà, elle défile).")]
+    /// <summary>Hauteur max de la liste de suggestions (au-delà, elle défile).</summary>
     public double MaxDropDownHeight
     {
         get => (double)GetValue(MaxDropDownHeightProperty);
@@ -726,6 +739,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ (et de la liste).")]
+    /// <summary>Coins arrondis du champ (et de la liste).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -734,6 +748,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
@@ -742,6 +757,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Texte")]
     [Description("Texte d'aide affiché quand le champ est vide (ex.")]
+    /// <summary>Texte d'aide affiché quand le champ est vide (ex.</summary>
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
@@ -750,6 +766,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
+    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -758,6 +775,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond d'une suggestion dans la liste.")]
+    /// <summary>Fond d'une suggestion dans la liste.</summary>
     public Brush SuggestionBackground
     {
         get => (Brush)GetValue(SuggestionBackgroundProperty);
@@ -766,6 +784,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du texte d'une suggestion dans la liste.")]
+    /// <summary>Couleur du texte d'une suggestion dans la liste.</summary>
     public Brush SuggestionForeground
     {
         get => (Brush)GetValue(SuggestionForegroundProperty);
@@ -774,6 +793,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond de la suggestion surlignée (flèches / souris) dans la liste.")]
+    /// <summary>Fond de la suggestion surlignée (flèches / souris) dans la liste.</summary>
     public Brush SelectedSuggestionBackground
     {
         get => (Brush)GetValue(SelectedSuggestionBackgroundProperty);
@@ -782,6 +802,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du texte de la suggestion surlignée dans la liste.")]
+    /// <summary>Couleur du texte de la suggestion surlignée dans la liste.</summary>
     public Brush SelectedSuggestionForeground
     {
         get => (Brush)GetValue(SelectedSuggestionForegroundProperty);
@@ -792,6 +813,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond du cadre du dropdown (la boite autour de la liste).")]
+    /// <summary>Fond du cadre du dropdown (la boite autour de la liste).</summary>
     public Brush? DropdownBackground
     {
         get => (Brush?)GetValue(DropdownBackgroundProperty);
@@ -800,6 +822,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la bordure du cadre du dropdown.")]
+    /// <summary>Couleur de la bordure du cadre du dropdown.</summary>
     public Brush? DropdownBorderBrush
     {
         get => (Brush?)GetValue(DropdownBorderBrushProperty);
@@ -808,6 +831,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Epaisseur de la bordure du cadre du dropdown.")]
+    /// <summary>Epaisseur de la bordure du cadre du dropdown.</summary>
     public Thickness DropdownBorderThickness
     {
         get => (Thickness)GetValue(DropdownBorderThicknessProperty);
@@ -816,6 +840,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Coins arrondis du cadre du dropdown.")]
+    /// <summary>Coins arrondis du cadre du dropdown.</summary>
     public CornerRadius? DropdownCornerRadius
     {
         get => (CornerRadius?)GetValue(DropdownCornerRadiusProperty);
@@ -824,6 +849,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond d'une suggestion quand la souris est dessus.")]
+    /// <summary>Fond d'une suggestion quand la souris est dessus.</summary>
     public Brush SuggestionHoverBackground
     {
         get => (Brush)GetValue(SuggestionHoverBackgroundProperty);
@@ -832,6 +858,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du texte d'une suggestion quand la souris est dessus.")]
+    /// <summary>Couleur du texte d'une suggestion quand la souris est dessus.</summary>
     public Brush SuggestionHoverForeground
     {
         get => (Brush)GetValue(SuggestionHoverForegroundProperty);
@@ -844,6 +871,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste de suggestions.")]
+    /// <summary>Couleur de la pastille de la scrollbar de la liste de suggestions.</summary>
     public Brush ScrollBarThumbBrush
     {
         get => (Brush)GetValue(ScrollBarThumbBrushProperty);
@@ -852,6 +880,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la piste de la scrollbar de la liste de suggestions.")]
+    /// <summary>Couleur de la piste de la scrollbar de la liste de suggestions.</summary>
     public Brush ScrollBarTrackBrush
     {
         get => (Brush)GetValue(ScrollBarTrackBrushProperty);
@@ -860,6 +889,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste de suggestions au survol.")]
+    /// <summary>Couleur de la pastille de la scrollbar de la liste de suggestions au survol.</summary>
     public Brush ScrollBarHoverBrush
     {
         get => (Brush)GetValue(ScrollBarHoverBrushProperty);
@@ -868,6 +898,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste de suggestions pendant le drag.")]
+    /// <summary>Couleur de la pastille de la scrollbar de la liste de suggestions pendant le drag.</summary>
     public Brush ScrollBarPressedBrush
     {
         get => (Brush)GetValue(ScrollBarPressedBrushProperty);
@@ -876,6 +907,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Disposition")]
     [Description("Largeur de la scrollbar de la liste de suggestions, en px.")]
+    /// <summary>Largeur de la scrollbar de la liste de suggestions, en px.</summary>
     public double ScrollBarWidth
     {
         get => (double)GetValue(ScrollBarWidthProperty);
@@ -884,6 +916,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Coins arrondis de la pastille de la scrollbar de la liste de suggestions.")]
+    /// <summary>Coins arrondis de la pastille de la scrollbar de la liste de suggestions.</summary>
     public CornerRadius ScrollBarCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
@@ -892,6 +925,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Coins arrondis de la PISTE de la scrollbar de la liste de suggestions (la barre extérieure, pas la pastille).")]
+    /// <summary>Coins arrondis de la PISTE de la scrollbar de la liste de suggestions (la barre extérieure, pas la pastille).</summary>
     public CornerRadius ScrollBarTrackCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
@@ -900,6 +934,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Opacité de la scrollbar de la liste de suggestions (0 = invisible, 1 = opaque).")]
+    /// <summary>Opacité de la scrollbar de la liste de suggestions (0 = invisible, 1 = opaque).</summary>
     public double ScrollBarOpacity
     {
         get => (double)GetValue(ScrollBarOpacityProperty);
@@ -908,6 +943,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Affiche des flèches aux deux bouts de la scrollbar de la liste de suggestions (haut / bas) pour défiler ligne par ligne.")]
+    /// <summary>Affiche des flèches aux deux bouts de la scrollbar de la liste de suggestions (haut / bas) pour défiler ligne par ligne.</summary>
     public bool ShowArrowButtons
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
@@ -916,6 +952,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar de la liste de suggestions (quand ShowArrowButtons est vrai).")]
+    /// <summary>Fond des flèches de la scrollbar de la liste de suggestions (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
@@ -924,6 +961,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar de la liste de suggestions quand la souris est dessus.")]
+    /// <summary>Fond des flèches de la scrollbar de la liste de suggestions quand la souris est dessus.</summary>
     public Brush? ScrollBarArrowHoverBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
@@ -932,6 +970,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur des triangles des flèches de la scrollbar de la liste de suggestions (quand ShowArrowButtons est vrai).")]
+    /// <summary>Couleur des triangles des flèches de la scrollbar de la liste de suggestions (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowForeground
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
@@ -942,6 +981,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -950,6 +990,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Badge")]
     [Description("Le coin ou se pose la pastille.")]
+    /// <summary>Le coin ou se pose la pastille.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -958,6 +999,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Badge")]
     [Description("Fond de la pastille.")]
+    /// <summary>Fond de la pastille.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -966,6 +1008,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille.")]
+    /// <summary>Couleur du texte de la pastille.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -995,6 +1038,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -1002,6 +1046,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -1009,6 +1054,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -1052,6 +1098,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     #region Constructeur
 
+    /// <summary>AutoCompleteBoxCustom().</summary>
     public AutoCompleteBoxCustom()
     {
         // Mêmes défauts classiques que les autres champs (fond blanc,
@@ -1460,6 +1507,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(RoutedEventHandler),
             typeof(AutoCompleteBoxCustom));
 
+    /// <summary>DropDownOpened.</summary>
     public event RoutedEventHandler DropDownOpened
     {
         add => AddHandler(DropDownOpenedEvent, value);
@@ -1482,6 +1530,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(RoutedEventHandler),
             typeof(AutoCompleteBoxCustom));
 
+    /// <summary>DropDownClosed.</summary>
     public event RoutedEventHandler DropDownClosed
     {
         add => AddHandler(DropDownClosedEvent, value);
@@ -1496,12 +1545,14 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     public static readonly RoutedEvent SuggestionSelectedEvent = EventManager.RegisterRoutedEvent(
         nameof(SuggestionSelected), RoutingStrategy.Bubble, typeof(SuggestionSelectedEventHandler), typeof(AutoCompleteBoxCustom));
 
+    /// <summary>SuggestionSelected.</summary>
     public event SuggestionSelectedEventHandler SuggestionSelected
     {
         add => AddHandler(SuggestionSelectedEvent, value);
         remove => RemoveHandler(SuggestionSelectedEvent, value);
     }
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1562,12 +1613,14 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     // tout, RefreshSuggestions n'ouvre que si le champ a le
     // focus). Après un choix, le garde _isChoosing de
     // RefreshSuggestions empêche la réouverture par le Focus() du choix.
+    /// <summary>OnGotFocus(RoutedEventArgs).</summary>
     protected override void OnGotFocus(RoutedEventArgs e)
     {
         base.OnGotFocus(e);
         RefreshSuggestions();
     }
 
+    /// <summary>OnTextChanged(TextChangedEventArgs).</summary>
     protected override void OnTextChanged(TextChangedEventArgs e)
     {
         base.OnTextChanged(e);
@@ -1580,6 +1633,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     // TextBox ne gère ni Haut/Bas ni Échap ici, mais le Preview
     // garantit que le choix (Entrée) ne tombe pas dans un TextChanged
     // / une validation avant d'avoir fermé la Popup.
+    /// <summary>OnPreviewKeyDown(KeyEventArgs).</summary>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);

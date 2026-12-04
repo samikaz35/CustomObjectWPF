@@ -410,6 +410,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Couleur de la pastille (la partie qu'on attrape pour défiler).")]
+    /// <summary>Couleur de la pastille (la partie qu'on attrape pour défiler).</summary>
     public Brush ScrollBarThumbBrush
     {
         get => (Brush)GetValue(ScrollBarThumbBrushProperty);
@@ -418,6 +419,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Couleur de la piste (le fond de la barre, là où la pastille glisse).")]
+    /// <summary>Couleur de la piste (le fond de la barre, là où la pastille glisse).</summary>
     public Brush ScrollBarTrackBrush
     {
         get => (Brush)GetValue(ScrollBarTrackBrushProperty);
@@ -426,6 +428,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Couleur de la pastille quand la souris la survole.")]
+    /// <summary>Couleur de la pastille quand la souris la survole.</summary>
     public Brush ScrollBarHoverBrush
     {
         get => (Brush)GetValue(ScrollBarHoverBrushProperty);
@@ -434,6 +437,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Couleur de la pastille quand on l'attrape (pendant le drag).")]
+    /// <summary>Couleur de la pastille quand on l'attrape (pendant le drag).</summary>
     public Brush ScrollBarPressedBrush
     {
         get => (Brush)GetValue(ScrollBarPressedBrushProperty);
@@ -442,6 +446,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Disposition")]
     [Description("Largeur de la barre verticale (et hauteur de la barre horizontale), en px.")]
+    /// <summary>Largeur de la barre verticale (et hauteur de la barre horizontale), en px.</summary>
     public double ScrollBarWidth
     {
         get => (double)GetValue(ScrollBarWidthProperty);
@@ -450,6 +455,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Coins arrondis de la pastille.")]
+    /// <summary>Coins arrondis de la pastille.</summary>
     public CornerRadius ScrollBarCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
@@ -458,6 +464,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Opacité de la barre (0 = invisible, 1 = opaque, défaut 1).")]
+    /// <summary>Opacité de la barre (0 = invisible, 1 = opaque, défaut 1).</summary>
     public double ScrollBarOpacity
     {
         get => (double)GetValue(ScrollBarOpacityProperty);
@@ -466,6 +473,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Comportement")]
     [Description("Affiche des flèches aux deux bouts de la barre (haut / bas, gauche / droite) pour défiler ligne par ligne, comme la scrollbar WPF classique.")]
+    /// <summary>Affiche des flèches aux deux bouts de la barre (haut / bas, gauche / droite) pour défiler ligne par ligne, comme la scrollbar WPF classique.</summary>
     public bool ShowArrowButtons
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
@@ -474,6 +482,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Coins arrondis de la PISTE (la barre extérieure qui contient la scrollbar, pas la pastille).")]
+    /// <summary>Coins arrondis de la PISTE (la barre extérieure qui contient la scrollbar, pas la pastille).</summary>
     public CornerRadius ScrollBarTrackCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
@@ -482,6 +491,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar (quand ShowArrowButtons est vrai).")]
+    /// <summary>Fond des flèches de la scrollbar (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
@@ -490,6 +500,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar quand la souris est dessus.")]
+    /// <summary>Fond des flèches de la scrollbar quand la souris est dessus.</summary>
     public Brush? ScrollBarArrowHoverBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
@@ -498,6 +509,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Couleur des triangles des flèches de la scrollbar (quand ShowArrowButtons est vrai).")]
+    /// <summary>Couleur des triangles des flèches de la scrollbar (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowForeground
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
@@ -506,6 +518,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     [Category("Apparence")]
     [Description("Coins arrondis du cadre du viewer (nouveau v58, lot B1).")]
+    /// <summary>Coins arrondis du cadre du viewer (nouveau v58, lot B1).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -529,6 +542,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     #region Constructeur
 
+    /// <summary>ScrollViewerCustom().</summary>
     public ScrollViewerCustom()
     {
         // Pas de Background imposé ici : une enveloppe de défilement
@@ -548,6 +562,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             new MouseWheelEventHandler(ScrollViewer_PreviewMouseWheel), true);
     }
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -967,6 +982,7 @@ public sealed class ScrollBarCornerRadiusConverter : IMultiValueConverter
     /// </summary>
     public bool Piste { get; set; }
 
+    /// <summary>Convert(object[], Type, object, CultureInfo).</summary>
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         if (values.Length < 3 || values[0] is not CornerRadius specifique
@@ -988,6 +1004,7 @@ public sealed class ScrollBarCornerRadiusConverter : IMultiValueConverter
         return new CornerRadius(hg, hd, bd, bg);
     }
 
+    /// <summary>ConvertBack(object, Type[], object, CultureInfo).</summary>
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();

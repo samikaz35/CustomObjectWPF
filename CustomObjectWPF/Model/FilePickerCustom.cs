@@ -17,6 +17,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -39,7 +42,9 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public enum FilePickerMode
 {
+    /// <summary>Open.</summary>
     Open, // Ouvrir un fichier existant (défaut)
+    /// <summary>Save.</summary>
     Save  // Enregistrer sous... (choisir un nom / un emplacement)
 }
 
@@ -53,6 +58,7 @@ public enum FilePickerMode
 /// </summary>
 public class FilePickedEventArgs : RoutedEventArgs
 {
+    /// <summary>FilePickedEventArgs(RoutedEvent, object, string).</summary>
     public FilePickedEventArgs(RoutedEvent routedEvent, object source, string filePath)
         : base(routedEvent, source)
     {
@@ -162,6 +168,7 @@ public class FilePickerCustom : Control
                 c.RaiseEvent(new RoutedPropertyChangedEventArgs<string>(
                     (string)e.OldValue, (string)e.NewValue, SelectedFilePathChangedEvent));
             }
+            c.LeverChangementValeurUIA((string)e.OldValue, (string)e.NewValue);
         }
     }
 
@@ -402,6 +409,7 @@ public class FilePickerCustom : Control
             typeof(FilePickerCustom),
             new PropertyMetadata(null));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -409,6 +417,7 @@ public class FilePickerCustom : Control
             typeof(FilePickerCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -416,6 +425,7 @@ public class FilePickerCustom : Control
             typeof(FilePickerCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -454,6 +464,7 @@ public class FilePickerCustom : Control
             typeof(FilePickerCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -461,6 +472,7 @@ public class FilePickerCustom : Control
             typeof(FilePickerCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -500,6 +512,7 @@ public class FilePickerCustom : Control
             typeof(RoutedPropertyChangedEventHandler<string>),
             typeof(FilePickerCustom));
 
+    /// <summary>SelectedFilePathChanged.</summary>
     public event RoutedPropertyChangedEventHandler<string> SelectedFilePathChanged
     {
         add => AddHandler(SelectedFilePathChangedEvent, value);
@@ -512,6 +525,7 @@ public class FilePickerCustom : Control
 
     [Category("Données")]
     [Description("Le chemin complet du fichier choisi.")]
+    /// <summary>Le chemin complet du fichier choisi.</summary>
     public string SelectedFilePath
     {
         get => (string)GetValue(SelectedFilePathProperty);
@@ -520,6 +534,7 @@ public class FilePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Filtre de la boîte de dialogue, au format Windows : \"Nom|*.ext|Nom|*.ext\".")]
+    /// <summary>Filtre de la boîte de dialogue, au format Windows : "Nom|*.ext|Nom|*.ext".</summary>
     public string? Filter
     {
         get => (string?)GetValue(FilterProperty);
@@ -528,6 +543,7 @@ public class FilePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Titre de la boîte de dialogue.")]
+    /// <summary>Titre de la boîte de dialogue.</summary>
     public string? DialogTitle
     {
         get => (string?)GetValue(DialogTitleProperty);
@@ -536,6 +552,7 @@ public class FilePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Open (défaut) = OpenFileDialog, Save = SaveFileDialog.")]
+    /// <summary>Open (défaut) = OpenFileDialog, Save = SaveFileDialog.</summary>
     public FilePickerMode Mode
     {
         get => (FilePickerMode)GetValue(ModeProperty);
@@ -544,6 +561,7 @@ public class FilePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Contenu du bouton.")]
+    /// <summary>Contenu du bouton.</summary>
     public object ButtonContent
     {
         get => GetValue(ButtonContentProperty);
@@ -552,6 +570,7 @@ public class FilePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Dossier ouvert par la boîte de dialogue au départ.")]
+    /// <summary>Dossier ouvert par la boîte de dialogue au départ.</summary>
     public string? InitialDirectory
     {
         get => (string?)GetValue(InitialDirectoryProperty);
@@ -560,6 +579,7 @@ public class FilePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Langue des textes par défaut du contrôle (bouton « Parcourir… », titre et filtre de la boîte de dialogue, texte d'aide) : une étiquette BCP 47 (\"fr-FR\", \"en-US\", \"de-DE\", \"es-ES\"...).")]
+    /// <summary>Langue des textes par défaut du contrôle (bouton « Parcourir… », titre et filtre de la boîte de dialogue, texte d'aide) : une étiquette BCP 47 ("fr-FR", "en-US", "de-DE", "es-ES"...).</summary>
     public string UiLanguage
     {
         get => (string)GetValue(UiLanguageProperty);
@@ -568,6 +588,7 @@ public class FilePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Vrai = l'utilisateur peut aussi taper / coller un chemin à la main dans le champ (SelectedFilePath se met à jour à chaque lettre).")]
+    /// <summary>Vrai = l'utilisateur peut aussi taper / coller un chemin à la main dans le champ (SelectedFilePath se met à jour à chaque lettre).</summary>
     public bool IsEditable
     {
         get => (bool)GetValue(IsEditableProperty);
@@ -576,6 +597,7 @@ public class FilePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
+    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -584,6 +606,7 @@ public class FilePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
@@ -592,6 +615,7 @@ public class FilePickerCustom : Control
 
     [Category("Texte")]
     [Description("Texte d'aide affiché quand aucun fichier n'est choisi.")]
+    /// <summary>Texte d'aide affiché quand aucun fichier n'est choisi.</summary>
     public string? Watermark
     {
         get => (string?)GetValue(WatermarkProperty);
@@ -600,6 +624,7 @@ public class FilePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
+    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -608,6 +633,7 @@ public class FilePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Fond du champ quand la souris est dessus.")]
+    /// <summary>Fond du champ quand la souris est dessus.</summary>
     public Brush? HoverBackground
     {
         get => (Brush?)GetValue(HoverBackgroundProperty);
@@ -616,6 +642,7 @@ public class FilePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Bordure du champ quand la souris est dessus.")]
+    /// <summary>Bordure du champ quand la souris est dessus.</summary>
     public Brush? HoverBorderBrush
     {
         get => (Brush?)GetValue(HoverBorderBrushProperty);
@@ -624,6 +651,7 @@ public class FilePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Fond du bouton « Parcourir… ».")]
+    /// <summary>Fond du bouton « Parcourir… ».</summary>
     public Brush ButtonBackground
     {
         get => (Brush)GetValue(ButtonBackgroundProperty);
@@ -632,6 +660,7 @@ public class FilePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Fond du bouton « Parcourir… » quand la souris est dessus.")]
+    /// <summary>Fond du bouton « Parcourir… » quand la souris est dessus.</summary>
     public Brush? ButtonHoverBackground
     {
         get => (Brush?)GetValue(ButtonHoverBackgroundProperty);
@@ -640,6 +669,7 @@ public class FilePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte du bouton « Parcourir… ».")]
+    /// <summary>Couleur du texte du bouton « Parcourir… ».</summary>
     public Brush? ButtonForeground
     {
         get => (Brush?)GetValue(ButtonForegroundProperty);
@@ -647,6 +677,7 @@ public class FilePickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -654,6 +685,7 @@ public class FilePickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -661,6 +693,7 @@ public class FilePickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -669,6 +702,7 @@ public class FilePickerCustom : Control
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -677,6 +711,7 @@ public class FilePickerCustom : Control
 
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
+    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -685,6 +720,7 @@ public class FilePickerCustom : Control
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -715,6 +751,7 @@ public class FilePickerCustom : Control
 
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
+    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -799,6 +836,7 @@ public class FilePickerCustom : Control
 
     #region Constructeur
 
+    /// <summary>FilePickerCustom().</summary>
     public FilePickerCustom()
     {
         // Défauts neutres posés avec SetCurrentValue (RA5.3) : un
@@ -1045,6 +1083,7 @@ public class FilePickerCustom : Control
     public static readonly RoutedEvent FilePickedEvent = EventManager.RegisterRoutedEvent(
         nameof(FilePicked), RoutingStrategy.Bubble, typeof(FilePickedEventHandler), typeof(FilePickerCustom));
 
+    /// <summary>FilePicked.</summary>
     public event FilePickedEventHandler FilePicked
     {
         add => AddHandler(FilePickedEvent, value);
@@ -1056,12 +1095,26 @@ public class FilePickerCustom : Control
     // comme au changement de UiLanguage (v56). Les méthodes de
     // rafraîchissement gardent leurs champs null (template pas
     // encore appliqué pendant le chargement : aucun plantage).
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) RefreshLangueUi();
     }
 
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new FilePickerCustomAutomationPeer(this);
+
+    // Accessibilité (UIA) : lève le changement de valeur pour les
+    // clients d'accessibilité, seulement si un client écoute.
+    private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1256,6 +1309,7 @@ public class FilePickerCustom : Control
 /// </summary>
 public sealed class RightOnlyCornerRadiusConverter : IValueConverter
 {
+    /// <summary>Convert(object, Type, object, CultureInfo).</summary>
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         return value is CornerRadius coins
@@ -1263,6 +1317,7 @@ public sealed class RightOnlyCornerRadiusConverter : IValueConverter
             : DependencyProperty.UnsetValue;
     }
 
+    /// <summary>ConvertBack(object, Type, object, CultureInfo).</summary>
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
@@ -1418,4 +1473,39 @@ internal static class FilePickerDialogue
     private static bool EstInterditNomFichier(char c)
         => c < 32 || c == '<' || c == '>' || c == ':' || c == '"'
             || c == '/' || c == '\\' || c == '|' || c == '?' || c == '*';
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="FilePickerCustom"/> :
+/// motif Value sur le chemin choisi (SelectedFilePath). SetValue
+/// pose le chemin directement, comme une pose en code.
+/// </summary>
+public class FilePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IValueProvider
+{
+    /// <summary>Crée le peer pour le FilePicker donné.</summary>
+    public FilePickerCustomAutomationPeer(FilePickerCustom owner) : base(owner) { }
+
+    private FilePickerCustom Controle => (FilePickerCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Edit;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(FilePickerCustom);
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    public bool IsReadOnly => !Controle.IsEnabled;
+
+    /// <inheritdoc/>
+    public string Value => Controle.SelectedFilePath ?? string.Empty;
+
+    /// <inheritdoc/>
+    public void SetValue(string value)
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.SelectedFilePath = value ?? string.Empty;
+    }
 }

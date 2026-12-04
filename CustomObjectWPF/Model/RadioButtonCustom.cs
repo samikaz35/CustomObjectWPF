@@ -52,6 +52,7 @@ public class RadioButtonCustom : Controls.RadioButton
     }
     #region Dependency Properties
 
+    /// <summary>Identifie la propriété de dépendance BorderHover.</summary>
     public static readonly DependencyProperty BorderHoverProperty =
         DependencyProperty.Register(
             nameof(BorderHover),
@@ -60,6 +61,7 @@ public class RadioButtonCustom : Controls.RadioButton
             new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF2997DE"))));
 
+    /// <summary>Identifie la propriété de dépendance CheckColor.</summary>
     public static readonly DependencyProperty CheckColorProperty =
         DependencyProperty.Register(
             nameof(CheckColor),
@@ -123,6 +125,7 @@ public class RadioButtonCustom : Controls.RadioButton
         return double.IsFinite(v) ? Math.Max(0, v) : 5.0;
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -130,6 +133,7 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(RadioButtonCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -137,6 +141,7 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(RadioButtonCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -177,6 +182,7 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(RadioButtonCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -184,6 +190,7 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(RadioButtonCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -208,6 +215,7 @@ public class RadioButtonCustom : Controls.RadioButton
     #region Propriétés
 
     [Category("Comportement")]
+    /// <summary>BorderHover.</summary>
     public Brush BorderHover
     {
         get => (Brush)GetValue(BorderHoverProperty);
@@ -215,6 +223,7 @@ public class RadioButtonCustom : Controls.RadioButton
     }
 
     [Category("Apparence")]
+    /// <summary>CheckColor.</summary>
     public Brush CheckColor
     {
         get => (Brush)GetValue(CheckColorProperty);
@@ -234,6 +243,7 @@ public class RadioButtonCustom : Controls.RadioButton
 
     [Category("Disposition")]
     [Description("Diamètre (en px) du cercle.")]
+    /// <summary>Diamètre (en px) du cercle.</summary>
     public double BoxSize
     {
         get => (double)GetValue(BoxSizeProperty);
@@ -242,6 +252,7 @@ public class RadioButtonCustom : Controls.RadioButton
 
     [Category("Disposition")]
     [Description("Espacement horizontal (en px) entre le cercle et le libellé.")]
+    /// <summary>Espacement horizontal (en px) entre le cercle et le libellé.</summary>
     public double BoxSpacing
     {
         get => (double)GetValue(BoxSpacingProperty);
@@ -249,6 +260,7 @@ public class RadioButtonCustom : Controls.RadioButton
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -256,6 +268,7 @@ public class RadioButtonCustom : Controls.RadioButton
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -263,6 +276,7 @@ public class RadioButtonCustom : Controls.RadioButton
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -271,6 +285,7 @@ public class RadioButtonCustom : Controls.RadioButton
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -279,6 +294,7 @@ public class RadioButtonCustom : Controls.RadioButton
 
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
+    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -287,6 +303,7 @@ public class RadioButtonCustom : Controls.RadioButton
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -317,6 +334,7 @@ public class RadioButtonCustom : Controls.RadioButton
 
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
+    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -332,6 +350,7 @@ public class RadioButtonCustom : Controls.RadioButton
     // le lot G pour CheckBoxCustom / ToggleSwitchCustom).
     private readonly ThemeForegroundFallback _themeForeground;
 
+    /// <summary>RadioButtonCustom().</summary>
     public RadioButtonCustom()
     {
         // V1 (v54, rapport v52 B6) : le libellé suit le thème (blanc
@@ -420,6 +439,7 @@ public class RadioButtonCustom : Controls.RadioButton
     private Border? _glowCircle;
     private WPF.Shapes.Ellipse? _dot;
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();

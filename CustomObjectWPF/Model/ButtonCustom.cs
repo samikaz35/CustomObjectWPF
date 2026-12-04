@@ -25,7 +25,9 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public enum IconPosition
 {
+    /// <summary>Left.</summary>
     Left,
+    /// <summary>Right.</summary>
     Right
 }
 
@@ -35,6 +37,7 @@ public enum IconPosition
 [TemplatePart(Name = "PART_IconImage", Type = typeof(Image))]
 [TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
 [TemplatePart(Name = "PART_LoadingSpinner", Type = typeof(Ellipse))]
+/// <summary>ButtonCustom.</summary>
 public class ButtonCustom : Controls.Button
 {
     // v59 : le template vit en XAML (Model/ButtonCustom.xaml,
@@ -63,6 +66,7 @@ public class ButtonCustom : Controls.Button
 
     [Category("Disposition")]
     [Description("Position de l'icône par rapport au texte : Left (défaut, le comportement actuel) ou Right (icône à droite du texte).")]
+    /// <summary>Position de l'icône par rapport au texte : Left (défaut, le comportement actuel) ou Right (icône à droite du texte).</summary>
     public IconPosition IconPosition
     {
         get => (IconPosition)GetValue(IconPositionProperty);
@@ -78,6 +82,7 @@ public class ButtonCustom : Controls.Button
         }
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -85,6 +90,7 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -92,6 +98,7 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -101,6 +108,7 @@ public class ButtonCustom : Controls.Button
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -108,6 +116,7 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -115,6 +124,7 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
@@ -122,6 +132,7 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
@@ -129,6 +140,7 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -136,6 +148,7 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -143,6 +156,7 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance CornerRadius.</summary>
     public static readonly DependencyProperty CornerRadiusProperty =
         DependencyProperty.Register(
             nameof(CornerRadius),
@@ -159,6 +173,7 @@ public class ButtonCustom : Controls.Button
     // retombe sur Background : le bouton garde son fond au survol/clic
     // tant qu'on n'a rien demandé d'autre (c'est aussi ce que dit la
     // Vitrine : « Si tu ne le mets pas, le bouton garde son Background »).
+    /// <summary>Identifie la propriété de dépendance HoverBackground.</summary>
     public static readonly DependencyProperty HoverBackgroundProperty =
         DependencyProperty.Register(
             nameof(HoverBackground),
@@ -166,6 +181,7 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null));
 
+    /// <summary>Identifie la propriété de dépendance PressedBackground.</summary>
     public static readonly DependencyProperty PressedBackgroundProperty =
         DependencyProperty.Register(
             nameof(PressedBackground),
@@ -264,6 +280,7 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(false));
 
+    /// <summary>Identifie la propriété de dépendance IsPressedHeld.</summary>
     public static readonly DependencyProperty IsPressedHeldProperty =
         IsPressedHeldPropertyKey.DependencyProperty;
 
@@ -316,6 +333,7 @@ public class ButtonCustom : Controls.Button
 
     [Category("Apparence")]
     [Description("Couleur de l'icône (teinte).")]
+    /// <summary>Couleur de l'icône (teinte).</summary>
     public Brush? IconColor
     {
         get => (Brush?)GetValue(IconColorProperty);
@@ -341,6 +359,7 @@ public class ButtonCustom : Controls.Button
 
     [Category("Comportement")]
     [Description("Chargement en cours : le contenu (icône + texte) est remplacé par un arc qui tourne, et le clic est ignoré tant que c'est vrai.")]
+    /// <summary>Chargement en cours : le contenu (icône + texte) est remplacé par un arc qui tourne, et le clic est ignoré tant que c'est vrai.</summary>
     public bool IsLoading
     {
         get => (bool)GetValue(IsLoadingProperty);
@@ -367,6 +386,7 @@ public class ButtonCustom : Controls.Button
 
     [Category("Apparence")]
     [Description("Couleur de l'arc de chargement (le « logo » qui tourne quand IsLoading est vrai).")]
+    /// <summary>Couleur de l'arc de chargement (le « logo » qui tourne quand IsLoading est vrai).</summary>
     public Brush? LoadingColor
     {
         get => (Brush?)GetValue(LoadingColorProperty);
@@ -376,6 +396,7 @@ public class ButtonCustom : Controls.Button
     #region Propriétés
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -383,6 +404,7 @@ public class ButtonCustom : Controls.Button
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -458,6 +480,7 @@ public class ButtonCustom : Controls.Button
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -465,6 +488,7 @@ public class ButtonCustom : Controls.Button
     }
 
     [Category("Apparence")]
+    /// <summary>CornerRadius.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -561,6 +585,7 @@ public class ButtonCustom : Controls.Button
 
     [Category("Comportement")]
     [Description("Image affichée à gauche du texte (null = pas d'icône).")]
+    /// <summary>Image affichée à gauche du texte (null = pas d'icône).</summary>
     public Media.ImageSource? Icon
     {
         get => (Media.ImageSource?)GetValue(IconProperty);
@@ -569,6 +594,7 @@ public class ButtonCustom : Controls.Button
 
     [Category("Disposition")]
     [Description("Taille (en px) de l'icône, en largeur et en hauteur (carrée).")]
+    /// <summary>Taille (en px) de l'icône, en largeur et en hauteur (carrée).</summary>
     public double IconWidth
     {
         get => (double)GetValue(IconWidthProperty);
@@ -577,6 +603,7 @@ public class ButtonCustom : Controls.Button
 
     [Category("Disposition")]
     [Description("Espacement (en px) entre l'icône et le texte.")]
+    /// <summary>Espacement (en px) entre l'icône et le texte.</summary>
     public double IconSpacing
     {
         get => (double)GetValue(IconSpacingProperty);
@@ -585,6 +612,7 @@ public class ButtonCustom : Controls.Button
 
     #region Constructeur
 
+    /// <summary>ButtonCustom().</summary>
     public ButtonCustom()
     {
         // FIX (2026-11-07) : défauts posés avec SetCurrentValue, pas avec
@@ -670,6 +698,7 @@ public class ButtonCustom : Controls.Button
     private Controls.Image? _iconImage;
     private Controls.ContentPresenter? _contentPresenter;
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -746,6 +775,7 @@ public class ButtonCustom : Controls.Button
     // déclaration) : on passe par OnPropertyChanged pour reposer la
     // marge de la rangée quand elle change (même patron que
     // PaginationCustom pour BorderBrush/BorderThickness).
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
@@ -850,6 +880,7 @@ public class ButtonCustom : Controls.Button
     // Pas de clic pendant le chargement : le bouton est « occupé ».
     // (On ne touche pas à IsEnabled : si l'utilisateur l'avait mis à
     // False, on ne voudrait pas le remettre à True à la fin.)
+    /// <summary>OnClick().</summary>
     protected override void OnClick()
     {
         if (IsLoading) return;

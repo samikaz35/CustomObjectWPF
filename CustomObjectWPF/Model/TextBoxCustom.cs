@@ -115,6 +115,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Affiche le bouton X (effacer) à droite du champ.")]
+    /// <summary>Affiche le bouton X (effacer) à droite du champ.</summary>
     public bool ShowClearButton
     {
         get => (bool)GetValue(ShowClearButtonProperty);
@@ -140,6 +141,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Image du X (effacer).")]
+    /// <summary>Image du X (effacer).</summary>
     public Media.ImageSource? ClearIcon
     {
         get => (Media.ImageSource?)GetValue(ClearIconProperty);
@@ -163,6 +165,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du X (teinte).")]
+    /// <summary>Couleur du X (teinte).</summary>
     public Brush? ClearIconColor
     {
         get => (Brush?)GetValue(ClearIconColorProperty);
@@ -187,6 +190,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du X quand la souris est dessus.")]
+    /// <summary>Couleur du X quand la souris est dessus.</summary>
     public Brush? ClearIconHoverColor
     {
         get => (Brush?)GetValue(ClearIconHoverColorProperty);
@@ -211,6 +215,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond du cercle derrière le X quand la souris est dessus.")]
+    /// <summary>Fond du cercle derrière le X quand la souris est dessus.</summary>
     public Brush? ClearIconHoverBackground
     {
         get => (Brush?)GetValue(ClearIconHoverBackgroundProperty);
@@ -267,6 +272,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(true));
 
+    /// <summary>Identifie la propriété de dépendance IsValid.</summary>
     public static readonly DependencyProperty IsValidProperty =
         IsValidPropertyKey.DependencyProperty;
 
@@ -339,6 +345,7 @@ public class TextBoxCustom : Controls.TextBox
             new PropertyMetadata(true));
 
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -346,6 +353,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -353,6 +361,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -362,6 +371,7 @@ public class TextBoxCustom : Controls.TextBox
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -369,6 +379,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -376,6 +387,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
@@ -383,6 +395,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
@@ -390,6 +403,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -397,6 +411,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -410,6 +425,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
+    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -418,6 +434,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
@@ -426,6 +443,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Texte")]
     [Description("Texte d'aide affiché quand le champ est vide (ex.")]
+    /// <summary>Texte d'aide affiché quand le champ est vide (ex.</summary>
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
@@ -434,6 +452,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
+    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -441,6 +460,7 @@ public class TextBoxCustom : Controls.TextBox
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -448,6 +468,7 @@ public class TextBoxCustom : Controls.TextBox
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -523,6 +544,7 @@ public class TextBoxCustom : Controls.TextBox
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -531,6 +553,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Masque de saisie (regex) : le texte doit matcher le pattern EN ENTIER (le pattern est entouré de ^(?:...)$ en interne, pas besoin de mettre les ancres).")]
+    /// <summary>Masque de saisie (regex) : le texte doit matcher le pattern EN ENTIER (le pattern est entouré de ^(?:...)$ en interne, pas besoin de mettre les ancres).</summary>
     public string? InputMask
     {
         get => (string?)GetValue(InputMaskProperty);
@@ -549,6 +572,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Message affiché sous le champ quand le texte est invalide.")]
+    /// <summary>Message affiché sous le champ quand le texte est invalide.</summary>
     public string? ErrorMessage
     {
         get => (string?)GetValue(ErrorMessageProperty);
@@ -557,6 +581,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le texte est invalide.")]
+    /// <summary>Couleur de la bordure quand le texte est invalide.</summary>
     public Brush? ErrorBorderBrush
     {
         get => (Brush?)GetValue(ErrorBorderBrushProperty);
@@ -565,6 +590,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Épaisseur de la bordure quand le texte est invalide (nouveau v53, P23 : comme ErrorBorderBrush, mais pour l'épaisseur).")]
+    /// <summary>Épaisseur de la bordure quand le texte est invalide (nouveau v53, P23 : comme ErrorBorderBrush, mais pour l'épaisseur).</summary>
     public Thickness? ErrorBorderThickness
     {
         get => (Thickness?)GetValue(ErrorBorderThicknessProperty);
@@ -573,6 +599,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du message d'erreur sous le champ.")]
+    /// <summary>Couleur du message d'erreur sous le champ.</summary>
     public Brush? ErrorForeground
     {
         get => (Brush?)GetValue(ErrorForegroundProperty);
@@ -581,6 +608,7 @@ public class TextBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Affiche ou non le message d'erreur sous le champ.")]
+    /// <summary>Affiche ou non le message d'erreur sous le champ.</summary>
     public bool ShowErrorMessage
     {
         get => (bool)GetValue(ShowErrorMessageProperty);
@@ -591,6 +619,7 @@ public class TextBoxCustom : Controls.TextBox
 
     #region Constructeur
 
+    /// <summary>TextBoxCustom().</summary>
     public TextBoxCustom()
     {
         // Défauts neutres posés avec SetCurrentValue (pas d'affectation
@@ -769,6 +798,7 @@ public class TextBoxCustom : Controls.TextBox
 
     #endregion
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();

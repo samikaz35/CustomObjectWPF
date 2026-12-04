@@ -141,6 +141,7 @@ public class SliderCustom : Slider
             typeof(SliderCustom),
             new PropertyMetadata(null, null, CoerceCornerRadius));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -148,6 +149,7 @@ public class SliderCustom : Slider
             typeof(SliderCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -155,6 +157,7 @@ public class SliderCustom : Slider
             typeof(SliderCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -164,6 +167,7 @@ public class SliderCustom : Slider
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -171,6 +175,7 @@ public class SliderCustom : Slider
             typeof(SliderCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -178,6 +183,7 @@ public class SliderCustom : Slider
             typeof(SliderCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
@@ -185,6 +191,7 @@ public class SliderCustom : Slider
             typeof(SliderCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
@@ -192,6 +199,7 @@ public class SliderCustom : Slider
             typeof(SliderCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -199,6 +207,7 @@ public class SliderCustom : Slider
             typeof(SliderCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -284,6 +293,7 @@ public class SliderCustom : Slider
             typeof(DragCompletedEventHandler),
             typeof(SliderCustom));
 
+    /// <summary>DragCompleted.</summary>
     public event DragCompletedEventHandler DragCompleted
     {
         add => AddHandler(DragCompletedEvent, value);
@@ -296,6 +306,7 @@ public class SliderCustom : Slider
 
     [Category("Apparence")]
     [Description("Couleur de la piste.")]
+    /// <summary>Couleur de la piste.</summary>
     public Brush TrackBrush
     {
         get => (Brush)GetValue(TrackBrushProperty);
@@ -304,6 +315,7 @@ public class SliderCustom : Slider
 
     [Category("Apparence")]
     [Description("Couleur de la pastille.")]
+    /// <summary>Couleur de la pastille.</summary>
     public Brush ThumbBrush
     {
         get => (Brush)GetValue(ThumbBrushProperty);
@@ -312,6 +324,7 @@ public class SliderCustom : Slider
 
     [Category("Disposition")]
     [Description("Diamètre (en px) de la pastille.")]
+    /// <summary>Diamètre (en px) de la pastille.</summary>
     public double ThumbSize
     {
         get => (double)GetValue(ThumbSizeProperty);
@@ -320,6 +333,7 @@ public class SliderCustom : Slider
 
     [Category("Disposition")]
     [Description("Épaisseur (en px) de la piste.")]
+    /// <summary>Épaisseur (en px) de la piste.</summary>
     public double TrackHeight
     {
         get => (double)GetValue(TrackHeightProperty);
@@ -328,6 +342,7 @@ public class SliderCustom : Slider
 
     [Category("Apparence")]
     [Description("Forme de la piste : 0 = rectangle aux coins vifs, petite valeur = coins légèrement arrondis, grande valeur = pilule (défaut).")]
+    /// <summary>Forme de la piste : 0 = rectangle aux coins vifs, petite valeur = coins légèrement arrondis, grande valeur = pilule (défaut).</summary>
     public CornerRadius TrackCornerRadius
     {
         get => (CornerRadius)GetValue(TrackCornerRadiusProperty);
@@ -336,6 +351,7 @@ public class SliderCustom : Slider
 
     [Category("Apparence")]
     [Description("Forme de la pastille : 0 = carré, grande valeur = rond (défaut).")]
+    /// <summary>Forme de la pastille : 0 = carré, grande valeur = rond (défaut).</summary>
     public CornerRadius ThumbCornerRadius
     {
         get => (CornerRadius)GetValue(ThumbCornerRadiusProperty);
@@ -355,6 +371,7 @@ public class SliderCustom : Slider
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -362,6 +379,7 @@ public class SliderCustom : Slider
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -437,6 +455,7 @@ public class SliderCustom : Slider
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -445,6 +464,7 @@ public class SliderCustom : Slider
 
     [Category("Comportement")]
     [Description("Affiche une bulle avec la valeur pendant qu'on glisse la pastille.")]
+    /// <summary>Affiche une bulle avec la valeur pendant qu'on glisse la pastille.</summary>
     public bool ValueTooltip
     {
         get => (bool)GetValue(ValueTooltipProperty);
@@ -453,6 +473,7 @@ public class SliderCustom : Slider
 
     [Category("Comportement")]
     [Description("Format de la valeur dans la bulle (ex.")]
+    /// <summary>Format de la valeur dans la bulle (ex.</summary>
     public string? ValueTooltipFormat
     {
         get => (string?)GetValue(ValueTooltipFormatProperty);
@@ -461,6 +482,7 @@ public class SliderCustom : Slider
 
     [Category("Apparence")]
     [Description("Fond de la bulle de valeur.")]
+    /// <summary>Fond de la bulle de valeur.</summary>
     public Brush ValueTooltipBackground
     {
         get => (Brush)GetValue(ValueTooltipBackgroundProperty);
@@ -469,6 +491,7 @@ public class SliderCustom : Slider
 
     [Category("Apparence")]
     [Description("Couleur du texte de la bulle de valeur.")]
+    /// <summary>Couleur du texte de la bulle de valeur.</summary>
     public Brush ValueTooltipForeground
     {
         get => (Brush)GetValue(ValueTooltipForegroundProperty);
@@ -487,6 +510,7 @@ public class SliderCustom : Slider
 
     #region Constructeur
 
+    /// <summary>SliderCustom().</summary>
     public SliderCustom()
     {
         // Texte noir par défaut (cohérence avec les autres contrôles :
@@ -539,6 +563,7 @@ public class SliderCustom : Slider
         }
     }
 
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
@@ -562,6 +587,7 @@ public class SliderCustom : Slider
         }
     }
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -607,6 +633,7 @@ public class SliderCustom : Slider
         PositionThumb();
     }
 
+    /// <summary>OnValueChanged(double, double).</summary>
     protected override void OnValueChanged(double oldValue, double newValue)
     {
         base.OnValueChanged(oldValue, newValue);
@@ -618,6 +645,7 @@ public class SliderCustom : Slider
         }
     }
 
+    /// <summary>OnRenderSizeChanged(SizeChangedInfo).</summary>
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
         base.OnRenderSizeChanged(sizeInfo);

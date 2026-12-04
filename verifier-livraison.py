@@ -1099,14 +1099,16 @@ def etape3_balayage(ctx, res):
 
 
 def etape4_parite_uilanguage(ctx, res):
-    common = ctx.model_dir / "Common.cs"
-    if not common.is_file():
-        res.echec("CustomObjectWPF/Model/Common.cs introuvable")
-        return
-    texte = strip_cs_comments(read_sig(common))
-    m = re.search(r"class\s+StringTable\b", texte)
-    if not m:
-        res.echec("StringTable introuvable dans Common.cs")
+    # StringTable vit dans Langues.cs depuis le découpage de
+    # Common.cs (v59) ; on la cherche dans les fichiers Model/*.cs.
+    texte = None
+    for cand in sorted(ctx.model_dir.glob("*.cs")):
+        corps = strip_cs_comments(read_sig(cand))
+        if re.search(r"class\s+StringTable\b", corps):
+            texte = corps
+            break
+    if texte is None:
+        res.echec("StringTable introuvable dans Model/*.cs")
         return
     tables = {}
     for nom in ("Fr", "En", "De", "Es"):

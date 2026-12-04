@@ -55,6 +55,9 @@
          BuildThumbTemplate(). -->
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <Style TargetType="{x:Type local:RangeSliderCustom}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinWidth" Value="160"/>
+        <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:RangeSliderCustom}">

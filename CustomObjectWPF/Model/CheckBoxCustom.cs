@@ -48,6 +48,7 @@ public class CheckBoxCustom : Controls.CheckBox
     }
     #region Dependency Properties
 
+    /// <summary>Identifie la propriété de dépendance CornerRadius.</summary>
     public static readonly DependencyProperty CornerRadiusProperty =
         DependencyProperty.Register(
             nameof(CornerRadius),
@@ -55,6 +56,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(new CornerRadius(0)));
 
+    /// <summary>Identifie la propriété de dépendance BorderHover.</summary>
     public static readonly DependencyProperty BorderHoverProperty =
         DependencyProperty.Register(
             nameof(BorderHover),
@@ -63,6 +65,7 @@ public class CheckBoxCustom : Controls.CheckBox
             new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF2997DE"))));
 
+    /// <summary>Identifie la propriété de dépendance CheckColor.</summary>
     public static readonly DependencyProperty CheckColorProperty =
         DependencyProperty.Register(
             nameof(CheckColor),
@@ -110,6 +113,7 @@ public class CheckBoxCustom : Controls.CheckBox
         return double.IsFinite(v) ? Math.Max(0, v) : 5.0;
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -117,6 +121,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -124,6 +129,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -133,6 +139,7 @@ public class CheckBoxCustom : Controls.CheckBox
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -140,6 +147,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -147,6 +155,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
@@ -154,6 +163,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
@@ -161,6 +171,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -168,6 +179,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -180,6 +192,7 @@ public class CheckBoxCustom : Controls.CheckBox
     #region Propriétés
 
     [Category("Apparence")]
+    /// <summary>CornerRadius.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -187,6 +200,7 @@ public class CheckBoxCustom : Controls.CheckBox
     }
 
     [Category("Comportement")]
+    /// <summary>BorderHover.</summary>
     public Brush BorderHover
     {
         get => (Brush)GetValue(BorderHoverProperty);
@@ -194,6 +208,7 @@ public class CheckBoxCustom : Controls.CheckBox
     }
 
     [Category("Apparence")]
+    /// <summary>CheckColor.</summary>
     public Brush CheckColor
     {
         get => (Brush)GetValue(CheckColorProperty);
@@ -202,6 +217,7 @@ public class CheckBoxCustom : Controls.CheckBox
 
     [Category("Disposition")]
     [Description("Taille (côté, en px) de la case.")]
+    /// <summary>Taille (côté, en px) de la case.</summary>
     public double BoxSize
     {
         get => (double)GetValue(BoxSizeProperty);
@@ -210,6 +226,7 @@ public class CheckBoxCustom : Controls.CheckBox
 
     [Category("Disposition")]
     [Description("Espacement horizontal (en px) entre la case et le libellé.")]
+    /// <summary>Espacement horizontal (en px) entre la case et le libellé.</summary>
     public double BoxSpacing
     {
         get => (double)GetValue(BoxSpacingProperty);
@@ -217,6 +234,7 @@ public class CheckBoxCustom : Controls.CheckBox
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -224,6 +242,7 @@ public class CheckBoxCustom : Controls.CheckBox
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -299,6 +318,7 @@ public class CheckBoxCustom : Controls.CheckBox
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -313,6 +333,7 @@ public class CheckBoxCustom : Controls.CheckBox
     // (v54, lot G : ThemeForegroundFallback, Common.cs).
     private readonly ThemeForegroundFallback _themeForeground;
 
+    /// <summary>CheckBoxCustom().</summary>
     public CheckBoxCustom()
     {
         // V1 (v53) : le libellé suit le thème (blanc en sombre, noir
@@ -381,6 +402,7 @@ public class CheckBoxCustom : Controls.CheckBox
     // entier : le libellé à côté reste net et lisible.
     private Border? _glowBox;
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();

@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -26,6 +29,7 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public class ColorToBrushConverter : IValueConverter
 {
+    /// <summary>Convert(object, Type, object, CultureInfo).</summary>
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is Media.Color couleur)
@@ -37,6 +41,7 @@ public class ColorToBrushConverter : IValueConverter
         return Media.Brushes.Transparent;
     }
 
+    /// <summary>ConvertBack(object, Type, object, CultureInfo).</summary>
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
@@ -50,6 +55,7 @@ public class ColorToBrushConverter : IValueConverter
 /// </summary>
 public class ColorToHexConverter : IValueConverter
 {
+    /// <summary>Convert(object, Type, object, CultureInfo).</summary>
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         if (value is Media.Color couleur)
@@ -57,6 +63,7 @@ public class ColorToHexConverter : IValueConverter
         return string.Empty;
     }
 
+    /// <summary>ConvertBack(object, Type, object, CultureInfo).</summary>
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
@@ -69,6 +76,7 @@ public class ColorToHexConverter : IValueConverter
 /// </summary>
 public class ColorChangedEventArgs : RoutedEventArgs
 {
+    /// <summary>ColorChangedEventArgs(RoutedEvent, Color, Color).</summary>
     public ColorChangedEventArgs(RoutedEvent routedEvent, Media.Color ancienneCouleur, Media.Color nouvelleCouleur)
         : base(routedEvent)
     {
@@ -76,11 +84,14 @@ public class ColorChangedEventArgs : RoutedEventArgs
         NewColor = nouvelleCouleur;
     }
 
+    /// <summary>OldColor.</summary>
     public Media.Color OldColor { get; }
 
+    /// <summary>NewColor.</summary>
     public Media.Color NewColor { get; }
 }
 
+/// <summary>ColorChangedEventHandler.</summary>
 public delegate void ColorChangedEventHandler(object sender, ColorChangedEventArgs e);
 
 /// <summary>
@@ -92,6 +103,7 @@ public delegate void ColorChangedEventHandler(object sender, ColorChangedEventAr
 /// </summary>
 public class ColorConfirmedEventArgs : RoutedEventArgs
 {
+    /// <summary>ColorConfirmedEventArgs(RoutedEvent, Color, Color, bool, bool).</summary>
     public ColorConfirmedEventArgs(
         RoutedEvent routedEvent,
         Media.Color ancienneCouleur,
@@ -106,15 +118,20 @@ public class ColorConfirmedEventArgs : RoutedEventArgs
         IsEmpty = nouveauVide;
     }
 
+    /// <summary>OldColor.</summary>
     public Media.Color OldColor { get; }
 
+    /// <summary>NewColor.</summary>
     public Media.Color NewColor { get; }
 
+    /// <summary>OldIsEmpty.</summary>
     public bool OldIsEmpty { get; }
 
+    /// <summary>IsEmpty.</summary>
     public bool IsEmpty { get; }
 }
 
+/// <summary>ColorConfirmedEventHandler.</summary>
 public delegate void ColorConfirmedEventHandler(object sender, ColorConfirmedEventArgs e);
 
 /// <summary>
@@ -274,7 +291,7 @@ public class ColorPickerCustom : Control
             new FrameworkPropertyMetadata(
                 false,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                null,
+                OnIsEmptyChanged,
                 CoerceIsEmpty));
 
     /// <summary>
@@ -460,6 +477,7 @@ public class ColorPickerCustom : Control
         if (d is ColorPickerCustom picker) picker.RefreshPresets();
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -467,6 +485,7 @@ public class ColorPickerCustom : Control
             typeof(ColorPickerCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -474,6 +493,7 @@ public class ColorPickerCustom : Control
             typeof(ColorPickerCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -512,6 +532,7 @@ public class ColorPickerCustom : Control
             typeof(ColorPickerCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -519,6 +540,7 @@ public class ColorPickerCustom : Control
             typeof(ColorPickerCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -543,6 +565,7 @@ public class ColorPickerCustom : Control
 
     [Category("Données")]
     [Description("La couleur choisie.")]
+    /// <summary>La couleur choisie.</summary>
     public Media.Color SelectedColor
     {
         get => (Media.Color)GetValue(SelectedColorProperty);
@@ -551,6 +574,7 @@ public class ColorPickerCustom : Control
 
     [Category("Comportement")]
     [Description("La palette de couleurs prédéfinies (cliquables dans la Popup).")]
+    /// <summary>La palette de couleurs prédéfinies (cliquables dans la Popup).</summary>
     public ObservableCollection<Media.Color>? PresetColors
     {
         get => (ObservableCollection<Media.Color>?)GetValue(PresetColorsProperty);
@@ -559,6 +583,7 @@ public class ColorPickerCustom : Control
 
     [Category("Données")]
     [Description("La Popup est-elle ouverte ? (lecture/écriture en code/XAML).")]
+    /// <summary>La Popup est-elle ouverte ? (lecture/écriture en code/XAML).</summary>
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
@@ -567,6 +592,7 @@ public class ColorPickerCustom : Control
 
     [Category("Comportement")]
     [Description("Autorise l'état « aucune couleur » (nouveau v56).")]
+    /// <summary>Autorise l'état « aucune couleur » (nouveau v56).</summary>
     public bool AllowEmpty
     {
         get => (bool)GetValue(AllowEmptyProperty);
@@ -575,6 +601,7 @@ public class ColorPickerCustom : Control
 
     [Category("Comportement")]
     [Description("Vrai = aucune couleur n'est choisie (nouveau v56).")]
+    /// <summary>Vrai = aucune couleur n'est choisie (nouveau v56).</summary>
     public bool IsEmpty
     {
         get => (bool)GetValue(IsEmptyProperty);
@@ -583,6 +610,7 @@ public class ColorPickerCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ (et de la Popup).")]
+    /// <summary>Coins arrondis du champ (et de la Popup).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -591,6 +619,7 @@ public class ColorPickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier) ou quand la Popup est ouverte.")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier) ou quand la Popup est ouverte.</summary>
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
@@ -599,6 +628,7 @@ public class ColorPickerCustom : Control
 
     [Category("Texte")]
     [Description("Texte d'aide du champ Hex, dans la Popup (ex.")]
+    /// <summary>Texte d'aide du champ Hex, dans la Popup (ex.</summary>
     public string HexWatermark
     {
         get => (string)GetValue(HexWatermarkProperty);
@@ -607,6 +637,7 @@ public class ColorPickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte d'aide du champ Hex.")]
+    /// <summary>Couleur du texte d'aide du champ Hex.</summary>
     public Brush HexWatermarkColor
     {
         get => (Brush)GetValue(HexWatermarkColorProperty);
@@ -615,6 +646,7 @@ public class ColorPickerCustom : Control
 
     [Category("Comportement")]
     [Description("Langue des textes du contrôle (« Aucune couleur », « Copier » / « Copié ! », lettres R / V / B des curseurs) : une étiquette BCP 47 (\"fr-FR\", \"en-US\", \"de-DE\", \"es-ES\"...).")]
+    /// <summary>Langue des textes du contrôle (« Aucune couleur », « Copier » / « Copié ! », lettres R / V / B des curseurs) : une étiquette BCP 47 ("fr-FR", "en-US", "de-DE", "es-ES"...).</summary>
     public string UiLanguage
     {
         get => (string)GetValue(UiLanguageProperty);
@@ -623,6 +655,7 @@ public class ColorPickerCustom : Control
 
     [Category("Apparence")]
     [Description("Fond du cadre du dropdown (la boîte autour de la palette, des curseurs et du champ Hex).")]
+    /// <summary>Fond du cadre du dropdown (la boîte autour de la palette, des curseurs et du champ Hex).</summary>
     public Brush? DropdownBackground
     {
         get => (Brush?)GetValue(DropdownBackgroundProperty);
@@ -631,6 +664,7 @@ public class ColorPickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure du cadre du dropdown.")]
+    /// <summary>Couleur de la bordure du cadre du dropdown.</summary>
     public Brush? DropdownBorderBrush
     {
         get => (Brush?)GetValue(DropdownBorderBrushProperty);
@@ -639,6 +673,7 @@ public class ColorPickerCustom : Control
 
     [Category("Apparence")]
     [Description("Épaisseur de la bordure du cadre du dropdown.")]
+    /// <summary>Épaisseur de la bordure du cadre du dropdown.</summary>
     public Thickness DropdownBorderThickness
     {
         get => (Thickness)GetValue(DropdownBorderThicknessProperty);
@@ -647,6 +682,7 @@ public class ColorPickerCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du cadre du dropdown.")]
+    /// <summary>Coins arrondis du cadre du dropdown.</summary>
     public CornerRadius? DropdownCornerRadius
     {
         get => (CornerRadius?)GetValue(DropdownCornerRadiusProperty);
@@ -655,6 +691,7 @@ public class ColorPickerCustom : Control
 
     [Category("Disposition")]
     [Description("Taille des pastilles de la palette (carrés cliquables), en px.")]
+    /// <summary>Taille des pastilles de la palette (carrés cliquables), en px.</summary>
     public double PresetSwatchSize
     {
         get => (double)GetValue(PresetSwatchSizeProperty);
@@ -663,6 +700,7 @@ public class ColorPickerCustom : Control
 
     [Category("Disposition")]
     [Description("Espacement autour de chaque pastille de la palette, en px.")]
+    /// <summary>Espacement autour de chaque pastille de la palette, en px.</summary>
     public double PresetSwatchSpacing
     {
         get => (double)GetValue(PresetSwatchSpacingProperty);
@@ -671,6 +709,7 @@ public class ColorPickerCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis des pastilles de la palette.")]
+    /// <summary>Coins arrondis des pastilles de la palette.</summary>
     public CornerRadius PresetSwatchCornerRadius
     {
         get => (CornerRadius)GetValue(PresetSwatchCornerRadiusProperty);
@@ -679,6 +718,7 @@ public class ColorPickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure des pastilles de la palette.")]
+    /// <summary>Couleur de la bordure des pastilles de la palette.</summary>
     public Brush? PresetSwatchBorderBrush
     {
         get => (Brush?)GetValue(PresetSwatchBorderBrushProperty);
@@ -687,6 +727,7 @@ public class ColorPickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure d'une pastille de la palette quand la souris est dessus.")]
+    /// <summary>Couleur de la bordure d'une pastille de la palette quand la souris est dessus.</summary>
     public Brush? PresetSwatchHoverBorderBrush
     {
         get => (Brush?)GetValue(PresetSwatchHoverBorderBrushProperty);
@@ -694,6 +735,7 @@ public class ColorPickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -701,6 +743,7 @@ public class ColorPickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -708,6 +751,7 @@ public class ColorPickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -716,6 +760,7 @@ public class ColorPickerCustom : Control
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -724,6 +769,7 @@ public class ColorPickerCustom : Control
 
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
+    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -732,6 +778,7 @@ public class ColorPickerCustom : Control
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -762,6 +809,7 @@ public class ColorPickerCustom : Control
 
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
+    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -783,6 +831,7 @@ public class ColorPickerCustom : Control
     public static readonly RoutedEvent ColorChangedEvent = EventManager.RegisterRoutedEvent(
         nameof(ColorChanged), RoutingStrategy.Bubble, typeof(ColorChangedEventHandler), typeof(ColorPickerCustom));
 
+    /// <summary>ColorChanged.</summary>
     public event ColorChangedEventHandler ColorChanged
     {
         add => AddHandler(ColorChangedEvent, value);
@@ -816,6 +865,7 @@ public class ColorPickerCustom : Control
     public static readonly RoutedEvent ColorConfirmedEvent = EventManager.RegisterRoutedEvent(
         nameof(ColorConfirmed), RoutingStrategy.Bubble, typeof(ColorConfirmedEventHandler), typeof(ColorPickerCustom));
 
+    /// <summary>ColorConfirmed.</summary>
     public event ColorConfirmedEventHandler ColorConfirmed
     {
         add => AddHandler(ColorConfirmedEvent, value);
@@ -834,6 +884,7 @@ public class ColorPickerCustom : Control
             typeof(RoutedEventHandler),
             typeof(ColorPickerCustom));
 
+    /// <summary>DropDownOpened.</summary>
     public event RoutedEventHandler DropDownOpened
     {
         add => AddHandler(DropDownOpenedEvent, value);
@@ -854,6 +905,7 @@ public class ColorPickerCustom : Control
             typeof(RoutedEventHandler),
             typeof(ColorPickerCustom));
 
+    /// <summary>DropDownClosed.</summary>
     public event RoutedEventHandler DropDownClosed
     {
         add => AddHandler(DropDownClosedEvent, value);
@@ -932,6 +984,7 @@ public class ColorPickerCustom : Control
 
     #region Constructeur
 
+    /// <summary>ColorPickerCustom().</summary>
     public ColorPickerCustom()
     {
         // Mêmes défauts classiques que les autres champs (fond blanc,
@@ -1002,6 +1055,19 @@ public class ColorPickerCustom : Control
 
     #region Callbacks
 
+    // Accessibilité (UIA) : l'état vide change la valeur exposée
+    // (hexadécimal <-> vide) ; on lève le changement de valeur.
+    private static void OnIsEmptyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ColorPickerCustom picker)
+        {
+            string hex = ToHex(picker.SelectedColor);
+            picker.LeverChangementValeurUIA(
+                (bool)e.OldValue ? string.Empty : hex,
+                (bool)e.NewValue ? string.Empty : hex);
+        }
+    }
+
     private static void OnSelectedColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ColorPickerCustom picker)
@@ -1013,9 +1079,13 @@ public class ColorPickerCustom : Control
             // v56) : pastille, curseur, Hex ou code, tout passe par
             // ici. Pendant la restauration d'Échap, on laisse
             // AnnulerEtFermer reposer l'état vide d'ouverture.
+            bool etaitVide = picker.IsEmpty;
             if (picker.IsEmpty && !picker._restauration)
                 picker.SetCurrentValue(IsEmptyProperty, false);
             if (!SilentUpdate.IsSilent) picker.RaiseEvent(new ColorChangedEventArgs(ColorChangedEvent, ancienne, nouvelle));
+            // Accessibilité (UIA) : si l'état vide vient de tomber,
+            // OnIsEmptyChanged a déjà levé la transition vide -> hex.
+            if (!etaitVide) picker.LeverChangementValeurUIA(ToHex(ancienne), ToHex(nouvelle));
         }
     }
 
@@ -1045,6 +1115,7 @@ public class ColorPickerCustom : Control
     private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not ColorPickerCustom picker) return;
+        picker.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
         if ((bool)e.NewValue)
         {
             picker._couleurOuverture = picker.SelectedColor;
@@ -1537,12 +1608,37 @@ public class ColorPickerCustom : Control
     // de langue de l'app hôte) : les textes suivent, comme au
     // changement de UiLanguage (v57). RefreshLangueUi garde ses
     // champs null (template pas encore appliqué).
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) RefreshLangueUi();
     }
 
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new ColorPickerCustomAutomationPeer(this);
+
+    // Accessibilité (UIA) : lève le changement de valeur pour les
+    // clients d'accessibilité, seulement si un client écoute.
+    private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
+    }
+
+    // Accessibilité (UIA) : lève le changement d'état
+    // ouvert/fermé pour les clients d'accessibilité.
+    private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+            etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
+            estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1727,6 +1823,7 @@ public class ColorPickerCustom : Control
         }
     }
 
+    /// <summary>OnKeyDown(KeyEventArgs).</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -1859,4 +1956,74 @@ public class ColorPickerCustom : Control
 
     #endregion
 
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="ColorPickerCustom"/> :
+/// motif ExpandCollapse (ouverture de la palette) et motif Value
+/// (couleur au format hexadécimal, vide si IsEmpty). SetValue
+/// accepte un hexadécimal (voir TryParseHex) ; une valeur vide
+/// pose l'état vide si AllowEmpty, sinon elle est refusée.
+/// </summary>
+public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider
+{
+    /// <summary>Crée le peer pour le ColorPicker donné.</summary>
+    public ColorPickerCustomAutomationPeer(ColorPickerCustom owner) : base(owner) { }
+
+    private ColorPickerCustom Controle => (ColorPickerCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ComboBox;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(ColorPickerCustom);
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    public ExpandCollapseState ExpandCollapseState => Controle.IsDropDownOpen
+        ? ExpandCollapseState.Expanded
+        : ExpandCollapseState.Collapsed;
+
+    /// <inheritdoc/>
+    public void Expand()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.IsDropDownOpen = true;
+    }
+
+    /// <inheritdoc/>
+    public void Collapse()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.IsDropDownOpen = false;
+    }
+
+    /// <inheritdoc/>
+    public bool IsReadOnly => !Controle.IsEnabled;
+
+    /// <inheritdoc/>
+    public string Value => Controle.IsEmpty ? string.Empty : ColorPickerCustom.ToHex(Controle.SelectedColor);
+
+    /// <inheritdoc/>
+    public void SetValue(string value)
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            if (Controle.AllowEmpty)
+            {
+                Controle.IsEmpty = true;
+                return;
+            }
+            throw new ArgumentException("Valeur vide refusée : AllowEmpty est faux.", nameof(value));
+        }
+        if (ColorPickerCustom.TryParseHex(value, out Media.Color couleur))
+        {
+            Controle.SelectedColor = couleur;
+            return;
+        }
+        throw new ArgumentException("Couleur hexadécimale invalide.", nameof(value));
+    }
 }

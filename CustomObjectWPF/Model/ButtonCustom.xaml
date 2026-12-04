@@ -36,6 +36,9 @@
     <SolidColorBrush x:Key="SelectedDefaultBackground" Color="#FF00D1FF"/>
 
     <Style TargetType="{x:Type local:ButtonCustom}" BasedOn="{StaticResource {x:Type Button}}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinWidth" Value="75"/>
+        <Setter Property="Content" Value="Button"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ButtonCustom}">

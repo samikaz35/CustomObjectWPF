@@ -20,6 +20,7 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public class DataChangedEventArgs : EventArgs
 {
+    /// <summary>DataChangedEventArgs(DependencyObject, string?, string?, string?).</summary>
     public DataChangedEventArgs(DependencyObject element, string? name, string? oldValue, string? newValue)
     {
         Element = element;
@@ -28,9 +29,13 @@ public class DataChangedEventArgs : EventArgs
         NewValue = newValue;
     }
 
+    /// <summary>Element.</summary>
     public DependencyObject Element { get; }
+    /// <summary>Name.</summary>
     public string? Name { get; }
+    /// <summary>OldValue.</summary>
     public string? OldValue { get; }
+    /// <summary>NewValue.</summary>
     public string? NewValue { get; }
 }
 
@@ -138,12 +143,14 @@ public static class DataHelper
             typeof(DataHelper),
             new PropertyMetadata(null, OnDataChanged));
 
+    /// <summary>GetData(DependencyObject).</summary>
     public static string? GetData(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
         return (string?)element.GetValue(DataProperty);
     }
 
+    /// <summary>SetData(DependencyObject, string?).</summary>
     public static void SetData(DependencyObject element, string? value)
     {
         ArgumentNullException.ThrowIfNull(element);

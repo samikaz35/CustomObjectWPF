@@ -26,8 +26,11 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public enum DividerLineStyle
 {
+    /// <summary>Solid.</summary>
     Solid,   // Trait plein (défaut)
+    /// <summary>Dashed.</summary>
     Dashed,  // Tirets
+    /// <summary>Dotted.</summary>
     Dotted   // Pointillés
 }
 
@@ -163,6 +166,7 @@ public class DividerCustom : Separator
 
     [Category("Disposition")]
     [Description("L'orientation du trait : Horizontal (défaut, le trait traverse la largeur) ou Vertical (le trait traverse la hauteur).")]
+    /// <summary>L'orientation du trait : Horizontal (défaut, le trait traverse la largeur) ou Vertical (le trait traverse la hauteur).</summary>
     public Controls.Orientation Orientation
     {
         get => (Controls.Orientation)GetValue(OrientationProperty);
@@ -183,6 +187,7 @@ public class DividerCustom : Separator
 
     [Category("Disposition")]
     [Description("L'épaisseur du trait, en px.")]
+    /// <summary>L'épaisseur du trait, en px.</summary>
     public double Thickness
     {
         get => (double)GetValue(ThicknessProperty);
@@ -203,6 +208,7 @@ public class DividerCustom : Separator
 
     [Category("Apparence")]
     [Description("La couleur du trait.")]
+    /// <summary>La couleur du trait.</summary>
     public Brush? LineBrush
     {
         get => (Brush?)GetValue(LineBrushProperty);
@@ -224,6 +230,7 @@ public class DividerCustom : Separator
 
     [Category("Données")]
     [Description("Le style du trait : Solid (plein, défaut), Dashed (tirets) ou Dotted (pointillés).")]
+    /// <summary>Le style du trait : Solid (plein, défaut), Dashed (tirets) ou Dotted (pointillés).</summary>
     public DividerLineStyle LineStyle
     {
         get => (DividerLineStyle)GetValue(LineStyleProperty);
@@ -254,6 +261,7 @@ public class DividerCustom : Separator
 
     [Category("Comportement")]
     [Description("Motif de ligne personnalisé, en texte (ex.")]
+    /// <summary>Motif de ligne personnalisé, en texte (ex.</summary>
     public string? LinePattern
     {
         get => (string?)GetValue(LinePatternProperty);
@@ -278,6 +286,7 @@ public class DividerCustom : Separator
 
     [Category("Données")]
     [Description("Le texte affiché au milieu du trait (ex.")]
+    /// <summary>Le texte affiché au milieu du trait (ex.</summary>
     public string? Text
     {
         get => (string?)GetValue(TextProperty);
@@ -298,6 +307,7 @@ public class DividerCustom : Separator
 
     [Category("Apparence")]
     [Description("La couleur du texte.")]
+    /// <summary>La couleur du texte.</summary>
     public Brush? TextForeground
     {
         get => (Brush?)GetValue(TextForegroundProperty);
@@ -320,6 +330,7 @@ public class DividerCustom : Separator
 
     [Category("Disposition")]
     [Description("Espacement entre le texte et les bouts du trait, en px, dans le sens du trait.")]
+    /// <summary>Espacement entre le texte et les bouts du trait, en px, dans le sens du trait.</summary>
     public double TextSpacing
     {
         get => (double)GetValue(TextSpacingProperty);
@@ -342,6 +353,7 @@ public class DividerCustom : Separator
 
     [Category("Apparence")]
     [Description("Coins arrondis de la pastille de texte.")]
+    /// <summary>Coins arrondis de la pastille de texte.</summary>
     public CornerRadius TextCornerRadius
     {
         get => (CornerRadius)GetValue(TextCornerRadiusProperty);
@@ -367,6 +379,7 @@ public class DividerCustom : Separator
 
     [Category("Apparence")]
     [Description("Coins arrondis de la zone de texte (nouveau v58, demande de Samuel : « ça devrait arrondir la zone de texte ») : pilote la pastille de texte, comme le CornerRadius des autres contrôles.")]
+    /// <summary>Coins arrondis de la zone de texte (nouveau v58, demande de Samuel : « ça devrait arrondir la zone de texte ») : pilote la pastille de texte, comme le CornerRadius des autres contrôles.</summary>
     public CornerRadius? CornerRadius
     {
         get => (CornerRadius?)GetValue(CornerRadiusProperty);
@@ -410,6 +423,7 @@ public class DividerCustom : Separator
 
     [Category("Apparence")]
     [Description("Fond de la pastille de texte.")]
+    /// <summary>Fond de la pastille de texte.</summary>
     public Brush? TextBackground
     {
         get => (Brush?)GetValue(TextBackgroundProperty);
@@ -439,6 +453,7 @@ public class DividerCustom : Separator
 
     [Category("Comportement")]
     [Description("Espace vide (en px) entre le fond de la pastille de texte et le trait, de chaque côté.")]
+    /// <summary>Espace vide (en px) entre le fond de la pastille de texte et le trait, de chaque côté.</summary>
     public double TextLineGap
     {
         get => (double)GetValue(TextLineGapProperty);
@@ -469,6 +484,7 @@ public class DividerCustom : Separator
 
     [Category("Disposition")]
     [Description("La marge autour du séparateur (l'espace vide entre le trait et ce qui l'entoure).")]
+    /// <summary>La marge autour du séparateur (l'espace vide entre le trait et ce qui l'entoure).</summary>
     public WPF.Thickness Spacing
     {
         get => (WPF.Thickness)GetValue(SpacingProperty);
@@ -480,6 +496,7 @@ public class DividerCustom : Separator
     // BadgeForeground, BadgeBorderBrush, BadgeBorderThickness) et le
     // rendu (EnsureBadge / RefreshBadge) ont été retirés.
 
+    /// <summary>DividerCustom().</summary>
     public DividerCustom()
     {
         // Background = le fond de la pastille de texte (RA5.3 +
@@ -535,6 +552,7 @@ public class DividerCustom : Separator
     private Border? _textBorder;
     private TextBlock? _textPart;
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -588,6 +606,7 @@ public class DividerCustom : Separator
     // (Orientation, elle, a le sien — voir la DP) : on passe par
     // OnPropertyChanged (même pattern que RatingCustom pour
     // BorderBrush / BorderThickness).
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);

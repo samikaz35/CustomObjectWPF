@@ -165,6 +165,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond du cercle derrière la loupe quand la souris est dessus.")]
+    /// <summary>Fond du cercle derrière la loupe quand la souris est dessus.</summary>
     public Brush? SearchIconHoverBackground
     {
         get => (Brush?)GetValue(SearchIconHoverBackgroundProperty);
@@ -190,6 +191,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond du cercle derrière le X quand la souris est dessus.")]
+    /// <summary>Fond du cercle derrière le X quand la souris est dessus.</summary>
     public Brush? ClearIconHoverBackground
     {
         get => (Brush?)GetValue(ClearIconHoverBackgroundProperty);
@@ -250,6 +252,7 @@ public class SearchBoxCustom : Controls.TextBox
             new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -257,6 +260,7 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(SearchBoxCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -264,6 +268,7 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(SearchBoxCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -699,6 +704,7 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(SearchBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -706,6 +712,7 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(SearchBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -719,6 +726,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
+    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -727,6 +735,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
@@ -735,6 +744,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la loupe (teinte de l'image intégrée).")]
+    /// <summary>Couleur de la loupe (teinte de l'image intégrée).</summary>
     public Brush IconColor
     {
         get => (Brush)GetValue(IconColorProperty);
@@ -743,6 +753,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la loupe quand la souris est dessus.")]
+    /// <summary>Couleur de la loupe quand la souris est dessus.</summary>
     public Brush IconHoverColor
     {
         get => (Brush)GetValue(IconHoverColorProperty);
@@ -751,6 +762,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du X (effacer), teinte de l'image intégrée.")]
+    /// <summary>Couleur du X (effacer), teinte de l'image intégrée.</summary>
     public Brush ClearIconColor
     {
         get => (Brush)GetValue(ClearIconColorProperty);
@@ -759,6 +771,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du X quand la souris est dessus.")]
+    /// <summary>Couleur du X quand la souris est dessus.</summary>
     public Brush ClearIconHoverColor
     {
         get => (Brush)GetValue(ClearIconHoverColorProperty);
@@ -767,6 +780,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Image de la loupe.")]
+    /// <summary>Image de la loupe.</summary>
     public Media.ImageSource SearchIcon
     {
         get => (Media.ImageSource)GetValue(SearchIconProperty);
@@ -775,6 +789,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Image du X (effacer).")]
+    /// <summary>Image du X (effacer).</summary>
     public Media.ImageSource ClearIcon
     {
         get => (Media.ImageSource)GetValue(ClearIconProperty);
@@ -783,6 +798,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Texte")]
     [Description("Texte d'aide affiché quand le champ est vide (ex.")]
+    /// <summary>Texte d'aide affiché quand le champ est vide (ex.</summary>
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
@@ -791,6 +807,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
+    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -798,6 +815,7 @@ public class SearchBoxCustom : Controls.TextBox
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -805,6 +823,7 @@ public class SearchBoxCustom : Controls.TextBox
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -812,6 +831,7 @@ public class SearchBoxCustom : Controls.TextBox
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -822,6 +842,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Données")]
     [Description("La liste des éléments à proposer en suggestion pendant qu'on tape.")]
+    /// <summary>La liste des éléments à proposer en suggestion pendant qu'on tape.</summary>
     public System.Collections.IEnumerable ItemsSource
     {
         get => (System.Collections.IEnumerable)GetValue(ItemsSourceProperty);
@@ -830,6 +851,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Données")]
     [Description("Chemin de la propriété à afficher pour chaque suggestion (ex.")]
+    /// <summary>Chemin de la propriété à afficher pour chaque suggestion (ex.</summary>
     public string DisplayMemberPath
     {
         get => (string)GetValue(DisplayMemberPathProperty);
@@ -838,6 +860,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Comment le texte tapé filtre les suggestions : Contains (défaut : la suggestion contient le texte) ou StartsWith (la suggestion commence par le texte).")]
+    /// <summary>Comment le texte tapé filtre les suggestions : Contains (défaut : la suggestion contient le texte) ou StartsWith (la suggestion commence par le texte).</summary>
     public AutoCompleteFilterMode FilterMode
     {
         get => (AutoCompleteFilterMode)GetValue(FilterModeProperty);
@@ -846,6 +869,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Nombre max de suggestions affichées.")]
+    /// <summary>Nombre max de suggestions affichées.</summary>
     public int MaxSuggestions
     {
         get => (int)GetValue(MaxSuggestionsProperty);
@@ -854,6 +878,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Données")]
     [Description("La liste de suggestions est-elle ouverte ? (lecture/écriture en code/XAML, comme IsDropDownOpen du ComboBoxCustom.)")]
+    /// <summary>La liste de suggestions est-elle ouverte ? (lecture/écriture en code/XAML, comme IsDropDownOpen du ComboBoxCustom.)</summary>
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
@@ -862,6 +887,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Disposition")]
     [Description("Hauteur max de la liste de suggestions (au-delà, elle défile).")]
+    /// <summary>Hauteur max de la liste de suggestions (au-delà, elle défile).</summary>
     public double MaxDropDownHeight
     {
         get => (double)GetValue(MaxDropDownHeightProperty);
@@ -870,6 +896,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond d'une suggestion dans la liste.")]
+    /// <summary>Fond d'une suggestion dans la liste.</summary>
     public Brush SuggestionBackground
     {
         get => (Brush)GetValue(SuggestionBackgroundProperty);
@@ -878,6 +905,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du texte d'une suggestion dans la liste.")]
+    /// <summary>Couleur du texte d'une suggestion dans la liste.</summary>
     public Brush SuggestionForeground
     {
         get => (Brush)GetValue(SuggestionForegroundProperty);
@@ -886,6 +914,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond de la suggestion surlignée (flèches / souris) dans la liste.")]
+    /// <summary>Fond de la suggestion surlignée (flèches / souris) dans la liste.</summary>
     public Brush SelectedSuggestionBackground
     {
         get => (Brush)GetValue(SelectedSuggestionBackgroundProperty);
@@ -894,6 +923,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du texte de la suggestion surlignée dans la liste.")]
+    /// <summary>Couleur du texte de la suggestion surlignée dans la liste.</summary>
     public Brush SelectedSuggestionForeground
     {
         get => (Brush)GetValue(SelectedSuggestionForegroundProperty);
@@ -904,6 +934,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond du cadre du dropdown (la boite autour de la liste) ET des items (v53, P13 : avant, les items gardaient SuggestionBackground même quand on posait cette couleur).")]
+    /// <summary>Fond du cadre du dropdown (la boite autour de la liste) ET des items (v53, P13 : avant, les items gardaient SuggestionBackground même quand on posait cette couleur).</summary>
     public Brush? DropdownBackground
     {
         get => (Brush?)GetValue(DropdownBackgroundProperty);
@@ -912,6 +943,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la bordure du cadre du dropdown.")]
+    /// <summary>Couleur de la bordure du cadre du dropdown.</summary>
     public Brush? DropdownBorderBrush
     {
         get => (Brush?)GetValue(DropdownBorderBrushProperty);
@@ -920,6 +952,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Epaisseur de la bordure du cadre du dropdown.")]
+    /// <summary>Epaisseur de la bordure du cadre du dropdown.</summary>
     public Thickness DropdownBorderThickness
     {
         get => (Thickness)GetValue(DropdownBorderThicknessProperty);
@@ -928,6 +961,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Coins arrondis du cadre du dropdown.")]
+    /// <summary>Coins arrondis du cadre du dropdown.</summary>
     public CornerRadius? DropdownCornerRadius
     {
         get => (CornerRadius?)GetValue(DropdownCornerRadiusProperty);
@@ -936,6 +970,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond d'une suggestion quand la souris est dessus.")]
+    /// <summary>Fond d'une suggestion quand la souris est dessus.</summary>
     public Brush SuggestionHoverBackground
     {
         get => (Brush)GetValue(SuggestionHoverBackgroundProperty);
@@ -944,6 +979,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur du texte d'une suggestion quand la souris est dessus.")]
+    /// <summary>Couleur du texte d'une suggestion quand la souris est dessus.</summary>
     public Brush SuggestionHoverForeground
     {
         get => (Brush)GetValue(SuggestionHoverForegroundProperty);
@@ -956,6 +992,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste de suggestions.")]
+    /// <summary>Couleur de la pastille de la scrollbar de la liste de suggestions.</summary>
     public Brush ScrollBarThumbBrush
     {
         get => (Brush)GetValue(ScrollBarThumbBrushProperty);
@@ -964,6 +1001,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la piste de la scrollbar de la liste de suggestions.")]
+    /// <summary>Couleur de la piste de la scrollbar de la liste de suggestions.</summary>
     public Brush ScrollBarTrackBrush
     {
         get => (Brush)GetValue(ScrollBarTrackBrushProperty);
@@ -972,6 +1010,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste de suggestions au survol.")]
+    /// <summary>Couleur de la pastille de la scrollbar de la liste de suggestions au survol.</summary>
     public Brush ScrollBarHoverBrush
     {
         get => (Brush)GetValue(ScrollBarHoverBrushProperty);
@@ -980,6 +1019,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste de suggestions pendant le drag.")]
+    /// <summary>Couleur de la pastille de la scrollbar de la liste de suggestions pendant le drag.</summary>
     public Brush ScrollBarPressedBrush
     {
         get => (Brush)GetValue(ScrollBarPressedBrushProperty);
@@ -988,6 +1028,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Disposition")]
     [Description("Largeur de la scrollbar de la liste de suggestions, en px.")]
+    /// <summary>Largeur de la scrollbar de la liste de suggestions, en px.</summary>
     public double ScrollBarWidth
     {
         get => (double)GetValue(ScrollBarWidthProperty);
@@ -996,6 +1037,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Coins arrondis de la pastille de la scrollbar de la liste de suggestions.")]
+    /// <summary>Coins arrondis de la pastille de la scrollbar de la liste de suggestions.</summary>
     public CornerRadius ScrollBarCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
@@ -1004,6 +1046,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Opacité de la scrollbar de la liste de suggestions (0 = invisible, 1 = opaque).")]
+    /// <summary>Opacité de la scrollbar de la liste de suggestions (0 = invisible, 1 = opaque).</summary>
     public double ScrollBarOpacity
     {
         get => (double)GetValue(ScrollBarOpacityProperty);
@@ -1012,6 +1055,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Comportement")]
     [Description("Affiche des flèches aux deux bouts de la scrollbar de la liste de suggestions (haut / bas) pour défiler ligne par ligne.")]
+    /// <summary>Affiche des flèches aux deux bouts de la scrollbar de la liste de suggestions (haut / bas) pour défiler ligne par ligne.</summary>
     public bool ShowArrowButtons
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
@@ -1020,6 +1064,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Coins arrondis de la PISTE de la scrollbar de la liste de suggestions (la barre extérieure, pas la pastille).")]
+    /// <summary>Coins arrondis de la PISTE de la scrollbar de la liste de suggestions (la barre extérieure, pas la pastille).</summary>
     public CornerRadius ScrollBarTrackCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
@@ -1028,6 +1073,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar de la liste de suggestions (quand ShowArrowButtons est vrai).")]
+    /// <summary>Fond des flèches de la scrollbar de la liste de suggestions (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
@@ -1036,6 +1082,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar de la liste de suggestions quand la souris est dessus.")]
+    /// <summary>Fond des flèches de la scrollbar de la liste de suggestions quand la souris est dessus.</summary>
     public Brush? ScrollBarArrowHoverBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
@@ -1044,6 +1091,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Apparence")]
     [Description("Couleur des triangles des flèches de la scrollbar de la liste de suggestions (quand ShowArrowButtons est vrai).")]
+    /// <summary>Couleur des triangles des flèches de la scrollbar de la liste de suggestions (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowForeground
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
@@ -1054,6 +1102,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -1062,6 +1111,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Badge")]
     [Description("Le coin ou se pose la pastille.")]
+    /// <summary>Le coin ou se pose la pastille.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -1070,6 +1120,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Badge")]
     [Description("Fond de la pastille.")]
+    /// <summary>Fond de la pastille.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -1078,6 +1129,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille.")]
+    /// <summary>Couleur du texte de la pastille.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -1313,6 +1365,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     #region Constructeur
 
+    /// <summary>SearchBoxCustom().</summary>
     public SearchBoxCustom()
     {
         // Mêmes défauts classiques que les mots de passe (fond blanc,
@@ -1601,6 +1654,7 @@ public class SearchBoxCustom : Controls.TextBox
     public static readonly RoutedEvent SearchEvent = EventManager.RegisterRoutedEvent(
         nameof(Search), RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(SearchBoxCustom));
 
+    /// <summary>Search.</summary>
     public event RoutedEventHandler Search
     {
         add => AddHandler(SearchEvent, value);
@@ -1615,6 +1669,7 @@ public class SearchBoxCustom : Controls.TextBox
     public static readonly RoutedEvent SearchIconClickedEvent = EventManager.RegisterRoutedEvent(
         nameof(SearchIconClicked), RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(SearchBoxCustom));
 
+    /// <summary>SearchIconClicked.</summary>
     public event RoutedEventHandler SearchIconClicked
     {
         add => AddHandler(SearchIconClickedEvent, value);
@@ -1635,12 +1690,14 @@ public class SearchBoxCustom : Controls.TextBox
     public static readonly RoutedEvent SuggestionChosenEvent = EventManager.RegisterRoutedEvent(
         nameof(SuggestionChosen), RoutingStrategy.Bubble, typeof(SuggestionSelectedEventHandler), typeof(SearchBoxCustom));
 
+    /// <summary>SuggestionChosen.</summary>
     public event SuggestionSelectedEventHandler SuggestionChosen
     {
         add => AddHandler(SuggestionChosenEvent, value);
         remove => RemoveHandler(SuggestionChosenEvent, value);
     }
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1733,6 +1790,7 @@ public class SearchBoxCustom : Controls.TextBox
     // Le X : géré en code (pas seulement par le trigger du template),
     // pour être sûr qu'il apparaît dès qu'on tape — le trigger seul
     // ne le faisait pas remonter dans la barre latérale.
+    /// <summary>OnTextChanged(TextChangedEventArgs).</summary>
     protected override void OnTextChanged(TextChangedEventArgs e)
     {
         base.OnTextChanged(e);
@@ -1745,6 +1803,7 @@ public class SearchBoxCustom : Controls.TextBox
     // (champ vide = toutes, via RefreshSuggestions). Apres un choix,
     // le garde _isChoosingSuggestion de RefreshSuggestions empeche la
     // reouverture par le Focus() du choix (nouveau v38).
+    /// <summary>OnGotFocus(RoutedEventArgs).</summary>
     protected override void OnGotFocus(RoutedEventArgs e)
     {
         base.OnGotFocus(e);
@@ -1756,6 +1815,7 @@ public class SearchBoxCustom : Controls.TextBox
     // naviguent, Entrée CHOISIT la suggestion (et ne lance PAS
     // Search — voir SuggestionChosen), Échap ferme. Quand elle est
     // fermée, Entrée tombe dans OnKeyDown et lance Search comme avant.
+    /// <summary>OnPreviewKeyDown(KeyEventArgs).</summary>
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
@@ -1830,6 +1890,7 @@ public class SearchBoxCustom : Controls.TextBox
         Focus();
     }
 
+    /// <summary>OnKeyDown(KeyEventArgs).</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);

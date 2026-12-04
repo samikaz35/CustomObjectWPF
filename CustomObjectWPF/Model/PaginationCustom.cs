@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -145,7 +148,13 @@ public class PaginationCustom : Control
 
     private static void OnTotalPagesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is PaginationCustom control) control.OnTotalPagesChangedInternal();
+        if (d is PaginationCustom control)
+        {
+            control.OnTotalPagesChangedInternal();
+            control.LeverEvenementBorneUia(
+                RangeValuePatternIdentifiers.MaximumProperty,
+                (double)(int)e.OldValue, (double)(int)e.NewValue);
+        }
     }
 
     /// <summary>
@@ -311,6 +320,7 @@ public class PaginationCustom : Control
             typeof(PaginationCustom),
             new PropertyMetadata(4.0, OnDisplayChanged));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -318,6 +328,7 @@ public class PaginationCustom : Control
             typeof(PaginationCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -387,6 +398,7 @@ public class PaginationCustom : Control
             typeof(PaginationCustom),
             new PropertyMetadata(null, OnBadgeChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -394,6 +406,7 @@ public class PaginationCustom : Control
             typeof(PaginationCustom),
             new PropertyMetadata(null, OnBadgeChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -424,6 +437,7 @@ public class PaginationCustom : Control
             typeof(RoutedPropertyChangedEventHandler<int>),
             typeof(PaginationCustom));
 
+    /// <summary>PageChanged.</summary>
     public event RoutedPropertyChangedEventHandler<int> PageChanged
     {
         add => AddHandler(PageChangedEvent, value);
@@ -436,6 +450,7 @@ public class PaginationCustom : Control
 
     [Category("Données")]
     [Description("La page actuelle (1 = première page).")]
+    /// <summary>La page actuelle (1 = première page).</summary>
     public int CurrentPage
     {
         get => (int)GetValue(CurrentPageProperty);
@@ -444,6 +459,7 @@ public class PaginationCustom : Control
 
     [Category("Données")]
     [Description("Le nombre total de pages.")]
+    /// <summary>Le nombre total de pages.</summary>
     public int TotalPages
     {
         get => (int)GetValue(TotalPagesProperty);
@@ -452,6 +468,7 @@ public class PaginationCustom : Control
 
     [Category("Comportement")]
     [Description("Affiche les boutons Premier («) et Dernier (») (vrai par défaut).")]
+    /// <summary>Affiche les boutons Premier («) et Dernier (») (vrai par défaut).</summary>
     public bool ShowFirstLastButtons
     {
         get => (bool)GetValue(ShowFirstLastButtonsProperty);
@@ -460,6 +477,7 @@ public class PaginationCustom : Control
 
     [Category("Comportement")]
     [Description("Affiche les boutons Précédent («) et Suivant (») (vrai par défaut).")]
+    /// <summary>Affiche les boutons Précédent («) et Suivant (») (vrai par défaut).</summary>
     public bool ShowPreviousNextButtons
     {
         get => (bool)GetValue(ShowPreviousNextButtonsProperty);
@@ -468,6 +486,7 @@ public class PaginationCustom : Control
 
     [Category("Comportement")]
     [Description("Le nombre de numéros de page affichés au maximum (les « … » ne comptent pas).")]
+    /// <summary>Le nombre de numéros de page affichés au maximum (les « … » ne comptent pas).</summary>
     public int MaxVisiblePages
     {
         get => (int)GetValue(MaxVisiblePagesProperty);
@@ -476,6 +495,7 @@ public class PaginationCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de fond de la page sélectionnée.")]
+    /// <summary>Couleur de fond de la page sélectionnée.</summary>
     public Brush? SelectedBackground
     {
         get => (Brush?)GetValue(SelectedBackgroundProperty);
@@ -484,6 +504,7 @@ public class PaginationCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte de la page sélectionnée.")]
+    /// <summary>Couleur du texte de la page sélectionnée.</summary>
     public Brush? SelectedForeground
     {
         get => (Brush?)GetValue(SelectedForegroundProperty);
@@ -492,6 +513,7 @@ public class PaginationCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis des boutons de page (et du cadre de la barre).")]
+    /// <summary>Coins arrondis des boutons de page (et du cadre de la barre).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -500,6 +522,7 @@ public class PaginationCustom : Control
 
     [Category("Disposition")]
     [Description("Espacement horizontal entre deux boutons, en px.")]
+    /// <summary>Espacement horizontal entre deux boutons, en px.</summary>
     public double ButtonSpacing
     {
         get => (double)GetValue(ButtonSpacingProperty);
@@ -507,6 +530,7 @@ public class PaginationCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -514,6 +538,7 @@ public class PaginationCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -522,6 +547,7 @@ public class PaginationCustom : Control
 
     [Category("Néon")]
     [Description("Rayon de flou du néon.")]
+    /// <summary>Rayon de flou du néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -530,6 +556,7 @@ public class PaginationCustom : Control
 
     [Category("Disposition")]
     [Description("Largeur minimale des boutons de page, en px.")]
+    /// <summary>Largeur minimale des boutons de page, en px.</summary>
     public double PageButtonWidth
     {
         get => (double)GetValue(PageButtonWidthProperty);
@@ -538,6 +565,7 @@ public class PaginationCustom : Control
 
     [Category("Disposition")]
     [Description("Hauteur des boutons de page, en px.")]
+    /// <summary>Hauteur des boutons de page, en px.</summary>
     public double PageButtonHeight
     {
         get => (double)GetValue(PageButtonHeightProperty);
@@ -546,6 +574,7 @@ public class PaginationCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de fond des boutons de page non sélectionnés (numéros et navigation).")]
+    /// <summary>Couleur de fond des boutons de page non sélectionnés (numéros et navigation).</summary>
     public Brush? PageButtonBackground
     {
         get => (Brush?)GetValue(PageButtonBackgroundProperty);
@@ -554,6 +583,7 @@ public class PaginationCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte des boutons de page non sélectionnés.")]
+    /// <summary>Couleur du texte des boutons de page non sélectionnés.</summary>
     public Brush? PageButtonForeground
     {
         get => (Brush?)GetValue(PageButtonForegroundProperty);
@@ -562,6 +592,7 @@ public class PaginationCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure des boutons de page.")]
+    /// <summary>Couleur de la bordure des boutons de page.</summary>
     public Brush? PageButtonBorderBrush
     {
         get => (Brush?)GetValue(PageButtonBorderBrushProperty);
@@ -570,6 +601,7 @@ public class PaginationCustom : Control
 
     [Category("Badge")]
     [Description("Badge (contrat v38, comme le Néon) : texte de la pastille (ex.")]
+    /// <summary>Badge (contrat v38, comme le Néon) : texte de la pastille (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -578,6 +610,7 @@ public class PaginationCustom : Control
 
     [Category("Badge")]
     [Description("Badge : coin où se pose la pastille.")]
+    /// <summary>Badge : coin où se pose la pastille.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -586,6 +619,7 @@ public class PaginationCustom : Control
 
     [Category("Badge")]
     [Description("Badge : fond de la pastille.")]
+    /// <summary>Badge : fond de la pastille.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -594,6 +628,7 @@ public class PaginationCustom : Control
 
     [Category("Badge")]
     [Description("Badge : couleur du texte de la pastille.")]
+    /// <summary>Badge : couleur du texte de la pastille.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -626,6 +661,7 @@ public class PaginationCustom : Control
 
     #region Constructeur
 
+    /// <summary>PaginationCustom().</summary>
     public PaginationCustom()
     {
         // Défauts posés comme ButtonCustom (RA5.1 / RA5.4 / RA5.7) :
@@ -702,6 +738,7 @@ public class PaginationCustom : Control
     {
         // La valeur reçue est déjà bornée par CoerceCurrentPage.
         RebuildButtons();
+        LeverEvenementsPageUia(oldValue, newValue);
         if (!SilentUpdate.IsSilent && oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<int>(
@@ -739,6 +776,40 @@ public class PaginationCustom : Control
     private Border? _glowBorder;
     private StackPanel? _buttonsPanel;
 
+    // --- Accessibilité (UIA, v59 durcissement) ---
+    // Peer dédié : le contrôle dérive de Control, sans peer
+    // propre — sans cette surcharge, les lecteurs d'écran voient
+    // un élément muet. Voir PaginationCustomAutomationPeer en
+    // fin de fichier.
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new PaginationCustomAutomationPeer(this);
+
+    // Lève les événements de changement de propriété UIA de la
+    // page (RangeValue + Value texte). Gardé par
+    // ListenerExists : sans client UIA, aucun coût et aucun
+    // peer créé. Les événements UIA se lèvent même sous
+    // SilentUpdate (ils décrivent l'état, pas l'interaction).
+    private void LeverEvenementsPageUia(int oldValue, int newValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is PaginationCustomAutomationPeer peer)
+        {
+            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, (double)oldValue, (double)newValue);
+            peer.RaisePropertyChangedEvent(
+                ValuePatternIdentifiers.ValueProperty,
+                oldValue.ToString(CultureInfo.InvariantCulture),
+                newValue.ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
+    private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is PaginationCustomAutomationPeer peer)
+            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -793,6 +864,7 @@ public class PaginationCustom : Control
     // callback possible) : on passe par OnPropertyChanged pour
     // reconstruire les boutons quand elles changent (chaque bouton
     // de page copie ces deux valeurs, voir CreatePageButton).
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
@@ -1143,6 +1215,9 @@ public class PaginationCustom : Control
     {
         Controls.Button button = CreateBaseButton(text);
         button.ToolTip = toolTip;
+        // UIA (v59) : le contenu est un glyphe (« ‹ », « » ») ;
+        // le nom accessible reprend le libellé de l'infobulle.
+        AutomationProperties.SetName(button, toolTip);
         button.Tag = targetPage;
         button.IsEnabled = !disabled;
         button.Click += PageButton_Click;
@@ -1158,6 +1233,13 @@ public class PaginationCustom : Control
     {
         Controls.Button button = CreateBaseButton(page.ToString(CultureInfo.InvariantCulture));
         button.ToolTip = "Page " + page.ToString(CultureInfo.InvariantCulture);
+        // UIA (v59) : nom accessible explicite, page actuelle
+        // signalée (le fond seul ne le dit pas à un lecteur
+        // d'écran).
+        AutomationProperties.SetName(button,
+            "Page " + page.ToString(CultureInfo.InvariantCulture)
+            + " sur " + TotalPages.ToString(CultureInfo.InvariantCulture)
+            + (page == CurrentPage ? " (page actuelle)" : string.Empty));
         button.Tag = page;
         bool selected = page == CurrentPage;
         button.Background = selected ? EffectiveSelectedBackground() : EffectivePageButtonBackground();
@@ -1238,6 +1320,7 @@ public class PaginationCustom : Control
         if (HandleNavigationKey(e.Key)) e.Handled = true;
     }
 
+    /// <summary>OnKeyDown(KeyEventArgs).</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (HandleNavigationKey(e.Key))
@@ -1276,4 +1359,103 @@ public class PaginationCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer UIA de <see cref="PaginationCustom"/> (v59,
+/// durcissement) : RangeValue + Value sur la page courante
+/// (plage 1..TotalPages ; sans page, Minimum = Maximum =
+/// 0). Choix documenté : pas de ISelectionProvider — les
+/// boutons de page sont de vrais Button (pattern Invoke,
+/// contenu = numéro) ; leur donner des peers SelectionItem
+/// exigerait de remplacer le contrat Button de leurs peers.
+/// La position est donc portée honnêtement par la plage et
+/// le texte, et chaque bouton reçoit un nom accessible
+/// (« Page 3 sur 10 », « (page actuelle) » pour la page
+/// courante ; boutons de navigation nommés par leur
+/// infobulle). SmallChange = 1, LargeChange =
+/// MaxVisiblePages (au moins 1). IsReadOnly suit
+/// IsEnabled. SetValue passe par SetCurrentValue : la
+/// coercition borne la page sans détruire un Binding
+/// TwoWay. Nom par défaut du contrôle : « Page N sur M »
+/// (même libellé que les boutons) ; un
+/// AutomationProperties.Name posé par l'app a toujours
+/// priorité.
+/// </summary>
+public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IRangeValueProvider, IValueProvider
+{
+    private readonly PaginationCustom _owner;
+
+    /// <summary>Crée le peer UIA du contrôle.</summary>
+    public PaginationCustomAutomationPeer(PaginationCustom owner) : base(owner)
+    {
+        _owner = owner;
+        _owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool readOnly = IsReadOnly;
+        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(PaginationCustom);
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        string name = AutomationProperties.GetName(_owner);
+        return string.IsNullOrEmpty(name)
+            ? "Page " + _owner.CurrentPage.ToString(CultureInfo.InvariantCulture)
+                + " sur " + _owner.TotalPages.ToString(CultureInfo.InvariantCulture)
+            : name;
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.RangeValue || patternInterface == PatternInterface.Value)
+            return this;
+        return base.GetPattern(patternInterface);
+    }
+
+    // IRangeValueProvider
+    /// <summary>Borne minimale de la plage (RangeValue).</summary>
+    public double Minimum => _owner.TotalPages >= 1 ? 1.0 : 0.0;
+    /// <summary>Borne maximale de la plage (RangeValue).</summary>
+    public double Maximum => _owner.TotalPages;
+    /// <summary>Valeur courante de la plage (RangeValue).</summary>
+    public double Value => _owner.CurrentPage;
+    /// <summary>Petit pas de la plage (RangeValue).</summary>
+    public double SmallChange => 1.0;
+    /// <summary>Grand pas de la plage (RangeValue).</summary>
+    public double LargeChange => Math.Max(1, _owner.MaxVisiblePages);
+    /// <summary>Vrai si la valeur ne peut pas être réglée par UIA (RangeValue / Value).</summary>
+    public bool IsReadOnly => !_owner.IsEnabled;
+
+    /// <summary>Règle la valeur par UIA (bornée par la coercition du contrôle).</summary>
+    public void SetValue(double value)
+    {
+        if (IsReadOnly) throw new InvalidOperationException("PaginationCustom is read-only.");
+        if (!double.IsFinite(value)) throw new ArgumentException("Invalid page value.", nameof(value));
+        _owner.SetCurrentValue(PaginationCustom.CurrentPageProperty, (int)Math.Round(value));
+    }
+
+    // IValueProvider
+    string IValueProvider.Value => _owner.CurrentPage.ToString(CultureInfo.InvariantCulture);
+    bool IValueProvider.IsReadOnly => IsReadOnly;
+
+    void IValueProvider.SetValue(string value)
+    {
+        if (IsReadOnly) throw new InvalidOperationException("PaginationCustom is read-only.");
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
+            throw new ArgumentException("Invalid page value.", nameof(value));
+        _owner.SetCurrentValue(PaginationCustom.CurrentPageProperty, parsed);
+    }
 }

@@ -98,6 +98,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     [Category("Comportement")]
     [Description("Image de la piste quand l'interrupteur est ON (ex.")]
+    /// <summary>Image de la piste quand l'interrupteur est ON (ex.</summary>
     public Media.ImageSource? OnTrackImage
     {
         get => (Media.ImageSource?)GetValue(OnTrackImageProperty);
@@ -117,6 +118,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     [Category("Comportement")]
     [Description("Image de la piste quand l'interrupteur est OFF (ex.")]
+    /// <summary>Image de la piste quand l'interrupteur est OFF (ex.</summary>
     public Media.ImageSource? OffTrackImage
     {
         get => (Media.ImageSource?)GetValue(OffTrackImageProperty);
@@ -137,6 +139,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     [Category("Comportement")]
     [Description("Image de la pastille quand l'interrupteur est ON (ex.")]
+    /// <summary>Image de la pastille quand l'interrupteur est ON (ex.</summary>
     public Media.ImageSource? OnThumbImage
     {
         get => (Media.ImageSource?)GetValue(OnThumbImageProperty);
@@ -156,6 +159,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     [Category("Comportement")]
     [Description("Image de la pastille quand l'interrupteur est OFF (ex.")]
+    /// <summary>Image de la pastille quand l'interrupteur est OFF (ex.</summary>
     public Media.ImageSource? OffThumbImage
     {
         get => (Media.ImageSource?)GetValue(OffThumbImageProperty);
@@ -181,6 +185,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     [Category("Comportement")]
     [Description("Texte affiché à droite de l'interrupteur quand il est ON (ex.")]
+    /// <summary>Texte affiché à droite de l'interrupteur quand il est ON (ex.</summary>
     public object? OnContent
     {
         get => GetValue(OnContentProperty);
@@ -201,6 +206,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     [Category("Comportement")]
     [Description("Texte affiché à droite de l'interrupteur quand il est OFF (ex.")]
+    /// <summary>Texte affiché à droite de l'interrupteur quand il est OFF (ex.</summary>
     public object? OffContent
     {
         get => GetValue(OffContentProperty);
@@ -265,6 +271,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
         }
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -272,6 +279,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -279,6 +287,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -288,6 +297,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -295,6 +305,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -302,6 +313,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
@@ -309,6 +321,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
@@ -316,6 +329,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -323,6 +337,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -337,6 +352,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     [Category("Apparence")]
     [Description("Couleur de la piste quand l'interrupteur est ON.")]
+    /// <summary>Couleur de la piste quand l'interrupteur est ON.</summary>
     public Brush OnBrush
     {
         get => (Brush)GetValue(OnBrushProperty);
@@ -345,6 +361,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     [Category("Apparence")]
     [Description("Couleur de la piste quand l'interrupteur est OFF.")]
+    /// <summary>Couleur de la piste quand l'interrupteur est OFF.</summary>
     public Brush OffBrush
     {
         get => (Brush)GetValue(OffBrushProperty);
@@ -353,6 +370,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     [Category("Apparence")]
     [Description("Couleur de la pastille mobile.")]
+    /// <summary>Couleur de la pastille mobile.</summary>
     public Brush ThumbBrush
     {
         get => (Brush)GetValue(ThumbBrushProperty);
@@ -360,6 +378,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -367,6 +386,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -442,6 +462,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -456,6 +477,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     // (v54, lot G : ThemeForegroundFallback, Common.cs).
     private readonly ThemeForegroundFallback _themeForeground;
 
+    /// <summary>ToggleSwitchCustom().</summary>
     public ToggleSwitchCustom()
     {
         // Le libellé à côté de la piste suit le thème, comme
@@ -504,6 +526,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     private ContentPresenter? _contentPresenter;
     private Controls.StackPanel? _contentPanel;
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -591,6 +614,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
         return double.IsFinite(bords) ? Math.Clamp(23 - bords, 0, 23) : 23;
     }
 
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
@@ -717,6 +741,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
         }
     }
 
+    /// <summary>OnChecked(RoutedEventArgs).</summary>
     protected override void OnChecked(RoutedEventArgs e)
     {
         base.OnChecked(e);
@@ -724,6 +749,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
         RefreshContent();
     }
 
+    /// <summary>OnUnchecked(RoutedEventArgs).</summary>
     protected override void OnUnchecked(RoutedEventArgs e)
     {
         base.OnUnchecked(e);

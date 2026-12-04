@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -27,7 +30,9 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public enum ExpandDirection
 {
+    /// <summary>Down.</summary>
     Down,
+    /// <summary>Up.</summary>
     Up
 }
 
@@ -142,6 +147,7 @@ public class ExpanderCustom : ContentControl
             typeof(ExpanderCustom),
             new PropertyMetadata(null));
 
+    /// <summary>Identifie la propriété de dépendance HeaderForeground.</summary>
     public static readonly DependencyProperty HeaderForegroundProperty =
         DependencyProperty.Register(
             nameof(HeaderForeground),
@@ -149,6 +155,7 @@ public class ExpanderCustom : ContentControl
             typeof(ExpanderCustom),
             new PropertyMetadata(Media.Brushes.Black));
 
+    /// <summary>Identifie la propriété de dépendance HeaderFontSize.</summary>
     public static readonly DependencyProperty HeaderFontSizeProperty =
         DependencyProperty.Register(
             nameof(HeaderFontSize),
@@ -210,6 +217,7 @@ public class ExpanderCustom : ContentControl
             typeof(ExpanderCustom),
             new PropertyMetadata(new Thickness(0, 8, 0, 0)));
 
+    /// <summary>Identifie la propriété de dépendance CornerRadius.</summary>
     public static readonly DependencyProperty CornerRadiusProperty =
         DependencyProperty.Register(
             nameof(CornerRadius),
@@ -279,6 +287,7 @@ public class ExpanderCustom : ContentControl
             typeof(ExpanderCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -286,6 +295,7 @@ public class ExpanderCustom : ContentControl
             typeof(ExpanderCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -339,6 +349,7 @@ public class ExpanderCustom : ContentControl
                 expander.RaiseEvent(new RoutedEventArgs(
                     (bool)e.NewValue ? ExpandedEvent : CollapsedEvent, expander));
             }
+            expander.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
         }
     }
 
@@ -367,6 +378,7 @@ public class ExpanderCustom : ContentControl
             typeof(RoutedEventHandler),
             typeof(ExpanderCustom));
 
+    /// <summary>Expanded.</summary>
     public event RoutedEventHandler Expanded
     {
         add => AddHandler(ExpandedEvent, value);
@@ -386,6 +398,7 @@ public class ExpanderCustom : ContentControl
             typeof(RoutedEventHandler),
             typeof(ExpanderCustom));
 
+    /// <summary>Collapsed.</summary>
     public event RoutedEventHandler Collapsed
     {
         add => AddHandler(CollapsedEvent, value);
@@ -398,6 +411,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Données")]
     [Description("Titre de l'en-tête (texte ou contenu quelconque).")]
+    /// <summary>Titre de l'en-tête (texte ou contenu quelconque).</summary>
     public object? Header
     {
         get => GetValue(HeaderProperty);
@@ -406,6 +420,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Apparence")]
     [Description("Couleur du bandeau derrière l'en-tête.")]
+    /// <summary>Couleur du bandeau derrière l'en-tête.</summary>
     public Brush? HeaderBackground
     {
         get => (Brush?)GetValue(HeaderBackgroundProperty);
@@ -414,6 +429,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Apparence")]
     [Description("Couleur du bandeau de l'en-tête quand la souris est dessus (nouveau v56).")]
+    /// <summary>Couleur du bandeau de l'en-tête quand la souris est dessus (nouveau v56).</summary>
     public Brush? HeaderHoverBackground
     {
         get => (Brush?)GetValue(HeaderHoverBackgroundProperty);
@@ -422,6 +438,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Apparence")]
     [Description("Couleur de la bordure de focus de l'en-tête (nouveau v56, RA4.5.a : les autres champs de la librairie l'avaient déjà, l'Expander ne l'avait pas — il n'avait pas de focus clavier).")]
+    /// <summary>Couleur de la bordure de focus de l'en-tête (nouveau v56, RA4.5.a : les autres champs de la librairie l'avaient déjà, l'Expander ne l'avait pas — il n'avait pas de focus clavier).</summary>
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
@@ -429,6 +446,7 @@ public class ExpanderCustom : ContentControl
     }
 
     [Category("Apparence")]
+    /// <summary>HeaderForeground.</summary>
     public Brush HeaderForeground
     {
         get => (Brush)GetValue(HeaderForegroundProperty);
@@ -436,6 +454,7 @@ public class ExpanderCustom : ContentControl
     }
 
     [Category("Disposition")]
+    /// <summary>HeaderFontSize.</summary>
     public double HeaderFontSize
     {
         get => (double)GetValue(HeaderFontSizeProperty);
@@ -444,6 +463,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Comportement")]
     [Description("Graisse du titre.")]
+    /// <summary>Graisse du titre.</summary>
     public FontWeight HeaderFontWeight
     {
         get => (FontWeight)GetValue(HeaderFontWeightProperty);
@@ -452,6 +472,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Comportement")]
     [Description("Vrai = le contenu est déplié (visible).")]
+    /// <summary>Vrai = le contenu est déplié (visible).</summary>
     public bool IsExpanded
     {
         get => (bool)GetValue(IsExpandedProperty);
@@ -460,6 +481,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Comportement")]
     [Description("Sens du dépliage : Down (défaut, le contenu s'ouvre sous l'en-tête) ou Up (le contenu s'ouvre au-dessus).")]
+    /// <summary>Sens du dépliage : Down (défaut, le contenu s'ouvre sous l'en-tête) ou Up (le contenu s'ouvre au-dessus).</summary>
     public ExpandDirection ExpandDirection
     {
         get => (ExpandDirection)GetValue(ExpandDirectionProperty);
@@ -468,6 +490,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Apparence")]
     [Description("Couleur de la flèche (▸/▾/▴).")]
+    /// <summary>Couleur de la flèche (▸/▾/▴).</summary>
     public Brush ArrowColor
     {
         get => (Brush)GetValue(ArrowColorProperty);
@@ -476,6 +499,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Disposition")]
     [Description("Marge du contenu déplié (autour du contenu, dans l'expandeur).")]
+    /// <summary>Marge du contenu déplié (autour du contenu, dans l'expandeur).</summary>
     public Thickness ContentPadding
     {
         get => (Thickness)GetValue(ContentPaddingProperty);
@@ -483,6 +507,7 @@ public class ExpanderCustom : ContentControl
     }
 
     [Category("Apparence")]
+    /// <summary>CornerRadius.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -491,6 +516,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Néon")]
     [Description("Lueur autour de l'expandeur.")]
+    /// <summary>Lueur autour de l'expandeur.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -499,6 +525,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Néon")]
     [Description("Couleur de la lueur.")]
+    /// <summary>Couleur de la lueur.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -507,6 +534,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Néon")]
     [Description("Portée de la lueur (flou, en px).")]
+    /// <summary>Portée de la lueur (flou, en px).</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -515,6 +543,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -523,6 +552,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
+    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -531,6 +561,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -561,6 +592,7 @@ public class ExpanderCustom : ContentControl
 
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
+    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -571,6 +603,7 @@ public class ExpanderCustom : ContentControl
 
     #region Constructeur
 
+    /// <summary>ExpanderCustom().</summary>
     public ExpanderCustom()
     {
         // Fond blanc + texte noir par défaut (comme CardCustom) : sans ça,
@@ -614,6 +647,21 @@ public class ExpanderCustom : ContentControl
     private Controls.ContentPresenter? _contentPresenter;
     private Controls.TextBlock? _arrowText;
 
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new ExpanderCustomAutomationPeer(this);
+
+    // Accessibilité (UIA) : lève le changement d'état
+    // ouvert/fermé pour les clients d'accessibilité.
+    private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+            etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
+            estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -805,6 +853,7 @@ public class ExpanderCustom : ContentControl
 /// </summary>
 public sealed class HeaderHoverBrushConverter : IMultiValueConverter
 {
+    /// <summary>Convert(object[], Type, object, CultureInfo).</summary>
     public object? Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
     {
         bool survol = values.Length > 2 && values[2] is true;
@@ -813,8 +862,48 @@ public sealed class HeaderHoverBrushConverter : IMultiValueConverter
         return values.Length > 1 && values[1] is Brush fond ? fond : null;
     }
 
+    /// <summary>ConvertBack(object, Type[], object, CultureInfo).</summary>
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
+    }
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="ExpanderCustom"/> :
+/// motif ExpandCollapse sur IsExpanded, type Group comme
+/// l'Expander de base. Les enfants ne sont pas filtrés : le
+/// contenu déplié reste accessible dans l'arbre UIA.
+/// </summary>
+public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider
+{
+    /// <summary>Crée le peer pour l'Expander donné.</summary>
+    public ExpanderCustomAutomationPeer(ExpanderCustom owner) : base(owner) { }
+
+    private ExpanderCustom Controle => (ExpanderCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(ExpanderCustom);
+
+    /// <inheritdoc/>
+    public ExpandCollapseState ExpandCollapseState => Controle.IsExpanded
+        ? ExpandCollapseState.Expanded
+        : ExpandCollapseState.Collapsed;
+
+    /// <inheritdoc/>
+    public void Expand()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.IsExpanded = true;
+    }
+
+    /// <inheritdoc/>
+    public void Collapse()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.IsExpanded = false;
     }
 }

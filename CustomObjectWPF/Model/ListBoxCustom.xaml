@@ -62,6 +62,9 @@
                              aucun item ET EmptyText non vide) -->
 
     <Style TargetType="{x:Type local:ListBoxCustom}" BasedOn="{StaticResource {x:Type ListBox}}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinWidth" Value="120"/>
+        <Setter Property="MinHeight" Value="100"/>
         <!-- Virtualisation posée par la librairie (voir l'en-tête) :
              panneau virtualisant en mode Recycling (les conteneurs
              sont réutilisés au défilement ; Prepare/ClearContainer

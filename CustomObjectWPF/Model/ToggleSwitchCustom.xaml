@@ -26,6 +26,8 @@
          sinon il écraserait la mise à jour en code. -->
 
     <Style TargetType="{x:Type local:ToggleSwitchCustom}" BasedOn="{StaticResource {x:Type CheckBox}}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ToggleSwitchCustom}">

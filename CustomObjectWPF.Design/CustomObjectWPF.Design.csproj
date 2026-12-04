@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net6.0-windows;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>CustomObjectWPF.Design</AssemblyName>
+    <RootNamespace>CustomObjectWPF.Design</RootNamespace>
+    <!-- Assembly design-time : livrée dans le package de la
+         librairie (lib/<tfm>/CustomObjectWPF.Design.dll), jamais
+         packée séparément. -->
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../CustomObjectWPF/CustomObjectWPF.csproj" />
+    <PackageReference Include="Microsoft.VisualStudio.DesignTools.Extensibility" Version="17.10.34916.79" />
+  </ItemGroup>
+
+</Project>

@@ -45,6 +45,9 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -275,6 +278,7 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(0));
 
+    /// <summary>Identifie la propriété de dépendance WordCount.</summary>
     public static readonly DependencyProperty WordCountProperty =
         WordCountPropertyKey.DependencyProperty;
 
@@ -285,6 +289,7 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(0));
 
+    /// <summary>Identifie la propriété de dépendance CharacterCount.</summary>
     public static readonly DependencyProperty CharacterCountProperty =
         CharacterCountPropertyKey.DependencyProperty;
 
@@ -398,6 +403,7 @@ public class RichTextBoxCustom : Control
             new PropertyMetadata(PinceauHelper.Gele(
                 (Color)ColorConverter.ConvertFromString("#FF808080"))));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -405,6 +411,7 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -412,6 +419,7 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -421,6 +429,7 @@ public class RichTextBoxCustom : Control
 
     // Badge (pastille sur un coin, comme le Néon) : les 6 DPs sont
     // déclarés ici, le rendu est factorisé dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -428,6 +437,7 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -435,6 +445,7 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
@@ -442,6 +453,7 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
@@ -449,6 +461,7 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -456,6 +469,7 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -601,6 +615,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Données")]
     [Description("Texte brut du contrôle (ou source Markdown quand MarkdownPreview est vrai).")]
+    /// <summary>Texte brut du contrôle (ou source Markdown quand MarkdownPreview est vrai).</summary>
     public string Text
     {
         get => (string)GetValue(TextProperty);
@@ -609,6 +624,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Données")]
     [Description("Document mis en forme (FlowDocument du RichTextBox interne).")]
+    /// <summary>Document mis en forme (FlowDocument du RichTextBox interne).</summary>
     public FlowDocument? Document
     {
         get => (FlowDocument?)GetValue(DocumentProperty);
@@ -617,6 +633,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Affiche la barre d'outils de mise en forme au-dessus du texte.")]
+    /// <summary>Affiche la barre d'outils de mise en forme au-dessus du texte.</summary>
     public bool ShowToolbar
     {
         get => (bool)GetValue(ShowToolbarProperty);
@@ -625,6 +642,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Mode lecture Markdown (comme Obsidian) : le texte s'affiche mis en forme au lieu de la zone d'édition.")]
+    /// <summary>Mode lecture Markdown (comme Obsidian) : le texte s'affiche mis en forme au lieu de la zone d'édition.</summary>
     public bool MarkdownPreview
     {
         get => (bool)GetValue(MarkdownPreviewProperty);
@@ -633,6 +651,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Édition de bloc dans l'aperçu Markdown (nouveau v57) : vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu révèle sa source pour l'éditer sur place, comme depuis la v54, et un clic dans le vide sous le document commence un nouveau bloc.")]
+    /// <summary>Édition de bloc dans l'aperçu Markdown (nouveau v57) : vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu révèle sa source pour l'éditer sur place, comme depuis la v54, et un clic dans le vide sous le document commence un nouveau bloc.</summary>
     public bool MarkdownBlockEditingEnabled
     {
         get => (bool)GetValue(MarkdownBlockEditingEnabledProperty);
@@ -641,6 +660,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Zoom de la zone d'édition (éditeur + aperçu).")]
+    /// <summary>Zoom de la zone d'édition (éditeur + aperçu).</summary>
     public double Zoom
     {
         get => (double)GetValue(ZoomProperty);
@@ -649,6 +669,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Texte recherché par FindNext / FindPrevious (recherche insensible à la casse, avec retour au début en fin de document).")]
+    /// <summary>Texte recherché par FindNext / FindPrevious (recherche insensible à la casse, avec retour au début en fin de document).</summary>
     public string SearchText
     {
         get => (string)GetValue(SearchTextProperty);
@@ -675,6 +696,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Lecture seule (le texte ne s'édite plus, la sélection reste possible).")]
+    /// <summary>Lecture seule (le texte ne s'édite plus, la sélection reste possible).</summary>
     public bool IsReadOnly
     {
         get => (bool)GetValue(IsReadOnlyProperty);
@@ -683,6 +705,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Correcteur orthographique du RichTextBox interne (soulignés rouges).")]
+    /// <summary>Correcteur orthographique du RichTextBox interne (soulignés rouges).</summary>
     public bool SpellCheckEnabled
     {
         get => (bool)GetValue(SpellCheckEnabledProperty);
@@ -704,6 +727,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Langue des textes du contrôle (infobulles de la barre d'outils, barre de statut, correcteur orthographique) : une étiquette BCP 47 (\"fr-FR\", \"en-US\", \"de-DE\", \"es-ES\"...).")]
+    /// <summary>Langue des textes du contrôle (infobulles de la barre d'outils, barre de statut, correcteur orthographique) : une étiquette BCP 47 ("fr-FR", "en-US", "de-DE", "es-ES"...).</summary>
     public string UiLanguage
     {
         get => (string)GetValue(UiLanguageProperty);
@@ -712,6 +736,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
+    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -720,6 +745,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
@@ -728,6 +754,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Texte")]
     [Description("Texte d'aide affiché quand le document est vide (ex.")]
+    /// <summary>Texte d'aide affiché quand le document est vide (ex.</summary>
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
@@ -736,6 +763,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
+    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -743,6 +771,7 @@ public class RichTextBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -750,6 +779,7 @@ public class RichTextBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -757,6 +787,7 @@ public class RichTextBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -822,6 +853,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Fond de la barre d'outils.")]
+    /// <summary>Fond de la barre d'outils.</summary>
     public Brush? ToolbarBackground
     {
         get => (Brush?)GetValue(ToolbarBackgroundProperty);
@@ -830,6 +862,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Fond de chaque bouton de la barre.")]
+    /// <summary>Fond de chaque bouton de la barre.</summary>
     public Brush? ToolbarButtonBackground
     {
         get => (Brush?)GetValue(ToolbarButtonBackgroundProperty);
@@ -838,6 +871,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Fond d'un bouton de la barre au survol.")]
+    /// <summary>Fond d'un bouton de la barre au survol.</summary>
     public Brush? ToolbarButtonHoverBackground
     {
         get => (Brush?)GetValue(ToolbarButtonHoverBackgroundProperty);
@@ -846,6 +880,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Fond d'un bouton de la barre quand on appuie dessus.")]
+    /// <summary>Fond d'un bouton de la barre quand on appuie dessus.</summary>
     public Brush? ToolbarButtonPressedBackground
     {
         get => (Brush?)GetValue(ToolbarButtonPressedBackgroundProperty);
@@ -854,6 +889,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Fond d'un bouton de la barre quand il est actif (ex.")]
+    /// <summary>Fond d'un bouton de la barre quand il est actif (ex.</summary>
     public Brush? ToolbarButtonActiveBackground
     {
         get => (Brush?)GetValue(ToolbarButtonActiveBackgroundProperty);
@@ -862,6 +898,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur des icônes et du texte des boutons de la barre.")]
+    /// <summary>Couleur des icônes et du texte des boutons de la barre.</summary>
     public Brush? ToolbarButtonForeground
     {
         get => (Brush?)GetValue(ToolbarButtonForegroundProperty);
@@ -870,6 +907,7 @@ public class RichTextBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis des boutons de la barre.")]
+    /// <summary>Coins arrondis des boutons de la barre.</summary>
     public CornerRadius ToolbarButtonCornerRadius
     {
         get => (CornerRadius)GetValue(ToolbarButtonCornerRadiusProperty);
@@ -1128,6 +1166,7 @@ public class RichTextBoxCustom : Control
 
     #region Constructeur
 
+    /// <summary>RichTextBoxCustom().</summary>
     public RichTextBoxCustom()
     {
         // Le champ interne est l'arrêt Tab (pas le wrapper) : une
@@ -1673,11 +1712,17 @@ public class RichTextBoxCustom : Control
     private void LeverTextChanged()
     {
         if (!SilentUpdate.IsSilent) TextChanged?.Invoke(this, EventArgs.Empty);
+        // Accessibilité (UIA) : le texte du document a changé.
+        if (AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextChanged))
+            UIElementAutomationPeer.CreatePeerForElement(this)?.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextChanged);
     }
 
     private void LeverSelectionChanged()
     {
         if (!SilentUpdate.IsSilent) SelectionChanged?.Invoke(this, EventArgs.Empty);
+        // Accessibilité (UIA) : la sélection du document a changé.
+        if (AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextSelectionChanged))
+            UIElementAutomationPeer.CreatePeerForElement(this)?.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
     }
 
     /// <summary>
@@ -2367,16 +2412,19 @@ public class RichTextBoxCustom : Control
 
     #region Méthodes publiques
 
+    /// <summary>Undo().</summary>
     public void Undo()
     {
         _innerBox?.Undo();
     }
 
+    /// <summary>Redo().</summary>
     public void Redo()
     {
         _innerBox?.Redo();
     }
 
+    /// <summary>SelectAll().</summary>
     public void SelectAll()
     {
         _innerBox?.SelectAll();
@@ -2698,12 +2746,21 @@ public class RichTextBoxCustom : Control
     // comme au changement de UiLanguage (v55). Les méthodes de
     // rafraîchissement gardent leurs champs null (template pas
     // encore appliqué pendant le chargement : aucun plantage).
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) RefreshLangueUi();
     }
 
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new RichTextBoxCustomAutomationPeer(this);
+
+    // Accessibilité (UIA) : boîte interne exposée au peer pour
+    // déléguer le motif Text au peer du RichTextBox d'origine.
+    internal Controls.RichTextBox? BoiteInterneUIA => _innerBox;
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -5399,3 +5456,54 @@ public class RichTextBoxCustom : Control
 /// pour une lecture rapide. Parse le texte source et renvoie un
 /// FlowDocument prêt à afficher dans l'aperçu.
 /// </summary>
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="RichTextBoxCustom"/> :
+/// type Document, motif Text délégué au peer du RichTextBox
+/// interne (le vrai document, sa sélection et ses plages). Avant
+/// l'application du template, les plages sont vides et
+/// DocumentRange lève InvalidOperationException.
+/// </summary>
+public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, ITextProvider
+{
+    /// <summary>Crée le peer pour le RichTextBox donné.</summary>
+    public RichTextBoxCustomAutomationPeer(RichTextBoxCustom owner) : base(owner) { }
+
+    private RichTextBoxCustom Controle => (RichTextBoxCustom)Owner;
+
+    private ITextProvider? FournisseurInterne =>
+        Controle.BoiteInterneUIA is { } boite
+            ? UIElementAutomationPeer.CreatePeerForElement(boite) as ITextProvider
+            : null;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Document;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(RichTextBoxCustom);
+
+    /// <inheritdoc/>
+    public ITextRangeProvider DocumentRange => FournisseurInterne?.DocumentRange
+        ?? throw new InvalidOperationException("Le template du RichTextBoxCustom n'est pas encore appliqué.");
+
+    /// <inheritdoc/>
+    public SupportedTextSelection SupportedTextSelection =>
+        FournisseurInterne?.SupportedTextSelection ?? SupportedTextSelection.None;
+
+    /// <inheritdoc/>
+    public ITextRangeProvider[] GetSelection() =>
+        FournisseurInterne?.GetSelection() ?? Array.Empty<ITextRangeProvider>();
+
+    /// <inheritdoc/>
+    public ITextRangeProvider[] GetVisibleRanges() =>
+        FournisseurInterne?.GetVisibleRanges() ?? Array.Empty<ITextRangeProvider>();
+
+    /// <inheritdoc/>
+    public ITextRangeProvider RangeFromChild(IRawElementProviderSimple childElement) =>
+        FournisseurInterne?.RangeFromChild(childElement)
+        ?? throw new InvalidOperationException("Le template du RichTextBoxCustom n'est pas encore appliqué.");
+
+    /// <inheritdoc/>
+    public ITextRangeProvider RangeFromPoint(Point point) =>
+        FournisseurInterne?.RangeFromPoint(point)!;
+}

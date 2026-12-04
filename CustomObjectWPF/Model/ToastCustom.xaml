@@ -80,6 +80,8 @@
     <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
 
     <Style TargetType="{x:Type local:ToastCustom}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinHeight" Value="64"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ToastCustom}">

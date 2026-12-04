@@ -184,6 +184,9 @@
          verticale (colonnes au lieu de rangées,
          IsDirectionReversed=False, MinWidth 20). -->
     <Style TargetType="{x:Type local:ScrollViewerCustom}" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinWidth" Value="200"/>
+        <Setter Property="MinHeight" Value="120"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ScrollViewerCustom}">

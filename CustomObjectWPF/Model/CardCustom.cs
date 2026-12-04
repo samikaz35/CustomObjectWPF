@@ -50,6 +50,7 @@ public class CardCustom : ContentControl
 
     #region Dependency Properties
 
+    /// <summary>Identifie la propriété de dépendance CornerRadius.</summary>
     public static readonly DependencyProperty CornerRadiusProperty =
         DependencyProperty.Register(
             nameof(CornerRadius),
@@ -76,12 +77,14 @@ public class CardCustom : ContentControl
 
     [Category("Apparence")]
     [Description("Lueur autour de la carte.")]
+    /// <summary>Lueur autour de la carte.</summary>
     public Brush? HeaderBackground
     {
         get => (Brush?)GetValue(HeaderBackgroundProperty);
         set => SetValue(HeaderBackgroundProperty, value);
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -111,6 +114,7 @@ public class CardCustom : ContentControl
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -118,6 +122,7 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -125,6 +130,7 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
@@ -132,6 +138,7 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
@@ -139,6 +146,7 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -146,6 +154,7 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -154,6 +163,7 @@ public class CardCustom : ContentControl
             new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -162,6 +172,7 @@ public class CardCustom : ContentControl
 
     [Category("Néon")]
     [Description("Portée de la lueur (flou, en px).")]
+    /// <summary>Portée de la lueur (flou, en px).</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -170,6 +181,7 @@ public class CardCustom : ContentControl
 
     [Category("Néon")]
     [Description("Couleur de la lueur.")]
+    /// <summary>Couleur de la lueur.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -270,6 +282,7 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(string.Empty));
 
+    /// <summary>Identifie la propriété de dépendance TitleForeground.</summary>
     public static readonly DependencyProperty TitleForegroundProperty =
         DependencyProperty.Register(
             nameof(TitleForeground),
@@ -277,6 +290,7 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(Media.Brushes.Black));
 
+    /// <summary>Identifie la propriété de dépendance TitleFontSize.</summary>
     public static readonly DependencyProperty TitleFontSizeProperty =
         DependencyProperty.Register(
             nameof(TitleFontSize),
@@ -299,6 +313,7 @@ public class CardCustom : ContentControl
     #region Propriétés
 
     [Category("Apparence")]
+    /// <summary>CornerRadius.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -307,6 +322,7 @@ public class CardCustom : ContentControl
 
     [Category("Données")]
     [Description("Titre affiché en haut de la carte.")]
+    /// <summary>Titre affiché en haut de la carte.</summary>
     public string Title
     {
         get => (string)GetValue(TitleProperty);
@@ -314,6 +330,7 @@ public class CardCustom : ContentControl
     }
 
     [Category("Apparence")]
+    /// <summary>TitleForeground.</summary>
     public Brush TitleForeground
     {
         get => (Brush)GetValue(TitleForegroundProperty);
@@ -321,6 +338,7 @@ public class CardCustom : ContentControl
     }
 
     [Category("Disposition")]
+    /// <summary>TitleFontSize.</summary>
     public double TitleFontSize
     {
         get => (double)GetValue(TitleFontSizeProperty);
@@ -329,6 +347,7 @@ public class CardCustom : ContentControl
 
     [Category("Comportement")]
     [Description("Graisse du titre.")]
+    /// <summary>Graisse du titre.</summary>
     public FontWeight TitleFontWeight
     {
         get => (FontWeight)GetValue(TitleFontWeightProperty);
@@ -339,6 +358,7 @@ public class CardCustom : ContentControl
 
     #region Constructeur
 
+    /// <summary>CardCustom().</summary>
     public CardCustom()
     {
         // Fond blanc + texte noir par défaut : sans ça, la carte était
@@ -369,6 +389,7 @@ public class CardCustom : ContentControl
     // désactivé + flou).
     private Border? _glowBorder;
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();

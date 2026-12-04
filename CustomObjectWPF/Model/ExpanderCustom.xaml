@@ -52,6 +52,9 @@
     <local:HeaderHoverBrushConverter x:Key="HeaderHoverBrush"/>
 
     <Style TargetType="{x:Type local:ExpanderCustom}" BasedOn="{StaticResource {x:Type ContentControl}}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinWidth" Value="200"/>
+        <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ExpanderCustom}">

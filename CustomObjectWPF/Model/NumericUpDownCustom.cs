@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -33,9 +36,13 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public enum StepSymbols
 {
+    /// <summary>Triangles.</summary>
     Triangles,
+    /// <summary>PlusMinus.</summary>
     PlusMinus,
+    /// <summary>Chevrons.</summary>
     Chevrons,
+    /// <summary>Arrows.</summary>
     Arrows
 }
 
@@ -202,6 +209,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Comportement")]
     [Description("Texte affiché AVANT le nombre (ex.")]
+    /// <summary>Texte affiché AVANT le nombre (ex.</summary>
     public string? Prefix
     {
         get => (string?)GetValue(PrefixProperty);
@@ -224,6 +232,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Comportement")]
     [Description("Texte affiché APRÈS le nombre (ex.")]
+    /// <summary>Texte affiché APRÈS le nombre (ex.</summary>
     public string? Suffix
     {
         get => (string?)GetValue(SuffixProperty);
@@ -270,6 +279,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Comportement")]
     [Description("Symboles des boutons +/− (dessinés, 10 x 10 — voir StepSymbols).")]
+    /// <summary>Symboles des boutons +/− (dessinés, 10 x 10 — voir StepSymbols).</summary>
     public StepSymbols Symbols
     {
         get => (StepSymbols)GetValue(SymbolsProperty);
@@ -335,6 +345,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Comportement")]
     [Description("Les boutons + / − sont-ils visibles ? Vrai par défaut (comportement actuel).")]
+    /// <summary>Les boutons + / − sont-ils visibles ? Vrai par défaut (comportement actuel).</summary>
     public bool ShowUpDownButtons
     {
         get => (bool)GetValue(ShowUpDownButtonsProperty);
@@ -355,6 +366,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Comportement")]
     [Description("La molette de la souris change-t-elle la valeur ? Vrai par défaut.")]
+    /// <summary>La molette de la souris change-t-elle la valeur ? Vrai par défaut.</summary>
     public bool IsMouseWheelEnabled
     {
         get => (bool)GetValue(IsMouseWheelEnabledProperty);
@@ -375,6 +387,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Comportement")]
     [Description("Les boutons + / − n'apparaissent que quand la souris survole le champ (et disparaissent quand elle part).")]
+    /// <summary>Les boutons + / − n'apparaissent que quand la souris survole le champ (et disparaissent quand elle part).</summary>
     public bool ShowButtonsOnHover
     {
         get => (bool)GetValue(ShowButtonsOnHoverProperty);
@@ -386,6 +399,7 @@ public class NumericUpDownCustom : Control
         if (d is NumericUpDownCustom control) control.RefreshStepButtons();
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -393,6 +407,7 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -400,6 +415,7 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -409,6 +425,7 @@ public class NumericUpDownCustom : Control
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -416,6 +433,7 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -423,6 +441,7 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
@@ -430,6 +449,7 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
@@ -437,6 +457,7 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -444,6 +465,7 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -469,6 +491,7 @@ public class NumericUpDownCustom : Control
             typeof(RoutedPropertyChangedEventHandler<double>),
             typeof(NumericUpDownCustom));
 
+    /// <summary>ValueChanged.</summary>
     public event RoutedPropertyChangedEventHandler<double> ValueChanged
     {
         add => AddHandler(ValueChangedEvent, value);
@@ -481,6 +504,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Données")]
     [Description("Valeur courante.")]
+    /// <summary>Valeur courante.</summary>
     public double Value
     {
         get => (double)GetValue(ValueProperty);
@@ -489,6 +513,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Données")]
     [Description("Valeur minimale.")]
+    /// <summary>Valeur minimale.</summary>
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
@@ -497,6 +522,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Données")]
     [Description("Valeur maximale.")]
+    /// <summary>Valeur maximale.</summary>
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty);
@@ -505,6 +531,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Comportement")]
     [Description("Pas des boutons + / −, de la molette et des flèches.")]
+    /// <summary>Pas des boutons + / −, de la molette et des flèches.</summary>
     public double Increment
     {
         get => (double)GetValue(IncrementProperty);
@@ -513,6 +540,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Comportement")]
     [Description("Format d'affichage de la valeur (ex.")]
+    /// <summary>Format d'affichage de la valeur (ex.</summary>
     public string? Format
     {
         get => (string?)GetValue(FormatProperty);
@@ -521,6 +549,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
+    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -529,6 +558,7 @@ public class NumericUpDownCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
@@ -536,6 +566,7 @@ public class NumericUpDownCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -543,6 +574,7 @@ public class NumericUpDownCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -618,6 +650,7 @@ public class NumericUpDownCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -645,6 +678,7 @@ public class NumericUpDownCustom : Control
 
     #region Constructeur
 
+    /// <summary>NumericUpDownCustom().</summary>
     public NumericUpDownCustom()
     {
         // Mêmes défauts classiques que les mots de passe (fond blanc,
@@ -692,6 +726,7 @@ public class NumericUpDownCustom : Control
             // elle, borne la valeur effective sans toucher au
             // Binding — c'est le mécanisme de RangeBase (Slider).
             c.SyncTextFromValue();
+            c.LeverEvenementsValeurUia(oldValue, newValue);
             if (!SilentUpdate.IsSilent && oldValue != newValue)
             {
                 c.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
@@ -720,6 +755,11 @@ public class NumericUpDownCustom : Control
             c.CoerceValue(MaximumProperty);
             c.CoerceValue(MinimumProperty);
             c.CoerceValue(ValueProperty);
+            c.LeverEvenementBorneUia(
+                e.Property == MinimumProperty
+                    ? RangeValuePatternIdentifiers.MinimumProperty
+                    : RangeValuePatternIdentifiers.MaximumProperty,
+                (double)e.OldValue, (double)e.NewValue);
         }
     }
 
@@ -929,6 +969,40 @@ public class NumericUpDownCustom : Control
 
     #region Template et focus
 
+    // --- Accessibilité (UIA, v59 durcissement) ---
+    // Peer dédié : le contrôle dérive de Control, sans peer
+    // propre — sans cette surcharge, les lecteurs d'écran voient
+    // un élément muet. Voir NumericUpDownCustomAutomationPeer
+    // en fin de fichier.
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new NumericUpDownCustomAutomationPeer(this);
+
+    // Lève les événements de changement de propriété UIA de la
+    // valeur (RangeValue + Value texte). Gardé par
+    // ListenerExists : sans client UIA, aucun coût et aucun
+    // peer créé. Les événements UIA se lèvent même sous
+    // SilentUpdate (ils décrivent l'état, pas l'interaction).
+    private void LeverEvenementsValeurUia(double oldValue, double newValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is NumericUpDownCustomAutomationPeer peer)
+        {
+            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+            peer.RaisePropertyChangedEvent(
+                ValuePatternIdentifiers.ValueProperty,
+                oldValue.ToString(CultureInfo.InvariantCulture),
+                newValue.ToString(CultureInfo.InvariantCulture));
+        }
+    }
+
+    private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is NumericUpDownCustomAutomationPeer peer)
+            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1069,6 +1143,7 @@ public class NumericUpDownCustom : Control
         }
     }
 
+    /// <summary>OnMouseWheel(MouseWheelEventArgs).</summary>
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         base.OnMouseWheel(e);
@@ -1080,6 +1155,7 @@ public class NumericUpDownCustom : Control
         e.Handled = true;
     }
 
+    /// <summary>OnGotFocus(RoutedEventArgs).</summary>
     protected override void OnGotFocus(RoutedEventArgs e)
     {
         base.OnGotFocus(e);
@@ -1132,4 +1208,100 @@ public class NumericUpDownCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer UIA de <see cref="NumericUpDownCustom"/> (v59,
+/// durcissement) : RangeValue + Value (texte invariant).
+/// Type UIA : Spinner (famille des champs numériques natifs).
+/// SetValue passe par SetCurrentValue : la coercition borne
+/// la valeur effective sans détruire un Binding TwoWay (même
+/// choix que le reste du contrôle). IsReadOnly suit IsEnabled
+/// (le contrôle n'a pas de propriété IsReadOnly propre).
+/// SmallChange = |Increment| (repli 1 si nul/non fini),
+/// LargeChange = SmallChange × 10 (le contrôle n'a pas de
+/// propriété LargeChange). Nom par défaut : la valeur
+/// invariant (un AutomationProperties.Name posé par l'app
+/// a toujours priorité).
+/// </summary>
+public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer, IRangeValueProvider, IValueProvider
+{
+    private readonly NumericUpDownCustom _owner;
+
+    /// <summary>Crée le peer UIA du contrôle.</summary>
+    public NumericUpDownCustomAutomationPeer(NumericUpDownCustom owner) : base(owner)
+    {
+        _owner = owner;
+        _owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool readOnly = IsReadOnly;
+        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(NumericUpDownCustom);
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Spinner;
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        string name = AutomationProperties.GetName(_owner);
+        return string.IsNullOrEmpty(name) ? TexteValeur(_owner.Value) : name;
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.RangeValue || patternInterface == PatternInterface.Value)
+            return this;
+        return base.GetPattern(patternInterface);
+    }
+
+    // IRangeValueProvider
+    /// <summary>Borne minimale de la plage (RangeValue).</summary>
+    public double Minimum => _owner.Minimum;
+    /// <summary>Borne maximale de la plage (RangeValue).</summary>
+    public double Maximum => _owner.Maximum;
+    /// <summary>Valeur courante de la plage (RangeValue).</summary>
+    public double Value => _owner.Value;
+    /// <summary>Petit pas de la plage (RangeValue).</summary>
+    public double SmallChange => PasEffectif();
+    /// <summary>Grand pas de la plage (RangeValue).</summary>
+    public double LargeChange => PasEffectif() * 10;
+    /// <summary>Vrai si la valeur ne peut pas être réglée par UIA (RangeValue / Value).</summary>
+    public bool IsReadOnly => !_owner.IsEnabled;
+
+    /// <summary>Règle la valeur par UIA (bornée par la coercition du contrôle).</summary>
+    public void SetValue(double value)
+    {
+        if (IsReadOnly) throw new InvalidOperationException("NumericUpDownCustom is read-only.");
+        _owner.SetCurrentValue(NumericUpDownCustom.ValueProperty, value);
+    }
+
+    // IValueProvider
+    string IValueProvider.Value => TexteValeur(_owner.Value);
+    bool IValueProvider.IsReadOnly => IsReadOnly;
+
+    void IValueProvider.SetValue(string value)
+    {
+        if (IsReadOnly) throw new InvalidOperationException("NumericUpDownCustom is read-only.");
+        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
+            throw new ArgumentException("Invalid numeric value.", nameof(value));
+        _owner.SetCurrentValue(NumericUpDownCustom.ValueProperty, parsed);
+    }
+
+    private double PasEffectif()
+    {
+        double pas = Math.Abs(_owner.Increment);
+        return double.IsFinite(pas) && pas > 0 ? pas : 1.0;
+    }
+
+    private static string TexteValeur(double value) => value.ToString(CultureInfo.InvariantCulture);
 }

@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -260,6 +263,7 @@ public class DatePickerCustom : Control
             typeof(DatePickerCustom),
             new PropertyMetadata(false, OnIsDropDownOpenChanged));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -267,6 +271,7 @@ public class DatePickerCustom : Control
             typeof(DatePickerCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -274,6 +279,7 @@ public class DatePickerCustom : Control
             typeof(DatePickerCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -312,6 +318,7 @@ public class DatePickerCustom : Control
             typeof(DatePickerCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -319,6 +326,7 @@ public class DatePickerCustom : Control
             typeof(DatePickerCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -355,6 +363,7 @@ public class DatePickerCustom : Control
             typeof(RoutedPropertyChangedEventHandler<DateTime?>),
             typeof(DatePickerCustom));
 
+    /// <summary>SelectedDateChanged.</summary>
     public event RoutedPropertyChangedEventHandler<DateTime?> SelectedDateChanged
     {
         add => AddHandler(SelectedDateChangedEvent, value);
@@ -374,6 +383,7 @@ public class DatePickerCustom : Control
             typeof(RoutedPropertyChangedEventHandler<DateTime>),
             typeof(DatePickerCustom));
 
+    /// <summary>DisplayDateChanged.</summary>
     public event RoutedPropertyChangedEventHandler<DateTime> DisplayDateChanged
     {
         add => AddHandler(DisplayDateChangedEvent, value);
@@ -392,6 +402,7 @@ public class DatePickerCustom : Control
             typeof(RoutedEventHandler),
             typeof(DatePickerCustom));
 
+    /// <summary>CalendarOpened.</summary>
     public event RoutedEventHandler CalendarOpened
     {
         add => AddHandler(CalendarOpenedEvent, value);
@@ -410,6 +421,7 @@ public class DatePickerCustom : Control
             typeof(RoutedEventHandler),
             typeof(DatePickerCustom));
 
+    /// <summary>CalendarClosed.</summary>
     public event RoutedEventHandler CalendarClosed
     {
         add => AddHandler(CalendarClosedEvent, value);
@@ -422,6 +434,7 @@ public class DatePickerCustom : Control
 
     [Category("Données")]
     [Description("La date choisie (null = rien).")]
+    /// <summary>La date choisie (null = rien).</summary>
     public DateTime? SelectedDate
     {
         get => (DateTime?)GetValue(SelectedDateProperty);
@@ -430,6 +443,7 @@ public class DatePickerCustom : Control
 
     [Category("Données")]
     [Description("Le mois affiché dans le calendrier quand il s'ouvre (la date choisie, elle, est SelectedDate).")]
+    /// <summary>Le mois affiché dans le calendrier quand il s'ouvre (la date choisie, elle, est SelectedDate).</summary>
     public DateTime DisplayDate
     {
         get => (DateTime)GetValue(DisplayDateProperty);
@@ -438,6 +452,7 @@ public class DatePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Format d'affichage de la date dans le champ (et format reconnu en priorité quand on tape une date).")]
+    /// <summary>Format d'affichage de la date dans le champ (et format reconnu en priorité quand on tape une date).</summary>
     public string DateFormat
     {
         get => (string)GetValue(DateFormatProperty);
@@ -446,6 +461,7 @@ public class DatePickerCustom : Control
 
     [Category("Texte")]
     [Description("Texte affiché quand le champ est vide (ex.")]
+    /// <summary>Texte affiché quand le champ est vide (ex.</summary>
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
@@ -454,6 +470,7 @@ public class DatePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du Watermark.")]
+    /// <summary>Couleur du Watermark.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -462,6 +479,7 @@ public class DatePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ (et du cadre du calendrier).")]
+    /// <summary>Coins arrondis du champ (et du cadre du calendrier).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -470,6 +488,7 @@ public class DatePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
@@ -478,6 +497,7 @@ public class DatePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de l'icône calendrier du bouton (dessinée en code).")]
+    /// <summary>Couleur de l'icône calendrier du bouton (dessinée en code).</summary>
     public Brush CalendarIconColor
     {
         get => (Brush)GetValue(CalendarIconColorProperty);
@@ -486,6 +506,7 @@ public class DatePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Fond du calendrier (la Popup qui s'ouvre).")]
+    /// <summary>Fond du calendrier (la Popup qui s'ouvre).</summary>
     public Brush CalendarBackground
     {
         get => (Brush)GetValue(CalendarBackgroundProperty);
@@ -494,6 +515,7 @@ public class DatePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Premier jour de la semaine dans le calendrier = la PREMIÈRE COLONNE (à gauche).")]
+    /// <summary>Premier jour de la semaine dans le calendrier = la PREMIÈRE COLONNE (à gauche).</summary>
     public DayOfWeek FirstDayOfWeek
     {
         get => (DayOfWeek)GetValue(FirstDayOfWeekProperty);
@@ -502,6 +524,7 @@ public class DatePickerCustom : Control
 
     [Category("Données")]
     [Description("Le calendrier est-il ouvert ? (lecture/écriture en code/XAML).")]
+    /// <summary>Le calendrier est-il ouvert ? (lecture/écriture en code/XAML).</summary>
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
@@ -509,6 +532,7 @@ public class DatePickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -516,6 +540,7 @@ public class DatePickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -523,6 +548,7 @@ public class DatePickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -531,6 +557,7 @@ public class DatePickerCustom : Control
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -539,6 +566,7 @@ public class DatePickerCustom : Control
 
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
+    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -547,6 +575,7 @@ public class DatePickerCustom : Control
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -577,6 +606,7 @@ public class DatePickerCustom : Control
 
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
+    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -620,6 +650,7 @@ public class DatePickerCustom : Control
 
     #region Constructeur
 
+    /// <summary>DatePickerCustom().</summary>
     public DatePickerCustom()
     {
         // Mêmes défauts classiques que les autres champs (fond blanc,
@@ -670,6 +701,7 @@ public class DatePickerCustom : Control
             c.AlignDisplayDateWithSelectedDate();
             c.SyncText();
             c.RefreshCalendar();
+            c.LeverChangementValeurUIA(c.FormaterDateUIA((DateTime?)e.OldValue), c.FormaterDateUIA((DateTime?)e.NewValue));
             if (!SilentUpdate.IsSilent)
             {
                 c.RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime?>(
@@ -716,6 +748,7 @@ public class DatePickerCustom : Control
                 c.RaiseEvent(new RoutedEventArgs(
                     (bool)e.NewValue ? CalendarOpenedEvent : CalendarClosedEvent, c));
             }
+            c.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
         }
     }
 
@@ -951,6 +984,49 @@ public class DatePickerCustom : Control
 
     #region Template et événements
 
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new DatePickerCustomAutomationPeer(this);
+
+    // Accessibilité (UIA) : lève le changement de valeur pour les
+    // clients d'accessibilité, seulement si un client écoute.
+    private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
+    }
+
+    // Accessibilité (UIA) : lève le changement d'état
+    // ouvert/fermé pour les clients d'accessibilité.
+    private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+            etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
+            estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
+
+    // Accessibilité (UIA) : date formatée comme le champ
+    // (DateFormat, culture invariante, repli dd/MM/yyyy si le
+    // format est invalide) ; vide sans date.
+    internal string TexteValeurUIA() => FormaterDateUIA(SelectedDate);
+
+    private string FormaterDateUIA(DateTime? date)
+    {
+        if (!date.HasValue) return string.Empty;
+        string format = string.IsNullOrEmpty(DateFormat) ? "dd/MM/yyyy" : DateFormat;
+        try
+        {
+            return date.Value.ToString(format, CultureInfo.InvariantCulture);
+        }
+        catch (FormatException)
+        {
+            return date.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1171,4 +1247,72 @@ public class DatePickerCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="DatePickerCustom"/> :
+/// motif ExpandCollapse (ouverture du calendrier) et motif Value
+/// (date au format DateFormat, culture invariante). SetValue
+/// accepte le format DateFormat puis tout format invariant
+/// reconnu ; une valeur vide efface la date.
+/// </summary>
+public class DatePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider
+{
+    /// <summary>Crée le peer pour le DatePicker donné.</summary>
+    public DatePickerCustomAutomationPeer(DatePickerCustom owner) : base(owner) { }
+
+    private DatePickerCustom Controle => (DatePickerCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ComboBox;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(DatePickerCustom);
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    public ExpandCollapseState ExpandCollapseState => Controle.IsDropDownOpen
+        ? ExpandCollapseState.Expanded
+        : ExpandCollapseState.Collapsed;
+
+    /// <inheritdoc/>
+    public void Expand()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.IsDropDownOpen = true;
+    }
+
+    /// <inheritdoc/>
+    public void Collapse()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.IsDropDownOpen = false;
+    }
+
+    /// <inheritdoc/>
+    public bool IsReadOnly => !Controle.IsEnabled;
+
+    /// <inheritdoc/>
+    public string Value => Controle.TexteValeurUIA();
+
+    /// <inheritdoc/>
+    public void SetValue(string value)
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            Controle.SelectedDate = null;
+            return;
+        }
+        string format = string.IsNullOrEmpty(Controle.DateFormat) ? "dd/MM/yyyy" : Controle.DateFormat;
+        if (DateTime.TryParseExact(value, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date)
+            || DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+        {
+            Controle.SelectedDate = date;
+            return;
+        }
+        throw new ArgumentException("Date invalide.", nameof(value));
+    }
 }

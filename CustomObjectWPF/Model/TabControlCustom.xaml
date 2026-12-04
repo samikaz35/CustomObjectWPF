@@ -206,6 +206,9 @@
     </Style>
 
     <Style TargetType="{x:Type local:TabControlCustom}" BasedOn="{StaticResource {x:Type TabControl}}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinWidth" Value="200"/>
+        <Setter Property="MinHeight" Value="120"/>
         <!-- Style des onglets : un ItemContainerStyle
              consommateur (attribut XAML ou Style) le remplace
              normalement (voir l'en-tête). -->

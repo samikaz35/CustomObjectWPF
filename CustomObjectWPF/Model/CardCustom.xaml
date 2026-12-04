@@ -33,6 +33,10 @@
          actuel conservé tel quel (voir rapport du lot 1 v59). -->
 
     <Style TargetType="{x:Type local:CardCustom}" BasedOn="{StaticResource {x:Type ContentControl}}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinWidth" Value="200"/>
+        <Setter Property="MinHeight" Value="100"/>
+        <Setter Property="Content" Value="Card"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:CardCustom}">

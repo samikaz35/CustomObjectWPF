@@ -8,6 +8,9 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -246,7 +249,11 @@ public class ComboBoxCustom : Control
 
     private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ComboBoxCustom c) c.OnTextChangedInternal((string?)e.NewValue ?? string.Empty);
+        if (d is ComboBoxCustom c)
+        {
+            c.OnTextChangedInternal((string?)e.NewValue ?? string.Empty);
+            c.LeverChangementValeurUIA((string?)e.OldValue ?? string.Empty, (string?)e.NewValue ?? string.Empty);
+        }
     }
 
     // Null devient "" : Text ne vaut jamais null (comme le Text
@@ -329,6 +336,7 @@ public class ComboBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Le champ est-il éditable : on peut taper dedans pour filtrer la liste (au lieu de juste la dérouler et choisir).")]
+    /// <summary>Le champ est-il éditable : on peut taper dedans pour filtrer la liste (au lieu de juste la dérouler et choisir).</summary>
     public bool IsEditable
     {
         get => (bool)GetValue(IsEditableProperty);
@@ -393,6 +401,7 @@ public class ComboBoxCustom : Control
             typeof(ComboBoxCustom),
             new PropertyMetadata(null));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -400,6 +409,7 @@ public class ComboBoxCustom : Control
             typeof(ComboBoxCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -407,6 +417,7 @@ public class ComboBoxCustom : Control
             typeof(ComboBoxCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -641,6 +652,7 @@ public class ComboBoxCustom : Control
             typeof(ComboBoxCustom),
             new PropertyMetadata(null, OnBadgeForegroundChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -648,6 +660,7 @@ public class ComboBoxCustom : Control
             typeof(ComboBoxCustom),
             new PropertyMetadata(null, OnBadgeBorderBrushChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -711,6 +724,7 @@ public class ComboBoxCustom : Control
             typeof(RoutedEventHandler),
             typeof(ComboBoxCustom));
 
+    /// <summary>DropDownOpened.</summary>
     public event RoutedEventHandler DropDownOpened
     {
         add => AddHandler(DropDownOpenedEvent, value);
@@ -730,6 +744,7 @@ public class ComboBoxCustom : Control
             typeof(RoutedEventHandler),
             typeof(ComboBoxCustom));
 
+    /// <summary>DropDownClosed.</summary>
     public event RoutedEventHandler DropDownClosed
     {
         add => AddHandler(DropDownClosedEvent, value);
@@ -742,6 +757,7 @@ public class ComboBoxCustom : Control
 
     [Category("Données")]
     [Description("La liste des éléments à proposer (tableau, List, ObservableCollection…).")]
+    /// <summary>La liste des éléments à proposer (tableau, List, ObservableCollection…).</summary>
     public System.Collections.IEnumerable ItemsSource
     {
         get => (System.Collections.IEnumerable)GetValue(ItemsSourceProperty);
@@ -829,6 +845,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de fond de l'élément choisi dans la liste déroulante.")]
+    /// <summary>Couleur de fond de l'élément choisi dans la liste déroulante.</summary>
     public Brush SelectedItemBackground
     {
         get => (Brush)GetValue(SelectedItemBackgroundProperty);
@@ -837,6 +854,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte de l'élément choisi dans la liste déroulante.")]
+    /// <summary>Couleur du texte de l'élément choisi dans la liste déroulante.</summary>
     public Brush SelectedItemForeground
     {
         get => (Brush)GetValue(SelectedItemForegroundProperty);
@@ -845,6 +863,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure de l'élément choisi dans la liste déroulante.")]
+    /// <summary>Couleur de la bordure de l'élément choisi dans la liste déroulante.</summary>
     public Brush SelectedItemBorderBrush
     {
         get => (Brush)GetValue(SelectedItemBorderBrushProperty);
@@ -853,6 +872,7 @@ public class ComboBoxCustom : Control
 
     [Category("Données")]
     [Description("Nom de la propriété à afficher pour chaque élément (ex.")]
+    /// <summary>Nom de la propriété à afficher pour chaque élément (ex.</summary>
     public string DisplayMemberPath
     {
         get => (string)GetValue(DisplayMemberPathProperty);
@@ -861,6 +881,7 @@ public class ComboBoxCustom : Control
 
     [Category("Données")]
     [Description("La liste est-elle déroulée ? (lecture/écriture en code/XAML).")]
+    /// <summary>La liste est-elle déroulée ? (lecture/écriture en code/XAML).</summary>
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
@@ -869,6 +890,7 @@ public class ComboBoxCustom : Control
 
     [Category("Texte")]
     [Description("Texte affiché quand rien n'est choisi (ex.")]
+    /// <summary>Texte affiché quand rien n'est choisi (ex.</summary>
     public string Placeholder
     {
         get => (string)GetValue(PlaceholderProperty);
@@ -877,6 +899,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du Placeholder.")]
+    /// <summary>Couleur du Placeholder.</summary>
     public Brush PlaceholderColor
     {
         get => (Brush)GetValue(PlaceholderColorProperty);
@@ -885,6 +908,7 @@ public class ComboBoxCustom : Control
 
     [Category("Disposition")]
     [Description("Hauteur max de la liste déroulée (au-delà, elle défile).")]
+    /// <summary>Hauteur max de la liste déroulée (au-delà, elle défile).</summary>
     public double MaxDropDownHeight
     {
         get => (double)GetValue(MaxDropDownHeightProperty);
@@ -893,6 +917,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ (et de la liste).")]
+    /// <summary>Coins arrondis du champ (et de la liste).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -901,6 +926,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
@@ -908,6 +934,7 @@ public class ComboBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -915,6 +942,7 @@ public class ComboBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -922,6 +950,7 @@ public class ComboBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -934,6 +963,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste déroulée.")]
+    /// <summary>Couleur de la pastille de la scrollbar de la liste déroulée.</summary>
     public Brush ScrollBarThumbBrush
     {
         get => (Brush)GetValue(ScrollBarThumbBrushProperty);
@@ -942,6 +972,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la piste de la scrollbar de la liste déroulée.")]
+    /// <summary>Couleur de la piste de la scrollbar de la liste déroulée.</summary>
     public Brush ScrollBarTrackBrush
     {
         get => (Brush)GetValue(ScrollBarTrackBrushProperty);
@@ -950,6 +981,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste déroulée au survol.")]
+    /// <summary>Couleur de la pastille de la scrollbar de la liste déroulée au survol.</summary>
     public Brush ScrollBarHoverBrush
     {
         get => (Brush)GetValue(ScrollBarHoverBrushProperty);
@@ -958,6 +990,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar de la liste déroulée pendant le drag.")]
+    /// <summary>Couleur de la pastille de la scrollbar de la liste déroulée pendant le drag.</summary>
     public Brush ScrollBarPressedBrush
     {
         get => (Brush)GetValue(ScrollBarPressedBrushProperty);
@@ -966,6 +999,7 @@ public class ComboBoxCustom : Control
 
     [Category("Disposition")]
     [Description("Largeur de la scrollbar de la liste déroulée, en px.")]
+    /// <summary>Largeur de la scrollbar de la liste déroulée, en px.</summary>
     public double ScrollBarWidth
     {
         get => (double)GetValue(ScrollBarWidthProperty);
@@ -974,6 +1008,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis de la pastille de la scrollbar de la liste déroulée.")]
+    /// <summary>Coins arrondis de la pastille de la scrollbar de la liste déroulée.</summary>
     public CornerRadius ScrollBarCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
@@ -982,6 +1017,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Opacité de la scrollbar de la liste déroulée (0 = invisible, 1 = opaque).")]
+    /// <summary>Opacité de la scrollbar de la liste déroulée (0 = invisible, 1 = opaque).</summary>
     public double ScrollBarOpacity
     {
         get => (double)GetValue(ScrollBarOpacityProperty);
@@ -990,6 +1026,7 @@ public class ComboBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Affiche des flèches aux deux bouts de la scrollbar de la liste déroulée (haut / bas) pour défiler ligne par ligne.")]
+    /// <summary>Affiche des flèches aux deux bouts de la scrollbar de la liste déroulée (haut / bas) pour défiler ligne par ligne.</summary>
     public bool ShowArrowButtons
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
@@ -998,6 +1035,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis de la PISTE de la scrollbar de la liste déroulée (la barre extérieure, pas la pastille).")]
+    /// <summary>Coins arrondis de la PISTE de la scrollbar de la liste déroulée (la barre extérieure, pas la pastille).</summary>
     public CornerRadius ScrollBarTrackCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
@@ -1006,6 +1044,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).")]
+    /// <summary>Fond des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
@@ -1014,6 +1053,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar de la liste déroulée quand la souris est dessus.")]
+    /// <summary>Fond des flèches de la scrollbar de la liste déroulée quand la souris est dessus.</summary>
     public Brush? ScrollBarArrowHoverBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
@@ -1022,6 +1062,7 @@ public class ComboBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur des triangles des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).")]
+    /// <summary>Couleur des triangles des flèches de la scrollbar de la liste déroulée (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowForeground
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
@@ -1032,6 +1073,7 @@ public class ComboBoxCustom : Control
 
     [Category("Badge")]
     [Description("Texte de la pastille (ex.")]
+    /// <summary>Texte de la pastille (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -1040,6 +1082,7 @@ public class ComboBoxCustom : Control
 
     [Category("Badge")]
     [Description("Le coin où se pose la pastille.")]
+    /// <summary>Le coin où se pose la pastille.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -1048,6 +1091,7 @@ public class ComboBoxCustom : Control
 
     [Category("Badge")]
     [Description("Fond de la pastille.")]
+    /// <summary>Fond de la pastille.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -1056,6 +1100,7 @@ public class ComboBoxCustom : Control
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille.")]
+    /// <summary>Couleur du texte de la pastille.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -1162,6 +1207,7 @@ public class ComboBoxCustom : Control
 
     #region Constructeur
 
+    /// <summary>ComboBoxCustom().</summary>
     public ComboBoxCustom()
     {
         // Mêmes défauts classiques que les autres champs (fond blanc,
@@ -2143,6 +2189,7 @@ public class ComboBoxCustom : Control
                 c.RaiseEvent(new RoutedEventArgs(
                     (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, c));
             }
+            c.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
         }
     }
 
@@ -2561,6 +2608,59 @@ public class ComboBoxCustom : Control
 
     #region Template et événements
 
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new ComboBoxCustomAutomationPeer(this);
+
+    // Accessibilité (UIA) : lève le changement de valeur pour les
+    // clients d'accessibilité, seulement si un client écoute.
+    private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
+    }
+
+    // Accessibilité (UIA) : lève le changement d'état
+    // ouvert/fermé pour les clients d'accessibilité.
+    private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+            etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
+            estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
+
+    // Accessibilité (UIA) : texte exposé par le motif Value — le
+    // texte tapé en mode éditable, sinon le texte affiché de
+    // l'élément choisi (DisplayMemberPath appliqué).
+    internal string TexteValeurUIA() => IsEditable ? (Text ?? string.Empty) : GetDisplayText(SelectedItem);
+
+    // Accessibilité (UIA) : sélectionne l'élément dont le texte
+    // affiché égale la valeur demandée ; en mode éditable, un
+    // texte sans élément correspondant devient le texte tapé.
+    internal bool EssayerSelectionnerTexteUIA(string texte)
+    {
+        if (ItemsSource != null)
+        {
+            foreach (object? item in ItemsSource)
+            {
+                if (GetDisplayText(item) == texte)
+                {
+                    SelectedItem = item;
+                    return true;
+                }
+            }
+        }
+        if (IsEditable)
+        {
+            Text = texte;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -2867,6 +2967,7 @@ public class ComboBoxCustom : Control
         }
     }
 
+    /// <summary>OnKeyDown(KeyEventArgs).</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -3055,4 +3156,62 @@ public class ComboBoxCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="ComboBoxCustom"/> :
+/// motif ExpandCollapse (ouverture du menu) et motif Value (texte
+/// de l'élément choisi, ou texte tapé en mode éditable). Les
+/// éléments du menu sont des données sans élément visuel propre :
+/// aucun peer d'élément n'est exposé, le motif Selection n'est
+/// donc pas offert.
+/// </summary>
+public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider
+{
+    /// <summary>Crée le peer pour le ComboBox donné.</summary>
+    public ComboBoxCustomAutomationPeer(ComboBoxCustom owner) : base(owner) { }
+
+    private ComboBoxCustom Controle => (ComboBoxCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ComboBox;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(ComboBoxCustom);
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    public ExpandCollapseState ExpandCollapseState => Controle.IsDropDownOpen
+        ? ExpandCollapseState.Expanded
+        : ExpandCollapseState.Collapsed;
+
+    /// <inheritdoc/>
+    public void Expand()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.IsDropDownOpen = true;
+    }
+
+    /// <inheritdoc/>
+    public void Collapse()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.IsDropDownOpen = false;
+    }
+
+    /// <inheritdoc/>
+    public bool IsReadOnly => !Controle.IsEnabled;
+
+    /// <inheritdoc/>
+    public string Value => Controle.TexteValeurUIA();
+
+    /// <inheritdoc/>
+    public void SetValue(string value)
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        if (!Controle.EssayerSelectionnerTexteUIA(value ?? string.Empty))
+            throw new ArgumentException("Aucun élément ne porte ce texte.", nameof(value));
+    }
 }

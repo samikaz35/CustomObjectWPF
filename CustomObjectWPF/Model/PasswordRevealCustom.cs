@@ -8,6 +8,9 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -35,9 +38,13 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public enum PasswordStrength
 {
+    /// <summary>Weak.</summary>
     Weak,    // Faible : 1 segment (rouge)
+    /// <summary>Fair.</summary>
     Fair,    // Moyen : 2 segments (orange)
+    /// <summary>Good.</summary>
     Good,    // Bon : 3 segments (jaune-vert)
+    /// <summary>Strong.</summary>
     Strong   // Fort : 4 segments (vert)
 }
 
@@ -680,6 +687,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Comportement")]
     [Description("Le mot de passe se révèle tant que la souris survole le champ (sans cliquer).")]
+    /// <summary>Le mot de passe se révèle tant que la souris survole le champ (sans cliquer).</summary>
     public bool RevealOnHover
     {
         get => (bool)GetValue(RevealOnHoverProperty);
@@ -835,6 +843,7 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(45.0));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -842,6 +851,7 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -849,6 +859,7 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -858,6 +869,7 @@ public class PasswordRevealCustom : Control
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -865,6 +877,7 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -872,6 +885,7 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
@@ -879,6 +893,7 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
@@ -886,6 +901,7 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -893,6 +909,7 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -921,6 +938,7 @@ public class PasswordRevealCustom : Control
             typeof(RoutedEventHandler),
             typeof(PasswordRevealCustom));
 
+    /// <summary>PasswordChanged.</summary>
     public event RoutedEventHandler PasswordChanged
     {
         add => AddHandler(PasswordChangedEvent, value);
@@ -941,6 +959,7 @@ public class PasswordRevealCustom : Control
             typeof(RoutedPropertyChangedEventHandler<bool>),
             typeof(PasswordRevealCustom));
 
+    /// <summary>IsPasswordRevealedChanged.</summary>
     public event RoutedPropertyChangedEventHandler<bool> IsPasswordRevealedChanged
     {
         add => AddHandler(IsPasswordRevealedChangedEvent, value);
@@ -1004,6 +1023,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Comportement")]
     [Description("True = mot de passe visible (mode texte), False = masqué (mode mot de passe).")]
+    /// <summary>True = mot de passe visible (mode texte), False = masqué (mode mot de passe).</summary>
     public bool IsPasswordRevealed
     {
         get => (bool)GetValue(IsPasswordRevealedProperty);
@@ -1012,6 +1032,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
+    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -1020,6 +1041,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
@@ -1028,6 +1050,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Texte")]
     [Description("Texte d'aide affiché quand le champ est vide (ex.")]
+    /// <summary>Texte d'aide affiché quand le champ est vide (ex.</summary>
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
@@ -1036,6 +1059,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
+    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -1044,6 +1068,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Comportement")]
     [Description("Caractère affiché à la place de chaque lettre en mode masqué.")]
+    /// <summary>Caractère affiché à la place de chaque lettre en mode masqué.</summary>
     public char PasswordChar
     {
         get => (char)GetValue(PasswordCharProperty);
@@ -1052,6 +1077,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Comportement")]
     [Description("Longueur max du mot de passe (0 = illimitée ; une valeur négative est coercée à 0, v58 — le MaxLength natif refuse les négatifs et la liaison interne serait rejetée).")]
+    /// <summary>Longueur max du mot de passe (0 = illimitée ; une valeur négative est coercée à 0, v58 — le MaxLength natif refuse les négatifs et la liaison interne serait rejetée).</summary>
     public int MaxLength
     {
         get => (int)GetValue(MaxLengthProperty);
@@ -1060,6 +1086,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Comportement")]
     [Description("Image de l'œil affichée quand le mot de passe est VISIBLE.")]
+    /// <summary>Image de l'œil affichée quand le mot de passe est VISIBLE.</summary>
     public ImageSource RevealImage
     {
         get => (ImageSource)GetValue(RevealImageProperty);
@@ -1068,6 +1095,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Comportement")]
     [Description("Image de l'œil affichée quand le mot de passe est MASQUÉ.")]
+    /// <summary>Image de l'œil affichée quand le mot de passe est MASQUÉ.</summary>
     public ImageSource HideImage
     {
         get => (ImageSource)GetValue(HideImageProperty);
@@ -1076,6 +1104,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de l'œil.")]
+    /// <summary>Couleur de l'œil.</summary>
     public Brush EyeColor
     {
         get => (Brush)GetValue(EyeColorProperty);
@@ -1084,6 +1113,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de l'œil quand la souris le survole.")]
+    /// <summary>Couleur de l'œil quand la souris le survole.</summary>
     public Brush EyeHoverColor
     {
         get => (Brush)GetValue(EyeHoverColorProperty);
@@ -1092,6 +1122,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Disposition")]
     [Description("Largeur (en px) du bouton œil.")]
+    /// <summary>Largeur (en px) du bouton œil.</summary>
     public double EyeWidth
     {
         get => (double)GetValue(EyeWidthProperty);
@@ -1099,6 +1130,7 @@ public class PasswordRevealCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -1106,6 +1138,7 @@ public class PasswordRevealCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -1181,6 +1214,7 @@ public class PasswordRevealCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -1219,6 +1253,7 @@ public class PasswordRevealCustom : Control
 
     #region Constructeur
 
+    /// <summary>PasswordRevealCustom().</summary>
     public PasswordRevealCustom()
     {
         // Taille de base + bordure + fond comme le PasswordBox d'origine :
@@ -1273,6 +1308,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Comportement")]
     [Description("Affiche l'indicateur de force sous le champ (4 segments).")]
+    /// <summary>Affiche l'indicateur de force sous le champ (4 segments).</summary>
     public bool ShowPasswordStrength
     {
         get => (bool)GetValue(ShowPasswordStrengthProperty);
@@ -1301,10 +1337,12 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(PasswordStrength.Weak));
 
+    /// <summary>Identifie la propriété de dépendance Strength.</summary>
     public static readonly DependencyProperty StrengthProperty =
         StrengthPropertyKey.DependencyProperty;
 
     [Category("Comportement")]
+    /// <summary>Strength.</summary>
     public PasswordStrength Strength
     {
         get => (PasswordStrength)GetValue(StrengthProperty);
@@ -1433,6 +1471,7 @@ public class PasswordRevealCustom : Control
     // quand Strength atteint ce niveau. Weak par défaut : rien n'est
     // exigé, IsStrongEnough est vrai tant qu'on ne demande rien de plus.
     // (Weak < Fair < Good < Strong, donc >= marche.)
+    /// <summary>Identifie la propriété de dépendance MinimumStrength.</summary>
     public static readonly DependencyProperty MinimumStrengthProperty =
         DependencyProperty.Register(
             nameof(MinimumStrength),
@@ -1441,6 +1480,7 @@ public class PasswordRevealCustom : Control
             new PropertyMetadata(PasswordStrength.Weak, OnMinimumStrengthChanged));
 
     [Category("Comportement")]
+    /// <summary>MinimumStrength.</summary>
     public PasswordStrength MinimumStrength
     {
         get => (PasswordStrength)GetValue(MinimumStrengthProperty);
@@ -1462,10 +1502,12 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(true));
 
+    /// <summary>Identifie la propriété de dépendance IsStrongEnough.</summary>
     public static readonly DependencyProperty IsStrongEnoughProperty =
         IsStrongEnoughPropertyKey.DependencyProperty;
 
     [Category("Comportement")]
+    /// <summary>IsStrongEnough.</summary>
     public bool IsStrongEnough
     {
         get => (bool)GetValue(IsStrongEnoughProperty);
@@ -1497,6 +1539,7 @@ public class PasswordRevealCustom : Control
 
     [Category("Comportement")]
     [Description("Regex personnalisé (nouveau v46) : ta propre règle, vérifiée INDÉPENDAMMENT de la force (Strength / MinimumStrength).")]
+    /// <summary>Regex personnalisé (nouveau v46) : ta propre règle, vérifiée INDÉPENDAMMENT de la force (Strength / MinimumStrength).</summary>
     public string? CustomRegex
     {
         get => (string?)GetValue(CustomRegexProperty);
@@ -1527,10 +1570,12 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(true));
 
+    /// <summary>Identifie la propriété de dépendance IsValid.</summary>
     public static readonly DependencyProperty IsValidProperty =
         IsValidPropertyKey.DependencyProperty;
 
     [Category("Comportement")]
+    /// <summary>IsValid.</summary>
     public bool IsValid
     {
         get => (bool)GetValue(IsValidProperty);
@@ -1549,10 +1594,12 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(true));
 
+    /// <summary>Identifie la propriété de dépendance IsRegexValid.</summary>
     public static readonly DependencyProperty IsRegexValidProperty =
         IsRegexValidPropertyKey.DependencyProperty;
 
     [Category("Comportement")]
+    /// <summary>IsRegexValid.</summary>
     public bool IsRegexValid
     {
         get => (bool)GetValue(IsRegexValidProperty);
@@ -1569,10 +1616,12 @@ public class PasswordRevealCustom : Control
             typeof(PasswordRevealCustom),
             new PropertyMetadata(null));
 
+    /// <summary>Identifie la propriété de dépendance RegexError.</summary>
     public static readonly DependencyProperty RegexErrorProperty =
         RegexErrorPropertyKey.DependencyProperty;
 
     [Category("Comportement")]
+    /// <summary>RegexError.</summary>
     public string? RegexError
     {
         get => (string?)GetValue(RegexErrorProperty);
@@ -1802,6 +1851,9 @@ public class PasswordRevealCustom : Control
         ValidateCustomRegex();
         RefreshWatermark();
         if (!SilentUpdate.IsSilent) RaiseEvent(new RoutedEventArgs(PasswordChangedEvent, this));
+        // Accessibilité (UIA) : signaler le changement sans jamais
+        // exposer le mot de passe (ancienne/nouvelle = vide).
+        LeverChangementValeurUIA(string.Empty, string.Empty);
     }
 
     // Le texte d'aide n'apparaît que champ vide. Piloté en code
@@ -1994,6 +2046,19 @@ public class PasswordRevealCustom : Control
 
     #region Template et focus
 
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new PasswordRevealCustomAutomationPeer(this);
+
+    // Accessibilité (UIA) : lève le changement de valeur pour les
+    // clients d'accessibilité, seulement si un client écoute.
+    private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -2106,6 +2171,7 @@ public class PasswordRevealCustom : Control
     }
 
 
+    /// <summary>OnGotFocus(RoutedEventArgs).</summary>
     protected override void OnGotFocus(RoutedEventArgs e)
     {
         base.OnGotFocus(e);
@@ -2197,4 +2263,44 @@ public class PasswordRevealCustom : Control
 
     #endregion
 
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="PasswordRevealCustom"/> : motif
+/// Value sur un champ mot de passe (IsPassword vrai). La valeur
+/// exposée est toujours vide — le mot de passe ne sort jamais
+/// par UIA, comme le PasswordBox de base. SetValue pose le mot
+/// de passe par l'API du contrôle.
+/// </summary>
+public class PasswordRevealCustomAutomationPeer : FrameworkElementAutomationPeer, IValueProvider
+{
+    /// <summary>Crée le peer pour le champ mot de passe donné.</summary>
+    public PasswordRevealCustomAutomationPeer(PasswordRevealCustom owner) : base(owner) { }
+
+    private PasswordRevealCustom Controle => (PasswordRevealCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Edit;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(PasswordRevealCustom);
+
+    /// <inheritdoc/>
+    protected override bool IsPasswordCore() => true;
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    public bool IsReadOnly => !Controle.IsEnabled;
+
+    /// <inheritdoc/>
+    public string Value => string.Empty;
+
+    /// <inheritdoc/>
+    public void SetValue(string value)
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.Password = value ?? string.Empty;
+    }
 }

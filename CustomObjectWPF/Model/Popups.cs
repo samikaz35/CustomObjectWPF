@@ -1,0 +1,225 @@
+// CustomObjectWPF — Popups — suivi et ancrage des popups partagés
+
+using Microsoft.Win32;
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Security;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Suivi de cible partagé des popups (nouveau v59, Lot 2A) :
+/// l'extraction du mécanisme SuivreCible + garde VIE-02 +
+/// fermeture au déchargement, recopié dans sept contrôles
+/// (AutoComplete, ColorPicker, ComboBox, SearchBox, TimePicker,
+/// DatePicker, Toast). Un Popup ne suit pas son champ quand la
+/// page défile (c'est une fenêtre à part) : tant qu'il est
+/// ouvert, LayoutUpdated surveille la position écran du contrôle
+/// et force le repositionnement (décalage +1/-1 px, sans
+/// clignotement). Garde VIE-02 (v58) : sans PresentationSource
+/// (contrôle déconnecté de l'arbre, retrait du parent en cours),
+/// PointToScreen lèverait — on ne démarre pas le suivi et on
+/// laisse passer le LayoutUpdated ; au Unloaded, on désabonne et
+/// on ferme proprement via le callback du contrôle (IsDropDownOpen
+/// à faux : l'événement de fermeture part comme une fermeture
+/// normale, pas de popup orphelin).
+///
+/// Variantes, sans changement de comportement :
+/// - Popup suivi (AutoComplete, ColorPicker, ComboBox,
+///   SearchBox, TimePicker) : constructeur (owner, getPopup,
+///   fermer). Les effets de bord d'ouverture/fermeture propres
+///   à chaque contrôle (focus, surlignage, filtre, hex) restent
+///   dans leurs handlers Opened/Closed, dans le même ordre
+///   qu'avant : DemarrerSuivi/ArreterSuivi remplacent seulement
+///   le bloc garde + abonnement.
+/// - Fermeture seule (DatePicker) : suivrePosition = false. Ce
+///   contrôle n'a jamais eu de suivi LayoutUpdated (voir son
+///   commentaire v58) ; le helper ne fait que fermer au Unloaded.
+/// - Hôte suivi (Toast) : constructeur (owner, repositionner,
+///   suiviAutorise, auDechargement). Pas de Popup : le toast se
+///   déplace par RenderTransform vers le coin de son hôte ; le
+///   helper tient l'abonnement LayoutUpdated et appelle le
+///   repositionnement du contrôle (qui garde ses gardes
+///   PresentationSource/try-catch). DemarrerSuivi repositionne
+///   tout de suite, comme le faisait DemarrerSuiviHote.
+/// </summary>
+internal sealed class PopupFollowHelper
+{
+    private readonly FrameworkElement _owner;
+    private readonly Func<Popup?>? _getPopup;
+    private readonly Action? _fermerAuDechargement;
+    private readonly Action? _repositionner;
+    private readonly Func<bool>? _suiviAutorise;
+    private readonly bool _suivrePosition;
+    private Point _dernierePosition;
+    private bool _suiviActif;
+    private bool _attache;
+
+    /// <summary>Mode Popup : suivi de position + fermeture au déchargement.</summary>
+    internal PopupFollowHelper(
+        FrameworkElement owner,
+        Func<Popup?> getPopup,
+        Action fermerAuDechargement,
+        bool suivrePosition = true)
+    {
+        _owner = owner;
+        _getPopup = getPopup;
+        _fermerAuDechargement = fermerAuDechargement;
+        _suivrePosition = suivrePosition;
+    }
+
+    /// <summary>Mode hôte (Toast) : repositionnement personnalisé sur LayoutUpdated.</summary>
+    internal PopupFollowHelper(
+        FrameworkElement owner,
+        Action repositionner,
+        Func<bool> suiviAutorise,
+        Action auDechargement)
+    {
+        _owner = owner;
+        _repositionner = repositionner;
+        _suiviAutorise = suiviAutorise;
+        _fermerAuDechargement = auDechargement;
+        _suivrePosition = true;
+    }
+
+    /// <summary>Le suivi LayoutUpdated est-il actif ?</summary>
+    internal bool SuiviActif => _suiviActif;
+
+    /// <summary>
+    /// Branche la fermeture au déchargement (une fois, depuis le
+    /// constructeur du contrôle). Le helper vit aussi longtemps
+    /// que le contrôle : rien à désabonner.
+    /// </summary>
+    internal void Attacher()
+    {
+        if (_attache) return;
+        _attache = true;
+        _owner.Unloaded += OnUnloaded;
+    }
+
+    /// <summary>
+    /// Démarre le suivi (Popup ouvert / hôte à suivre). Mode
+    /// Popup : garde VIE-02, capture de la position, abonnement
+    /// unique (ré-ouvert sans fermeture : position recapturée,
+    /// comme le -= / += d'avant). Mode hôte : abonnement puis
+    /// repositionnement immédiat.
+    /// </summary>
+    internal void DemarrerSuivi()
+    {
+        if (!_suivrePosition) return;
+        if (_repositionner != null)
+        {
+            if (_suiviActif) return;
+            if (_suiviAutorise != null && !_suiviAutorise()) return;
+            _suiviActif = true;
+            _owner.LayoutUpdated += SuivreCible;
+            _repositionner();
+            return;
+        }
+        if (PresentationSource.FromVisual(_owner) == null) return;
+        _dernierePosition = _owner.PointToScreen(new Point(0, 0));
+        if (!_suiviActif)
+        {
+            _suiviActif = true;
+            _owner.LayoutUpdated += SuivreCible;
+        }
+    }
+
+    /// <summary>
+    /// Arrête le suivi (Popup fermé / hôte abandonné). Retourne
+    /// vrai si le suivi était actif. Idempotent.
+    /// </summary>
+    internal bool ArreterSuivi()
+    {
+        if (!_suiviActif) return false;
+        _suiviActif = false;
+        _owner.LayoutUpdated -= SuivreCible;
+        return true;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        ArreterSuivi();
+        _fermerAuDechargement?.Invoke();
+    }
+
+    private void SuivreCible(object? sender, EventArgs e)
+    {
+        if (_repositionner != null)
+        {
+            _repositionner();
+            return;
+        }
+        Popup? popup = _getPopup?.Invoke();
+        if (popup == null || !popup.IsOpen) return;
+        // Garde VIE-02 (v58) : déconnecté de l'arbre (retrait du
+        // parent en cours), PointToScreen lèverait — on laisse
+        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
+        if (PresentationSource.FromVisual(_owner) == null) return;
+
+        Point position = _owner.PointToScreen(new Point(0, 0));
+        if (position != _dernierePosition)
+        {
+            _dernierePosition = position;
+            // Force le Popup à se repositionner sous son champ : on
+            // bouge le décalage de 1 px puis on le remet (sans clignotement).
+            double decalage = popup.HorizontalOffset;
+            popup.HorizontalOffset = decalage + 1;
+            popup.HorizontalOffset = decalage;
+        }
+    }
+}
+/// <summary>
+/// Ancrage de popup partagé (nouveau v59, Lot 2A) : la
+/// généralisation de CiblePopup du RichTextBox (v57/v58). Le
+/// bouton préféré n'est utilisable comme PlacementTarget que
+/// s'il vit encore dans son conteneur visible : un bouton
+/// relégué dans le menu hamburger (popup de débordement fermée)
+/// n'a pas de source de présentation, et une popup ancrée sur
+/// lui s'ouvrait hors de portée. Sinon, le premier repli non
+/// nul gagne (le hamburger, toujours dans l'arbre principal
+/// quand un débordement existe). Les autres popups de la
+/// librairie (Combo, AutoComplete, Search, ColorPicker, Time,
+/// Date) s'ancrent sur le contrôle lui-même, qui ne déménage
+/// jamais dans un autre conteneur : ce helper n'y changerait
+/// rien et n'y est pas appliqué (voir le rapport Lot 2A).
+/// </summary>
+internal static class PopupAnchorHelper
+{
+    /// <summary>
+    /// Cible d'ancrage : preferee si elle est enfant directe de
+    /// conteneur (donc dans l'arbre principal visible), sinon le
+    /// premier repli non nul, sinon null (l'appelant retombe sur
+    /// lui-même).
+    /// </summary>
+    internal static FrameworkElement? ChoisirCible(
+        FrameworkElement? preferee, Panel? conteneur, params FrameworkElement?[] replis)
+    {
+        if (preferee != null && conteneur != null && conteneur.Children.Contains(preferee))
+            return preferee;
+        foreach (FrameworkElement? repli in replis)
+        {
+            if (repli != null) return repli;
+        }
+        return null;
+    }
+}

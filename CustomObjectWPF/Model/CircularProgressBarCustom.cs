@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -112,6 +115,7 @@ public class CircularProgressBarCustom : Control
         if (d is CircularProgressBarCustom control)
         {
             control.RefreshRing();
+            control.LeverEvenementValeurUia((double)e.OldValue, (double)e.NewValue);
             if (!SilentUpdate.IsSilent)
             {
                 control.RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
@@ -150,6 +154,11 @@ public class CircularProgressBarCustom : Control
             // OnValueChanged si la valeur effective bouge.
             control.CoerceValue(ValueProperty);
             control.RefreshRing();
+            control.LeverEvenementBorneUia(
+                e.Property == MinimumProperty
+                    ? RangeValuePatternIdentifiers.MinimumProperty
+                    : RangeValuePatternIdentifiers.MaximumProperty,
+                (double)e.OldValue, (double)e.NewValue);
         }
     }
 
@@ -287,6 +296,7 @@ public class CircularProgressBarCustom : Control
             typeof(CircularProgressBarCustom),
             new PropertyMetadata(null));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -294,6 +304,7 @@ public class CircularProgressBarCustom : Control
             typeof(CircularProgressBarCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -345,6 +356,7 @@ public class CircularProgressBarCustom : Control
             typeof(CircularProgressBarCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -352,6 +364,7 @@ public class CircularProgressBarCustom : Control
             typeof(CircularProgressBarCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -398,6 +411,7 @@ public class CircularProgressBarCustom : Control
             typeof(RoutedPropertyChangedEventHandler<double>),
             typeof(CircularProgressBarCustom));
 
+    /// <summary>ValueChanged.</summary>
     public event RoutedPropertyChangedEventHandler<double> ValueChanged
     {
         add => AddHandler(ValueChangedEvent, value);
@@ -410,6 +424,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Données")]
     [Description("Valeur courante (la progression).")]
+    /// <summary>Valeur courante (la progression).</summary>
     public double Value
     {
         get => (double)GetValue(ValueProperty);
@@ -418,6 +433,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Données")]
     [Description("Valeur minimale.")]
+    /// <summary>Valeur minimale.</summary>
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
@@ -426,6 +442,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Données")]
     [Description("Valeur maximale : la valeur qui correspond à un anneau plein.")]
+    /// <summary>Valeur maximale : la valeur qui correspond à un anneau plein.</summary>
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty);
@@ -434,6 +451,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la piste (l'anneau de fond, cercle complet).")]
+    /// <summary>Couleur de la piste (l'anneau de fond, cercle complet).</summary>
     public Brush? TrackBrush
     {
         get => (Brush?)GetValue(TrackBrushProperty);
@@ -442,6 +460,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de l'arc de remplissage.")]
+    /// <summary>Couleur de l'arc de remplissage.</summary>
     public Brush? FillBrush
     {
         get => (Brush?)GetValue(FillBrushProperty);
@@ -450,6 +469,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Disposition")]
     [Description("Épaisseur de l'anneau (piste + arc), en px.")]
+    /// <summary>Épaisseur de l'anneau (piste + arc), en px.</summary>
     public double RingThickness
     {
         get => (double)GetValue(RingThicknessProperty);
@@ -458,6 +478,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Comportement")]
     [Description("Angle de départ de l'arc, en degrés, sens horaire.")]
+    /// <summary>Angle de départ de l'arc, en degrés, sens horaire.</summary>
     public double StartAngle
     {
         get => (double)GetValue(StartAngleProperty);
@@ -466,6 +487,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Comportement")]
     [Description("Affiche le pourcentage centré dans l'anneau (ex.")]
+    /// <summary>Affiche le pourcentage centré dans l'anneau (ex.</summary>
     public bool ShowPercentage
     {
         get => (bool)GetValue(ShowPercentageProperty);
@@ -485,6 +507,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte du pourcentage.")]
+    /// <summary>Couleur du texte du pourcentage.</summary>
     public Brush? PercentageForeground
     {
         get => (Brush?)GetValue(PercentageForegroundProperty);
@@ -492,6 +515,7 @@ public class CircularProgressBarCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -499,6 +523,7 @@ public class CircularProgressBarCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -507,6 +532,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Néon")]
     [Description("Rayon de flou de la lueur néon.")]
+    /// <summary>Rayon de flou de la lueur néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -515,6 +541,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -523,6 +550,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
+    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -531,6 +559,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -561,6 +590,7 @@ public class CircularProgressBarCustom : Control
 
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
+    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -571,6 +601,7 @@ public class CircularProgressBarCustom : Control
 
     #region Constructeur
 
+    /// <summary>CircularProgressBarCustom().</summary>
     public CircularProgressBarCustom()
     {
         // Taille par défaut 120x120, en SetCurrentValue (RA5.3) : un
@@ -617,6 +648,34 @@ public class CircularProgressBarCustom : Control
     // avec Storyboard ne tournait pas). Pas de champ : la rotation
     // est créée en code dans RefreshSpin.
 
+    // --- Accessibilité (UIA, v59 durcissement) ---
+    // Peer dédié : le contrôle dérive de Control, sans peer
+    // propre — sans cette surcharge, les lecteurs d'écran voient
+    // un élément muet. Voir CircularProgressBarCustomAutomationPeer en fin de
+    // fichier.
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new CircularProgressBarCustomAutomationPeer(this);
+
+    // Lève l'événement de changement de valeur UIA
+    // (RangeValue). Gardé par ListenerExists : sans client
+    // UIA, aucun coût et aucun peer créé. Les événements UIA
+    // se lèvent même sous SilentUpdate (ils décrivent l'état,
+    // pas l'interaction).
+    private void LeverEvenementValeurUia(double oldValue, double newValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is CircularProgressBarCustomAutomationPeer peer)
+            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+    }
+
+    private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is CircularProgressBarCustomAutomationPeer peer)
+            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -946,4 +1005,73 @@ public class CircularProgressBarCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer UIA de <see cref="CircularProgressBarCustom"/> (v59, durcissement) :
+/// RangeValue en lecture seule, comme le ProgressBar de
+/// base. IsReadOnly vaut toujours true et SetValue lève
+/// InvalidOperationException (contrat UIA d'une plage en
+/// lecture seule). SmallChange / LargeChange valent 0 :
+/// une progression n'a pas de pas (même choix que le peer
+/// du ProgressBar de base). En mode indéterminé, UIA n'a
+/// pas de propriété dédiée : Value continue de rapporter
+/// la valeur courante et le nom par défaut devient
+/// « Indeterminate » (libellé technique simple, documenté
+/// ici ; un AutomationProperties.Name posé par l'app a
+/// toujours priorité). Hors indéterminé, le nom par défaut
+/// est le pourcentage entier invariant (ex. « 42% »).
+/// </summary>
+public class CircularProgressBarCustomAutomationPeer : FrameworkElementAutomationPeer, IRangeValueProvider
+{
+    private readonly CircularProgressBarCustom _owner;
+
+    /// <summary>Crée le peer UIA du contrôle.</summary>
+    public CircularProgressBarCustomAutomationPeer(CircularProgressBarCustom owner) : base(owner)
+    {
+        _owner = owner;
+    }
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(CircularProgressBarCustom);
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ProgressBar;
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        string name = AutomationProperties.GetName(_owner);
+        if (!string.IsNullOrEmpty(name)) return name;
+        if (_owner.IsIndeterminate) return "Indeterminate";
+        double plage = _owner.Maximum - _owner.Minimum;
+        double pourcentage = plage > 0 ? (_owner.Value - _owner.Minimum) / plage * 100.0 : 0.0;
+        return pourcentage.ToString("0", CultureInfo.InvariantCulture) + "%";
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.RangeValue)
+            return this;
+        return base.GetPattern(patternInterface);
+    }
+
+    // IRangeValueProvider (lecture seule)
+    /// <summary>Borne minimale de la plage (RangeValue).</summary>
+    public double Minimum => _owner.Minimum;
+    /// <summary>Borne maximale de la plage (RangeValue).</summary>
+    public double Maximum => _owner.Maximum;
+    /// <summary>Valeur courante de la plage (RangeValue).</summary>
+    public double Value => _owner.Value;
+    /// <summary>Petit pas de la plage (RangeValue).</summary>
+    public double SmallChange => 0.0;
+    /// <summary>Grand pas de la plage (RangeValue).</summary>
+    public double LargeChange => 0.0;
+    /// <summary>Vrai si la valeur ne peut pas être réglée par UIA (RangeValue / Value).</summary>
+    public bool IsReadOnly => true;
+
+    /// <summary>Règle la valeur par UIA (bornée par la coercition du contrôle).</summary>
+    public void SetValue(double value) =>
+        throw new InvalidOperationException("CircularProgressBarCustom is read-only.");
 }

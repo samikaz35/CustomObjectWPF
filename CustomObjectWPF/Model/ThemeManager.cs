@@ -118,6 +118,7 @@ public class Theme
 /// </summary>
 public class ThemeChangedEventArgs : EventArgs
 {
+    /// <summary>ThemeChangedEventArgs(Theme?, Theme, string?).</summary>
     public ThemeChangedEventArgs(Theme? oldTheme, Theme newTheme, string? name)
     {
         OldTheme = oldTheme;
@@ -125,8 +126,11 @@ public class ThemeChangedEventArgs : EventArgs
         Name = name;
     }
 
+    /// <summary>OldTheme.</summary>
     public Theme? OldTheme { get; }
+    /// <summary>NewTheme.</summary>
     public Theme NewTheme { get; }
+    /// <summary>Name.</summary>
     public string? Name { get; }
 }
 

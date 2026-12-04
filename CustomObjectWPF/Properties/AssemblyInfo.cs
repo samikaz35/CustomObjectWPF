@@ -12,6 +12,24 @@
 // contrôles convertis n'auraient aucun template.
 
 using System.Windows;
+using System.Windows.Markup;
+
+// Espaces de noms XAML (2026-12-04, demande de Samuel) : les
+// contrôles sont utilisables sans aucune déclaration xmlns
+// supplémentaire — le namespace CLR est mappé sur l'espace de
+// noms de présentation par défaut (déjà déclaré dans chaque
+// fichier XAML) : <ButtonCustom /> fonctionne tel quel. Le
+// mapping urn:customobjectwpf (préfixe co) reste disponible
+// pour qui préfère un préfixe explicite. Aucun nom de type de
+// la librairie ne collisionne avec les types WPF de base
+// (suffixe Custom partout).
+[assembly: XmlnsDefinition(
+    "http://schemas.microsoft.com/winfx/2006/xaml/presentation",
+    "CustomObjectWPF.Model")]
+[assembly: XmlnsDefinition(
+    "urn:customobjectwpf",
+    "CustomObjectWPF.Model")]
+[assembly: XmlnsPrefix("urn:customobjectwpf", "co")]
 
 [assembly: ThemeInfo(
     ResourceDictionaryLocation.None,

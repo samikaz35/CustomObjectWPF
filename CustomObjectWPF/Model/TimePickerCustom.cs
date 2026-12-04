@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -381,6 +384,7 @@ public class TimePickerCustom : Control
             typeof(TimePickerCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -388,6 +392,7 @@ public class TimePickerCustom : Control
             typeof(TimePickerCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -396,6 +401,7 @@ public class TimePickerCustom : Control
             new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
 
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -403,6 +409,7 @@ public class TimePickerCustom : Control
             typeof(TimePickerCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -410,6 +417,7 @@ public class TimePickerCustom : Control
             typeof(TimePickerCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -429,6 +437,7 @@ public class TimePickerCustom : Control
             typeof(RoutedPropertyChangedEventHandler<TimeSpan?>),
             typeof(TimePickerCustom));
 
+    /// <summary>TimeChanged.</summary>
     public event RoutedPropertyChangedEventHandler<TimeSpan?> TimeChanged
     {
         add => AddHandler(TimeChangedEvent, value);
@@ -448,6 +457,7 @@ public class TimePickerCustom : Control
             typeof(RoutedEventHandler),
             typeof(TimePickerCustom));
 
+    /// <summary>DropDownOpened.</summary>
     public event RoutedEventHandler DropDownOpened
     {
         add => AddHandler(DropDownOpenedEvent, value);
@@ -471,6 +481,7 @@ public class TimePickerCustom : Control
             typeof(RoutedEventHandler),
             typeof(TimePickerCustom));
 
+    /// <summary>DropDownClosed.</summary>
     public event RoutedEventHandler DropDownClosed
     {
         add => AddHandler(DropDownClosedEvent, value);
@@ -483,6 +494,7 @@ public class TimePickerCustom : Control
 
     [Category("Données")]
     [Description("L'heure choisie (null = rien).")]
+    /// <summary>L'heure choisie (null = rien).</summary>
     public TimeSpan? SelectedTime
     {
         get => (TimeSpan?)GetValue(SelectedTimeProperty);
@@ -491,6 +503,7 @@ public class TimePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Format d'affichage de l'heure dans le champ (et format reconnu en priorité quand on tape une heure).")]
+    /// <summary>Format d'affichage de l'heure dans le champ (et format reconnu en priorité quand on tape une heure).</summary>
     public string TimeFormat
     {
         get => (string)GetValue(TimeFormatProperty);
@@ -499,6 +512,7 @@ public class TimePickerCustom : Control
 
     [Category("Texte")]
     [Description("Texte affiché quand le champ est vide (ex.")]
+    /// <summary>Texte affiché quand le champ est vide (ex.</summary>
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
@@ -507,6 +521,7 @@ public class TimePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du Watermark.")]
+    /// <summary>Couleur du Watermark.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -515,6 +530,7 @@ public class TimePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ (et du cadre de la Popup).")]
+    /// <summary>Coins arrondis du champ (et du cadre de la Popup).</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -523,6 +539,7 @@ public class TimePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
@@ -531,6 +548,7 @@ public class TimePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Fond du champ quand la souris est dessus (nouveau v53, P21).")]
+    /// <summary>Fond du champ quand la souris est dessus (nouveau v53, P21).</summary>
     public Brush? HoverBackground
     {
         get => (Brush?)GetValue(HoverBackgroundProperty);
@@ -539,6 +557,7 @@ public class TimePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Bordure du champ quand la souris est dessus (nouveau v53, P21).")]
+    /// <summary>Bordure du champ quand la souris est dessus (nouveau v53, P21).</summary>
     public Brush? HoverBorderBrush
     {
         get => (Brush?)GetValue(HoverBorderBrushProperty);
@@ -547,6 +566,7 @@ public class TimePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Fond du bouton horloge quand la souris est dessus (nouveau v53, P21).")]
+    /// <summary>Fond du bouton horloge quand la souris est dessus (nouveau v53, P21).</summary>
     public Brush? ClockButtonHoverBackground
     {
         get => (Brush?)GetValue(ClockButtonHoverBackgroundProperty);
@@ -555,6 +575,7 @@ public class TimePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du bouton horloge (nouveau v53, P21 : « un peu de corner radius sur le bouton » — il était carré, 0).")]
+    /// <summary>Coins arrondis du bouton horloge (nouveau v53, P21 : « un peu de corner radius sur le bouton » — il était carré, 0).</summary>
     public CornerRadius ButtonCornerRadius
     {
         get => (CornerRadius)GetValue(ButtonCornerRadiusProperty);
@@ -563,6 +584,7 @@ public class TimePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de l'icône horloge du bouton (dessinée en code).")]
+    /// <summary>Couleur de l'icône horloge du bouton (dessinée en code).</summary>
     public Brush ClockIconColor
     {
         get => (Brush)GetValue(ClockIconColorProperty);
@@ -571,6 +593,7 @@ public class TimePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Fond du sélecteur d'heure (la Popup qui s'ouvre).")]
+    /// <summary>Fond du sélecteur d'heure (la Popup qui s'ouvre).</summary>
     public Brush PopupBackground
     {
         get => (Brush)GetValue(PopupBackgroundProperty);
@@ -579,6 +602,7 @@ public class TimePickerCustom : Control
 
     [Category("Données")]
     [Description("Le sélecteur d'heure est-il ouvert ? (lecture/écriture en code/XAML, bindable dans les deux sens).")]
+    /// <summary>Le sélecteur d'heure est-il ouvert ? (lecture/écriture en code/XAML, bindable dans les deux sens).</summary>
     public bool IsDropDownOpen
     {
         get => (bool)GetValue(IsDropDownOpenProperty);
@@ -587,6 +611,7 @@ public class TimePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Le pas des flèches des minutes, en minutes (1 = une minute à la fois, 15 = par quarts d'heure — pratique pour un rendez-vous).")]
+    /// <summary>Le pas des flèches des minutes, en minutes (1 = une minute à la fois, 15 = par quarts d'heure — pratique pour un rendez-vous).</summary>
     public int MinuteStep
     {
         get => (int)GetValue(MinuteStepProperty);
@@ -595,6 +620,7 @@ public class TimePickerCustom : Control
 
     [Category("Comportement")]
     [Description("Le pas des flèches des millisecondes, en millisecondes (100 = un dixième de seconde à la fois).")]
+    /// <summary>Le pas des flèches des millisecondes, en millisecondes (100 = un dixième de seconde à la fois).</summary>
     public int MillisecondStep
     {
         get => (int)GetValue(MillisecondStepProperty);
@@ -603,6 +629,7 @@ public class TimePickerCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte dans le sélecteur d'heure (la Popup : nombres et séparateurs « : » / « .")]
+    /// <summary>Couleur du texte dans le sélecteur d'heure (la Popup : nombres et séparateurs « : » / « .</summary>
     public Brush PopupForeground
     {
         get => (Brush)GetValue(PopupForegroundProperty);
@@ -611,6 +638,7 @@ public class TimePickerCustom : Control
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -619,6 +647,7 @@ public class TimePickerCustom : Control
 
     [Category("Badge")]
     [Description("Coin où se pose la pastille badge.")]
+    /// <summary>Coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -627,6 +656,7 @@ public class TimePickerCustom : Control
 
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
+    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -635,6 +665,7 @@ public class TimePickerCustom : Control
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -664,6 +695,7 @@ public class TimePickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -671,6 +703,7 @@ public class TimePickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -678,6 +711,7 @@ public class TimePickerCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -725,6 +759,7 @@ public class TimePickerCustom : Control
 
     #region Constructeur
 
+    /// <summary>TimePickerCustom().</summary>
     public TimePickerCustom()
     {
         // Mêmes défauts classiques que les autres champs (fond blanc,
@@ -769,6 +804,7 @@ public class TimePickerCustom : Control
         {
             c.SyncText();
             c.RefreshPopup();
+            c.LeverChangementValeurUIA(c.FormaterHeureUIA((TimeSpan?)e.OldValue), c.FormaterHeureUIA((TimeSpan?)e.NewValue));
             if (!SilentUpdate.IsSilent)
             {
                 c.RaiseEvent(new RoutedPropertyChangedEventArgs<TimeSpan?>(
@@ -792,6 +828,7 @@ public class TimePickerCustom : Control
                 c.RaiseEvent(new RoutedEventArgs(
                     (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, c));
             }
+            c.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
         }
     }
 
@@ -1166,6 +1203,53 @@ public class TimePickerCustom : Control
 
     #region Template et événements
 
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new TimePickerCustomAutomationPeer(this);
+
+    // Accessibilité (UIA) : lève le changement de valeur pour les
+    // clients d'accessibilité, seulement si un client écoute.
+    private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
+    }
+
+    // Accessibilité (UIA) : lève le changement d'état
+    // ouvert/fermé pour les clients d'accessibilité.
+    private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
+            etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
+            estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
+
+    // Accessibilité (UIA) : heure formatée comme le champ
+    // (TimeFormat, culture invariante, repli HH:mm) ; vide sans
+    // heure. Même chemin que SyncText.
+    internal string TexteValeurUIA() => FormaterHeureUIA(SelectedTime);
+
+    private string FormaterHeureUIA(TimeSpan? heure)
+    {
+        if (!heure.HasValue) return string.Empty;
+        string format = string.IsNullOrEmpty(TimeFormat) ? "HH:mm" : TimeFormat;
+        DateTime affichage = DateTime.Today.Add(DansJournee(heure.Value));
+        try
+        {
+            return affichage.ToString(format, CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException)
+        {
+            return affichage.ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
+    }
+
+    // Accessibilité (UIA) : même analyse que la frappe (TryParseTime).
+    internal bool EssayerAnalyserHeureUIA(string texte, out TimeSpan heure) => TryParseTime(texte, out heure);
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1531,11 +1615,79 @@ public class TimePickerCustom : Control
 /// </summary>
 public sealed class TimeFormatContainsConverter : IValueConverter
 {
+    /// <summary>Convert(object, Type, object, CultureInfo).</summary>
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         => value is string format && parameter is string fragment
            && fragment.Length > 0
            && format.Contains(fragment, StringComparison.Ordinal);
 
+    /// <summary>ConvertBack(object, Type, object, CultureInfo).</summary>
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
         => throw new NotSupportedException();
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="TimePickerCustom"/> :
+/// motif ExpandCollapse (ouverture du sélecteur) et motif Value
+/// (heure au format TimeFormat, culture invariante). SetValue
+/// passe par la même analyse que la frappe ; une valeur vide
+/// efface l'heure.
+/// </summary>
+public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider
+{
+    /// <summary>Crée le peer pour le TimePicker donné.</summary>
+    public TimePickerCustomAutomationPeer(TimePickerCustom owner) : base(owner) { }
+
+    private TimePickerCustom Controle => (TimePickerCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ComboBox;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(TimePickerCustom);
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    public ExpandCollapseState ExpandCollapseState => Controle.IsDropDownOpen
+        ? ExpandCollapseState.Expanded
+        : ExpandCollapseState.Collapsed;
+
+    /// <inheritdoc/>
+    public void Expand()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.IsDropDownOpen = true;
+    }
+
+    /// <inheritdoc/>
+    public void Collapse()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.IsDropDownOpen = false;
+    }
+
+    /// <inheritdoc/>
+    public bool IsReadOnly => !Controle.IsEnabled;
+
+    /// <inheritdoc/>
+    public string Value => Controle.TexteValeurUIA();
+
+    /// <inheritdoc/>
+    public void SetValue(string value)
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            Controle.SelectedTime = null;
+            return;
+        }
+        if (Controle.EssayerAnalyserHeureUIA(value, out TimeSpan heure))
+        {
+            Controle.SelectedTime = heure;
+            return;
+        }
+        throw new ArgumentException("Heure invalide.", nameof(value));
+    }
 }

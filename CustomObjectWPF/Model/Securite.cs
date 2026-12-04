@@ -1,0 +1,272 @@
+// CustomObjectWPF — Securite — bornes de sécurité et mot de passe sécurisé
+
+using Microsoft.Win32;
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Security;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
+using Controls = System.Windows.Controls;
+using Media = System.Windows.Media;
+using WPF = System.Windows;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Bornes de sécurité partagées (nouveau v59, Lot 2A) : les
+/// plafonds et gardes pures des surfaces durcies du Lot 2A
+/// (presets ColorPicker, chemins Combo/AutoComplete/Search,
+/// formats Date/Time, chemins réseau FilePicker, pile Toast,
+/// marges des convertisseurs ; la teinte d'icônes SearchBox est
+/// déléguée à IconTintHelper, même politique 4 Mpx). Fonctions
+/// pures sans état, extraites pour les tests console : les
+/// contrôles les appellent, la console les prouve. Chaque borne
+/// est large devant tout usage légitime ; elle ne mord que sur
+/// des valeurs venues de données hostiles ou d'un binding fou
+/// (modèle de menace v59 : la librairie sera publique).
+/// </summary>
+internal static class BornesSecurite
+{
+    /// <summary>Pastilles de preset affichées au maximum (ColorPicker).</summary>
+    internal const int MaxPastillesAffichees = 512;
+
+    /// <summary>Toasts Show simultanés au maximum par pile (Panel + coin).</summary>
+    internal const int MaxToastsParPile = 10;
+
+    /// <summary>Longueur maximale d'un chemin de propriété (DisplayMemberPath/SelectedValuePath).</summary>
+    internal const int MaxLongueurChemin = 512;
+
+    /// <summary>Segments pointés maximaux d'un chemin de propriété.</summary>
+    internal const int MaxSegmentsChemin = 32;
+
+    /// <summary>Longueur maximale d'un format de date/heure (DateFormat/TimeFormat).</summary>
+    internal const int MaxLongueurFormat = 256;
+
+    /// <summary>Seuil de purge des caches de chemins (entrées).</summary>
+    internal const int SeuilPurgeCacheChemin = 1024;
+
+    /// <summary>
+    /// Taille de pastille sûre : finie bornée à [8, 256], non
+    /// finie (NaN, infinis) -> 24 (le défaut). Avant le Lot 2A,
+    /// +Infini traversait Math.Max jusqu'à Width = +Infini et
+    /// levait dans RefreshPresets.
+    /// </summary>
+    internal static double TaillePastille(double valeur)
+    {
+        return double.IsFinite(valeur) ? Math.Clamp(valeur, 8.0, 256.0) : 24.0;
+    }
+
+    /// <summary>
+    /// Espacement de pastille sûr : fini borné à [0, 64], non
+    /// fini -> 2 (le défaut). Même famille que TaillePastille.
+    /// </summary>
+    internal static double EspacementPastille(double valeur)
+    {
+        return double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 64.0) : 2.0;
+    }
+
+    /// <summary>
+    /// Un chemin de propriété est-il dans les bornes ? Vide/null
+    /// = l'élément lui-même (valide, sémantique établie). Au-delà
+    /// de 512 caractères ou 32 segments pointés : invalide, la
+    /// résolution rend null au lieu de splitter et réfléchir sur
+    /// un chemin géant par élément. Comptage prudent par points :
+    /// un point dans une clé d'indexeur compte comme segment.
+    /// </summary>
+    internal static bool CheminValide(string? chemin)
+    {
+        if (string.IsNullOrEmpty(chemin)) return true;
+        if (chemin.Length > MaxLongueurChemin) return false;
+        int segments = 1;
+        foreach (char c in chemin)
+        {
+            if (c == '.') segments++;
+        }
+        return segments <= MaxSegmentsChemin;
+    }
+
+    /// <summary>
+    /// Format de date/heure borné : au-delà de 256 caractères,
+    /// le format par défaut du contrôle gagne (coercition) ;
+    /// null et les formats légitimes passent inchangés. Un format
+    /// d'un mégaoctet venu de données produisait des sorties
+    /// géantes à chaque synchronisation.
+    /// </summary>
+    internal static string? FormatBorne(string? format, string defaut)
+    {
+        return format != null && format.Length > MaxLongueurFormat ? defaut : format;
+    }
+
+    /// <summary>
+    /// Chemin réseau (UNC \\serveur\partage ou //serveur) ?
+    /// Un Directory.Exists synchrone sur un tel chemin déclenche
+    /// une connexion SMB sur le thread d'interface (gel, fuite
+    /// d'authentification possible) : on ne sonde jamais un
+    /// chemin réseau dérivé des données. Les formes \\?\...
+    /// comptent comme réseau (prudence : le dialogue retombe sur
+    /// le dossier sûr choisi par Windows).
+    /// </summary>
+    internal static bool EstCheminReseau(string? chemin)
+    {
+        if (string.IsNullOrWhiteSpace(chemin)) return false;
+        string c = chemin.TrimStart();
+        return c.StartsWith("\\\\", StringComparison.Ordinal)
+            || c.StartsWith("//", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Nombre d'éléments à expulser d'une pile plafonnée :
+    /// compte - plafond, jamais négatif. Plafond négatif = aucun
+    /// plafond (0 expulsion) — les appelants passent un plafond
+    /// positif ; la fonction reste honnête sur ses entrées.
+    /// </summary>
+    internal static int NombreAExpulser(int compte, int plafond)
+    {
+        if (plafond < 0) return 0;
+        return Math.Max(0, compte - plafond);
+    }
+
+    /// <summary>
+    /// Marge finie pour les convertisseurs Thickness : NaN et
+    /// infinis -> 0 (new Thickness(NaN) lève ; le moteur de
+    /// binding absorbait, l'API publique ne doit pas lever).
+    /// Les valeurs finies, négatives comprises (marges négatives
+    /// légitimes en WPF), passent inchangées.
+    /// </summary>
+    internal static double MargeFinie(double valeur)
+    {
+        return double.IsFinite(valeur) ? valeur : 0.0;
+    }
+
+    /// <summary>
+    /// Égalité gardée pour les boucles de recherche d'index : un
+    /// Equals hôte qui lève (item venu de données) vaut « pas
+    /// égal » au lieu de planter la recherche. La sémantique
+    /// normale (Equals statique, nulls gérés) est inchangée.
+    /// </summary>
+    internal static bool EgalSur(object? a, object? b)
+    {
+        try
+        {
+            return Equals(a, b);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Purge un cache de chemins quand il atteint le seuil : les
+    /// caches statiques de résolution (segments, propriétés,
+    /// indexeurs) retenaient chaque chaîne distincte pour la vie
+    /// du processus. Purger ne change aucun résultat (un cache
+    /// vide se reconstruit), seulement la mémoire.
+    /// </summary>
+    internal static void PurgerSiPlein<TKey, TValue>(
+        ConcurrentDictionary<TKey, TValue> cache, int seuil)
+        where TKey : notnull
+    {
+        if (cache.Count >= seuil) cache.Clear();
+    }
+}
+/// <summary>
+/// Helpers SecureString partagés par PasswordBoxCustom et
+/// PasswordRevealCustom (v59, lot 3 — alignement sur le
+/// PasswordBox de WPF). Logique pure : création (null = vide),
+/// égalité sans matérialiser de chaîne (tampons BSTR effacés),
+/// copie défensive, préfixe borné. Aucune valeur n'est jamais
+/// journalisée ici.
+/// </summary>
+internal static class SecurePasswordHelper
+{
+    // Crée un SecureString depuis une chaîne (null = vide). La
+    // chaîne source reste celle de l'appelant : inévitable à
+    // cette frontière, documentée sur Password.
+    internal static SecureString CreerSecureString(string? valeur)
+    {
+        SecureString securise = new();
+        if (valeur != null)
+        {
+            foreach (char c in valeur) securise.AppendChar(c);
+        }
+        return securise;
+    }
+
+    // Égalité de deux SecureString sans créer de chaîne : les
+    // tampons BSTR sont comparés caractère par caractère puis
+    // effacés (ZeroFreeBSTR). Logique pure, extraite en console.
+    internal static bool SecureStringsEgaux(SecureString a, SecureString b)
+    {
+        if (a.Length != b.Length) return false;
+        if (a.Length == 0) return true;
+        IntPtr tamponA = Marshal.SecureStringToBSTR(a);
+        IntPtr tamponB = Marshal.SecureStringToBSTR(b);
+        try
+        {
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (Marshal.ReadInt16(tamponA, i * 2) != Marshal.ReadInt16(tamponB, i * 2))
+                    return false;
+            }
+            return true;
+        }
+        finally
+        {
+            Marshal.ZeroFreeBSTR(tamponA);
+            Marshal.ZeroFreeBSTR(tamponB);
+        }
+    }
+
+    // Copie défensive : nouveau SecureString, mêmes caractères,
+    // tampon intermédiaire effacé. Logique pure, extraite.
+    internal static SecureString CopierSecureString(SecureString source)
+    {
+        SecureString copie = new();
+        if (source.Length == 0) return copie;
+        IntPtr tampon = Marshal.SecureStringToBSTR(source);
+        try
+        {
+            for (int i = 0; i < source.Length; i++)
+                copie.AppendChar((char)Marshal.ReadInt16(tampon, i * 2));
+            return copie;
+        }
+        finally
+        {
+            Marshal.ZeroFreeBSTR(tampon);
+        }
+    }
+
+    // Les maxCaracteres premiers caractères en chaîne transitoire
+    // (bornée : la validation regex ne matérialise jamais un mot
+    // de passe géant). Le tampon BSTR est effacé ; la chaîne
+    // retournée, elle, ne peut pas l'être (voir Password).
+    internal static string ExtrairePrefixe(SecureString source, int maxCaracteres)
+    {
+        int nombre = Math.Min(source.Length, Math.Max(0, maxCaracteres));
+        if (nombre == 0) return string.Empty;
+        IntPtr tampon = Marshal.SecureStringToBSTR(source);
+        try
+        {
+            return Marshal.PtrToStringUni(tampon, nombre) ?? string.Empty;
+        }
+        finally
+        {
+            Marshal.ZeroFreeBSTR(tampon);
+        }
+    }
+}

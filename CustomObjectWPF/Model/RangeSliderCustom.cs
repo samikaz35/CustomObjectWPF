@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -47,6 +50,7 @@ public enum RangeThumb
 /// </summary>
 public class RangeDragCompletedEventArgs : RoutedEventArgs
 {
+    /// <summary>RangeDragCompletedEventArgs(RoutedEvent, RangeThumb, bool, double, double).</summary>
     public RangeDragCompletedEventArgs(
         RoutedEvent routedEvent,
         RangeThumb draggedThumb,
@@ -205,7 +209,13 @@ public class RangeSliderCustom : Control
 
     private static void OnMinimumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RangeSliderCustom control) control.OnMinimumChangedInternal();
+        if (d is RangeSliderCustom control)
+        {
+            control.OnMinimumChangedInternal();
+            control.LeverEvenementBorneUia(
+                RangeValuePatternIdentifiers.MinimumProperty,
+                (double)e.OldValue, (double)e.NewValue);
+        }
     }
 
     /// <summary>
@@ -221,7 +231,13 @@ public class RangeSliderCustom : Control
 
     private static void OnMaximumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RangeSliderCustom control) control.OnMaximumChangedInternal();
+        if (d is RangeSliderCustom control)
+        {
+            control.OnMaximumChangedInternal();
+            control.LeverEvenementBorneUia(
+                RangeValuePatternIdentifiers.MaximumProperty,
+                (double)e.OldValue, (double)e.NewValue);
+        }
     }
 
     /// <summary>
@@ -389,6 +405,7 @@ public class RangeSliderCustom : Control
             typeof(RangeSliderCustom),
             new PropertyMetadata(new CornerRadius(1000), null, CoerceCornerRadius));
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -396,6 +413,7 @@ public class RangeSliderCustom : Control
             typeof(RangeSliderCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -467,6 +485,7 @@ public class RangeSliderCustom : Control
             typeof(RangeSliderCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -474,6 +493,7 @@ public class RangeSliderCustom : Control
             typeof(RangeSliderCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -553,6 +573,7 @@ public class RangeSliderCustom : Control
             typeof(RoutedPropertyChangedEventHandler<double>),
             typeof(RangeSliderCustom));
 
+    /// <summary>LowerValueChanged.</summary>
     public event RoutedPropertyChangedEventHandler<double> LowerValueChanged
     {
         add => AddHandler(LowerValueChangedEvent, value);
@@ -572,6 +593,7 @@ public class RangeSliderCustom : Control
             typeof(RoutedPropertyChangedEventHandler<double>),
             typeof(RangeSliderCustom));
 
+    /// <summary>UpperValueChanged.</summary>
     public event RoutedPropertyChangedEventHandler<double> UpperValueChanged
     {
         add => AddHandler(UpperValueChangedEvent, value);
@@ -606,6 +628,7 @@ public class RangeSliderCustom : Control
             typeof(RangeDragCompletedEventHandler),
             typeof(RangeSliderCustom));
 
+    /// <summary>DragCompleted.</summary>
     public event RangeDragCompletedEventHandler DragCompleted
     {
         add => AddHandler(DragCompletedEvent, value);
@@ -618,6 +641,7 @@ public class RangeSliderCustom : Control
 
     [Category("Données")]
     [Description("La plus petite valeur possible.")]
+    /// <summary>La plus petite valeur possible.</summary>
     public double Minimum
     {
         get => (double)GetValue(MinimumProperty);
@@ -626,6 +650,7 @@ public class RangeSliderCustom : Control
 
     [Category("Données")]
     [Description("La plus grande valeur possible.")]
+    /// <summary>La plus grande valeur possible.</summary>
     public double Maximum
     {
         get => (double)GetValue(MaximumProperty);
@@ -634,6 +659,7 @@ public class RangeSliderCustom : Control
 
     [Category("Données")]
     [Description("La borne basse de la plage (bindable dans les deux sens).")]
+    /// <summary>La borne basse de la plage (bindable dans les deux sens).</summary>
     public double LowerValue
     {
         get => (double)GetValue(LowerValueProperty);
@@ -642,6 +668,7 @@ public class RangeSliderCustom : Control
 
     [Category("Données")]
     [Description("La borne haute de la plage (bindable dans les deux sens).")]
+    /// <summary>La borne haute de la plage (bindable dans les deux sens).</summary>
     public double UpperValue
     {
         get => (double)GetValue(UpperValueProperty);
@@ -672,6 +699,7 @@ public class RangeSliderCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la plage entre les deux pastilles.")]
+    /// <summary>Couleur de la plage entre les deux pastilles.</summary>
     public Brush? FillBrush
     {
         get => (Brush?)GetValue(FillBrushProperty);
@@ -680,6 +708,7 @@ public class RangeSliderCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la piste (toute la barre).")]
+    /// <summary>Couleur de la piste (toute la barre).</summary>
     public Brush? TrackBrush
     {
         get => (Brush?)GetValue(TrackBrushProperty);
@@ -688,6 +717,7 @@ public class RangeSliderCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur des deux pastilles.")]
+    /// <summary>Couleur des deux pastilles.</summary>
     public Brush? ThumbBrush
     {
         get => (Brush?)GetValue(ThumbBrushProperty);
@@ -696,6 +726,7 @@ public class RangeSliderCustom : Control
 
     [Category("Disposition")]
     [Description("Diamètre (en px) des pastilles.")]
+    /// <summary>Diamètre (en px) des pastilles.</summary>
     public double ThumbSize
     {
         get => (double)GetValue(ThumbSizeProperty);
@@ -716,6 +747,7 @@ public class RangeSliderCustom : Control
 
     [Category("Comportement")]
     [Description("Format des valeurs dans les bulles (ex.")]
+    /// <summary>Format des valeurs dans les bulles (ex.</summary>
     public string? ValueTooltipFormat
     {
         get => (string?)GetValue(ValueTooltipFormatProperty);
@@ -724,6 +756,7 @@ public class RangeSliderCustom : Control
 
     [Category("Apparence")]
     [Description("Fond des bulles de valeur.")]
+    /// <summary>Fond des bulles de valeur.</summary>
     public Brush ValueTooltipBackground
     {
         get => (Brush)GetValue(ValueTooltipBackgroundProperty);
@@ -732,6 +765,7 @@ public class RangeSliderCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte des bulles de valeur.")]
+    /// <summary>Couleur du texte des bulles de valeur.</summary>
     public Brush ValueTooltipForeground
     {
         get => (Brush)GetValue(ValueTooltipForegroundProperty);
@@ -772,6 +806,7 @@ public class RangeSliderCustom : Control
 
     [Category("Comportement")]
     [Description("Une seule bulle pour la plage entière (« 20 – 80 ») au lieu d'une bulle par pastille.")]
+    /// <summary>Une seule bulle pour la plage entière (« 20 – 80 ») au lieu d'une bulle par pastille.</summary>
     public bool ValueTooltipCombined
     {
         get => (bool)GetValue(ValueTooltipCombinedProperty);
@@ -803,6 +838,7 @@ public class RangeSliderCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis de la piste, de la plage et des pastilles.")]
+    /// <summary>Coins arrondis de la piste, de la plage et des pastilles.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -810,6 +846,7 @@ public class RangeSliderCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -817,6 +854,7 @@ public class RangeSliderCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -825,6 +863,7 @@ public class RangeSliderCustom : Control
 
     [Category("Néon")]
     [Description("Rayon de flou du néon.")]
+    /// <summary>Rayon de flou du néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -833,6 +872,7 @@ public class RangeSliderCustom : Control
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -841,6 +881,7 @@ public class RangeSliderCustom : Control
 
     [Category("Badge")]
     [Description("Le coin où se pose la pastille badge.")]
+    /// <summary>Le coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -849,6 +890,7 @@ public class RangeSliderCustom : Control
 
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
+    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -857,6 +899,7 @@ public class RangeSliderCustom : Control
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -918,6 +961,7 @@ public class RangeSliderCustom : Control
 
     #region Constructeur
 
+    /// <summary>RangeSliderCustom().</summary>
     public RangeSliderCustom()
     {
         // Le contrôle doit pouvoir prendre le focus pour que les
@@ -1093,6 +1137,7 @@ public class RangeSliderCustom : Control
         // La valeur reçue est déjà bornée par CoerceLowerValue.
         PositionThumbs();
         RefreshValuesLabel();
+        LeverEvenementsBasseUia(oldValue, newValue);
         if (!SilentUpdate.IsSilent && oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
@@ -1104,6 +1149,7 @@ public class RangeSliderCustom : Control
     {
         PositionThumbs();
         RefreshValuesLabel();
+        LeverEvenementTexteUia(oldValue, newValue);
         if (!SilentUpdate.IsSilent && oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
@@ -1199,6 +1245,7 @@ public class RangeSliderCustom : Control
 
     #region Template + état initial
 
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
@@ -1223,6 +1270,57 @@ public class RangeSliderCustom : Control
         }
     }
 
+    // --- Accessibilité (UIA, v59 durcissement) ---
+    // Peer dédié : le contrôle dérive de Control, sans peer
+    // propre — sans cette surcharge, les lecteurs d'écran voient
+    // un élément muet. Voir RangeSliderCustomAutomationPeer en
+    // fin de fichier.
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new RangeSliderCustomAutomationPeer(this);
+
+    // Lève les événements de changement de propriété UIA.
+    // RangeValue ne porte qu'une valeur : c'est la borne basse
+    // (LowerValue) ; la borne haute voyage dans le texte Value
+    // (« bas - haut »). Gardé par ListenerExists : sans client
+    // UIA, aucun coût et aucun peer créé. Les événements UIA
+    // se lèvent même sous SilentUpdate (ils décrivent l'état,
+    // pas l'interaction).
+    private void LeverEvenementsBasseUia(double oldValue, double newValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is RangeSliderCustomAutomationPeer peer)
+        {
+            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+            peer.RaisePropertyChangedEvent(
+                ValuePatternIdentifiers.ValueProperty,
+                TextePlageUia(oldValue, UpperValue),
+                TextePlageUia(newValue, UpperValue));
+        }
+    }
+
+    private void LeverEvenementTexteUia(double oldUpperValue, double newUpperValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is RangeSliderCustomAutomationPeer peer)
+        {
+            peer.RaisePropertyChangedEvent(
+                ValuePatternIdentifiers.ValueProperty,
+                TextePlageUia(LowerValue, oldUpperValue),
+                TextePlageUia(LowerValue, newUpperValue));
+        }
+    }
+
+    private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is RangeSliderCustomAutomationPeer peer)
+            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+    }
+
+    private static string TextePlageUia(double bas, double haut) =>
+        bas.ToString(CultureInfo.InvariantCulture) + " - " + haut.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1299,6 +1397,7 @@ public class RangeSliderCustom : Control
         RefreshValuesLabel();
     }
 
+    /// <summary>OnRenderSizeChanged(SizeChangedInfo).</summary>
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
         base.OnRenderSizeChanged(sizeInfo);
@@ -1314,6 +1413,7 @@ public class RangeSliderCustom : Control
     // au contenu) : une Width / Height explicite ou un parent qui
     // impose la taille ne sont jamais contredits (MeasureCore
     // applique Width / Height / Min / Max après cet override).
+    /// <summary>MeasureOverride(Size).</summary>
     protected override Size MeasureOverride(Size availableSize)
     {
         Size desired = base.MeasureOverride(availableSize);
@@ -1526,6 +1626,7 @@ public class RangeSliderCustom : Control
 
     #region Clavier : flèches, Début, Fin, PgHaut, PgBas (la base ne les gère pas, RA4.3)
 
+    /// <summary>OnKeyDown(KeyEventArgs).</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (!IsEnabled)
@@ -1775,4 +1876,134 @@ public class RangeSliderCustom : Control
     // (PositionThumbs).
 
     #endregion
+}
+
+/// <summary>
+/// Peer UIA de <see cref="RangeSliderCustom"/> (v59,
+/// durcissement) : RangeValue + Value. RangeValue ne porte
+/// qu'une valeur : c'est la borne BASSE (LowerValue) ;
+/// SetValue(double) règle donc la borne basse. La borne
+/// haute est exposée par le texte Value, au format
+/// invariant « bas - haut » (ex. « 20 - 80 ») ; son
+/// SetValue(string) accepte ce format (deux nombres
+/// invariants séparés par « - », négatifs compris) ou un
+/// nombre seul (borne basse). Les deux bornes passent par
+/// SetCurrentValue : la coercition du contrôle les borne
+/// (basse ≤ haute) sans détruire un Binding TwoWay.
+/// SmallChange / LargeChange : les propriétés du contrôle.
+/// IsReadOnly suit IsEnabled. Nom par défaut : le texte
+/// « bas - haut » ; un AutomationProperties.Name posé par
+/// l'app a toujours priorité.
+/// </summary>
+public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, IRangeValueProvider, IValueProvider
+{
+    private readonly RangeSliderCustom _owner;
+
+    /// <summary>Crée le peer UIA du contrôle.</summary>
+    public RangeSliderCustomAutomationPeer(RangeSliderCustom owner) : base(owner)
+    {
+        _owner = owner;
+        _owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool readOnly = IsReadOnly;
+        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(RangeSliderCustom);
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Slider;
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        string name = AutomationProperties.GetName(_owner);
+        return string.IsNullOrEmpty(name) ? TextePlage(_owner.LowerValue, _owner.UpperValue) : name;
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.RangeValue || patternInterface == PatternInterface.Value)
+            return this;
+        return base.GetPattern(patternInterface);
+    }
+
+    // IRangeValueProvider (borne basse)
+    /// <summary>Borne minimale de la plage (RangeValue).</summary>
+    public double Minimum => _owner.Minimum;
+    /// <summary>Borne maximale de la plage (RangeValue).</summary>
+    public double Maximum => _owner.Maximum;
+    /// <summary>Valeur courante de la plage (RangeValue).</summary>
+    public double Value => _owner.LowerValue;
+    /// <summary>Petit pas de la plage (RangeValue).</summary>
+    public double SmallChange => _owner.SmallChange;
+    /// <summary>Grand pas de la plage (RangeValue).</summary>
+    public double LargeChange => _owner.LargeChange;
+    /// <summary>Vrai si la valeur ne peut pas être réglée par UIA (RangeValue / Value).</summary>
+    public bool IsReadOnly => !_owner.IsEnabled;
+
+    /// <summary>Règle la valeur par UIA (bornée par la coercition du contrôle).</summary>
+    public void SetValue(double value)
+    {
+        if (IsReadOnly) throw new InvalidOperationException("RangeSliderCustom is read-only.");
+        _owner.SetCurrentValue(RangeSliderCustom.LowerValueProperty, value);
+    }
+
+    // IValueProvider (texte « bas - haut »)
+    string IValueProvider.Value => TextePlage(_owner.LowerValue, _owner.UpperValue);
+    bool IValueProvider.IsReadOnly => IsReadOnly;
+
+    void IValueProvider.SetValue(string value)
+    {
+        if (IsReadOnly) throw new InvalidOperationException("RangeSliderCustom is read-only.");
+        if (!EssayerLirePlage(value, out double bas, out double haut, out bool paire))
+            throw new ArgumentException("Invalid range value.", nameof(value));
+        if (paire)
+        {
+            // Haute d'abord : la coercition borne ensuite la
+            // basse contre la nouvelle haute.
+            _owner.SetCurrentValue(RangeSliderCustom.UpperValueProperty, haut);
+            _owner.SetCurrentValue(RangeSliderCustom.LowerValueProperty, bas);
+        }
+        else
+        {
+            _owner.SetCurrentValue(RangeSliderCustom.LowerValueProperty, bas);
+        }
+    }
+
+    // Lit « bas - haut » ou un nombre seul, en invariant. Le
+    // séparateur est un '-' dont le côté gauche se parse en
+    // nombre et le côté droit aussi (les négatifs contiennent
+    // eux-mêmes un '-' : on essaie chaque candidat).
+    private static bool EssayerLirePlage(string? texte, out double bas, out double haut, out bool paire)
+    {
+        bas = 0;
+        haut = 0;
+        paire = false;
+        if (string.IsNullOrWhiteSpace(texte)) return false;
+        string valeur = texte.Trim();
+        for (int i = 1; i < valeur.Length; i++)
+        {
+            if (valeur[i] != '-') continue;
+            if (double.TryParse(valeur[..i].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double gauche)
+                && double.TryParse(valeur[(i + 1)..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double droite))
+            {
+                bas = gauche;
+                haut = droite;
+                paire = true;
+                return true;
+            }
+        }
+        return double.TryParse(valeur, NumberStyles.Float, CultureInfo.InvariantCulture, out bas);
+    }
+
+    private static string TextePlage(double bas, double haut) =>
+        bas.ToString(CultureInfo.InvariantCulture) + " - " + haut.ToString(CultureInfo.InvariantCulture);
 }

@@ -27,6 +27,9 @@
     <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
 
     <Style TargetType="{x:Type local:CheckBoxCustom}" BasedOn="{StaticResource {x:Type CheckBox}}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Content" Value="CheckBox"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:CheckBoxCustom}">

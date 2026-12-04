@@ -8,6 +8,9 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -167,6 +170,7 @@ public class PasswordBoxCustom : Control
     internal static bool DepasseMaxLengthLongueur(int longueur, int maxLength) =>
         maxLength > 0 && longueur > maxLength;
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -174,6 +178,7 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -181,6 +186,7 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -190,6 +196,7 @@ public class PasswordBoxCustom : Control
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -197,6 +204,7 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -204,6 +212,7 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
@@ -211,6 +220,7 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
@@ -218,6 +228,7 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -225,6 +236,7 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -252,6 +264,7 @@ public class PasswordBoxCustom : Control
             typeof(RoutedEventHandler),
             typeof(PasswordBoxCustom));
 
+    /// <summary>PasswordChanged.</summary>
     public event RoutedEventHandler PasswordChanged
     {
         add => AddHandler(PasswordChangedEvent, value);
@@ -312,6 +325,7 @@ public class PasswordBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
+    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -320,6 +334,7 @@ public class PasswordBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
@@ -328,6 +343,7 @@ public class PasswordBoxCustom : Control
 
     [Category("Texte")]
     [Description("Texte d'aide affiché quand le champ est vide (ex.")]
+    /// <summary>Texte d'aide affiché quand le champ est vide (ex.</summary>
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
@@ -336,6 +352,7 @@ public class PasswordBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
+    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -344,6 +361,7 @@ public class PasswordBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Caractère affiché à la place de chaque lettre.")]
+    /// <summary>Caractère affiché à la place de chaque lettre.</summary>
     public char PasswordChar
     {
         get => (char)GetValue(PasswordCharProperty);
@@ -352,6 +370,7 @@ public class PasswordBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Longueur max du mot de passe (0 = illimitée, négatif ramené à 0).")]
+    /// <summary>Longueur max du mot de passe (0 = illimitée, négatif ramené à 0).</summary>
     public int MaxLength
     {
         get => (int)GetValue(MaxLengthProperty);
@@ -359,6 +378,7 @@ public class PasswordBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -366,6 +386,7 @@ public class PasswordBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -441,6 +462,7 @@ public class PasswordBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonRadius.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -471,6 +493,7 @@ public class PasswordBoxCustom : Control
 
     #region Constructeur
 
+    /// <summary>PasswordBoxCustom().</summary>
     public PasswordBoxCustom()
     {
         // Le champ interne est l'arrêt Tab (pas le wrapper) : une
@@ -535,6 +558,7 @@ public class PasswordBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Regex personnalisé (nouveau v46) : ta propre règle pour le mot de passe, vérifiée à chaque frappe.")]
+    /// <summary>Regex personnalisé (nouveau v46) : ta propre règle pour le mot de passe, vérifiée à chaque frappe.</summary>
     public string? CustomRegex
     {
         get => (string?)GetValue(CustomRegexProperty);
@@ -565,10 +589,12 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(true));
 
+    /// <summary>Identifie la propriété de dépendance IsValid.</summary>
     public static readonly DependencyProperty IsValidProperty =
         IsValidPropertyKey.DependencyProperty;
 
     [Category("Comportement")]
+    /// <summary>IsValid.</summary>
     public bool IsValid
     {
         get => (bool)GetValue(IsValidProperty);
@@ -587,10 +613,12 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(true));
 
+    /// <summary>Identifie la propriété de dépendance IsRegexValid.</summary>
     public static readonly DependencyProperty IsRegexValidProperty =
         IsRegexValidPropertyKey.DependencyProperty;
 
     [Category("Comportement")]
+    /// <summary>IsRegexValid.</summary>
     public bool IsRegexValid
     {
         get => (bool)GetValue(IsRegexValidProperty);
@@ -607,10 +635,12 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(null));
 
+    /// <summary>Identifie la propriété de dépendance RegexError.</summary>
     public static readonly DependencyProperty RegexErrorProperty =
         RegexErrorPropertyKey.DependencyProperty;
 
     [Category("Comportement")]
+    /// <summary>RegexError.</summary>
     public string? RegexError
     {
         get => (string?)GetValue(RegexErrorProperty);
@@ -807,6 +837,9 @@ public class PasswordBoxCustom : Control
         RefreshWatermark();
         ValidateCustomRegex();
         if (!SilentUpdate.IsSilent) RaiseEvent(new RoutedEventArgs(PasswordChangedEvent, this));
+        // Accessibilité (UIA) : signaler le changement sans jamais
+        // exposer le mot de passe (ancienne/nouvelle = vide).
+        LeverChangementValeurUIA(string.Empty, string.Empty);
     }
 
     // Le texte d'aide n'apparaît que champ vide. Piloté en code
@@ -925,6 +958,19 @@ public class PasswordBoxCustom : Control
 
     #region Template
 
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new PasswordBoxCustomAutomationPeer(this);
+
+    // Accessibilité (UIA) : lève le changement de valeur pour les
+    // clients d'accessibilité, seulement si un client écoute.
+    private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -981,4 +1027,44 @@ public class PasswordBoxCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="PasswordBoxCustom"/> : motif
+/// Value sur un champ mot de passe (IsPassword vrai). La valeur
+/// exposée est toujours vide — le mot de passe ne sort jamais
+/// par UIA, comme le PasswordBox de base. SetValue pose le mot
+/// de passe par l'API du contrôle.
+/// </summary>
+public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValueProvider
+{
+    /// <summary>Crée le peer pour le champ mot de passe donné.</summary>
+    public PasswordBoxCustomAutomationPeer(PasswordBoxCustom owner) : base(owner) { }
+
+    private PasswordBoxCustom Controle => (PasswordBoxCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Edit;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(PasswordBoxCustom);
+
+    /// <inheritdoc/>
+    protected override bool IsPasswordCore() => true;
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    public bool IsReadOnly => !Controle.IsEnabled;
+
+    /// <inheritdoc/>
+    public string Value => string.Empty;
+
+    /// <inheritdoc/>
+    public void SetValue(string value)
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.Password = value ?? string.Empty;
+    }
 }

@@ -30,6 +30,9 @@
     <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
 
     <Style TargetType="{x:Type local:RadioButtonCustom}" BasedOn="{StaticResource {x:Type RadioButton}}">
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Content" Value="RadioButton"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:RadioButtonCustom}">

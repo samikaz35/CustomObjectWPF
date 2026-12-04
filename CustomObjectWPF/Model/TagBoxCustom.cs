@@ -7,6 +7,9 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -29,15 +32,18 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public class TagEventArgs : RoutedEventArgs
 {
+    /// <summary>TagEventArgs(RoutedEvent, string).</summary>
     public TagEventArgs(RoutedEvent routedEvent, string tag)
         : base(routedEvent)
     {
         Tag = tag;
     }
 
+    /// <summary>Tag.</summary>
     public string Tag { get; }
 }
 
+/// <summary>TagEventHandler.</summary>
 public delegate void TagEventHandler(object sender, TagEventArgs e);
 
 /// <summary>
@@ -51,6 +57,7 @@ public delegate void TagEventHandler(object sender, TagEventArgs e);
 /// </summary>
 public class TagsChangedEventArgs : RoutedEventArgs
 {
+    /// <summary>TagsChangedEventArgs(RoutedEvent, NotifyCollectionChangedAction, IReadOnlyList&lt;string&gt;, IReadOnlyList&lt;string&gt;).</summary>
     public TagsChangedEventArgs(
         RoutedEvent routedEvent,
         NotifyCollectionChangedAction action,
@@ -63,13 +70,17 @@ public class TagsChangedEventArgs : RoutedEventArgs
         RemovedTags = tagsEnleves;
     }
 
+    /// <summary>Action.</summary>
     public NotifyCollectionChangedAction Action { get; }
 
+    /// <summary>AddedTags.</summary>
     public IReadOnlyList<string> AddedTags { get; }
 
+    /// <summary>RemovedTags.</summary>
     public IReadOnlyList<string> RemovedTags { get; }
 }
 
+/// <summary>TagsChangedEventHandler.</summary>
 public delegate void TagsChangedEventHandler(object sender, TagsChangedEventArgs e);
 
 /// <summary>
@@ -185,9 +196,14 @@ public class TagBoxCustom : Control
     private static void OnTagsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TagBoxCustom control)
+        {
             control.OnTagsChangedInternal(
                 e.OldValue as ObservableCollection<string>,
                 e.NewValue as ObservableCollection<string>);
+            control.LeverChangementValeurUIA(
+                JoindreTagsUIA(e.OldValue as ObservableCollection<string>),
+                JoindreTagsUIA(e.NewValue as ObservableCollection<string>));
+        }
     }
 
     /// <summary>
@@ -372,6 +388,7 @@ public class TagBoxCustom : Control
         if (d is TagBoxCustom control) control.RebuildTags();
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -379,6 +396,7 @@ public class TagBoxCustom : Control
             typeof(TagBoxCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -449,6 +467,7 @@ public class TagBoxCustom : Control
             typeof(TagBoxCustom),
             new PropertyMetadata(null, OnBadgeChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
@@ -456,6 +475,7 @@ public class TagBoxCustom : Control
             typeof(TagBoxCustom),
             new PropertyMetadata(null, OnBadgeChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
@@ -640,6 +660,7 @@ public class TagBoxCustom : Control
             typeof(TagEventHandler),
             typeof(TagBoxCustom));
 
+    /// <summary>TagAdded.</summary>
     public event TagEventHandler TagAdded
     {
         add => AddHandler(TagAddedEvent, value);
@@ -661,6 +682,7 @@ public class TagBoxCustom : Control
             typeof(TagEventHandler),
             typeof(TagBoxCustom));
 
+    /// <summary>TagRemoved.</summary>
     public event TagEventHandler TagRemoved
     {
         add => AddHandler(TagRemovedEvent, value);
@@ -688,6 +710,7 @@ public class TagBoxCustom : Control
             typeof(TagsChangedEventHandler),
             typeof(TagBoxCustom));
 
+    /// <summary>TagsChanged.</summary>
     public event TagsChangedEventHandler TagsChanged
     {
         add => AddHandler(TagsChangedEvent, value);
@@ -700,6 +723,7 @@ public class TagBoxCustom : Control
 
     [Category("Données")]
     [Description("La liste des tags.")]
+    /// <summary>La liste des tags.</summary>
     public ObservableCollection<string>? Tags
     {
         get => (ObservableCollection<string>?)GetValue(TagsProperty);
@@ -708,6 +732,7 @@ public class TagBoxCustom : Control
 
     [Category("Texte")]
     [Description("Texte d'aide affiché quand il n'y a aucun tag et que le champ est vide (ex.")]
+    /// <summary>Texte d'aide affiché quand il n'y a aucun tag et que le champ est vide (ex.</summary>
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
@@ -716,6 +741,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte d'aide.")]
+    /// <summary>Couleur du texte d'aide.</summary>
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
@@ -724,6 +750,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis du champ.")]
+    /// <summary>Coins arrondis du champ.</summary>
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
@@ -732,6 +759,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
     public Brush? FocusedBorderBrush
     {
         get => (Brush?)GetValue(FocusedBorderBrushProperty);
@@ -740,6 +768,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Fond d'une pastille (tag).")]
+    /// <summary>Fond d'une pastille (tag).</summary>
     public Brush? TagBackground
     {
         get => (Brush?)GetValue(TagBackgroundProperty);
@@ -748,6 +777,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur du texte d'une pastille (et de son X).")]
+    /// <summary>Couleur du texte d'une pastille (et de son X).</summary>
     public Brush? TagForeground
     {
         get => (Brush?)GetValue(TagForegroundProperty);
@@ -756,6 +786,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis d'une pastille.")]
+    /// <summary>Coins arrondis d'une pastille.</summary>
     public CornerRadius TagCornerRadius
     {
         get => (CornerRadius)GetValue(TagCornerRadiusProperty);
@@ -764,6 +795,7 @@ public class TagBoxCustom : Control
 
     [Category("Disposition")]
     [Description("Espacement horizontal entre deux pastilles (en px), et entre la dernière pastille et le champ de saisie.")]
+    /// <summary>Espacement horizontal entre deux pastilles (en px), et entre la dernière pastille et le champ de saisie.</summary>
     public double TagSpacing
     {
         get => (double)GetValue(TagSpacingProperty);
@@ -772,6 +804,7 @@ public class TagBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Autorise deux fois le même tag (faux par défaut).")]
+    /// <summary>Autorise deux fois le même tag (faux par défaut).</summary>
     public bool AllowDuplicates
     {
         get => (bool)GetValue(AllowDuplicatesProperty);
@@ -780,6 +813,7 @@ public class TagBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Nombre maximum de tags.")]
+    /// <summary>Nombre maximum de tags.</summary>
     public int MaxTags
     {
         get => (int)GetValue(MaxTagsProperty);
@@ -787,6 +821,7 @@ public class TagBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>Neon.</summary>
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
@@ -794,6 +829,7 @@ public class TagBoxCustom : Control
     }
 
     [Category("Néon")]
+    /// <summary>NeonColor.</summary>
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -802,6 +838,7 @@ public class TagBoxCustom : Control
 
     [Category("Néon")]
     [Description("Rayon de flou du néon.")]
+    /// <summary>Rayon de flou du néon.</summary>
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -810,6 +847,7 @@ public class TagBoxCustom : Control
 
     [Category("Badge")]
     [Description("Texte de la pastille badge (ex.")]
+    /// <summary>Texte de la pastille badge (ex.</summary>
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -818,6 +856,7 @@ public class TagBoxCustom : Control
 
     [Category("Badge")]
     [Description("Le coin où se pose la pastille badge.")]
+    /// <summary>Le coin où se pose la pastille badge.</summary>
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -826,6 +865,7 @@ public class TagBoxCustom : Control
 
     [Category("Badge")]
     [Description("Fond de la pastille badge.")]
+    /// <summary>Fond de la pastille badge.</summary>
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -834,6 +874,7 @@ public class TagBoxCustom : Control
 
     [Category("Badge")]
     [Description("Couleur du texte de la pastille badge.")]
+    /// <summary>Couleur du texte de la pastille badge.</summary>
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -867,6 +908,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar du champ de tags.")]
+    /// <summary>Couleur de la pastille de la scrollbar du champ de tags.</summary>
     public Brush ScrollBarThumbBrush
     {
         get => (Brush)GetValue(ScrollBarThumbBrushProperty);
@@ -875,6 +917,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la piste de la scrollbar du champ de tags.")]
+    /// <summary>Couleur de la piste de la scrollbar du champ de tags.</summary>
     public Brush ScrollBarTrackBrush
     {
         get => (Brush)GetValue(ScrollBarTrackBrushProperty);
@@ -883,6 +926,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar du champ de tags au survol.")]
+    /// <summary>Couleur de la pastille de la scrollbar du champ de tags au survol.</summary>
     public Brush ScrollBarHoverBrush
     {
         get => (Brush)GetValue(ScrollBarHoverBrushProperty);
@@ -891,6 +935,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur de la pastille de la scrollbar du champ de tags pendant le drag.")]
+    /// <summary>Couleur de la pastille de la scrollbar du champ de tags pendant le drag.</summary>
     public Brush ScrollBarPressedBrush
     {
         get => (Brush)GetValue(ScrollBarPressedBrushProperty);
@@ -899,6 +944,7 @@ public class TagBoxCustom : Control
 
     [Category("Disposition")]
     [Description("Largeur de la scrollbar du champ de tags, en px.")]
+    /// <summary>Largeur de la scrollbar du champ de tags, en px.</summary>
     public double ScrollBarWidth
     {
         get => (double)GetValue(ScrollBarWidthProperty);
@@ -907,6 +953,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis de la pastille de la scrollbar du champ de tags.")]
+    /// <summary>Coins arrondis de la pastille de la scrollbar du champ de tags.</summary>
     public CornerRadius ScrollBarCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
@@ -915,6 +962,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Opacité de la scrollbar du champ de tags (0 = invisible, 1 = opaque).")]
+    /// <summary>Opacité de la scrollbar du champ de tags (0 = invisible, 1 = opaque).</summary>
     public double ScrollBarOpacity
     {
         get => (double)GetValue(ScrollBarOpacityProperty);
@@ -923,6 +971,7 @@ public class TagBoxCustom : Control
 
     [Category("Comportement")]
     [Description("Affiche des flèches aux deux bouts de la scrollbar du champ de tags (haut / bas) pour défiler ligne par ligne.")]
+    /// <summary>Affiche des flèches aux deux bouts de la scrollbar du champ de tags (haut / bas) pour défiler ligne par ligne.</summary>
     public bool ShowArrowButtons
     {
         get => (bool)GetValue(ShowArrowButtonsProperty);
@@ -931,6 +980,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Coins arrondis de la PISTE de la scrollbar du champ de tags (la barre extérieure, pas la pastille).")]
+    /// <summary>Coins arrondis de la PISTE de la scrollbar du champ de tags (la barre extérieure, pas la pastille).</summary>
     public CornerRadius ScrollBarTrackCornerRadius
     {
         get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
@@ -939,6 +989,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar du champ de tags (quand ShowArrowButtons est vrai).")]
+    /// <summary>Fond des flèches de la scrollbar du champ de tags (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowBackgroundProperty);
@@ -947,6 +998,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Fond des flèches de la scrollbar du champ de tags quand la souris est dessus.")]
+    /// <summary>Fond des flèches de la scrollbar du champ de tags quand la souris est dessus.</summary>
     public Brush? ScrollBarArrowHoverBackground
     {
         get => (Brush?)GetValue(ScrollBarArrowHoverBackgroundProperty);
@@ -955,6 +1007,7 @@ public class TagBoxCustom : Control
 
     [Category("Apparence")]
     [Description("Couleur des triangles des flèches de la scrollbar du champ de tags (quand ShowArrowButtons est vrai).")]
+    /// <summary>Couleur des triangles des flèches de la scrollbar du champ de tags (quand ShowArrowButtons est vrai).</summary>
     public Brush? ScrollBarArrowForeground
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
@@ -965,6 +1018,7 @@ public class TagBoxCustom : Control
 
     #region Constructeur
 
+    /// <summary>TagBoxCustom().</summary>
     public TagBoxCustom()
     {
         // Chaque contrôle a SA propre collection de tags (créée ici,
@@ -1315,6 +1369,10 @@ public class TagBoxCustom : Control
     // TryAddTag -> Tags.Add -> ici, donc un seul événement par tag.
     private void Tags_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        // Accessibilité (UIA) : la valeur exposée (tags joints)
+        // vient de changer ; l'ancienne valeur jointe n'est pas
+        // reconstituée, les clients relisent la valeur.
+        LeverChangementValeurUIA(null, TexteValeurUIA());
         // Miroir de présence (v59, lot 2C), mis à jour AVANT de
         // lever les événements : un handler TagAdded qui appelle
         // TryAddTag en réentrance voit déjà le tag ajouté (comme
@@ -1494,6 +1552,26 @@ public class TagBoxCustom : Control
     // racine ; RefreshBadge() la met à jour.
     private Border? _badge;
 
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new TagBoxCustomAutomationPeer(this);
+
+    // Accessibilité (UIA) : lève le changement de valeur pour les
+    // clients d'accessibilité, seulement si un client écoute.
+    private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+            ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
+    }
+
+    // Accessibilité (UIA) : valeur exposée = tags joints par
+    // « , » (vide sans tag).
+    internal string TexteValeurUIA() => JoindreTagsUIA(Tags);
+
+    private static string JoindreTagsUIA(ObservableCollection<string>? tags)
+        => tags == null ? string.Empty : string.Join(", ", tags);
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1579,6 +1657,7 @@ public class TagBoxCustom : Control
 
     // Tab (ou clic) sur le contrôle : le focus va au champ interne,
     // pour taper tout de suite sans deuxième clic.
+    /// <summary>OnGotKeyboardFocus(KeyboardFocusChangedEventArgs).</summary>
     protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {
         base.OnGotKeyboardFocus(e);
@@ -2107,4 +2186,47 @@ public class TagBoxCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="TagBoxCustom"/> :
+/// motif Value sur les tags joints par « , ». SetValue remplace
+/// les tags par ceux de la valeur (séparateurs « , » et « ; »),
+/// en passant par TryAddTag : les règles du contrôle (doublons,
+/// MaxTags) s'appliquent comme à la frappe.
+/// </summary>
+public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValueProvider
+{
+    /// <summary>Crée le peer pour le TagBox donné.</summary>
+    public TagBoxCustomAutomationPeer(TagBoxCustom owner) : base(owner) { }
+
+    private TagBoxCustom Controle => (TagBoxCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Edit;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(TagBoxCustom);
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    public bool IsReadOnly => !Controle.IsEnabled;
+
+    /// <inheritdoc/>
+    public string Value => Controle.TexteValeurUIA();
+
+    /// <inheritdoc/>
+    public void SetValue(string value)
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        if (Controle.Tags == null) Controle.Tags = new ObservableCollection<string>();
+        else Controle.Tags.Clear();
+        foreach (string morceau in (value ?? string.Empty).Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string tag = morceau.Trim();
+            if (tag.Length > 0) Controle.TryAddTag(tag);
+        }
+    }
 }
