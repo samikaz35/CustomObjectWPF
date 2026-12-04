@@ -1795,7 +1795,7 @@ public sealed class TxtBoutonsPartagesCouleur : ScenarioBase
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
         "Clic principal surligneur : fond jaune ; deuxième clic : fond retiré ; troisième : fond jaune. " +
-        "Chevron surligneur : la palette s'ouvre. Bouton principal couleur de texte : dernière couleur appliquée sans palette.";
+        "Zone chevron : la palette s'ouvre ; clic intérieur : reste ouverte ; clic extérieur : se ferme. Bouton principal couleur de texte : dernière couleur appliquée sans palette.";
 
     private static void Invoquer(object objet, string methode, params object[] args)
     {
@@ -1803,6 +1803,13 @@ public sealed class TxtBoutonsPartagesCouleur : ScenarioBase
             BindingFlags.NonPublic | BindingFlags.Instance);
         if (m == null) throw new AnomalieException($"Méthode privée introuvable : {methode}");
         m.Invoke(objet, args);
+    }
+
+    private static void PoserZoneChevron(object objet)
+    {
+        FieldInfo? champ = objet.GetType().GetField("_clicZoneChevron",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        champ?.SetValue(objet, true);
     }
 
     private static Color? CouleurPlage(RichTextBox box, DependencyProperty propriete)
@@ -1846,13 +1853,27 @@ public sealed class TxtBoutonsPartagesCouleur : ScenarioBase
         Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == Colors.Yellow,
             $"Après 3e clic surligneur : fond {CouleurPlage(box, TextElement.BackgroundProperty)}, attendu jaune");
 
-        // Chevron : la palette s'ouvre.
-        Invoquer(rtb, "BtnSurligneurPalette_Click", rtb, new RoutedEventArgs());
+        // Zone chevron du bouton unique : la palette s'ouvre.
+        PoserZoneChevron(rtb);
+        Invoquer(rtb, "BtnSurligneur_Click", rtb, new RoutedEventArgs());
         await ctx.PomperAsync();
         Popup? popup = TxtAide.Champ<Popup>(rtb, "_popupSurligneur");
-        Exiger(popup?.IsOpen == true, "Chevron surligneur : palette non ouverte");
-        Invoquer(rtb, "BtnSurligneurPalette_Click", rtb, new RoutedEventArgs());
+        Exiger(popup?.IsOpen == true, "Zone chevron surligneur : palette non ouverte");
+
+        // Clic intérieur (centre de la popup) : reste ouverte.
+        if (popup?.Child is FrameworkElement contenu && contenu.IsVisible)
+        {
+            Point centre = contenu.PointToScreen(
+                new Point(contenu.ActualWidth / 2, contenu.ActualHeight / 2));
+            Invoquer(rtb, "FermerPopupsSiClicExterieur", centre);
+            await ctx.PomperAsync();
+            Exiger(popup.IsOpen, "Clic intérieur : popup fermée à tort");
+        }
+
+        // Clic extérieur : la popup se ferme.
+        Invoquer(rtb, "FermerPopupsSiClicExterieur", new Point(-1000, -1000));
         await ctx.PomperAsync();
+        Exiger(popup?.IsOpen == false, "Clic extérieur : popup toujours ouverte");
 
         // Couleur de texte directe : dernière couleur (noir par défaut).
         ToutSelectionner();

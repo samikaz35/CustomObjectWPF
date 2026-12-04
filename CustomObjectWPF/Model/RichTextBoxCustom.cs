@@ -95,8 +95,6 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_BtnBarre", Type = typeof(Controls.Primitives.ToggleButton))]
 [TemplatePart(Name = "PART_BtnCouleurTexte", Type = typeof(Controls.Button))]
 [TemplatePart(Name = "PART_BtnSurligneur", Type = typeof(Controls.Primitives.ToggleButton))]
-[TemplatePart(Name = "PART_BtnCouleurTextePalette", Type = typeof(Controls.Button))]
-[TemplatePart(Name = "PART_BtnSurligneurPalette", Type = typeof(Controls.Button))]
 [TemplatePart(Name = "PART_BtnAlignGauche", Type = typeof(Controls.Primitives.ToggleButton))]
 [TemplatePart(Name = "PART_BtnAlignCentre", Type = typeof(Controls.Primitives.ToggleButton))]
 [TemplatePart(Name = "PART_BtnAlignDroite", Type = typeof(Controls.Primitives.ToggleButton))]
@@ -999,8 +997,15 @@ public class RichTextBoxCustom : Control
     private Controls.Primitives.ToggleButton? _btnBarre;
     private Controls.Button? _btnCouleurTexte;
     private Controls.Primitives.ToggleButton? _btnSurligneur;
-    private Controls.Button? _btnCouleurTextePalette;
-    private Controls.Button? _btnSurligneurPalette;
+    // Zone chevron des boutons couleur uniques (2026-12-04) :
+    // posée au PreviewMouseLeftButtonDown, consommée au Click
+    // (un clic clavier ne passe pas par la souris : zone
+    // principale, donc application directe).
+    private bool _clicZoneChevron;
+    // Fenêtre surveillée pour fermer les popups de couleur au
+    // clic extérieur (2026-12-04) ; null quand aucune popup
+    // de couleur n'est ouverte.
+    private Window? _fenetreSuiviPopups;
     private Controls.Primitives.ToggleButton? _btnAlignGauche;
     private Controls.Primitives.ToggleButton? _btnAlignCentre;
     private Controls.Primitives.ToggleButton? _btnAlignDroite;
@@ -2754,8 +2759,6 @@ public class RichTextBoxCustom : Control
         _btnBarre = GetTemplateChild("PART_BtnBarre") as Controls.Primitives.ToggleButton;
         _btnCouleurTexte = GetTemplateChild("PART_BtnCouleurTexte") as Controls.Button;
         _btnSurligneur = GetTemplateChild("PART_BtnSurligneur") as Controls.Primitives.ToggleButton;
-        _btnCouleurTextePalette = GetTemplateChild("PART_BtnCouleurTextePalette") as Controls.Button;
-        _btnSurligneurPalette = GetTemplateChild("PART_BtnSurligneurPalette") as Controls.Button;
         _btnAlignGauche = GetTemplateChild("PART_BtnAlignGauche") as Controls.Primitives.ToggleButton;
         _btnAlignCentre = GetTemplateChild("PART_BtnAlignCentre") as Controls.Primitives.ToggleButton;
         _btnAlignDroite = GetTemplateChild("PART_BtnAlignDroite") as Controls.Primitives.ToggleButton;
@@ -3646,10 +3649,16 @@ public class RichTextBoxCustom : Control
         if (_btnItalique != null) _btnItalique.Click += BtnItalique_Click;
         if (_btnSouligne != null) _btnSouligne.Click += BtnSouligne_Click;
         if (_btnBarre != null) _btnBarre.Click += BtnBarre_Click;
-        if (_btnCouleurTexte != null) _btnCouleurTexte.Click += BtnCouleurTexte_Click;
-        if (_btnCouleurTextePalette != null) _btnCouleurTextePalette.Click += BtnCouleurTextePalette_Click;
-        if (_btnSurligneur != null) _btnSurligneur.Click += BtnSurligneur_Click;
-        if (_btnSurligneurPalette != null) _btnSurligneurPalette.Click += BtnSurligneurPalette_Click;
+        if (_btnCouleurTexte != null)
+        {
+            _btnCouleurTexte.Click += BtnCouleurTexte_Click;
+            _btnCouleurTexte.PreviewMouseLeftButtonDown += BoutonCouleur_PreviewMouseLeftButtonDown;
+        }
+        if (_btnSurligneur != null)
+        {
+            _btnSurligneur.Click += BtnSurligneur_Click;
+            _btnSurligneur.PreviewMouseLeftButtonDown += BoutonCouleur_PreviewMouseLeftButtonDown;
+        }
         if (_btnAlignGauche != null) _btnAlignGauche.Click += BtnAlignGauche_Click;
         if (_btnAlignCentre != null) _btnAlignCentre.Click += BtnAlignCentre_Click;
         if (_btnAlignDroite != null) _btnAlignDroite.Click += BtnAlignDroite_Click;
@@ -3722,10 +3731,16 @@ public class RichTextBoxCustom : Control
         if (_btnItalique != null) _btnItalique.Click -= BtnItalique_Click;
         if (_btnSouligne != null) _btnSouligne.Click -= BtnSouligne_Click;
         if (_btnBarre != null) _btnBarre.Click -= BtnBarre_Click;
-        if (_btnCouleurTexte != null) _btnCouleurTexte.Click -= BtnCouleurTexte_Click;
-        if (_btnCouleurTextePalette != null) _btnCouleurTextePalette.Click -= BtnCouleurTextePalette_Click;
-        if (_btnSurligneur != null) _btnSurligneur.Click -= BtnSurligneur_Click;
-        if (_btnSurligneurPalette != null) _btnSurligneurPalette.Click -= BtnSurligneurPalette_Click;
+        if (_btnCouleurTexte != null)
+        {
+            _btnCouleurTexte.Click -= BtnCouleurTexte_Click;
+            _btnCouleurTexte.PreviewMouseLeftButtonDown -= BoutonCouleur_PreviewMouseLeftButtonDown;
+        }
+        if (_btnSurligneur != null)
+        {
+            _btnSurligneur.Click -= BtnSurligneur_Click;
+            _btnSurligneur.PreviewMouseLeftButtonDown -= BoutonCouleur_PreviewMouseLeftButtonDown;
+        }
         if (_btnAlignGauche != null) _btnAlignGauche.Click -= BtnAlignGauche_Click;
         if (_btnAlignCentre != null) _btnAlignCentre.Click -= BtnAlignCentre_Click;
         if (_btnAlignDroite != null) _btnAlignDroite.Click -= BtnAlignDroite_Click;
@@ -3739,14 +3754,14 @@ public class RichTextBoxCustom : Control
         if (_btnBasculeApercu != null) _btnBasculeApercu.Click -= BtnBasculeApercu_Click;
     }
 
-    // Les 21 parties interactives de la barre (2 combos +
-    // 19 boutons), nullables : une partie absente du template
+    // Les 19 parties interactives de la barre (2 combos +
+    // 17 boutons), nullables : une partie absente du template
     // consommateur vaut null.
     private FrameworkElement?[] PartiesBarre() => new FrameworkElement?[]
     {
         _comboPolice, _comboTaille,
         _btnGras, _btnItalique, _btnSouligne, _btnBarre,
-        _btnCouleurTexte, _btnCouleurTextePalette, _btnSurligneur, _btnSurligneurPalette,
+        _btnCouleurTexte, _btnSurligneur,
         _btnAlignGauche, _btnAlignCentre, _btnAlignDroite, _btnAlignJustifie,
         _btnPuces, _btnNumeros,
         _btnAnnuler, _btnRetablir, _btnEffacer,
@@ -3835,17 +3850,38 @@ public class RichTextBoxCustom : Control
 
     private void BtnBarre_Click(object sender, RoutedEventArgs e) => BasculerBarre();
 
-    // Boutons partagés couleur (2026-12-04, demande de Samuel) :
-    // le bouton principal applique la couleur courante d'un clic
-    // (surligneur en bascule, comme gras/italique : réappliquer
-    // la même couleur la retire), le chevron ouvre la palette.
-    private void BtnCouleurTexte_Click(object sender, RoutedEventArgs e) => AppliquerCouleurTexteDirecte();
+    // Boutons couleur uniques (2026-12-04, demandes de Samuel) :
+    // un seul bouton par couleur, deux zones — la principale
+    // applique la couleur courante d'un clic (surligneur en
+    // bascule, comme gras/italique : réappliquer la même couleur
+    // la retire), la zone chevron (15 derniers pixels) ouvre la
+    // palette. La zone est repérée au PreviewMouseLeftButtonDown
+    // et consommée au Click ; au clavier, pas de souris donc
+    // zone principale.
+    private void BoutonCouleur_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _clicZoneChevron = sender is FrameworkElement bouton
+            && Mouse.GetPosition(bouton).X >= bouton.ActualWidth - 15;
+    }
 
-    private void BtnCouleurTextePalette_Click(object sender, RoutedEventArgs e) => BasculerPopupCouleurTexte();
+    private bool ConsommerZoneChevron()
+    {
+        bool chevron = _clicZoneChevron;
+        _clicZoneChevron = false;
+        return chevron;
+    }
 
-    private void BtnSurligneur_Click(object sender, RoutedEventArgs e) => BasculerSurligneur();
+    private void BtnCouleurTexte_Click(object sender, RoutedEventArgs e)
+    {
+        if (ConsommerZoneChevron()) BasculerPopupCouleurTexte();
+        else AppliquerCouleurTexteDirecte();
+    }
 
-    private void BtnSurligneurPalette_Click(object sender, RoutedEventArgs e) => BasculerPopupSurligneur();
+    private void BtnSurligneur_Click(object sender, RoutedEventArgs e)
+    {
+        if (ConsommerZoneChevron()) BasculerPopupSurligneur();
+        else BasculerSurligneur();
+    }
 
     // Surligneur en bascule : sélection déjà surlignée
     // uniformément de la couleur courante -> fond retiré ;
@@ -3855,6 +3891,7 @@ public class RichTextBoxCustom : Control
     private void BasculerSurligneur()
     {
         if (_innerBox == null) return;
+        FermerPopupsCouleur();
         object actuel = _innerBox.Selection.GetPropertyValue(TextElement.BackgroundProperty);
         bool deja = actuel is SolidColorBrush pinceau && pinceau.Color == _dernierSurligneur;
         _innerBox.Selection.ApplyPropertyValue(
@@ -3870,6 +3907,7 @@ public class RichTextBoxCustom : Control
     private void AppliquerCouleurTexteDirecte()
     {
         if (_innerBox == null) return;
+        FermerPopupsCouleur();
         _innerBox.Selection.ApplyPropertyValue(
             TextElement.ForegroundProperty, PinceauHelper.Gele(_derniereCouleurTexte));
         _innerBox.Focus();
@@ -3991,6 +4029,7 @@ public class RichTextBoxCustom : Control
         // chaque ouverture (CiblePopup) : ancrer sur un bouton
         // relégué au menu hamburger fermé perdait la popup.
         popup.Closed += PopupCouleur_Closed;
+        popup.Opened += PopupCouleur_Opened;
         return popup;
     }
 
@@ -4042,8 +4081,109 @@ public class RichTextBoxCustom : Control
     // P10, déplacée de chaque application vers la fermeture :
     // pendant le choix, la plage reste sélectionnée et chaque
     // curseur/pastille recolore le même texte).
+    // Fermeture des popups de couleur au clic extérieur
+    // (2026-12-04, demande de Samuel) : les popups restent
+    // StaysOpen=true (v53, P10 : à false, la popup parente
+    // avalait les clics sur les pastilles du ColorPicker), donc
+    // la fermeture extérieure est manuelle — surveillance des
+    // PreviewMouseDown de la fenêtre pendant qu'une popup de
+    // couleur est ouverte, test par bornes écran (popup, palette
+    // interne du picker, boutons couleur exclus pour laisser la
+    // bascule au Click). Échap ferme aussi.
+    private void PopupCouleur_Opened(object? sender, EventArgs e)
+    {
+        if (_fenetreSuiviPopups != null) return;
+        _fenetreSuiviPopups = Window.GetWindow(this);
+        if (_fenetreSuiviPopups == null) return;
+        _fenetreSuiviPopups.AddHandler(UIElement.PreviewMouseDownEvent,
+            new MouseButtonEventHandler(Fenetre_PreviewMouseDownPopups), true);
+        _fenetreSuiviPopups.AddHandler(UIElement.PreviewKeyDownEvent,
+            new KeyEventHandler(Fenetre_PreviewKeyDownPopups), true);
+    }
+
+    private void DetacherSuiviPopups()
+    {
+        if (_fenetreSuiviPopups == null) return;
+        _fenetreSuiviPopups.RemoveHandler(UIElement.PreviewMouseDownEvent,
+            new MouseButtonEventHandler(Fenetre_PreviewMouseDownPopups));
+        _fenetreSuiviPopups.RemoveHandler(UIElement.PreviewKeyDownEvent,
+            new KeyEventHandler(Fenetre_PreviewKeyDownPopups));
+        _fenetreSuiviPopups = null;
+    }
+
+    private void Fenetre_PreviewMouseDownPopups(object sender, MouseButtonEventArgs e)
+    {
+        if (_fenetreSuiviPopups == null) return;
+        Point point = _fenetreSuiviPopups.PointToScreen(e.GetPosition(_fenetreSuiviPopups));
+        FermerPopupsSiClicExterieur(point);
+    }
+
+    private void Fenetre_PreviewKeyDownPopups(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) FermerPopupsCouleur();
+    }
+
+    // Ferme chaque popup de couleur ouverte dont les bornes (et
+    // celles de la palette interne de son picker) ne contiennent
+    // pas le point écran. Les boutons couleur sont exclus : leur
+    // Click bascule la popup lui-même.
+    private void FermerPopupsSiClicExterieur(Point pointEcran)
+    {
+        if (PointDansBoutonCouleur(pointEcran)) return;
+        FermerPopupSiExterieur(_popupCouleurTexte, pointEcran);
+        FermerPopupSiExterieur(_popupSurligneur, pointEcran);
+    }
+
+    private bool PointDansBoutonCouleur(Point pointEcran)
+    {
+        return (BornesEcran(_btnCouleurTexte)?.Contains(pointEcran) ?? false)
+            || (BornesEcran(_btnSurligneur)?.Contains(pointEcran) ?? false);
+    }
+
+    private void FermerPopupSiExterieur(Controls.Primitives.Popup? popup, Point pointEcran)
+    {
+        if (popup?.IsOpen != true) return;
+        if (BornesEcran(popup.Child as FrameworkElement)?.Contains(pointEcran) == true) return;
+        // Palette interne du ColorPicker (sa propre Popup) : un
+        // clic sur une pastille est intérieur.
+        if (popup.Child is Border cadre && cadre.Child is ColorPickerCustom picker
+            && picker.IsDropDownOpen)
+        {
+            Controls.Primitives.Popup? palette = TrouverPopupDescendante(picker);
+            if (BornesEcran(palette?.Child as FrameworkElement)?.Contains(pointEcran) == true) return;
+        }
+        popup.IsOpen = false;
+    }
+
+    private static Controls.Primitives.Popup? TrouverPopupDescendante(DependencyObject racine)
+    {
+        int enfants = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < enfants; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+            if (enfant is Controls.Primitives.Popup popup) return popup;
+            Controls.Primitives.Popup? trouvee = TrouverPopupDescendante(enfant);
+            if (trouvee != null) return trouvee;
+        }
+        return null;
+    }
+
+    // Bornes écran d'un élément, null s'il n'est pas connecté à
+    // l'écran (garde VIE-02 : jamais de PointToScreen sur un
+    // visuel déconnecté).
+    private static Rect? BornesEcran(FrameworkElement? element)
+    {
+        if (element == null || !element.IsVisible) return null;
+        if (PresentationSource.FromVisual(element) == null) return null;
+        Point coin = element.PointToScreen(new Point(0, 0));
+        return new Rect(coin, new Size(element.ActualWidth, element.ActualHeight));
+    }
+
     private void PopupCouleur_Closed(object? sender, EventArgs e)
     {
+        if ((_popupCouleurTexte?.IsOpen ?? false) == false
+            && (_popupSurligneur?.IsOpen ?? false) == false)
+            DetacherSuiviPopups();
         if (_changementPopupCouleur) return;
         if ((_popupCouleurTexte?.IsOpen ?? false)
             || (_popupSurligneur?.IsOpen ?? false)) return;
@@ -4108,7 +4248,7 @@ public class RichTextBoxCustom : Control
             {
                 _syncPicker = false;
             }
-            _popupCouleurTexte.PlacementTarget = CiblePopup((FrameworkElement?)_btnCouleurTextePalette ?? _btnCouleurTexte);
+            _popupCouleurTexte.PlacementTarget = CiblePopup(_btnCouleurTexte);
         }
         _popupCouleurTexte.IsOpen = ouverture;
         if (ouverture) OuvrirPalettePicker(_pickerCouleurTexte, _popupCouleurTexte);
@@ -4144,7 +4284,7 @@ public class RichTextBoxCustom : Control
             {
                 _syncPicker = false;
             }
-            _popupSurligneur.PlacementTarget = CiblePopup((FrameworkElement?)_btnSurligneurPalette ?? _btnSurligneur);
+            _popupSurligneur.PlacementTarget = CiblePopup(_btnSurligneur);
         }
         _popupSurligneur.IsOpen = ouverture;
         if (ouverture) OuvrirPalettePicker(_pickerSurligneur, _popupSurligneur);
@@ -4516,7 +4656,7 @@ public class RichTextBoxCustom : Control
         Control?[] boutons =
         {
             _btnGras, _btnItalique, _btnSouligne, _btnBarre,
-            _btnCouleurTexte, _btnCouleurTextePalette, _btnSurligneur, _btnSurligneurPalette,
+            _btnCouleurTexte, _btnSurligneur,
             _btnAlignGauche, _btnAlignCentre, _btnAlignDroite, _btnAlignJustifie,
             _btnPuces, _btnNumeros, _btnAnnuler, _btnRetablir, _btnEffacer,
             _btnRecherche, _btnBasculeApercu
@@ -4584,10 +4724,8 @@ public class RichTextBoxCustom : Control
         if (_btnItalique != null) _btnItalique.ToolTip = TexteLangue("RichTextBox_Toolbar_Italic", "Italic");
         if (_btnSouligne != null) _btnSouligne.ToolTip = TexteLangue("RichTextBox_Toolbar_Underline", "Underline");
         if (_btnBarre != null) _btnBarre.ToolTip = TexteLangue("RichTextBox_Toolbar_Strikethrough", "Strikethrough");
-        if (_btnCouleurTexte != null) _btnCouleurTexte.ToolTip = TexteLangue("RichTextBox_Toolbar_TextColor", "Text color");
-        if (_btnSurligneur != null) _btnSurligneur.ToolTip = TexteLangue("RichTextBox_Toolbar_Highlight", "Highlight");
-        if (_btnCouleurTextePalette != null) _btnCouleurTextePalette.ToolTip = TexteLangue("RichTextBox_Toolbar_TextColorPalette", "Choose text color");
-        if (_btnSurligneurPalette != null) _btnSurligneurPalette.ToolTip = TexteLangue("RichTextBox_Toolbar_HighlightPalette", "Choose highlight color");
+        if (_btnCouleurTexte != null) _btnCouleurTexte.ToolTip = TexteLangue("RichTextBox_Toolbar_TextColor", "Text color (chevron: choose color)");
+        if (_btnSurligneur != null) _btnSurligneur.ToolTip = TexteLangue("RichTextBox_Toolbar_Highlight", "Highlight (chevron: choose color)");
         if (_btnAlignGauche != null) _btnAlignGauche.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignLeft", "Align left");
         if (_btnAlignCentre != null) _btnAlignCentre.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignCenter", "Align center");
         if (_btnAlignDroite != null) _btnAlignDroite.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignRight", "Align right");

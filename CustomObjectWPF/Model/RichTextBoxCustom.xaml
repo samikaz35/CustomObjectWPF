@@ -18,8 +18,7 @@
          l'ordre d'affichage — 2 combos (PART_ComboPolice,
          PART_ComboTaille), 17 boutons (PART_BtnGras, PART_BtnItalique,
          PART_BtnSouligne, PART_BtnBarre, PART_BtnCouleurTexte,
-         PART_BtnCouleurTextePalette, PART_BtnSurligneur,
-         PART_BtnSurligneurPalette, PART_BtnAlignGauche, PART_BtnAlignCentre,
+         PART_BtnSurligneur, PART_BtnAlignGauche, PART_BtnAlignCentre,
          PART_BtnAlignDroite, PART_BtnAlignJustifie, PART_BtnPuces,
          PART_BtnNumeros, PART_BtnAnnuler, PART_BtnRetablir,
          PART_BtnEffacer, PART_BtnRecherche, PART_BtnBasculeApercu)
@@ -258,37 +257,52 @@
                                     </ToggleButton>
                                     <Border x:Name="PART_Separateur2" Width="1" Height="20" Margin="4"
                                             VerticalAlignment="Center" Background="#FFE0E0E0" />
-                                    <!-- « A » gras + barre de couleur courante (repeinte en code). -->
-                                    <Button x:Name="PART_BtnCouleurTexte" Width="28" Height="28" Margin="1"
+                                    <!-- Boutons couleur uniques (2026-12-04) : zone principale
+                                         (applique la couleur courante ; surligneur en bascule)
+                                         + zone chevron à droite (ouvre la palette), séparées
+                                         par un trait. La zone cliquée est détectée en code. -->
+                                    <Button x:Name="PART_BtnCouleurTexte" Width="42" Height="28" Margin="1"
                                             Style="{StaticResource RichTextBoxToolbarButtonStyle}">
-                                        <Grid Width="16" Height="16">
-                                            <TextBlock Text="A" FontSize="13" FontWeight="Bold"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Top" />
-                                            <Rectangle x:Name="PART_BarreCouleurTexte" Width="12" Height="3"
-                                                       Fill="Black" HorizontalAlignment="Center"
-                                                       VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                                        <Grid Width="38" Height="16">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="26" />
+                                                <ColumnDefinition Width="1" />
+                                                <ColumnDefinition Width="11" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Center">
+                                                <TextBlock Text="A" FontSize="13" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Top" />
+                                                <Rectangle x:Name="PART_BarreCouleurTexte" Width="12" Height="3"
+                                                           Fill="Black" HorizontalAlignment="Center"
+                                                           VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                                            </Grid>
+                                            <Rectangle Grid.Column="1" Width="1" Height="16" Opacity="0.35"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Path Grid.Column="2" Data="M0,0 L8,0 L4,5 Z" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
                                         </Grid>
                                     </Button>
-                                    <Button x:Name="PART_BtnCouleurTextePalette" Width="14" Height="28" Margin="0,1,1,1"
-                                            Style="{StaticResource RichTextBoxToolbarButtonStyle}">
-                                        <Path Data="M0,0 L8,0 L4,5 Z" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
-                                    </Button>
-                                    <ToggleButton x:Name="PART_BtnSurligneur" Width="28" Height="28" Margin="1"
+                                    <ToggleButton x:Name="PART_BtnSurligneur" Width="42" Height="28" Margin="1"
                                             Style="{StaticResource RichTextBoxToolbarToggleStyle}">
-                                        <Grid Width="16" Height="16">
-                                            <TextBlock Text="A" FontSize="13" FontWeight="Bold"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Top" />
-                                            <Rectangle x:Name="PART_BarreSurligneur" Width="12" Height="3"
-                                                       Fill="Yellow" HorizontalAlignment="Center"
-                                                       VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                                        <Grid Width="38" Height="16">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="26" />
+                                                <ColumnDefinition Width="1" />
+                                                <ColumnDefinition Width="11" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid Grid.Column="0" Width="16" Height="16" HorizontalAlignment="Center">
+                                                <TextBlock Text="A" FontSize="13" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Top" />
+                                                <Rectangle x:Name="PART_BarreSurligneur" Width="12" Height="3"
+                                                           Fill="Yellow" HorizontalAlignment="Center"
+                                                           VerticalAlignment="Bottom" Margin="0,0,0,1" />
+                                            </Grid>
+                                            <Rectangle Grid.Column="1" Width="1" Height="16" Opacity="0.35"
+                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
+                                            <Path Grid.Column="2" Data="M0,0 L8,0 L4,5 Z" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
                                         </Grid>
                                     </ToggleButton>
-                                    <Button x:Name="PART_BtnSurligneurPalette" Width="14" Height="28" Margin="0,1,1,1"
-                                            Style="{StaticResource RichTextBoxToolbarButtonStyle}">
-                                        <Path Data="M0,0 L8,0 L4,5 Z" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ButtonBase}}}" />
-                                    </Button>
                                     <Border x:Name="PART_Separateur3" Width="1" Height="20" Margin="4"
                                             VerticalAlignment="Center" Background="#FFE0E0E0" />
                                     <!-- Alignements : 4 lignes, longueurs selon l'alignement. -->
