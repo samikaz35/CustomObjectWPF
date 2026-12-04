@@ -90,13 +90,13 @@
                                     </Setter>
                                 </Trigger>
                                 <!-- Bouton seul (ShowTextBox faux) : les 4 coins du champ. -->
-                                <MultiTrigger>
-                                    <MultiTrigger.Conditions>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
                                         <Condition Binding="{Binding ShowTextBox, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}" Value="False"/>
-                                    </MultiTrigger.Conditions>
+                                    </MultiDataTrigger.Conditions>
                                     <Setter TargetName="PART_BrowseButtonBorder" Property="CornerRadius"
                                             Value="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:FilePickerCustom}}}"/>
-                                </MultiTrigger>
+                                </MultiDataTrigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </ControlTemplate.Resources>

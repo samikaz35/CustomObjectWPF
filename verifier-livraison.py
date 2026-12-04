@@ -895,7 +895,56 @@ def _analyser_parties(ctx, res, ctrl, xinfo, info):
                     res.echec("%s : StaticResource %s hors de portée (défini seulement dans ControlTemplate.Resources d'un autre template ; échec designer XDG0031)" % (ctrl, cle))
         for enfant in el:
             _refs_template(enfant, portee, dans_template)
+    # Triggers : MultiTrigger scelle ses conditions en mode Trigger
+    # (Property obligatoire) ; une Condition Binding y lève
+    # InvalidOperationException « Property » au scellage du template
+    # (crash runtime 2026-12-04, Expander/FilePicker). Les conditions
+    # Binding vont dans MultiDataTrigger/DataTrigger, et toutes les
+    # conditions d'un MultiDataTrigger doivent porter un Binding.
+    for el in xinfo.root.iter():
+        nom_el = local_name(el.tag)
+        if nom_el == "MultiTrigger":
+            for ch in el.iter():
+                if local_name(ch.tag) == "Condition" and "Binding" in ch.attrib:
+                    res.echec("%s : Condition Binding dans un MultiTrigger (scellage runtime en échec ; utiliser MultiDataTrigger)" % ctrl)
+        elif nom_el == "MultiDataTrigger":
+            for ch in el.iter():
+                if local_name(ch.tag) == "Condition" and "Binding" not in ch.attrib:
+                    res.echec("%s : Condition sans Binding dans un MultiDataTrigger (scellage runtime en échec)" % ctrl)
+        elif nom_el == "Trigger" and "Binding" in el.attrib:
+            res.echec("%s : Trigger avec Binding (utiliser DataTrigger)" % ctrl)
+        elif nom_el == "DataTrigger" and "Binding" not in el.attrib:
+            res.echec("%s : DataTrigger sans Binding" % ctrl)
     _refs_template(xinfo.root, set(), False)
+    # Ordre lexical : le designer refuse une référence StaticResource
+    # vers une ressource définie plus bas dans le même dictionnaire
+    # (référence en avant ; le runtime BAML la tolère, le designer
+    # non — XDG0031 FirstNonNullBrush depuis le style d'item
+    # TabControl, 2026-12-04). Chaque définition en portée doit
+    # précéder la référence dans l'ordre du document.
+    _ordre = {id(el): i for i, el in enumerate(xinfo.root.iter())}
+    _parent = {id(enfant): el for el in xinfo.root.iter() for enfant in el}
+    _defs = {}
+    for el in xinfo.root.iter():
+        cle = el.get(X_NS + "Key")
+        if cle:
+            _defs.setdefault(cle, []).append(el)
+    def _ancetres(el):
+        anc = []
+        while id(el) in _parent:
+            el = _parent[id(el)]
+            anc.append(el)
+        return anc
+    for el in xinfo.root.iter():
+        for val in el.attrib.values():
+            for m in re.finditer(r"\{StaticResource\s+([A-Za-z_]\w*)", val):
+                cle = m.group(1)
+                if cle not in _defs:
+                    continue
+                anc = _ancetres(el)
+                cands = [d for d in _defs[cle] if _parent.get(id(d)) is xinfo.root or any(_parent.get(id(d)) is a for a in anc)]
+                if cands and min(_ordre[id(d)] for d in cands) > _ordre[id(el)]:
+                    res.echec("%s : StaticResource %s en référence en avant (définition après l'usage ; échec designer XDG0031)" % (ctrl, cle))
     out("  %s : %d partie(s) principale(s), %d de sous-template, %d GetTemplateChild"
         % (ctrl, len(main_parts), len(sous_parts), len(info["get_template_child"])))
 

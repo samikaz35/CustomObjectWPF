@@ -84,6 +84,20 @@
 
     <!-- Fond de l'onglet survolé (non sélectionné) : #FF404040,
          un peu plus clair que le gris sombre des onglets. -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <local:TabSpacingMarginConverter x:Key="TabSpacingMargin"/>
+
+    <local:TabSelectedBorderThicknessConverter x:Key="TabSelectedBorderThickness"/>
+
+    <local:TabSelectedMarginConverter x:Key="TabSelectedMargin"/>
+
+    <local:TabCornerRadiusConverter x:Key="TabCornerRadiusConverter"/>
+
+    <local:TabContentCornerRadiusConverter x:Key="TabContentCornerRadiusConverter"/>
+
+    <SolidColorBrush x:Key="TabHoverBackground" Color="#FF404040"/>
+
     <!-- Style d'un onglet : couleurs « non sélectionné » en
          setters (liées au TabControlCustom par AncestorType),
          template Border + presenter d'en-tête, triggers
@@ -190,20 +204,6 @@
             </Setter.Value>
         </Setter>
     </Style>
-
-    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
-
-    <local:TabSpacingMarginConverter x:Key="TabSpacingMargin"/>
-
-    <local:TabSelectedBorderThicknessConverter x:Key="TabSelectedBorderThickness"/>
-
-    <local:TabSelectedMarginConverter x:Key="TabSelectedMargin"/>
-
-    <local:TabCornerRadiusConverter x:Key="TabCornerRadiusConverter"/>
-
-    <local:TabContentCornerRadiusConverter x:Key="TabContentCornerRadiusConverter"/>
-
-    <SolidColorBrush x:Key="TabHoverBackground" Color="#FF404040"/>
 
     <Style TargetType="{x:Type local:TabControlCustom}" BasedOn="{StaticResource {x:Type TabControl}}">
         <!-- Style des onglets : un ItemContainerStyle

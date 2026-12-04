@@ -13,7 +13,7 @@
          le template en code quand HeaderHoverBackground changeait
          (voile gris de survol seulement si aucune couleur de
          survol n'est posée). Ici, un seul template et un
-         MultiTrigger (IsMouseOver + HeaderHoverBackground null) :
+         MultiDataTrigger (IsMouseOver + HeaderHoverBackground null) :
          même résultat observable, en direct, sans reconstruction.
 
          Parties nommées (contrat du template, voir [TemplatePart]
@@ -66,13 +66,13 @@
                                                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                             </Border>
                             <ControlTemplate.Triggers>
-                                <MultiTrigger>
-                                    <MultiTrigger.Conditions>
-                                        <Condition Property="IsMouseOver" Value="True"/>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
                                         <Condition Binding="{Binding HeaderHoverBackground, RelativeSource={RelativeSource AncestorType={x:Type local:ExpanderCustom}}}" Value="{x:Null}"/>
-                                    </MultiTrigger.Conditions>
+                                    </MultiDataTrigger.Conditions>
                                     <Setter TargetName="PART_HeaderButtonBorder" Property="Background" Value="#1F000000"/>
-                                </MultiTrigger>
+                                </MultiDataTrigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </ControlTemplate.Resources>
