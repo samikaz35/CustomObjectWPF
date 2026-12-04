@@ -9,6 +9,8 @@
          (IntelliSense chez le consommateur), builds déterministes,
          symboles + Source Link pour déboguer dans la librairie. -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- System.IO.Hashing (dépendance build-time de SourceLink) ne déclare pas net6.0-windows : avertissement de support TFM sans objet, le package n'est jamais livré. -->
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>

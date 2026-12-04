@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFrameworks>net6.0-windows;net8.0-windows;net10.0-windows</TargetFrameworks>
@@ -11,6 +11,8 @@
          librairie (lib/<tfm>/CustomObjectWPF.Design.dll), jamais
          packée séparément. -->
     <IsPackable>false</IsPackable>
+    <!-- NU1701 attendu : Microsoft.VisualStudio.DesignTools.Extensibility est un package .NET Framework, consommé en design-time seulement. -->
+    <NoWarn>$(NoWarn);NU1701</NoWarn>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
