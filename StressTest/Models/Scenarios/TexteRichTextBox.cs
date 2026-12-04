@@ -1668,3 +1668,115 @@ public sealed class TxtEditionBlocDesactivee : ScenarioBase
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
+
+// =====================================================================
+// TXT-19 — Surligneur et couleur de texte : choix de la couleur
+// déjà courante (correctif 2026-12-04). Cliquer la pastille jaune
+// quand le surligneur est déjà jaune ne change pas SelectedColor :
+// ColorChanged ne se déclenche pas, l'application passe par
+// ColorConfirmed (choix explicite). Sans le correctif, le fond
+// restait inchangé (« je veux surligner, ça fonctionne pas »).
+// =====================================================================
+public sealed class TxtSurligneurCouleurCourante : ScenarioBase
+{
+    public override string Id => "TXT-19";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Surligneur/couleur : pastille de la couleur déjà courante";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Sélection, ouverture du surligneur, clic sur la pastille jaune (couleur déjà courante) : " +
+        "le fond doit devenir jaune. Puis pastille cyan (changement de couleur) : fond cyan. " +
+        "Même chemin pour la couleur de texte : pastille de la couleur courante appliquée (session marquée).";
+
+    private static void Invoquer(object objet, string methode, params object[] args)
+    {
+        MethodInfo? m = objet.GetType().GetMethod(methode,
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        if (m == null) throw new AnomalieException($"Méthode privée introuvable : {methode}");
+        m.Invoke(objet, args);
+    }
+
+    private static void CliquerPastille(ColorPickerCustom picker, Color couleur)
+    {
+        var pastille = new Button { Tag = couleur };
+        Invoquer(picker, "PresetButton_Click", pastille, new RoutedEventArgs());
+    }
+
+    private static Color? CouleurPlage(RichTextBox box, DependencyProperty propriete)
+    {
+        object valeur = new TextRange(box.Document.ContentStart, box.Document.ContentEnd)
+            .GetPropertyValue(propriete);
+        return valeur is SolidColorBrush pinceau ? pinceau.Color : null;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var rtb = new RichTextBoxCustom { Width = 800, Height = 300, ShowToolbar = true };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+
+        rtb.Text = "Bonjour le monde entier, ceci est un texte à surligner.";
+        await ctx.PomperAsync();
+        RichTextBox? box = TxtAide.BoiteInterne(rtb);
+        Exiger(box != null, "Boîte interne introuvable");
+        if (box == null) { ctx.Verifier(false, string.Join(" | ", fautes)); return; }
+
+        void ToutSelectionner() =>
+            box.Selection.Select(box.Document.ContentStart, box.Document.ContentEnd);
+
+        // 1) Surligneur, pastille de la couleur déjà courante (jaune).
+        ToutSelectionner();
+        Invoquer(rtb, "BasculerPopupSurligneur");
+        await ctx.PomperAsync();
+        ColorPickerCustom? pickerSurligneur = TxtAide.Champ<ColorPickerCustom>(rtb, "_pickerSurligneur");
+        Exiger(pickerSurligneur != null, "Picker du surligneur introuvable");
+        if (pickerSurligneur != null)
+        {
+            Exiger(pickerSurligneur.SelectedColor == Colors.Yellow,
+                $"Surligneur ouvert sur {pickerSurligneur.SelectedColor}, attendu jaune (couleur courante)");
+            CliquerPastille(pickerSurligneur, Colors.Yellow);
+            await ctx.PomperAsync();
+            Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == Colors.Yellow,
+                $"Fond après pastille jaune (couleur courante) : {CouleurPlage(box, TextElement.BackgroundProperty)}, attendu jaune");
+
+            // 2) Surligneur, changement de couleur (cyan).
+            ToutSelectionner();
+            Invoquer(rtb, "BasculerPopupSurligneur");
+            await ctx.PomperAsync();
+            Invoquer(rtb, "BasculerPopupSurligneur");
+            await ctx.PomperAsync();
+            CliquerPastille(pickerSurligneur, Colors.Cyan);
+            await ctx.PomperAsync();
+            Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == Colors.Cyan,
+                $"Fond après pastille cyan : {CouleurPlage(box, TextElement.BackgroundProperty)}, attendu cyan");
+        }
+
+        // 3) Couleur de texte, pastille de la couleur courante :
+        // la session doit marquer l'application même sans changement.
+        ToutSelectionner();
+        new TextRange(box.Document.ContentStart, box.Document.ContentEnd)
+            .ApplyPropertyValue(TextElement.ForegroundProperty, new SolidColorBrush(Colors.Green));
+        Invoquer(rtb, "BasculerPopupCouleurTexte");
+        await ctx.PomperAsync();
+        ColorPickerCustom? pickerTexte = TxtAide.Champ<ColorPickerCustom>(rtb, "_pickerCouleurTexte");
+        Exiger(pickerTexte != null, "Picker de couleur de texte introuvable");
+        if (pickerTexte != null)
+        {
+            FieldInfo? champSession = typeof(RichTextBoxCustom).GetField(
+                "_couleurAppliqueeSession", BindingFlags.NonPublic | BindingFlags.Instance);
+            champSession?.SetValue(rtb, false);
+            CliquerPastille(pickerTexte, Colors.Green);
+            await ctx.PomperAsync();
+            bool appliquee = champSession?.GetValue(rtb) is true;
+            Exiger(appliquee,
+                "Couleur de texte : pastille de la couleur courante (vert) sans application marquée");
+            Exiger(CouleurPlage(box, TextElement.ForegroundProperty) == Colors.Green,
+                $"Texte après pastille verte : {CouleurPlage(box, TextElement.ForegroundProperty)}, attendu vert");
+        }
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}

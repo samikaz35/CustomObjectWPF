@@ -3899,6 +3899,20 @@ public class RichTextBoxCustom : Control
             if (_syncPicker) return;
             appliquer(e.NewColor);
         };
+        // Choix explicite de la couleur déjà courante (correctif
+        // 2026-12-04) : cliquer la pastille jaune quand le
+        // surligneur est déjà jaune ne change pas SelectedColor,
+        // donc ColorChanged ne se déclenche pas et rien ne
+        // s'appliquait (« je veux surligner, ça fonctionne pas »).
+        // ColorConfirmed couvre le choix explicite (pastille,
+        // Hex) même sans changement de valeur ; l'application
+        // est idempotente, le doublon avec ColorChanged est sans
+        // effet visible.
+        picker.ColorConfirmed += (s, e) =>
+        {
+            if (_syncPicker) return;
+            appliquer(e.NewColor);
+        };
         var cadre = new Border
         {
             Background = Media.Brushes.White,
