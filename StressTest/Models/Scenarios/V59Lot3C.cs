@@ -234,7 +234,18 @@ public sealed class Tpl08FilePickerTemplateXaml : ScenarioBase
         var triggersBouton = browseButton.Template!.Triggers;
         ctx.Verifier(triggersBouton.OfType<Trigger>().Any(tr => tr.Property == UIElement.IsMouseOverProperty),
             "FilePicker bouton : trigger IsMouseOver du sous-template absent");
-        ctx.Verifier(triggersBouton.OfType<MultiTrigger>().Any(m => m.Conditions.Count > 0),
+        // ShowTextBox vit sur le FilePickerCustom parent, pas sur
+        // le Button : la condition passe par un Binding
+        // (AncestorType), donc un MultiDataTrigger — un
+        // MultiTrigger scelle ses conditions en mode Property et
+        // lèverait sur une condition Binding (source WPF
+        // Condition.Seal, constat round 2). L'assertion cherche
+        // le MultiDataTrigger et son chemin ShowTextBox ; la
+        // preuve fonctionnelle (4 coins en bouton seul) suit en
+        // section 7.
+        ctx.Verifier(triggersBouton.OfType<MultiDataTrigger>().Any(m =>
+                m.Conditions.OfType<Condition>().Any(c =>
+                    (c.Binding as Binding)?.Path?.Path == "ShowTextBox")),
             "FilePicker bouton : trigger ShowTextBox du sous-template absent");
         ctx.Journal("FilePicker : bouton déclaratif prouvé (bindings en direct, triggers du sous-template ; survol réel = validation visuelle).");
 

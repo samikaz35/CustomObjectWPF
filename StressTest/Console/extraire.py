@@ -602,7 +602,15 @@ travail("Pagination.g.cs", ["System", "System.Collections.Generic"], [
      [("private static object CoerceCurrentPage(DependencyObject d, object baseValue)",
        "public static int CoerceCurrentPage(int page, int totalPages)"),
       ("if (d is not PaginationCustom c) return baseValue;\n        int page = (int)baseValue;\n"
-       "        return Math.Max(1, Math.Min(Math.Max(1, c.TotalPages), page));",
+       "        int coercee = Math.Max(1, Math.Min(Math.Max(1, c.TotalPages), page));\n"
+       "        // Réécriture différée de la source TwoWay (audit round 5,\n"
+       "        // même patron que ProgressBarCustom) : poser 99999 quand\n"
+       "        // la page effective est déjà la dernière ne change pas\n"
+       "        // l'effective, aucun callback ne part et la source\n"
+       "        // garderait 99999 (la persistance W5 ci-dessous ne couvre\n"
+       "        // que les changements de TotalPages).\n"
+       "        if (coercee != page) c.PlanifierCorrectionPage();\n"
+       "        return coercee;",
        "return Math.Max(1, Math.Min(Math.Max(1, totalPages), page));")],
      None,
      "callback DP -> fonction pure ; le garde 'd is not PaginationCustom' "

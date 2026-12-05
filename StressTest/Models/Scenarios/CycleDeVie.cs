@@ -141,6 +141,25 @@ public sealed class VieNavigation50 : ScenarioBase
                 // délai. Une vraie fuite d'abonnement survit
                 // aux deux : le verdict porte sur la seconde,
                 // les deux comptes sont journalisés.
+                // Diagnostic souris (round 5) : nomme l'élément
+                // survolé au moment du comptage. Les sources WPF
+                // (MouseDevice.ReevaluateMouseOver planifié à
+                // priorité Input au changement de parent visuel,
+                // Synchronize au hit-test) montrent que les
+                // pompes réévaluent déjà la pile MouseOver ; ce
+                // journal prouvera au round 5 si la souris
+                // retenait quelque chose.
+                ctx.Journal($"Diagnostic souris : DirectlyOver = {Mouse.PrimaryDevice.DirectlyOver?.GetType().Name ?? "null"}");
+                // Libération forcée de la pile souris (round 5) :
+                // Collapsed retire la Zone du hit-test et
+                // déclenche OnOverIsVisibleChanged →
+                // réévaluation MouseOver au layout suivant
+                // (sources WPF) ; restauration après pompage.
+                ctx.Zone.Visibility = Visibility.Collapsed;
+                ctx.Zone.UpdateLayout();
+                await ctx.PomperAsync();
+                ctx.Zone.Visibility = Visibility.Visible;
+                await ctx.PomperAsync();
                 ctx.Zone.IsHitTestVisible = false;
                 await ctx.PomperAsync();
                 ctx.Zone.IsHitTestVisible = true;
@@ -173,9 +192,18 @@ public sealed class VieNavigation50 : ScenarioBase
         references.Add(new WeakReference<FrameworkElement>(panneau));
 
         var crees = new List<FrameworkElement>();
+        // « controle » déclaré hors boucle (round 5) : une
+        // variable de boucle d'une méthode async devient un
+        // champ de la machine à états ; le round 4 nullait
+        // page/panneau/defilement/crees mais pas « controle »,
+        // qui retenait le dernier contrôle créé — et par sa
+        // chaîne de parents visuels, la page entière (journal
+        // round 4 : page 49 vivante aux deux collectes,
+        // histogramme = 1 page). C'était la racine restante.
+        FrameworkElement? controle = null;
         for (int i = 0; i < 30; i++)
         {
-            var controle = FabriqueStress.CreerControleMixte(graine * 31 + i);
+            controle = FabriqueStress.CreerControleMixte(graine * 31 + i);
             crees.Add(controle);
             references.Add(new WeakReference<FrameworkElement>(controle));
             panneau.Children.Add(controle);
@@ -201,6 +229,7 @@ public sealed class VieNavigation50 : ScenarioBase
         // crees retenaient la dernière page entière (33
         // instances au round 3, histogramme = une page).
         // Nullés, la chaîne de tâches ne retient plus rien.
+        controle = null;
         page = null!;
         panneau = null!;
         defilement = null!;
@@ -1252,5 +1281,42 @@ public sealed class VieFenetres20 : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(!fenetre.IsVisible, $"Fenêtre {tour} encore visible après Close()");
         crees.Clear();
+    }
+}
+
+// =====================================================================
+// VIE-13 — Bouton IsLoading retiré : spinner arrêté, collectable (round 5)
+// =====================================================================
+public sealed class VieSpinnerRetrait : ScenarioBase
+{
+    public override string Id => "VIE-13";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Bouton IsLoading retiré de l'arbre : collectable";
+    public override string Controle => "ButtonCustom";
+    public override string Description =>
+        "Un bouton en chargement (spinner RepeatBehavior.Forever) est retiré de l'arbre : " +
+        "l'horloge d'animation doit s'arrêter au Unloaded (avant le round 5 elle tournait " +
+        "pour toujours, retenant le bouton). Après collecte, l'instance doit être morte " +
+        "par WeakReference ; ré-ajouté avec IsLoading toujours vrai, le spinner repart.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var reference = new WeakReference<ButtonCustom>(null!);
+        ButtonCustom? bouton = new ButtonCustom { Content = "Chargement", IsLoading = true, Width = 160 };
+        reference.SetTarget(bouton);
+        ctx.Zone.Children.Add(bouton);
+        await ctx.PomperAsync();
+        ctx.Verifier(bouton.IsLoading, "IsLoading relu faux après pose");
+
+        ctx.Zone.Children.Remove(bouton);
+        bouton = null;
+        await ctx.PomperAsync();
+        ctx.MemoireApresCollecte();
+        await ctx.PomperAsync();
+        ctx.MemoireApresCollecte();
+        bool vivant = reference.TryGetTarget(out _);
+        ctx.Journal($"Bouton IsLoading retiré : vivant après collectes = {vivant}");
+        ctx.Verifier(!vivant,
+            "Bouton IsLoading retiré encore vivant après deux collectes : l'horloge du spinner retient l'instance");
     }
 }

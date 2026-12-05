@@ -167,7 +167,32 @@ public class TimePickerCustom : Control
     private static object? CoerceSelectedTime(DependencyObject d, object? baseValue)
     {
         if (baseValue is not TimeSpan valeur) return baseValue;
-        return EstDansJournee(valeur) ? valeur : DansJournee(valeur);
+        TimeSpan coercee = EstDansJournee(valeur) ? valeur : DansJournee(valeur);
+        // Réécriture différée de la source TwoWay (audit round 5,
+        // même famille que ProgressBarCustom.PlanifierCorrectionValeur) :
+        // poser 24:00 quand la valeur effective est déjà 00:00
+        // ne change pas la valeur effective, donc aucun callback
+        // ne part et la source du Binding garderait 24:00 —
+        // divergence silencieuse source/affichage. La réécriture
+        // différée (SetCurrentValue à la valeur effective, hors
+        // du callback de coercition) pousse la valeur coercée
+        // dans la source.
+        if (coercee != valeur && d is TimePickerCustom control)
+            control.PlanifierCorrectionHeure();
+        return coercee;
+    }
+
+    private bool _correctionHeurePlanifiee;
+
+    private void PlanifierCorrectionHeure()
+    {
+        if (_correctionHeurePlanifiee) return;
+        _correctionHeurePlanifiee = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, () =>
+        {
+            _correctionHeurePlanifiee = false;
+            SetCurrentValue(SelectedTimeProperty, SelectedTime);
+        });
     }
 
     /// <summary>

@@ -150,7 +150,7 @@ MOTS_AFFECTES_V59 = (
 IDS_NOUVEAUX_V58 = {
     "VAL-34", "VAL-35", "VAL-36", "VAL-37", "VAL-38", "VAL-39", "VAL-40",
     "VAL-41", "VAL-42", "VAL-43", "TXT-15", "TXT-16", "TXT-17", "TXT-18",
-    "VIE-12", "PERSO-13",
+    "VIE-12", "PERSO-13", "VAL-44", "VIE-13",
 }
 IDS_NOUVEAUX_V59 = IDS_NOUVEAUX_V58 | {
     "MAX-01", "MAX-02", "MAX-03", "MAX-04", "MAX-05", "MAX-06", "MAX-07", "MAX-08", "MAX-09", "MAX-10",
@@ -1188,6 +1188,8 @@ ATTENDUS.update({
 
 # VAL-43 (v58) : attendu manquant comblé depuis sa Description.
 ATTENDUS.update({
+    'VAL-44': 'Pose hors bornes à valeur effective inchangée (150 à effective 100, 24:00 à 00:00, 99999 à la dernière page) : la source TwoWay relit la valeur coercée sur NumericUpDown, RangeSlider, Rating, Pagination et TimePicker. Slider exclu (parité RangeBase de base, décision à confirmer).',
+    'VIE-13': 'Bouton IsLoading retiré de l\'arbre : l\'horloge du spinner s\'arrête au Unloaded et l\'instance est collectée (WeakReference morte après deux collectes).',
     'VAL-43': 'Précision de Samuel (2026-12-01) : « dans le background ya des ligne blanche sur le background color » — les cellules du Calendar WPF peignaient avec le style du thème Windows (fond/bordure blancs) par-dessus CalendarBackground. Correctif : styles explicites transparents sans bordure (jour, mois/année, CalendarItem). Le scénario vérifie les valeurs résolues sur de vraies cellules, en vue mois et en vue année, et que la sélection fonctionne toujours.',
 })
 

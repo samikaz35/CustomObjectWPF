@@ -1400,8 +1400,14 @@ public class DatePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
             return;
         }
         string format = string.IsNullOrEmpty(Controle.DateFormat) ? "dd/MM/yyyy" : Controle.DateFormat;
-        if (DateTime.TryParseExact(value, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date)
-            || DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+        // Round 5 : TryParseExact leve FormatException si le DateFormat
+        // consommateur est invalide ; repli sur l'analyse libre (meme
+        // garde que TryParseDate, v57 C4) au lieu de laisser fuir.
+        bool analyse = false;
+        DateTime date = default;
+        try { analyse = DateTime.TryParseExact(value, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out date); }
+        catch (FormatException) { analyse = false; }
+        if (analyse || DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
         {
             Controle.SelectedDate = date;
             return;

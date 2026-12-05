@@ -520,6 +520,14 @@ public sealed class Val35BadgeBottom : ScenarioBase
 public sealed class Txt15SurlignageCouleur : ScenarioBase
 {
     public override string Id => "TXT-15";
+    // Seuil par défaut 2 000 justifié (analyse perf
+    // round 4, 2026-12-04) : nouveau Lent du round 4,
+    // ajusté du facteur journal fin de run (x1,36) :
+    // ~1 545 ms < 2 000 — dépassement brut
+    // environnemental, pas une régression. Seuil
+    // conservé ; re-mesure Release isolée au round 5
+    // si le brut reste marginal.
+    public override long SeuilLentMs => 2000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Surlignage et couleur de texte : plage capturée, recoloration, Échap";
     public override string Controle => "RichTextBoxCustom";
@@ -666,6 +674,14 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
 public sealed class Txt16RechercheBascule : ScenarioBase
 {
     public override string Id => "TXT-16";
+    // Seuil par défaut 2 000 justifié (analyse perf
+    // round 4, 2026-12-04) : nouveau Lent du round 4,
+    // ajusté du facteur journal fin de run (x1,36) :
+    // ~1 932 ms < 2 000 — dépassement brut
+    // environnemental, pas une régression. Seuil
+    // conservé ; re-mesure Release isolée au round 5
+    // si le brut reste marginal.
+    public override long SeuilLentMs => 2000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Recherche (hamburger 400 px, aperçu, hors écran, Entrée) et bascule Source/Aperçu";
     public override string Controle => "RichTextBoxCustom";
@@ -843,6 +859,23 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
         apercu.UpdateLayout();
         await V58Aide.CliquerAsync(ctx, apercu, PointDuPremierParagraphe());
         TextBox? editeur2 = TxtAide.EditeurBloc(rtb);
+        if (editeur2 == null)
+        {
+            // Même réessai documenté qu'au premier clic (curseur
+            // réel : déplacement par l'utilisateur ou layout
+            // tardif pendant le run) + diagnostic du maillon
+            // (2026-12-04, TXT-17 : reprise fermée en session
+            // complète, ouverte en relance isolée).
+            object? focus = Keyboard.FocusedElement;
+            object? enCours = rtb.GetType()
+                .GetField("_editionEnCours", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                ?.GetValue(rtb);
+            ctx.Journal($"Reprise clic sans éditeur : focus={(focus == null ? "(null)" : focus.GetType().Name)}, " +
+                $"_editionEnCours={enCours} ; réessai après re-layout.");
+            apercu.UpdateLayout();
+            await V58Aide.CliquerAsync(ctx, apercu, PointDuPremierParagraphe());
+            editeur2 = TxtAide.EditeurBloc(rtb);
+        }
         Exiger(editeur2 != null, "Reprise clic : l'éditeur ne s'est pas rouvert");
         if (editeur2 != null)
         {
@@ -980,34 +1013,88 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
         int layouts = 0;
         EventHandler compteurLayout = (_, _) => layouts++;
         tb.LayoutUpdated += compteurLayout;
-        double largeur0 = tb.ActualWidth, hauteur0 = tb.ActualHeight;
-        bool tailleStable = true;
+        // Mesure recentrée (2026-12-04, round 4) : LayoutUpdated
+        // est un événement de CONTEXTE (toute passe de layout de
+        // la fenêtre le lève sur tb) et tb est étiré à la
+        // hauteur de la zone — au round 4, la hauteur est
+        // passée de 391 à 375 (−16, une fois) avec 45 passes
+        // convergentes (26+19+0) : le formatage du journal
+        // écran du harnais se termine pendant le repos et la
+        // zone rétrécit, le TagBox suit en Stretch. Une vraie
+        // oscillation du TagBox (le glitch visé : barre de
+        // défilement qui apparaît/disparaît en cycle) se
+        // reconnaît autrement : DesiredSize qui change (le
+        // contenu se re-mesure), hauteur qui fait des
+        // allers-retours (flip-flop), activité dans les
+        // dernières 10 s. On mesure donc : trace de hauteur +
+        // DesiredSize par seconde, SizeChanged du TagBox, et
+        // LayoutUpdated de la fenêtre finale (10 dernières s,
+        // harnais stabilisé).
+        int changementsTaille = 0;
+        SizeChangedEventHandler compteurTaille = (_, _) => changementsTaille++;
+        tb.SizeChanged += compteurTaille;
+        double desiredHauteur0 = tb.DesiredSize.Height;
         int layoutsStabilisation = 0;
         var paliers = new List<string>();
+        var traceHauteurs = new List<double>();
+        int layoutsFenetreFinale = 0;
+        int taillesFenetreFinale = 0;
         try
         {
             await ctx.AttendreAsync(3000);
             layoutsStabilisation = layouts;
             layouts = 0;
-            largeur0 = tb.ActualWidth; hauteur0 = tb.ActualHeight;
+            changementsTaille = 0;
+            desiredHauteur0 = tb.DesiredSize.Height;
             for (int seconde = 0; seconde < 30; seconde++)
             {
                 await ctx.AttendreAsync(1000);
-                if (Math.Abs(tb.ActualWidth - largeur0) > 0.5 || Math.Abs(tb.ActualHeight - hauteur0) > 0.5)
-                    tailleStable = false;
+                traceHauteurs.Add(tb.ActualHeight);
+                if (seconde == 19)
+                {
+                    layoutsFenetreFinale = layouts;
+                    taillesFenetreFinale = changementsTaille;
+                }
                 if (seconde % 10 == 9)
-                    paliers.Add($"Repos {seconde + 1} s : taille {tb.ActualWidth:0}×{tb.ActualHeight:0}, LayoutUpdated régime établi {layouts}");
+                    paliers.Add($"Repos {seconde + 1} s : taille {tb.ActualWidth:0}×{tb.ActualHeight:0}, Desired {tb.DesiredSize.Width:0}×{tb.DesiredSize.Height:0}, zone {ctx.Zone.ActualHeight:0}, LayoutUpdated {layouts}, SizeChanged {changementsTaille}");
             }
+            layoutsFenetreFinale = layouts - layoutsFenetreFinale;
+            taillesFenetreFinale = changementsTaille - taillesFenetreFinale;
         }
-        finally { tb.LayoutUpdated -= compteurLayout; }
+        finally
+        {
+            tb.LayoutUpdated -= compteurLayout;
+            tb.SizeChanged -= compteurTaille;
+        }
+        // Flip-flop : la hauteur revient à une valeur déjà
+        // quittée (cycle), par opposition à un pas unique
+        // monotone (zone qui se stabilise).
+        bool flipFlop = false;
+        var vues = new HashSet<double>();
+        double precedente = double.NaN;
+        foreach (double h in traceHauteurs)
+        {
+            double arrondie = Math.Round(h, 1);
+            if (!double.IsNaN(precedente) && Math.Abs(arrondie - precedente) > 0.5 && vues.Contains(arrondie))
+                flipFlop = true;
+            vues.Add(arrondie);
+            precedente = arrondie;
+        }
+        bool desiredStable = Math.Abs(tb.DesiredSize.Height - desiredHauteur0) <= 0.5
+            && Math.Abs(tb.DesiredSize.Width - 500) <= 0.5;
         ctx.Journal($"Stabilisation 3 s : {layoutsStabilisation} LayoutUpdated (écartés de la mesure)");
         foreach (string palier in paliers) ctx.Journal(palier);
-        ctx.Journal($"Repos 30 s (régime établi) : taille stable {tailleStable}, LayoutUpdated {layouts}");
-        Exiger(tailleStable, $"Repos 30 s : taille passée de {largeur0:0}×{hauteur0:0} à {tb.ActualWidth:0}×{tb.ActualHeight:0} (oscillation)");
+        ctx.Journal($"Repos 30 s : flip-flop {flipFlop}, Desired stable {desiredStable}, fenêtre finale LayoutUpdated {layoutsFenetreFinale}, SizeChanged {taillesFenetreFinale}");
+        Exiger(!flipFlop,
+            $"Repos 30 s : hauteur en allers-retours (oscillation du TagBox), trace [{string.Join(", ", traceHauteurs.Select(h => h.ToString("0")))}]");
+        Exiger(desiredStable,
+            $"Repos 30 s : DesiredSize passée de 500×{desiredHauteur0:0} à {tb.DesiredSize.Width:0}×{tb.DesiredSize.Height:0} (le contenu du TagBox se re-mesure au repos)");
+        Exiger(taillesFenetreFinale == 0,
+            $"Repos 30 s : {taillesFenetreFinale} SizeChanged dans les 10 dernières s, attendu 0 (rien ne doit bouger une fois stabilisé)");
         Exiger(layoutsStabilisation < 200,
             $"Stabilisation : {layoutsStabilisation} LayoutUpdated en 3 s, attendu < 200 (une vraie boucle de layout en produirait des centaines)");
-        Exiger(layouts <= 5,
-            $"Repos 30 s (régime établi) : {layouts} LayoutUpdated, attendu ≤ 5 (le TagBox au repos n'en produit aucun ; marge pour les passes du harnais/OS)");
+        Exiger(layoutsFenetreFinale <= 5,
+            $"Repos 30 s (10 dernières s) : {layoutsFenetreFinale} LayoutUpdated, attendu ≤ 5 (harnais stabilisé ; marge pour les passes OS)");
 
         // Collage Excel 3×3 réel (presse-papiers + Paste).
         TextBox? saisie = ValAide.Trouver<TextBox>(tb);
@@ -1265,6 +1352,13 @@ internal sealed class Val38Piege
 public sealed class Val38ItemBadgeTextPath : ScenarioBase
 {
     public override string Id => "VAL-38";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // badges d'item fonctionnels au round 4 (correctif
+    // NameProperty) ; durée brute 2 750 ms gonflée par
+    // le facteur journal fin de run (x1,36), ajusté
+    // ~2 022 ms. Seuil 2 500 = ajusté + marge ~24 %, à
+    // resserrer après mitigation du journal écran.
+    public override long SeuilLentMs => 2500;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ItemBadgeTextPath : INPC à chaud, recyclage, chemin imbriqué, getter piégé";
     public override string Controle => "ListBoxCustom";
@@ -1595,6 +1689,13 @@ public sealed class Perso13IconColorHover : ScenarioBase
 public sealed class Val40CornerRadius : ScenarioBase
 {
     public override string Id => "VAL-40";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coût dominant : 20 pompes + vérifications de clip
+    // ScrollViewer. Brut round 4 : 3 840 ms, ajusté du
+    // facteur journal fin de run (x1,36) : ~2 824 ms.
+    // Seuil 3 400 = ajusté + marge ~20 %, à resserrer
+    // après mitigation du journal écran du harnais.
+    public override long SeuilLentMs => 3400;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "CornerRadius général : 0/1000/asymétrique/null, clip ScrollViewer, TabPosition";
     public override string Controle => "SliderCustom, TabControlCustom, DividerCustom, ScrollViewerCustom";
@@ -1827,7 +1928,11 @@ internal sealed class Val42VueModele : INotifyPropertyChanged
 public sealed class Val42TextEvenements : ScenarioBase
 {
     public override string Id => "VAL-42";
-    // Seuil recalibré (2026-12-04) : Mesuré 3 045 ms en Debug (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (3 045 ms)
+    // remplacée. Release : 3 248 ms (round 3), 3 945 ms
+    // (round 4). Seuil 5 000 conservé = mesuré + marge
+    // 27 %.
     public override long SeuilLentMs => 5000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ComboBox.Text (éditable/non éditable, TwoWay) et DropDownOpened/Closed AutoComplete";

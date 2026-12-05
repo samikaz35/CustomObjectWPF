@@ -313,6 +313,7 @@ public sealed class MainViewModel : ViewModelBase
 
     private void SurProgression(int faits, int total, ScenarioBase s)
     {
+        RafraichirJournalEcran();
         ProgressionValeur = faits;
         _faitsRun = faits;
         _totalRun = total;
@@ -411,15 +412,30 @@ public sealed class MainViewModel : ViewModelBase
 
     // ----- Journal -----
 
+    // Round 5 : le journal ecran etait re-pose a CHAQUE ligne ; a
+    // ~273 Ko, chaque pompe des scenarios tardifs reformattait le
+    // paragraphe entier (facteur x1,36 mesure round 4). Rafraichissement
+    // borne a 2 s pendant le run + force a chaque fin de scenario
+    // (SurProgression) : le journal fichier reste, lui, temps reel.
+    private DateTime _dernierRafraichissementJournal = DateTime.MinValue;
+
+    private void RafraichirJournalEcran()
+    {
+        _dernierRafraichissementJournal = DateTime.UtcNow;
+        JournalTexte = _journal.TexteComplet;
+    }
+
     private void SurLigneJournal(string ligne)
     {
+        if (DateTime.UtcNow - _dernierRafraichissementJournal < TimeSpan.FromSeconds(2))
+            return;
         if (_dispatcher.CheckAccess())
         {
-            JournalTexte = _journal.TexteComplet;
+            RafraichirJournalEcran();
         }
         else if (!_dispatcher.HasShutdownStarted)
         {
-            _dispatcher.BeginInvoke(() => JournalTexte = _journal.TexteComplet);
+            _dispatcher.BeginInvoke(RafraichirJournalEcran);
         }
     }
 

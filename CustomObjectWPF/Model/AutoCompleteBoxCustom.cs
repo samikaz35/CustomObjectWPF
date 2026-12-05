@@ -1730,6 +1730,22 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     private void Popup_Closed(object? sender, EventArgs e)
     {
         _suiviPopup.ArreterSuivi();
+        // Focus orphelin (2026-12-04, VAL-25) : si le focus
+        // clavier était dans la Popup (item sélectionné) quand
+        // elle se ferme, l'élément focalisé est déconnecté et
+        // Keyboard.FocusedElement retombe à null — l'utilisateur
+        // ne peut plus taper, et RefreshSuggestions refuse
+        // ensuite de rouvrir (porte focus). On rend le focus au
+        // champ, comme le ComboBox de base rend le focus à sa
+        // partie éditable. Si le focus est parti vers un vrai
+        // élément (clic ailleurs), FocusedElement n'est pas
+        // null : on ne vole rien. Pendant un choix
+        // (_isChoosing), RefreshSuggestions ignore l'appel de
+        // OnGotFocus : aucun risque de réouverture.
+        if (Keyboard.FocusedElement == null)
+        {
+            Focus();
+        }
     }
 
     // Style des lignes de suggestions : même principe que la liste du

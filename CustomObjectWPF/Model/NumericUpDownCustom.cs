@@ -739,7 +739,28 @@ public class NumericUpDownCustom : Control
     // détruire un éventuel Binding (voir OnValueChanged).
     private static object CoerceValue(DependencyObject d, object baseValue)
     {
-        return d is NumericUpDownCustom c ? c.Clamp((double)baseValue) : baseValue;
+        if (d is not NumericUpDownCustom c) return baseValue;
+        double coercee = c.Clamp((double)baseValue);
+        // Réécriture différée de la source TwoWay (audit round 5,
+        // même patron que ProgressBarCustom/TimePickerCustom) :
+        // poser 150 quand la valeur effective est déjà 100 ne
+        // change pas l'effective, aucun callback ne part et la
+        // source du Binding garderait 150.
+        if (!coercee.Equals((double)baseValue)) c.PlanifierCorrectionValeur();
+        return coercee;
+    }
+
+    private bool _correctionValeurPlanifiee;
+
+    private void PlanifierCorrectionValeur()
+    {
+        if (_correctionValeurPlanifiee) return;
+        _correctionValeurPlanifiee = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, () =>
+        {
+            _correctionValeurPlanifiee = false;
+            SetCurrentValue(ValueProperty, Value);
+        });
     }
 
     private static void OnRangeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

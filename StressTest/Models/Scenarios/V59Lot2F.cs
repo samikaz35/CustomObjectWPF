@@ -92,6 +92,19 @@ public sealed class Tpl07ContentTemplateHarmonise : ScenarioBase
         ctx.Verifier(presRadio != null, "Radio : ContentPresenter introuvable");
         VerifierTemplateBinding(ctx, presRadio!, ContentPresenter.ContentTemplateProperty, "Radio ContentTemplate");
         VerifierTemplateBinding(ctx, presRadio!, ContentPresenter.ContentStringFormatProperty, "Radio ContentStringFormat");
+        // La preuve sentinelle pose un ContentTemplate vide :
+        // OnContentTemplateChanged du présentateur pose alors
+        // Template = null (source WPF ContentPresenter.cs),
+        // l'arbre visuel est effacé et reconstruit à la mesure
+        // suivante seulement. Sans passe de layout, la lecture
+        // fonctionnelle voit un présentateur vide (textes [],
+        // constat round 4) alors que le TemplateBinding
+        // transmet (BAML identique à CheckBox, prouvé). On
+        // laisse donc le présentateur re-choisir son template
+        // par défaut avant de lire les textes.
+        await ctx.PomperAsync();
+        radio.UpdateLayout();
+        ctx.Journal($"Radio : présentateur Content={presRadio!.Content}, enfants visuels={System.Windows.Media.VisualTreeHelper.GetChildrenCount(presRadio)}");
         ctx.Verifier(Textes(radio).Contains("0042"),
             $"Radio : StringFormat non appliqué, textes [{string.Join(" | ", Textes(radio))}]");
         ctx.Journal("Radio : ContentStringFormat transmis et appliqué (42 -> 0042)");

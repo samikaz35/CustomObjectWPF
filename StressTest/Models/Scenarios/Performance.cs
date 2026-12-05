@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Data;
 using System.Windows.Media;
 using CustomObjectWPF.Model;
@@ -860,8 +861,15 @@ public sealed class PerfRedimensionnement : ScenarioBase
 public sealed class PerfBindings10000 : ScenarioBase
 {
     public override string Id => "PERF-09";
-    // Seuil recalibré (2026-12-04) : 21 000 cycles de bindings × 5 contrôles en Debug : plancher = machinerie de binding WPF + mises à jour de texte ; mesuré 35 808 ms avant l'optimisation Rating/Slider du 2026-12-04 ; seuil recalibré avec marge Debug.
-    public override long SeuilLentMs => 25000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : l'ancienne justification reposait sur
+    // une mesure Debug (35 808 ms, round 1 F5). Release :
+    // 15 960 ms (round 3), 13 000 ms (round 4) pour
+    // 21 000 cycles, soit ~0,62 ms/cycle de machinerie
+    // bindings/DP. Seuil 16 000 = mesuré round 4 + marge
+    // 20 % ; une régression par cycle de +25 % le
+    // dépasserait.
+    public override long SeuilLentMs => 16000;
     public override string Groupe => "Performance";
     public override string Titre => "Bindings TwoWay ×10 000 : Slider, Rating, NumericUpDown, TextBox";
     public override string Controle => "SliderCustom, RatingCustom, NumericUpDownCustom, TextBoxCustom";
@@ -1006,6 +1014,17 @@ public sealed class PerfCreationDestruction : ScenarioBase
             var references = new List<WeakReference<FrameworkElement>>();
             await ctx.ChronometrerAsync($"Cycle {cycle} : création + layout + destruction de 1000 contrôles",
                 async () => references = await CreerEtDetruireAsync(ctx, panneau, 1000, cycle * 1000));
+            // Diagnostic + libération souris (round 5, même
+            // traitement que VIE-01) : nomme l'élément survolé,
+            // retire le panneau du hit-test le temps d'un
+            // layout (réévaluation MouseOver, sources WPF),
+            // puis restaure avant comptage.
+            ctx.Journal($"Diagnostic souris cycle {cycle} : DirectlyOver = {Mouse.PrimaryDevice.DirectlyOver?.GetType().Name ?? "null"}");
+            defilement.Visibility = Visibility.Collapsed;
+            defilement.UpdateLayout();
+            await ctx.PomperAsync();
+            defilement.Visibility = Visibility.Visible;
+            await ctx.PomperAsync();
             await ctx.AttendreAsync(300); // laisse les minuteurs one-shot se terminer
             long memoire = ctx.MemoireApresCollecte();
             int vivantes = FabriqueStress.CompterVivantes(references);
@@ -1030,10 +1049,17 @@ public sealed class PerfCreationDestruction : ScenarioBase
     {
         var references = new List<WeakReference<FrameworkElement>>(nombre);
         var crees = new List<FrameworkElement>(nombre);
+        // « controle » déclaré hors boucle (round 5, même cause
+        // que VIE-01/MAX-07) : variable de boucle d'une méthode
+        // async = champ de la machine à états, retenue par la
+        // chaîne d'awaiters du scénario ; elle retenait le
+        // dernier contrôle créé (round 4 : 1 instance vivante
+        // sur 1000, exactement celle-là).
+        FrameworkElement? controle = null;
         for (int i = 0; i < nombre; i++)
         {
             ctx.Annulation.ThrowIfCancellationRequested();
-            var controle = FabriqueStress.CreerControleMixte(depart + i);
+            controle = FabriqueStress.CreerControleMixte(depart + i);
             crees.Add(controle);
             references.Add(new WeakReference<FrameworkElement>(controle));
             panneau.Children.Add(controle);
@@ -1042,6 +1068,7 @@ public sealed class PerfCreationDestruction : ScenarioBase
         panneau.UpdateLayout();
         panneau.Children.Clear();
         crees.Clear();
+        controle = null;
         await ctx.PomperAsync();
         return references;
     }

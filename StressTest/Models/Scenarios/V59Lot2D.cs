@@ -164,18 +164,33 @@ public sealed class Tpl06CardContentTemplate : ScenarioBase
         ctx.Verifier(Textes(carte).Contains("42"),
             "Card sans format : rendu « 42 » attendu");
 
+        // Sémantique WPF de base (prouvée aux sources
+        // ContentPresenter.cs, 2026-12-04) : ContentStringFormat
+        // est lu à l'EXPANSION du contenu (DoDefaultExpansion),
+        // pas en continu — OnContentStringFormatChanged ne fait
+        // qu'effacer les caches de template de formatage, sans
+        // ré-expansion. Poser le format après le rendu laisse
+        // donc « 42 » affiché (constat round 4). Le contrat
+        // prouvé ici est celui de WPF : format posé, PUIS
+        // contenu (nouvelle valeur -> ré-expansion) -> formaté.
         carte.ContentStringFormat = "{0:0000}";
         await ctx.PomperAsync();
         carte.UpdateLayout();
         ctx.VerifierEgal("{0:0000}", presentateur!.ContentStringFormat,
             "Card : ContentStringFormat transmis au présentateur");
-        ctx.Verifier(Textes(carte).Contains("0042"),
-            $"Card ContentStringFormat : « 0042 » attendu, textes [{string.Join(" | ", Textes(carte))}]");
-        ctx.Verifier(!Textes(carte).Contains("42"),
-            "Card ContentStringFormat : rendu non formaté « 42 » encore présent");
-        ctx.Journal("Card ContentStringFormat : 42 rendu « 0042 »");
+        carte.Content = 7;
+        await ctx.PomperAsync();
+        carte.UpdateLayout();
+        ctx.Verifier(Textes(carte).Contains("0007"),
+            $"Card ContentStringFormat : « 0007 » attendu, textes [{string.Join(" | ", Textes(carte))}]");
+        ctx.Verifier(!Textes(carte).Contains("7"),
+            "Card ContentStringFormat : rendu non formaté « 7 » encore présent");
+        ctx.Journal("Card ContentStringFormat : 7 rendu « 0007 » (format lu à l'expansion, sémantique WPF)");
 
+        // Retrait du format : même sémantique — le nouveau
+        // contenu (42) se ré-expand sans format.
         carte.ContentStringFormat = null;
+        carte.Content = 42;
         await ctx.PomperAsync();
         carte.UpdateLayout();
         ctx.Verifier(Textes(carte).Contains("42") && !Textes(carte).Contains("0042"),

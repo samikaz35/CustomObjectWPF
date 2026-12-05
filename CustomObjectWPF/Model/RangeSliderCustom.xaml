@@ -119,7 +119,7 @@
                         <Trigger Property="Orientation" Value="Vertical">
                             <Setter TargetName="PART_RangeGrid" Property="MinWidth">
                                 <Setter.Value>
-                                    <Binding Path="ThumbSize" RelativeSource="{RelativeSource Self}"/>
+                                    <Binding Path="ThumbSize" RelativeSource="{RelativeSource AncestorType={x:Type local:RangeSliderCustom}}"/>
                                 </Setter.Value>
                             </Setter>
                             <Setter TargetName="PART_RangeGrid" Property="MinHeight" Value="0"/>

@@ -2687,15 +2687,19 @@ public class ComboBoxCustom : Control
     // texte sans élément correspondant devient le texte tapé.
     internal bool EssayerSelectionnerTexteUIA(string texte)
     {
-        if (ItemsSource != null)
+        // Itère la copie matérialisée gardée (_itemsCache), pas
+        // ItemsSource brut (audit round 5) : un énumérateur
+        // hostile levait dans l'appel UIA SetValue, alors que
+        // tout le reste du contrôle passe par la matérialisation
+        // gardée (MaterializeItems absorbe l'échec en source
+        // vide). Même sémantique : premier item dont le texte
+        // affiché égale la valeur demandée.
+        foreach (object? item in _itemsCache)
         {
-            foreach (object? item in ItemsSource)
+            if (item != null && GetDisplayText(item) == texte)
             {
-                if (GetDisplayText(item) == texte)
-                {
-                    SelectedItem = item;
-                    return true;
-                }
+                SelectedItem = item;
+                return true;
             }
         }
         if (IsEditable)

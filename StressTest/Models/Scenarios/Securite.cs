@@ -771,8 +771,13 @@ public sealed class Sec08FilePickerFilterEtFichiers : ScenarioBase
 public sealed class Sec09CulturesNumeriques : ScenarioBase
 {
     public override string Id => "SEC-09";
-    // Seuil recalibré (2026-12-04) : Bascules de culture + formatages répétés en Debug ; mesuré 3 127 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 5000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (3 127 ms)
+    // remplacée. Release round 4 : 3 621 ms (bascules
+    // de culture + formatages répétés, coût inhérent
+    // de la machinerie de formatage). Seuil 4 500 =
+    // mesuré + marge ~25 %.
+    public override long SeuilLentMs => 4500;
     public override string Groupe => "Sécurité";
     public override string Titre => "Cultures : NumericUpDown, bulle Slider, Rating";
     public override string Controle => "NumericUpDownCustom, SliderCustom, RatingCustom";
@@ -866,8 +871,13 @@ public sealed class Sec09CulturesNumeriques : ScenarioBase
 public sealed class Sec10CulturesDates : ScenarioBase
 {
     public override string Id => "SEC-10";
-    // Seuil recalibré (2026-12-04) : Bascules de culture + formatages répétés en Debug ; mesuré 2 739 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 5000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (2 739 ms)
+    // remplacée. Release round 4 : 3 281 ms (bascules
+    // de culture + formatages répétés, coût inhérent
+    // de la machinerie de formatage). Seuil 4 500 =
+    // mesuré + marge ~25 %.
+    public override long SeuilLentMs => 4500;
     public override string Groupe => "Sécurité";
     public override string Titre => "Cultures : DatePicker et TimePicker";
     public override string Controle => "DatePickerCustom, TimePickerCustom";

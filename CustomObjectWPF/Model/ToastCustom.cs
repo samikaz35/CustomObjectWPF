@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -859,6 +862,18 @@ public class ToastCustom : Control
         ApplyPosition();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
+
+    #endregion
+
+    #region Accessibilité (peer UIA, round 5 — HORM-05)
+
+    /// <summary>
+    /// Peer UIA du toast (voir <see cref="ToastCustomAutomationPeer"/>).
+    /// Sans cet override, UIElement.OnCreateAutomationPeer rend
+    /// null (défaut WPF) et le toast est invisible pour les
+    /// lecteurs d'écran.
+    /// </summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new ToastCustomAutomationPeer(this);
 
     #endregion
 
@@ -1834,4 +1849,62 @@ public class ToastCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer UIA de <see cref="ToastCustom"/> (round 5, HORM-05 :
+/// ToastCustom dérive de Control, aucun peer par défaut).
+/// Rôle StatusBar : AutomationControlType n'a pas de valeur
+/// Notification en WPF (vérifié dans les sources) ; StatusBar
+/// est le rôle des messages d'état transitoires. Nom =
+/// AutomationProperties.Name si l'application l'a posé, sinon
+/// Title ; valeur en lecture seule = Message. LiveSetting
+/// Polite par défaut (un toast est une notification : le
+/// lecteur d'écran l'annonce) sauf si l'application pose
+/// AutomationProperties.LiveSetting elle-même.
+/// </summary>
+public sealed class ToastCustomAutomationPeer : FrameworkElementAutomationPeer, IValueProvider
+{
+    /// <summary>Crée le peer UIA du toast.</summary>
+    public ToastCustomAutomationPeer(ToastCustom owner) : base(owner) { }
+
+    private ToastCustom Controle => (ToastCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.StatusBar;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(ToastCustom);
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        string? nom = base.GetNameCore();
+        return !string.IsNullOrEmpty(nom) ? nom : Controle.Title ?? string.Empty;
+    }
+
+    /// <inheritdoc/>
+    protected override AutomationLiveSetting GetLiveSettingCore()
+    {
+        AutomationLiveSetting pose = AutomationProperties.GetLiveSetting(Owner);
+        return pose != AutomationLiveSetting.Off ? pose : AutomationLiveSetting.Polite;
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer>? GetChildrenCore() => null;
+
+    /// <inheritdoc/>
+    public bool IsReadOnly => true;
+
+    /// <inheritdoc/>
+    public string Value => Controle.Message ?? string.Empty;
+
+    /// <inheritdoc/>
+    public void SetValue(string value) =>
+        throw new InvalidOperationException(
+            "ToastCustom : valeur UIA en lecture seule (poser Message en code ou en XAML).");
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface) =>
+        patternInterface == PatternInterface.Value ? this : base.GetPattern(patternInterface);
 }

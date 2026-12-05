@@ -1168,13 +1168,23 @@ public class SegmentedControlCustom : Control
             new SegmentedItemAutomationPeer(this, _owner, _index);
     }
 
-    // Nom accessible d'un segment (v59, UIA) : le texte affiché,
-    // sinon la représentation de l'item.
+    // Nom UIA d'un segment (round 4, HORM-05 ; durci round 5,
+    // TPL-05 GEL) : le texte affiché du segment (TextBlock du
+    // bouton), repli sur la résolution gardée de l'item quand le
+    // segment n'a pas de texte (image seule). JAMAIS de
+    // ToString()/getter brut sur l'item : un item hostile levait
+    // dans GetNameCore pendant fireAutomationEvents et gelait le
+    // Dispatcher (journal round 4, relance TPL-05). Un peer ne
+    // doit jamais lever sur un item consommateur.
     internal string NomSegmentUia(int index)
     {
         if (index < 0 || index >= _items.Count) return string.Empty;
         string? texte = index < _segmentTexts.Count ? _segmentTexts[index]?.Text : null;
-        return !string.IsNullOrEmpty(texte) ? texte : (_items[index]?.ToString() ?? string.Empty);
+        if (!string.IsNullOrEmpty(texte)) return texte;
+        // Segment image sans texte : aucun nom à annoncer (le
+        // ToString d'une ImageSource ne rend qu'un nom de type).
+        if (_items[index] is ImageSource) return string.Empty;
+        return GetDisplayText(_items[index]);
     }
 
     // Peer du segment visuel d'un index (v59, UIA), null si
@@ -1335,36 +1345,20 @@ public class SegmentedControlCustom : Control
         ResolveBrush(SelectedForeground, Media.Brushes.Black);
 
     /// <summary>
-    /// Texte à afficher pour un élément : la propriété DisplayMemberPath
-    /// si elle est définie, sinon ToString() (même pattern que
-    /// ComboBoxCustom).
+    /// Texte affiché pour un item (DisplayMemberPath ou ToString),
+    /// par la résolution gardée partagée de la librairie
+    /// (ComboBoxCustom.ResoudreTexteAffiche : try/catch, bornes,
+    /// chemins pointés/indexeurs/dictionnaires, repli chaîne
+    /// vide). Délégation round 5 (TPL-05 GEL) : l'ancienne
+    /// résolution locale retombait sur ToString() brut quand la
+    /// propriété était absente ou indexée — un item hostile
+    /// levait alors dans le peer UIA. Pour une propriété simple,
+    /// le résultat est identique ; les chemins pointés et
+    /// indexeurs (déjà supportés par ComboBox/ListBox) le sont
+    /// maintenant ici aussi.
     /// </summary>
-    private string GetDisplayText(object? item)
-    {
-        if (item == null) return string.Empty;
-        // Résolveur gardé (v59, sécurité §2.9, aligné RA5.8 sur
-        // Combo/AutoComplete/Search) : Public|Instance seulement
-        // (avant : les propriétés statiques publiques étaient
-        // lisibles), getter / ToString qui lève ou propriété
-        // masquée par « new » (AmbiguousMatchException) absorbés —
-        // avant, ils plantaient RebuildSegments.
-        try
-        {
-            if (!string.IsNullOrEmpty(DisplayMemberPath))
-            {
-                object? value = item.GetType()
-                    .GetProperty(DisplayMemberPath,
-                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
-                    ?.GetValue(item);
-                return value?.ToString() ?? string.Empty;
-            }
-            return item.ToString() ?? string.Empty;
-        }
-        catch
-        {
-            return string.Empty;
-        }
-    }
+    private string GetDisplayText(object? item) =>
+        ComboBoxCustom.ResoudreTexteAffiche(item, DisplayMemberPath);
 
     // Contenu d'un segment (v38) : image, texte, ou les deux.
     // (1) L'item EST une ImageSource (BitmapImage, DrawingImage…) :
@@ -1876,9 +1870,22 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
     public bool IsSelected => _owner.SelectedIndex == _index;
 
     /// <summary>Peer du contrôle conteneur (SelectionItem).</summary>
-    public IRawElementProviderSimple SelectionContainer =>
-        (IRawElementProviderSimple)(FrameworkElementAutomationPeer.FromElement(_owner)
-        ?? UIElementAutomationPeer.CreatePeerForElement(_owner));
+    public IRawElementProviderSimple SelectionContainer
+    {
+        get
+        {
+            // ProviderFromPeer (round 5, audit TPL-05) : un
+            // AutomationPeer n'implémente PAS
+            // IRawElementProviderSimple (sources WPF :
+            // AutomationPeer ne dérive que de DispatcherObject) ;
+            // le cast direct levait InvalidCastException. Le
+            // fournisseur valide est l'enveloppe ElementProxy
+            // rendue par ProviderFromPeer.
+            AutomationPeer peer = FrameworkElementAutomationPeer.FromElement(_owner)
+                ?? UIElementAutomationPeer.CreatePeerForElement(_owner);
+            return ProviderFromPeer(peer);
+        }
+    }
 
     /// <summary>Sélectionne ce segment (SelectionItem).</summary>
     public void Select()

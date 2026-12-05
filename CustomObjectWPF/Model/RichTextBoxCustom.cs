@@ -1291,6 +1291,24 @@ public class RichTextBoxCustom : Control
     // interne et à toute pose de Document étranger.
     private bool _documentTexteBrut;
 
+    // Cache du texte brut du champ interne (2026-12-04,
+    // round 4, TXT-08/TXT-07) : LireTexteInner relisait tout
+    // le document (TextRange.Text, marche de l'arbre des
+    // symboles) à chaque frappe et à chaque pose externe —
+    // O(n) par frappe, O(n²) sur une rafale, et le coût par
+    // symbole grimpe avec le nombre de Run (document collé
+    // ou fragmenté : 4 000 Run ≈ 4 ms/frappe mesurés).
+    // Invariant : quand _texteCache est non-null, il vaut
+    // LireTexteDocument(_innerBox.Document) au dernier point
+    // de synchronisation. Alimenté par lecture complète
+    // (LireTexteInner), par les poses (SyncTextToInner,
+    // AppliquerTexteDepuisDocument) et par le splice
+    // vérifié de InnerBox_TextChanged (changement unique) ;
+    // invalidé (null) à la réapplication du template et
+    // dès qu'un chemin de mutation n'est pas couvert par
+    // le splice (repli = lecture complète, toujours juste).
+    private string? _texteCache;
+
     // --- Barre d'outils (lot 2) ---
     private bool _barreBranchee; // parties de la barre du template courant câblées (lot 5F)
     private bool _popupsBarreCreees; // popups de la barre construites (une fois ; elles survivent aux réapplications du template)
@@ -1622,6 +1640,7 @@ public class RichTextBoxCustom : Control
         }
         _positionRecherche = -1;
         string nouveauTexte = LireTexteDocument(doc);
+        _texteCache = doc != null ? nouveauTexte : null;
         bool texteChange = Text != nouveauTexte;
         _isSyncing = true;
         try
@@ -1756,7 +1775,13 @@ public class RichTextBoxCustom : Control
     /// toujours un retour à la ligne final (\r\n) : on l'enlève,
     /// sinon Text se terminerait par une ligne vide.
     /// </summary>
-    private string LireTexteInner() => LireTexteDocument(_innerBox?.Document);
+    private string LireTexteInner()
+    {
+        if (_texteCache != null) return _texteCache;
+        string lu = LireTexteDocument(_innerBox?.Document);
+        if (_innerBox != null) _texteCache = lu;
+        return lu;
+    }
 
     // Retours de ligne ramenes a \n (v57, W10) : sert a comparer
     // Text et le texte du champ sans qu'un simple \r\n <-> \n
@@ -1827,6 +1852,271 @@ public class RichTextBoxCustom : Control
         if (t.EndsWith("\r\n", StringComparison.Ordinal)) return t[..^2];
         if (t.EndsWith("\n", StringComparison.Ordinal)) return t[..^1];
         return t;
+    }
+
+    // Splice vérifié du cache de texte (2026-12-04, round 4) :
+    // après un changement unique du champ interne, le nouveau
+    // texte = préfixe du cache + segment ajouté relu dans
+    // l'arbre + suffixe du cache. Les offsets de TextChange
+    // sont en symboles (les bords d'éléments comptent) : on
+    // les convertit en caractères par une marche des
+    // contextes (aucune allocation de chaîne), avec les mêmes
+    // règles que TextRange.Text (retour de paragraphe et
+    // LineBreak = 2 caractères, autres bords = 0). Deux
+    // fenêtres de contrôle relues dans l'arbre (64 caractères
+    // avant et après le changement) épinglent l'offset : si
+    // une règle de conversion était fausse, une fenêtre
+    // divergerait du cache et on retombe sur la lecture
+    // complète. Tout échec (changement multiple, cache
+    // invalide, fenêtre divergente) rend false.
+    private bool EssayerSpliceTexte(
+        ICollection<TextChange> changements,
+        out string texte, out int offsetChars,
+        out int supprimesChars, out int ajoutesChars)
+    {
+        texte = string.Empty;
+        offsetChars = -1;
+        supprimesChars = 0;
+        ajoutesChars = 0;
+        if (_texteCache == null || _innerBox == null) return false;
+        if (changements.Count != 1) return false;
+        TextChange changement = null!;
+        foreach (TextChange c in changements) changement = c;
+        FlowDocument doc = _innerBox.Document;
+        string ancien = _texteCache;
+
+        // Début du changement : symboles -> caractères.
+        TextPointer? debut = AvancerSymboles(
+            doc.ContentStart, changement.Offset, out int debutChars);
+        if (debut == null) return false;
+        TextPointer? fin = debut.GetPositionAtOffset(
+            changement.AddedLength, LogicalDirection.Forward);
+        if (fin == null) return false;
+        string ajoute = new TextRange(debut, fin).Text;
+
+        // Longueur caractères totale (même élagage du retour
+        // final que LireTexteDocument).
+        if (!CompterCharsRestants(fin, out int suffixeBrut)) return false;
+        int totalChars = debutChars + ajoute.Length + suffixeBrut;
+        if (doc.Blocks.Count > 0) totalChars -= 2;
+        int suffixeChars = totalChars - debutChars - ajoute.Length;
+        int supprimes = ancien.Length - debutChars - suffixeChars;
+        if (suffixeChars < 0 || supprimes < 0) return false;
+
+        // Fenêtre avant : le texte de l'arbre juste avant le
+        // changement égale le cache au même endroit.
+        int kAvant = Math.Min(64, debutChars);
+        if (kAvant > 0)
+        {
+            TextPointer? debutFenetre = ReculerChars(debut, kAvant, out int recule);
+            if (debutFenetre == null || recule != kAvant) return false;
+            string fenetre = new TextRange(debutFenetre, debut).Text;
+            if (!ancien.AsSpan(debutChars - kAvant, kAvant).SequenceEqual(fenetre))
+                return false;
+        }
+        // Fenêtre après : idem juste après le segment ajouté
+        // (élagage du retour final si la fenêtre touche la fin
+        // du document, comme LireTexteDocument).
+        TextPointer? finFenetre = AvancerChars(fin, 64, out int avance);
+        if (finFenetre == null) return false;
+        if (avance > 0)
+        {
+            string fenetre = new TextRange(fin, finFenetre).Text;
+            if (finFenetre.GetPointerContext(LogicalDirection.Forward)
+                    == TextPointerContext.None
+                && fenetre.EndsWith("\r\n", StringComparison.Ordinal))
+            {
+                fenetre = fenetre[..^2];
+            }
+            if (fenetre.Length != avance) return false;
+            if (debutChars + supprimes + avance > ancien.Length) return false;
+            if (!ancien.AsSpan(debutChars + supprimes, avance).SequenceEqual(fenetre))
+                return false;
+        }
+
+        texte = string.Concat(
+            ancien.AsSpan(0, debutChars), ajoute,
+            ancien.AsSpan(debutChars + supprimes));
+        if (texte.Length != totalChars) return false;
+        _texteCache = texte;
+        offsetChars = debutChars;
+        supprimesChars = supprimes;
+        ajoutesChars = ajoute.Length;
+        return true;
+    }
+
+    // Caractères d'un contexte non-texte en marche avant :
+    // fin de paragraphe et LineBreak valent 2 (\r\n dans
+    // TextRange.Text), tout autre bord vaut 0.
+    private static int CharsContexteAvant(TextPointer pointeur, TextPointerContext contexte)
+    {
+        if (contexte == TextPointerContext.ElementEnd
+            && pointeur.Parent is Paragraph) return 2;
+        if (contexte == TextPointerContext.ElementStart
+            && pointeur.GetAdjacentElement(LogicalDirection.Forward) is LineBreak) return 2;
+        return 0;
+    }
+
+    // Idem en marche arrière (miroir : début de paragraphe
+    // franchi en arrière = le retour qui le précède).
+    private static int CharsContexteArriere(TextPointer pointeur, TextPointerContext contexte)
+    {
+        if (contexte == TextPointerContext.ElementStart
+            && pointeur.Parent is Paragraph) return 2;
+        if (contexte == TextPointerContext.ElementEnd
+            && pointeur.GetAdjacentElement(LogicalDirection.Backward) is LineBreak) return 2;
+        return 0;
+    }
+
+    // Avance de « symboles » symboles depuis le pointeur en
+    // comptant les caractères traversés. Null si la marche
+    // sort du document.
+    private static TextPointer? AvancerSymboles(
+        TextPointer depart, int symboles, out int chars)
+    {
+        chars = 0;
+        TextPointer pointeur = depart;
+        int restants = symboles;
+        while (restants > 0)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None) return null;
+            if (contexte == TextPointerContext.Text)
+            {
+                int run = pointeur.GetTextRunLength(LogicalDirection.Forward);
+                if (run <= restants)
+                {
+                    chars += run;
+                    restants -= run;
+                    TextPointer? suivant =
+                        pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                    if (suivant == null) return null;
+                    pointeur = suivant;
+                }
+                else
+                {
+                    chars += restants;
+                    TextPointer? suivant = pointeur.GetPositionAtOffset(
+                        restants, LogicalDirection.Forward);
+                    if (suivant == null) return null;
+                    pointeur = suivant;
+                    restants = 0;
+                }
+            }
+            else
+            {
+                chars += CharsContexteAvant(pointeur, contexte);
+                restants--;
+                TextPointer? suivant =
+                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivant == null) return null;
+                pointeur = suivant;
+            }
+        }
+        return pointeur;
+    }
+
+    // Caractères du pointeur jusqu'à la fin du document
+    // (retour final de paragraphe inclus, élagué par
+    // l'appelant comme LireTexteDocument).
+    private static bool CompterCharsRestants(TextPointer depart, out int chars)
+    {
+        chars = 0;
+        TextPointer pointeur = depart;
+        while (true)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None) return true;
+            if (contexte == TextPointerContext.Text)
+            {
+                chars += pointeur.GetTextRunLength(LogicalDirection.Forward);
+            }
+            else
+            {
+                chars += CharsContexteAvant(pointeur, contexte);
+            }
+            TextPointer? suivant =
+                pointeur.GetNextContextPosition(LogicalDirection.Forward);
+            if (suivant == null) return false;
+            pointeur = suivant;
+        }
+    }
+
+    // Avance d'au plus « maxChars » caractères (fenêtre de
+    // contrôle) ; rend le nombre de caractères réellement
+    // traversés (moins à la fin du document).
+    private static TextPointer? AvancerChars(
+        TextPointer depart, int maxChars, out int chars)
+    {
+        chars = 0;
+        TextPointer pointeur = depart;
+        while (chars < maxChars)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None) break;
+            if (contexte == TextPointerContext.Text)
+            {
+                int run = pointeur.GetTextRunLength(LogicalDirection.Forward);
+                int prendre = Math.Min(run, maxChars - chars);
+                TextPointer? suivant = prendre == run
+                    ? pointeur.GetNextContextPosition(LogicalDirection.Forward)
+                    : pointeur.GetPositionAtOffset(prendre, LogicalDirection.Forward);
+                if (suivant == null) return null;
+                pointeur = suivant;
+                chars += prendre;
+            }
+            else
+            {
+                int bord = CharsContexteAvant(pointeur, contexte);
+                if (chars + bord > maxChars) break;
+                TextPointer? suivant =
+                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivant == null) return null;
+                pointeur = suivant;
+                chars += bord;
+            }
+        }
+        return pointeur;
+    }
+
+    // Recule d'au plus « maxChars » caractères (fenêtre de
+    // contrôle avant le changement).
+    private static TextPointer? ReculerChars(
+        TextPointer depart, int maxChars, out int chars)
+    {
+        chars = 0;
+        TextPointer pointeur = depart;
+        while (chars < maxChars)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Backward);
+            if (contexte == TextPointerContext.None) break;
+            if (contexte == TextPointerContext.Text)
+            {
+                int run = pointeur.GetTextRunLength(LogicalDirection.Backward);
+                int prendre = Math.Min(run, maxChars - chars);
+                TextPointer? suivant = prendre == run
+                    ? pointeur.GetNextContextPosition(LogicalDirection.Backward)
+                    : pointeur.GetPositionAtOffset(-prendre, LogicalDirection.Backward);
+                if (suivant == null) return null;
+                pointeur = suivant;
+                chars += prendre;
+            }
+            else
+            {
+                int bord = CharsContexteArriere(pointeur, contexte);
+                if (chars + bord > maxChars) break;
+                TextPointer? suivant =
+                    pointeur.GetNextContextPosition(LogicalDirection.Backward);
+                if (suivant == null) return null;
+                pointeur = suivant;
+                chars += bord;
+            }
+        }
+        return pointeur;
     }
 
     /// <summary>
@@ -1904,6 +2194,7 @@ public class RichTextBoxCustom : Control
         {
             _innerBox.Document = new FlowDocument(new Paragraph(new Run(texte)));
             _documentTexteBrut = true;
+            _texteCache = texte;
         }
         finally
         {
@@ -1940,7 +2231,11 @@ public class RichTextBoxCustom : Control
         if (doc.Blocks.FirstBlock is not Paragraph paragraphe) return false;
         if (paragraphe.Inlines.Count != 1) return false;
         if (paragraphe.Inlines.FirstInline is not Run run) return false;
-        if (!EssayerSuffixeAjout(run.Text, texte, out string suffixe)) return false;
+        // Le texte courant vient du cache quand il est valide
+        // (même contenu que run.Text sur ce chemin : document
+        // texte brut intact) — run.Text reconstruisait la
+        // chaîne complète à chaque pose.
+        if (!EssayerSuffixeAjout(_texteCache ?? run.Text, texte, out string suffixe)) return false;
         _isSyncing = true;
         bool undoActif = _innerBox.IsUndoEnabled;
         try
@@ -1953,6 +2248,7 @@ public class RichTextBoxCustom : Control
             _innerBox.IsUndoEnabled = undoActif;
             _isSyncing = false;
         }
+        _texteCache = texte;
         // Même instance : OnDocumentChanged ne fait rien, mais
         // la pose garde le même contrat que le remplacement.
         SetCurrentValue(DocumentProperty, _innerBox.Document);
@@ -1995,11 +2291,31 @@ public class RichTextBoxCustom : Control
 
         string ancienTexte = Text ?? string.Empty;
         int anciensMots = WordCount;
-        // Une seule lecture du document par frappe (v58) : le texte
-        // relu sert à la pose dans Text, aux compteurs incrémentaux
-        // et à la réconciliation (avant : deux lectures complètes
-        // plus quatre normalisations par touche).
-        string t = LireTexteInner();
+        // Texte après changement (2026-12-04, round 4) : splice
+        // vérifié sur le cache quand le changement est unique
+        // (frappe, collage simple, Undo/Redo simple) — on ne
+        // relit que le segment ajouté et deux fenêtres de
+        // contrôle, au lieu de marcher tout l'arbre des
+        // symboles (TextRange.Text complet). Repli : lecture
+        // complète, toujours juste. Les offsets caractères du
+        // splice alimentent aussi les compteurs incrémentaux
+        // (les offsets de TextChange sont en symboles, pas en
+        // caractères : l'ancien appel les passait tels quels
+        // et le comptage incrémental retombait toujours sur
+        // le comptage complet).
+        string t;
+        int offsetChars = -1, supprimesChars = 0, ajoutesChars = 0;
+        if (EssayerSpliceTexte(e.Changes, out string splice,
+                out offsetChars, out supprimesChars, out ajoutesChars))
+        {
+            t = splice;
+        }
+        else
+        {
+            _texteCache = null;
+            t = LireTexteInner();
+            offsetChars = -1;
+        }
         _isSyncing = true;
         try
         {
@@ -2032,7 +2348,8 @@ public class RichTextBoxCustom : Control
         if (texteActuel == t
             || TextesEgauxARetoursPres(texteActuel, t))
         {
-            AppliquerCompteursIncremental(ancienTexte, t, anciensMots, e.Changes);
+            AppliquerCompteursIncremental(ancienTexte, t, anciensMots,
+                offsetChars, supprimesChars, ajoutesChars);
         }
         else
         {
@@ -2051,18 +2368,15 @@ public class RichTextBoxCustom : Control
     // complet, toujours juste.
     private void AppliquerCompteursIncremental(
         string ancienTexte, string nouveauTexte, int anciensMots,
-        ICollection<TextChange> changements)
+        int offsetChars, int supprimesChars, int ajoutesChars)
     {
-        int mots = -1;
-        if (changements.Count == 1)
-        {
-            foreach (TextChange changement in changements)
-            {
-                mots = CompterMotsIncremental(
-                    ancienTexte, nouveauTexte, anciensMots,
-                    changement.Offset, changement.RemovedLength, changement.AddedLength);
-            }
-        }
+        // offsetChars < 0 : pas de splice vérifié (changement
+        // multiple ou repli) — comptage complet.
+        int mots = offsetChars >= 0
+            ? CompterMotsIncremental(
+                ancienTexte, nouveauTexte, anciensMots,
+                offsetChars, supprimesChars, ajoutesChars)
+            : -1;
         CharacterCount = (Text ?? string.Empty).Length;
         WordCount = mots >= 0 ? mots : CompterMots(nouveauTexte);
         RefreshStatusBar();
@@ -2619,6 +2933,10 @@ public class RichTextBoxCustom : Control
         int caret = Math.Clamp(offsetRendu, 0, editeur.Text.Length);
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
+            // Garde (2026-12-04) : si l'édition s'est terminée ou a
+            // été remplacée avant l'exécution différée, ne pas
+            // voler le focus pour un champ périmé.
+            if (!_editionEnCours || _editeurBloc != editeur) return;
             editeur.Focus();
             editeur.CaretIndex = caret;
             conteneur.BringIntoView();
@@ -2659,6 +2977,7 @@ public class RichTextBoxCustom : Control
 
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
+            if (!_editionEnCours || _editeurBloc != editeur) return;
             editeur.Focus();
             conteneur.BringIntoView();
         });
@@ -2747,9 +3066,20 @@ public class RichTextBoxCustom : Control
 
     // Sortie du champ d'édition (clic ailleurs, Tab, bouton de la
     // barre...) : l'édition est confirmée et le bloc se re-rend.
+    // Perte de focus TRANSITOIRE (NewFocus null : fermeture d'une
+    // popup ailleurs, désactivation de la fenêtre, retrait du
+    // champ par un re-rendu externe) : l'utilisateur n'a pas
+    // quitté l'édition, on ne confirme pas (2026-12-04, TXT-14 :
+    // en session complète, l'éditeur rouvert se confirmait tout
+    // seul avant d'être lu — le focus clavier avait été effacé
+    // par l'environnement, pas déplacé par l'utilisateur). Un
+    // clic vers un élément focalisable donne toujours un
+    // NewFocus non-null et confirme comme avant ; les chemins
+    // qui retirent le champ (pose externe, re-rendu) remettent
+    // _editionEnCours à false eux-mêmes.
     private void EditeurBloc_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (_editionEnCours && sender == _editeurBloc)
+        if (_editionEnCours && sender == _editeurBloc && e.NewFocus != null)
         {
             TerminerEditionBloc(annuler: false);
         }
@@ -3480,6 +3810,9 @@ public class RichTextBoxCustom : Control
             _overflowPopup.StaysOpen = false;
         }
 
+        // Nouvelle boîte interne possible : le cache de texte
+        // repart de zéro (SyncTextToInner le réalimente).
+        _texteCache = null;
         // État initial : le document et le texte posés en XAML/code
         // avant le chargement doivent remplir le champ interne.
         if (_innerBox != null)
@@ -6431,17 +6764,18 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
                 if (Controle.ReadLocalValue(FrameworkElement.StyleProperty)
                         == DependencyProperty.UnsetValue)
                 {
-                    // TryFindResource(type) ne sert PAS le style de
-                    // thème Generic.xaml sur un contrôle détaché :
-                    // FindResourceInternal s'arrête à l'app pour une
-                    // recherche de style implicite, et le style de
-                    // thème passe par DefaultStyleKey (sources WPF,
-                    // FrameworkElement.FindResourceInternal) — d'où
-                    // l'échec des correctifs précédents (UIA-08,
-                    // rounds 1-3). Repli déterministe : charger le
-                    // dictionnaire de thème de la librairie et y
-                    // prendre le style, exactement celui que WPF
-                    // appliquerait à la connexion.
+                    // Résolution du style (sources WPF relues au
+                    // round 5) : TryFindResource(type) explicite
+                    // descend jusqu'à SystemResources, qui sert le
+                    // dictionnaire générique de l'assembly
+                    // (SystemResources.FindDictionaryResource →
+                    // LoadGenericDictionary) — seul le lookup de
+                    // style IMPLICITE (FindImplicitStyleResource)
+                    // s'arrête à l'app. Le style de thème est donc
+                    // normalement trouvé dès la première branche ;
+                    // le chargement pack URI reste un repli
+                    // déterministe si le ThemeInfo de l'assembly
+                    // hôte empêchait la résolution système.
                     Style? styleImplicite =
                         Controle.TryFindResource(typeof(RichTextBoxCustom)) as Style
                         ?? StyleThemeLibrairie();
@@ -6475,10 +6809,21 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
                         }
                     }
                 }
-                Controle.ApplyTemplate();
+                _dernierApplyTemplate = Controle.ApplyTemplate();
             }
+            // Le fournisseur s'obtient par GetPattern(Text) sur
+            // le peer natif, JAMAIS par cast du peer (round 5,
+            // cause racine UIA-08 des rounds 1-4) :
+            // RichTextBoxAutomationPeer (sources WPF) étend
+            // TextAutomationPeer, qui n'implémente pas
+            // ITextProvider — GetPattern(PatternInterface.Text)
+            // rend un TextAdaptor séparé. Le cast direct
+            // « peer as ITextProvider » rendait toujours null,
+            // quel que soit l'état du template : les correctifs
+            // template des rounds précédents traitaient un
+            // maillon réel mais pas celui qui levait.
             return Controle.BoiteInterneUIA is { } boite
-                ? UIElementAutomationPeer.CreatePeerForElement(boite) as ITextProvider
+                ? UIElementAutomationPeer.CreatePeerForElement(boite)?.GetPattern(PatternInterface.Text) as ITextProvider
                 : null;
         }
     }
@@ -6488,6 +6833,12 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     // dans cette copie est celui de Generic.xaml ; ses
     // StaticResource internes se résolvent dans la copie.
     private static ResourceDictionary? _dictionnaireTheme;
+
+    // Diagnostic du dernier échec de résolution (UIA-08) :
+    // le message d'exception de DocumentRange nomme chaque
+    // maillon au lieu d'avaler l'erreur en silence.
+    private static string? _erreurStyleTheme;
+    private bool? _dernierApplyTemplate;
 
     private static Style? StyleThemeLibrairie()
     {
@@ -6499,12 +6850,16 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
                     "pack://application:,,,/CustomObjectWPF;component/Themes/Generic.xaml",
                     UriKind.Absolute)
             };
-            return _dictionnaireTheme[typeof(RichTextBoxCustom)] as Style;
+            Style? style = _dictionnaireTheme[typeof(RichTextBoxCustom)] as Style;
+            if (style == null)
+                _erreurStyleTheme = "style RichTextBoxCustom absent du dictionnaire chargé";
+            return style;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // Échec fermé : sans style résoluble, DocumentRange
-            // lève comme avant (cas documenté du peer).
+            // Échec fermé mais jamais silencieux : l'erreur est
+            // conservée pour le diagnostic de DocumentRange.
+            _erreurStyleTheme = $"{ex.GetType().Name} : {ex.Message}";
             return null;
         }
     }
@@ -6518,10 +6873,12 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     public ITextRangeProvider DocumentRange => FournisseurInterne?.DocumentRange
         ?? throw new InvalidOperationException(
-            "Le template du RichTextBoxCustom n'est pas encore appliqué "
+            "Le fournisseur texte du RichTextBoxCustom est indisponible "
             + $"(Style local : {Controle.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue}, "
             + $"Template local : {Controle.ReadLocalValue(Control.TemplateProperty) != DependencyProperty.UnsetValue}, "
-            + $"boîte interne : {Controle.BoiteInterneUIA != null}).");
+            + $"ApplyTemplate : {(_dernierApplyTemplate?.ToString() ?? "non appelé")}, "
+            + $"boîte interne : {Controle.BoiteInterneUIA != null}, "
+            + $"erreur style de thème : {_erreurStyleTheme ?? "aucune"}).");
 
     /// <inheritdoc/>
     public SupportedTextSelection SupportedTextSelection =>

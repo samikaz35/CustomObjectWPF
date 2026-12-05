@@ -707,7 +707,28 @@ public class PaginationCustom : Control
     {
         if (d is not PaginationCustom c) return baseValue;
         int page = (int)baseValue;
-        return Math.Max(1, Math.Min(Math.Max(1, c.TotalPages), page));
+        int coercee = Math.Max(1, Math.Min(Math.Max(1, c.TotalPages), page));
+        // Réécriture différée de la source TwoWay (audit round 5,
+        // même patron que ProgressBarCustom) : poser 99999 quand
+        // la page effective est déjà la dernière ne change pas
+        // l'effective, aucun callback ne part et la source
+        // garderait 99999 (la persistance W5 ci-dessous ne couvre
+        // que les changements de TotalPages).
+        if (coercee != page) c.PlanifierCorrectionPage();
+        return coercee;
+    }
+
+    private bool _correctionPagePlanifiee;
+
+    private void PlanifierCorrectionPage()
+    {
+        if (_correctionPagePlanifiee) return;
+        _correctionPagePlanifiee = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, () =>
+        {
+            _correctionPagePlanifiee = false;
+            SetCurrentValue(CurrentPageProperty, CurrentPage);
+        });
     }
 
     // Un nombre de pages négatif n'a pas de sens (garde de domaine,

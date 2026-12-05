@@ -722,7 +722,27 @@ public class RatingCustom : Control
     // survit à la coercition temporaire à 5).
     private static object CoerceValueCallback(DependencyObject d, object baseValue)
     {
-        return d is RatingCustom c ? c.ClampAndSnap((double)baseValue) : baseValue;
+        if (d is not RatingCustom c) return baseValue;
+        double coercee = c.ClampAndSnap((double)baseValue);
+        // Réécriture différée de la source TwoWay (audit round 5,
+        // même patron que ProgressBarCustom) : une pose bornée/
+        // snappée qui ne change pas la valeur effective ne lève
+        // aucun callback, la source garderait la valeur brute.
+        if (!coercee.Equals((double)baseValue)) c.PlanifierCorrectionValeur();
+        return coercee;
+    }
+
+    private bool _correctionValeurPlanifiee;
+
+    private void PlanifierCorrectionValeur()
+    {
+        if (_correctionValeurPlanifiee) return;
+        _correctionValeurPlanifiee = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, () =>
+        {
+            _correctionValeurPlanifiee = false;
+            SetCurrentValue(ValueProperty, Value);
+        });
     }
 
     // Maximum < 1 : ramené à 1 en valeur effective (avant : réécrit
@@ -989,14 +1009,34 @@ public class RatingCustom : Control
     // Survol : HoverBrush, sinon FilledBrush, sinon IconColor,
     // sinon or. Vide : EmptyBrush, sinon gris clair (IconColor ne
     // teinte pas les vides — voir la DP IconColor).
-    private Brush EffectiveFilledBrush() =>
-        ResolveBrush(FilledBrush, IconColor, Media.Brushes.Gold);
+    // Cache (2026-12-04, round 4, MAX-06/HORM-11) : les trois
+    // résolutions passaient par le convertisseur (tableau
+    // params alloué + Convert) à chaque RefreshIcons, soit
+    // 3 appels par cycle de binding. Les pinceaux effectifs
+    // ne dépendent que des quatre entrées : on les recalcule
+    // seulement quand une entrée change de référence (les
+    // callbacks DP des pinceaux appellent RefreshIcons, qui
+    // repasse ici et voit la nouvelle entrée).
+    private (Brush? Filled, Brush? Icon, Brush? Empty, Brush? Hover,
+        Brush Rempli, Brush Vide, Brush Survol)? _pinceauxCache;
 
-    private Brush EffectiveEmptyBrush() =>
-        ResolveBrush(EmptyBrush, Media.Brushes.LightGray);
-
-    private Brush EffectiveHoverBrush() =>
-        ResolveBrush(HoverBrush, FilledBrush, IconColor, Media.Brushes.Gold);
+    private (Brush Rempli, Brush Vide, Brush Survol) PinceauxEffectifs()
+    {
+        if (_pinceauxCache is { } c
+            && ReferenceEquals(c.Filled, FilledBrush)
+            && ReferenceEquals(c.Icon, IconColor)
+            && ReferenceEquals(c.Empty, EmptyBrush)
+            && ReferenceEquals(c.Hover, HoverBrush))
+        {
+            return (c.Rempli, c.Vide, c.Survol);
+        }
+        Brush rempli = ResolveBrush(FilledBrush, IconColor, Media.Brushes.Gold);
+        Brush vide = ResolveBrush(EmptyBrush, Media.Brushes.LightGray);
+        Brush survol = ResolveBrush(HoverBrush, FilledBrush, IconColor, Media.Brushes.Gold);
+        _pinceauxCache = (FilledBrush, IconColor, EmptyBrush, HoverBrush,
+            rempli, vide, survol);
+        return (rempli, vide, survol);
+    }
 
     // Géométrie d'une étoile à 5 branches dans un carré size × size :
     // 10 sommets, angles tous les 36° en partant du haut (-90°),
@@ -1286,9 +1326,7 @@ public class RatingCustom : Control
             : Value;
         display = ClampAndSnap(display);
 
-        Brush filledBrush = EffectiveFilledBrush();
-        Brush emptyBrush = EffectiveEmptyBrush();
-        Brush hoverBrush = EffectiveHoverBrush();
+        (Brush filledBrush, Brush emptyBrush, Brush hoverBrush) = PinceauxEffectifs();
         double size = Math.Max(1.0, IconSize);
         bool preview = _isHovering && _hoverValue.HasValue;
         // Contour des icônes : BorderBrush / BorderThickness

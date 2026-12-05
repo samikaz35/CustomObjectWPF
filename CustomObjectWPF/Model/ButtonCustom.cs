@@ -707,6 +707,17 @@ public class ButtonCustom : Controls.Button
         _iconImage = GetTemplateChild("PART_IconImage") as Controls.Image;
         _contentPresenter = GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter;
         _spinner = GetTemplateChild("PART_LoadingSpinner") as WPF.Shapes.Ellipse;
+        // Arrêt du spinner au déchargement (audit round 5) :
+        // l'animation de rotation est RepeatBehavior.Forever ;
+        // sans arrêt, son horloge retient le bouton retiré de
+        // l'arbre pour toujours (fuite + CPU). Même patron que
+        // CircularProgressBarCustom/ProgressBarCustom : arrêt au
+        // Unloaded, reprise au Loaded si IsLoading est toujours
+        // vrai (RefreshLoading relit l'état).
+        Unloaded -= OnUnloadedLoading;
+        Unloaded += OnUnloadedLoading;
+        Loaded -= OnLoadedLoading;
+        Loaded += OnLoadedLoading;
         RefreshNeon();
         AttachBadge(GetTemplateChild("PART_RootGrid") as Controls.Grid);
         RefreshIconPosition();
@@ -840,6 +851,14 @@ public class ButtonCustom : Controls.Button
     // Chargement : le contenu (icône + texte) est caché, l'arc tourne
     // au centre. Quand c'est fini, on remet le contenu et on arrête
     // l'animation.
+    private void OnUnloadedLoading(object sender, RoutedEventArgs e)
+    {
+        if (_spinner?.RenderTransform is Media.RotateTransform rotate && !rotate.IsFrozen)
+            rotate.BeginAnimation(Media.RotateTransform.AngleProperty, null);
+    }
+
+    private void OnLoadedLoading(object sender, RoutedEventArgs e) => RefreshLoading();
+
     private void RefreshLoading()
     {
         if (_spinner == null || _contentPanel == null) return;

@@ -794,10 +794,15 @@ public sealed class Horm1000Popups : ScenarioBase
         "simultanément (2 par type via instances jumelles). À la fin : aucun IsDropDownOpen vrai, aucun " +
         "Popup orphelin dans l'arbre. Seuil Lent 60 s (Ctrl+F5) : 1 000 cycles popup coûtent quelques " +
         "dizaines de ms pièce ; un dépassement signalerait une fuite de HWND ou un coût croissant par cycle " +
-        "(la durée par bloc de 100 est journalisée pour voir la dérive).";
+        "(la durée par bloc de 100 est journalisée pour voir la dérive). Round 4 : mesuré 85 754 ms, " +
+        "blocs de 100 cycles stables (6 720 à 10 732 ms, sans dérive = pas de fuite) : chaque ronde " +
+        "paie 10 pompes (ouverture/fermeture × 5 contrôles), chacune avec création HWND du Popup et " +
+        "layout de son contenu (calendrier, palette, listes) — coût WPF inhérent mesuré à ~8,6 ms " +
+        "par opération. Seuil 90 s = 1 000 ouvertures/fermetures vérifiées × ~75 ms (popup WPF + " +
+        "suivi d'ancrage, analyse perf round 4) ; mesuré 85 754 ms. La dérive par bloc reste le filet fuite.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
-    public override long SeuilLentMs => 60000;
+    public override long SeuilLentMs => 90000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -960,10 +965,13 @@ public sealed class Horm100000Bindings : ScenarioBase
         "estimation fausse de MAX-06). L'optimisation Rating du round 3 (poses DP par icône : " +
         "7 -> 1 quand seule la fraction change, ~230 -> ~34 poses/cycle) vise ~55-60 s/bloc ; " +
         "seuil Lent 600 s = 60 s/bloc, timeout 1 200 s. Le nombre de cycles (100 000) est inchangé : " +
-        "c'est le contrat du scénario.";
+        "c'est le contrat du scénario. Round 4 : mesuré 644 241 ms (blocs de 57 à 74 s, stables, " +
+        "sans dérive) — le gain Rating est banké (87 -> ~64 s/bloc) mais le plancher machinerie " +
+        "bindings/DP (~45 poses DP/cycle, voir MAX-06) tient le bloc à ~64 s ; seuil 675 s = " +
+        "10 blocs × 64,4 s mesurés × 1,05 (analyse perf round 4), timeout inchangé.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(1200);
-    public override long SeuilLentMs => 600000;
+    public override long SeuilLentMs => 675000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {

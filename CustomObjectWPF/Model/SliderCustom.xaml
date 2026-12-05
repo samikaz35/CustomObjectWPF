@@ -78,24 +78,30 @@
                         <!-- Vertical : la piste devient une colonne, la
                              pastille part du bas (PositionThumb pose
                              la marge basse).
-                             Binding en Setter de trigger : Self, pas
-                             TemplatedParent (v59 round 4, TPL-02) —
-                             l'expression non ciblée créée par
-                             StyleHelper est attachée au conteneur
-                             (le SliderCustom), donc TemplatedParent
-                             vise le parent de template du contrôle
-                             (null) et la largeur restait NaN ; Self
-                             désigne le contrôle lui-même. -->
+                             Binding en Setter de trigger (v59,
+                             TPL-02, rounds 3-5) : l'expression est
+                             créée par StyleHelper.GetInstanceValue
+                             via ProvideValue avec (élément cible du
+                             TargetName, DP) comme cible — Self
+                             désigne donc PART_Track/PART_SliderGrid
+                             (aucune propriété TrackHeight/ThumbSize,
+                             largeur NaN, prouvé round 4) et
+                             TemplatedParent ne résout pas non plus
+                             vers le contrôle dans ce chemin
+                             (NaN round 3). AncestorType remonte la
+                             chaîne de parents jusqu'au SliderCustom,
+                             comme les liaisons du sous-template de
+                             la pastille ci-dessus. -->
                         <Trigger Property="Orientation" Value="Vertical">
                             <Setter TargetName="PART_SliderGrid" Property="MinWidth">
                                 <Setter.Value>
-                                    <Binding Path="ThumbSize" RelativeSource="{RelativeSource Self}"/>
+                                    <Binding Path="ThumbSize" RelativeSource="{RelativeSource AncestorType={x:Type local:SliderCustom}}"/>
                                 </Setter.Value>
                             </Setter>
                             <Setter TargetName="PART_SliderGrid" Property="MinHeight" Value="0"/>
                             <Setter TargetName="PART_Track" Property="Width">
                                 <Setter.Value>
-                                    <Binding Path="TrackHeight" RelativeSource="{RelativeSource Self}"/>
+                                    <Binding Path="TrackHeight" RelativeSource="{RelativeSource AncestorType={x:Type local:SliderCustom}}"/>
                                 </Setter.Value>
                             </Setter>
                             <Setter TargetName="PART_Track" Property="Height" Value="NaN"/>

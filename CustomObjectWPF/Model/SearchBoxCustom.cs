@@ -2312,6 +2312,13 @@ public class SearchBoxCustom : Controls.TextBox
     private void SuggestionPopup_Closed(object? sender, EventArgs e)
     {
         _suiviPopup.ArreterSuivi();
+        // Round 5 (VAL-25, RA5.8) : si le focus clavier etait dans la
+        // popup fermee, il devient orphelin (FocusedElement null) et
+        // RefreshSuggestions n'ouvre plus. On rend le focus au champ
+        // dans ce seul cas (parite ComboBox de base) ; aucun vol si
+        // le focus est parti vers un vrai element.
+        if (!_isChoosingSuggestion && Keyboard.FocusedElement == null && IsEnabled)
+            Focus();
     }
 
     // Style des lignes de suggestions : même principe que la liste du

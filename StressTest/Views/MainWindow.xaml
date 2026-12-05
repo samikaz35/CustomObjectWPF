@@ -37,9 +37,24 @@
 
             <!-- Registre des scénarios (ListBox WPF natif : le harnais doit survivre aux bugs testés) -->
             <Border Grid.Column="0" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Margin="0,0,8,0">
+                <!-- Virtualisation avec regroupement (2026-12-04,
+                     round 5) : sans IsVirtualizingWhenGrouping,
+                     WPF réalise et mesure les 228 items à chaque
+                     passe de layout, donc à chaque pompe des
+                     scénarios. L'analyse perf round 4 attribue
+                     le facteur de fin de run x1,36-1,39 surtout
+                     au reflow du journal écran (273 Ko re-posés
+                     par ligne, mitigé à l'intégration : mise à
+                     jour en fin de scénario) ; cette
+                     virtualisation retire l'autre composante du
+                     coût de pompe (mesure de la liste). Seuls
+                     les items visibles sont mesurés ; sélection
+                     et défilement inchangés. -->
                 <ListBox x:Name="listeScenarios"
                          ItemsSource="{Binding VueScenarios}"
                          SelectedItem="{Binding ScenarioSelectionne, Mode=TwoWay}"
+                         VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
                          Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}">
                     <ListBox.GroupStyle>
                         <GroupStyle>

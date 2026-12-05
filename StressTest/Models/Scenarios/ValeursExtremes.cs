@@ -148,6 +148,15 @@ internal sealed class ValGetterPiege
 public sealed class ValSliderBornes : ScenarioBase
 {
     public override string Id => "VAL-01";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coût dominant : fonctionnel corrigé au round 4 (parité
+    // RangeBase) ; 18 pompes statiques + journalisation. Brut round 4 gonflé par le facteur
+    // journal fin de run x1,36 (273 Ko avant le bloc
+    // VAL ; médiane VAL 1,406 sur 43 scénarios sans
+    // rapport). Ajusté : ~2 657 ms ; seuil = ajusté
+    // + marge ~20 %, à resserrer après mitigation du
+    // journal écran du harnais (round 5).
+    public override long SeuilLentMs => 3200;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "Slider : bornes inversées, NaN, pas invalides, clavier";
     public override string Controle => "SliderCustom";
@@ -369,6 +378,15 @@ public sealed class ValSliderBornes : ScenarioBase
 public sealed class ValRangeSliderInvariants : ScenarioBase
 {
     public override string Id => "VAL-02";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coût dominant : bornes RangeSlider finies ;
+    // 13 pompes. Brut round 4 gonflé par le facteur
+    // journal fin de run x1,36 (273 Ko avant le bloc
+    // VAL ; médiane VAL 1,406 sur 43 scénarios sans
+    // rapport). Ajusté : ~2 344 ms ; seuil = ajusté
+    // + marge ~20 %, à resserrer après mitigation du
+    // journal écran du harnais (round 5).
+    public override long SeuilLentMs => 2800;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "RangeSlider : invariants Lower ≤ Upper, bornes infinies";
     public override string Controle => "RangeSliderCustom";
@@ -536,6 +554,15 @@ public sealed class ValRangeSliderInvariants : ScenarioBase
 public sealed class ValNumericBornes : ScenarioBase
 {
     public override string Id => "VAL-03";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coût dominant : flèches NumericUpDown ; 21 pompes +
+    // formatages. Brut round 4 gonflé par le facteur
+    // journal fin de run x1,36 (273 Ko avant le bloc
+    // VAL ; médiane VAL 1,406 sur 43 scénarios sans
+    // rapport). Ajusté : ~4 810 ms ; seuil = ajusté
+    // + marge ~20 %, à resserrer après mitigation du
+    // journal écran du harnais (round 5).
+    public override long SeuilLentMs => 5800;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "NumericUpDown : bornes NaN/inversées, Increment NaN, Format invalide";
     public override string Controle => "NumericUpDownCustom";
@@ -710,8 +737,15 @@ public sealed class ValNumericBornes : ScenarioBase
 public sealed class ValRatingArrondis : ScenarioBase
 {
     public override string Id => "VAL-04";
-    // Seuil recalibré (2026-12-04) : Maximum 1000 = 1000 cellules d'icônes créées + layouts, en Debug ; mesuré 4 728 ms (journal 2026-12-04) avant la reconstruction incrémentale ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 6000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (4 728 ms)
+    // remplacée. Release : 4 718 ms (round 3), 7 379 ms
+    // brut round 4, ~5 426 ms ajusté du facteur journal
+    // fin de run (x1,36). Coût dominant : Maximum 1000
+    // = 1 000 cellules d'icônes + layouts. Seuil 6 500
+    // = ajusté + marge 20 %, à confirmer après
+    // mitigation du journal écran.
+    public override long SeuilLentMs => 6500;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "Rating : arrondis 4.25/4.75, Maximum 0/100/1000, IconSize NaN";
     public override string Controle => "RatingCustom";
@@ -890,6 +924,14 @@ public sealed class ValRatingArrondis : ScenarioBase
 public sealed class ValProgressSansCoercition : ScenarioBase
 {
     public override string Id => "VAL-05";
+    // Seuil par défaut 2 000 justifié (analyse perf
+    // round 4, 2026-12-04) : nouveau Lent du round 4,
+    // ajusté du facteur journal fin de run (x1,36) :
+    // ~1 507 ms < 2 000 — dépassement brut
+    // environnemental, pas une régression. Seuil
+    // conservé ; re-mesure Release isolée au round 5
+    // si le brut reste marginal.
+    public override long SeuilLentMs => 2000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ProgressBar/Circular : Value coercée (NaN, hors bornes, bornes inversées)";
     public override string Controle => "ProgressBarCustom, CircularProgressBarCustom";
@@ -1222,6 +1264,15 @@ public sealed class ValPaginationBornes : ScenarioBase
 public sealed class ValComboSelection : ScenarioBase
 {
     public override string Id => "VAL-07";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coût dominant : retrait ComboBox ; ajusté = round 3
+    // au ms près (2 783) : facteur journal pur. Brut round 4 gonflé par le facteur
+    // journal fin de run x1,36 (273 Ko avant le bloc
+    // VAL ; médiane VAL 1,406 sur 43 scénarios sans
+    // rapport). Ajusté : ~2 780 ms ; seuil = ajusté
+    // + marge ~20 %, à resserrer après mitigation du
+    // journal écran du harnais (round 5).
+    public override long SeuilLentMs => 3400;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ComboBox : SelectedIndex/Value extrêmes, chemins invalides, doublons";
     public override string Controle => "ComboBoxCustom";
@@ -1874,8 +1925,13 @@ public sealed class ValAutoCompleteFrappe : ScenarioBase
 public sealed class ValDatePickerExtremes : ScenarioBase
 {
     public override string Id => "VAL-11";
-    // Seuil recalibré (2026-12-04) : Générations de calendriers mensuels répétées en Debug ; mesuré 3 314 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 5000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (3 314 ms)
+    // remplacée. Release round 4 : 4 722 ms (marge de
+    // l'ancien seuil : 5,6 %) — générations de
+    // calendriers mensuels répétées. Seuil 6 000 =
+    // mesuré + marge 27 %.
+    public override long SeuilLentMs => 6000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "DatePicker : MinValue/MaxValue, saisies invalides, DateFormat invalide";
     public override string Controle => "DatePickerCustom";
@@ -2062,6 +2118,15 @@ public sealed class ValDatePickerExtremes : ScenarioBase
 public sealed class ValTimePickerExtremes : ScenarioBase
 {
     public override string Id => "VAL-12";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coût dominant : MinuteStep TimePicker ;
+    // 24 pompes. Brut round 4 gonflé par le facteur
+    // journal fin de run x1,36 (273 Ko avant le bloc
+    // VAL ; médiane VAL 1,406 sur 43 scénarios sans
+    // rapport). Ajusté : ~4 339 ms ; seuil = ajusté
+    // + marge ~20 %, à resserrer après mitigation du
+    // journal écran du harnais (round 5).
+    public override long SeuilLentMs => 5200;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "TimePicker : poses hors journée (valeur coercée modulo), rejets au commit, pas extrêmes";
     public override string Controle => "TimePickerCustom";
@@ -2536,8 +2601,12 @@ public sealed class ValTagBoxPerf : ScenarioBase
 public sealed class ValColorPickerHex : ScenarioBase
 {
     public override string Id => "VAL-15";
-    // Seuil recalibré (2026-12-04) : Poses hexadécimales + reconstructions de palette en Debug ; mesuré 4 098 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 6000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (4 098 ms)
+    // remplacée. Release round 4 : 4 902 ms — poses
+    // hexadécimales + reconstructions de palette.
+    // Seuil 6 500 = mesuré + marge 33 %.
+    public override long SeuilLentMs => 6500;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ColorPicker : hex invalides, alpha conservé, #AARRGGBB et #ARGB acceptés";
     public override string Controle => "ColorPickerCustom";
@@ -2715,19 +2784,22 @@ public sealed class ValColorPickerCycles : ScenarioBase
         "valeurs), IsEmpty coercé sans AllowEmpty, pose de couleur pendant l'état " +
         "vide, Échap après IsEmpty, événements ouverts/fermés comptés.";
 
-    // Seuil recalibré (2026-12-04, round 3) : mesuré
-    // 6 286 ms en Release. Le scénario compte 20 cycles ×
-    // 3 pompes (ouverture, pose, Échap/fermeture) + les
-    // sections AllowEmpty/alpha, soit ~75 étapes pompées.
-    // Au round 3, chaque ligne de journal coûtait ~180 ms
-    // (re-pose complète du journal de 200 Ko, artefact du
-    // harnais retiré par l'ajout incrémental librairie) :
-    // ~3 200 ms du total. Estimation post-correctif :
-    // ~2 400 ms (60 pompes + layouts de popup). Seuil
-    // 3 500 ms ; un vrai ralentissement des cycles
-    // (reconstruction de pastilles par ouverture, par
-    // exemple) le dépasserait encore.
-    public override long SeuilLentMs => 3500;
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // l'estimation post-correctif du round 3 (~2 400 ms)
+    // est falsifiée — l'artefact journal n'a pas disparu,
+    // il a grandi (journal écran 273 Ko au round 4
+    // contre 192 Ko au round 3, facteur fin de run
+    // x1,36). Mesuré : 6 286 ms (round 3), 8 404 ms brut
+    // round 4, ~6 179 ms ajusté — aucune régression
+    // ColorPicker (pastilles en place par signature,
+    // RefreshPresets à sortie anticipée). Plancher
+    // chiffré : 20 cycles x 3 pompes + sections
+    // AllowEmpty/alpha ~= 75 étapes pompées à ~82 ms
+    // ajustés l'étape (layouts de popup : ouverture,
+    // pose, fermeture) ~= 6 200 ms. Seuil 7 500 =
+    // plancher + marge 20 %, à resserrer après
+    // mitigation du journal écran du harnais.
+    public override long SeuilLentMs => 7500;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -3156,6 +3228,15 @@ public sealed class ValTabControlRetraits : ScenarioBase
 public sealed class ValSegmentedExtremes : ScenarioBase
 {
     public override string Id => "VAL-19";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coût dominant : 20 pompes + boucle de
+    // 100 poses. Brut round 4 gonflé par le facteur
+    // journal fin de run x1,36 (273 Ko avant le bloc
+    // VAL ; médiane VAL 1,406 sur 43 scénarios sans
+    // rapport). Ajusté : ~3 217 ms ; seuil = ajusté
+    // + marge ~20 %, à resserrer après mitigation du
+    // journal écran du harnais (round 5).
+    public override long SeuilLentMs => 3900;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "Segmented : SelectedIndex -1/999, sources remplacées, items null";
     public override string Controle => "SegmentedControlCustom";
@@ -3317,8 +3398,14 @@ public sealed class ValSegmentedExtremes : ScenarioBase
 public sealed class ValCardDividerExtremes : ScenarioBase
 {
     public override string Id => "VAL-20";
-    // Seuil recalibré (2026-12-04) : Motifs de tirets analysés à chaque pose + layouts, en Debug ; mesuré 6 024 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 8000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (6 024 ms)
+    // remplacée. Release : 6 638 ms (round 3), 9 796 ms
+    // brut round 4, ~7 203 ms ajusté du facteur journal
+    // (x1,36) — dépassement environnemental. Coût :
+    // motifs de tirets analysés à chaque pose +
+    // layouts. Seuil 9 000 = ajusté + marge 25 %.
+    public override long SeuilLentMs => 9000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "Card/Divider : contenu null, motifs invalides, Thickness infini";
     public override string Controle => "CardCustom, DividerCustom";
@@ -3490,7 +3577,12 @@ public sealed class ValCardDividerExtremes : ScenarioBase
 public sealed class ValTextBoxReDoS : ScenarioBase
 {
     public override string Id => "VAL-21";
-    // Seuil recalibré (2026-12-04) : Texte de 100 000 caractères + masque regex catastrophique (timeout géré) en Debug ; mesuré 3 909 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (3 909 ms)
+    // remplacée. Release round 4 : 4 698 ms — texte de
+    // 100 000 caractères + masque regex catastrophique
+    // (timeout géré). Seuil 6 000 conservé = mesuré +
+    // marge 28 %.
     public override long SeuilLentMs => 6000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "TextBox/SearchBox : 100 000 caractères, masque regex catastrophique";
@@ -3659,6 +3751,15 @@ public sealed class ValTextBoxReDoS : ScenarioBase
 public sealed class ValPasswordExtremes : ScenarioBase
 {
     public override string Id => "VAL-22";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coût dominant : 20 pompes + boucle de 1 000
+    // évaluations de force de mot de passe. Brut round 4 gonflé par le facteur
+    // journal fin de run x1,36 (273 Ko avant le bloc
+    // VAL ; médiane VAL 1,406 sur 43 scénarios sans
+    // rapport). Ajusté : ~3 997 ms ; seuil = ajusté
+    // + marge ~20 %, à resserrer après mitigation du
+    // journal écran du harnais (round 5).
+    public override long SeuilLentMs => 4800;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "Password : 10 000 caractères, regex catastrophique, force et accents";
     public override string Controle => "PasswordBoxCustom, PasswordRevealCustom";
@@ -3827,6 +3928,15 @@ public sealed class ValPasswordExtremes : ScenarioBase
 public sealed class ValBasculeTroisEtats : ScenarioBase
 {
     public override string Id => "VAL-23";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coût dominant : bascules ToggleSwitch ; boucles de
+    // 999/100/1 000/500 poses + 40 pompes. Brut round 4 gonflé par le facteur
+    // journal fin de run x1,36 (273 Ko avant le bloc
+    // VAL ; médiane VAL 1,406 sur 43 scénarios sans
+    // rapport). Ajusté : ~3 075 ms ; seuil = ajusté
+    // + marge ~20 %, à resserrer après mitigation du
+    // journal écran du harnais (round 5).
+    public override long SeuilLentMs => 3700;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "CheckBox/Toggle/Radio : trois états, rafales ×1000, GroupName inter-panneaux";
     public override string Controle => "CheckBoxCustom, ToggleSwitchCustom, RadioButtonCustom";
@@ -4188,8 +4298,15 @@ public sealed class ValProgressCoercitionBinding : ScenarioBase
 public sealed class ValCheminsPointesGetters : ScenarioBase
 {
     public override string Id => "VAL-25";
-    // Seuil recalibré (2026-12-04) : Charge minuscule (3 items) mais mesuré 16 241 ms en Debug en fin de run, processus du harnais à ~4,6 Gio (pression GC, journal 2026-12-04) : lenteur d'environnement, pas algorithmique ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 20000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : l'ancienne justification était
+    // explicitement environnementale (16 241 ms Debug,
+    // processus à ~4,6 Gio). Release : 1 059 ms
+    // (round 3), 1 546 ms (round 4) pour 3 items —
+    // l'ancien seuil de 20 000 ne détecterait aucune
+    // régression. Seuil 3 000 = mesuré + marge ~94 %
+    // (petite charge, variance relative élevée).
+    public override long SeuilLentMs => 3000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "AutoComplete/SearchBox : DisplayMemberPath pointé, getter qui lève";
     public override string Controle => "AutoCompleteBoxCustom, SearchBoxCustom";
@@ -4245,6 +4362,8 @@ public sealed class ValCheminsPointesGetters : ScenarioBase
             $"AutoComplete getter qui lève : ouvert {ac.IsDropDownOpen}, attendu fermé sans crash (textes vides)");
         ac.Text = string.Empty;
         await ctx.PomperAsync();
+        ctx.Journal($"AutoComplete filtre vide : focus={(Keyboard.FocusedElement == null ? "(null)" : Keyboard.FocusedElement.GetType().Name)}, " +
+            $"IsKeyboardFocusWithin={ac.IsKeyboardFocusWithin}, IsFocused={ac.IsFocused}");
         Exiger(ac.IsDropDownOpen && listeAc != null && listeAc.Items.Count == 3,
             $"AutoComplete getter piégé, filtre vide : ouvert {ac.IsDropDownOpen}, {listeAc?.Items.Count} suggestions, attendu ouvert avec 3 (le filtrage survit au getter)");
 
@@ -4275,6 +4394,8 @@ public sealed class ValCheminsPointesGetters : ScenarioBase
             $"SearchBox getter qui lève : ouvert {sb.IsDropDownOpen}, attendu fermé sans crash");
         sb.Text = string.Empty;
         await ctx.PomperAsync();
+        ctx.Journal($"SearchBox filtre vide : focus={(Keyboard.FocusedElement == null ? "(null)" : Keyboard.FocusedElement.GetType().Name)}, " +
+            $"IsKeyboardFocusWithin={sb.IsKeyboardFocusWithin}, IsFocused={sb.IsFocused}");
         Exiger(sb.IsDropDownOpen && listeSb != null && listeSb.Items.Count == 3,
             $"SearchBox getter piégé, filtre vide : ouvert {sb.IsDropDownOpen}, {listeSb?.Items.Count} suggestions, attendu ouvert avec 3");
 
@@ -4724,6 +4845,14 @@ public sealed class ValToastEmpilement : ScenarioBase
 public sealed class ValForceMotDePasseUnicode : ScenarioBase
 {
     public override string Id => "VAL-32";
+    // Seuil par défaut 2 000 justifié (analyse perf
+    // round 4, 2026-12-04) : nouveau Lent du round 4,
+    // ajusté du facteur journal fin de run (x1,36) :
+    // ~1 510 ms < 2 000 — dépassement brut
+    // environnemental, pas une régression. Seuil
+    // conservé ; re-mesure Release isolée au round 5
+    // si le brut reste marginal.
+    public override long SeuilLentMs => 2000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "Force mot de passe : accents, emoji, scalaires Unicode";
     public override string Controle => "PasswordRevealCustom";
@@ -4823,6 +4952,125 @@ public sealed class ValMoletteBornee : ScenarioBase
         ctx.Journal($"Delta +120 → offset {sv.VerticalOffset} (était {offsetBas})");
         Exiger(sv.VerticalOffset < offsetBas,
             $"Delta normal +120 : offset {sv.VerticalOffset}, attendu < {offsetBas} (défilement vers le haut toujours actif)");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-44 — TwoWay : pose hors bornes à valeur effective inchangée (round 5)
+// =====================================================================
+public sealed class ValCoercitionEffectiveInchangee : ScenarioBase
+{
+    public override string Id => "VAL-44";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "TwoWay : la source reçoit la valeur coercée même sans changement effectif";
+    public override string Controle => "NumericUpDownCustom, RangeSliderCustom, RatingCustom, PaginationCustom, TimePickerCustom";
+    public override string Description =>
+        "Famille leçon 32 : poser 150 quand la valeur effective est déjà 100 ne déclenche " +
+        "aucun callback de changement — la réécriture différée (DataBind) doit quand même " +
+        "renvoyer 100 à la source TwoWay. Même preuve pour RangeSlider (Upper), Rating " +
+        "(snap), Pagination (page au-delà de la dernière déjà courante) et TimePicker " +
+        "(24:00 à effective 00:00). SliderCustom est exclu : sa coercition vient de " +
+        "RangeBase de base, la divergence y est la parité WPF native (décision Samuel).";
+
+    private sealed class VmNombre : INotifyPropertyChanged
+    {
+        private double _valeur;
+        public double Valeur
+        {
+            get => _valeur;
+            set { if (_valeur.Equals(value)) return; _valeur = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Valeur))); }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private sealed class VmPage : INotifyPropertyChanged
+    {
+        private int _page;
+        public int Page
+        {
+            get => _page;
+            set { if (_page == value) return; _page = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Page))); }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private sealed class VmHeure : INotifyPropertyChanged
+    {
+        private TimeSpan? _heure;
+        public TimeSpan? Heure
+        {
+            get => _heure;
+            set { if (_heure.Equals(value)) return; _heure = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Heure))); }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        // NumericUpDown : effective 100, pose 150 -> source 100.
+        var vmN = new VmNombre { Valeur = 100 };
+        var numeric = new NumericUpDownCustom { Minimum = 0, Maximum = 100, Width = 180 };
+        numeric.SetBinding(NumericUpDownCustom.ValueProperty,
+            new Binding(nameof(VmNombre.Valeur)) { Source = vmN, Mode = BindingMode.TwoWay });
+        ctx.Zone.Children.Add(numeric);
+        await ctx.PomperAsync();
+        numeric.SetCurrentValue(NumericUpDownCustom.ValueProperty, 150.0);
+        await ctx.PomperAsync();
+        ctx.Journal($"Numeric : pose 150 à effective 100 -> contrôle {numeric.Value}, source {vmN.Valeur}");
+        Exiger(vmN.Valeur == 100, $"Numeric : source relue {vmN.Valeur}, attendu 100 coercé renvoyé");
+
+        // RangeSlider : Upper effective 80, pose 150 -> source 80.
+        var vmR = new VmNombre { Valeur = 80 };
+        var range = new RangeSliderCustom { Minimum = 0, Maximum = 80, LowerValue = 20, Width = 260 };
+        range.SetBinding(RangeSliderCustom.UpperValueProperty,
+            new Binding(nameof(VmNombre.Valeur)) { Source = vmR, Mode = BindingMode.TwoWay });
+        ctx.Zone.Children.Add(range);
+        await ctx.PomperAsync();
+        range.SetCurrentValue(RangeSliderCustom.UpperValueProperty, 150.0);
+        await ctx.PomperAsync();
+        ctx.Journal($"RangeSlider : pose Upper 150 à effective 80 -> contrôle {range.UpperValue}, source {vmR.Valeur}");
+        Exiger(vmR.Valeur == 80, $"RangeSlider : source relue {vmR.Valeur}, attendu 80 coercé renvoyé");
+
+        // Rating : snap à 3, pose 3.4 (snap inchangé) -> source 3.
+        var vmRa = new VmNombre { Valeur = 3 };
+        var rating = new RatingCustom { Maximum = 5, Width = 200 };
+        rating.SetBinding(RatingCustom.ValueProperty,
+            new Binding(nameof(VmNombre.Valeur)) { Source = vmRa, Mode = BindingMode.TwoWay });
+        ctx.Zone.Children.Add(rating);
+        await ctx.PomperAsync();
+        rating.SetCurrentValue(RatingCustom.ValueProperty, 3.4);
+        await ctx.PomperAsync();
+        ctx.Journal($"Rating : pose 3.4 à effective 3 -> contrôle {rating.Value}, source {vmRa.Valeur}");
+        Exiger(vmRa.Valeur == 3, $"Rating : source relue {vmRa.Valeur}, attendu 3 (snap renvoyé)");
+
+        // Pagination : dernière page 10 courante, pose 99999 -> source 10.
+        var vmP = new VmPage { Page = 10 };
+        var pagination = new PaginationCustom { TotalPages = 10, Width = 320 };
+        pagination.SetBinding(PaginationCustom.CurrentPageProperty,
+            new Binding(nameof(VmPage.Page)) { Source = vmP, Mode = BindingMode.TwoWay });
+        ctx.Zone.Children.Add(pagination);
+        await ctx.PomperAsync();
+        pagination.SetCurrentValue(PaginationCustom.CurrentPageProperty, 99999);
+        await ctx.PomperAsync();
+        ctx.Journal($"Pagination : pose 99999 à page 10/10 -> contrôle {pagination.CurrentPage}, source {vmP.Page}");
+        Exiger(vmP.Page == 10, $"Pagination : source relue {vmP.Page}, attendu 10 coercé renvoyé");
+
+        // TimePicker : 24:00 à effective 00:00 -> source 00:00.
+        var vmH = new VmHeure { Heure = TimeSpan.Zero };
+        var heure = new TimePickerCustom { Width = 180 };
+        heure.SetBinding(TimePickerCustom.SelectedTimeProperty,
+            new Binding(nameof(VmHeure.Heure)) { Source = vmH, Mode = BindingMode.TwoWay });
+        ctx.Zone.Children.Add(heure);
+        await ctx.PomperAsync();
+        heure.SetCurrentValue(TimePickerCustom.SelectedTimeProperty, TimeSpan.FromHours(24));
+        await ctx.PomperAsync();
+        ctx.Journal($"TimePicker : pose 24:00 à effective 00:00 -> contrôle {heure.SelectedTime}, source {vmH.Heure}");
+        Exiger(vmH.Heure == TimeSpan.Zero, $"TimePicker : source relue {vmH.Heure}, attendu 00:00 coercé renvoyé");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

@@ -1,4 +1,6 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -801,6 +803,14 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         slider.UpdateLayout();
         ctx.VerifierEgal(slider.TrackHeight, pisteSlider.Width, "Slider vertical : largeur piste = TrackHeight");
         ctx.VerifierEgal(VerticalAlignment.Bottom, pastilleSlider.VerticalAlignment, "Slider vertical : pastille en bas");
+        // Liaison vivante (round 5) : changer TrackHeight pendant
+        // le vertical doit suivre dans la largeur de piste — un
+        // 6 littéral passerait l'assertion ci-dessus sans liaison.
+        slider.TrackHeight = 10;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(10.0, pisteSlider.Width, "Slider vertical : largeur piste suit TrackHeight=10 (liaison vivante)");
+        slider.TrackHeight = 6;
+        await ctx.PomperAsync();
         slider.Value = 100;
         await ctx.PomperAsync();
         double courseV = pisteSlider.ActualHeight - slider.ThumbSize;
@@ -1747,7 +1757,33 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         seg.DisplayMemberPath = nameof(ObjetQuiLeve.Texte);
         await ctx.PomperAsync();
         ctx.VerifierEgal(2, segments.Children.Count, "Segmented getter qui lève : segments construits sans crash (v59)");
+
+        // Filet round 5 (GEL round 4) : le peer Segmented répond
+        // sans lever sur item hostile. Le GEL venait de
+        // NomSegmentUia → ToString() brut pendant
+        // fireAutomationEvents (layout) : ici on appelle
+        // directement GetName/GetSelection/SelectionContainer,
+        // getter hostile puis ToString hostile (DisplayMemberPath
+        // retiré), et on exige des noms vides sans exception.
+        var peerSeg = UIElementAutomationPeer.CreatePeerForElement(seg)!;
+        ctx.VerifierEgal(string.Empty, peerSeg.GetName(),
+            "Segmented peer : GetName sur getter hostile doit rendre vide sans lever");
+        var enfantsSeg = peerSeg.GetChildren();
+        ctx.Verifier(enfantsSeg != null && enfantsSeg.Count == 2,
+            $"Segmented peer : 2 peers d'item attendus, obtenu {enfantsSeg?.Count.ToString() ?? "null"}");
+        foreach (AutomationPeer enfant in enfantsSeg!)
+            ctx.VerifierEgal(string.Empty, enfant.GetName(),
+                "Segmented peer item : GetName sur item hostile doit rendre vide sans lever");
+        var fournisseurSelection = (ISelectionProvider)peerSeg.GetPattern(PatternInterface.Selection)!;
+        ctx.Verifier(fournisseurSelection.GetSelection().Length == 1,
+            "Segmented peer : GetSelection doit rendre le segment sélectionné sans lever");
+        var fournisseurItem = (ISelectionItemProvider)enfantsSeg![0].GetPattern(PatternInterface.SelectionItem)!;
+        ctx.Verifier(fournisseurItem.SelectionContainer != null,
+            "Segmented peer item : SelectionContainer doit rendre un fournisseur valide (ProviderFromPeer)");
         seg.DisplayMemberPath = null;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(string.Empty, peerSeg.GetName(),
+            "Segmented peer : GetName sur ToString hostile doit rendre vide sans lever");
         seg.ItemsSource = null;
         seg.ImageSize = double.PositiveInfinity;
         await ctx.PomperAsync();

@@ -926,7 +926,12 @@ public class ColorPickerCustom : Control
     // boutons si l'état affiché est déjà celui demandé.
     // _sigCompte = -1 : rien de construit.
     private int _sigCompte = -1;
-    private int _sigHash;
+    // Couleurs affichées (copie, plafond 512) : la signature
+    // compare la SÉQUENCE, pas un hash 32 bits — une collision
+    // de hash entre deux palettes différentes aurait gardé des
+    // pastilles périmées (audit round 5). 512 comparaisons de
+    // Color coûtent moins que la reconstruction évitée.
+    private List<Media.Color>? _sigCouleurs;
     private double _sigTaille;
     private double _sigEspacement;
     private Brush? _sigBordure;
@@ -1328,22 +1333,22 @@ public class ColorPickerCustom : Control
         // (512 boutons recréés coûtaient ~1 s au round 3,
         // L2A-01). Le hash couvre les couleurs affichées
         // (plafond 512), dans l'ordre.
-        int compte = 0;
-        int hash = 17;
+        var couleurs = new List<Media.Color>();
         if (PresetColors != null)
         {
             foreach (Media.Color couleur in PresetColors)
             {
-                if (compte >= BornesSecurite.MaxPastillesAffichees) break;
-                compte++;
-                hash = hash * 31 + couleur.GetHashCode();
+                if (couleurs.Count >= BornesSecurite.MaxPastillesAffichees) break;
+                couleurs.Add(couleur);
             }
         }
+        int compte = couleurs.Count;
         Controls.ControlTemplate templatePastille = PresetButtonTemplate();
         Brush bordure = PresetSwatchBorderBrush ?? DefaultPresetSwatchBorderBrush;
         Brush survol = PresetSwatchHoverBorderBrush ?? Media.Brushes.Black;
         if (_presetGrid.Children.Count == compte
-            && _sigCompte == compte && _sigHash == hash
+            && _sigCompte == compte
+            && _sigCouleurs != null && _sigCouleurs.SequenceEqual(couleurs)
             && _sigTaille == taille && _sigEspacement == espacement
             && ReferenceEquals(_sigBordure, bordure)
             && _sigCoin == PresetSwatchCornerRadius
@@ -1353,7 +1358,7 @@ public class ColorPickerCustom : Control
             return;
         }
         _sigCompte = compte;
-        _sigHash = hash;
+        _sigCouleurs = couleurs;
         _sigTaille = taille;
         _sigEspacement = espacement;
         _sigBordure = bordure;

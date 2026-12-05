@@ -581,3 +581,59 @@ réécrite ». 24:00 → 00:00, -1 h → 23:00, 25:30 →
 null reste null ; une pose déjà dans la journée
 passe telle quelle. HORM-07 et VAL-12 alignés
 (valeur coercée + affichage prouvés).
+
+ADDENDUM — JOURNAL ROUND 4 (2026-12-04, run sur 5fb9ce4 : OK 187/226, Crash 1, Gel 1, Anomalie 13, Lent 24)
+====================================================================
+Campagne round 5 (3 equipes + specialiste UIA-08 + auditeur independant + analyste perf) :
+- UIA-08 CAUSE RACINE : RichTextBoxAutomationPeer (base WPF) n'implemente PAS ITextProvider ;
+  GetPattern(PatternInterface.Text) rend un TextAdaptor separe. Notre cast direct rendait
+  toujours null, template applique ou non — les correctifs template des rounds 1-4 traitaient
+  un maillon sain. Correctif : GetPattern(Text). Chaine template prouvee saine par les sources
+  (cache de style synchrone, TryFindResource sert Generic.xaml detache). Diagnostic durci :
+  erreur de chargement du style et resultat ApplyTemplate nommes dans l'exception ; scenario
+  journalise les maillons.
+- TPL-05 GEL : NomSegmentUia passe par la resolution gardee partagee (jamais de ToString brut) ;
+  SelectionContainer via ProviderFromPeer ; filet explicite dans le scenario. Segment image sans
+  texte : nom UIA vide (avant : nom de type). DisplayMemberPath Segmented accepte chemins
+  pointes/indexeurs (RA5.8).
+- HORM-05 : peer Toast ajoute (StatusBar, LiveSetting Polite par defaut) — couverture UIA 31/31.
+- VIE-01/MAX-07/PERF-10 : racine = variable de boucle async non nullee (champ de machine a etats
+  retenant le dernier controle) ; corrigee dans les 3 scenarios + diagnostic DirectlyOver.
+  Audit statique : aucune fuite par type (l'histogramme 1 page l'exclut mathematiquement).
+- Spinner IsLoading ButtonCustom : arret au Unloaded, reprise au Loaded (avant : horloge
+  RepeatBehavior.Forever eternelle retenant le bouton retire). Scenario VIE-13.
+- Divergence TwoWay par coercition sans changement effectif (lecon 32) : corrigee sur TimePicker,
+  NumericUpDown, RangeSlider, Rating, Pagination (reecriture differee DataBind). SliderCustom
+  volontairement non corrige : coercition RangeBase de base = parite WPF native (decision Samuel).
+  Scenario VAL-44.
+- Signature pastilles ColorPicker : comparaison de sequence (plus de hash 32 bits).
+- Peer ComboBox SetValue : itere la copie materialisee gardee. Peer DatePicker : garde
+  FormatException sur TryParseExact (repli analyse libre).
+- TPL-02 : bindings de trigger vertical en AncestorType (Self visait PART_Track, TemplatedParent
+  aussi NaN en Setter.Value avec TargetName) ; filet TrackHeight=10 dans le scenario.
+- TPL-06/07/08 : scenarios alignes sur la semantique WPF prouvee (ContentStringFormat lu a
+  l'expansion ; arbre presente reconstruit a la mesure ; MultiDataTrigger cherche).
+- TXT-14/17 : edition de bloc confirmee seulement si le focus va vers un element reel
+  (NewFocus != null) ; focus differe garde. Une edition survit a une perte de focus transitoire.
+  Diagnostics journalises (immediat vs apres attente, FocusedElement).
+- VAL-25 : focus AutoComplete (et SearchBox, RA5.8) restaure a la fermeture de popup si
+  orphelin (parite ComboBox de base).
+- VAL-36 : mesure recentree sur l'oscillation reelle (flip-flop + DesiredSize) ; la trace round 4
+  etait le journal ecran du harnais qui finissait de se formater (librairie innocente).
+- PERFORMANCE : analyse independante — la hausse Lent round 4 est le journal ecran du harnais
+  (273 Ko re-poses a chaque ligne, facteur x1,36 en fin de run ; VAL-00 thermometre x1,406),
+  pas la machine ni des regressions. Optimisations round 4 mesurees reelles (HORM-11 87,1->64,4
+  s/bloc). Correctifs : cache texte RichTextBox (splice incremental verifie par fenetres + repli
+  complet ; frappe des scenarios par Selection.Text), cache pinceaux Rating, journal ecran
+  mitige (rafraichissement borne 2 s + a chaque fin de scenario), liste des scenarios
+  virtualisee. 37 seuils reecrits sur mesures Release ajustees (aucun releve en bloc).
+- MAX-04 : cache prouve (5 bascules repetees < 15 000 ms) ; borne surplafond froid separee 30 000.
+Changements de comportement a valider au round 5 : nom UIA segment image vide ; spinner bouton
+arrete hors arbre ; sources TwoWay coercées a effective inchangee (5 controles) ; edition de bloc
+survit aux pertes de focus transitoires ; focus restaure apres popup AutoComplete/SearchBox ;
+piste verticale Slider a TrackHeight ; journal ecran du harnais rafraichi par paliers.
+Decisions ouvertes : Slider parite RangeBase (garder ?) ; plafond anti-gel sur les enumerations
+hostiles (parite base aujourd'hui ; un enumerateur infini gelerait le thread UI comme en WPF de
+base) ; Slider NaN (parite, defaut) ; MC1000 (version VS + test minimal si persiste).
+Preuves : solution 0 erreur, console 288/288, verifier VERT, rapports regeneres (230 scenarios).
+

@@ -457,6 +457,13 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         // le peer doit résoudre le style implicite, appliquer le
         // template à la demande, et exposer le texte déjà posé.
         var texteTot = UiaAide.Motif<ITextProvider>(UiaAide.PeerDe(rtb), "RichTextBox pré-layout");
+        // Maillons journalisés (UIA-08) : si DocumentRange lève
+        // encore, le journal dira quel maillon a cédé (style
+        // résolu, template posé, boîte interne créée) au lieu
+        // d'un crash sans contexte.
+        ctx.Journal($"RichTextBox pré-layout : Style={(rtb.Style != null ? "résolu" : "null")}, "
+            + $"Template={(rtb.Template != null ? "posé" : "null")}, "
+            + $"enfants visuels={System.Windows.Media.VisualTreeHelper.GetChildrenCount(rtb)}");
         ctx.Verifier(texteTot.DocumentRange != null, "RichTextBox pré-layout : DocumentRange null");
         string contenuTot = texteTot.DocumentRange!.GetText(-1);
         ctx.Verifier(contenuTot.Contains("Bonjour"),

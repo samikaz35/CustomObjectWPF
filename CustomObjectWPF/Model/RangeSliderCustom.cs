@@ -1059,12 +1059,36 @@ public class RangeSliderCustom : Control
 
     private static object CoerceLowerValue(DependencyObject d, object baseValue)
     {
-        return d is RangeSliderCustom c ? c.ClampLower((double)baseValue) : baseValue;
+        if (d is not RangeSliderCustom c) return baseValue;
+        double coercee = c.ClampLower((double)baseValue);
+        // Réécriture différée des sources TwoWay (audit round 5,
+        // même patron que ProgressBarCustom) : une pose bornée
+        // qui ne change pas la valeur effective ne lève aucun
+        // callback, la source garderait la valeur hors bornes.
+        if (!coercee.Equals((double)baseValue)) c.PlanifierCorrectionValeurs();
+        return coercee;
     }
 
     private static object CoerceUpperValue(DependencyObject d, object baseValue)
     {
-        return d is RangeSliderCustom c ? c.ClampUpper((double)baseValue) : baseValue;
+        if (d is not RangeSliderCustom c) return baseValue;
+        double coercee = c.ClampUpper((double)baseValue);
+        if (!coercee.Equals((double)baseValue)) c.PlanifierCorrectionValeurs();
+        return coercee;
+    }
+
+    private bool _correctionValeursPlanifiee;
+
+    private void PlanifierCorrectionValeurs()
+    {
+        if (_correctionValeursPlanifiee) return;
+        _correctionValeursPlanifiee = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, () =>
+        {
+            _correctionValeursPlanifiee = false;
+            SetCurrentValue(LowerValueProperty, LowerValue);
+            SetCurrentValue(UpperValueProperty, UpperValue);
+        });
     }
 
     // Bornes toujours finies (contrat VAL-02 / VAL-28). Minimum

@@ -208,8 +208,16 @@ public sealed class Sec28SecurePasswordClear : ScenarioBase
 public sealed class Sec29BindingSansEffet : ScenarioBase
 {
     public override string Id => "SEC-29";
-    // Seuil recalibré (2026-12-04) : Premier XamlReader.Parse de la librairie : coût ponctuel JIT + chargement BAML + instanciation des templates en Debug ; mesuré 15 815 ms (journal 2026-12-04). Ce n'est pas un coût par opération ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 20000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : l'ancienne justification (15 815 ms
+    // Debug) mesurait le premier XamlReader.Parse (JIT +
+    // BAML), coût ponctuel payé une fois par processus.
+    // En run complet Release, un scénario précédent l'a
+    // déjà payé : mesuré 149 ms (round 3), 161 ms
+    // (round 4). Le seuil ne mesure donc plus que
+    // l'anti-gel en run complet ; le coût ponctuel du
+    // premier Parse se mesure en run isolé. Seuil 2 000.
+    public override long SeuilLentMs => 2000;
     // Timeout relevé (round 2, 2026-12-04) : le GEL round 2 est
     // un artefact F5 — journal : début 20:04:55.928, verdict GEL
     // 20:05:43.294, ligne « Binding Password refusé » journalisée

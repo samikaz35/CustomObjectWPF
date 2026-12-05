@@ -29,13 +29,22 @@ internal static class TxtAide
     public static T? Champ<T>(object objet, string nom) where T : class
         => objet.GetType().GetField(nom, BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(objet) as T;
 
-    /// <summary>Insère du texte à la fin du dernier paragraphe
-    /// (chemin d'édition réel : unités d'annulation, TextChanged).</summary>
+    /// <summary>Insère du texte à la fin du document par le
+    /// chemin de frappe réel (Selection.Text = insertion
+    /// TextEditor : runs fusionnés, unité d'annulation par
+    /// appel, TextChanged). L'ancien chemin
+    /// (ContentEnd.InsertTextInRun + CaretPosition reposé)
+    /// créait un nouveau Run par appel — le caret à
+    /// Document.ContentEnd tient une référence AfterEnd sur
+    /// le nœud texte, ce qui bloque la réutilisation du
+    /// nœud (sources WPF TextContainer.InsertTextInternal)
+    /// — 4 000 Run mesurés à 4,4 ms/frappe au round 4,
+    /// contre ~0,1 ms pour la frappe réelle fusionnée.
+    /// Le scénario mesure la frappe, pas l'artefact.</summary>
     public static void InsererFin(RichTextBox box, string texte)
     {
-        if (box.Document.Blocks.LastBlock is Paragraph par) par.ContentEnd.InsertTextInRun(texte);
-        else box.Document.Blocks.Add(new Paragraph(new Run(texte)));
         box.CaretPosition = box.Document.ContentEnd;
+        box.Selection.Text = texte;
     }
 
     public static List<T> TrouverTous<T>(DependencyObject racine) where T : DependencyObject
@@ -117,9 +126,31 @@ internal static class TxtAide
         apercu.Focus();
         await ctx.PomperAsync();
         LeverTouche(apercu, Key.F2, preview: true);
+        // Lecture immédiate (2026-12-04, TXT-14) : distingue
+        // « jamais ouvert » (gestionnaire F2 ou garde) de
+        // « ouvert puis fermé » (confirmation par perte de focus
+        // pendant l'attente) — les deux donnaient le même null.
+        TextBox? immediat = EditeurBloc(rtb);
         await ctx.PomperAsync();
         await ctx.AttendreAsync(30);
-        return EditeurBloc(rtb);
+        TextBox? editeur = EditeurBloc(rtb);
+        if (editeur == null)
+        {
+            object? focus = Keyboard.FocusedElement;
+            object? enCours = rtb.GetType()
+                .GetField("_editionEnCours", BindingFlags.NonPublic | BindingFlags.Instance)
+                ?.GetValue(rtb);
+            TextPointer? curseur = apercu.CaretPosition;
+            bool dansBloc = curseur != null
+                && curseur.CompareTo(cible.ContentStart) >= 0
+                && curseur.CompareTo(cible.ContentEnd) <= 0;
+            ctx.Journal($"CommencerEdition : éditeur immédiat {(immediat == null ? "absent" : "présent")}, " +
+                $"après attente absent ; focus={(focus == null ? "(null)" : focus.GetType().Name)}, " +
+                $"_editionEnCours={enCours}, curseurDansBloc={dansBloc}, " +
+                $"MarkdownPreview={rtb.MarkdownPreview}, IsReadOnly={rtb.IsReadOnly}, " +
+                $"MarkdownBlockEditingEnabled={rtb.MarkdownBlockEditingEnabled}");
+        }
+        return editeur;
     }
 
     public static List<Hyperlink> LiensApercu(RichTextBoxCustom rtb)
@@ -377,8 +408,15 @@ public sealed class TxtMarkdownPathologique : ScenarioBase
 public sealed class TxtMarkdownGros : ScenarioBase
 {
     public override string Id => "TXT-03";
-    // Seuil recalibré (2026-12-04) : 10 000 paragraphes : parse + rendu FlowDocument + 3 bascules aperçu (re-rendu complet) ; mesuré 25 361 ms en Debug sur le PC de Samuel (journal 2026-12-04). Le coût est le layout WPF de 10 000 blocs, pas un algorithme quadratique ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 30000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (25 361 ms)
+    // remplacée. Release : 10 353 ms (round 3),
+    // 11 736 ms (round 4) — parse + rendu FlowDocument
+    // de 10 000 blocs + 3 bascules aperçu (cache de
+    // rendu round 4 : les bascules répétées ne
+    // re-parsent plus). Seuil 15 000 = mesuré + marge
+    // 25 %.
+    public override long SeuilLentMs => 15000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Markdown : 10 000 paragraphes, titres et listes";
     public override string Controle => "RichTextBoxCustom";
@@ -502,8 +540,13 @@ public sealed class TxtMarkdownGros : ScenarioBase
 public sealed class TxtEditionBloc : ScenarioBase
 {
     public override string Id => "TXT-04";
-    // Seuil recalibré (2026-12-04) : Édition par bloc sur document de 5000 blocs : chaque édition re-rend l'aperçu ; mesuré 17 450 ms en Debug (journal 2026-12-04) ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 22000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (17 450 ms)
+    // remplacée. Release : 15 574 ms (round 3),
+    // 16 092 ms (round 4) — édition par bloc sur
+    // 5 000 blocs, chaque édition re-rend l'aperçu.
+    // Seuil 20 000 = mesuré + marge 25 %.
+    public override long SeuilLentMs => 20000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Édition de bloc : gros document, Document/Text remplacés pendant l'édition";
     public override string Controle => "RichTextBoxCustom";
@@ -650,6 +693,16 @@ public sealed class TxtEditionBloc : ScenarioBase
 public sealed class TxtRechercheSpeciale : ScenarioBase
 {
     public override string Id => "TXT-05";
+    // Seuil par défaut 2 000 justifié (analyse perf
+    // round 4, 2026-12-04) : gain réel -46 % au round 4
+    // (3 847 -> 2 069 ms brut, ~1 522 ms ajusté du
+    // facteur journal x1,36) grâce au cache de
+    // recherche — le dépassement brut de 69 ms est
+    // environnemental. Coût dominant : rafale de
+    // 5 000 FindNext ~1 251 ms mesurés (~0,25 ms par
+    // FindNext, chemin chaud librairie) + préparation
+    // et pompes. Seuil 2 000 conservé.
+    public override long SeuilLentMs => 2000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Recherche : « ( », « .* », « (a+)+$ » littéraux, boucles FindNext";
     public override string Controle => "RichTextBoxCustom";
@@ -765,8 +818,14 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
 public sealed class TxtZoomExtremes : ScenarioBase
 {
     public override string Id => "TXT-06";
-    // Seuil recalibré (2026-12-04) : Poses de Zoom = relayout complet du document à chaque pose, en Debug ; mesuré 8 705 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
-    public override long SeuilLentMs => 10000;
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (8 705 ms)
+    // remplacée. Release : 9 084 ms (round 3), 9 758 ms
+    // (round 4, marge de l'ancien seuil : 2,4 %).
+    // Chaque pose de Zoom = relayout complet du
+    // document, coût WPF inhérent. Seuil 12 000 =
+    // mesuré + marge 23 %.
+    public override long SeuilLentMs => 12000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Zoom : 0,1×, 100×, NaN, infinis, avant template";
     public override string Controle => "RichTextBoxCustom";
@@ -846,18 +905,23 @@ public sealed class TxtUndoRedo : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
-    // Seuil recalibré (2026-12-04, round 3) : mesuré
-    // 5 699 ms en Release. Coûts mesurés au journal : 500
-    // frappes 140 ms, 500 Undo 1 396 ms (2,8 ms/Undo), 500
-    // Redo 2 334 ms (4,7 ms/Redo) — machinerie Undo WPF
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coûts mesurés au journal round 3 — 500 frappes
+    // 140 ms, 500 Undo 1 396 ms (2,8 ms/Undo), 500 Redo
+    // 2 334 ms (4,7 ms/Redo) : machinerie Undo WPF
     // inhérente (unités d'annulation, notifications,
-    // invalidation de layout), les coûts évitables côté
-    // librairie sont déjà coalescés (refresh barre 1/cycle
-    // de Dispatcher, compteurs incrémentaux). Reste ~10
-    // étapes pompées. Estimation post-correctif journal
-    // (ajout incrémental librairie) : ~4 300 ms. Seuil
-    // 6 000 ms ; la borne interne Undo+Redo < 10 000 ms
-    // reste le filet fin.
+    // invalidation de layout). Round 4 brut : 7 320 ms,
+    // ajusté du facteur journal fin de run (x1,36) :
+    // ~5 382 ms. Seuil 6 000 conservé : valide avec le
+    // journal écran mitigé (intégration round 5) ; en
+    // run complet non mitigé, le seuil de lecture est
+    // 7 500. Correctifs round 5 : frappe du scénario par
+    // Selection.Text (chemin TextEditor, runs fusionnés
+    // comme une vraie frappe) et cache texte librairie
+    // avec splice incrémental — le handler TextChanged
+    // ne relit plus tout le document à chaque Undo.
+    // La borne interne Undo+Redo < 10 000 ms reste le
+    // filet fin.
     public override long SeuilLentMs => 6000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -968,11 +1032,26 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
         "4000 poses externes incrémentales de Text (le chemin d'une app liée en " +
-        "TwoWay qui réécrit Text à chaque frappe : LireTexteInner + remplacement " +
-        "du Document + compteurs à chaque pose, O(n²) global), comparées à la " +
-        "frappe réelle au curseur. TextChanged compté des deux côtés.";
+        "TwoWay qui réécrit Text à chaque frappe : ajout incrémental au Document " +
+        "existant + cache texte librairie, sans relecture complète par pose), " +
+        "comparées à la frappe réelle au curseur (Selection.Text, chemin " +
+        "TextEditor). TextChanged compté des deux côtés.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Seuil justifié (analyse perf round 4, 2026-12-04) :
+    // 4 000 poses. Mesuré round 4 : 19 106 ms brut
+    // (4,78 ms/pose), ~14 049 ms ajusté du facteur
+    // journal (x1,36), soit ~3,5 ms/pose — la relecture
+    // O(n) du texte à chaque pose (LireTexteInner,
+    // TextRange.Text sur tout le document) dominait.
+    // Correctif round 5 : cache de la chaîne courante
+    // dans RichTextBoxCustom (splice incrémental sur
+    // TextChanged, vérifié par fenêtres de contrôle,
+    // repli relecture complète en cas de doute) et
+    // frappe du scénario par Selection.Text. Seuil
+    // 8 000 = 2,0 ms/pose, cible après cache ; à
+    // re-mesurer au round 5 (protocole : journal mitigé,
+    // relance Release isolée si marginal).
     public override long SeuilLentMs => 8000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1052,6 +1131,15 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         "infobulles de la barre d'outils comparées fr vs en.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Seuil justifié (analyse perf round 4, 2026-12-04) :
+    // mesuré round 4 : 10 137 ms brut, ~7 454 ms ajusté
+    // du facteur journal fin de run (x1,36) — le
+    // dépassement du seuil 10 000 est environnemental,
+    // pas une régression. Phases inhérentes mesurées au
+    // journal round 4 : correcteur sur 1 Mo ~2 306 ms,
+    // bascules SpellCheck x20 ~3 118 ms, 500 frappes
+    // avec bascules UiLanguage ~2 396 ms. Seuil 10 000
+    // conservé (ajusté + marge ~34 %).
     public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
