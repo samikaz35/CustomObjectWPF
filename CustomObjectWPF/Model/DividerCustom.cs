@@ -747,6 +747,35 @@ public class DividerCustom : Separator
         // pastille existent (D2) ; sinon trait plein largeur.
         bool deuxSegments = hasText && gap > 0 && _linePart2 != null && _textBorder != null;
 
+        // Balayage gels 2026-12-05 : taille explicite sur les
+        // segments dans le sens du trait. Sans elle, la
+        // DesiredSize d'une Line vient de ses bornes de rendu
+        // (géométrie + épaisseur du trait) : X2 posé à
+        // ActualWidth rendait la taille désirée égale à la
+        // largeur arrangée — point fixe fragile (un capuchon
+        // non plat ou une inflation de bornes ferait croître
+        // le contrôle de l'épaisseur à chaque passe dans un
+        // hôte à largeur automatique). Une Width/Height
+        // explicite gagne la mesure : la taille désirée vaut
+        // exactement la taille arrangée, sans rétroaction.
+        if (_rootGrid != null)
+        {
+            if (horizontal)
+            {
+                if (_linePart != null && _linePart.Width != _rootGrid.ActualWidth)
+                    _linePart.Width = _rootGrid.ActualWidth;
+                if (_linePart2 != null && _linePart2.Width != _rootGrid.ActualWidth)
+                    _linePart2.Width = _rootGrid.ActualWidth;
+            }
+            else
+            {
+                if (_linePart != null && _linePart.Height != _rootGrid.ActualHeight)
+                    _linePart.Height = _rootGrid.ActualHeight;
+                if (_linePart2 != null && _linePart2.Height != _rootGrid.ActualHeight)
+                    _linePart2.Height = _rootGrid.ActualHeight;
+            }
+        }
+
         if (_rootGrid != null && _linePart != null)
         {
             if (horizontal)

@@ -297,6 +297,28 @@ public sealed class Tpl01PariteTemplatesXaml : ScenarioBase
             "Card sans parties : DesiredSize non finie");
         ctx.Journal("Card template sans parties : survécu (gardes null + fallback Néon)");
 
+        // Filet gel (balayage 2026-12-05) : Divider en hôte à
+        // largeur automatique (StackPanel horizontal). La taille
+        // explicite posée sur les segments immunise la
+        // DesiredSize contre l'inflation des bornes de rendu du
+        // trait : la largeur arrangée doit rester fixe à taille
+        // constante (une rétroaction géométrie -> désirée ->
+        // arrangée ferait croître le contrôle à chaque passe).
+        {
+            var hoteAuto = new StackPanel { Orientation = Orientation.Horizontal };
+            var divAuto = new DividerCustom { Text = "auto", Height = 30 };
+            hoteAuto.Children.Add(divAuto);
+            panneau.Children.Add(hoteAuto);
+            await ctx.PomperAsync();
+            divAuto.UpdateLayout();
+            await ctx.PomperAsync();
+            double largeur0 = divAuto.ActualWidth;
+            await ctx.AttendreAsync(1200);
+            ctx.Verifier(Math.Abs(divAuto.ActualWidth - largeur0) < 0.5,
+                $"Divider hôte auto instable : largeur {largeur0} -> {divAuto.ActualWidth} à taille constante (rétroaction de layout)");
+            ctx.Journal($"TPL-01 stabilité Divider auto : {largeur0} px constant sur 1,2 s.");
+        }
+
         ctx.Journal("TPL-01 terminé : parité Divider + Card prouvée (template, parties, états, restylage).");
     }
 

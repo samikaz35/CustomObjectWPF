@@ -963,12 +963,24 @@ public class PaginationCustom : Control
         if (_glowBorder == null || _buttonsPanel == null) return;
         if (_buttonsPanel.Children.Count == 0)
         {
-            _glowBorder.Width = 0;
-            _glowBorder.Height = 0;
+            if (_glowBorder.Width != 0) _glowBorder.Width = 0;
+            if (_glowBorder.Height != 0) _glowBorder.Height = 0;
             return;
         }
-        _glowBorder.Width = _buttonsPanel.ActualWidth + 8;
-        _glowBorder.Height = _buttonsPanel.ActualHeight + 8;
+        // Balayage gels 2026-12-05 : la taille du cadre dérive de
+        // la taille DÉSIRÉE du panneau (contenu + marges), pas de
+        // sa taille arrangée. Dériver d'ActualWidth créait une
+        // rétroaction possible : un template consommateur qui
+        // étire le panneau dans la même cellule que le cadre
+        // ferait grandir le cadre, donc la cellule, donc le
+        // panneau, +8 à chaque passe (boucle de layout). La
+        // DesiredSize ne dépend que des boutons : point fixe
+        // garanti. Repli ActualWidth+8 avant la première mesure.
+        Size desiree = _buttonsPanel.DesiredSize;
+        double largeur = desiree.Width > 0 ? desiree.Width : _buttonsPanel.ActualWidth + 8;
+        double hauteur = desiree.Height > 0 ? desiree.Height : _buttonsPanel.ActualHeight + 8;
+        if (_glowBorder.Width != largeur) _glowBorder.Width = largeur;
+        if (_glowBorder.Height != hauteur) _glowBorder.Height = hauteur;
     }
 
     // BorderBrush / BorderThickness sont héritées de Control (pas de

@@ -1247,6 +1247,23 @@ public sealed class ValPaginationBornes : ScenarioBase
             Exiger(pg.CurrentPage == attendu, $"CurrentPage={pose} : relu {pg.CurrentPage}, attendu {attendu}");
             Bornes(pg, $"CurrentPage={pose}");
         }
+        // Filet gel (balayage 2026-12-05) : le cadre lumineux
+        // dérive de la DesiredSize du panneau, pas de sa taille
+        // arrangée — à taille constante, sa largeur et celle du
+        // contrôle doivent rester fixes (une rétroaction
+        // ActualWidth -> cadre -> cellule -> panneau ferait
+        // croître les deux à chaque passe de layout).
+        {
+            var cadre = ValAide.Partie<Border>(pg, "PART_GlowBorder");
+            double largeurCadre0 = cadre?.ActualWidth ?? -1;
+            double largeurPg0 = pg.ActualWidth;
+            await ctx.AttendreAsync(1200);
+            Exiger(cadre != null && Math.Abs(cadre.ActualWidth - largeurCadre0) < 0.5
+                && Math.Abs(pg.ActualWidth - largeurPg0) < 0.5,
+                $"Cadre lumineux instable à taille constante : cadre {largeurCadre0} -> {cadre?.ActualWidth}, contrôle {largeurPg0} -> {pg.ActualWidth} (rétroaction de layout)");
+            ctx.Journal($"VAL-06 stabilité cadre : {largeurCadre0} px constant sur 1,2 s.");
+        }
+
         // Reposer la même page : aucun événement.
         int compteAvant = evenements.Count;
         pg.CurrentPage = pg.CurrentPage;
