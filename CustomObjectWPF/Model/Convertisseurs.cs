@@ -116,6 +116,41 @@ public class FirstNonNullThicknessConverter : IMultiValueConverter
     }
 }
 /// <summary>
+/// Plafond du MaxLength des champs mot de passe internes
+/// (audit 2026-12-05) : le SecureString natif plafonne à
+/// 65 536 caractères et PasswordTextContainer.InsertText lève
+/// ArgumentOutOfRangeException au-delà (frappe et collage
+/// géants, MaxLength 0 = illimité). Le MaxLength EFFECTIF du
+/// champ interne est donc borné à 65 536 : 0 ou plus de
+/// 65 536 devient 65 536, le reste est inchangé. Le
+/// MaxLength du contrôle hôte garde sa sémantique (0 =
+/// illimité en lecture) ; seul le champ interne est plafonné,
+/// et TextEditor._FilterText tronque alors frappe et collage
+/// proprement au lieu de lever. Les poses en code restent
+/// affichées en entier (SyncPasswordToInner lève la limite le
+/// temps de la pose, puis la repose à Cap(MaxLength)).
+/// </summary>
+public class MaxLengthCapConverter : IValueConverter
+{
+    /// <summary>Plafonne un MaxLength de champ mot de passe à 65 536 (fonction pure).</summary>
+    internal static int Cap(int valeur) =>
+        valeur <= 0 || valeur > SecurePasswordHelper.LongueurMaxSecureString
+            ? SecurePasswordHelper.LongueurMaxSecureString
+            : valeur;
+
+    /// <summary>Convert(object, Type, object, CultureInfo).</summary>
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return value is int i ? Cap(i) : SecurePasswordHelper.LongueurMaxSecureString;
+    }
+
+    /// <summary>ConvertBack(object, Type, object, CultureInfo).</summary>
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
+}
+/// <summary>
 /// Coin effectif (v58) : le CornerRadius général (nullable) prime
 /// sur le réglage fin quand il est posé. Entrées : [0] CornerRadius
 /// général (CornerRadius?), [1] réglage fin (CornerRadius).

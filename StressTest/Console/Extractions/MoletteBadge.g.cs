@@ -1,12 +1,15 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:290 le 2026-12-05 — adaptations : verbatim (enum pur, aucun type WPF) : les 4 coins du badge.
-// Extrait de Common.cs:137 le 2026-12-05 — adaptations : verbatim sauf visibilité (cran=120, haute résolution=1 cran min, réglage <=0 -> 3 lignes, garde int.MinValue v57 W1).
-// Extrait de Common.cs:159 le 2026-12-05 — adaptations : verbatim sauf visibilité (test de direction du relais).
-// Extrait de Common.cs:194 le 2026-12-05 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré).
-// Extrait de Common.cs:482 le 2026-12-05 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
-// Extrait de Common.cs:509 le 2026-12-05 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
-// Extrait de ScrollViewerCustom.cs:667 le 2026-12-05 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
-// Extrait de ScrollViewerCustom.cs:697 le 2026-12-05 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
+// Extrait de Common.cs:530 le 2026-12-05 — adaptations : verbatim (enum pur, aucun type WPF) : les 4 coins du badge.
+// Extrait de Common.cs:169 le 2026-12-05 — adaptations : verbatim sauf visibilité (cran=120, haute résolution=1 cran min, réglage -1 -> -1 page (C8), autre <=0 -> 3 lignes, garde int.MinValue v57 W1).
+// Extrait de Common.cs:192 le 2026-12-05 — adaptations : verbatim sauf visibilité (test de direction du relais).
+// Extrait de Common.cs:308 le 2026-12-05 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré ; page sans viewport -> bout).
+// Extrait de Common.cs:221 le 2026-12-05 — adaptations : verbatim sauf visibilité (arbitrage Shift+molette, inversion RTL, C5).
+// Extrait de Common.cs:271 le 2026-12-05 — adaptations : verbatim sauf visibilité (accumulateur haute résolution par cran de 120, C9).
+// Extrait de Common.cs:335 le 2026-12-05 — adaptations : verbatim sauf visibilité (modèle page : crans x viewport borné, C8).
+// Extrait de Common.cs:741 le 2026-12-05 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
+// Extrait de Common.cs:768 le 2026-12-05 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
+// Extrait de ScrollViewerCustom.cs:758 le 2026-12-05 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
+// Extrait de ScrollViewerCustom.cs:788 le 2026-12-05 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
 
 #nullable enable
 
@@ -30,6 +33,7 @@ public static class MoletteBadgeExtrait
     public static long LignesPourDelta(int delta, int lignesParCran)
     {
         if (delta == 0) return 0;
+        if (lignesParCran == -1) return -1; // une page par cran (C8)
         int abs = delta == int.MinValue ? int.MaxValue : Math.Abs(delta);
         long crans = abs / 120;
         if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
@@ -52,9 +56,38 @@ public static class MoletteBadgeExtrait
         // Delta 0, bornes illisibles), la cible est le départ
         // borné — aucun déplacement fantôme.
         if (!PeutDefiler(offset, scrollableHeight, delta)) return depart;
+        long lignes = LignesPourDelta(delta, lignesParCran);
+        if (lignes < 0) return delta < 0 ? max : 0; // page sans viewport : bout (voir résumé)
         double pas = double.IsFinite(pasLigne) && pasLigne > 0 ? pasLigne : 1;
-        double deplacement = LignesPourDelta(delta, lignesParCran) * pas;
+        double deplacement = lignes * pas;
         double cible = delta < 0 ? depart + deplacement : depart - deplacement;
+        return Math.Clamp(cible, 0, max);
+    }
+    public static bool PeutDefilerHorizontal(double offset, double scrollableWidth, int delta, bool droiteVersGauche)
+    {
+        if (delta == 0) return false;
+        if (!double.IsFinite(offset) || !double.IsFinite(scrollableWidth)) return false;
+        bool versFin = (delta < 0) != droiteVersGauche;
+        return versFin ? offset < scrollableWidth : offset > 0;
+    }
+    public static long AccumulerDelta(long reste, int delta, out long resteApres)
+    {
+        if (delta == 0) { resteApres = reste; return 0; }
+        long total = reste != 0 && Math.Sign(reste) != Math.Sign(delta)
+            ? delta
+            : reste + delta;
+        long effectif = total / 120 * 120;
+        resteApres = total - effectif;
+        return effectif;
+    }
+    public static double OffsetCiblePage(double offset, double scrollableHeight, int delta, double viewport, long crans)
+    {
+        double max = double.IsFinite(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
+        double depart = double.IsFinite(offset) ? Math.Clamp(offset, 0, max) : 0;
+        if (!PeutDefiler(offset, scrollableHeight, delta)) return depart;
+        double page = double.IsFinite(viewport) && viewport > 0 ? viewport : 0;
+        if (page == 0 || crans <= 0) return depart;
+        double cible = delta < 0 ? depart + crans * page : depart - crans * page;
         return Math.Clamp(cible, 0, max);
     }
     public static (bool ADroite, bool EnBas, double MargeGauche, double MargeHaut, double MargeDroite, double MargeBas) PlacementCoin(BadgePosition position, double extraOffset)

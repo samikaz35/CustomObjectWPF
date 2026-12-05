@@ -18,4 +18,19 @@
                      Condition="'%(ReferenceCopyLocalPaths.Filename)' == 'CustomObjectWPF.Design'" />
     </ItemGroup>
   </Target>
+
+  <!-- Audit profond 2026-12-05 : le retrait ci-dessus couvre le
+       build (la DLL design n'est pas copiée en sortie), mais
+       dotnet publish copie quand même l'asset runtime du package
+       (lib/<tfm>/CustomObjectWPF.Design.dll) dans la sortie
+       publiée du consommateur — une assembly design-time, qui
+       référence l'extensibilité Visual Studio absente chez
+       l'utilisateur final, n'a rien à y faire. On la retire des
+       fichiers à publier. -->
+  <Target Name="CustomObjectWPF_RetirerDesignPublication" BeforeTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                 Condition="'%(ResolvedFileToPublish.Filename)' == 'CustomObjectWPF.Design'" />
+    </ItemGroup>
+  </Target>
 </Project>

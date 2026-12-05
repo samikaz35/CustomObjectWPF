@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -70,7 +71,64 @@ public class TextBoxCustom : Controls.TextBox
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(TextBoxCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), OnCornerRadiusChanged, CoerceCornerRadius));
+
+    // Le rond de survol du X suit les coins du champ (audit
+    // v59, équipe A) : sans callback, un CornerRadius changé
+    // après l'application du template (binding, thème)
+    // laissait le survol du X sur l'ancien rayon — la Border
+    // du champ suivait par TemplateBinding, pas le bouton.
+    private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom control) control.RefreshClearButtonCornerRadius();
+    }
+
+    // Garde géométrique des rayons (audit v59, équipe A —
+    // même garde que ScrollViewerCustom.CoerceCornerRadius,
+    // RA5.8) : chaque coin non fini ou négatif devient 0.
+    // Sans elle, un CornerRadius NaN/négatif venu d'un
+    // binding traversait le TemplateBinding (rejeté en
+    // silence par la validation de Border.CornerRadius) puis
+    // levait ArgumentException dans
+    // RefreshClearButtonCornerRadius, qui pose le rayon en
+    // code sur la bordure du bouton (survol, changement de
+    // propriété).
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+        => double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+
+    // Garde géométrique des épaisseurs de bordure (audit
+    // v59, équipe A) : chaque côté non fini ou négatif
+    // devient 0. Border.BorderThickness refuse ces valeurs
+    // (validation WPF) : sans coercition, un
+    // BadgeBorderThickness NaN levait ArgumentException
+    // dans BadgeHelper.UpdateBadge (Math.Max(0, NaN) vaut
+    // NaN) au callback du DP, et un ErrorBorderThickness
+    // invalide échouait en silence dans le binding du
+    // trigger (bordure d'erreur figée sur l'ancien rendu).
+    private static object CoerceEpaisseurBordure(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not Thickness e) return baseValue;
+        return new Thickness(
+            CoteSur(e.Left), CoteSur(e.Top), CoteSur(e.Right), CoteSur(e.Bottom));
+    }
+
+    private static object CoerceEpaisseurBordureNullable(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not Thickness e) return baseValue;
+        return new Thickness(
+            CoteSur(e.Left), CoteSur(e.Top), CoteSur(e.Right), CoteSur(e.Bottom));
+    }
+
+    private static double CoteSur(double cote)
+        => double.IsFinite(cote) ? Math.Max(0, cote) : 0;
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -155,7 +213,13 @@ public class TextBoxCustom : Controls.TextBox
 
     private static void OnClearIconChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is TextBoxCustom control) control.RefreshClearIcon();
+        if (d is TextBoxCustom control)
+        {
+            control.RefreshClearIcon();
+            // ClearIcon null ↔ image : la visibilité du bouton
+            // entier suit (audit v59, équipe A).
+            control.RefreshClearButton();
+        }
     }
 
     /// <summary>
@@ -324,7 +388,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ErrorBorderThickness),
             typeof(Thickness?),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, CoerceEpaisseurBordureNullable));
 
     /// <summary>
     /// Couleur du message d'erreur sous le champ.
@@ -422,7 +486,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(TextBoxCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceEpaisseurBordure));
 
     #endregion
 
@@ -807,6 +871,16 @@ public class TextBoxCustom : Controls.TextBox
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        // Nom UIA du bouton X (audit UIA, équipe B) : contenu
+        // Image seule, le peer de base rendait un nom vide —
+        // bouton sans libellé au balayage et au Tab. Nom
+        // localisé par la table de chaînes (patron TagBox),
+        // sauf si le template pose déjà un nom.
+        if (_clearButton != null && string.IsNullOrEmpty(AutomationProperties.GetName(_clearButton)))
+        {
+            AutomationProperties.SetName(_clearButton,
+                StringTable.Get("TextBox_Clear", "Clear text", null, Language.IetfLanguageTag));
+        }
         if (_clearButton != null)
         {
             _clearButton.Click -= ClearButton_Click;
@@ -820,6 +894,16 @@ public class TextBoxCustom : Controls.TextBox
         _errorTextBlock = GetTemplateChild("PART_ErrorText") as Controls.TextBlock;
         _clearButton = GetTemplateChild("PART_ClearButton") as Controls.Button;
         _clearImage = GetTemplateChild("PART_ClearImage") as Controls.Image;
+        // Réapplication du template (audit v59, équipe A) :
+        // oublier la bordure de survol de l'ancien template,
+        // sinon le ??= de EnsureClearButtonBorder gardait une
+        // bordure détachée et le fond/rayon de survol du
+        // nouveau bouton n'était plus jamais posé (même
+        // correctif que SearchBoxCustom, Lot 4C). Le survol
+        // repart aussi à faux : l'ancien bouton a pu
+        // disparaître sous la souris sans MouseLeave.
+        _clearButtonBorder = null;
+        _isClearHovered = false;
         if (_clearButton != null)
         {
             _clearButton.Click += ClearButton_Click;
@@ -890,8 +974,26 @@ public class TextBoxCustom : Controls.TextBox
     /// </summary>
     protected override Size MeasureOverride(Size availableSize)
     {
-        Size size = base.MeasureOverride(availableSize);
-        size.Width = LargeurDesireeFixe(Width, MinWidth, size.Width);
+        if (!double.IsNaN(Width)) return base.MeasureOverride(availableSize);
+        // Mesure à la largeur fixe (audit v59, équipe A) :
+        // avant, la base mesurait à la largeur offerte
+        // (parfois infinie, ex. StackPanel horizontal) puis
+        // seule la largeur retournée était ramenée à
+        // MinWidth — la hauteur, elle, restait celle du
+        // texte mesuré à l'autre largeur. En multiligne
+        // TextWrapping=Wrap, le champ arrangé à MinWidth
+        // gardait la hauteur d'une ligne mesurée large et le
+        // texte enroulé était rogné/défilant au lieu que la
+        // hauteur suive les lignes (contraire au contrat
+        // ci-dessus). On mesure donc directement à la
+        // largeur qui sera arrangée (bornée par la largeur
+        // offerte quand le parent est plus étroit : la
+        // hauteur mesurée reste alors celle de la largeur
+        // réelle d'arrangement).
+        double largeurFixe = LargeurDesireeFixe(Width, MinWidth, 0);
+        double largeurMesure = Math.Min(availableSize.Width, largeurFixe);
+        Size size = base.MeasureOverride(new Size(largeurMesure, availableSize.Height));
+        size.Width = largeurFixe;
         return size;
     }
 
@@ -949,7 +1051,16 @@ public class TextBoxCustom : Controls.TextBox
     private void RefreshClearButton()
     {
         if (_clearButton == null) return;
-        Visibility souhaitee = ShowClearButton && !string.IsNullOrEmpty(Text)
+        // ClearIcon null = « pas de X du tout » (doc du DP) :
+        // sans ce test, le bouton restait Visible avec une
+        // image Collapsed — une zone cliquable invisible qui
+        // prenait la colonne et effaçait au clic (audit v59,
+        // équipe A). IsReadOnly : le X ne doit pas effacer un
+        // champ en lecture seule (parité avec le bouton
+        // effacer du TextBox de base, dont le CanExecute
+        // exige !IsReadOnly).
+        Visibility souhaitee = ShowClearButton && ClearIcon != null && !IsReadOnly
+            && !string.IsNullOrEmpty(Text)
             ? Visibility.Visible : Visibility.Collapsed;
         if (_clearButton.Visibility != souhaitee)
             _clearButton.Visibility = souhaitee;
@@ -1022,6 +1133,10 @@ public class TextBoxCustom : Controls.TextBox
     // Clic sur le X : on efface le texte et on remet le focus.
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
+        // Lecture seule : le bouton est masqué, mais un clic
+        // déjà en vol (bascule IsReadOnly entre MouseDown et
+        // Click) ne doit pas effacer (audit v59, équipe A).
+        if (IsReadOnly) return;
         // SetCurrentValue : le X met à jour la source du Binding
         // TwoWay sur Text au lieu de le détruire (RA2.5).
         SetCurrentValue(TextProperty, string.Empty);
@@ -1047,6 +1162,21 @@ public class TextBoxCustom : Controls.TextBox
     {
         RefreshClearButton();
         ValidateText();
+    }
+
+    // Propriétés héritées qui changent le rendu du X sans
+    // callback propre (audit v59, équipe A) : IsReadOnly
+    // masque/affiche le X ; Padding et BorderThickness
+    // entrent dans le calcul de sa taille responsive, qui ne
+    // se recalculait qu'au SizeChanged — un Padding changé
+    // à taille constante laissait un X de l'ancienne taille.
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == IsReadOnlyProperty) RefreshClearButton();
+        else if (e.Property == PaddingProperty || e.Property == BorderThicknessProperty)
+            RefreshClearButtonSize();
     }
 
     // Plafonds regex (v59, lot 2C — rapport sécurité §2.4) : le
@@ -1077,6 +1207,18 @@ public class TextBoxCustom : Controls.TextBox
     private static readonly Dictionary<string, Regex?> CacheMasques = new(StringComparer.Ordinal);
     private static readonly object VerrouCacheMasques = new();
 
+    // Moteur NonBacktracking (décision D15, audit 2e ronde) :
+    // RegexOptions.NonBacktracking (.NET 7+) garantit un temps
+    // linéaire — un motif catastrophique ((a+)+$...) ne peut
+    // plus exploser en backtracking. La librairie cible aussi
+    // net6 sans #if : la valeur est résolue par Enum.TryParse
+    // sur le nom du membre — sur net6 il n'existe pas, TryParse
+    // rend faux et le champ vaut None (moteur classique +
+    // timeout de 100 ms, comportement d'avant) ; sur net8/10 il
+    // vaut NonBacktracking. Résolu une fois, en champ statique.
+    private static readonly RegexOptions OptionsNonBacktracking =
+        Enum.TryParse<RegexOptions>("NonBacktracking", out RegexOptions options) ? options : RegexOptions.None;
+
     // Retourne le Regex compilé (ancré \A(?:...)\z, timeout
     // 100 ms) pour un pattern, ou null si le pattern est mal formé
     // ou trop long. Ne lève jamais. Même ancrage strict et même
@@ -1085,17 +1227,86 @@ public class TextBoxCustom : Controls.TextBox
     // fin ; un masque catastrophique ((a+)+$...) ne gèle plus le
     // thread UI (au timeout, ValidateText traite le texte comme
     // invalide).
+    // Moteur (décision D15, audit 2e ronde) : NonBacktracking
+    // d'abord quand le runtime le fournit (net8/10) et que le
+    // motif le permet — temps linéaire garanti, et pas de
+    // timeout sur ce chemin : mesuré le 2026-12-05, un match
+    // NonBacktracking à froid sur 100 000 caractères prend
+    // ~300 ms (2 ms à chaud) ; le timeout de 100 ms calibré
+    // pour le moteur classique rendait donc invalides des
+    // textes légitimes (plafond documenté 1M). La garantie
+    // linéaire remplace le timeout contre le ReDoS. Repli
+    // moteur classique sinon (net6, motif incompatible) :
+    // timeout de 100 ms conservé, inchangé.
+    // Audit exhaustif (équipe 1) : l'analyseur de Regex est
+    // récursif ; un pattern de 4096 parenthèses ouvrantes peut
+    // partir en StackOverflowException à la compilation, non
+    // rattrapable. Au-delà de 100 niveaux, pattern invalide sans
+    // compilation (même garde que PasswordBoxCustom).
+    private static bool ProfondeurRegexExcessive(string pattern)
+    {
+        int profondeur = 0;
+        bool dansClasse = false;
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            char c = pattern[i];
+            if (c == '\\') { i++; continue; }
+            if (dansClasse)
+            {
+                if (c == ']') dansClasse = false;
+                continue;
+            }
+            if (c == '[') dansClasse = true;
+            else if (c == '(')
+            {
+                profondeur++;
+                if (profondeur > 100) return true;
+            }
+            else if (c == ')' && profondeur > 0) profondeur--;
+        }
+        return false;
+    }
+
     private static Regex? ObtenirRegexMasque(string pattern)
     {
         if (pattern.Length > LongueurMaxPatternRegex) return null;
+        if (ProfondeurRegexExcessive(pattern)) return null;
         lock (VerrouCacheMasques)
         {
             if (CacheMasques.TryGetValue(pattern, out Regex? enCache)) return enCache;
         }
         Regex? compile;
+        string motifAncre = "\\A(?:" + pattern + ")\\z";
         try
         {
-            compile = new Regex("\\A(?:" + pattern + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+            // NonBacktracking actif : pas de timeout — sa garantie de
+            // temps linéaire remplace le timeout (mesuré 2026-12-05 :
+            // 100k caractères = 300 ms à froid, 94 ms à chaud ; le
+            // timeout de 100 ms calibré pour le moteur classique
+            // rendait invalides des textes légitimes de 100k/1M).
+            // Sur net6 (OptionsNonBacktracking == None) : moteur
+            // classique, timeout de 100 ms conservé.
+            compile = new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? Regex.InfiniteMatchTimeout : TimeSpan.FromMilliseconds(100));
+        }
+        catch (Exception ex) when (ex is NotSupportedException
+                                    || (ex is ArgumentException && OptionsNonBacktracking != RegexOptions.None))
+        {
+            // Motif incompatible avec NonBacktracking
+            // (backreference, lookaround, groupe atomique... :
+            // NotSupportedException à la construction) ou refusé
+            // par son analyse : repli sur le moteur classique,
+            // même ancrage et même timeout de 100 ms — la
+            // validation reste correcte, bornée par le timeout.
+            // Si le motif est vraiment mal formé, la construction
+            // classique lève à son tour (ArgumentException).
+            try
+            {
+                compile = new Regex(motifAncre, RegexOptions.None, TimeSpan.FromMilliseconds(100));
+            }
+            catch (ArgumentException)
+            {
+                compile = null;
+            }
         }
         catch (ArgumentException)
         {
@@ -1132,10 +1343,56 @@ public class TextBoxCustom : Controls.TextBox
     // avant d'avoir tapé) ; masque mal formé = invalide ("Masque
     // invalide") ; sinon le message est ErrorMessage, ou "Format
     // invalide" si ErrorMessage est null/vide.
+    // Garde de réentrance de ValidateText (audit v59,
+    // équipe A) : poser IsValid peut déclencher un handler
+    // consommateur (binding, AddValueChanged) qui repose
+    // Text ou InputMask, donc ValidateText en pleine
+    // validation. Sans garde, les validations s'empilaient
+    // (récursion jusqu'à StackOverflow si le handler repose
+    // à chaque fois) et la validation externe, reprenant
+    // avec son texte périmé, écrasait le verdict frais. Le
+    // garde transforme la réentrance en une revalidation
+    // unique, sur l'état courant, après la passe en cours.
+    private bool _enValidation;
+    private bool _revaliderEnAttente;
+    private string _dernierMessageErreur = string.Empty;
+
+    /// <summary>Message d'erreur courant (pour le peer UIA : texte d'aide).</summary>
+    internal string MessageErreurActuel => _dernierMessageErreur;
+
     private void ValidateText()
+    {
+        if (_enValidation)
+        {
+            _revaliderEnAttente = true;
+            return;
+        }
+        _enValidation = true;
+        try
+        {
+            do
+            {
+                _revaliderEnAttente = false;
+                ValiderUneFois();
+            }
+            while (_revaliderEnAttente);
+        }
+        finally
+        {
+            _enValidation = false;
+        }
+    }
+
+    private void ValiderUneFois()
     {
         bool valid;
         string message;
+        // Une seule lecture de Text (audit v59, équipe A) :
+        // chaque lecture peut matérialiser la chaîne différée
+        // du TextContainer (O(n)) ; le verdict ne doit pas
+        // mélanger deux lectures si un handler repose Text
+        // entre-temps (la revalidation en attente tranchera).
+        string texte = Text ?? string.Empty;
         if (_maskInvalid)
         {
             valid = false;
@@ -1146,12 +1403,12 @@ public class TextBoxCustom : Controls.TextBox
             valid = true;
             message = string.Empty;
         }
-        else if (string.IsNullOrEmpty(Text))
+        else if (texte.Length == 0)
         {
             valid = true;
             message = string.Empty;
         }
-        else if (Text.Length > LongueurMaxTexteRegex)
+        else if (texte.Length > LongueurMaxTexteRegex)
         {
             // Texte géant (v59, lot 2C) : invalide sans lancer le
             // regex — 100 ms par frappe sur un texte hostile
@@ -1169,7 +1426,7 @@ public class TextBoxCustom : Controls.TextBox
             bool matches;
             try
             {
-                matches = _maskRegex.IsMatch(Text);
+                matches = _maskRegex.IsMatch(texte);
             }
             catch (RegexMatchTimeoutException)
             {
@@ -1191,9 +1448,25 @@ public class TextBoxCustom : Controls.TextBox
         // frappe ; reposer la même valeur IsValid et le même
         // message ne produit aucun effet visible mais coûte la
         // machinerie DP à chaque caractère.
-        if (IsValid != valid) SetValue(IsValidPropertyKey, valid);
+        bool ancienValid = IsValid;
+        string ancienMessage = _dernierMessageErreur;
+        if (ancienValid != valid) SetValue(IsValidPropertyKey, valid);
+        _dernierMessageErreur = message;
         if (_errorTextBlock != null && _errorTextBlock.Text != message)
             _errorTextBlock.Text = message;
+        // Notification UIA (audit v59, équipe A) : sans elle,
+        // un lecteur d'écran ne savait pas que le message
+        // d'erreur (texte d'aide du peer, repli quand le
+        // champ est invalide) a changé. WPF n'expose pas
+        // IsDataValidForForm aux peers (sources vérifiées) :
+        // le HelpText est le canal.
+        if ((ancienValid != valid || ancienMessage != message)
+            && AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged))
+        {
+            AutomationPeer? peer = UIElementAutomationPeer.FromElement(this);
+            peer?.RaisePropertyChangedEvent(
+                AutomationElementIdentifiers.HelpTextProperty, ancienMessage, message);
+        }
     }
 
     #endregion
@@ -1226,7 +1499,61 @@ public class TextBoxCustomAutomationPeer : TextBoxAutomationPeer
     /// <inheritdoc/>
     protected override string GetHelpTextCore()
     {
-        try { return base.GetHelpTextCore(); }
-        catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+        string aide;
+        try { aide = base.GetHelpTextCore(); }
+        catch { aide = AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+        // Champ invalide sans aide posée : le message
+        // d'erreur EST l'aide utile pour un lecteur d'écran
+        // (audit v59, équipe A) — avant, l'invalidité
+        // n'existait qu'en couleur de bordure et en texte
+        // visuel sous le champ, invisibles à UIA.
+        if (string.IsNullOrEmpty(aide) && Owner is TextBoxCustom champ && !champ.IsValid)
+            return champ.MessageErreurActuel;
+        return aide;
     }
+
+    // Motif Scroll gardé (audit UIA, équipe B) : le peer de
+    // base rend le peer du ScrollViewer interne tel quel ;
+    // son SetScrollPercent laisse passer NaN (voir
+    // FournisseurScrollGarde).
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.Scroll)
+        {
+            return base.GetPattern(patternInterface) is IScrollProvider interne
+                ? new FournisseurScrollGarde(interne)
+                : null;
+        }
+        return base.GetPattern(patternInterface);
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
+    }
+
+    // Note (intégration audit équipe 1) : WPF n'expose aucun
+    // IsDataValidForFormCore sur AutomationPeer (vérifié dans
+    // les sources dotnet/wpf : ni AutomationPeer ni
+    // UIElementAutomationPeer ne portent la propriété, et
+    // GetPropertyValue(int) est interne) — l'invalidité est
+    // donc exposée par le repli GetHelpTextCore ci-dessus,
+    // seul canal UIA disponible pour un peer WPF.
 }

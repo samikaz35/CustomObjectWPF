@@ -236,6 +236,7 @@ public static class DataHelper
     {
         ArgumentNullException.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return;
+        AvertirSiDataIllisible(element);
         Dictionary<string, string> paires = ParseData(GetData(element));
         paires[name.Trim()] = value ?? string.Empty;
         SetData(element, SerializeData(paires));
@@ -248,6 +249,7 @@ public static class DataHelper
     {
         ArgumentNullException.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return false;
+        AvertirSiDataIllisible(element);
         Dictionary<string, string> paires = ParseData(GetData(element));
         if (!paires.Remove(name.Trim())) return false;
         SetData(element, SerializeData(paires));
@@ -308,12 +310,28 @@ public static class DataHelper
     // teste l'élément, puis ses enfants logiques dans l'ordre —
     // même ordre de résultats que l'ancien parcours récursif
     // (enfants empilés en ordre inverse).
+    // Borne de visites du parcours (audit profond 2026-12-05) :
+    // GetLogicalChildren est virtuel — un élément hôte hostile
+    // (ou un arbre construit depuis des données) peut retourner
+    // un cycle ou un énumérateur sans fin ; sans borne, la
+    // recherche bouclait pour toujours sur le thread UI. Même
+    // politique que FindInnerScrollViewer (100 000) : au-delà,
+    // on rend ce qui a été trouvé. Un arbre réel est très loin
+    // sous cette borne.
+    private const int MaxVisitesRecherche = 1000000;
+
     private static void Chercher(DependencyObject element, string nom, string? valeur, List<DependencyObject> trouves, bool comparerValeur)
     {
         Stack<DependencyObject> pile = new();
         pile.Push(element);
+        int visites = 0;
         while (pile.Count > 0)
         {
+            if (++visites > MaxVisitesRecherche)
+            {
+                Trace.TraceWarning("DataHelper : recherche arrêtée après {0} visites (arbre anormalement grand ou cyclique) — résultats partiels.", MaxVisitesRecherche);
+                return;
+            }
             DependencyObject courant = pile.Pop();
             if (comparerValeur)
             {
@@ -325,12 +343,33 @@ public static class DataHelper
                 trouves.Add(courant);
             }
             List<DependencyObject> enfants = new();
-            foreach (object enfant in LogicalTreeHelper.GetChildren(courant))
+            try
             {
-                if (enfant is DependencyObject dep) enfants.Add(dep);
+                foreach (object enfant in LogicalTreeHelper.GetChildren(courant))
+                {
+                    if (enfant is DependencyObject dep) enfants.Add(dep);
+                }
+            }
+            catch (Exception)
+            {
+                // GetLogicalChildren surchargé qui lève (élément
+                // hôte hostile) : on saute ses enfants au lieu de
+                // planter la recherche (audit profond 2026-12-05).
             }
             for (int i = enfants.Count - 1; i >= 0; i--) pile.Push(enfants[i]);
         }
+    }
+
+    // Audit profond 2026-12-05 : si le Data actuel dépasse la
+    // borne de lecture, ParseData le relit vide — SetDataValue /
+    // RemoveDataValue écraseraient alors toutes les paires
+    // existantes sans le dire. On avertit explicitement (le
+    // comportement ne change pas : la borne reste la borne).
+    private static void AvertirSiDataIllisible(DependencyObject element)
+    {
+        string? actuel = GetData(element);
+        if (actuel != null && actuel.Length > LongueurMaxData)
+            Trace.TraceWarning("DataHelper : le Data actuel ({0} caractères) dépasse la borne de lecture ({1}) — ses paires sont illisibles et seront écrasées par cette écriture.", actuel.Length, LongueurMaxData);
     }
 
     // Chaîne Data -> dictionnaire : borne de longueur, puis

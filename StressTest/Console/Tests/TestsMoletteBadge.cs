@@ -41,7 +41,7 @@ public static class TestsMoletteBadge
         Cadre.VerifierEgal(3L, MoletteBadgeExtrait.LignesPourDelta(-1, 3), "Delta minuscule -> 1 cran minimum");
         Cadre.VerifierEgal(0L, MoletteBadgeExtrait.LignesPourDelta(0, 3), "Delta 0 -> 0 ligne");
         Cadre.VerifierEgal(10L, MoletteBadgeExtrait.LignesPourDelta(-240, 5), "réglage 5 lignes/cran -> 10");
-        Cadre.VerifierEgal(3L, MoletteBadgeExtrait.LignesPourDelta(-120, -1), "réglage page (-1) -> retombée 3 lignes");
+        Cadre.VerifierEgal(-1L, MoletteBadgeExtrait.LignesPourDelta(-120, -1), "réglage page (-1) -> sentinelle page -1 (C8)");
         Cadre.VerifierEgal(3L, MoletteBadgeExtrait.LignesPourDelta(-120, 0), "réglage 0 -> retombée 3 lignes");
         long extreme = MoletteBadgeExtrait.LignesPourDelta(int.MinValue, 3);
         Cadre.Verifier(extreme > 0, $"Delta=int.MinValue sans débordement (obtenu {extreme})");
@@ -64,6 +64,52 @@ public static class TestsMoletteBadge
         Cadre.Verifier(!MoletteBadgeExtrait.PeutDefiler(double.NaN, 100, -120), "offset NaN : relais, pas de défilement");
         Cadre.Verifier(!MoletteBadgeExtrait.PeutDefiler(50, double.NaN, -120), "hauteur NaN : relais");
         Cadre.Verifier(!MoletteBadgeExtrait.PeutDefiler(50, double.PositiveInfinity, -120), "hauteur infinie : relais");
+    }
+
+    public static void Test_Molette_PeutDefilerHorizontal()
+    {
+        // LTR : bas = droite (offset croissant), haut = gauche.
+        Cadre.Verifier(MoletteBadgeExtrait.PeutDefilerHorizontal(0, 100, -120, false), "LTR à gauche, molette bas : peut aller à droite");
+        Cadre.Verifier(!MoletteBadgeExtrait.PeutDefilerHorizontal(0, 100, 120, false), "LTR à gauche, molette haut : relais");
+        Cadre.Verifier(!MoletteBadgeExtrait.PeutDefilerHorizontal(100, 100, -120, false), "LTR à droite, molette bas : relais");
+        Cadre.Verifier(MoletteBadgeExtrait.PeutDefilerHorizontal(100, 100, 120, false), "LTR à droite, molette haut : peut revenir");
+        // RTL : inversion — bas = gauche (offset décroissant).
+        Cadre.Verifier(MoletteBadgeExtrait.PeutDefilerHorizontal(100, 100, -120, true), "RTL au bout, molette bas : peut aller à gauche");
+        Cadre.Verifier(!MoletteBadgeExtrait.PeutDefilerHorizontal(100, 100, 120, true), "RTL au bout, molette haut : relais");
+        Cadre.Verifier(!MoletteBadgeExtrait.PeutDefilerHorizontal(0, 100, -120, true), "RTL à 0, molette bas : relais");
+        Cadre.Verifier(MoletteBadgeExtrait.PeutDefilerHorizontal(0, 100, 120, true), "RTL à 0, molette haut : peut avancer");
+        Cadre.Verifier(!MoletteBadgeExtrait.PeutDefilerHorizontal(50, 100, 0, false), "Delta 0 : jamais");
+        Cadre.Verifier(!MoletteBadgeExtrait.PeutDefilerHorizontal(double.NaN, 100, -120, false), "offset NaN : relais");
+        Cadre.Verifier(!MoletteBadgeExtrait.PeutDefilerHorizontal(50, double.PositiveInfinity, -120, true), "largeur infinie : relais");
+    }
+
+    public static void Test_Molette_AccumulerDelta()
+    {
+        long reste = 0;
+        Cadre.VerifierEgal(0L, MoletteBadgeExtrait.AccumulerDelta(reste, -40, out reste), "Delta fin -40 : pas encore de cran");
+        Cadre.VerifierEgal(-40L, reste, "reste -40 accumulé");
+        Cadre.VerifierEgal(0L, MoletteBadgeExtrait.AccumulerDelta(reste, -40, out reste), "Delta fin -40 : toujours pas de cran");
+        Cadre.VerifierEgal(-120L, MoletteBadgeExtrait.AccumulerDelta(reste, -40, out reste), "3e Delta fin : cran complet -120");
+        Cadre.VerifierEgal(0L, reste, "reste vidé après cran");
+        Cadre.VerifierEgal(-240L, MoletteBadgeExtrait.AccumulerDelta(reste, -250, out reste), "Delta -250 : 2 crans effectifs");
+        Cadre.VerifierEgal(-10L, reste, "reste -10 après -250");
+        Cadre.VerifierEgal(120L, MoletteBadgeExtrait.AccumulerDelta(reste, 130, out reste), "changement de sens : reste jeté, +130 -> +120");
+        Cadre.VerifierEgal(10L, reste, "reste +10 après changement de sens");
+        Cadre.VerifierEgal(0L, MoletteBadgeExtrait.AccumulerDelta(reste, 0, out reste), "Delta 0 : rien");
+        Cadre.VerifierEgal(10L, reste, "reste inchangé par Delta 0");
+        long effectif = MoletteBadgeExtrait.AccumulerDelta(0, int.MinValue, out reste);
+        Cadre.Verifier(effectif < 0 && effectif % 120 == 0, $"int.MinValue : effectif multiple de 120 sans débordement (obtenu {effectif})");
+    }
+
+    public static void Test_Molette_OffsetCiblePage()
+    {
+        Cadre.VerifierPresque(200, MoletteBadgeExtrait.OffsetCiblePage(0, 1000, -120, 200, 1), 1e-9, "page : 0 -> 200 (1 page)");
+        Cadre.VerifierPresque(600, MoletteBadgeExtrait.OffsetCiblePage(0, 1000, -240, 200, 3), 1e-9, "page : 3 crans -> 600");
+        Cadre.VerifierPresque(1000, MoletteBadgeExtrait.OffsetCiblePage(900, 1000, -120, 200, 1), 1e-9, "page : borné au bout");
+        Cadre.VerifierPresque(0, MoletteBadgeExtrait.OffsetCiblePage(100, 1000, 120, 200, 1), 1e-9, "page haut : borné à 0");
+        Cadre.VerifierPresque(1000, MoletteBadgeExtrait.OffsetCiblePage(1000, 1000, -120, 200, 1), 1e-9, "page au bout : inchangé (relais)");
+        Cadre.VerifierPresque(42, MoletteBadgeExtrait.OffsetCiblePage(42, 1000, -120, double.NaN, 1), 1e-9, "viewport NaN : aucun déplacement modèle");
+        Cadre.VerifierPresque(1000, MoletteBadgeExtrait.OffsetCible(0, 1000, -120, -1, 16), 1e-9, "OffsetCible mode page sans viewport : bout");
     }
 
     public static void Test_Molette_OffsetCibleLogique()

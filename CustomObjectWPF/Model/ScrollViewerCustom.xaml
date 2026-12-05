@@ -150,7 +150,10 @@
                     </Setter.Value>
                 </Setter>
             </Trigger>
-        </ControlTemplate.Triggers>
+        <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="thumbBorder" Property="Opacity" Value="0.4"/>
+            </Trigger>
+            </ControlTemplate.Triggers>
     </ControlTemplate>
 
     <!-- Style des zones de page du Track : RepeatButton
@@ -182,11 +185,18 @@
          faux). IsDirectionReversed=True : le haut = le début. -->
     <!-- Template de la barre horizontale : miroir de la
          verticale (colonnes au lieu de rangées,
-         IsDirectionReversed=False, MinWidth 20). -->
+         IsDirectionReversed=False). -->
     <Style TargetType="{x:Type local:ScrollViewerCustom}" BasedOn="{StaticResource {x:Type ScrollViewer}}">
-        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
-        <Setter Property="MinWidth" Value="200"/>
-        <Setter Property="MinHeight" Value="120"/>
+        <!-- Aucune taille dans le style (audit v59 équipe 3 C4) :
+             les anciens Setter MinWidth=200/MinHeight=120
+             « designer » étaient actifs au RUNTIME (un viewer
+             Height=80 rendait 120, et les ScrollViewer internes
+             des templates ListBox/Combo héritaient du minimum).
+             Le template natif ScrollViewer ne pose ni Width ni
+             Min. La taille au dépôt vient de l'assembly Design
+             (CustomObjectInitializer + DefaultSizeAttribute,
+             ScrollViewerCustom = 300x200 explicites au
+             glisser-déposer), pas du style. -->
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ScrollViewerCustom}">
@@ -195,6 +205,8 @@
                          recherche différée entre dictionnaires fusionnés
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
+                        <local:ScrollBarGlyphSizeConverter x:Key="ScrollBarGlyphSize"/>
+
                         <ControlTemplate x:Key="ScrollBarThumbTemplate" TargetType="{x:Type Thumb}">
                             <Border x:Name="thumbBorder">
                                 <Border.Background>
@@ -232,6 +244,9 @@
                                         </Setter.Value>
                                     </Setter>
                                 </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="thumbBorder" Property="Opacity" Value="0.4"/>
+                            </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
 
@@ -274,7 +289,10 @@
                                                     </Setter.Value>
                                                 </Setter>
                                             </Trigger>
-                                        </ControlTemplate.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                                <Setter TargetName="arrowBorder" Property="Opacity" Value="0.4"/>
+                                            </Trigger>
+                                            </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Setter.Value>
                             </Setter>
@@ -287,7 +305,7 @@
                                     <RowDefinition Height="*"/>
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
-                                <Border Grid.RowSpan="3">
+                                <Border x:Name="trackBorder" Grid.RowSpan="3">
                                     <Border.Background>
                                         <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
                                             <Binding Path="ScrollBarTrackBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}"/>
@@ -315,15 +333,18 @@
                                                       Command="{x:Static ScrollBar.PageDownCommand}"/>
                                     </Track.IncreaseRepeatButton>
                                     <Track.Thumb>
-                                        <!-- Taille mini 20 px : reste attrapable quand
-                                             le contenu est très long. -->
-                                        <Thumb Template="{StaticResource ScrollBarThumbTemplate}" Focusable="False" MinHeight="20"/>
+                                        <!-- Pas de MinHeight forcé (audit v59 équipe 3
+                                             C13) : le Track calcule la taille minimale
+                                             de la pastille (viewport/extent), comme le
+                                             template natif. -->
+                                        <Thumb Template="{StaticResource ScrollBarThumbTemplate}" Focusable="False"/>
                                     </Track.Thumb>
                                 </Track>
                                 <RepeatButton Grid.Row="0" Style="{StaticResource ScrollBarArrowButtonStyle}" Focusable="False"
                                               Command="{x:Static ScrollBar.LineUpCommand}"
+                                              Height="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}}"
                                               Visibility="{Binding ShowArrowButtons, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource BoolToVisibility}}">
-                                    <Path Data="M 0,6 L 4,0 L 8,6 Z" Width="8" Height="8" Margin="2">
+                                    <Path Data="M 0,6 L 4,0 L 8,6 Z" Stretch="Fill" Width="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource ScrollBarGlyphSize}}" Height="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource ScrollBarGlyphSize}}" Margin="2">
                                         <Path.Fill>
                                             <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
                                                 <Binding Path="ScrollBarArrowForeground" RelativeSource="{RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}"/>
@@ -335,8 +356,9 @@
                                 </RepeatButton>
                                 <RepeatButton Grid.Row="2" Style="{StaticResource ScrollBarArrowButtonStyle}" Focusable="False"
                                               Command="{x:Static ScrollBar.LineDownCommand}"
+                                              Height="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}}"
                                               Visibility="{Binding ShowArrowButtons, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource BoolToVisibility}}">
-                                    <Path Data="M 0,0 L 4,6 L 8,0 Z" Width="8" Height="8" Margin="2">
+                                    <Path Data="M 0,0 L 4,6 L 8,0 Z" Stretch="Fill" Width="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource ScrollBarGlyphSize}}" Height="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource ScrollBarGlyphSize}}" Margin="2">
                                         <Path.Fill>
                                             <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
                                                 <Binding Path="ScrollBarArrowForeground" RelativeSource="{RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}"/>
@@ -347,6 +369,11 @@
                                     </Path>
                                 </RepeatButton>
                             </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="trackBorder" Property="Opacity" Value="0.4"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
                         </ControlTemplate>
 
                         <ControlTemplate x:Key="ScrollBarHorizontalTemplate" TargetType="{x:Type ScrollBar}">
@@ -356,7 +383,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <Border Grid.ColumnSpan="3">
+                                <Border x:Name="trackBorder" Grid.ColumnSpan="3">
                                     <Border.Background>
                                         <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
                                             <Binding Path="ScrollBarTrackBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}"/>
@@ -384,13 +411,14 @@
                                                       Command="{x:Static ScrollBar.PageRightCommand}"/>
                                     </Track.IncreaseRepeatButton>
                                     <Track.Thumb>
-                                        <Thumb Template="{StaticResource ScrollBarThumbTemplate}" Focusable="False" MinWidth="20"/>
+                                        <Thumb Template="{StaticResource ScrollBarThumbTemplate}" Focusable="False"/>
                                     </Track.Thumb>
                                 </Track>
                                 <RepeatButton Grid.Column="0" Style="{StaticResource ScrollBarArrowButtonStyle}" Focusable="False"
                                               Command="{x:Static ScrollBar.LineLeftCommand}"
+                                              Width="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}}"
                                               Visibility="{Binding ShowArrowButtons, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource BoolToVisibility}}">
-                                    <Path Data="M 6,0 L 0,4 L 6,8 Z" Width="8" Height="8" Margin="2">
+                                    <Path Data="M 6,0 L 0,4 L 6,8 Z" Stretch="Fill" Width="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource ScrollBarGlyphSize}}" Height="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource ScrollBarGlyphSize}}" Margin="2">
                                         <Path.Fill>
                                             <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
                                                 <Binding Path="ScrollBarArrowForeground" RelativeSource="{RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}"/>
@@ -402,8 +430,9 @@
                                 </RepeatButton>
                                 <RepeatButton Grid.Column="2" Style="{StaticResource ScrollBarArrowButtonStyle}" Focusable="False"
                                               Command="{x:Static ScrollBar.LineRightCommand}"
+                                              Width="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}}"
                                               Visibility="{Binding ShowArrowButtons, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource BoolToVisibility}}">
-                                    <Path Data="M 0,0 L 6,4 L 0,8 Z" Width="8" Height="8" Margin="2">
+                                    <Path Data="M 0,0 L 6,4 L 0,8 Z" Stretch="Fill" Width="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource ScrollBarGlyphSize}}" Height="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}, Converter={StaticResource ScrollBarGlyphSize}}" Margin="2">
                                         <Path.Fill>
                                             <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
                                                 <Binding Path="ScrollBarArrowForeground" RelativeSource="{RelativeSource AncestorType={x:Type local:ScrollViewerCustom}}"/>
@@ -414,6 +443,11 @@
                                     </Path>
                                 </RepeatButton>
                             </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="trackBorder" Property="Opacity" Value="0.4"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </ControlTemplate.Resources>
                     <!-- Border racine : cadre arrondi
@@ -425,7 +459,7 @@
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{TemplateBinding CornerRadius}">
-                        <Grid x:Name="PART_RootGrid" SnapsToDevicePixels="True">
+                        <Grid x:Name="PART_RootGrid" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -437,7 +471,8 @@
                             <!-- Coin bas-droit (visible quand les
                                  deux barres sont là) : même fond
                                  que la piste. -->
-                            <Rectangle x:Name="PART_Corner" Grid.Column="1" Grid.Row="1">
+                            <Rectangle x:Name="PART_Corner" Grid.Column="1" Grid.Row="1"
+                                       Opacity="{TemplateBinding ScrollBarOpacity}">
                                 <Rectangle.Fill>
                                     <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
                                         <Binding Path="ScrollBarTrackBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
@@ -446,14 +481,19 @@
                                 </Rectangle.Fill>
                             </Rectangle>
                             <!-- Présentateur du contenu (contrat
-                                 natif). ContentTemplateSelector
-                                 non lié, comme l'ancien template
-                                 code (écart préexistant conservé). -->
+                                 natif) : ContentTemplateSelector et
+                                 ContentStringFormat liés comme le
+                                 template natif (audit v59 équipe 3
+                                 C18 — avant, un ContentTemplateSelector
+                                 posé sur le viewer était ignoré). -->
                             <ScrollContentPresenter x:Name="PART_ScrollContentPresenter"
                                                     Grid.Column="0" Grid.Row="0"
                                                     Content="{TemplateBinding Content}"
                                                     ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                    ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                                    ContentStringFormat="{TemplateBinding ContentStringFormat}"
                                                     CanContentScroll="{TemplateBinding CanContentScroll}"
+                                                    SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
                                                     Margin="{TemplateBinding Padding}"/>
                             <!-- Barre verticale : largeur
                                  ScrollBarWidth, opacité
@@ -461,7 +501,8 @@
                                  (VerticalOffset est en lecture
                                  seule). -->
                             <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Grid.Row="0"
-                                       Orientation="Vertical"
+                                       Orientation="Vertical" Minimum="0" Cursor="Arrow"
+                                       AutomationProperties.AutomationId="VerticalScrollBar"
                                        Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
                                        Maximum="{TemplateBinding ScrollableHeight}"
                                        ViewportSize="{TemplateBinding ViewportHeight}"
@@ -472,7 +513,8 @@
                             <!-- Barre horizontale : miroir —
                                  ScrollBarWidth pilote sa hauteur. -->
                             <ScrollBar x:Name="PART_HorizontalScrollBar" Grid.Column="0" Grid.Row="1"
-                                       Orientation="Horizontal"
+                                       Orientation="Horizontal" Minimum="0" Cursor="Arrow"
+                                       AutomationProperties.AutomationId="HorizontalScrollBar"
                                        Value="{Binding HorizontalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
                                        Maximum="{TemplateBinding ScrollableWidth}"
                                        ViewportSize="{TemplateBinding ViewportWidth}"

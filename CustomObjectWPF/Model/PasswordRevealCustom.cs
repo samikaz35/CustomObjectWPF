@@ -707,7 +707,24 @@ public class PasswordRevealCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), null, CoerceCornerRadius));
+
+    // Composante de coin saine (audit 2026-12-05, harmonisation
+    // RA5.8 avec NumericUpDownCustom) : NaN, infini ou négatif
+    // -> 0. Sans coercition, un CornerRadius NaN donnait une
+    // géométrie NaN à PART_GlowBorder.
+    internal static double AssainirEspacement(double valeur)
+    {
+        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : valeur;
+    }
+
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        CornerRadius coins = (CornerRadius)baseValue;
+        return new CornerRadius(
+            AssainirEspacement(coins.TopLeft), AssainirEspacement(coins.TopRight),
+            AssainirEspacement(coins.BottomRight), AssainirEspacement(coins.BottomLeft));
+    }
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -729,7 +746,22 @@ public class PasswordRevealCustom : Control
             nameof(Watermark),
             typeof(string),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(""));
+            new PropertyMetadata("", null, CoerceWatermark));
+
+    // Plafond du texte d'aide (audit 2026-12-05, même famille
+    // que Format/Prefix/Suffix de NumericUpDownCustom) : la
+    // valeur effective est tronquée à 256 caractères — un
+    // Watermark géant venu de données coûterait une mesure de
+    // TextBlock démesurée à chaque layout. null devient ""
+    // (le défaut). Coupe sans casser une paire de substitution.
+    private static object CoerceWatermark(DependencyObject d, object baseValue)
+    {
+        string? texte = baseValue as string;
+        if (texte == null) return "";
+        return texte.Length <= 256
+            ? texte
+            : texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
+    }
 
     /// <summary>
     /// Couleur du texte d'aide. Défaut : gris #FF808080.
@@ -841,7 +873,18 @@ public class PasswordRevealCustom : Control
             nameof(EyeWidth),
             typeof(double),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(45.0));
+            new PropertyMetadata(45.0, null, CoerceEyeWidth));
+
+    // Largeur d'œil saine (audit 2026-12-05) : non finie ->
+    // défaut 45, sinon bornée à [0, 512]. Sans coercition, un
+    // EyeWidth énorme écrasait la colonne du champ à 0 et un
+    // EyeWidth négatif était rejeté en silence par le Binding
+    // de Width du bouton.
+    private static object CoerceEyeWidth(DependencyObject d, object baseValue)
+    {
+        double valeur = (double)baseValue;
+        return double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 512.0) : 45.0;
+    }
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -883,7 +926,8 @@ public class PasswordRevealCustom : Control
             nameof(BadgePosition),
             typeof(BadgePosition),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged),
+            value => value is BadgePosition position && Enum.IsDefined(position));
 
     /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
@@ -1000,9 +1044,19 @@ public class PasswordRevealCustom : Control
     /// </summary>
     public string Password
     {
-        get => ExtraireMotDePasseTransitoire();
+        get
+        {
+            // Affinité de thread (audit 2026-12-05) : le
+            // PasswordBox natif lève hors thread UI ; sans
+            // VerifyAccess, une lecture hors thread courait
+            // contre le remplacement du SecureString (lecture
+            // d'un SecureString disposé).
+            VerifyAccess();
+            return ExtraireMotDePasseTransitoire();
+        }
         set
         {
+            VerifyAccess();
             // Longueur brute retenue avant troncature SecureString
             // (65536) : la borne de validation regex doit voir le
             // dépassement même si le stockage est tronqué (SEC-20).
@@ -1018,7 +1072,14 @@ public class PasswordRevealCustom : Control
     /// disposer ne touche pas le mot de passe du contrôle.
     /// L'appelant possède la copie (using / Dispose).
     /// </summary>
-    public SecureString SecurePassword => SecurePasswordHelper.CopierSecureString(_motDePasseSecurise);
+    public SecureString SecurePassword
+    {
+        get
+        {
+            VerifyAccess();
+            return SecurePasswordHelper.CopierSecureString(_motDePasseSecurise);
+        }
+    }
 
     /// <summary>
     /// Vide le mot de passe (les deux champs internes inclus,
@@ -1028,6 +1089,7 @@ public class PasswordRevealCustom : Control
     /// </summary>
     public void Clear()
     {
+        VerifyAccess();
         _longueurPoseeBrute = 0;
         PoserMotDePasse(new SecureString());
     }
@@ -1293,6 +1355,18 @@ public class PasswordRevealCustom : Control
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+
+        // RevealOnHover (audit 2026-12-05) : décharger le
+        // contrôle (changement d'onglet, fermeture) pendant le
+        // survol ne lève pas toujours MouseLeave — le mot de
+        // passe resterait révélé au retour. Le déchargement
+        // masque.
+        Unloaded += OnUnloaded;
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (RevealOnHover) SetCurrentValue(IsPasswordRevealedProperty, false);
     }
 
     #endregion
@@ -1494,7 +1568,8 @@ public class PasswordRevealCustom : Control
             nameof(MinimumStrength),
             typeof(PasswordStrength),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(PasswordStrength.Weak, OnMinimumStrengthChanged));
+            new PropertyMetadata(PasswordStrength.Weak, OnMinimumStrengthChanged),
+            value => value is PasswordStrength niveau && Enum.IsDefined(niveau));
 
     /// <summary>MinimumStrength.</summary>
     [Category("Comportement")]
@@ -1678,6 +1753,18 @@ public class PasswordRevealCustom : Control
     private static readonly Dictionary<string, (Regex? Regex, string? Erreur)> CacheRegexCustom = new(StringComparer.Ordinal);
     private static readonly object VerrouCacheRegexCustom = new();
 
+    // Moteur NonBacktracking (décision D15, audit 2e ronde) :
+    // RegexOptions.NonBacktracking (.NET 7+) garantit un temps
+    // linéaire — un motif catastrophique ((a+)+$...) ne peut
+    // plus exploser en backtracking. La librairie cible aussi
+    // net6 sans #if : la valeur est résolue par Enum.TryParse
+    // sur le nom du membre — sur net6 il n'existe pas, TryParse
+    // rend faux et le champ vaut None (moteur classique +
+    // timeout de 100 ms, comportement d'avant) ; sur net8/10 il
+    // vaut NonBacktracking. Résolu une fois, en champ statique.
+    private static readonly RegexOptions OptionsNonBacktracking =
+        Enum.TryParse<RegexOptions>("NonBacktracking", out RegexOptions options) ? options : RegexOptions.None;
+
     // Retourne le Regex compilé (ancré \A(?:...)\z, timeout
     // 100 ms) et son erreur éventuelle pour un pattern. Ne lève
     // jamais : pattern mal formé ou trop long = Regex null et
@@ -1686,19 +1773,92 @@ public class PasswordRevealCustom : Control
     // \z exige la vraie fin ; un regex catastrophique
     // ((x+x+)+y...) ne gèle plus le thread UI (au timeout,
     // ValidateCustomRegex traite le mot de passe comme invalide).
+    // Moteur (décision D15, audit 2e ronde) : NonBacktracking
+    // d'abord quand le runtime le fournit (net8/10) et que le
+    // motif le permet — temps linéaire garanti, et pas de
+    // timeout sur ce chemin : mesuré le 2026-12-05, un match
+    // NonBacktracking à froid sur 100 000 caractères prend
+    // ~300 ms (2 ms à chaud) ; le timeout de 100 ms calibré
+    // pour le moteur classique rendait donc invalides des
+    // textes légitimes (plafond documenté 1M). La garantie
+    // linéaire remplace le timeout contre le ReDoS. Repli
+    // moteur classique sinon (net6, motif incompatible) :
+    // timeout de 100 ms conservé, inchangé.
+    // Profondeur d'imbrication des groupes (audit 2026-12-05) :
+    // l'analyseur de Regex est récursif ; un pattern de 4096
+    // parenthèses ouvrantes peut partir en
+    // StackOverflowException à la compilation, non rattrapable.
+    // Au-delà de 100 niveaux, le pattern est invalide sans
+    // compilation. Comptage prudent : échappements et classes
+    // de caractères respectés.
+    private static bool ProfondeurRegexExcessive(string pattern)
+    {
+        int profondeur = 0;
+        bool dansClasse = false;
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            char c = pattern[i];
+            if (c == '\\') { i++; continue; }
+            if (dansClasse)
+            {
+                if (c == ']') dansClasse = false;
+                continue;
+            }
+            if (c == '[') dansClasse = true;
+            else if (c == '(')
+            {
+                profondeur++;
+                if (profondeur > 100) return true;
+            }
+            else if (c == ')' && profondeur > 0) profondeur--;
+        }
+        return false;
+    }
+
     private static (Regex? Regex, string? Erreur) ObtenirRegexCustom(string pattern)
     {
         if (pattern.Length > LongueurMaxPatternRegex)
             return (null, "Pattern trop long (maximum 4096 caractères).");
+        if (ProfondeurRegexExcessive(pattern))
+            return (null, "Pattern trop imbriqué (maximum 100 niveaux de groupes).");
         lock (VerrouCacheRegexCustom)
         {
             if (CacheRegexCustom.TryGetValue(pattern, out (Regex? Regex, string? Erreur) enCache))
                 return enCache;
         }
         (Regex? Regex, string? Erreur) entree;
+        string motifAncre = "\\A(?:" + pattern + ")\\z";
         try
         {
-            entree = (new Regex("\\A(?:" + pattern + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100)), null);
+            // NonBacktracking actif : pas de timeout — sa garantie de
+            // temps linéaire remplace le timeout (mesuré 2026-12-05 :
+            // 100k caractères = 300 ms à froid, 94 ms à chaud ; le
+            // timeout de 100 ms calibré pour le moteur classique
+            // rendait invalides des textes légitimes de 100k/1M).
+            // Sur net6 (OptionsNonBacktracking == None) : moteur
+            // classique, timeout de 100 ms conservé.
+            entree = (new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? Regex.InfiniteMatchTimeout : TimeSpan.FromMilliseconds(100)), null);
+        }
+        catch (Exception ex) when (ex is NotSupportedException
+                                    || (ex is ArgumentException && OptionsNonBacktracking != RegexOptions.None))
+        {
+            // Motif incompatible avec NonBacktracking
+            // (backreference, lookaround, groupe atomique... :
+            // NotSupportedException à la construction) ou refusé
+            // par son analyse : repli sur le moteur classique,
+            // même ancrage et même timeout de 100 ms — la
+            // validation reste correcte, bornée par le timeout.
+            // Si le motif est vraiment mal formé, la construction
+            // classique lève à son tour : son message est
+            // l'erreur rapportée (pas celui de NonBacktracking).
+            try
+            {
+                entree = (new Regex(motifAncre, RegexOptions.None, TimeSpan.FromMilliseconds(100)), null);
+            }
+            catch (ArgumentException exClassique)
+            {
+                entree = (null, exClassique.Message);
+            }
         }
         catch (ArgumentException ex)
         {
@@ -1764,6 +1924,18 @@ public class PasswordRevealCustom : Control
             IsRegexValid = true;
             RegexError = null;
         }
+        else if (LongueurMotDePasseValidation > LongueurMotDePasse)
+        {
+            // Pose tronquée au plafond SecureString (audit
+            // 2026-12-05) : la longueur brute dépasse le stocké,
+            // le regex ne peut pas juger la vraie valeur — le
+            // lancer sur le préfixe tronqué rendait un verdict
+            // faux (valide si le préfixe matche). Invalide sans
+            // lancer le regex, comme un non-match.
+            IsValid = false;
+            IsRegexValid = true;
+            RegexError = null;
+        }
         else
         {
             // Timeout regex (v57, C2) : un regex catastrophique qui
@@ -1799,6 +1971,11 @@ public class PasswordRevealCustom : Control
     {
         if (d is PasswordRevealCustom c)
         {
+            // Le champ qui a le focus va être replié par le
+            // trigger : sans transfert, le focus clavier se perd
+            // (bascule en code, masquage automatique, survol qui
+            // entre/sort pendant la frappe — audit 2026-12-05).
+            bool avaitFocus = c.IsKeyboardFocusWithin;
             c.SyncPasswordToBoxes();
             c.RefreshEyeImage();
             if (!SilentUpdate.IsSilent)
@@ -1806,6 +1983,34 @@ public class PasswordRevealCustom : Control
                 c.RaiseEvent(new RoutedPropertyChangedEventArgs<bool>(
                     (bool)e.OldValue, (bool)e.NewValue, IsPasswordRevealedChangedEvent));
             }
+            c.LeverChangementBasculeUIA((bool)e.OldValue, (bool)e.NewValue);
+            if (avaitFocus)
+            {
+                // Différé : le trigger de visibilité s'applique
+                // après ce callback ; Focus() sur un champ encore
+                // replié échouerait.
+                c.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input,
+                    () => c.FocusVisibleBox());
+            }
+        }
+    }
+
+    // Accessibilité (UIA) : le motif Toggle du peer suit
+    // IsPasswordRevealed ; signaler le changement aux clients.
+    // FromElement (audit 2026-12-05) ; la bascule change
+    // aussi la disponibilité du motif Text (délégué au champ
+    // masqué seulement) — invalider le peer pour que les
+    // clients re-demandent les motifs.
+    private void LeverChangementBasculeUIA(bool ancienneValeur, bool nouvelleValeur)
+    {
+        if (FrameworkElementAutomationPeer.FromElement(this) is AutomationPeer peer)
+        {
+            peer.InvalidatePeer();
+            if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+            peer.RaisePropertyChangedEvent(
+                TogglePatternIdentifiers.ToggleStateProperty,
+                ancienneValeur ? ToggleState.On : ToggleState.Off,
+                nouvelleValeur ? ToggleState.On : ToggleState.Off);
         }
     }
 
@@ -1960,7 +2165,25 @@ public class PasswordRevealCustom : Control
     private void ViderTexteInterne()
     {
         if (_txtBox == null) return;
-        if (_txtBox.Text.Length > 0) _txtBox.Text = string.Empty;
+        if (_txtBox.Text.Length > 0)
+        {
+            _txtBox.Text = string.Empty;
+            PurgerAnnulation();
+        }
+        else if (_txtBox.CanUndo || _txtBox.CanRedo)
+        {
+            PurgerAnnulation();
+        }
+        // Sinon : déjà vide et sans historique — ne pas basculer
+        // UndoLimit à chaque frappe masquée (audit 2026-12-05).
+    }
+
+    // Purge les piles d'annulation et de rétablissement du
+    // champ clair (UndoLimit à 0 les vide, puis la limite
+    // d'origine est remise).
+    private void PurgerAnnulation()
+    {
+        if (_txtBox == null) return;
         int limite = _txtBox.UndoLimit;
         _txtBox.UndoLimit = 0;
         _txtBox.UndoLimit = limite;
@@ -1986,7 +2209,9 @@ public class PasswordRevealCustom : Control
         }
         finally
         {
-            _pwdBox.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, MaxLength);
+            // Repose plafonnée (audit 2026-12-05) : voir
+            // PoserTexteInterne.
+            _pwdBox.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, MaxLengthCapConverter.Cap(MaxLength));
         }
     }
 
@@ -1996,16 +2221,31 @@ public class PasswordRevealCustom : Control
     {
         if (_txtBox == null) return;
         _txtBox.Text = texte;
-        if (_txtBox.Text == texte) return;
-        _txtBox.SetCurrentValue(Controls.TextBox.MaxLengthProperty, 0);
-        try
+        if (_txtBox.Text != texte)
         {
-            _txtBox.Text = texte;
+            _txtBox.SetCurrentValue(Controls.TextBox.MaxLengthProperty, 0);
+            try
+            {
+                _txtBox.Text = texte;
+            }
+            finally
+            {
+                // Repose plafonnée (audit 2026-12-05) : le
+                // Binding du template plafonne à 65 536
+                // (MaxLengthCapConverter) ; reposer la valeur
+                // brute (0 = illimité) perdrait le plafond.
+                _txtBox.SetCurrentValue(Controls.TextBox.MaxLengthProperty, MaxLengthCapConverter.Cap(MaxLength));
+            }
         }
-        finally
-        {
-            _txtBox.SetCurrentValue(Controls.TextBox.MaxLengthProperty, MaxLength);
-        }
+        // Pose programmatique (audit 2026-12-05) : poser Text
+        // crée une unité d'annulation contenant l'ancien mot de
+        // passe — Ctrl+Z le ressuscitait pendant la révélation.
+        // Le PasswordBox natif n'a pas d'annulation
+        // (PasswordTextContainer.UndoManager est null) ; la pose
+        // en code purge donc l'historique. La frappe, elle,
+        // garde son annulation (aucune pose quand le texte est
+        // déjà égal).
+        PurgerAnnulation();
     }
 
     private void PwdBox_PasswordChanged(object sender, RoutedEventArgs e)
@@ -2046,12 +2286,14 @@ public class PasswordRevealCustom : Control
             return;
         }
 
-        // Couleur effective : le survol gagne sur la couleur de base.
-        Brush? color = (_isEyeHovered && EyeHoverColor != null)
-            ? EyeHoverColor
-            : EyeColor;
+        // Couleur effective : le survol gagne sur la couleur de
+        // base, mais seulement en couleur unie — un EyeHoverColor
+        // non uni (dégradé) ne doit pas faire perdre la teinte
+        // de base au survol (audit 2026-12-05).
+        SolidColorBrush? solid = (_isEyeHovered ? EyeHoverColor as SolidColorBrush : null)
+            ?? EyeColor as SolidColorBrush;
 
-        _eyeImage.Source = (color is SolidColorBrush solid)
+        _eyeImage.Source = solid != null
             ? TintedEyeImage(current, solid.Color)
             : current;
     }
@@ -2074,6 +2316,11 @@ public class PasswordRevealCustom : Control
     /// révélé, sinon le PasswordBox). Ne fait rien si le champ
     /// visé a déjà le focus.
     /// </summary>
+    // Champ visible pour le peer UIA (SetFocus, audit UIA
+    // 2026-12-05 équipe D) : même cible que FocusVisibleBox.
+    internal FrameworkElement? ChampVisibleUIA =>
+        IsPasswordRevealed ? (FrameworkElement?)_txtBox : _pwdBox;
+
     private void FocusVisibleBox()
     {
         UIElement? target = IsPasswordRevealed
@@ -2095,12 +2342,31 @@ public class PasswordRevealCustom : Control
 
     // Accessibilité (UIA) : lève le changement de valeur pour les
     // clients d'accessibilité, seulement si un client écoute.
+    // FromElement (audit 2026-12-05).
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
     }
+
+    // Accessibilité (UIA, audit 2026-12-05) : après
+    // (ré)application du template, re-lier les peers des
+    // champs internes (EventsSource) et invalider le peer
+    // du composite (fournisseurs délégués périmés).
+    private void RelierPeersInternesUIA()
+    {
+        if (FrameworkElementAutomationPeer.FromElement(this) is PasswordRevealCustomAutomationPeer peer)
+        {
+            peer.RelierChampsInternes();
+            peer.InvalidatePeer();
+        }
+    }
+
+    // Champs internes pour la délégation UIA du peer : le
+    // champ masqué porte le motif Text (jamais le clair),
+    // le champ visible porte Scroll.
+    internal Controls.PasswordBox? ChampMasqueUIA => _pwdBox;
 
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
@@ -2110,6 +2376,12 @@ public class PasswordRevealCustom : Control
         // On se désabonne d'abord (sécurité si le template est réappliqué).
         if (_pwdBox != null) _pwdBox.PasswordChanged -= PwdBox_PasswordChanged;
         if (_txtBox != null) _txtBox.TextChanged -= TxtBox_TextChanged;
+        // Les anciens champs partent avec l'ancien arbre : leur
+        // contenu est vidé avant détachement (audit 2026-12-05 :
+        // un template réappliqué laissait le clair et son
+        // historique d'annulation dans le champ détaché).
+        if (_txtBox != null) ViderTexteInterne();
+        if (_pwdBox != null) _pwdBox.Password = string.Empty;
         if (_revealButton != null)
         {
             _revealButton.Click -= RevealButton_Click;
@@ -2131,6 +2403,13 @@ public class PasswordRevealCustom : Control
 
         if (_pwdBox != null) _pwdBox.PasswordChanged += PwdBox_PasswordChanged;
         if (_txtBox != null) _txtBox.TextChanged += TxtBox_TextChanged;
+        // Accessibilité (audit 2026-12-05) : le focus clavier vit
+        // sur le champ interne visible, donc le lecteur d'écran
+        // annonce SON peer — sans relais, le nom posé sur le
+        // wrapper (AutomationProperties.Name / LabeledBy)
+        // n'était jamais annoncé. Relayé aux deux champs.
+        RelayerAccessibilite(_pwdBox);
+        RelayerAccessibilite(_txtBox);
         if (_revealButton != null)
         {
             _revealButton.Click += RevealButton_Click;
@@ -2157,6 +2436,18 @@ public class PasswordRevealCustom : Control
         SizeChanged -= OnSizeChanged;
         SizeChanged += OnSizeChanged;
         RefreshEyeMaxHeight();
+        RelierPeersInternesUIA();
+    }
+
+    private static void RelayerAccessibilite(FrameworkElement? champ)
+    {
+        if (champ == null) return;
+        champ.SetBinding(AutomationProperties.NameProperty,
+            new Binding { Path = new PropertyPath("(AutomationProperties.Name)"), RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
+        champ.SetBinding(AutomationProperties.HelpTextProperty,
+            new Binding { Path = new PropertyPath("(AutomationProperties.HelpText)"), RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
+        champ.SetBinding(AutomationProperties.LabeledByProperty,
+            new Binding { Path = new PropertyPath("(AutomationProperties.LabeledBy)"), RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
     }
 
     /// <summary>
@@ -2316,10 +2607,40 @@ public class PasswordRevealCustom : Control
 /// par UIA, comme le PasswordBox de base. SetValue pose le mot
 /// de passe par l'API du contrôle.
 /// </summary>
-public class PasswordRevealCustomAutomationPeer : FrameworkElementAutomationPeer, IValueProvider
+public class PasswordRevealCustomAutomationPeer : FrameworkElementAutomationPeer, IValueProvider, IToggleProvider
 {
     /// <summary>Crée le peer pour le champ mot de passe donné.</summary>
-    public PasswordRevealCustomAutomationPeer(PasswordRevealCustom owner) : base(owner) { }
+    public PasswordRevealCustomAutomationPeer(PasswordRevealCustom owner) : base(owner)
+    {
+        owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+        RelierChampsInternes();
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool ancienReadOnly = !(bool)e.OldValue;
+        bool readOnly = IsReadOnly;
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+    }
+
+    // Les peers des champs internes délèguent leurs
+    // événements à ce peer (précédent
+    // PasswordBoxAutomationPeer, EventsSource) : un seul
+    // nœud Edit pour le composite.
+    internal void RelierChampsInternes()
+    {
+        Relier(Controle.ChampMasqueUIA);
+        Relier(Controle.ChampVisibleUIA);
+
+        void Relier(UIElement? champ)
+        {
+            if (champ != null
+                && UIElementAutomationPeer.CreatePeerForElement(champ) is AutomationPeer peerInterne)
+                peerInterne.EventsSource = this;
+        }
+    }
 
     private PasswordRevealCustom Controle => (PasswordRevealCustom)Owner;
 
@@ -2336,8 +2657,42 @@ public class PasswordRevealCustomAutomationPeer : FrameworkElementAutomationPeer
     // lecteurs d'écran (audit 2026-12-05 — les scénarios
     // testaient par cast direct, ce qui masquait le trou).
     /// <inheritdoc/>
-    public override object? GetPattern(PatternInterface patternInterface) =>
-        patternInterface == PatternInterface.Value ? this : base.GetPattern(patternInterface);
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.Value || patternInterface == PatternInterface.Toggle)
+            return this;
+        // Text délégué au champ MASQUÉ seulement (audit
+        // 2026-12-05) : le TextAdaptor du PasswordBox natif
+        // rend les points, jamais le clair — même révélé, le
+        // motif Text ne doit pas devenir un canal de lecture
+        // du mot de passe en clair pour un client UIA (le
+        // clair reste un choix visuel de l'utilisateur).
+        // Scroll délégué au champ visible (défilement réel).
+        if (patternInterface == PatternInterface.Text)
+            return Controle.IsPasswordRevealed
+                ? null
+                : PeerDe(Controle.ChampMasqueUIA)?.GetPattern(patternInterface);
+        if (patternInterface == PatternInterface.Scroll)
+            return PeerDe(Controle.ChampVisibleUIA)?.GetPattern(patternInterface);
+        return base.GetPattern(patternInterface);
+    }
+
+    private static AutomationPeer? PeerDe(UIElement? champ)
+        => champ == null ? null : UIElementAutomationPeer.CreatePeerForElement(champ);
+
+    // Motif Toggle (audit 2026-12-05) : le bouton œil est
+    // Focusable=false et hors de l'arbre UIA (GetChildrenCore
+    // vide) — sans ce motif sur le wrapper, un utilisateur de
+    // lecteur d'écran ne pouvait pas révéler le mot de passe.
+    /// <inheritdoc/>
+    public ToggleState ToggleState => Controle.IsPasswordRevealed ? ToggleState.On : ToggleState.Off;
+
+    /// <inheritdoc/>
+    public void Toggle()
+    {
+        if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        Controle.SetCurrentValue(PasswordRevealCustom.IsPasswordRevealedProperty, !Controle.IsPasswordRevealed);
+    }
 
     // Un peer ne doit jamais lever sur un objet consommateur
     // hostile (TPL-05) : le GetNameCore de base passe par
@@ -2363,6 +2718,19 @@ public class PasswordRevealCustomAutomationPeer : FrameworkElementAutomationPeer
     /// <inheritdoc/>
     protected override bool IsPasswordCore() => true;
 
+    // Focus composite (audit UIA 2026-12-05, équipe D) :
+    // OnGotFocus transfère le focus au champ visible, donc
+    // UIElement.Focus() rend faux et le SetFocusCore de base
+    // levait « SetFocusFailed » après un focus réussi. Le
+    // focus UIA va directement au champ visible ;
+    // HasKeyboardFocus rapporte le focus du composite (les
+    // peers internes sont masqués : un seul nœud Edit).
+    /// <inheritdoc/>
+    protected override void SetFocusCore() => UiaHelper.FocaliserCible(Controle, Controle.ChampVisibleUIA);
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => Controle.IsKeyboardFocusWithin;
+
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
 
@@ -2376,6 +2744,10 @@ public class PasswordRevealCustomAutomationPeer : FrameworkElementAutomationPeer
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.Password = value ?? string.Empty;
+        // Parité PasswordBox natif (audit 2026-12-05) : null
+        // lève ArgumentNullException au lieu de vider le mot de
+        // passe en silence.
+        ArgumentNullException.ThrowIfNull(value);
+        Controle.Password = value;
     }
 }

@@ -86,7 +86,21 @@ public delegate void TagsChangedEventHandler(object sender, TagsChangedEventArgs
 /// <summary>
 /// Champ de tags (pastilles) : on tape un mot, Entrée ou virgule, et
 /// le mot devient une pastille avec un X pour l'enlever. Backspace
-/// sur le champ vide enlève le dernier tag. Le champ se vide après
+/// sur le champ vide enlève le dernier tag.
+/// Navigation clavier des pastilles (v59, D18 — roving
+/// tabindex) : les pastilles sont focalisables ; une seule est
+/// un arrêt Tab à la fois (la dernière focalisée, sinon la
+/// première). Depuis le champ, flèche gauche avec le curseur
+/// en début de champ (ou champ vide) focalise la dernière
+/// pastille ; flèches gauche/droite déplacent le focus entre
+/// pastilles, flèche droite depuis la dernière revient au
+/// champ (curseur en début) ; Suppr/Backspace sur une
+/// pastille focalisée retire son tag et focalise la voisine
+/// (suivante, sinon précédente, sinon le champ) ; Entrée, F2,
+/// Échap ou une frappe imprimable reviennent au champ (la
+/// frappe tape son caractère). En RightToLeft, gauche et
+/// droite sont inversées. Le X reste cliquable à la souris
+/// et invocable en UIA ; le focus par défaut reste le champ. Le champ se vide après
 /// chaque ajout (seulement si au moins un tag a été ajouté : si le
 /// mot est refusé — doublon ou limite atteinte — le texte reste pour
 /// qu'on puisse le corriger).
@@ -99,10 +113,14 @@ public delegate void TagsChangedEventHandler(object sender, TagsChangedEventArgs
 /// remis à la fin par RebuildTags après les pastilles) : il
 /// apporte la saisie, le curseur, la sélection et le
 /// copier/coller.
-/// Le clavier (Entrée, virgule, Backspace sur champ vide) est géré
+/// Le clavier (Entrée, Backspace sur champ vide) est géré
 /// en PreviewKeyDown sur ce champ interne (RA4.3) : on devance la
-/// base avant qu'elle insère la virgule ou le retour, sinon le
-/// caractère apparaîtrait dans le champ.
+/// base avant qu'elle insère le retour, sinon le
+/// caractère apparaîtrait dans le champ. La virgule et le
+/// point-virgule sont gérés en PreviewTextInput, sur le
+/// caractère tapé (toutes dispositions de clavier, audit v59),
+/// et aucun des deux chemins n'intercepte une composition IME
+/// en cours.
 ///
 /// NOTE — pas de ShowClearButton (RA4.5.a, volontaire) : chaque
 /// pastille a déjà son propre X ; un X global effacerait tous les
@@ -230,14 +248,21 @@ public class TagBoxCustom : Control
 
     // Plafonne le texte d'aide (fonction pure, testée en
     // console) : null reste null, un texte de 256 caractères ou
-    // moins est inchangé.
+    // moins est inchangé ; au-delà, coupe sans casser une
+    // paire de substitution (audit v59).
     internal static string? PlafonnerWatermark(string? texte) =>
         texte == null || texte.Length <= LongueurMaxWatermark
             ? texte
-            : texte.Substring(0, LongueurMaxWatermark);
+            : texte.Substring(0, char.IsHighSurrogate(texte[LongueurMaxWatermark - 1])
+                ? LongueurMaxWatermark - 1
+                : LongueurMaxWatermark);
 
+    // null -> "" (audit v59) : Watermark est typée string
+    // (défaut ""), une pose null ne doit pas rendre la
+    // propriété null (l'appelant qui lit Watermark.Length
+    // planterait) — même coercition que SelectedFilePath.
     private static object CoerceWatermark(DependencyObject d, object baseValue) =>
-        PlafonnerWatermark(baseValue as string)!;
+        PlafonnerWatermark(baseValue as string) ?? string.Empty;
 
     /// <summary>
     /// Couleur du texte d'aide. Défaut : gris #FF808080.
@@ -331,10 +356,14 @@ public class TagBoxCustom : Control
         AssainirEspacement((double)baseValue);
 
     // Espacement sain : NaN, infini ou négatif -> 0. Math.Max(0, x)
-    // ne suffit pas : Math.Max(0, NaN) vaut NaN.
+    // ne suffit pas : Math.Max(0, NaN) vaut NaN. Plafond 10000
+    // (audit v59) : un espacement ou un rayon fini énorme
+    // (1e9) ne change plus rien visuellement mais donne des
+    // DesiredSize démesurés au WrapPanel ; 10000 laisse
+    // largement passer les pastilles « pilule » (rayon 1000).
     internal static double AssainirEspacement(double valeur)
     {
-        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : valeur;
+        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : Math.Min(valeur, 10000);
     }
 
     // Coins sains (v58) : chaque composante NaN, infinie ou
@@ -385,7 +414,7 @@ public class TagBoxCustom : Control
 
     private static void OnTagVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is TagBoxCustom control) control.RebuildTags();
+        if (d is TagBoxCustom control) control.RefreshTagVisuals();
     }
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
@@ -481,8 +510,21 @@ public class TagBoxCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(TagBoxCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgeChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgeChanged, CoerceBadgeBorderThickness));
 
+
+    // Épaisseur de bordure de pastille saine (audit v59) :
+    // chaque côté passe par AssainirEspacement (non fini ou
+    // négatif -> 0, plafond 10000) — BadgeHelper bornait déjà
+    // les négatifs, mais une épaisseur infinie traversait
+    // jusqu'à la mesure.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness epaisseur = (Thickness)baseValue;
+        return new Thickness(
+            AssainirEspacement(epaisseur.Left), AssainirEspacement(epaisseur.Top),
+            AssainirEspacement(epaisseur.Right), AssainirEspacement(epaisseur.Bottom));
+    }
 
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -1048,11 +1090,19 @@ public class TagBoxCustom : Control
         // un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
-        // Le contrôle doit pouvoir prendre le focus au clavier (Tab)
+        // Le contrôle doit pouvoir prendre le focus au clavier
         // pour le redonner aussitôt au champ interne (voir
         // OnGotKeyboardFocus). Assignation directe : c'est un
         // comportement, aucun Style n'est censé le définir (RA5.5).
         Focusable = true;
+        // Mais il n'est pas un arrêt Tab (audit v59) : avec
+        // IsTabStop vrai, Shift+Tab depuis le champ interne
+        // ramenait le focus sur le contrôle, aussitôt redirigé
+        // vers le champ — l'utilisateur clavier ne pouvait
+        // plus sortir du TagBox vers l'arrière. Tab va droit
+        // au champ interne ; Focus() programmatique continue
+        // de marcher (Focusable vrai) et est redirigé.
+        IsTabStop = false;
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -1166,7 +1216,17 @@ public class TagBoxCustom : Control
     // (v59, lot 3B) : seul un candidat acceptable est matérialisé
     // — un candidat géant (collage, Binding) ne coûte que le
     // balayage de ses espaces de bord, pas une copie complète
-    // avant le verdict. Verdicts identiques à l'ancienne forme.
+    // avant le verdict. Refusés aussi (audit v59) : un
+    // séparateur de tags embarqué (« a,b » — structurel, il
+    // rendrait la valeur UIA ambiguë et le round-trip
+    // SetValue destructeur), un caractère de contrôle C0/C1,
+    // un contrôle bidi d'incorporation/surcharge/isolement
+    // (U+202A-202E, U+2066-2069 : usurpation d'affichage de
+    // la pastille) et une paire de substitution orpheline
+    // (Unicode invalide, les stockages hôtes le mangent ou
+    // le refusent). Les lettres RTL et les jointures
+    // (U+200D, émojis) restent permises. Le balayage ne
+    // couvre que la plage rognée déjà bornée à 1024.
     internal static string? NormaliserTag(string? texte)
     {
         if (texte == null) return null;
@@ -1176,6 +1236,24 @@ public class TagBoxCustom : Control
         while (fin > debut && char.IsWhiteSpace(texte[fin - 1])) fin--;
         int longueur = fin - debut;
         if (longueur == 0 || longueur > LongueurMaxTag) return null;
+        for (int i = debut; i < fin; i++)
+        {
+            char c = texte[i];
+            if (c == ',' || c == ';' || c < 32
+                || (c >= '\u007F' && c <= '\u009F')
+                || (c >= '\u202A' && c <= '\u202E')
+                || (c >= '\u2066' && c <= '\u2069'))
+                return null;
+            if (char.IsHighSurrogate(c))
+            {
+                if (i + 1 >= fin || !char.IsLowSurrogate(texte[i + 1])) return null;
+                i++;
+            }
+            else if (char.IsLowSurrogate(c))
+            {
+                return null;
+            }
+        }
         return texte.Substring(debut, longueur);
     }
 
@@ -1326,11 +1404,50 @@ public class TagBoxCustom : Control
     // mesure d'un TextBlock de plusieurs mégaoctets gèlerait le
     // layout. Le tag complet reste dans Tags et dans le Tag du
     // bouton X (le retrait enlève le vrai tag). null (Tags.Add
-    // hostile) donne un texte vide, comme avant.
-    internal static string TextePastille(string? tag) =>
-        tag == null ? string.Empty
-        : tag.Length <= LongueurMaxTag ? tag
-        : tag.Substring(0, LongueurMaxTag) + "…";
+    // hostile) donne un texte vide, comme avant. Assainissement
+    // d'affichage (audit v59) : les caractères de contrôle
+    // C0/C1, les contrôles bidi d'incorporation/surcharge/
+    // isolement et les paires de substitution orphelines —
+    // possibles seulement par Tags.Add direct, NormaliserTag
+    // les refuse — sont affichés « � » : la pastille ne peut
+    // ni usurper son texte ni casser la mesure, la donnée
+    // dans Tags n'est jamais touchée. La coupe à 1024 ne
+    // casse pas une paire de substitution.
+    internal static string TextePastille(string? tag)
+    {
+        if (tag == null) return string.Empty;
+        int longueur = Math.Min(tag.Length, LongueurMaxTag);
+        bool tronque = tag.Length > LongueurMaxTag;
+        if (tronque && longueur > 0 && char.IsHighSurrogate(tag[longueur - 1])) longueur--;
+        StringBuilder? propre = null;
+        for (int i = 0; i < longueur; i++)
+        {
+            char c = tag[i];
+            bool paireValide = char.IsHighSurrogate(c)
+                && i + 1 < longueur && char.IsLowSurrogate(tag[i + 1]);
+            bool hostile = c < 32
+                || (c >= '\u007F' && c <= '\u009F')
+                || (c >= '\u202A' && c <= '\u202E')
+                || (c >= '\u2066' && c <= '\u2069')
+                || (char.IsSurrogate(c) && !paireValide);
+            if (hostile)
+            {
+                propre ??= new StringBuilder(longueur + 1).Append(tag, 0, i);
+                propre.Append('\uFFFD');
+            }
+            else
+            {
+                propre?.Append(c);
+                if (paireValide)
+                {
+                    propre?.Append(tag[i + 1]);
+                    i++;
+                }
+            }
+        }
+        string affiche = propre?.ToString() ?? tag.Substring(0, longueur);
+        return tronque ? affiche + "…" : affiche;
+    }
 
     private void OnTagsChangedInternal(
         ObservableCollection<string>? ancienne,
@@ -1369,14 +1486,34 @@ public class TagBoxCustom : Control
     // TryAddTag -> Tags.Add -> ici, donc un seul événement par tag.
     private void Tags_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        // Accessibilité (UIA) : la valeur exposée (tags joints)
-        // vient de changer ; l'ancienne valeur jointe n'est pas
-        // reconstituée, les clients relisent la valeur.
-        // Jointure seulement si un client UIA écoute : joindre
-        // 1000 tags à chaque changement coûtait O(n) par frappe
-        // même sans aucun client (VAL-14).
-        if (AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged))
-            LeverChangementValeurUIA(null, TexteValeurUIA());
+        // Mutation depuis un autre thread (audit v59) :
+        // ObservableCollection ne vérifie pas le thread, mais
+        // tout ce handler touche l'interface — sans ce
+        // renvoi, un Tags.Add d'arrière-plan (même avec
+        // EnableCollectionSynchronization côté hôte, qui ne
+        // protège que le moteur de Binding, pas notre
+        // abonnement direct) levait InvalidOperationException
+        // (accès inter-thread) dans le handler. Le traitement
+        // est renvoyé sur le thread d'interface ; les charges
+        // utiles de l'événement sont des instantanés, et tout
+        // désordre d'indices éventuel retombe sur le filet
+        // RebuildTags de SynchroniserPastilles.
+        if (!Dispatcher.CheckAccess())
+        {
+            try { Dispatcher.BeginInvoke(new Action(() => Tags_CollectionChanged(sender, e))); }
+            catch (Exception) { /* Dispatcher en arrêt : rien à synchroniser */ }
+            return;
+        }
+        // Accessibilité (UIA, audit 2026-12-05) : ancien joint
+        // capturé de la photo _contenuPrecedent AVANT sa mise
+        // à jour (avant : oldValue null, les clients ne
+        // pouvaient pas comparer) ; l'événement part après la
+        // synchronisation, une seule fois, et seulement si le
+        // joint a réellement changé (un Move ne change rien).
+        // Jointure seulement si un client UIA écoute (VAL-14).
+        string? ancienJointUia = _suspensionsUia == 0
+            && AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)
+            ? JoindreTagsUIA(_contenuPrecedent) : null;
         // Miroir de présence (v59, lot 2C), mis à jour AVANT de
         // lever les événements : un handler TagAdded qui appelle
         // TryAddTag en réentrance voit déjà le tag ajouté (comme
@@ -1395,27 +1532,15 @@ public class TagBoxCustom : Control
                 foreach (object? item in e.NewItems) MiroirAjouter(item);
         }
 
-        if (e.NewItems != null)
-        {
-            foreach (object? item in e.NewItems)
-            {
-                if (item is string ajoute && !SilentUpdate.IsSilent)
-                    RaiseEvent(new TagEventArgs(TagAddedEvent, ajoute));
-            }
-        }
-        if (e.OldItems != null)
-        {
-            foreach (object? item in e.OldItems)
-            {
-                if (item is string enleve && !SilentUpdate.IsSilent)
-                    RaiseEvent(new TagEventArgs(TagRemovedEvent, enleve));
-            }
-        }
-
-        // TagsChanged (nouveau v56) : un seul événement pour tout
-        // le changement, après les TagAdded / TagRemoved un par un.
-        // Pour un Reset (Tags.Clear()), la collection ne dit pas ce
-        // qui a disparu : on le déduit de la photo d'avant.
+        // Charges utiles de TagsChanged et photo du contenu,
+        // calculées AVANT de lever les événements (audit v59) :
+        // la photo est maintenue par delta (MajContenuPrecedent)
+        // au lieu d'une copie complète O(n) à chaque changement,
+        // et elle est à jour même si un handler consommateur
+        // lève ou modifie Tags en réentrance pendant les
+        // événements ci-dessous. Pour un Reset (Tags.Clear()),
+        // la collection ne dit pas ce qui a disparu : on le
+        // déduit de la photo d'avant.
         List<string> ajoutes = new();
         List<string> enleves = new();
         if (e.Action == NotifyCollectionChangedAction.Reset)
@@ -1423,6 +1548,7 @@ public class TagBoxCustom : Control
             List<string> apres = Tags == null ? new List<string>() : new List<string>(Tags);
             enleves.AddRange(_contenuPrecedent);
             ajoutes.AddRange(apres);
+            _contenuPrecedent = apres;
         }
         else
         {
@@ -1432,16 +1558,102 @@ public class TagBoxCustom : Control
             if (e.OldItems != null)
                 foreach (object? item in e.OldItems)
                     if (item is string enleve) enleves.Add(enleve);
-        }
-        _contenuPrecedent = Tags == null ? new List<string>() : new List<string>(Tags);
-        if (!SilentUpdate.IsSilent)
-        {
-            RaiseEvent(new TagsChangedEventArgs(
-                TagsChangedEvent, e.Action, ajoutes, enleves));
+            MajContenuPrecedent(e);
         }
 
-        SynchroniserPastilles(e);
-        RefreshWatermark();
+        try
+        {
+            if (e.NewItems != null)
+            {
+                foreach (object? item in e.NewItems)
+                {
+                    if (item is string ajoute && !SilentUpdate.IsSilent)
+                        RaiseEvent(new TagEventArgs(TagAddedEvent, ajoute));
+                }
+            }
+            if (e.OldItems != null)
+            {
+                foreach (object? item in e.OldItems)
+                {
+                    if (item is string enleve && !SilentUpdate.IsSilent)
+                        RaiseEvent(new TagEventArgs(TagRemovedEvent, enleve));
+                }
+            }
+
+            // TagsChanged (nouveau v56) : un seul événement pour
+            // tout le changement, après les TagAdded / TagRemoved
+            // un par un.
+            if (!SilentUpdate.IsSilent)
+            {
+                RaiseEvent(new TagsChangedEventArgs(
+                    TagsChangedEvent, e.Action, ajoutes, enleves));
+            }
+        }
+        finally
+        {
+            // Synchronisation garantie (audit v59) : un handler
+            // consommateur qui lève ne doit pas laisser les
+            // pastilles désynchronisées de Tags — l'exception
+            // continue de se propager à l'appelant (c'est la
+            // sienne), mais l'état du contrôle reste exact.
+            SynchroniserPastilles(e);
+            RefreshWatermark();
+            if (ancienJointUia != null)
+                LeverChangementValeurUIA(ancienJointUia, TexteValeurUIA());
+            InvaliderPeerUIA();
+        }
+    }
+
+    // Photo du contenu maintenue par delta (audit v59) :
+    // applique le changement à _contenuPrecedent au lieu de
+    // recopier toute la collection à chaque ajout (O(n) par
+    // frappe, O(n²) sur un remplissage par Binding). Tout
+    // delta incohérent (indices hors bornes, compte final
+    // différent de Tags.Count, exception) retombe sur la
+    // copie complète : la photo reste exacte, c'est elle qui
+    // remplit RemovedTags au prochain Reset.
+    private void MajContenuPrecedent(NotifyCollectionChangedEventArgs e)
+    {
+        try
+        {
+            switch (e.Action)
+            {
+                case NotifyCollectionChangedAction.Add
+                    when e.NewItems != null && e.NewStartingIndex >= 0
+                        && e.NewStartingIndex <= _contenuPrecedent.Count:
+                    for (int i = 0; i < e.NewItems.Count; i++)
+                        _contenuPrecedent.Insert(e.NewStartingIndex + i, (string)e.NewItems[i]!);
+                    break;
+                case NotifyCollectionChangedAction.Remove
+                    when e.OldItems != null && e.OldStartingIndex >= 0
+                        && e.OldStartingIndex + e.OldItems.Count <= _contenuPrecedent.Count:
+                    _contenuPrecedent.RemoveRange(e.OldStartingIndex, e.OldItems.Count);
+                    break;
+                case NotifyCollectionChangedAction.Replace
+                    when e.NewItems != null && e.OldItems != null && e.NewStartingIndex >= 0
+                        && e.NewStartingIndex + e.NewItems.Count <= _contenuPrecedent.Count:
+                    for (int i = 0; i < e.NewItems.Count; i++)
+                        _contenuPrecedent[e.NewStartingIndex + i] = (string)e.NewItems[i]!;
+                    break;
+                case NotifyCollectionChangedAction.Move
+                    when e.OldItems != null && e.OldItems.Count == 1
+                        && e.OldStartingIndex >= 0 && e.OldStartingIndex < _contenuPrecedent.Count
+                        && e.NewStartingIndex >= 0 && e.NewStartingIndex < _contenuPrecedent.Count:
+                    string deplace = _contenuPrecedent[e.OldStartingIndex];
+                    _contenuPrecedent.RemoveAt(e.OldStartingIndex);
+                    _contenuPrecedent.Insert(e.NewStartingIndex, deplace);
+                    break;
+                default:
+                    _contenuPrecedent = Tags == null ? new List<string>() : new List<string>(Tags);
+                    return;
+            }
+            if (_contenuPrecedent.Count != (Tags?.Count ?? 0))
+                _contenuPrecedent = Tags == null ? new List<string>() : new List<string>(Tags);
+        }
+        catch (Exception)
+        {
+            _contenuPrecedent = Tags == null ? new List<string>() : new List<string>(Tags);
+        }
     }
 
     // Synchronisation incrémentale des pastilles (VAL-14) : un
@@ -1461,6 +1673,11 @@ public class TagBoxCustom : Control
             return;
         }
         if (_tagsPanel == null) return;
+        // Focus pastille avant synchronisation (v59, D18) :
+        // un retrait/remplacement de la pastille focalisée
+        // (Suppr au clavier, Remove en code) refocalise la
+        // voisine au lieu de perdre le focus sur la fenêtre.
+        int focusPastilleAvant = IndexPastilleFocalisee();
         int compte = Tags?.Count ?? 0;
         // Plafond de rendu franchi (avant ou après) : le mapping
         // index -> pastille n'est plus 1:1, rebuild complet.
@@ -1479,9 +1696,12 @@ public class TagBoxCustom : Control
                 case NotifyCollectionChangedAction.Add when e.NewItems != null && e.NewStartingIndex >= 0:
                     for (int i = 0; i < e.NewItems.Count; i++)
                     {
-                        if (e.NewItems[i] is string ajoute)
-                            _tagsPanel.Children.Insert(e.NewStartingIndex + i,
-                                BuildTagPill(ajoute, fond, texte, espacement));
+                        // null compris (Tags.Add hostile) : une
+                        // pastille vide est construite, comme au
+                        // rebuild complet — sinon le compte final
+                        // forçait un rebuild à chaque null.
+                        _tagsPanel.Children.Insert(e.NewStartingIndex + i,
+                            BuildTagPill(e.NewItems[i] as string, fond, texte, espacement));
                     }
                     break;
                 case NotifyCollectionChangedAction.Remove when e.OldItems != null && e.OldStartingIndex >= 0:
@@ -1491,9 +1711,14 @@ public class TagBoxCustom : Control
                 case NotifyCollectionChangedAction.Replace when e.NewItems != null && e.OldItems != null && e.NewStartingIndex >= 0:
                     for (int i = 0; i < e.NewItems.Count; i++)
                     {
-                        if (e.NewItems[i] is string remplace)
-                            _tagsPanel.Children[e.NewStartingIndex + i] =
-                                BuildTagPill(remplace, fond, texte, espacement);
+                        // null compris (audit v59) : sans cette
+                        // substitution, un Replace par null
+                        // laissait l'ancienne pastille affichée
+                        // (compte inchangé, le filet de compte
+                        // ne voyait rien) et son X visait un tag
+                        // absent.
+                        _tagsPanel.Children[e.NewStartingIndex + i] =
+                            BuildTagPill(e.NewItems[i] as string, fond, texte, espacement);
                     }
                     break;
                 case NotifyCollectionChangedAction.Move when e.OldItems != null && e.OldStartingIndex >= 0 && e.NewStartingIndex >= 0:
@@ -1513,6 +1738,8 @@ public class TagBoxCustom : Control
             }
             _gelPanneau = -1;
             PlanifierRefreshInputWidth();
+            ActualiserTabStopsPastilles();
+            RestaurerFocusPastille(focusPastilleAvant);
         }
         catch
         {
@@ -1526,10 +1753,13 @@ public class TagBoxCustom : Control
     /// <summary>
     /// Essaie d'ajouter un tag. Retourne vrai si le tag a été ajouté,
     /// faux s'il est refusé : texte vide (après Trim), tag de plus
-    /// de 1024 caractères (v59, lot 2C), doublon quand
-    /// AllowDuplicates est faux, ou limite atteinte (MaxTags, jamais
-    /// au-dessus du plafond de sécurité de 5000 tags — v59,
-    /// lot 2C). Le tag est rogné (espaces aux bouts enlevés).
+    /// de 1024 caractères (v59, lot 2C), séparateur de tags ou
+    /// caractère de contrôle / bidi embarqué (audit v59, voir
+    /// NormaliserTag), doublon quand AllowDuplicates est faux, ou
+    /// limite atteinte (MaxTags, jamais au-dessus du plafond de
+    /// sécurité de 5000 tags — v59, lot 2C). Le tag est rogné
+    /// (espaces aux bouts enlevés). Pour découper un texte en
+    /// plusieurs tags, voir AddTagsFromText.
     /// </summary>
     public bool TryAddTag(string? texte)
     {
@@ -1607,6 +1837,70 @@ public class TagBoxCustom : Control
         return ajoutes;
     }
 
+    // Remplacement complet des tags depuis la valeur UIA
+    // (peer SetValue) : mêmes séparateurs et mêmes plafonds
+    // que le collage (DecouperEnPlages borné avant allocation,
+    // PlafondMorceauxParLot morceaux examinés), pastilles
+    // reconstruites une seule fois. Avant (audit v59), le
+    // peer découpait par string.Split (tableau complet alloué
+    // pour une valeur géante) et reconstruisait les pastilles
+    // à chaque ajout.
+    internal void RemplacerTagsUIA(string? valeur)
+    {
+        // Pose Binding-safe (audit 2026-12-05) : le wrapper
+        // CLR détruisait un Binding TwoWay sur Tags quand la
+        // collection était null. Suspension UIA : un seul
+        // événement Value pour tout le remplacement (les
+        // événements routés TagAdded/TagRemoved par tag
+        // restent levés, eux).
+        string ancienJoint = TexteValeurUIA();
+        _suspensionsUia++;
+        try
+        {
+            if (Tags == null)
+                SetCurrentValue(TagsProperty, new ObservableCollection<string>());
+            RemplacerTagsUIAInterne(valeur);
+        }
+        finally
+        {
+            _suspensionsUia--;
+            LeverChangementValeurUIA(ancienJoint, TexteValeurUIA());
+            InvaliderPeerUIA();
+        }
+    }
+
+    private void RemplacerTagsUIAInterne(string? valeur)
+    {
+        // Tags non null ici : RemplacerTagsUIA crée la
+        // collection (SetCurrentValue) avant d'appeler.
+        if (Tags == null) return;
+        _suspensionsRebuild++;
+        try
+        {
+            Tags.Clear();
+            if (string.IsNullOrEmpty(valeur)) return;
+            foreach ((int debut, int longueur) in DecouperEnPlages(valeur, PlafondMorceauxParLot))
+            {
+                int debutRogne = debut;
+                int finRognee = debut + longueur;
+                while (debutRogne < finRognee && char.IsWhiteSpace(valeur[debutRogne])) debutRogne++;
+                while (finRognee > debutRogne && char.IsWhiteSpace(valeur[finRognee - 1])) finRognee--;
+                int longueurRognee = finRognee - debutRogne;
+                if (longueurRognee == 0 || longueurRognee > LongueurMaxTag) continue;
+                TryAddTag(valeur.Substring(debutRogne, longueurRognee));
+            }
+        }
+        finally
+        {
+            _suspensionsRebuild--;
+            if (_suspensionsRebuild == 0 && _rebuildEnAttente)
+            {
+                _rebuildEnAttente = false;
+                RebuildTags();
+            }
+        }
+    }
+
     /// <summary>
     /// Enlève un tag. Retourne vrai si le tag était présent.
     /// (Tags.Remove direct en code fait la même chose.)
@@ -1630,6 +1924,12 @@ public class TagBoxCustom : Control
     private Controls.TextBlock? _watermark;
     private Controls.TextBox? _inputBox;
 
+    // Roving tabindex des pastilles (v59, D18) : index de la
+    // pastille arrêt Tab (IsTabStop vrai) ; -1 = aucune
+    // désignée (ActualiserTabStopsPastilles retombe sur la
+    // première). Suit la dernière pastille focalisée.
+    private int _indexPastilleTabStop = -1;
+
     // Pastille badge (contrat Badge, comme le Néon) : créée une
     // seule fois dans OnApplyTemplate et ajoutée à la grille
     // racine ; RefreshBadge() la met à jour.
@@ -1638,21 +1938,53 @@ public class TagBoxCustom : Control
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new TagBoxCustomAutomationPeer(this);
 
+    // Suspension des événements UIA pendant un remplacement
+    // en lot (RemplacerTagsUIA, audit 2026-12-05) : sans
+    // elle, Clear + N ajouts levaient N+1 événements Value
+    // (chacun avec oldValue null) — un lecteur d'écran
+    // annonçait chaque état intermédiaire. Le remplacement
+    // lève un seul événement, ancien joint → nouveau joint.
+    private int _suspensionsUia;
+
     // Accessibilité (UIA) : lève le changement de valeur pour les
     // clients d'accessibilité, seulement si un client écoute.
+    // FromElement : ne pas créer le peer pour un contrôle
+    // qu'aucun client n'a encore visité.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
+        if (_suspensionsUia > 0) return;
+        if (Equals(ancienneValeur, nouvelleValeur)) return;
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
     }
+
+    // Accessibilité (UIA, audit 2026-12-05) : les enfants du
+    // peer (pastilles) changent avec la collection et le
+    // template — invalider le peer.
+    private void InvaliderPeerUIA()
+        => FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();
 
     // Accessibilité (UIA) : valeur exposée = tags joints par
     // « , » (vide sans tag).
     internal string TexteValeurUIA() => JoindreTagsUIA(Tags);
 
-    private static string JoindreTagsUIA(ObservableCollection<string>? tags)
-        => tags == null ? string.Empty : string.Join(", ", tags);
+    // Jointure bornée (audit v59) : au plus PlafondTotalTags
+    // tags (le plafond de rendu), chacun assaini et plafonné
+    // comme sur sa pastille (TextePastille) — une collection
+    // hostile d'un million de tags ne produit plus une valeur
+    // UIA de dizaines de mégaoctets à chaque lecture.
+    // IReadOnlyList (audit 2026-12-05) : la photo
+    // _contenuPrecedent (List<string>) sert d'ancien joint
+    // pour l'événement UIA de Tags_CollectionChanged.
+    private static string JoindreTagsUIA(IReadOnlyList<string>? tags)
+    {
+        if (tags == null || tags.Count == 0) return string.Empty;
+        int nombre = Math.Min(tags.Count, PlafondTotalTags);
+        string[] morceaux = new string[nombre];
+        for (int i = 0; i < nombre; i++) morceaux[i] = TextePastille(tags[i]);
+        return string.Join(", ", morceaux);
+    }
 
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
@@ -1671,8 +2003,28 @@ public class TagBoxCustom : Control
             _inputBox.PreviewKeyDown -= InputBox_PreviewKeyDown;
             _inputBox.PreviewTextInput -= InputBox_PreviewTextInput;
             _inputBox.TextChanged -= InputBox_TextChanged;
+            _inputBox.TextInput -= InputBox_TextInput;
+            _inputBox.LostKeyboardFocus -= InputBox_LostKeyboardFocus;
+            TextCompositionManager.RemovePreviewTextInputStartHandler(_inputBox, InputBox_PreviewTextInputStart);
             DataObject.RemovePastingHandler(_inputBox, InputBox_Pasting);
         }
+
+        // Restauration de focus (audit v59) : si le champ (ou
+        // le contrôle, focus posé avant l'application du
+        // template) avait le focus clavier, le nouveau champ
+        // le reprend après la reconstruction.
+        bool focusSaisie = _inputBox?.IsKeyboardFocused == true || IsKeyboardFocused;
+        // Focus pastille (v59, D18) : si une pastille de
+        // l'ancien template avait le focus, la pastille du
+        // même index du nouveau template le reprend.
+        int focusPastilleAvant = IndexPastilleFocalisee();
+
+        // Le template du bouton X est re-résolu à la prochaine
+        // pastille (audit v59) : un style consommateur qui
+        // remplace la ressource TagRemoveButtonTemplate ne
+        // doit pas rester sur l'ancienne instance cachée.
+        _removeButtonTemplate = null;
+        _pillStyle = null;
 
         _rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
@@ -1704,9 +2056,19 @@ public class TagBoxCustom : Control
         // réappliqué — elle part avec l'ancien arbre visuel).
         if (_inputBox != null)
         {
+            // Nom UIA du composite transmis au champ focalisé
+            // (audit UIA 2026-12-05, équipe D) : l'événement de
+            // focus part du peer du champ interne.
+            UiaHelper.TransmettreNomUia(_inputBox);
             _inputBox.PreviewKeyDown += InputBox_PreviewKeyDown;
             _inputBox.PreviewTextInput += InputBox_PreviewTextInput;
             _inputBox.TextChanged += InputBox_TextChanged;
+            // Suivi de composition IME (audit v59, voir
+            // _compositionEnCours) : début de composition,
+            // validation (TextInput) et perte de focus.
+            _inputBox.TextInput += InputBox_TextInput;
+            _inputBox.LostKeyboardFocus += InputBox_LostKeyboardFocus;
+            TextCompositionManager.AddPreviewTextInputStartHandler(_inputBox, InputBox_PreviewTextInputStart);
             // Collage multi-séparateurs (v58, W8) : intercepté avant
             // que le TextBox mono-ligne ne détruise les retours de
             // ligne et les tabulations du texte collé.
@@ -1736,7 +2098,16 @@ public class TagBoxCustom : Control
         RebuildTags();
         RefreshNeon();
         RefreshWatermark();
+
+        if (focusPastilleAvant >= 0 && NombrePastilles() > 0)
+            FocaliserPastille(Math.Clamp(focusPastilleAvant, 0, NombrePastilles() - 1));
+        else if (focusSaisie && _inputBox != null && !_inputBox.IsKeyboardFocused)
+            _inputBox.Focus();
     }
+
+    // Champ de saisie pour le peer UIA (SetFocus, audit UIA
+    // 2026-12-05 équipe D).
+    internal Controls.TextBox? ChampSaisieUIA => _inputBox;
 
     // Tab (ou clic) sur le contrôle : le focus va au champ interne,
     // pour taper tout de suite sans deuxième clic.
@@ -1744,7 +2115,15 @@ public class TagBoxCustom : Control
     protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {
         base.OnGotKeyboardFocus(e);
-        if (_inputBox != null && !_inputBox.IsKeyboardFocused)
+        // Redirection seulement quand le focus arrive sur le
+        // contrôle lui-même (Focus() programmatique, v59 D18) :
+        // quand il arrive sur une pastille ou sur le champ,
+        // il y reste — sans cette garde, le GotKeyboardFocus
+        // remonté d'une pastille focalisée renvoyait aussitôt
+        // le focus au champ et la navigation des pastilles
+        // était impossible.
+        if (ReferenceEquals(e.NewFocus, this)
+            && _inputBox != null && !_inputBox.IsKeyboardFocused)
             _inputBox.Focus();
     }
 
@@ -1795,6 +2174,13 @@ public class TagBoxCustom : Control
     // ressource, le même template est construit en code — jamais
     // de crash, rendu identique.
     private Controls.ControlTemplate? _removeButtonTemplate;
+
+    // Style des pastilles (v59, D18) : ressource XAML
+    // TagPillStyle (bordure de focus par trigger
+    // IsKeyboardFocused), résolue comme le template du X,
+    // avec repli code identique. Re-résolue à chaque
+    // OnApplyTemplate.
+    private Style? _pillStyle;
 
     private Controls.ControlTemplate RemoveButtonTemplate()
     {
@@ -1852,13 +2238,82 @@ public class TagBoxCustom : Control
     private Brush EffectiveTagForeground() =>
         ResolveBrush(TagForeground, Foreground, Media.Brushes.Black);
 
+    // Rafraîchit l'apparence des pastilles existantes sans les
+    // reconstruire (audit v59) : un changement de
+    // TagBackground / TagForeground / TagCornerRadius /
+    // TagSpacing ne change ni le nombre ni le texte des
+    // pastilles — les reconstruire toutes (5000 pastilles =
+    // ~25 000 éléments) à chaque changement, par exemple un
+    // TagSpacing lié à un curseur, coûtait un rebuild complet
+    // par valeur. Mise à jour en place, structure vérifiée
+    // pastille par pastille ; tout écart (structure
+    // inattendue, compte désynchronisé) retombe sur
+    // RebuildTags complet.
+    private void RefreshTagVisuals()
+    {
+        if (_suspensionsRebuild > 0)
+        {
+            _rebuildEnAttente = true;
+            return;
+        }
+        if (_tagsPanel == null) return;
+        int attendues = Tags == null ? 0 : Math.Min(Tags.Count, PlafondTotalTags);
+        if (_tagsPanel.Children.Count != attendues + (_inputBox == null ? 0 : 1))
+        {
+            RebuildTags();
+            return;
+        }
+        Brush fond = EffectiveTagBackground();
+        Brush texte = EffectiveTagForeground();
+        double espacement = AssainirEspacement(TagSpacing);
+        foreach (UIElement enfant in _tagsPanel.Children)
+        {
+            if (enfant == _inputBox) continue;
+            if (enfant is Border pill
+                && pill.Child is StackPanel ligne
+                && ligne.Children.Count == 2
+                && ligne.Children[0] is Controls.TextBlock libelle
+                && ligne.Children[1] is Controls.Button bouton
+                && bouton.Content is Controls.TextBlock croix)
+            {
+                pill.Background = fond;
+                pill.CornerRadius = TagCornerRadius;
+                pill.Margin = new Thickness(0, 2, espacement, 2);
+                libelle.Foreground = texte;
+                croix.Foreground = texte;
+            }
+            else
+            {
+                RebuildTags();
+                return;
+            }
+        }
+        // Nouvelle occupation de ligne : le gel
+        // anti-oscillation repart à zéro, comme au rebuild.
+        _gelPanneau = -1;
+        PlanifierRefreshInputWidth();
+        ActualiserTabStopsPastilles();
+    }
+
     // Reconstruit les pastilles à partir de Tags. Appelée au
-    // OnApplyTemplate et à chaque changement de Tags ou de
-    // TagBackground / TagForeground / TagCornerRadius / TagSpacing.
+    // OnApplyTemplate et à chaque changement de Tags (les
+    // changements purement visuels passent par
+    // RefreshTagVisuals, audit v59).
     // Le champ de saisie interne est remis à la fin, après les
     // pastilles, pour que le texte tapé suive le dernier tag.
     private void RebuildTags()
     {
+        // Renvoi sur le thread d'interface (audit v59) : les
+        // appels publics (AddTagsFromText d'arrière-plan...)
+        // aboutissent ici après les renvois de
+        // Tags_CollectionChanged ; toucher _tagsPanel depuis
+        // un autre thread lèverait.
+        if (!Dispatcher.CheckAccess())
+        {
+            try { Dispatcher.BeginInvoke(new Action(RebuildTags)); }
+            catch (Exception) { /* Dispatcher en arrêt */ }
+            return;
+        }
         // Ajout en lot en cours (v58) : on note qu'un rebuild est
         // dû et on laisse AddTagsFromText / le collage le faire
         // une seule fois à la fin du lot.
@@ -1871,6 +2326,19 @@ public class TagBoxCustom : Control
         // parsing, RA6.1 / RA6.4) : rien à dessiner pour l'instant,
         // RebuildTags au OnApplyTemplate s'en occupera.
         if (_tagsPanel == null) return;
+
+        // Restauration de focus (audit v59) : Children.Clear
+        // détache le champ de saisie ; s'il avait le focus
+        // clavier (changement visuel ou Reset pendant la
+        // frappe), le focus et la sélection sont restaurés
+        // après le rebuild au lieu d'être perdus.
+        bool avaitFocus = _inputBox?.IsKeyboardFocused == true;
+        // Focus pastille (v59, D18) : Children.Clear détache
+        // aussi la pastille focalisée ; son index est repris
+        // après le rebuild (voisine bornée, champ si vide).
+        int focusPastilleAvant = IndexPastilleFocalisee();
+        int debutSelection = avaitFocus ? _inputBox!.SelectionStart : 0;
+        int longueurSelection = avaitFocus ? _inputBox!.SelectionLength : 0;
 
         // Nouvelles pastilles = nouvelle occupation de ligne : le
         // gel anti-oscillation de la largeur repart à zéro.
@@ -1900,6 +2368,19 @@ public class TagBoxCustom : Control
         if (_inputBox != null)
             _tagsPanel.Children.Add(_inputBox);
 
+        ActualiserTabStopsPastilles();
+        if (focusPastilleAvant >= 0)
+        {
+            RestaurerFocusPastille(focusPastilleAvant);
+        }
+        else if (avaitFocus && _inputBox != null)
+        {
+            _inputBox.Focus();
+            _inputBox.SelectionStart = Math.Clamp(debutSelection, 0, _inputBox.Text.Length);
+            _inputBox.SelectionLength = Math.Clamp(longueurSelection, 0,
+                _inputBox.Text.Length - _inputBox.SelectionStart);
+        }
+
         // Le champ prend la place qui reste sur sa ligne (voir
         // RefreshInputWidth) : les pastilles viennent d'être
         // reconstruites, leurs tailles ne sont valables qu'après
@@ -1908,9 +2389,20 @@ public class TagBoxCustom : Control
     }
 
     // Une pastille = une bordure (fond + coins) avec un texte et un
-    // petit bouton X à droite. Le X est un vrai Button (clavier :
-    // Tab + Espace marche aussi), pas juste un TextBlock cliquable.
-    private Border BuildTagPill(string tag, Brush fond, Brush texte, double espacement)
+    // petit bouton X à droite. Le X est un vrai Button (souris et
+    // UIA Invoke), pas juste un TextBlock cliquable. La pastille
+    // elle-même est focalisable au clavier (v59, D18, roving
+    // tabindex : voir Pastille_PreviewKeyDown) ; le X reste hors
+    // tabulation (Focusable faux) pour ne pas doubler les arrêts.
+    // Libellé « retirer ce tag » localisé (infobulle + nom
+    // UIA du bouton X) : langue héritée, repli anglais
+    // (StringTable, Langues.cs).
+    private string TexteRetirerTag(string? tag)
+        => string.Format(CultureInfo.InvariantCulture,
+            StringTable.Get("TagBox_RemoveTag", "Remove \u201c{0}\u201d", null, Language.IetfLanguageTag),
+            TextePastille(tag));
+
+    private Border BuildTagPill(string? tag, Brush fond, Brush texte, double espacement)
     {
         Border pill = new()
         {
@@ -1918,8 +2410,16 @@ public class TagBoxCustom : Control
             CornerRadius = TagCornerRadius,
             Padding = new Thickness(8, 2, 4, 2),
             Margin = new Thickness(0, 2, espacement, 2),
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            // Focalisable au clavier (v59, D18) ; le style
+            // porte la bordure de focus (trigger
+            // IsKeyboardFocused, ressource TagPillStyle).
+            // IsTabStop démarre faux : ActualiserTabStopsPastilles
+            // désigne l'unique arrêt Tab après construction.
+            Focusable = true,
+            Style = PillStyle()
         };
+        KeyboardNavigation.SetIsTabStop(pill, false);
 
         StackPanel ligne = new()
         {
@@ -1927,14 +2427,24 @@ public class TagBoxCustom : Control
             VerticalAlignment = VerticalAlignment.Center
         };
 
+        string texteAffiche = TextePastille(tag);
         Controls.TextBlock libelle = new()
         {
             // Texte plafonné (v59, lot 2C, voir TextePastille) : un
             // tag géant ajouté en direct ne doit pas geler la
             // mesure de la pastille. Le bouton X garde le vrai tag.
-            Text = TextePastille(tag),
+            // Largeur bornée + ellipse (audit v59) : sans borne,
+            // un tag de 1024 caractères donne une pastille plus
+            // large que le panneau, rognée par le défilement
+            // horizontal désactivé — son X devenait inatteignable
+            // à la souris. Le texte complet reste lisible en
+            // info-bulle (texte assaini, comme l'affichage).
+            Text = texteAffiche,
             Foreground = texte,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            MaxWidth = 320,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = texteAffiche.Length > 0 ? texteAffiche : null
         };
         // FontSize par héritage (la pastille vit dans l'arbre du
         // TagBox) : un Binding par pastille retenait les pastilles
@@ -1959,12 +2469,24 @@ public class TagBoxCustom : Control
             Focusable = false,
             Cursor = Cursors.Hand,
             Tag = tag,
-            ToolTip = "Enlever « " + TextePastille(tag) + " »",
+            ToolTip = TexteRetirerTag(tag),
             Template = RemoveButtonTemplate(),
             Content = croix
         };
+        // Nom UIA du X (audit UIA 2026-12-05, équipe D) : le
+        // contenu « × » seul s'annonçait « ×, bouton » sans
+        // dire quel tag part ; le libellé nomme le tag.
+        AutomationProperties.SetName(boutonX, TexteRetirerTag(tag));
         boutonX.Click += RemoveButton_Click;
         ligne.Children.Add(boutonX);
+
+        // Nom UIA de la pastille (v59, D18) : focalisée au
+        // clavier, elle s'annonce par son tag (le X garde son
+        // propre libellé « retirer »).
+        AutomationProperties.SetName(pill, texteAffiche);
+        pill.PreviewKeyDown += Pastille_PreviewKeyDown;
+        pill.PreviewTextInput += Pastille_PreviewTextInput;
+        pill.GotKeyboardFocus += Pastille_GotKeyboardFocus;
 
         pill.Child = ligne;
         return pill;
@@ -1972,33 +2494,310 @@ public class TagBoxCustom : Control
 
     private void RemoveButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Controls.Button bouton && bouton.Tag is string tag)
+        if (sender is Controls.Button bouton)
         {
-            RemoveTag(tag);
+            // Tag null (Tags.Add hostile) : le X retire la
+            // première entrée null — sans ce cas, la pastille
+            // vide était impossible à enlever à la souris
+            // (audit v59).
+            if (bouton.Tag is string tag) RemoveTag(tag);
+            else Tags?.Remove(null!);
             // Le focus revient au champ de saisie, pour enchaîner
             // avec un autre tag sans re-cliquer.
             _inputBox?.Focus();
         }
     }
 
+    // ---- Navigation clavier des pastilles (v59, D18) ----
+
+    // Style d'une pastille : ressource XAML TagPillStyle du
+    // dictionnaire TagBoxCustom.xaml (bordure 1 px réservée,
+    // transparente au repos ; trigger IsKeyboardFocused ->
+    // FocusedBorderBrush, repli BorderBrush, comme le bouton
+    // du FilePicker). Résolu une fois par instance via
+    // TryFindResource ; repli code identique si un style
+    // consommateur retire la ressource (même patron que
+    // RemoveButtonTemplate).
+    private Style PillStyle()
+    {
+        if (_pillStyle != null) return _pillStyle;
+        if (TryFindResource("TagPillStyle") is Style ressource)
+        {
+            _pillStyle = ressource;
+            return ressource;
+        }
+        Style style = new(typeof(Border));
+        style.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1)));
+        style.Setters.Add(new Setter(Border.BorderBrushProperty, Media.Brushes.Transparent));
+        style.Setters.Add(new Setter(FrameworkElement.FocusVisualStyleProperty, null));
+        Trigger trigger = new() { Property = UIElement.IsKeyboardFocusedProperty, Value = true };
+        MultiBinding multi = new() { Converter = FirstNonNullConverter };
+        multi.Bindings.Add(new Binding(nameof(FocusedBorderBrush))
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(TagBoxCustom), 1)
+        });
+        multi.Bindings.Add(new Binding(nameof(BorderBrush))
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(TagBoxCustom), 1)
+        });
+        trigger.Setters.Add(new Setter(Border.BorderBrushProperty, multi));
+        style.Triggers.Add(trigger);
+        _pillStyle = style;
+        return style;
+    }
+
+    // Nombre de pastilles rendues (enfants du panneau hors
+    // champ de saisie, toujours dernier).
+    private int NombrePastilles()
+    {
+        if (_tagsPanel == null) return 0;
+        int nombre = 0;
+        foreach (UIElement enfant in _tagsPanel.Children)
+            if (enfant != _inputBox) nombre++;
+        return nombre;
+    }
+
+    // Roving tabindex (v59, D18) : exactement une pastille
+    // IsTabStop vrai quand il y a des pastilles — la dernière
+    // focalisée (_indexPastilleTabStop), bornée, sinon la
+    // première. Les autres restent focalisables par flèches
+    // (Focusable vrai, IsTabStop faux).
+    private void ActualiserTabStopsPastilles()
+    {
+        if (_tagsPanel == null) return;
+        int nombre = NombrePastilles();
+        int cible = nombre == 0 ? -1 : Math.Clamp(_indexPastilleTabStop, 0, nombre - 1);
+        _indexPastilleTabStop = cible;
+        int i = 0;
+        foreach (UIElement enfant in _tagsPanel.Children)
+        {
+            if (enfant == _inputBox) continue;
+            if (enfant is Border pill)
+                KeyboardNavigation.SetIsTabStop(pill, i == cible);
+            i++;
+        }
+    }
+
+    // Index de la pastille qui a le focus clavier, -1 si le
+    // focus est au champ, au contrôle ou ailleurs.
+    private int IndexPastilleFocalisee()
+    {
+        if (_tagsPanel == null) return -1;
+        int i = 0;
+        foreach (UIElement enfant in _tagsPanel.Children)
+        {
+            if (enfant == _inputBox) continue;
+            if (enfant is Border pill && pill.IsKeyboardFocused) return i;
+            i++;
+        }
+        return -1;
+    }
+
+    // Focalise la pastille d'index donné (roving : elle
+    // devient l'arrêt Tab) et la ramène dans la zone visible.
+    private void FocaliserPastille(int index)
+    {
+        if (_tagsPanel == null) return;
+        int i = 0;
+        foreach (UIElement enfant in _tagsPanel.Children)
+        {
+            if (enfant == _inputBox) continue;
+            if (i == index && enfant is Border pill)
+            {
+                _indexPastilleTabStop = index;
+                ActualiserTabStopsPastilles();
+                pill.Focus();
+                pill.BringIntoView();
+                return;
+            }
+            i++;
+        }
+    }
+
+    // Focalise le champ de saisie avec le curseur à la
+    // position donnée (0 = début, pour revenir aux pastilles
+    // d'une flèche ; fin = continuer la frappe).
+    private void FocaliserSaisie(int curseur)
+    {
+        if (_inputBox == null) return;
+        _inputBox.Focus();
+        _inputBox.CaretIndex = Math.Clamp(curseur, 0, _inputBox.Text.Length);
+    }
+
+    // Après un changement de collection ou un rebuild
+    // (v59, D18) : si une pastille avait le focus avant
+    // (focusAvant >= 0), le focus y revient — même pastille
+    // si elle a survécu (ajout, déplacement), voisine bornée
+    // si elle a été retirée ou remplacée (suivante, sinon
+    // précédente), champ de saisie s'il ne reste aucun tag.
+    // Sans focus pastille avant, rien ne bouge : la frappe
+    // en cours dans le champ n'est jamais interrompue.
+    private void RestaurerFocusPastille(int focusAvant)
+    {
+        if (focusAvant < 0) return;
+        int nombre = NombrePastilles();
+        if (nombre == 0)
+        {
+            FocaliserSaisie(_inputBox?.Text.Length ?? 0);
+            return;
+        }
+        int focalisee = IndexPastilleFocalisee();
+        if (focalisee >= 0)
+        {
+            _indexPastilleTabStop = focalisee;
+            ActualiserTabStopsPastilles();
+            return;
+        }
+        FocaliserPastille(Math.Clamp(focusAvant, 0, nombre - 1));
+    }
+
+    // Retire le tag de la pastille focalisée (Suppr /
+    // Backspace, v59 D18). RemoveAt, pas RemoveTag par
+    // valeur : avec des doublons, c'est la pastille
+    // focalisée qui part, pas la première occurrence. Le
+    // refocus (voisine ou champ) est fait par
+    // SynchroniserPastilles / RebuildTags via
+    // RestaurerFocusPastille.
+    private void RetirerPastilleAuClavier(int index)
+    {
+        if (Tags == null || index < 0 || index >= Tags.Count) return;
+        Tags.RemoveAt(index);
+    }
+
+    // La pastille focalisée devient l'arrêt Tab (roving).
+    private void Pastille_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is Border pill && _tagsPanel != null)
+        {
+            // Index compté comme NombrePastilles (enfants hors
+            // champ), pas l'index brut du panneau.
+            int index = -1;
+            int i = 0;
+            foreach (UIElement enfant in _tagsPanel.Children)
+            {
+                if (enfant == _inputBox) continue;
+                if (ReferenceEquals(enfant, pill)) { index = i; break; }
+                i++;
+            }
+            if (index >= 0)
+            {
+                _indexPastilleTabStop = index;
+                ActualiserTabStopsPastilles();
+            }
+        }
+    }
+
+    // Clavier sur une pastille focalisée (v59, D18) :
+    // flèches = pastille précédente / suivante (suivante
+    // depuis la dernière = retour au champ, curseur en
+    // début) ; Suppr / Backspace = retirer le tag ;
+    // Entrée / F2 / Échap = retour au champ (curseur en
+    // fin). En RightToLeft, gauche et droite sont inversées
+    // (le sens visuel suit l'ordre des pastilles).
+    private void Pastille_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (sender is not Border pill || _tagsPanel == null) return;
+        int index = _tagsPanel.Children.IndexOf(pill);
+        if (index < 0) return;
+        bool rtl = FlowDirection == FlowDirection.RightToLeft;
+        Key precedent = rtl ? Key.Right : Key.Left;
+        Key suivant = rtl ? Key.Left : Key.Right;
+        if (e.Key == precedent)
+        {
+            if (index > 0) FocaliserPastille(index - 1);
+            e.Handled = true;
+        }
+        else if (e.Key == suivant)
+        {
+            if (index < NombrePastilles() - 1) FocaliserPastille(index + 1);
+            else FocaliserSaisie(0);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Delete || e.Key == Key.Back)
+        {
+            e.Handled = true;
+            RetirerPastilleAuClavier(index);
+        }
+        else if (e.Key == Key.Return || e.Key == Key.F2 || e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            FocaliserSaisie(_inputBox?.Text.Length ?? 0);
+        }
+    }
+
+    // Frappe imprimable sur une pastille focalisée (v59,
+    // D18) : retour au champ et le caractère est tapé (à la
+    // sélection courante du champ, comme une vraie frappe) ;
+    // virgule / point-virgule valident le tag en cours,
+    // comme tapés dans le champ. Un caractère de contrôle
+    // ou un dépassement de MaxLength ne fait que redonner
+    // le focus au champ.
+    private void Pastille_PreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (_inputBox == null) return;
+        string texte = e.Text ?? string.Empty;
+        if (texte.Length == 0) return;
+        e.Handled = true;
+        string actuel = _inputBox.Text ?? string.Empty;
+        int debut = Math.Clamp(_inputBox.SelectionStart, 0, actuel.Length);
+        int longueur = Math.Clamp(_inputBox.SelectionLength, 0, actuel.Length - debut);
+        _inputBox.Focus();
+        foreach (char ch in texte)
+            if (char.IsControl(ch)) return;
+        if (texte == "," || texte == ";")
+        {
+            int ajoutes = AddTagsFromText(actuel);
+            if (ajoutes > 0)
+                _inputBox.Text = string.Empty;
+            return;
+        }
+        int max = _inputBox.MaxLength > 0 ? _inputBox.MaxLength : int.MaxValue;
+        if (actuel.Length - longueur + texte.Length > max) return;
+        _inputBox.Text = actuel.Substring(0, debut) + texte + actuel.Substring(debut + longueur);
+        _inputBox.CaretIndex = debut + texte.Length;
+    }
+
     #endregion
 
     #region Champ de saisie : clavier + watermark
 
-    // Entrée ou virgule : le texte devient un (ou plusieurs) tag(s).
+    // Entrée : le texte devient un (ou plusieurs) tag(s) ; la
+    // virgule et le point-virgule sont gérés en
+    // PreviewTextInput (caractère tapé, voir plus bas).
     // Géré en PreviewKeyDown (RA4.3) : on devance le TextBox interne
-    // avant qu'il insère la virgule ou le retour — sinon le caractère
+    // avant qu'il insère le retour — sinon le caractère
     // apparaîtrait dans le champ. Le champ se vide seulement si au
     // moins un tag a été ajouté (sinon le texte reste, pour corriger
     // un doublon ou attendre de la place sous MaxTags).
     // Backspace sur champ vide : enlève le dernier tag (le TextBox
     // de base ne fait rien sur un champ vide, donc pas de double
     // action — mais on reste en Preview pour être sûr de passer avant).
+    // Composition IME en cours (audit v59) : pendant une
+    // composition (japonais, chinois, coréen, touches
+    // mortes), Entrée confirme la conversion et Backspace
+    // édite la composition — nos validations ne doivent pas
+    // les intercepter, sinon le texte composé est perdu et
+    // un tag prématuré part. Suivi par les événements de
+    // composition du champ (début : PreviewTextInputStart ;
+    // validation ou annulation : TextInput ; perte de focus :
+    // remise à faux en ceinture-bretelles).
+    private bool _compositionEnCours;
+
+    private void InputBox_PreviewTextInputStart(object sender, TextCompositionEventArgs e)
+        => _compositionEnCours = true;
+
+    private void InputBox_TextInput(object sender, TextCompositionEventArgs e)
+        => _compositionEnCours = false;
+
+    private void InputBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        => _compositionEnCours = false;
+
     private void InputBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (_inputBox == null) return;
+        if (_compositionEnCours) return;
 
-        if (e.Key == Key.Return || e.Key == Key.OemComma)
+        if (e.Key == Key.Return)
         {
             int ajoutes = AddTagsFromText(_inputBox.Text);
             if (ajoutes > 0)
@@ -2012,18 +2811,43 @@ public class TagBoxCustom : Control
             RemoveTag(Tags[Tags.Count - 1]);
             e.Handled = true;
         }
+        else if (e.Key == (FlowDirection == FlowDirection.RightToLeft ? Key.Right : Key.Left)
+            && _inputBox.SelectionLength == 0 && _inputBox.CaretIndex == 0
+            && NombrePastilles() > 0)
+        {
+            // Vers les pastilles (v59, D18) : curseur en début
+            // de champ (champ vide compris) et pas de sélection
+            // à replier — la flèche « précédent » focalise la
+            // dernière pastille au lieu de ne rien faire. En
+            // RightToLeft, c'est la flèche droite.
+            FocaliserPastille(NombrePastilles() - 1);
+            e.Handled = true;
+        }
     }
 
-    // Point-virgule tapé (v58, W8) : valide le tag en cours,
-    // comme la virgule. Branché sur le caractère réellement tapé
+    // Virgule et point-virgule tapés : valident le tag en
+    // cours. Branché sur le caractère réellement tapé
     // (PreviewTextInput), pas sur la touche physique : sur un
-    // clavier AZERTY, la touche OemSemicolon produit « m » et le
-    // point-virgule vient d'une autre touche — devancer par le
-    // caractère marche sur toutes les dispositions.
+    // clavier AZERTY, la touche OemSemicolon produit « m » et
+    // le point-virgule vient d'une autre touche — devancer
+    // par le caractère marche sur toutes les dispositions
+    // (v58, W8, pour le point-virgule ; audit v59 pour la
+    // virgule, auparavant sur Key.OemComma : Maj+virgule
+    // produit « < » (QWERTY) ou « ? » (AZERTY), que l'ancien
+    // handler avalait en créant un tag au lieu de taper le
+    // caractère).
     private void InputBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
     {
         if (_inputBox == null) return;
-        if (e.Text != ";") return;
+        // Composition IME encore en cours : laisser passer.
+        // TextComposition.Stage est interne à WPF ; le signal
+        // public équivalent est CompositionText non vide
+        // (CompleteComposition déplace le texte composé vers
+        // Text avant de lever PreviewTextInput, sources WPF) :
+        // un séparateur validé par un IME qui compose chaque
+        // frappe valide donc le tag comme une frappe ordinaire.
+        if (e.TextComposition is { CompositionText.Length: > 0 }) return;
+        if (e.Text != ";" && e.Text != ",") return;
         int ajoutes = AddTagsFromText(_inputBox.Text);
         if (ajoutes > 0)
             _inputBox.Text = string.Empty;
@@ -2053,8 +2877,27 @@ public class TagBoxCustom : Control
     private void InputBox_Pasting(object sender, DataObjectPastingEventArgs e)
     {
         if (_inputBox == null) return;
-        if (!e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText)) return;
-        string colle = e.SourceDataObject.GetData(DataFormats.UnicodeText) as string ?? string.Empty;
+        // Presse-papiers hostile ou occupé (audit v59) :
+        // GetDataPresent/GetData peuvent lever (COM
+        // CLIPBRD_E_CANT_OPEN, rendu différé qui échoue,
+        // DataObject consommateur qui lève) — sans garde,
+        // l'exception remonte de la commande Coller et plante
+        // l'hôte. Collage refusé proprement à la place.
+        bool present;
+        string colle;
+        try
+        {
+            present = e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText);
+            colle = present
+                ? e.SourceDataObject.GetData(DataFormats.UnicodeText) as string ?? string.Empty
+                : string.Empty;
+        }
+        catch (Exception)
+        {
+            e.CancelCommand();
+            return;
+        }
+        if (!present) return;
         string actuel = _inputBox.Text ?? string.Empty;
         int debut = Math.Clamp(_inputBox.SelectionStart, 0, actuel.Length);
         int longueurSelection = Math.Clamp(_inputBox.SelectionLength, 0, actuel.Length - debut);
@@ -2273,15 +3116,30 @@ public class TagBoxCustom : Control
 
 /// <summary>
 /// Peer d'accessibilité (UIA) de <see cref="TagBoxCustom"/> :
-/// motif Value sur les tags joints par « , ». SetValue remplace
-/// les tags par ceux de la valeur (séparateurs « , » et « ; »),
-/// en passant par TryAddTag : les règles du contrôle (doublons,
-/// MaxTags) s'appliquent comme à la frappe.
+/// motif Value sur les tags joints par « , » (au plus 5000
+/// tags, chacun plafonné et assaini comme sur sa pastille —
+/// audit v59). SetValue remplace les tags par ceux de la
+/// valeur (séparateurs « , », « ; », tabulations et retours
+/// de ligne, plafonds du collage), en passant par TryAddTag :
+/// les règles du contrôle (doublons, MaxTags) s'appliquent
+/// comme à la frappe.
 /// </summary>
 public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValueProvider
 {
     /// <summary>Crée le peer pour le TagBox donné.</summary>
-    public TagBoxCustomAutomationPeer(TagBoxCustom owner) : base(owner) { }
+    public TagBoxCustomAutomationPeer(TagBoxCustom owner) : base(owner)
+    {
+        owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool ancienReadOnly = !(bool)e.OldValue;
+        bool readOnly = IsReadOnly;
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+    }
 
     private TagBoxCustom Controle => (TagBoxCustom)Owner;
 
@@ -2322,8 +3180,27 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
         catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
     }
 
+    // Enfants visuels (audit UIA 2026-12-05, équipe D) : le
+    // champ de saisie (Edit + Text) et les boutons × des
+    // pastilles (Invoke retire le tag) doivent être
+    // atteignables au lecteur d'écran — avec GetChildrenCore
+    // vide, retirer UN tag précis était impossible en UIA
+    // (seule la réécriture complète par Value restait).
     /// <inheritdoc/>
-    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+    protected override List<AutomationPeer> GetChildrenCore()
+        => UiaHelper.CollecterPeersVisuels(Controle);
+
+    // Focus composite : OnGotKeyboardFocus transfère le
+    // focus au champ de saisie, donc UIElement.Focus() rend
+    // faux et le SetFocusCore de base levait « SetFocusFailed »
+    // après un focus réussi. Le focus UIA va directement au
+    // champ de saisie ; HasKeyboardFocus rapporte le focus
+    // du composite (même convention que NumericUpDown).
+    /// <inheritdoc/>
+    protected override void SetFocusCore() => UiaHelper.FocaliserCible(Controle, Controle.ChampSaisieUIA);
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => Controle.IsKeyboardFocusWithin;
 
     /// <inheritdoc/>
     public bool IsReadOnly => !Controle.IsEnabled;
@@ -2335,12 +3212,10 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        if (Controle.Tags == null) Controle.Tags = new ObservableCollection<string>();
-        else Controle.Tags.Clear();
-        foreach (string morceau in (value ?? string.Empty).Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
-        {
-            string tag = morceau.Trim();
-            if (tag.Length > 0) Controle.TryAddTag(tag);
-        }
+        // ArgumentNullException (audit 2026-12-05) : null
+        // vidait tous les tags en silence (parité
+        // TextBoxAutomationPeer.SetValue).
+        ArgumentNullException.ThrowIfNull(value);
+        Controle.RemplacerTagsUIA(value);
     }
 }

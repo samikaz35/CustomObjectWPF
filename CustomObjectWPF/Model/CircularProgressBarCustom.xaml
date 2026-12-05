@@ -29,8 +29,7 @@
 
     <Style TargetType="{x:Type local:CircularProgressBarCustom}">
         <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
-        <Setter Property="MinWidth" Value="48"/>
-        <Setter Property="MinHeight" Value="48"/>
+        <!-- Audit 2026-12-05 : pas de MinWidth/MinHeight (bloquaient les spinners 16-24 px) ; le ctor pose 120x120 écrasable. -->
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:CircularProgressBarCustom}">

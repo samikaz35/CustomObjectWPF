@@ -28,15 +28,34 @@
          l'ancien template en code — et les trois autres
          propriétés restaient sans effet).
 
-         Trigger titre vide : seul PART_Title est masqué, le bandeau
-         reste (12 px de padding + 8 px de marge) — comportement
-         actuel conservé tel quel (voir rapport du lot 1 v59). -->
+         C2/C3 (audit 2026-12-05) : le conteneur est une Grid
+         2 rangées (Auto bandeau, * contenu) dans un Border
+         qui porte Padding + BorderThickness en TemplateBinding
+         — avant, un StackPanel Margin=12 codé en dur ignorait
+         Padding et mesurait le contenu en hauteur infinie.
+         Le présentateur (rangée *) honore
+         HorizontalContentAlignment/VerticalContentAlignment
+         (défauts du style : Stretch/Top = rendu d'avant).
+         C4 : titre vide = bandeau entier replié (avant, seul
+         le texte était masqué et le bandeau vide gardait
+         12 px de padding + 8 px de marge). -->
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
 
     <Style TargetType="{x:Type local:CardCustom}" BasedOn="{StaticResource {x:Type ContentControl}}">
         <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
         <Setter Property="MinWidth" Value="200"/>
         <Setter Property="MinHeight" Value="100"/>
-        <Setter Property="Content" Value="Card"/>
+        <!-- C6 (audit 2026-12-05) : plus de Setter Content —
+             le designer pose déjà le contenu au dépôt
+             (CustomObjectInitializer, assemblage Design).
+             C2 : Padding par défaut 12 (l'ancien Margin=12
+             du StackPanel, maintenant honoré et réglable).
+             C3 : alignements par défaut = rendu d'avant
+             (contenu étiré en largeur, en haut). -->
+        <Setter Property="Padding" Value="12"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Top"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:CardCustom}">
@@ -46,27 +65,47 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{TemplateBinding CornerRadius}"/>
-                        <StackPanel Margin="12">
-                            <Border x:Name="PART_HeaderBand"
-                                    Background="{TemplateBinding HeaderBackground}"
-                                    CornerRadius="{TemplateBinding CornerRadius}"
-                                    Padding="12,6,12,6" Margin="0,0,0,8">
-                                <TextBlock x:Name="PART_Title"
-                                           Text="{TemplateBinding Title}"
-                                           Foreground="{TemplateBinding TitleForeground}"
-                                           FontSize="{TemplateBinding TitleFontSize}"
-                                           FontWeight="{TemplateBinding TitleFontWeight}"
-                                           Margin="0"/>
-                            </Border>
-                            <ContentPresenter Content="{TemplateBinding Content}"
-                                              ContentTemplate="{TemplateBinding ContentTemplate}"
-                                              ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
-                                              ContentStringFormat="{TemplateBinding ContentStringFormat}"/>
-                        </StackPanel>
+                        <Border BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <Border x:Name="PART_HeaderBand" Grid.Row="0"
+                                        Background="{TemplateBinding HeaderBackground}"
+                                        CornerRadius="{TemplateBinding CornerRadius}"
+                                        Padding="12,6,12,6" Margin="0,0,0,8">
+                                    <TextBlock x:Name="PART_Title"
+                                               Text="{TemplateBinding Title}"
+                                               FontSize="{TemplateBinding TitleFontSize}"
+                                               FontWeight="{TemplateBinding TitleFontWeight}"
+                                               Margin="0">
+                                        <!-- C5 : TitleForeground,
+                                             sinon Foreground (le
+                                             titre suit le thème). -->
+                                        <TextBlock.Foreground>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="TitleForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </TextBlock.Foreground>
+                                    </TextBlock>
+                                </Border>
+                                <ContentPresenter Grid.Row="1"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  Content="{TemplateBinding Content}"
+                                                  ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                                  ContentStringFormat="{TemplateBinding ContentStringFormat}"/>
+                            </Grid>
+                        </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <!-- C4 : pas de titre = pas de bandeau. -->
                         <Trigger Property="Title" Value="">
-                            <Setter TargetName="PART_Title" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="PART_HeaderBand" Property="Visibility" Value="Collapsed"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

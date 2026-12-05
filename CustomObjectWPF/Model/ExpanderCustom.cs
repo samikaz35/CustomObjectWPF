@@ -102,6 +102,58 @@ public class ExpanderCustom : ContentControl
             nameof(Header),
             typeof(object),
             typeof(ExpanderCustom),
+            new PropertyMetadata(null, OnHeaderChanged));
+
+    // Le nom UIA du bouton d'en-tête suit le Header (audit
+    // UIA, équipe B) : sans ce callback, un Header posé
+    // après OnApplyTemplate laissait le bouton focalisé sans
+    // nom pour le lecteur d'écran.
+    private static void OnHeaderChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ExpanderCustom expander) expander.NommerBoutonEnTete();
+    }
+
+    // E3 (audit 2026-12-05) : trio d'affichage de l'en-tête,
+    // parité HeaderedContentControl — avant, un Header non
+    // textuel ne pouvait pas être mis en forme (pas de
+    // template, pas de sélecteur, pas de format). AJOUT
+    // d'API : 3 propriétés nouvelles, compteurs à mettre à
+    // jour au rapport.
+    /// <summary>
+    /// Template d'affichage du Header (comme
+    /// HeaderedContentControl.HeaderTemplate). null (défaut)
+    /// = affichage standard du contenu.
+    /// </summary>
+    public static readonly DependencyProperty HeaderTemplateProperty =
+        DependencyProperty.Register(
+            nameof(HeaderTemplate),
+            typeof(DataTemplate),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Sélecteur de template du Header (comme
+    /// HeaderedContentControl.HeaderTemplateSelector).
+    /// null (défaut) = pas de sélecteur.
+    /// </summary>
+    public static readonly DependencyProperty HeaderTemplateSelectorProperty =
+        DependencyProperty.Register(
+            nameof(HeaderTemplateSelector),
+            typeof(DataTemplateSelector),
+            typeof(ExpanderCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Format d'affichage du Header quand c'est une valeur
+    /// formatable (comme
+    /// HeaderedContentControl.HeaderStringFormat). null
+    /// (défaut) = pas de format.
+    /// </summary>
+    public static readonly DependencyProperty HeaderStringFormatProperty =
+        DependencyProperty.Register(
+            nameof(HeaderStringFormat),
+            typeof(string),
+            typeof(ExpanderCustom),
             new PropertyMetadata(null));
 
     /// <summary>
@@ -147,13 +199,19 @@ public class ExpanderCustom : ContentControl
             typeof(ExpanderCustom),
             new PropertyMetadata(null));
 
-    /// <summary>Identifie la propriété de dépendance HeaderForeground.</summary>
+    /// <summary>
+    /// Couleur du titre de l'en-tête. null (défaut, E9
+    /// audit 2026-12-05) = Foreground de l'expandeur (le
+    /// titre suit le thème) ; avant, le noir codé en dur
+    /// restait noir sur fond sombre. Posée, elle prime
+    /// (MultiBinding FirstNonNullBrush dans le template).
+    /// </summary>
     public static readonly DependencyProperty HeaderForegroundProperty =
         DependencyProperty.Register(
             nameof(HeaderForeground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(null));
 
     /// <summary>Identifie la propriété de dépendance HeaderFontSize.</summary>
     public static readonly DependencyProperty HeaderFontSizeProperty =
@@ -197,14 +255,17 @@ public class ExpanderCustom : ContentControl
             new PropertyMetadata(ExpandDirection.Down, OnExpandDirectionChanged));
 
     /// <summary>
-    /// Couleur de la flèche (▸/▾/▴). Défaut : noir.
+    /// Couleur de la flèche (▸/▾/▴). null (défaut, E9 audit
+    /// 2026-12-05) = HeaderForeground, sinon Foreground —
+    /// la flèche suit le titre et le thème. Posée, elle
+    /// prime (MultiBinding FirstNonNullBrush).
     /// </summary>
     public static readonly DependencyProperty ArrowColorProperty =
         DependencyProperty.Register(
             nameof(ArrowColor),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(null));
 
     /// <summary>
     /// Marge du contenu déplié (autour du contenu, dans l'expandeur).
@@ -215,7 +276,15 @@ public class ExpanderCustom : ContentControl
             nameof(ContentPadding),
             typeof(Thickness),
             typeof(ExpanderCustom),
-            new PropertyMetadata(new Thickness(0, 8, 0, 0)));
+            new PropertyMetadata(new Thickness(0, 8, 0, 0), OnContentPaddingChanged));
+
+    private static void OnContentPaddingChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // E8 : la marge du présentateur est posée en code
+        // (retournée en mode Up), donc un changement de
+        // ContentPadding doit repasser par RefreshDirection.
+        if (d is ExpanderCustom expander) expander.RefreshDirection();
+    }
 
     /// <summary>Identifie la propriété de dépendance CornerRadius.</summary>
     public static readonly DependencyProperty CornerRadiusProperty =
@@ -223,7 +292,28 @@ public class ExpanderCustom : ContentControl
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(ExpanderCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), OnCornerRadiusChanged, CoerceCornerRadius));
+
+    // Garde géométrique des rayons (X3, audit 2026-12-05 —
+    // même garde que DividerCustom.CoerceCornerRadius, RA5.8).
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon) =>
+        double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+
+    private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        // E12 : les coins du bandeau sont posés en code
+        // (haut seulement en Down déplié, bas seulement en
+        // Up déplié, pleins replié).
+        if (d is ExpanderCustom expander) expander.RefreshHeaderCorners();
+    }
 
     /// <summary>
     /// Lueur autour de l'expandeur. Défaut : false (pas de lueur).
@@ -236,7 +326,7 @@ public class ExpanderCustom : ContentControl
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
     /// <summary>
-    /// Portée de la lueur (flou, en px). Défaut : 12.
+    /// Portée de la lueur (flou, en px). Défaut : 20.
     /// </summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
@@ -343,13 +433,18 @@ public class ExpanderCustom : ContentControl
     {
         if (d is ExpanderCustom expander)
         {
+            // E7 (audit 2026-12-05) : ordre visuel -> UIA ->
+            // événement routé. Un client d'accessibilité qui
+            // réagit au PropertyChanged UIA voit déjà l'état
+            // visuel à jour, et un handler Expanded/Collapsed
+            // qui interroge UIA voit l'état annoncé.
             expander.RefreshExpanded();
+            expander.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
             if (!SilentUpdate.IsSilent)
             {
                 expander.RaiseEvent(new RoutedEventArgs(
                     (bool)e.NewValue ? ExpandedEvent : CollapsedEvent, expander));
             }
-            expander.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
         }
     }
 
@@ -418,6 +513,33 @@ public class ExpanderCustom : ContentControl
         set => SetValue(HeaderProperty, value);
     }
 
+    /// <summary>Template d'affichage du Header. null (défaut) = affichage standard.</summary>
+    [Category("Données")]
+    [Description("Template d'affichage du Header. null (défaut) = affichage standard.")]
+    public DataTemplate? HeaderTemplate
+    {
+        get => (DataTemplate?)GetValue(HeaderTemplateProperty);
+        set => SetValue(HeaderTemplateProperty, value);
+    }
+
+    /// <summary>Sélecteur de template du Header. null (défaut) = pas de sélecteur.</summary>
+    [Category("Données")]
+    [Description("Sélecteur de template du Header. null (défaut) = pas de sélecteur.")]
+    public DataTemplateSelector? HeaderTemplateSelector
+    {
+        get => (DataTemplateSelector?)GetValue(HeaderTemplateSelectorProperty);
+        set => SetValue(HeaderTemplateSelectorProperty, value);
+    }
+
+    /// <summary>Format d'affichage du Header. null (défaut) = pas de format.</summary>
+    [Category("Données")]
+    [Description("Format d'affichage du Header. null (défaut) = pas de format.")]
+    public string? HeaderStringFormat
+    {
+        get => (string?)GetValue(HeaderStringFormatProperty);
+        set => SetValue(HeaderStringFormatProperty, value);
+    }
+
     /// <summary>Couleur du bandeau derrière l'en-tête.</summary>
     [Category("Apparence")]
     [Description("Couleur du bandeau derrière l'en-tête.")]
@@ -445,11 +567,12 @@ public class ExpanderCustom : ContentControl
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
-    /// <summary>HeaderForeground.</summary>
+    /// <summary>Couleur du titre de l'en-tête. null (défaut) = Foreground.</summary>
     [Category("Apparence")]
-    public Brush HeaderForeground
+    [Description("Couleur du titre de l'en-tête. null (défaut) = Foreground.")]
+    public Brush? HeaderForeground
     {
-        get => (Brush)GetValue(HeaderForegroundProperty);
+        get => (Brush?)GetValue(HeaderForegroundProperty);
         set => SetValue(HeaderForegroundProperty, value);
     }
 
@@ -488,12 +611,12 @@ public class ExpanderCustom : ContentControl
         set => SetValue(ExpandDirectionProperty, value);
     }
 
-    /// <summary>Couleur de la flèche (▸/▾/▴).</summary>
+    /// <summary>Couleur de la flèche (▸/▾/▴). null (défaut) = HeaderForeground, sinon Foreground.</summary>
     [Category("Apparence")]
-    [Description("Couleur de la flèche (▸/▾/▴).")]
-    public Brush ArrowColor
+    [Description("Couleur de la flèche (▸/▾/▴). null (défaut) = HeaderForeground, sinon Foreground.")]
+    public Brush? ArrowColor
     {
-        get => (Brush)GetValue(ArrowColorProperty);
+        get => (Brush?)GetValue(ArrowColorProperty);
         set => SetValue(ArrowColorProperty, value);
     }
 
@@ -603,6 +726,17 @@ public class ExpanderCustom : ContentControl
 
     #region Constructeur
 
+    // Foreground suit le thème, avec retombée lisible sans
+    // thème (X2, audit 2026-12-05 : ThemeForegroundFallback,
+    // Common.cs — même patron que CheckBoxCustom). Remplace
+    // l'ancien SetValue(Foreground, Black) local.
+    private readonly ThemeForegroundFallback _themeForeground;
+
+    // X4 (audit 2026-12-05) : pinceau de bordure par défaut
+    // partagé et gelé, une seule instance pour tous les
+    // expandeurs.
+    private static readonly Brush BordureParDefaut = PinceauHelper.Gele("#FFABADB3");
+
     /// <summary>ExpanderCustom().</summary>
     public ExpanderCustom()
     {
@@ -614,14 +748,14 @@ public class ExpanderCustom : ContentControl
         // reprend le dessus, un Setter de Style non — l'héritage du
         // Foreground clair de la fenêtre écraserait un SetCurrentValue).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetValue(ForegroundProperty, Media.Brushes.Black);
+        _themeForeground = new ThemeForegroundFallback(this);
         // Bordure par défaut (audit Bordure v58) : gris #FFABADB3,
         // épaisseur 1 (RA5.7, comme les autres contrôles). Avant,
         // aucun défaut n'était posé (BorderBrush null, épaisseur
         // 0) : aucune bordure visible tant que l'application n'en
         // posait pas une, alors que l'Expander de WPF montre sa
         // bordure par défaut. Posés en SetCurrentValue (RA5.3).
-        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
+        SetCurrentValue(BorderBrushProperty, BordureParDefaut);
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         // L'arrêt Tab, c'est l'en-tête (le bouton interne), pas le
         // contrôle entier (nouveau v56, comme l'Expander de WPF :
@@ -652,19 +786,117 @@ public class ExpanderCustom : ContentControl
 
     // Accessibilité (UIA) : lève le changement d'état
     // ouvert/fermé pour les clients d'accessibilité.
+    // FromElement (pas CreatePeerForElement) : parité avec
+    // Expander.OnIsExpandedChanged de base — créer le peer
+    // ici le matérialisait à chaque bascule dès qu'un client
+    // écoutait n'importe quel PropertyChanged, même sans
+    // jamais interroger cet Expander.
     private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
             etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
             estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
+
+    // Nom UIA de l'en-tête, résolution unique partagée par le
+    // peer (GetNameCore) et le nom du bouton focalisé :
+    // AutomationProperties.Name, sinon le nom de
+    // l'étiquette LabeledBy (gardé), sinon le texte du
+    // Header résolu gardé (marqueurs d'accès retirés pour
+    // une chaîne, comme les peers de base). Jamais le
+    // Content : ExpanderCustom est un ContentControl, et le
+    // GetPlainText de base nommait l'Expander par son
+    // contenu (« Contenu » devenait le nom, Header ignoré).
+    internal string NomEnTeteUIA()
+    {
+        string nom = AutomationProperties.GetName(this);
+        if (!string.IsNullOrEmpty(nom)) return nom;
+        try
+        {
+            AutomationPeer? etiquette = AutomationProperties.GetLabeledBy(this) is { } elementEtiquette
+                ? UIElementAutomationPeer.CreatePeerForElement(elementEtiquette) : null;
+            string nomEtiquette = etiquette?.GetName() ?? string.Empty;
+            if (!string.IsNullOrEmpty(nomEtiquette)) return nomEtiquette;
+        }
+        catch
+        {
+            // Étiquette hostile : repli Header ci-dessous.
+        }
+        object? header = Header;
+        if (header == null) return string.Empty;
+        return header is string texte
+            ? RetirerMarqueursAcces(texte)
+            : ComboBoxCustom.ResoudreTexteAffiche(header, null);
+    }
+
+    // Nomme le bouton d'en-tête focalisé (audit UIA, équipe
+    // B) : son Content est un Grid (présentateur + flèche),
+    // donc son peer de base rend un nom vide — au Tab, le
+    // lecteur d'écran annonçait « bouton » sans libellé
+    // (TransmettreNomUia ne transmet que le Name posé par
+    // l'app sur l'Expander, pas le Header). SetCurrentValue
+    // par-dessus le Binding de TransmettreNomUia : un
+    // AutomationProperties.Name posé ou retiré après coup
+    // re-déclenche ce nommage via OnPropertyChanged, et le
+    // Binding continue de transmettre HelpText/LabeledBy.
+    private void NommerBoutonEnTete()
+    {
+        if (_headerButton == null) return;
+        _headerButton.SetCurrentValue(
+            AutomationProperties.NameProperty, NomEnTeteUIA());
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == AutomationProperties.NameProperty
+            || e.Property == AutomationProperties.LabeledByProperty)
+            NommerBoutonEnTete();
+        // E8 : la marge de l'hôte de contenu dérive de
+        // Padding (héritée de Control, pas de callback à la
+        // déclaration) — même patron que ButtonCustom.
+        if (e.Property == PaddingProperty)
+            RefreshDirection();
+    }
+
+    // Équivalent gardé de AccessText.RemoveAccessKeyMarker
+    // (interne à WPF, sources relues) : seul le premier
+    // marqueur d'accès simple est retiré, puis « __ »
+    // devient un « _ » littéral.
+    private static string RetirerMarqueursAcces(string texte)
+    {
+        int debut = 0;
+        int index = -1;
+        while (debut < texte.Length)
+        {
+            int candidat = texte.IndexOf('_', debut);
+            if (candidat == -1) break;
+            if (candidat + 1 < texte.Length && texte[candidat + 1] != '_')
+            {
+                index = candidat;
+                break;
+            }
+            debut = candidat + 2;
+        }
+        if (index >= 0 && index < texte.Length - 1)
+            texte = texte.Remove(index, 1);
+        return texte.Replace("__", "_");
     }
 
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        _themeForeground.Refresh();
+        // E10 (audit 2026-12-05) : si l'ancien bouton
+        // d'en-tête avait le focus clavier, le nouveau le
+        // reprend — sans ça, une réapplication de template
+        // (changement de Style/Template) perdait le focus
+        // dans le vide.
+        bool enteteAvaitFocus = _headerButton?.IsKeyboardFocused == true;
 
         // On se désabonne d'abord (sécurité si le template est réappliqué).
         if (_headerButton != null)
@@ -678,6 +910,10 @@ public class ExpanderCustom : ContentControl
         _headerBand = GetTemplateChild("PART_HeaderBand") as Controls.Border;
         _headerFocusBorder = GetTemplateChild("PART_HeaderFocusBorder") as Controls.Border;
         _headerButton = GetTemplateChild("PART_HeaderButton") as Controls.Button;
+        // Nom UIA du composite transmis au bouton d'en-tête
+        // focalisé (audit UIA 2026-12-05, équipe D).
+        UiaHelper.TransmettreNomUia(_headerButton);
+        NommerBoutonEnTete();
         _contentHost = GetTemplateChild("PART_ContentHost") as Controls.Border;
         _contentPresenter = GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter;
         _arrowText = GetTemplateChild("PART_ArrowText") as Controls.TextBlock;
@@ -697,19 +933,39 @@ public class ExpanderCustom : ContentControl
         RefreshDirection();
         AttachBadge(rootGrid);
         RefreshBadge();
+        if (enteteAvaitFocus && _headerButton != null)
+            Keyboard.Focus(_headerButton);
     }
+
+    // Bouton d'en-tête pour le peer UIA (SetFocus /
+    // HasKeyboardFocus, audit UIA 2026-12-05 équipe D).
+    internal Controls.Button? BoutonEnteteUIA => _headerButton;
+
+    // Vrai quand le fallback pré-template a posé l'effet
+    // Néon sur le contrôle lui-même (harmonisation B11/C7,
+    // audit 2026-12-05 : même défaut que Button/Card).
+    private bool _effectFallbackPose;
 
     private void RefreshNeon()
     {
         if (_glowBorder != null)
         {
             NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
-            Effect = null; // pas de double lueur : elle est sur la couche interne
+            // On ne retire l'effet du contrôle que si le
+            // fallback l'y a posé (ClearValue restaure la
+            // valeur de Style/défaut, un Effect consommateur
+            // n'est plus effacé).
+            if (_effectFallbackPose)
+            {
+                ClearValue(EffectProperty);
+                _effectFallbackPose = false;
+            }
         }
         else
         {
             // Template pas encore appliqué (constructeur) : fallback temporaire
             NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+            _effectFallbackPose = Neon;
         }
     }
 
@@ -724,15 +980,22 @@ public class ExpanderCustom : ContentControl
     // ne fait que l'attacher et la rafraîchir.
     private Controls.Border? _badge;
 
-    // Attache la pastille (créée une seule fois) à la grille racine
-    // du template. Si le template est réappliqué, on la rattache à
-    // la nouvelle grille : Children.Add la détache de l'ancienne.
+    // Attache la pastille à la grille racine du template.
+    // E1 (audit 2026-12-05, critique) : Children.Add sur un
+    // élément déjà parenté à une AUTRE grille lève
+    // InvalidOperationException (« already has a parent »)
+    // — l'ancien code réutilisait la pastille et crashait
+    // à la réapplication du template. Patron Button/Card :
+    // pastille recréée quand la grille change (l'ancienne
+    // part avec l'ancien arbre visuel).
     private void AttachBadge(Grid? rootGrid)
     {
         if (rootGrid == null) return;
-        if (_badge == null) _badge = BadgeHelper.CreateBadge();
-        if (_badge.Parent == rootGrid) return;
-        rootGrid.Children.Add(_badge);
+        if (_badge == null || _badge.Parent != rootGrid)
+        {
+            _badge = BadgeHelper.CreateBadge();
+            rootGrid.Children.Add(_badge);
+        }
         // La pastille couvre toute la grille (pas juste la cellule
         // 0,0) : son coin est celui du contrôle entier.
         Controls.Grid.SetRowSpan(_badge, Math.Max(1, rootGrid.RowDefinitions.Count));
@@ -776,6 +1039,11 @@ public class ExpanderCustom : ContentControl
     private void OnHeaderGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (_headerFocusBorder == null) return;
+        // E10 : GotKeyboardFocus bulle depuis les descendants
+        // — un focus posé sur un élément interactif DANS le
+        // Header (bouton imbriqué) ne doit pas allumer la
+        // bordure de focus de l'en-tête.
+        if (!ReferenceEquals(e.NewFocus, _headerButton)) return;
         _headerFocusBorder.Visibility =
             InputManager.Current.MostRecentInputDevice is KeyboardDevice
                 ? Visibility.Visible
@@ -784,6 +1052,9 @@ public class ExpanderCustom : ContentControl
 
     private void OnHeaderLostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
+        // E10 : symétrique — seuls les départs depuis le
+        // bouton d'en-tête lui-même éteignent la bordure.
+        if (!ReferenceEquals(e.OldFocus, _headerButton)) return;
         if (_headerFocusBorder != null)
             _headerFocusBorder.Visibility = Visibility.Collapsed;
     }
@@ -792,6 +1063,11 @@ public class ExpanderCustom : ContentControl
     // callback du DP) met à jour le contenu et la flèche.
     private void OnHeaderClick(object sender, RoutedEventArgs e)
     {
+        // E2 (audit 2026-12-05) : Click bulle — un bouton
+        // imbriqué dans le Header voyait son clic basculer
+        // aussi l'expandeur. Seul le clic du bouton d'en-tête
+        // lui-même bascule.
+        if (!ReferenceEquals(e.Source, _headerButton)) return;
         // SetCurrentValue : le clic met à jour la source du
         // Binding TwoWay au lieu de le détruire (RA2.5).
         SetCurrentValue(IsExpandedProperty, !IsExpanded);
@@ -799,42 +1075,114 @@ public class ExpanderCustom : ContentControl
 
     private void RefreshExpanded()
     {
-        if (_contentPresenter == null || _arrowText == null || _contentHost == null) return;
-
-        // Le contenu apparaît / disparaît. On cache aussi l'hôte :
-        // sans ça, sa marge (12 px en bas) laisserait du vide sous
+        // E6 (audit 2026-12-05) : gardes indépendantes par
+        // partie — un template sans PART_ArrowText (ou sans
+        // hôte) bascule quand même le contenu, au lieu de
+        // sortir avant tout rendu.
+        // E11 : avant de replier, un focus clavier dans le
+        // contenu replié partirait dans le vide (élément
+        // Collapsed focalisé) — il revient sur l'en-tête.
+        if (!IsExpanded && _contentHost != null && _headerButton != null
+            && Keyboard.FocusedElement is DependencyObject focus
+            && EstDescendant(_contentHost, focus))
+        {
+            Keyboard.Focus(_headerButton);
+        }
+        // Le contenu apparaît / disparaît. On cache aussi
+        // l'hôte : sans ça, sa marge laisserait du vide sous
         // l'en-tête quand c'est replié.
-        _contentPresenter.Visibility = IsExpanded ? Visibility.Visible : Visibility.Collapsed;
-        _contentHost.Visibility = IsExpanded ? Visibility.Visible : Visibility.Collapsed;
-
+        if (_contentPresenter != null)
+            _contentPresenter.Visibility = IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        if (_contentHost != null)
+            _contentHost.Visibility = IsExpanded ? Visibility.Visible : Visibility.Collapsed;
         // Flèche : ▸ replié, ▾ déplié vers le bas, ▴ déplié vers le haut.
-        _arrowText.Text = IsExpanded
-            ? (ExpandDirection == ExpandDirection.Up ? "▴" : "▾")
-            : "▸";
+        if (_arrowText != null)
+        {
+            _arrowText.Text = IsExpanded
+                ? (ExpandDirection == ExpandDirection.Up ? "▴" : "▾")
+                : "▸";
+        }
+        RefreshHeaderCorners();
+    }
+
+    // Vrai si l'élément est le descendant (ou l'ancêtre
+    // lui-même) dans l'arbre visuel/logique — gardé pour
+    // les éléments de texte non visuels (leçon round 5).
+    private static bool EstDescendant(DependencyObject ancetre, DependencyObject? element)
+    {
+        DependencyObject? courant = element;
+        while (courant != null)
+        {
+            if (ReferenceEquals(courant, ancetre)) return true;
+            courant = courant is Visual or Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return false;
+    }
+
+    // E12 (audit 2026-12-05) : coins du bandeau d'en-tête.
+    // Déplié Down : coins du haut seulement (le bas du
+    // bandeau touche le contenu) ; déplié Up : coins du bas
+    // seulement ; replié : les quatre coins (le bandeau EST
+    // le contrôle). La bordure de focus suit les mêmes
+    // coins. Posés en code (plus de TemplateBinding dans le
+    // XAML pour ces deux parties).
+    private void RefreshHeaderCorners()
+    {
+        CornerRadius cr = CornerRadius;
+        CornerRadius coins;
+        if (!IsExpanded)
+            coins = cr;
+        else if (ExpandDirection == ExpandDirection.Up)
+            coins = new CornerRadius(0, 0, cr.BottomRight, cr.BottomLeft);
+        else
+            coins = new CornerRadius(cr.TopLeft, cr.TopRight, 0, 0);
+        if (_headerBand != null) _headerBand.CornerRadius = coins;
+        if (_headerFocusBorder != null) _headerFocusBorder.CornerRadius = coins;
     }
 
     private void RefreshDirection()
     {
-        if (_headerBand == null || _contentHost == null) return;
-
-        // Down (défaut) : l'en-tête en haut (rangée 0), le contenu en
-        // dessous (rangée 1). Up : l'inverse, le contenu se déplie
-        // vers le haut.
-        int headerRow = ExpandDirection == ExpandDirection.Up ? 1 : 0;
-        int contentRow = ExpandDirection == ExpandDirection.Up ? 0 : 1;
-        _headerBand.SetValue(Controls.Grid.RowProperty, headerRow);
-        _contentHost.SetValue(Controls.Grid.RowProperty, contentRow);
-
-        // ContentPadding.Top (8 par défaut) est l'espace entre l'en-tête
-        // et le contenu en mode Down, mais l'espace extérieur en mode Up :
-        // on compense ici pour garder 12 px dehors et 8 px entre
-        // l'en-tête et le contenu dans les deux sens.
-        _contentHost.Margin = ExpandDirection == ExpandDirection.Up
-            ? new Thickness(12, 4, 12, 8)
-            : new Thickness(12, 0, 12, 12);
-
+        bool up = ExpandDirection == ExpandDirection.Up;
+        // E6 : gardes indépendantes par partie.
+        // Down (défaut) : l'en-tête en haut (rangée 0), le
+        // contenu en dessous (rangée 1). Up : l'inverse.
+        if (_headerBand != null)
+            Controls.Grid.SetRow(_headerBand, up ? 1 : 0);
+        if (_contentHost != null)
+        {
+            Controls.Grid.SetRow(_contentHost, up ? 0 : 1);
+            // E8 (audit 2026-12-05) : marge de l'hôte dérivée
+            // de Padding (défaut du style : 12 partout) au
+            // lieu des littéraux 12/4/8. Down : (L,0,R,B) —
+            // le haut est l'espace d'entre-deux, porté par
+            // ContentPadding. Up : (L,T,R,0).
+            _contentHost.Margin = up
+                ? new Thickness(Padding.Left, Padding.Top, Padding.Right, 0)
+                : new Thickness(Padding.Left, 0, Padding.Right, Padding.Bottom);
+        }
+        if (_contentPresenter != null)
+        {
+            // ContentPadding est l'espace ENTRE l'en-tête et
+            // le contenu : en Up, ses côtés haut/bas sont
+            // retournés pour que le 8 px reste entre les deux
+            // (avant, la compensation vivait dans les
+            // littéraux de la marge de l'hôte : 4+8=12 dehors,
+            // 8 entre). Composantes non finies = 0.
+            Thickness cp = ContentPadding;
+            _contentPresenter.Margin = up
+                ? new Thickness(ComposanteSaine(cp.Left), ComposanteSaine(cp.Bottom),
+                                ComposanteSaine(cp.Right), ComposanteSaine(cp.Top))
+                : new Thickness(ComposanteSaine(cp.Left), ComposanteSaine(cp.Top),
+                                ComposanteSaine(cp.Right), ComposanteSaine(cp.Bottom));
+        }
+        RefreshHeaderCorners();
         RefreshExpanded(); // la flèche dépend de la direction
     }
+
+    private static double ComposanteSaine(double valeur) =>
+        double.IsFinite(valeur) ? valeur : 0;
 
     #endregion
 
@@ -898,29 +1246,57 @@ public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     public override object? GetPattern(PatternInterface patternInterface) =>
         patternInterface == PatternInterface.ExpandCollapse ? this : base.GetPattern(patternInterface);
 
-    // Un peer ne doit jamais lever sur un objet consommateur
-    // hostile (TPL-05) : le GetNameCore de base passe par
-    // GetPlainText, qui appelle Content.ToString() sans garde
-    // (ExpanderCustom est un ContentControl). Repli gardé :
-    // le texte du Header, résolu par la résolution gardée du
-    // ComboBox (getter/ToString hostiles → chaîne vide) —
-    // c'est aussi le nom qu'annonce le peer de l'Expander de
-    // base (texte de l'en-tête).
+    // Nom = NomEnTeteUIA du contrôle (Name posé, étiquette,
+    // sinon texte du Header gardé). L'ordre précédent
+    // essayait d'abord le GetNameCore de base : pour un
+    // ContentControl, GetPlainText rend Content.ToString()
+    // — un Content chaîne nommait l'Expander par son
+    // contenu et le Header était ignoré (audit UIA, équipe
+    // B ; TPL-05 ne couvrait que le Content hostile, qui
+    // lève). Le peer de l'Expander de base nomme par
+    // l'en-tête, jamais par le contenu.
     /// <inheritdoc/>
-    protected override string GetNameCore()
+    protected override string GetNameCore() => Controle.NomEnTeteUIA();
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
     {
-        try
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        List<AutomationPeer> enfants;
+        try { enfants = base.GetChildrenCore(); }
+        catch { enfants = UiaHelper.CollecterPeersVisuels(Controle); }
+        // Miroir de ExpanderAutomationPeer.GetChildrenCore de
+        // base : les événements du bouton d'en-tête (focus,
+        // Invoke) sont sourcés comme venant de l'Expander —
+        // sans ça, l'événement de focus partait sur le bouton
+        // seul et les clients qui suivent l'Expander ne
+        // voyaient pas le focus arriver.
+        if (Controle.BoutonEnteteUIA is { } bouton)
         {
-            string nom = base.GetNameCore();
-            if (!string.IsNullOrEmpty(nom)) return nom;
+            foreach (AutomationPeer enfant in enfants)
+            {
+                if (enfant is FrameworkElementAutomationPeer peerBouton
+                    && ReferenceEquals(peerBouton.Owner, bouton))
+                {
+                    peerBouton.EventsSource = this;
+                    break;
+                }
+            }
         }
-        catch
-        {
-            // Repli Header ci-dessous.
-        }
-        object? header = Controle.Header;
-        if (header == null) return string.Empty;
-        return header as string ?? ComboBoxCustom.ResoudreTexteAffiche(header, null);
+        return enfants;
     }
 
     /// <inheritdoc/>
@@ -929,6 +1305,23 @@ public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         try { return base.GetHelpTextCore(); }
         catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
     }
+
+    // Focus composite (audit UIA 2026-12-05, équipe D) :
+    // l'Expander n'est pas focusable (Focusable = false,
+    // l'arrêt Tab est le bouton d'en-tête) — le SetFocusCore
+    // de base levait donc toujours « SetFocusFailed », et
+    // IsKeyboardFocusable annonçait faux sur un groupe dont
+    // l'en-tête se tabule. Miroir de
+    // ExpanderAutomationPeer (sources WPF) : SetFocus va au
+    // bouton d'en-tête, HasKeyboardFocus rapporte son focus.
+    /// <inheritdoc/>
+    protected override void SetFocusCore() => UiaHelper.FocaliserCible(Controle, Controle.BoutonEnteteUIA);
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => Controle.BoutonEnteteUIA?.IsKeyboardFocused == true;
+
+    /// <inheritdoc/>
+    protected override bool IsKeyboardFocusableCore() => UiaHelper.EstFocusableClavier(Controle.BoutonEnteteUIA);
 
     /// <inheritdoc/>
     public ExpandCollapseState ExpandCollapseState => Controle.IsExpanded
@@ -939,13 +1332,15 @@ public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     public void Expand()
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.IsExpanded = true;
+        // SetCurrentValue : un Binding TwoWay sur IsExpanded
+        // survit à l'Expand UIA (RA2.5).
+        Controle.SetCurrentValue(ExpanderCustom.IsExpandedProperty, true);
     }
 
     /// <inheritdoc/>
     public void Collapse()
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.IsExpanded = false;
+        Controle.SetCurrentValue(ExpanderCustom.IsExpandedProperty, false);
     }
 }

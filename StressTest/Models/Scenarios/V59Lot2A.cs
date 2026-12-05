@@ -5,6 +5,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using CustomObjectWPF.Model;
 
@@ -511,5 +512,106 @@ public sealed class L2A05SuiviDeplacementRetrait : ScenarioBase
             "Toast : suivi non reparti après ré-ajout");
         toast.IsOpen = false;
         await ctx.PomperAsync();
+    }
+}
+
+// =====================================================================
+// L2A-06 — SearchBox : DropDownOpened / DropDownClosed (D14)
+// =====================================================================
+public sealed class L2A06SearchBoxDropDownEvenements : ScenarioBase
+{
+    public override string Id => "L2A-06";
+    public override string Groupe => "Lot 2A v59";
+    public override string Titre => "SearchBox : frappe -> DropDownOpened, choix et Échap -> DropDownClosed, pose directe, SilentUpdate, Bubble";
+    public override string Controle => "SearchBoxCustom";
+    public override string Description =>
+        "Événements DropDownOpened/DropDownClosed du SearchBoxCustom (décision D14, audit 2e ronde, " +
+        "même patron qu'AutoCompleteBoxCustom : levés par le callback d'IsDropDownOpen, Bubble). " +
+        "Frappe qui ouvre les suggestions -> DropDownOpened (1) ; Entrée qui choisit -> DropDownClosed (1) " +
+        "et SuggestionChosen ; réouverture puis Échap -> Opened (2) / Closed (2), texte inchangé ; " +
+        "pose directe IsDropDownOpen vrai/faux -> 3/3 ; ouverture sous SilentUpdate -> aucun événement " +
+        "(garde du patron), fermeture hors scope -> Closed (4). Un handler sur le panneau parent reçoit " +
+        "les mêmes événements (Bubble).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var recherche = new SearchBoxCustom
+        {
+            Width = 320,
+            ItemsSource = new List<string> { "Rapport.docx", "Budget.xlsx", "Photo.png", "Notes.txt" }
+        };
+        panneau.Children.Add(recherche);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        int ouvertures = 0, fermetures = 0, choix = 0;
+        int ouverturesParent = 0, fermeturesParent = 0;
+        recherche.DropDownOpened += (_, _) => ouvertures++;
+        recherche.DropDownClosed += (_, _) => fermetures++;
+        recherche.SuggestionChosen += (_, _) => choix++;
+        panneau.AddHandler(SearchBoxCustom.DropDownOpenedEvent, new RoutedEventHandler((_, _) => ouverturesParent++));
+        panneau.AddHandler(SearchBoxCustom.DropDownClosedEvent, new RoutedEventHandler((_, _) => fermeturesParent++));
+
+        // Frappe : le filtre ouvre la liste.
+        recherche.Focus();
+        recherche.Text = "Rap";
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Journal($"SearchBox frappe : ouvert={recherche.IsDropDownOpen}, événements {ouvertures}/{fermetures}");
+        ctx.Verifier(recherche.IsDropDownOpen && ouvertures == 1 && fermetures == 0,
+            $"SearchBox frappe : ouvert={recherche.IsDropDownOpen}, DropDownOpened={ouvertures}, DropDownClosed={fermetures}, attendu ouvert/1/0");
+
+        // Choix par Entrée : ferme et lève SuggestionChosen.
+        ValAide.LeverTouche(recherche, Key.Down, preview: true);
+        ValAide.LeverTouche(recherche, Key.Enter, preview: true);
+        await ctx.PomperAsync();
+        ctx.Journal($"SearchBox choix : texte « {recherche.Text} », ouvert={recherche.IsDropDownOpen}, événements {ouvertures}/{fermetures}, choix={choix}");
+        ctx.Verifier(!recherche.IsDropDownOpen && fermetures == 1 && choix == 1,
+            $"SearchBox choix : ouvert={recherche.IsDropDownOpen}, DropDownClosed={fermetures}, SuggestionChosen={choix}, attendu fermé/1/1");
+        ctx.VerifierEgal("Rapport.docx", recherche.Text, "SearchBox choix : texte rempli par la suggestion");
+
+        // Réouverture puis Échap : ferme sans changer le texte.
+        recherche.Text = "Bud";
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Verifier(recherche.IsDropDownOpen && ouvertures == 2,
+            $"SearchBox réouverture : ouvert={recherche.IsDropDownOpen}, DropDownOpened={ouvertures}, attendu ouvert/2");
+        ValAide.LeverTouche(recherche, Key.Escape, preview: true);
+        await ctx.PomperAsync();
+        ctx.Journal($"SearchBox Échap : texte « {recherche.Text} », ouvert={recherche.IsDropDownOpen}, événements {ouvertures}/{fermetures}");
+        ctx.Verifier(!recherche.IsDropDownOpen && fermetures == 2,
+            $"SearchBox Échap : ouvert={recherche.IsDropDownOpen}, DropDownClosed={fermetures}, attendu fermé/2");
+        ctx.VerifierEgal("Bud", recherche.Text, "SearchBox Échap : texte inchangé");
+
+        // Pose directe : tous les chemins passent par le callback du DP.
+        recherche.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        recherche.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(ouvertures == 3 && fermetures == 3,
+            $"SearchBox pose directe : événements {ouvertures}/{fermetures}, attendu 3/3");
+
+        // SilentUpdate : l'ouverture silencieuse ne lève rien
+        // (garde du patron AutoCompleteBoxCustom) ; la fermeture
+        // hors scope lève DropDownClosed normalement.
+        using (SilentUpdate.Begin())
+        {
+            recherche.IsDropDownOpen = true;
+        }
+        await ctx.PomperAsync();
+        ctx.Verifier(recherche.IsDropDownOpen && ouvertures == 3,
+            $"SearchBox SilentUpdate : ouvert={recherche.IsDropDownOpen}, DropDownOpened={ouvertures}, attendu ouvert/3 (aucun événement)");
+        recherche.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(fermetures == 4,
+            $"SearchBox fermeture après ouverture silencieuse : DropDownClosed={fermetures}, attendu 4");
+
+        // Bubble : le parent a reçu les mêmes événements.
+        ctx.Journal($"SearchBox Bubble parent : {ouverturesParent}/{fermeturesParent} (instance {ouvertures}/{fermetures})");
+        ctx.Verifier(ouverturesParent == ouvertures && fermeturesParent == fermetures,
+            $"SearchBox Bubble : parent {ouverturesParent}/{fermeturesParent}, instance {ouvertures}/{fermetures}, attendu égalité");
     }
 }

@@ -395,7 +395,7 @@ public class SegmentedControlCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(new CornerRadius(10), OnLayoutChanged));
+            new PropertyMetadata(new CornerRadius(10), OnLayoutChanged, CoerceCornerRadius));
 
     /// <summary>
     /// L'espacement entre deux segments, en px. Défaut : 0 = collés
@@ -425,6 +425,38 @@ public class SegmentedControlCustom : Control
     private static void OnLayoutChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is SegmentedControlCustom control) control.RebuildSegments();
+    }
+
+    // Gardes géométriques (audit exhaustif 2026-12-05, même motif
+    // que SliderCustom/RangeSliderCustom, RA5.8) : un rayon non
+    // fini donnait une géométrie NaN sur les Border des segments ;
+    // ImageSize / ImageSpacing non finis ou négatifs (binding
+    // depuis des données) donnaient une taille d'image illisible
+    // et une marge NaN (Thickness refuse NaN : le binding de
+    // marge échouait en silence). Non fini -> défaut, négatif -> 0.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+    {
+        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+    }
+
+    private static object CoerceImageSize(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 20.0;
+    }
+
+    private static object CoerceImageSpacing(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 8.0;
     }
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
@@ -474,7 +506,7 @@ public class SegmentedControlCustom : Control
             nameof(ImageSize),
             typeof(double),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(20.0, OnLayoutChanged));
+            new PropertyMetadata(20.0, OnLayoutChanged, CoerceImageSize));
 
     /// <summary>
     /// Écart horizontal entre l'image et le texte, en px, quand un
@@ -488,7 +520,7 @@ public class SegmentedControlCustom : Control
             nameof(ImageSpacing),
             typeof(double),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(8.0, OnLayoutChanged));
+            new PropertyMetadata(8.0, OnLayoutChanged, CoerceImageSpacing));
 
     /// <summary>
     /// Texte de la pastille (contrat badge v38, comme le Néon).
@@ -547,13 +579,29 @@ public class SegmentedControlCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgeChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgeChanged, CoerceBadgeBorderThickness));
 
 
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is SegmentedControlCustom control) control.RefreshBadge();
     }
+
+    // Garde géométrique (audit exhaustif 2026-12-05, même garde
+    // que ListBoxCustom, RA5.8) : Border.BorderThickness refuse
+    // les composantes négatives, NaN et infinies ; la valeur
+    // effective est bornée par côté (non fini -> 0, sinon
+    // [0, 10000]) au lieu de laisser un NaN relisible par l'app.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
 
     #endregion
 
@@ -915,9 +963,14 @@ public class SegmentedControlCustom : Control
 
     private int IndexOfItem(object? item)
     {
+        // EgalSur (audit exhaustif 2026-12-05) : Equals statique
+        // non gardé — un item dont Equals lève (données hostiles)
+        // plantait OnSelectedItemChangedInternal / RebuildItems,
+        // la même famille que TPL-05. ComboBoxCustom passe déjà
+        // par BornesSecurite.EgalSur (RA5.8).
         for (int i = 0; i < _items.Count; i++)
         {
-            if (Equals(_items[i], item)) return i;
+            if (BornesSecurite.EgalSur(_items[i], item)) return i;
         }
         return -1;
     }
@@ -1093,7 +1146,7 @@ public class SegmentedControlCustom : Control
         object? oldItem = SelectedItem;
         object? newItem = _items[clamped];
 
-        if (clamped == oldIndex && Equals(oldItem, newItem))
+        if (clamped == oldIndex && BornesSecurite.EgalSur(oldItem, newItem))
         {
             RefreshSelection();
             return;
@@ -1113,7 +1166,7 @@ public class SegmentedControlCustom : Control
         RefreshSelection();
         LeverEvenementsSelectionUia(oldIndex, clamped);
 
-        if (!SilentUpdate.IsSilent && !Equals(oldItem, newItem))
+        if (!SilentUpdate.IsSilent && !BornesSecurite.EgalSur(oldItem, newItem))
         {
             RaiseEvent(new SelectionChangedEventArgs(
                 Selector.SelectionChangedEvent,
@@ -1188,12 +1241,44 @@ public class SegmentedControlCustom : Control
     }
 
     // Peer du segment visuel d'un index (v59, UIA), null si
-    // l'index est hors des segments construits.
+    // l'index est hors des segments construits. Avant
+    // l'application du template (client UIA qui interroge un
+    // contrôle détaché ou pas encore mesuré), les segments
+    // n'existent pas : GetSelection rendait vide alors que
+    // SelectedIndex vaut 0. Un ApplyTemplate gardé
+    // matérialise les segments — les peers de base font de
+    // même (le peer RichTextBox résout son style à la
+    // demande, UIA-08).
     internal AutomationPeer? PeerSegmentUia(int index)
     {
+        if (_segmentBorders.Count == 0 && _items.Count > 0)
+        {
+            try { ApplyTemplate(); }
+            catch
+            {
+                // Template absent ou fautif : repli null.
+            }
+        }
         if (index < 0 || index >= _segmentBorders.Count) return null;
         return UIElementAutomationPeer.CreatePeerForElement(_segmentBorders[index]);
     }
+
+    // Le segment visuel est-il encore celui de l'index
+    // (audit UIA, équipe B) ? RebuildSegments recrée les
+    // SegmentBorder à chaque reconstruction : un peer gardé
+    // par un client UIA pointe une Border détachée dont
+    // l'index désigne maintenant un autre item. Sans cette
+    // garde, Select() sur le peer périmé sélectionnait le
+    // nouvel item à cet index, et IsSelected/GetName
+    // lisaient l'état du nouvel item.
+    internal bool SegmentEstActuel(int index, Border segment) =>
+        index >= 0 && index < _segmentBorders.Count
+        && ReferenceEquals(_segmentBorders[index], segment)
+        && segment.Parent != null;
+
+    // Nombre de segments pour SizeOfSet (UIA).
+    internal int NombreSegmentsUIA =>
+        _segmentBorders.Count > 0 ? _segmentBorders.Count : _items.Count;
 
     // Lève les événements de sélection UIA (Selection du
     // conteneur + IsSelected des deux segments touchés). Gardé
@@ -1202,27 +1287,47 @@ public class SegmentedControlCustom : Control
     // SilentUpdate (ils décrivent l'état, pas l'interaction).
     private void LeverEvenementsSelectionUia(int oldIndex, int newIndex)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool propriete = AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged);
+        bool elementChoisi = AutomationPeer.ListenerExists(AutomationEvents.SelectionItemPatternOnElementSelected);
+        if (!propriete && !elementChoisi) return;
         AutomationPeer? ancien = PeerSegmentUia(oldIndex);
         AutomationPeer? nouveau = PeerSegmentUia(newIndex);
-        if (FrameworkElementAutomationPeer.FromElement(this) is SegmentedControlCustomAutomationPeer peer)
+        if (propriete)
         {
-            peer.RaisePropertyChangedEvent(
-                SelectionPatternIdentifiers.SelectionProperty,
-                ancien != null ? new IRawElementProviderSimple[] { peer.FournisseurDe(ancien) } : Array.Empty<IRawElementProviderSimple>(),
-                nouveau != null ? new IRawElementProviderSimple[] { peer.FournisseurDe(nouveau) } : Array.Empty<IRawElementProviderSimple>());
+            if (FrameworkElementAutomationPeer.FromElement(this) is SegmentedControlCustomAutomationPeer peer)
+            {
+                peer.RaisePropertyChangedEvent(
+                    SelectionPatternIdentifiers.SelectionProperty,
+                    ancien != null ? new IRawElementProviderSimple[] { peer.FournisseurDe(ancien) } : Array.Empty<IRawElementProviderSimple>(),
+                    nouveau != null ? new IRawElementProviderSimple[] { peer.FournisseurDe(nouveau) } : Array.Empty<IRawElementProviderSimple>());
+            }
+            ancien?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, true, false);
+            nouveau?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, false, true);
         }
-        ancien?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, true, false);
-        nouveau?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, false, true);
+        // SelectionItemPatternOnElementSelected (audit UIA,
+        // équipe B) : l'événement que RaiseSelectionEvents de
+        // base lève pour le nouvel élément sélectionné — les
+        // lecteurs d'écran s'en servent pour annoncer le
+        // changement sans relire IsSelected partout.
+        if (elementChoisi)
+            nouveau?.RaiseAutomationEvent(AutomationEvents.SelectionItemPatternOnElementSelected);
     }
 
     // Signale aux clients UIA que l'arbre des segments a été
-    // reconstruit (items ajoutés/retirés).
+    // reconstruit (items ajoutés/retirés). InvalidatePeer
+    // plutôt que RaiseAutomationEvent(StructureChanged) :
+    // RaiseAutomationEvent crée un AutomationEventArgs
+    // générique, alors que StructureChanged exige un
+    // StructureChangedEventArgs (type de changement +
+    // RuntimeId) — l'événement partait mal formé.
+    // InvalidatePeer poste UpdatePeer, et UpdateSubtree
+    // lève les StructureChanged corrects par diff d'enfants
+    // (même chemin que la base).
     private void LeverStructureUia()
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)) return;
-        if (FrameworkElementAutomationPeer.FromElement(this) is SegmentedControlCustomAutomationPeer peer)
-            peer.RaiseAutomationEvent(AutomationEvents.StructureChanged);
+        if (!AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)
+            && !AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();
     }
 
     /// <summary>OnApplyTemplate().</summary>
@@ -1528,7 +1633,9 @@ public class SegmentedControlCustom : Control
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            double ecart = parameter is double nombre ? Math.Max(0.0, nombre) : 0.0;
+            // IsFinite (audit exhaustif 2026-12-05) : Math.Max(0, NaN)
+            // rend NaN, et Thickness(NaN) fait échouer le binding.
+            double ecart = parameter is double nombre && double.IsFinite(nombre) ? Math.Max(0.0, nombre) : 0.0;
             return value is ImageSource ? new Thickness(ecart, 0, 0, 0) : new Thickness(0);
         }
 
@@ -1547,6 +1654,15 @@ public class SegmentedControlCustom : Control
 
         if (Orientation == Orientation.Horizontal)
         {
+            // RTL (audit exhaustif 2026-12-05) : le Grid miroir
+            // les colonnes — le segment 0 est à DROITE, ses coins
+            // extérieurs sont ses coins droits.
+            if (FlowDirection == FlowDirection.RightToLeft)
+            {
+                if (index == 0) return new CornerRadius(0, rayon.TopRight, rayon.BottomRight, 0);
+                if (index == count - 1) return new CornerRadius(rayon.TopLeft, 0, 0, rayon.BottomLeft);
+                return new CornerRadius(0);
+            }
             if (index == 0) return new CornerRadius(rayon.TopLeft, 0, 0, rayon.BottomLeft);
             if (index == count - 1) return new CornerRadius(0, rayon.TopRight, rayon.BottomRight, 0);
             return new CornerRadius(0);
@@ -1716,7 +1832,18 @@ public class SegmentedControlCustom : Control
 
         int count = _items.Count;
         int courant = SelectedIndex;
-        switch (e.Key)
+        // RTL (audit exhaustif 2026-12-05) : en horizontal
+        // droite-à-gauche, les colonnes du Grid se miroirent
+        // (segment 0 à droite) — Left doit donc AVANCER et
+        // Right RECULER, comme le Slider de base (SliderGesture
+        // inverse Left/Right en RTL, sources WPF). Up/Down
+        // gardent leur sens dans les deux orientations.
+        bool rtlHorizontal = Orientation == Orientation.Horizontal
+            && FlowDirection == FlowDirection.RightToLeft;
+        Key touche = e.Key;
+        if (rtlHorizontal && touche == Key.Left) touche = Key.Right;
+        else if (rtlHorizontal && touche == Key.Right) touche = Key.Left;
+        switch (touche)
         {
             case Key.Left:
             case Key.Up:
@@ -1794,10 +1921,68 @@ public class SegmentedControlCustomAutomationPeer : FrameworkElementAutomationPe
     protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
 
     /// <inheritdoc/>
+    protected override string GetLocalizedControlTypeCore()
+        // Type Custom sans ceci = « custom » annoncé
+        // (audit UIA 2026-12-05, équipe D) ; libellé
+        // localisé par la Language héritée.
+        => StringTable.Get("Segmented_Type", "segmented control", null, _owner.Language.IetfLanguageTag);
+
+    /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        string name = AutomationProperties.GetName(_owner);
-        return string.IsNullOrEmpty(name) ? _owner.NomSegmentUia(_owner.SelectedIndex) : name;
+        // Chaîne de nom de la base gardée (audit UIA
+        // 2026-12-05, équipe D) : Name, puis étiquette
+        // LabeledBy — l'ancienne forme ne lisait que Name
+        // et annonçait le segment choisi comme nom même
+        // quand l'app avait posé une étiquette.
+        try
+        {
+            string nom = base.GetNameCore();
+            if (!string.IsNullOrEmpty(nom)) return nom;
+        }
+        catch
+        {
+            // Repli segment ci-dessous.
+        }
+        return _owner.NomSegmentUia(_owner.SelectedIndex);
+    }
+
+    /// <inheritdoc/>
+    protected override AutomationOrientation GetOrientationCore() =>
+        _owner.Orientation == Orientation.Horizontal
+            ? AutomationOrientation.Horizontal
+            : AutomationOrientation.Vertical;
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // Les segments sont les seuls enfants interactifs :
+        // la marche visuelle de base exposait aussi le
+        // TextBlock de la pastille de badge (créée en code,
+        // donc élément de contrôle UIA) comme un texte
+        // orphelin sous le groupe. Même patron que le peer
+        // Toast (seul le bouton X est exposé).
+        var enfants = new List<AutomationPeer>();
+        for (int i = 0; i < _owner.NombreSegmentsUIA; i++)
+        {
+            AutomationPeer? peer = _owner.PeerSegmentUia(i);
+            if (peer != null) enfants.Add(peer);
+        }
+        return enfants;
     }
 
     /// <inheritdoc/>
@@ -1878,12 +2063,103 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
     /// <inheritdoc/>
     protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.RadioButton;
 
+    // Peer périmé (audit UIA, équipe B) : après
+    // RebuildSegments, ce peer pointe une Border détachée.
+    // Les lectures et actions rendent ElementNotAvailable —
+    // le client re-interroge l'arbre — au lieu de lire ou
+    // sélectionner le nouvel item à cet index. Miroir des
+    // peers d'items de base, dont les Cores lèvent
+    // ElementNotAvailable hors arbre d'automatisation.
+    private bool EstActuel => Owner is Border segment && _owner.SegmentEstActuel(_index, segment);
+
+    private void ExigerActuel()
+    {
+        if (!EstActuel) throw new ElementNotAvailableException();
+    }
+
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        string name = AutomationProperties.GetName(Owner);
-        return string.IsNullOrEmpty(name) ? _owner.NomSegmentUia(_index) : name;
+        ExigerActuel();
+        // Chaîne de nom de la base gardée (Name, LabeledBy,
+        // texte du segment) ; repli sur le nom résolu du
+        // segment (audit UIA 2026-12-05, équipe D).
+        try
+        {
+            string nom = base.GetNameCore();
+            if (!string.IsNullOrEmpty(nom)) return nom;
+        }
+        catch
+        {
+            // Repli segment ci-dessous.
+        }
+        return _owner.NomSegmentUia(_index);
     }
+
+    /// <inheritdoc/>
+    protected override AutomationOrientation GetOrientationCore() =>
+        _owner.Orientation == Orientation.Horizontal
+            ? AutomationOrientation.Horizontal
+            : AutomationOrientation.Vertical;
+
+    // PositionInSet/SizeOfSet (audit UIA, équipe B) : les
+    // lecteurs d'écran annoncent « 2 sur 3 » pour un groupe
+    // radio — ce peer (FrameworkElement, pas Item) rendait
+    // -1/-1, l'annonce de position manquait.
+    /// <inheritdoc/>
+    protected override int GetPositionInSetCore()
+    {
+        ExigerActuel();
+        return _index + 1;
+    }
+
+    /// <inheritdoc/>
+    protected override int GetSizeOfSetCore()
+    {
+        ExigerActuel();
+        return _owner.NombreSegmentsUIA;
+    }
+
+    // Même garde AccessKey que les peers de contrôle
+    // (AccessKeyPressed lève le handler du consommateur
+    // pendant la lecture UIA) ; item virtualisé hors
+    // arbre = ElementNotAvailable, comme les autres Cores.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore() =>
+        // Contenu purement présentationnel (texte déjà porté
+        // par le nom du segment, image décorative ou portée
+        // par SegmentedItem.Text) : les TextBlock/Image
+        // créés en code exposaient un Text enfant doublant le
+        // nom du RadioButton.
+        new List<AutomationPeer>();
+
+    // Focus virtuel du segment (audit UIA 2026-12-05,
+    // équipe D) : le segment (Border) n'est pas focusable —
+    // le contrôle est l'unique arrêt Tab et les flèches
+    // changent la sélection. Sans ces surcharges, le
+    // SetFocusCore de base levait « SetFocusFailed » sur un
+    // RadioButton annoncé focalisable par son type, et
+    // HasKeyboardFocus restait faux pendant la navigation
+    // aux flèches. Convention groupe radio : SetFocus
+    // sélectionne et focalise le contrôle ; le segment
+    // choisi porte le focus virtuel.
+    /// <inheritdoc/>
+    protected override void SetFocusCore() => Select();
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => IsSelected && _owner.IsKeyboardFocused;
+
+    /// <inheritdoc/>
+    protected override bool IsKeyboardFocusableCore()
+        => _owner.IsEnabled && _owner.IsVisible && _owner.Focusable;
 
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)
@@ -1895,7 +2171,14 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
 
     // ISelectionItemProvider
     /// <summary>Vrai si ce segment est le segment actif (SelectionItem).</summary>
-    public bool IsSelected => _owner.SelectedIndex == _index;
+    public bool IsSelected
+    {
+        get
+        {
+            ExigerActuel();
+            return _owner.SelectedIndex == _index;
+        }
+    }
 
     /// <summary>Peer du contrôle conteneur (SelectionItem).</summary>
     public IRawElementProviderSimple SelectionContainer
@@ -1918,6 +2201,7 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
     /// <summary>Sélectionne ce segment (SelectionItem).</summary>
     public void Select()
     {
+        ExigerActuel();
         if (!_owner.IsEnabled) throw new ElementNotEnabledException();
         _owner.Focus();
         _owner.SetCurrentValue(SegmentedControlCustom.SelectedIndexProperty, _index);
@@ -1927,8 +2211,12 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
     public void AddToSelection() => Select();
 
     /// <summary>Refusé : un segment reste toujours actif (SelectionItem).</summary>
-    public void RemoveFromSelection() =>
+    public void RemoveFromSelection()
+    {
+        ExigerActuel();
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
         throw new InvalidOperationException("SegmentedControlCustom always has a selected segment.");
+    }
 
     // IInvokeProvider
     /// <summary>Active ce segment : le sélectionne (Invoke).</summary>

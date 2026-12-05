@@ -34,6 +34,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_ContentPanel", Type = typeof(StackPanel))]
 [TemplatePart(Name = "PART_CheckBoxBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_OptionMark", Type = typeof(Path))]
+[TemplatePart(Name = "PART_IndeterminateMark", Type = typeof(System.Windows.Shapes.Rectangle))]
 [TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
 public class CheckBoxCustom : Controls.CheckBox
 {
@@ -81,7 +82,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(new CornerRadius(0)));
+            new PropertyMetadata(new CornerRadius(0), null, CoerceCornerRadius));
 
     /// <summary>Identifie la propriété de dépendance BorderHover.</summary>
     public static readonly DependencyProperty BorderHoverProperty =
@@ -212,7 +213,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
 
     #endregion
 
@@ -417,6 +418,38 @@ public class CheckBoxCustom : Controls.CheckBox
         }
     }
 
+    // Garde géométrique (audit exhaustif 2026-12-05, même garde
+    // que ListBoxCustom, RA5.8) : Border.BorderThickness refuse
+    // les composantes négatives, NaN et infinies ; la valeur
+    // effective est bornée par côté (non fini -> 0, sinon
+    // [0, 10000]) au lieu de laisser un NaN relisible par l'app.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+
+    // Garde géométrique des rayons (audit exhaustif 2026-12-05,
+    // même garde que SliderCustom.CoerceCornerRadius, RA5.8) :
+    // chaque coin non fini ou négatif devient 0.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+    {
+        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+    }
+
     // Note : CheckColor et BorderHover sont des bindings dynamiques
     // dans le template XAML (Model/CheckBoxCustom.xaml) : aucun
     // callback n'a besoin de reconstruire quoi que ce soit.
@@ -534,5 +567,33 @@ public class CheckBoxCustomAutomationPeer : CheckBoxAutomationPeer
     {
         try { return base.GetHelpTextCore(); }
         catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // La marche visuelle de base
+        // (UIElementAutomationPeer.iterate) crée le peer de
+        // chaque enfant visuel sans garde : un enfant du
+        // contenu consommateur dont OnCreateAutomationPeer
+        // lève faisait échouer GetChildrenCore, donc
+        // UpdateSubtree à chaque layout. Repli gardé enfant
+        // par enfant (audit UIA, équipe B).
+        try { return base.GetChildrenCore(); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

@@ -348,7 +348,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
 
 
     #endregion
@@ -519,6 +519,22 @@ public class ToggleSwitchCustom : Controls.CheckBox
             toggle.RefreshBadge();
         }
     }
+
+    // Garde géométrique (audit exhaustif 2026-12-05, même garde
+    // que ListBoxCustom, RA5.8) : Border.BorderThickness refuse
+    // les composantes négatives, NaN et infinies ; la valeur
+    // effective est bornée par côté (non fini -> 0, sinon
+    // [0, 10000]) au lieu de laisser un NaN relisible par l'app.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
 
     #endregion
 
@@ -912,5 +928,33 @@ public class ToggleSwitchCustomAutomationPeer : CheckBoxAutomationPeer
     {
         try { return base.GetHelpTextCore(); }
         catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // La marche visuelle de base
+        // (UIElementAutomationPeer.iterate) crée le peer de
+        // chaque enfant visuel sans garde : un enfant du
+        // contenu consommateur dont OnCreateAutomationPeer
+        // lève faisait échouer GetChildrenCore, donc
+        // UpdateSubtree à chaque layout. Repli gardé enfant
+        // par enfant (audit UIA, équipe B).
+        try { return base.GetChildrenCore(); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

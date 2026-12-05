@@ -15,9 +15,13 @@
          dans ButtonCustom.cs) :
            PART_RootGrid         : Grid racine (badge ajouté en code)
            PART_GlowBorder       : Border fond/bordure (porte le Néon)
-           PART_ContentPanel     : StackPanel icône + texte (marges
-                                   et ordre pilotés en code,
-                                   RefreshIconPosition)
+           PART_ContentPanel     : Grid icône + texte, 2 colonnes
+                                   (Auto icône, * présentateur ;
+                                   marges et colonnes pilotées en
+                                   code, RefreshIconPosition — B6 :
+                                   le présentateur reçoit une
+                                   mesure finie et les alignements
+                                   de contenu sont honorés)
            PART_IconImage        : Image de l'icône (Source teintée
                                    en code, RefreshIconColor)
            PART_ContentPresenter : texte du bouton
@@ -38,24 +42,42 @@
     <Style TargetType="{x:Type local:ButtonCustom}" BasedOn="{StaticResource {x:Type Button}}">
         <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
         <Setter Property="MinWidth" Value="75"/>
-        <Setter Property="Content" Value="Button"/>
+        <!-- B10 (audit 2026-12-05) : plus de Setter Content
+             ici — le designer pose déjà « Button » au dépôt
+             (CustomObjectInitializer, assemblage Design) et
+             le Setter du style imposait un contenu à tout
+             bouton créé en code sans contenu. -->
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ButtonCustom}">
-                    <Grid x:Name="PART_RootGrid">
+                    <!-- B1 : l'échelle du clic (0.97) est posée
+                         en code sur cette grille, origine au
+                         centre — le RenderTransform du
+                         contrôle reste au consommateur. -->
+                    <Grid x:Name="PART_RootGrid" RenderTransformOrigin="0.5,0.5">
                         <Border x:Name="PART_GlowBorder"
                                 Background="{TemplateBinding Background}"
                                 CornerRadius="{TemplateBinding CornerRadius}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"/>
-                        <StackPanel x:Name="PART_ContentPanel" Orientation="Horizontal"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Image x:Name="PART_IconImage"
+                        <Grid x:Name="PART_ContentPanel">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Image x:Name="PART_IconImage" Grid.Column="0"
                                    Width="{TemplateBinding IconWidth}" Height="{TemplateBinding IconWidth}"
                                    Stretch="Uniform" VerticalAlignment="Center"/>
-                            <ContentPresenter x:Name="PART_ContentPresenter"
-                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </StackPanel>
+                            <!-- B5 : RecognizesAccessKey — les
+                                 mnémoniques (Alt+lettre) du
+                                 contenu fonctionnent comme sur
+                                 un Button de base. B6 :
+                                 alignements de contenu honorés. -->
+                            <ContentPresenter x:Name="PART_ContentPresenter" Grid.Column="1"
+                                              RecognizesAccessKey="True"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Grid>
                         <Ellipse x:Name="PART_LoadingSpinner" Width="16" Height="16"
                                  HorizontalAlignment="Center" VerticalAlignment="Center"
                                  Visibility="Collapsed" StrokeThickness="2" StrokeDashArray="12,38"
@@ -94,17 +116,22 @@
                                     </MultiBinding>
                                 </Setter.Value>
                             </Setter>
-                            <!-- Setter sans TargetName : la cible est le
-                                 contrôle lui-même ; TemplatedParent y
-                                 vaut null (GetTemplatedParent(cible)) et
-                                 la liaison échouait en silence (repli
-                                 noir toujours). Self désigne le
-                                 contrôle (audit round 5, même famille
-                                 que TPL-02). -->
-                            <Setter Property="Foreground">
+                            <!-- B2 (audit 2026-12-05) : le setter
+                                 cible le présentateur, pas le
+                                 contrôle — le Foreground local
+                                 du contrôle (valeur locale,
+                                 rang 3) battait le setter de
+                                 trigger (rang 5/6) et le texte
+                                 restait noir sur fond sombre.
+                                 Le présentateur n'a pas de
+                                 Foreground local : le trigger
+                                 gagne. TextElement.Foreground
+                                 est la propriété héritable que
+                                 le texte du contenu lit. -->
+                            <Setter TargetName="PART_ContentPresenter" Property="TextElement.Foreground">
                                 <Setter.Value>
                                     <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
-                                        <Binding Path="SelectedForeground" RelativeSource="{RelativeSource Self}"/>
+                                        <Binding Path="SelectedForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
                                         <Binding Source="{x:Static Brushes.Black}"/>
                                     </MultiBinding>
                                 </Setter.Value>

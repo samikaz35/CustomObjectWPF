@@ -95,7 +95,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_EditBox", Type = typeof(TextBox))]
 [TemplatePart(Name = "PART_EditWatermark", Type = typeof(TextBlock))]
 [TemplatePart(Name = "PART_Popup", Type = typeof(Popup))]
-[TemplatePart(Name = "PART_ListBox", Type = typeof(ListBox))]
+[TemplatePart(Name = "PART_ListBox", Type = typeof(ListeSuggestions))]
 public class ComboBoxCustom : Control
 {
     // v59 : le template vit en XAML (Model/ComboBoxCustom.xaml,
@@ -345,7 +345,11 @@ public class ComboBoxCustom : Control
 
     private static void OnEditableChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ComboBoxCustom combo) combo.RefreshEditable();
+        if (d is ComboBoxCustom combo)
+        {
+            combo.RefreshEditable();
+            combo.InvaliderPeerUIA();
+        }
     }
 
     /// <summary>
@@ -1548,6 +1552,17 @@ public class ComboBoxCustom : Control
                 oldItem == null ? new List<object>() : new List<object> { oldItem },
                 newItem == null ? new List<object>() : new List<object> { newItem }));
         }
+        // Événements UIA de sélection (audit UIA 2026-12-05,
+        // équipe D) : le motif Selection du peer doit
+        // annoncer le changement aux clients d'accessibilité
+        // comme le Selector de base le fait depuis son
+        // callback de sélection — y compris sous SilentUpdate
+        // (l'état effectif a changé, le client relit l'état).
+        if (elementChange || indexChange)
+        {
+            (FrameworkElementAutomationPeer.FromElement(this) as ComboBoxCustomAutomationPeer)
+                ?.LeverChangementSelectionUIA(ancienIndex, newIndex);
+        }
     }
 
     private void OnItemsSourceChangedInternal(
@@ -1954,7 +1969,13 @@ public class ComboBoxCustom : Control
         {
             if (source is System.Collections.IList list)
             {
-                for (int i = 0; i < list.Count; i++) items.Add(list[i]);
+                // Count lu UNE fois (audit exhaustif 2026-12-05) :
+                // relu à chaque tour, un Count hostile qui grandit
+                // à chaque lecture rendait la boucle infinie (gel
+                // de l'UI, aucun catch ne l'attrape). Un indexeur
+                // qui lève reste absorbé par le catch ci-dessous.
+                int compte = list.Count;
+                for (int i = 0; i < compte; i++) items.Add(list[i]);
             }
             else
             {
@@ -2225,6 +2246,7 @@ public class ComboBoxCustom : Control
                     (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, c));
             }
             c.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
+            c.InvaliderPeerUIA();
         }
     }
 
@@ -2232,6 +2254,8 @@ public class ComboBoxCustom : Control
     {
         if (d is ComboBoxCustom c)
         {
+            if (c._listBox is ListeSuggestions listeSuggestions)
+                listeSuggestions.CheminAffichage = c.DisplayMemberPath;
             c.RefreshDisplayText();
         }
     }
@@ -2271,16 +2295,33 @@ public class ComboBoxCustom : Control
         if (item == null) return string.Empty;
         try
         {
-            if (!string.IsNullOrEmpty(displayMemberPath))
-            {
-                object? value = GetPathValue(item, displayMemberPath);
-                return value?.ToString() ?? string.Empty;
-            }
-            return item.ToString() ?? string.Empty;
+            return ResoudreValeurAffiche(item, displayMemberPath)?.ToString() ?? string.Empty;
         }
         catch
         {
             return string.Empty;
+        }
+    }
+
+    // Valeur brute d'affichage (audit exhaustif 2026-12-05) :
+    // la même résolution gardée que ResoudreTexteAffiche, mais
+    // l'objet résolu plutôt que son texte — le template gardé
+    // de ListBoxCustom / TabControlCustom applique
+    // ItemStringFormat à la VALEUR (comme le Binding natif de
+    // DisplayMemberPath), pas à sa chaîne déjà convertie (un
+    // format « {0:0.00} » doit arrondir le nombre).
+    internal static object? ResoudreValeurAffiche(object? item, string? displayMemberPath)
+    {
+        if (item == null) return null;
+        try
+        {
+            return !string.IsNullOrEmpty(displayMemberPath)
+                ? GetPathValue(item, displayMemberPath)
+                : item;
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -2659,10 +2700,13 @@ public class ComboBoxCustom : Control
 
     // Accessibilité (UIA) : lève le changement de valeur pour les
     // clients d'accessibilité, seulement si un client écoute.
+    // FromElement (audit 2026-12-05) : ne pas créer le peer
+    // pour un contrôle qu'aucun client n'a encore visité
+    // (parité RangeBaseAutomationPeer).
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
     }
 
@@ -2671,11 +2715,25 @@ public class ComboBoxCustom : Control
     private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
             etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
             estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
     }
+
+    // Accessibilité (UIA, audit 2026-12-05) : les enfants du
+    // peer changent quand la liste s'ouvre/ferme, quand
+    // IsEditable bascule et quand le template est (ré)appliqué
+    // — invalider le peer pour que les clients relisent
+    // l'arbre (précédent ProgressBar.OnIsIndeterminateChanged).
+    private void InvaliderPeerUIA()
+        => FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();
+
+    // Accessibilité (UIA) : parties exposées comme enfants
+    // du peer (champ d'édition en mode éditable, liste
+    // ouverte) — voir GetChildrenCore du peer.
+    internal UIElement? PartieEditionUIA => _editBox;
+    internal UIElement? PartieListeUIA => _listBox;
 
     // Accessibilité (UIA) : texte exposé par le motif Value — le
     // texte tapé en mode éditable, sinon le texte affiché de
@@ -2696,19 +2754,156 @@ public class ComboBoxCustom : Control
         // affiché égale la valeur demandée.
         foreach (object? item in _itemsCache)
         {
-            if (item != null && GetDisplayText(item) == texte)
+            // OrdinalIgnoreCase (audit 2026-12-05) : le filtre
+            // de frappe compare sans casse ; l'égalité
+            // ordinale refusait en UIA un texte que le champ
+            // accepte (« pomme » pour « Pomme »).
+            if (item != null && string.Equals(GetDisplayText(item), texte, StringComparison.OrdinalIgnoreCase))
             {
-                SelectedItem = item;
+                // SetCurrentValue (audit exhaustif 2026-12-05) :
+                // les wrappers CLR posent en SetValue, ce qui
+                // DÉTRUISAIT un Binding TwoWay sur SelectedItem /
+                // Text dès qu'un client UIA réglait la valeur —
+                // tout le reste du contrôle pose en
+                // SetCurrentValue (RA2.5).
+                SetCurrentValue(SelectedItemProperty, item);
                 return true;
             }
         }
         if (IsEditable)
         {
-            Text = texte;
+            SetCurrentValue(TextProperty, texte);
             return true;
         }
         return false;
     }
+
+    // --- Accessibilité (UIA) : items du motif Selection
+    // (audit UIA 2026-12-05, équipe D). Les items sont des
+    // données : leurs peers sont virtuels (un par index du
+    // cache matérialisé gardé), comme les ItemAutomationPeer
+    // du Selector de base. Toutes les lectures passent par
+    // _itemsCache (jamais ItemsSource brut) et la résolution
+    // gardée ResoudreTexteAffiche : un item hostile
+    // (getter/ToString/GetHashCode qui lève) ne peut pas
+    // faire échouer un appel UIA.
+
+    /// <summary>Nombre d'items matérialisés (UIA).</summary>
+    internal int NombreItemsUIA => _itemsCache.Count;
+
+    /// <summary>Item du cache à l'index donné, ou null (UIA).</summary>
+    internal object? ItemUIA(int index)
+        => index >= 0 && index < _itemsCache.Count ? _itemsCache[index] : null;
+
+    /// <summary>
+    /// Index de l'item dans le cache, résolu par référence
+    /// (l'index connu est validé, sinon balayage par
+    /// référence) ; -1 si l'item a disparu (UIA).
+    /// </summary>
+    internal int IndexItemUIA(object? item, int indiceConnu)
+    {
+        if (item == null) return -1;
+        if (indiceConnu >= 0 && indiceConnu < _itemsCache.Count
+            && ReferenceEquals(_itemsCache[indiceConnu], item))
+            return indiceConnu;
+        for (int i = 0; i < _itemsCache.Count; i++)
+            if (ReferenceEquals(_itemsCache[i], item)) return i;
+        return -1;
+    }
+
+    /// <summary>Indices des items visibles (filtre de la vue dédiée appliqué) (UIA).</summary>
+    internal List<int> IndicesVisiblesUIA()
+    {
+        var indices = new List<int>();
+        for (int i = 0; i < _itemsCache.Count; i++)
+        {
+            try
+            {
+                if (_vueDediee.PassesFilter(_itemsCache[i])) indices.Add(i);
+            }
+            catch
+            {
+                // Filtre sur item hostile : l'item est écarté
+                // de l'arbre UIA plutôt que de faire échouer
+                // GetChildrenCore.
+            }
+        }
+        return indices;
+    }
+
+    /// <summary>Texte affiché gardé de l'item à l'index donné (UIA).</summary>
+    internal string TexteItemUIA(int index)
+    {
+        object? item = ItemUIA(index);
+        if (item == null) return string.Empty;
+        try { return GetDisplayText(item); }
+        catch { return string.Empty; }
+    }
+
+    /// <summary>
+    /// Sélectionne l'item à l'index donné par la
+    /// synchronisation centrale (UIA Select/Invoke) ;
+    /// <paramref name="fermer"/> ferme la liste et rend le
+    /// focus au champ, comme le clic souris (Invoke).
+    /// </summary>
+    internal void SelectionnerIndexUIA(int index, bool fermer)
+    {
+        RequestIndex(index);
+        if (fermer)
+        {
+            SetCurrentValue(IsDropDownOpenProperty, false);
+            if (IsEditable) _editBox?.Focus();
+            else Focus();
+        }
+        else if (IsDropDownOpen)
+        {
+            SyncListBoxHighlight(defiler: true);
+        }
+    }
+
+    /// <summary>
+    /// Fait défiler la liste jusqu'à l'item (UIA
+    /// ScrollIntoView) : ouvre la liste si besoin, puis
+    /// défile après le layout (même patron différé Loaded
+    /// que ComboBoxAutomationPeer.ScrollItemIntoView des
+    /// sources WPF).
+    /// </summary>
+    internal void DefilerVersIndexUIA(int index)
+    {
+        if (ItemUIA(index) == null) return;
+        if (!IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, true);
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+        {
+            object? item = ItemUIA(index);
+            if (item != null) _listBox?.ScrollIntoView(item);
+        }));
+    }
+
+    /// <summary>Conteneur réalisé de l'item, ou null (UIA : rectangle/point cliquable).</summary>
+    internal UIElement? ConteneurItemUIA(int index)
+    {
+        if (_listBox == null) return null;
+        object? item = ItemUIA(index);
+        if (item == null) return null;
+        // Position dans la vue : comptage par référence
+        // (les doublons égaux gardent leur occurrence).
+        int occurrenceCible = 0;
+        for (int i = 0; i <= index; i++)
+            if (ReferenceEquals(_itemsCache[i], item)) occurrenceCible++;
+        int occurrence = 0;
+        for (int v = 0; v < _listBox.Items.Count; v++)
+        {
+            if (!ReferenceEquals(_listBox.Items[v], item)) continue;
+            occurrence++;
+            if (occurrence == occurrenceCible)
+                return _listBox.ItemContainerGenerator.ContainerFromIndex(v) as UIElement;
+        }
+        return null;
+    }
+
+    /// <summary>Peer de la liste interne (UIA : motif Scroll délégué).</summary>
+    internal AutomationPeer? PeerListeUIA()
+        => _listBox == null ? null : UIElementAutomationPeer.CreatePeerForElement(_listBox);
 
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
@@ -2737,10 +2932,17 @@ public class ComboBoxCustom : Control
         // Parties du template XAML (v59, lot 4B) : contrat
         // PART_ déclaré par les [TemplatePart] de la classe.
         _fieldButton = GetTemplateChild("PART_FieldButton") as Controls.Button;
+        // Nom UIA du composite transmis au bouton du champ :
+        // c'est l'arrêt Tab, l'événement de focus part de
+        // son peer (audit UIA 2026-12-05, équipe D).
+        UiaHelper.TransmettreNomUia(_fieldButton);
         _popup = GetTemplateChild("PART_Popup") as Popup;
         _listBox = GetTemplateChild("PART_ListBox") as Controls.ListBox;
         _displayText = GetTemplateChild("PART_DisplayText") as Controls.TextBlock;
         _editBox = GetTemplateChild("PART_EditBox") as Controls.TextBox;
+        // Le nom UIA du composite suit le champ de frappe :
+        // à la prise de focus, c'est son peer qui annonce.
+        UiaHelper.TransmettreNomUia(_editBox);
         _editWatermark = GetTemplateChild("PART_EditWatermark") as Controls.TextBlock;
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
 
@@ -2778,6 +2980,12 @@ public class ComboBoxCustom : Control
             // est pilotée par SyncSelection/SyncListBoxHighlight.
             _listBox.IsSynchronizedWithCurrentItem = false;
             _listBox.ItemsSource = _vueDediee;
+            // Nom UIA gardé des items (audit UIA 2026-12-05,
+            // équipe D) : la liste interne est une
+            // ListeSuggestions dont le peer replie sur le
+            // texte affiché résolu.
+            if (_listBox is ListeSuggestions listeSuggestions)
+                listeSuggestions.CheminAffichage = DisplayMemberPath;
             // Template de la liste (scrollbar custom) : gardé en
             // code (BuildDropDownListTemplate, bindings
             // Source = ce contrôle — voir son résumé). Posé
@@ -2795,7 +3003,15 @@ public class ComboBoxCustom : Control
             // Style des lignes : couleurs de sélection lisibles (voir
             // BuildDropDownItemStyle) — posé ici, pas dans le template,
             // parce que les bindings ont besoin de ce ComboBox-ci.
-            _listBox.ItemContainerStyle = BuildDropDownItemStyle();
+            // Même garde que le Template ci-dessus (audit exhaustif
+            // 2026-12-05) : un ItemContainerStyle posé par le template
+            // consommateur sur PART_ListBox (Local ou ParentTemplate)
+            // n'est plus écrasé en silence.
+            BaseValueSource sourceStyleLignes = DependencyPropertyHelper
+                .GetValueSource(_listBox, ItemsControl.ItemContainerStyleProperty).BaseValueSource;
+            if (sourceStyleLignes != BaseValueSource.Local
+                && sourceStyleLignes != BaseValueSource.ParentTemplate)
+                _listBox.ItemContainerStyle = BuildDropDownItemStyle();
             // La sélection de la ListBox interne (clic, flèches) est
             // routée vers la synchronisation centrale (v56) : voir
             // ListBox_SelectionChanged.
@@ -2822,6 +3038,9 @@ public class ComboBoxCustom : Control
         if (grilleRacine != null && !grilleRacine.Children.Contains(_badge))
             grilleRacine.Children.Add(_badge);
         RefreshBadge();
+        // Parties neuves : les enfants UIA du peer pointent
+        // sur les nouvelles parties (audit 2026-12-05).
+        InvaliderPeerUIA();
     }
 
     private void FieldButton_Click(object sender, RoutedEventArgs e)
@@ -3230,10 +3449,25 @@ public class ComboBoxCustom : Control
 /// aucun peer d'élément n'est exposé, le motif Selection n'est
 /// donc pas offert.
 /// </summary>
-public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider
+public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider, ISelectionProvider
 {
     /// <summary>Crée le peer pour le ComboBox donné.</summary>
-    public ComboBoxCustomAutomationPeer(ComboBoxCustom owner) : base(owner) { }
+    public ComboBoxCustomAutomationPeer(ComboBoxCustom owner) : base(owner)
+    {
+        // IsReadOnly Value suit IsEnabled : annoncer son
+        // changement quand IsEnabled bascule (audit
+        // 2026-12-05, même patron que les peers de plage).
+        owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool ancienReadOnly = !(bool)e.OldValue;
+        bool readOnly = IsReadOnly;
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+    }
 
     private ComboBoxCustom Controle => (ComboBoxCustom)Owner;
 
@@ -3252,9 +3486,91 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)
     {
-        if (patternInterface == PatternInterface.ExpandCollapse || patternInterface == PatternInterface.Value)
+        if (patternInterface == PatternInterface.ExpandCollapse
+            || patternInterface == PatternInterface.Value
+            || patternInterface == PatternInterface.Selection)
             return this;
+        if (patternInterface == PatternInterface.Scroll)
+        {
+            // Scroll délégué à la liste interne (précédent
+            // ComboBoxAutomationPeer : Scroll offert quand la
+            // liste est fermée ; la liste ouverte porte son
+            // propre peer Scroll dans l'arbre).
+            if (Controle.IsDropDownOpen) return null;
+            try { return Controle.PeerListeUIA()?.GetPattern(PatternInterface.Scroll); }
+            catch { return null; }
+        }
         return base.GetPattern(patternInterface);
+    }
+
+    // --- Motif Selection (audit UIA 2026-12-05, équipe D) :
+    // le ComboBox de base est un SelectorAutomationPeer —
+    // Selection sur le contrôle et un peer par item. Sans
+    // ce motif, un client UIA ne pouvait ni lire la
+    // sélection par le chemin standard ni choisir entre
+    // doublons de même texte (Value.SetValue prend le
+    // premier). Les peers d'items sont virtuels (données
+    // sans élément visuel propre), cachés par index et
+    // validés par référence d'item.
+
+    private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersItems = new();
+
+    internal ComboBoxItemCustomAutomationPeer PeerItemUIA(int index)
+    {
+        object? item = Controle.ItemUIA(index);
+        if (_peersItems.TryGetValue(index, out ComboBoxItemCustomAutomationPeer? peer)
+            && ReferenceEquals(peer.ItemRef, item))
+            return peer;
+        peer = new ComboBoxItemCustomAutomationPeer(Controle, this, item, index);
+        _peersItems[index] = peer;
+        return peer;
+    }
+
+    internal void LeverChangementSelectionUIA(int ancienIndex, int nouvelIndex)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        try
+        {
+            IRawElementProviderSimple[] anciens = ancienIndex >= 0
+                ? new IRawElementProviderSimple[] { ProviderFromPeer(PeerItemUIA(ancienIndex)) }
+                : Array.Empty<IRawElementProviderSimple>();
+            IRawElementProviderSimple[] nouveaux = nouvelIndex >= 0
+                ? new IRawElementProviderSimple[] { ProviderFromPeer(PeerItemUIA(nouvelIndex)) }
+                : Array.Empty<IRawElementProviderSimple>();
+            RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, anciens, nouveaux);
+            if (ancienIndex >= 0 && ancienIndex != nouvelIndex)
+                PeerItemUIA(ancienIndex).LeverIsSelectedUIA(false);
+            if (nouvelIndex >= 0 && ancienIndex != nouvelIndex)
+                PeerItemUIA(nouvelIndex).LeverIsSelectedUIA(true);
+        }
+        catch
+        {
+            // Un événement UIA ne doit jamais faire échouer
+            // la synchronisation de sélection (TPL-05).
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool CanSelectMultiple => false;
+
+    /// <inheritdoc/>
+    public bool IsSelectionRequired => false;
+
+    /// <inheritdoc/>
+    public IRawElementProviderSimple[] GetSelection()
+    {
+        // Liste ouverte : l'arbre UIA montre les items reels de
+        // la ListeSuggestions ; GetSelection rend LEUR peer pour
+        // que l'identite coincide avec l'arbre (un seul
+        // fournisseur Selection visible, audit 2026-12-05).
+        // Liste fermee : le peer virtuel par index.
+        if (Controle.IsDropDownOpen
+            && Controle.PeerListeUIA()?.GetPattern(PatternInterface.Selection) is ISelectionProvider selectionListe)
+            return selectionListe.GetSelection();
+        int index = Controle.SelectedIndex;
+        if (index < 0 || Controle.ItemUIA(index) == null)
+            return Array.Empty<IRawElementProviderSimple>();
+        return new IRawElementProviderSimple[] { ProviderFromPeer(PeerItemUIA(index)) };
     }
 
     // Un peer ne doit jamais lever sur un objet consommateur
@@ -3279,7 +3595,58 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     }
 
     /// <inheritdoc/>
-    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // Enfants réels (audit 2026-12-05) : le champ
+        // d'édition en mode éditable (précédent
+        // ComboBoxAutomationPeer.GetChildrenCore) et la
+        // liste quand elle est ouverte — son peer porte
+        // Selection et ses items portent SelectionItem,
+        // ce que le motif Value seul ne donne pas (sélection
+        // entre doublons de même texte, navigation item par
+        // item). Sans ces enfants, le focus clavier
+        // atterrissait sur des peers orphelins sans étiquette.
+        var enfants = new List<AutomationPeer>();
+        if (Controle.IsEditable && Controle.PartieEditionUIA is UIElement edition
+            && UIElementAutomationPeer.CreatePeerForElement(edition) is AutomationPeer peerEdition)
+            enfants.Add(peerEdition);
+        if (Controle.IsDropDownOpen && Controle.PartieListeUIA is UIElement liste
+            && UIElementAutomationPeer.CreatePeerForElement(liste) is AutomationPeer peerListe)
+            enfants.Add(peerListe);
+        else if (!Controle.IsDropDownOpen)
+        {
+            // Liste fermée (audit UIA 2026-12-05, équipe D) :
+            // les peers d'items virtuels du motif Selection,
+            // comme les ItemAutomationPeer du Selector de
+            // base — le lecteur d'écran peut parcourir et
+            // choisir les items sans ouvrir la liste. Liste
+            // ouverte, les items réels de la ListeSuggestions
+            // prennent le relais (pas de doublon d'items).
+            foreach (int index in Controle.IndicesVisiblesUIA())
+                enfants.Add(PeerItemUIA(index));
+        }
+        return enfants;
+    }
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore()
+        // Le focus vit dans le champ d'édition ou la liste :
+        // le composite est focalisé quand une partie l'est.
+        => Controle.IsKeyboardFocusWithin;
+
+    /// <inheritdoc/>
+    protected override void SetFocusCore()
+    {
+        // Précédent ComboBoxAutomationPeer.SetFocusCore :
+        // en mode éditable, le focus va au champ d'édition
+        // (c'est lui qui reçoit la frappe) ; sinon au
+        // contrôle. UiaHelper.FocaliserCible : désactivé =
+        // ElementNotEnabledException, échec réel =
+        // InvalidOperationException.
+        FrameworkElement cible = Controle.IsEditable && Controle.PartieEditionUIA is FrameworkElement edition
+            ? edition : Controle;
+        UiaHelper.FocaliserCible(Controle, cible);
+    }
 
     /// <inheritdoc/>
     public ExpandCollapseState ExpandCollapseState => Controle.IsDropDownOpen
@@ -3290,14 +3657,19 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     public void Expand()
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.IsDropDownOpen = true;
+        // SetCurrentValue (audit 2026-12-05, précédent
+        // ComboBoxAutomationPeer) : le wrapper CLR pose en
+        // SetValue et détruisait un Binding sur
+        // IsDropDownOpen dès qu'un client UIA ouvrait la
+        // liste (RA2.5).
+        Controle.SetCurrentValue(ComboBoxCustom.IsDropDownOpenProperty, true);
     }
 
     /// <inheritdoc/>
     public void Collapse()
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.IsDropDownOpen = false;
+        Controle.SetCurrentValue(ComboBoxCustom.IsDropDownOpenProperty, false);
     }
 
     /// <inheritdoc/>
@@ -3310,8 +3682,215 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        if (!Controle.EssayerSelectionnerTexteUIA(value ?? string.Empty))
+        // ArgumentNullException (audit 2026-12-05, précédent
+        // ComboBoxAutomationPeer.SetValue) : null vidait la
+        // sélection en silence au lieu de signaler l'erreur
+        // d'appel du client.
+        ArgumentNullException.ThrowIfNull(value);
+        if (!Controle.EssayerSelectionnerTexteUIA(value))
             throw new ArgumentException("Aucun élément ne porte ce texte.", nameof(value));
+    }
+}
+
+/// <summary>
+/// Peer UIA d'un item de <see cref="ComboBoxCustom"/>
+/// (audit UIA 2026-12-05, équipe D) : SelectionItem +
+/// Invoke + ScrollItem sur un item de données sans élément
+/// visuel propre (même rôle que ListBoxItemAutomationPeer
+/// pour le ComboBox de base). Le peer est virtuel : il
+/// retient la référence de l'item et son index connu, et
+/// re-résout l'index par référence à chaque appel — un
+/// item retiré de la source rend le peer périmé
+/// (IsSelected faux, Select/Invoke refusés) au lieu de
+/// sélectionner un autre item par accident. Le nom vient
+/// de la résolution gardée ResoudreTexteAffiche (via
+/// TexteItemUIA) : aucun getter/ToString d'hôte ne peut
+/// faire lever le peer (TPL-05). Select sélectionne sans
+/// fermer ; Invoke sélectionne, ferme et rend le focus au
+/// champ, comme le clic souris.
+/// </summary>
+public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemProvider, IInvokeProvider, IScrollItemProvider
+{
+    private readonly ComboBoxCustom _owner;
+    private readonly ComboBoxCustomAutomationPeer _peerParent;
+    private readonly int _indexConnu;
+
+    internal ComboBoxItemCustomAutomationPeer(ComboBoxCustom owner, ComboBoxCustomAutomationPeer peerParent, object? item, int index)
+    {
+        _owner = owner;
+        _peerParent = peerParent;
+        ItemRef = item;
+        _indexConnu = index;
+    }
+
+    internal object? ItemRef { get; }
+
+    private int Index => _owner.IndexItemUIA(ItemRef, _indexConnu);
+
+    internal void LeverIsSelectedUIA(bool selectionne)
+        => RaisePropertyChangedEvent(
+            SelectionItemPatternIdentifiers.IsSelectedProperty, !selectionne, selectionne);
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ListItem;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => "ComboBoxItemCustom";
+
+    /// <inheritdoc/>
+    protected override string GetLocalizedControlTypeCore() => "list item";
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        int index = Index;
+        return index < 0 ? string.Empty : _owner.TexteItemUIA(index);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore() => string.Empty;
+
+    /// <inheritdoc/>
+    protected override string GetItemTypeCore() => string.Empty;
+
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore() => string.Empty;
+
+    /// <inheritdoc/>
+    protected override string GetAutomationIdCore() => string.Empty;
+
+    /// <inheritdoc/>
+    protected override string GetAcceleratorKeyCore() => string.Empty;
+
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore() => string.Empty;
+
+    /// <inheritdoc/>
+    protected override AutomationOrientation GetOrientationCore() => AutomationOrientation.None;
+
+    /// <inheritdoc/>
+    protected override bool IsEnabledCore() => _owner.IsEnabled;
+
+    /// <inheritdoc/>
+    protected override bool IsRequiredForFormCore() => false;
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore() => null!;
+
+    /// <inheritdoc/>
+    protected override Rect GetBoundingRectangleCore()
+    {
+        int index = Index;
+        UIElement? conteneur = index < 0 ? null : _owner.ConteneurItemUIA(index);
+        if (conteneur == null) return Rect.Empty;
+        try
+        {
+            return UIElementAutomationPeer.CreatePeerForElement(conteneur)?.GetBoundingRectangle()
+                   ?? Rect.Empty;
+        }
+        catch { return Rect.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override Point GetClickablePointCore()
+    {
+        Rect rect = GetBoundingRectangleCore();
+        return rect.IsEmpty
+            ? new Point(double.NaN, double.NaN)
+            : new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsContentElementCore() => true;
+
+    /// <inheritdoc/>
+    protected override bool IsControlElementCore() => true;
+
+    /// <inheritdoc/>
+    protected override bool IsKeyboardFocusableCore() => _owner.IsEnabled && _owner.IsVisible;
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => IsSelected && _owner.IsKeyboardFocusWithin;
+
+    /// <inheritdoc/>
+    protected override bool IsOffscreenCore()
+    {
+        int index = Index;
+        return !_owner.IsDropDownOpen || index < 0 || _owner.ConteneurItemUIA(index) == null;
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsPasswordCore() => false;
+
+    /// <inheritdoc/>
+    protected override void SetFocusCore() => Select();
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.SelectionItem
+            || patternInterface == PatternInterface.Invoke
+            || patternInterface == PatternInterface.ScrollItem)
+            return this;
+        // AutomationPeer.GetPattern est abstrait (pas d'implémentation
+        // de base à déléguer) : motif non géré -> null.
+        return null;
+    }
+
+    // ISelectionItemProvider
+    /// <inheritdoc/>
+    public bool IsSelected
+    {
+        get
+        {
+            int index = Index;
+            return index >= 0 && _owner.SelectedIndex == index;
+        }
+    }
+
+    /// <inheritdoc/>
+    public IRawElementProviderSimple SelectionContainer => ProviderFromPeer(_peerParent);
+
+    /// <inheritdoc/>
+    public void Select()
+    {
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
+        int index = Index;
+        if (index < 0) throw new InvalidOperationException("ComboBoxCustom item no longer exists.");
+        _owner.Focus();
+        _owner.SelectionnerIndexUIA(index, fermer: false);
+    }
+
+    /// <inheritdoc/>
+    public void AddToSelection() => Select();
+
+    /// <inheritdoc/>
+    public void RemoveFromSelection()
+    {
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
+        if (IsSelected) _owner.SelectionnerIndexUIA(-1, fermer: false);
+    }
+
+    // IInvokeProvider
+    /// <inheritdoc/>
+    public void Invoke()
+    {
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
+        int index = Index;
+        if (index < 0) throw new InvalidOperationException("ComboBoxCustom item no longer exists.");
+        _owner.SelectionnerIndexUIA(index, fermer: true);
+    }
+
+    // IScrollItemProvider
+    /// <inheritdoc/>
+    public void ScrollIntoView()
+    {
+        int index = Index;
+        if (index < 0) throw new InvalidOperationException("ComboBoxCustom item no longer exists.");
+        _owner.DefilerVersIndexUIA(index);
     }
 }
 

@@ -90,8 +90,8 @@ public static class TestsListBoxBadge
             "indexeur qui lève refusé sans crash");
         Cadre.Verifier(!ListBoxBadgeExtrait.EssayerResoudreValeurBadge(c, "Membres[", out _),
             "crochet non fermé refusé");
-        Cadre.Verifier(ListBoxBadgeExtrait.EssayerResoudreValeurBadge(c, "Nom..Length", out _),
-            "double point toléré comme un seul (segment vide ignoré)");
+        Cadre.Verifier(!ListBoxBadgeExtrait.EssayerResoudreValeurBadge(c, "Nom..Length", out _),
+            "double point refusé (parité Binding WPF : la résolution directe ne réussit pas là où le Binding échoue)");
     }
 
     public static void Test_ListBoxBadge_ConversionTexte()
@@ -200,6 +200,8 @@ public static class TestsTagBoxV58
         Cadre.VerifierPresque(0, TagBoxSim.AssainirEspacement(double.PositiveInfinity), 0, "+infini -> 0");
         Cadre.VerifierPresque(0, TagBoxSim.AssainirEspacement(double.NegativeInfinity), 0, "-infini -> 0");
         Cadre.VerifierPresque(0, TagBoxSim.AssainirEspacement(-3), 0, "négatif -> 0");
+        Cadre.VerifierPresque(10000, TagBoxSim.AssainirEspacement(1e9), 0, "1e9 -> plafond 10000 (audit v59)");
+        Cadre.VerifierPresque(1000, TagBoxSim.AssainirEspacement(1000), 0, "1000 (pilule) -> 1000 inchangé");
         foreach (double v in Cadre.FuzzDoubles(59, 1000))
         {
             double r = TagBoxSim.AssainirEspacement(v);

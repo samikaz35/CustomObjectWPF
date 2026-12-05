@@ -89,6 +89,15 @@ internal static class TxtAide
     public static int NombreBlocsApercu(RichTextBoxCustom rtb)
         => BoiteApercu(rtb)?.Document?.Blocks.Count ?? -1;
 
+    /// <summary>Texte affiché par la barre de statut (compteurs + mentions).</summary>
+    public static string TexteStatut(RichTextBoxCustom rtb)
+        => Champ<TextBlock>(rtb, "_statusText")?.Text ?? string.Empty;
+
+    /// <summary>Vrai si le statut signale un aperçu tronqué (4 langues).</summary>
+    public static bool StatutSignaleTroncature(string statut)
+        => statut.Contains("tronqu") || statut.Contains("truncat")
+            || statut.Contains("abgeschnitten") || statut.Contains("truncad");
+
     /// <summary>Compteur de mots indépendant (même définition documentée v57 : espace/tab/retours + U+00A0/U+202F).</summary>
     public static int CompterMotsIndependant(string texte)
         => texte.Split(new[] { ' ', '\t', '\r', '\n', '\u00A0', '\u202F' }, StringSplitOptions.RemoveEmptyEntries).Length;
@@ -564,7 +573,10 @@ public sealed class TxtEditionBloc : ScenarioBase
         "Sur 10 000 blocs : modification de Text en aperçu (re-rendu), édition de bloc " +
         "au clavier F2 (compteurs provisoires exacts, confirmation par perte de focus, " +
         "annulation Échap), Document remplacé pendant l'édition et Text posé pendant " +
-        "l'édition (le changement externe gagne, l'édition est abandonnée).";
+        "l'édition (le changement externe gagne, l'édition est abandonnée). " +
+        "Confirmation annulable (décision D6) : Undo restaure le texte d'avant " +
+        "confirmation, Redo réapplique. Aperçu tronqué (décision D8) : la barre de " +
+        "statut signale la troncature au-delà de MaxBlocks, puis la mention disparaît.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
 
@@ -633,6 +645,23 @@ public sealed class TxtEditionBloc : ScenarioBase
             Exiger(TxtAide.TexteApercu(rtb).Contains("Source modifiée du bloc un"),
                 "Confirmation : l'aperçu re-rendu ne contient pas le bloc modifié");
             Exiger(changementsTexte == 1, $"Confirmation : TextChanged levé {changementsTexte} fois, attendu 1");
+
+            // Confirmation annulable (décision D6, 2026-12-05) :
+            // la confirmation passe par la plage du bloc (une
+            // unité Undo) au lieu de remplacer le document —
+            // Ctrl+Z restaure le texte d'avant confirmation,
+            // Ctrl+Y réapplique la source modifiée.
+            rtb.Undo();
+            await ctx.PomperAsync();
+            ctx.Journal($"Undo après confirmation : Text commence par « {rtb.Text[..Math.Min(60, rtb.Text.Length)]} »");
+            Exiger(rtb.Text == modifie,
+                "Undo après confirmation : Text n'est pas revenu au texte d'avant confirmation");
+            Exiger(TxtAide.TexteApercu(rtb).Contains("Paragraphe numéro 0"),
+                "Undo après confirmation : l'aperçu ne montre pas le bloc d'origine");
+            rtb.Redo();
+            await ctx.PomperAsync();
+            Exiger(rtb.Text.StartsWith(nouvelleSource, StringComparison.Ordinal),
+                "Redo après Undo : la source modifiée n'est pas revenue");
         }
 
         // Annulation Échap.
@@ -693,6 +722,24 @@ public sealed class TxtEditionBloc : ScenarioBase
                 "Text externe : l'aperçu ne montre pas le nouveau texte");
         }
 
+        // Mention « aperçu tronqué » (décision D8, 2026-12-05) :
+        // 10 001 blocs dépassent MaxBlocks (10 000) — le rendu
+        // est tronqué et la barre de statut doit le dire ; un
+        // texte court fait disparaître la mention.
+        rtb.Text = string.Concat(Enumerable.Repeat("Mot.\n\n", 10001));
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        string statutTronque = TxtAide.TexteStatut(rtb);
+        ctx.Journal($"Statut aperçu tronqué : « {statutTronque} »");
+        Exiger(TxtAide.StatutSignaleTroncature(statutTronque),
+            $"Aperçu tronqué : statut « {statutTronque} », mention de troncature absente");
+        rtb.Text = "Court.";
+        await ctx.PomperAsync();
+        string statutCourt = TxtAide.TexteStatut(rtb);
+        ctx.Journal($"Statut texte court : « {statutCourt} »");
+        Exiger(!TxtAide.StatutSignaleTroncature(statutCourt),
+            $"Texte court : statut « {statutCourt} », mention de troncature encore présente");
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
@@ -720,7 +767,8 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         "SearchText avec caractères spéciaux regex : la recherche est littérale " +
         "(IndexOf), « .* » ne doit trouver que le littéral, « (a+)+$ » doit répondre " +
         "instantanément, casse insensible avec retour au début, FindPrevious " +
-        "symétrique, 5000 FindNext en rafale chronométrés.";
+        "symétrique, occurrences chevauchantes (« aa » dans « aaa » : +1 après " +
+        "chaque occurrence, décision D9), 5000 FindNext en rafale chronométrés.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -791,6 +839,24 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
             $"FindNext après la dernière : décalage {TxtAide.DecalageSelection(rtb)}, attendu wrap {attendus[0]}");
         Exiger(rtb.FindPrevious() && TxtAide.DecalageSelection(rtb) == attendus[^1],
             $"FindPrevious wrap : décalage {TxtAide.DecalageSelection(rtb)}, attendu {attendus[^1]}");
+
+        // Occurrences chevauchantes (décision D9, 2026-12-05) :
+        // « aa » dans « aaa » se trouve en 0 puis en 1 — après
+        // une occurrence, la recherche avance d'un caractère,
+        // pas de la longueur du motif. FindPrevious symétrique.
+        rtb.Text = "aaa";
+        rtb.SearchText = "aa";
+        Exiger(rtb.FindNext() && TxtAide.DecalageSelection(rtb) == 0,
+            $"Chevauchement FindNext #1 : décalage {TxtAide.DecalageSelection(rtb)}, attendu 0");
+        Exiger(rtb.FindNext() && TxtAide.DecalageSelection(rtb) == 1,
+            $"Chevauchement FindNext #2 : décalage {TxtAide.DecalageSelection(rtb)}, attendu 1");
+        Exiger(rtb.FindNext() && TxtAide.DecalageSelection(rtb) == 0,
+            $"Chevauchement FindNext wrap : décalage {TxtAide.DecalageSelection(rtb)}, attendu 0");
+        Exiger(rtb.FindPrevious() && TxtAide.DecalageSelection(rtb) == 1,
+            $"Chevauchement FindPrevious : décalage {TxtAide.DecalageSelection(rtb)}, attendu 1");
+        Exiger(rtb.FindPrevious() && TxtAide.DecalageSelection(rtb) == 0,
+            $"Chevauchement FindPrevious #2 : décalage {TxtAide.DecalageSelection(rtb)}, attendu 0");
+        rtb.Text = texte;
 
         // Recherche pendant l'aperçu : agit sur le champ interne, sans crash.
         rtb.MarkdownPreview = true;
@@ -2182,5 +2248,432 @@ public sealed class TxtProprietesScrollbar : ScenarioBase
         ScrollBar? barreApercu = TxtAide.TrouverTous<ScrollBar>(rtb).FirstOrDefault(b => b.IsVisible);
         ctx.Verifier(barreApercu != null && Math.Abs(barreApercu.Width - 18) < 0.01,
             "Aperçu Markdown : la barre ne suit pas ScrollBarWidth");
+    }
+}
+
+// =====================================================================
+// TXT-23 — Splice du cache texte (audit 2026-12-05, équipe 3) :
+// frappe dans une liste à puces (marqueurs hors modèle du splice :
+// repli lecture complète, texte exact) et frappes dans un long
+// document trivial (splice carte des bords, texte exact).
+// =====================================================================
+public sealed class TxtSpliceListes : ScenarioBase
+{
+    public override string Id => "TXT-23";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Splice : liste à puces et long document, texte exact";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Document avec liste à puces (500 « a ») : frappe « b » au milieu, Text exact (marqueur " +
+        "préservé, aucun « a » perdu). Long document trivial (20 000 caractères) : frappes au " +
+        "milieu et en fin, Text exact au caractère près.";
+
+    private static string TexteElague(FlowDocument doc)
+    {
+        string brut = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
+        if (brut.EndsWith("\r\n", StringComparison.Ordinal)) return brut[..^2];
+        if (brut.EndsWith("\n", StringComparison.Ordinal)) return brut[..^1];
+        return brut;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        // 1) Liste à puces : le splice doit retomber sur la lecture
+        // complète (marqueurs), le texte reste exact.
+        var rtb = new RichTextBoxCustom { Width = 600, Height = 250, ShowToolbar = false };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        var run = new Run(new string('a', 500));
+        var doc = new FlowDocument(new List(
+            new ListItem(new Paragraph(run))) { MarkerStyle = TextMarkerStyle.Disc });
+        rtb.Document = doc;
+        await ctx.PomperAsync();
+        RichTextBox? box = TxtAide.BoiteInterne(rtb);
+        Exiger(box != null, "Boîte interne introuvable (liste)");
+        if (box == null) { ctx.Verifier(false, string.Join(" | ", fautes)); return; }
+        string attendu0 = TexteElague(doc);
+        Exiger(rtb.Text == attendu0,
+            $"Liste : Text initial « {rtb.Text[..Math.Min(20, rtb.Text.Length)]}… » ({rtb.Text.Length} car.), attendu {attendu0.Length} car. avec marqueur");
+        box.CaretPosition = run.ContentStart.GetPositionAtOffset(250);
+        box.Selection.Text = "b";
+        await ctx.PomperAsync();
+        int debutA = attendu0.IndexOf(new string('a', 10), StringComparison.Ordinal);
+        string attendu1 = attendu0.Insert(debutA + 250, "b");
+        Exiger(rtb.Text == attendu1,
+            $"Liste après frappe « b » : {rtb.Text.Length} car. (attendu {attendu1.Length}), " +
+            $"« a »={rtb.Text.Count(c => c == 'a')} (attendu 500), « b »={rtb.Text.Count(c => c == 'b')} (attendu 1), " +
+            $"égalité exacte={rtb.Text == attendu1}");
+        Exiger(rtb.Text == TexteElague(doc), "Liste : Text diverge du document relu");
+
+        // 2) Long document trivial : splice carte des bords.
+        var rtb2 = new RichTextBoxCustom { Width = 600, Height = 250, ShowToolbar = false };
+        ctx.Zone.Children.Add(rtb2);
+        await ctx.PomperAsync();
+        string longTexte = new string('x', 20000);
+        rtb2.Text = longTexte;
+        await ctx.PomperAsync();
+        RichTextBox? box2 = TxtAide.BoiteInterne(rtb2);
+        Exiger(box2 != null, "Boîte interne introuvable (long document)");
+        if (box2 != null)
+        {
+            var run2 = (Run)((Paragraph)box2.Document.Blocks.FirstBlock!).Inlines.FirstInline!;
+            box2.CaretPosition = run2.ContentStart.GetPositionAtOffset(10000);
+            box2.Selection.Text = "M";
+            await ctx.PomperAsync();
+            string attendu2 = longTexte.Insert(10000, "M");
+            Exiger(rtb2.Text == attendu2,
+                $"Long document, frappe au milieu : égalité exacte={rtb2.Text == attendu2}, " +
+                $"longueur {rtb2.Text.Length} (attendu {attendu2.Length})");
+            TxtAide.InsererFin(box2, "Z");
+            await ctx.PomperAsync();
+            Exiger(rtb2.Text == attendu2 + "Z",
+                $"Long document, frappe en fin : égalité exacte={rtb2.Text == attendu2 + "Z"}, " +
+                $"longueur {rtb2.Text.Length} (attendu {attendu2.Length + 1})");
+            // Suppression au milieu (chemin RemovedLength du splice).
+            box2.CaretPosition = run2.ContentStart.GetPositionAtOffset(10001);
+            box2.Selection.Select(
+                run2.ContentStart.GetPositionAtOffset(10000),
+                run2.ContentStart.GetPositionAtOffset(10001));
+            box2.Selection.Text = string.Empty;
+            await ctx.PomperAsync();
+            Exiger(rtb2.Text == longTexte + "Z",
+                $"Long document, suppression du « M » : égalité exacte={rtb2.Text == longTexte + "Z"}");
+        }
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// TXT-24 — Lecture seule (audit 2026-12-05, équipe 3) : la barre
+// d'outils ne contourne plus IsReadOnly (boutons désactivés,
+// gardes silencieuses sur Click, bascule UIA et ClearFormatting).
+// =====================================================================
+public sealed class TxtLectureSeuleBarre : ScenarioBase
+{
+    public override string Id => "TXT-24";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Lecture seule : barre désactivée, aucune mise en forme";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Texte en gras centré, puis IsReadOnly=true : le bouton Gras est désactivé, un Click et " +
+        "une bascule IsChecked ne changent ni le document ni Text, ClearFormatting ne touche " +
+        "ni au gras ni à l'alignement ; retour en édition : le bouton se réactive.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var rtb = new RichTextBoxCustom { Width = 800, Height = 250, ShowToolbar = true };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        rtb.Text = "Texte à protéger en lecture seule.";
+        await ctx.PomperAsync();
+        RichTextBox? box = TxtAide.BoiteInterne(rtb);
+        ToggleButton? btnGras = TxtAide.Champ<ToggleButton>(rtb, "_btnGras");
+        Exiger(box != null && btnGras != null, "Boîte interne ou bouton Gras introuvable");
+        if (box == null || btnGras == null) { ctx.Verifier(false, string.Join(" | ", fautes)); return; }
+
+        // Mise en forme de départ en mode édition : gras + centré.
+        box.Selection.Select(box.Document.ContentStart, box.Document.ContentEnd);
+        btnGras.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        await ctx.PomperAsync();
+        Paragraph? para = box.Document.Blocks.FirstBlock as Paragraph;
+        if (para != null) para.TextAlignment = TextAlignment.Center;
+        await ctx.PomperAsync();
+        object Poids() => new TextRange(box.Document.ContentStart, box.Document.ContentEnd)
+            .GetPropertyValue(TextElement.FontWeightProperty);
+        Exiger(Poids() is FontWeight p0 && p0 == FontWeights.Bold,
+            "Préparation : le gras n'a pas été appliqué en mode édition");
+        string texteAvant = rtb.Text;
+        bool undoAvant = box.CanUndo;
+
+        rtb.IsReadOnly = true;
+        await ctx.PomperAsync();
+        Exiger(!btnGras.IsEnabled, "Lecture seule : le bouton Gras reste activé");
+
+        // Click direct sur le bouton désactivé (RaiseEvent contourne
+        // IsEnabled : la garde du handler doit tenir).
+        box.Selection.Select(box.Document.ContentStart, box.Document.ContentEnd);
+        btnGras.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        await ctx.PomperAsync();
+        Exiger(Poids() is FontWeight p1 && p1 == FontWeights.Bold,
+            "Lecture seule : un Click Gras a retiré le gras");
+
+        // Bascule type UIA (IsChecked sans Click).
+        btnGras.IsChecked = !(btnGras.IsChecked ?? false);
+        await ctx.PomperAsync();
+        Exiger(Poids() is FontWeight p2 && p2 == FontWeights.Bold,
+            "Lecture seule : une bascule IsChecked a retiré le gras");
+
+        // ClearFormatting public en lecture seule.
+        rtb.ClearFormatting();
+        await ctx.PomperAsync();
+        Exiger(Poids() is FontWeight p3 && p3 == FontWeights.Bold,
+            "Lecture seule : ClearFormatting a retiré le gras");
+        Exiger(para?.TextAlignment == TextAlignment.Center,
+            $"Lecture seule : ClearFormatting a changé l'alignement ({para?.TextAlignment})");
+        Exiger(rtb.Text == texteAvant, "Lecture seule : Text a changé");
+        Exiger(box.CanUndo == undoAvant,
+            $"Lecture seule : historique Undo modifié (CanUndo {undoAvant} -> {box.CanUndo})");
+
+        rtb.IsReadOnly = false;
+        await ctx.PomperAsync();
+        Exiger(btnGras.IsEnabled, "Retour en édition : le bouton Gras reste désactivé");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// TXT-25 — Ajout externe et recherche au curseur (audit 2026-12-05,
+// équipe 3) : une pose Text qui ne fait qu'ajouter à la fin préserve
+// la sélection ; FindNext repart du curseur et trouve les
+// occurrences qui se chevauchent.
+// =====================================================================
+public sealed class TxtAppendEtRechercheCurseur : ScenarioBase
+{
+    public override string Id => "TXT-25";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Append externe préserve la sélection ; FindNext suit le curseur";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Sélection au milieu puis pose Text prolongée : sélection inchangée (InsertTextInRun). " +
+        "FindNext après pose du curseur au milieu trouve l'occurrence suivante ; « aa » dans " +
+        "« aaa » se trouve en 0 puis en 1 (chevauchement), FindPrevious symétrique.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        // 1) Append externe : sélection préservée.
+        var rtb = new RichTextBoxCustom { Width = 600, Height = 200, ShowToolbar = false };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        string texte = string.Concat(Enumerable.Repeat("0123456789", 20));
+        rtb.Text = texte;
+        await ctx.PomperAsync();
+        RichTextBox? box = TxtAide.BoiteInterne(rtb);
+        Exiger(box != null, "Boîte interne introuvable (append)");
+        if (box == null) { ctx.Verifier(false, string.Join(" | ", fautes)); return; }
+        var run = (Run)((Paragraph)box.Document.Blocks.FirstBlock!).Inlines.FirstInline!;
+        box.Selection.Select(
+            run.ContentStart.GetPositionAtOffset(50),
+            run.ContentStart.GetPositionAtOffset(60));
+        await ctx.PomperAsync();
+        string selectionAvant = TxtAide.TexteSelection(rtb);
+        int decalageAvant = TxtAide.DecalageSelection(rtb);
+        rtb.Text = texte + "SUFFIXE";
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == texte + "SUFFIXE", "Append : Text ne vaut pas le texte prolongé");
+        Exiger(TxtAide.TexteSelection(rtb) == selectionAvant
+            && TxtAide.DecalageSelection(rtb) == decalageAvant,
+            $"Append : sélection déplacée (« {TxtAide.TexteSelection(rtb)} » à {TxtAide.DecalageSelection(rtb)}, " +
+            $"attendu « {selectionAvant} » à {decalageAvant})");
+
+        // 2) FindNext repart du curseur.
+        var rtb2 = new RichTextBoxCustom { Width = 600, Height = 200, Text = "aa bb aa bb aa", ShowToolbar = false };
+        ctx.Zone.Children.Add(rtb2);
+        await ctx.PomperAsync();
+        RichTextBox? box2 = TxtAide.BoiteInterne(rtb2);
+        Exiger(box2 != null, "Boîte interne introuvable (recherche)");
+        if (box2 != null)
+        {
+            var run2 = (Run)((Paragraph)box2.Document.Blocks.FirstBlock!).Inlines.FirstInline!;
+            rtb2.SearchText = "aa";
+            box2.CaretPosition = run2.ContentStart.GetPositionAtOffset(7);
+            Exiger(rtb2.FindNext(), "FindNext après curseur en 7 : retourné False");
+            Exiger(TxtAide.DecalageSelection(rtb2) == 12,
+                $"FindNext après curseur en 7 : occurrence à {TxtAide.DecalageSelection(rtb2)}, attendu 12");
+            Exiger(rtb2.FindNext() && TxtAide.DecalageSelection(rtb2) == 0,
+                $"FindNext suivant : décalage {TxtAide.DecalageSelection(rtb2)}, attendu wrap 0");
+            // Curseur posé avant la première occurrence : la trouve.
+            box2.CaretPosition = run2.ContentStart.GetPositionAtOffset(3);
+            Exiger(rtb2.FindNext() && TxtAide.DecalageSelection(rtb2) == 6,
+                $"FindNext après curseur en 3 : décalage {TxtAide.DecalageSelection(rtb2)}, attendu 6");
+        }
+
+        // 3) Chevauchements.
+        var rtb3 = new RichTextBoxCustom { Width = 600, Height = 200, Text = "aaa", ShowToolbar = false };
+        ctx.Zone.Children.Add(rtb3);
+        await ctx.PomperAsync();
+        rtb3.SearchText = "aa";
+        Exiger(rtb3.FindNext() && TxtAide.DecalageSelection(rtb3) == 0,
+            $"Chevauchement #1 : décalage {TxtAide.DecalageSelection(rtb3)}, attendu 0");
+        Exiger(rtb3.FindNext() && TxtAide.DecalageSelection(rtb3) == 1,
+            $"Chevauchement #2 : décalage {TxtAide.DecalageSelection(rtb3)}, attendu 1 (occurrence qui se chevauche)");
+        Exiger(rtb3.FindPrevious() && TxtAide.DecalageSelection(rtb3) == 0,
+            $"Chevauchement précédent : décalage {TxtAide.DecalageSelection(rtb3)}, attendu 0");
+        Exiger(rtb3.FindPrevious() && TxtAide.DecalageSelection(rtb3) == 1,
+            $"Chevauchement précédent (wrap) : décalage {TxtAide.DecalageSelection(rtb3)}, attendu 1");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// TXT-26 — Document partagé et réapplication de template (audit
+// 2026-12-05, équipe 3) : le même FlowDocument posé sur deux
+// contrôles ne lève plus (clone borné), les deux affichent le
+// texte ; la réapplication du template restaure la sélection.
+// =====================================================================
+public sealed class TxtDocumentPartage : ScenarioBase
+{
+    public override string Id => "TXT-26";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Document partagé cloné ; template réappliqué garde le curseur";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Même FlowDocument posé sur deux RichTextBoxCustom : aucun crash, le second affiche le " +
+        "texte (clone), Text des deux corrects. Template retiré puis reposé : la sélection " +
+        "(offsets symboles) est restaurée à l'identique.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        const string texte = "Document partagé entre deux contrôles, texte à afficher des deux côtés.";
+        var doc = new FlowDocument(new Paragraph(new Run(texte)));
+        var rtb1 = new RichTextBoxCustom { Width = 500, Height = 180, ShowToolbar = false };
+        var rtb2 = new RichTextBoxCustom { Width = 500, Height = 180, ShowToolbar = false };
+        ctx.Zone.Children.Add(rtb1);
+        ctx.Zone.Children.Add(rtb2);
+        await ctx.PomperAsync();
+
+        rtb1.Document = doc;
+        await ctx.PomperAsync();
+        Exiger(rtb1.Text == texte, $"Premier contrôle : Text « {rtb1.Text} », attendu le texte du document");
+        try
+        {
+            rtb2.Document = doc;
+        }
+        catch (Exception ex)
+        {
+            fautes.Add($"Second contrôle : pose du même Document a levé {ex.GetType().Name} : {ex.Message}");
+        }
+        await ctx.PomperAsync();
+        Exiger(rtb2.Text == texte, $"Second contrôle : Text « {rtb2.Text} », attendu le texte du document (clone)");
+        Exiger(rtb1.Text == texte, "Premier contrôle : Text perdu après la pose sur le second");
+        Exiger(ReferenceEquals(rtb1.Document, doc), "Premier contrôle : Document remplacé (il garde l'original)");
+        Exiger(!ReferenceEquals(rtb2.Document, doc) && rtb2.Document != null,
+            "Second contrôle : Document identique à l'original (clone attendu)");
+
+        // Réapplication de template : sélection restaurée.
+        var rtb3 = new RichTextBoxCustom { Width = 500, Height = 180, ShowToolbar = true };
+        ctx.Zone.Children.Add(rtb3);
+        await ctx.PomperAsync();
+        rtb3.Text = "Un texte assez long pour placer une sélection au milieu du document.";
+        await ctx.PomperAsync();
+        RichTextBox? box3 = TxtAide.BoiteInterne(rtb3);
+        Exiger(box3 != null, "Boîte interne introuvable (template)");
+        if (box3 != null)
+        {
+            var run3 = (Run)((Paragraph)box3.Document.Blocks.FirstBlock!).Inlines.FirstInline!;
+            box3.Selection.Select(
+                run3.ContentStart.GetPositionAtOffset(10),
+                run3.ContentStart.GetPositionAtOffset(25));
+            await ctx.PomperAsync();
+            FlowDocument doc3 = box3.Document;
+            int debutAvant = doc3.ContentStart.GetOffsetToPosition(box3.Selection.Start);
+            int finAvant = doc3.ContentStart.GetOffsetToPosition(box3.Selection.End);
+            string selectionAvant = box3.Selection.Text;
+            ControlTemplate? gabarit = rtb3.Template;
+            Exiger(gabarit != null, "Template absent après chargement");
+            rtb3.Template = null;
+            await ctx.PomperAsync();
+            rtb3.Template = gabarit;
+            await ctx.PomperAsync();
+            RichTextBox? box3b = TxtAide.BoiteInterne(rtb3);
+            Exiger(box3b != null, "Boîte interne introuvable après réapplication");
+            if (box3b != null)
+            {
+                int debutApres = box3b.Document.ContentStart.GetOffsetToPosition(box3b.Selection.Start);
+                int finApres = box3b.Document.ContentStart.GetOffsetToPosition(box3b.Selection.End);
+                Exiger(debutApres == debutAvant && finApres == finAvant,
+                    $"Template réappliqué : sélection symboles [{debutApres},{finApres}], attendu [{debutAvant},{finAvant}]");
+                Exiger(box3b.Selection.Text == selectionAvant,
+                    $"Template réappliqué : texte sélectionné « {box3b.Selection.Text} », attendu « {selectionAvant} »");
+            }
+        }
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// TXT-27 — Combo police et menu hamburger (audit 2026-12-05,
+// équipe 3) : ouvrir la liste des polices ne referme plus le
+// débordement ; le choix s'applique. À valider visuellement.
+// =====================================================================
+public sealed class TxtComboHamburger : ScenarioBase
+{
+    public override string Id => "TXT-27";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Combo police en largeur étroite : débordement gardé, choix appliqué";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Largeur étroite (débordement présent) : menu hamburger ouvert, liste des polices " +
+        "ouverte — le débordement reste ouvert pendant le choix — puis police choisie " +
+        "appliquée à la sélection.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var rtb = new RichTextBoxCustom { Width = 420, Height = 200, ShowToolbar = true };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        rtb.Text = "Texte pour le choix de police.";
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(50);
+
+        RichTextBox? box = TxtAide.BoiteInterne(rtb);
+        ComboBox? comboPolice = TxtAide.Champ<ComboBox>(rtb, "_comboPolice");
+        Button? hamburger = TxtAide.Champ<Button>(rtb, "_hamburgerBtn");
+        var debordement = TxtAide.Champ<System.Windows.Controls.Primitives.Popup>(rtb, "_overflowPopup");
+        Exiger(box != null && comboPolice != null && hamburger != null && debordement != null,
+            "Parties de barre introuvables (combo police, hamburger, débordement)");
+        if (box == null || comboPolice == null || hamburger == null || debordement == null)
+        {
+            ctx.Verifier(false, string.Join(" | ", fautes));
+            return;
+        }
+        Exiger(hamburger.Visibility == Visibility.Visible,
+            "Largeur 420 : hamburger invisible (débordement attendu pour ce scénario)");
+
+        box.Selection.Select(box.Document.ContentStart, box.Document.ContentEnd);
+        hamburger.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        await ctx.PomperAsync();
+        Exiger(debordement.IsOpen, "Hamburger : le débordement ne s'est pas ouvert");
+
+        comboPolice.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        Exiger(comboPolice.IsDropDownOpen, "Combo police : la liste ne s'est pas ouverte");
+        Exiger(debordement.IsOpen,
+            "Combo police ouverte : le débordement s'est refermé (DropDownOpened ne doit plus le fermer)");
+
+        FontFamily? choisie = Fonts.SystemFontFamilies
+            .FirstOrDefault(f => f.Source == "Courier New")
+            ?? Fonts.SystemFontFamilies.OrderBy(f => f.Source).FirstOrDefault();
+        Exiger(choisie != null, "Aucune police système disponible");
+        if (choisie != null)
+        {
+            comboPolice.SelectedItem = choisie;
+            await ctx.PomperAsync();
+            object policeAppliquee = box.Selection.GetPropertyValue(TextElement.FontFamilyProperty);
+            Exiger(policeAppliquee is FontFamily appliquee && appliquee.Source == choisie.Source,
+                $"Police choisie « {choisie.Source} » : appliquée « {(policeAppliquee as FontFamily)?.Source} »");
+        }
+        comboPolice.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }

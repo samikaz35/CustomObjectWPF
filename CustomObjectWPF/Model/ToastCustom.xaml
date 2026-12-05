@@ -80,8 +80,11 @@
     <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
 
     <Style TargetType="{x:Type local:ToastCustom}">
-        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
-        <Setter Property="MinHeight" Value="64"/>
+        <!-- Audit 2026-12-05 (TX1) : MinWidth en setter de style
+             (le trigger IsOpen le retire à la fermeture) ;
+             MinHeight seulement ouvert — avant, un toast fermé
+             réservait 240x64 dans un StackPanel. -->
+        <Setter Property="MinWidth" Value="240"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ToastCustom}">
@@ -185,6 +188,11 @@
                              bloquerait ce trigger). -->
                         <Trigger Property="IsOpen" Value="False">
                             <Setter TargetName="PART_RootGrid" Property="Visibility" Value="Collapsed"/>
+                            <Setter Property="MinWidth" Value="0"/>
+                            <Setter Property="MinHeight" Value="0"/>
+                        </Trigger>
+                        <Trigger Property="IsOpen" Value="True">
+                            <Setter Property="MinHeight" Value="64"/>
                         </Trigger>
                         <!-- Désactivé : contrôle estompé. -->
                         <Trigger Property="IsEnabled" Value="False">

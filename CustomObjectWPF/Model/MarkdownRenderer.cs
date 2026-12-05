@@ -211,10 +211,13 @@ public static class MarkdownRenderer
     }
 
     // Profondeur maximale d'imbrication gras/italique rendue en
-    // récursion. Au-delà (modèle construit à la main, hostile), le
-    // contenu est aplati en texte brut : tout le texte survit,
-    // sans risquer un dépassement de pile.
-    private const int ProfondeurMax = 32;
+    // récursion. Alignée sur le maximum du parseur
+    // (MarkdownOptions.MaxInlineDepth borné à 64) : un modèle
+    // parsé ne perd donc jamais son formatage au rendu.
+    // Au-delà (modèle construit à la main, hostile), le contenu
+    // est aplati sans récursion (voir Aplatir) : tout le texte
+    // survit, sans risquer un dépassement de pile.
+    private const int ProfondeurMax = 64;
 
     private static void AjouterInlines(
         InlineCollection inlines,
@@ -246,7 +249,7 @@ public static class MarkdownRenderer
 
             case BoldInline gras:
             {
-                if (profondeur >= ProfondeurMax) return Aplatir(gras);
+                if (profondeur >= ProfondeurMax) return Aplatir(gras, options);
                 var span = new Span { FontWeight = FontWeights.Bold };
                 AjouterInlines(span.Inlines, gras.Inlines, options, profondeur + 1);
                 return span;
@@ -254,7 +257,7 @@ public static class MarkdownRenderer
 
             case ItalicInline italique:
             {
-                if (profondeur >= ProfondeurMax) return Aplatir(italique);
+                if (profondeur >= ProfondeurMax) return Aplatir(italique, options);
                 var span = new Span { FontStyle = FontStyles.Italic };
                 AjouterInlines(span.Inlines, italique.Inlines, options, profondeur + 1);
                 return span;
@@ -270,16 +273,23 @@ public static class MarkdownRenderer
         }
     }
 
-    // Rend le contenu d'un inline en texte brut, sans récursion
-    // (pile explicite) : utilisé quand l'imbrication dépasse
-    // ProfondeurMax. Tout le texte est préservé, seule la mise
-    // en forme profonde est perdue.
-    private static Span Aplatir(MarkdownInline racine)
+    // Rend le contenu d'un inline sans récursion (pile
+    // explicite) : utilisé quand l'imbrication dépasse
+    // ProfondeurMax. Seule l'emphase profonde est perdue : le
+    // texte, le style du code et les liens (avec leur garde
+    // de schéma) sont préservés.
+    private static Span Aplatir(MarkdownInline racine, OptionsEffectives options)
     {
         var span = new Span();
         var pile = new Stack<MarkdownInline>();
         pile.Push(racine);
-        while (pile.Count > 0)
+        // Garde de terminaison : un modèle cyclique (gras
+        // contenant lui-même, impossible depuis le parseur,
+        // constructible seulement par réflexion) bouclerait
+        // sans fin. Le plafond est très au-delà de tout modèle
+        // parsé (budget MaxInlines du parseur).
+        long garde = 0;
+        while (pile.Count > 0 && ++garde <= 10_000_000)
         {
             MarkdownInline courant = pile.Pop();
             switch (courant)
@@ -288,10 +298,14 @@ public static class MarkdownRenderer
                     span.Inlines.Add(new Run(texte.Text ?? string.Empty));
                     break;
                 case CodeInline code:
-                    span.Inlines.Add(new Run(code.Text ?? string.Empty));
+                    span.Inlines.Add(new Run(code.Text ?? string.Empty)
+                    {
+                        FontFamily = options.PoliceCode,
+                        Background = options.FondCodeInline
+                    });
                     break;
                 case LinkInline lien:
-                    span.Inlines.Add(new Run(lien.Text ?? string.Empty));
+                    span.Inlines.Add(CreerLien(lien, options));
                     break;
                 case BoldInline gras:
                     Empiler(pile, gras.Inlines);
@@ -320,14 +334,27 @@ public static class MarkdownRenderer
     {
         string texte = lien.Text ?? string.Empty;
         Uri? uri = lien.Uri;
-        // Sans destination, un lien n'a rien à ouvrir : texte
-        // brut plutôt qu'un lien mort.
-        if (uri is null) return new Run(texte);
+        // Sans destination autorisée, un lien n'a rien à
+        // ouvrir : texte brut plutôt qu'un lien mort. La garde
+        // de schéma s'applique dès la création, pas seulement
+        // au clic : un NavigateUri hostile ne doit jamais
+        // exister dans le document produit (un hôte qui
+        // sérialise le FlowDocument en XAML puis le recharge
+        // perd le handler du clic ; sans lui, un
+        // NavigationService naviguerait vers l'URI, y compris
+        // un XAML distant). Le parseur garantit déjà
+        // http/https/mailto absolus ; ceci couvre les modèles
+        // construits autrement.
+        if (uri is null || !uri.IsAbsoluteUri || !EstSchemaAutorise(uri)) return new Run(texte);
 
         var hyperlien = new Hyperlink(new Run(texte))
         {
             NavigateUri = uri,
-            Foreground = options.Lien
+            Foreground = options.Lien,
+            // Destination inspectable avant le clic : le
+            // libellé Markdown est libre (« cliquez ici » vers
+            // un autre hôte), l'infobulle montre l'URL réelle.
+            ToolTip = uri.AbsoluteUri
         };
         hyperlien.RequestNavigate += OuvrirLien;
         return hyperlien;
@@ -349,7 +376,10 @@ public static class MarkdownRenderer
     {
         try
         {
-            if (e.Uri != null && EstSchemaAutorise(e.Uri))
+            // IsAbsoluteUri d'abord : Uri.Scheme lève sur un URI
+            // relatif (l'exception serait absorbée par le catch,
+            // mais la garde explicite ne dépend pas de lui).
+            if (e.Uri is { IsAbsoluteUri: true } && EstSchemaAutorise(e.Uri))
                 Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
         }
         catch
@@ -384,7 +414,7 @@ public static class MarkdownRenderer
             TailleTitre2 = TailleValide(options.Heading2FontSize, 20);
             TailleTitre3 = TailleValide(options.Heading3FontSize, 16);
             EspacementParagraphe = double.IsFinite(options.ParagraphSpacing)
-                ? options.ParagraphSpacing
+                ? Math.Clamp(options.ParagraphSpacing, -100_000, 100_000)
                 : 8;
         }
 
@@ -399,9 +429,14 @@ public static class MarkdownRenderer
         public double TailleTitre3 { get; }
         public double EspacementParagraphe { get; }
 
-        // Une taille de police doit être finie et positive, sinon
-        // WPF rejette la valeur à l'affectation.
+        // Une taille de police doit tenir dans les bornes que
+        // WPF valide à l'affectation (TextElement.IsValidFontSize :
+        // ni NaN, ni sous TextDpi.MinWidth, ni au-delà de
+        // min(1 000 000, PTS.MaxFontSize)) — hors bornes,
+        // SetValue lève ArgumentException et le rendu plante.
+        // La valeur est donc ramenée dans [0,1 ; 100 000],
+        // très à l'intérieur des bornes WPF.
         private static double TailleValide(double valeur, double defaut)
-            => valeur > 0 && double.IsFinite(valeur) ? valeur : defaut;
+            => double.IsFinite(valeur) && valeur > 0 ? Math.Clamp(valeur, 0.1, 100_000) : defaut;
     }
 }

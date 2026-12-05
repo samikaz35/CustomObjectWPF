@@ -29,8 +29,8 @@
 
     <Style TargetType="{x:Type local:ProgressBarCustom}">
         <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
-        <Setter Property="MinWidth" Value="120"/>
-        <Setter Property="MinHeight" Value="16"/>
+        <!-- Audit 2026-12-05 : Width (écrasable) plutôt que MinWidth (bloquait les barres < 120 px). -->
+        <Setter Property="Width" Value="120"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:ProgressBarCustom}">

@@ -299,6 +299,16 @@ SECTIONS.append({
          "attendu": "La barre suit l'accent du thème (pastille colorée), largeur 10, flèches haut/bas visibles et fonctionnelles — propriétés ScrollBar* du RichTextBox (nouveau v59)."},
         {"a_tester": "Coller du texte formaté (RTF) dans la critique, puis coller un gros texte",
          "attendu": "Le RTF colle avec sa mise en forme ; le gros texte colle sans gel (collage XAML bloqué par défaut, repli sûr — v59)."},
+        {"a_tester": "Audit 2026-12-05 : regarder l'en-tête « Filtres avancés » de la page Films, puis ouvrir et refermer les filtres",
+         "attendu": "L'en-tête est rendu par le HeaderTemplate de MesFilms (texte semi-gras, nouveau v59 audit) ; ouverture/fermeture normales, filtre « Vus seulement » toujours appliqué après fermeture."},
+        {"a_tester": "Audit 2026-12-05 : molette sur la critique d'une fiche au texte long, puis Shift+molette sur une zone plus large que la fenêtre (fenêtre réduite)",
+         "attendu": "La critique défile d'environ 3 lignes par cran (avant : presque rien) ; Shift+molette défile horizontalement là où une barre horizontale existe."},
+        {"a_tester": "Audit 2026-12-05 : sauvegarder un film et observer le bouton Sauvegarder pendant la sauvegarde, puis les toasts",
+         "attendu": "Pendant la sauvegarde, le bouton est vraiment désactivé (estompé, non cliquable) avec son spinner ; les toasts fermés ne laissent aucun trou dans la mise en page."},
+        {"a_tester": "Audit 2026-12-05 : naviguer au clavier (Tab) dans la page Films et les Statistiques",
+         "attendu": "Tab ne s'arrête plus sur les cartes, barres de progression ni jauges (arrêts invisibles retirés) ; il parcourt les champs et boutons seulement."},
+        {"a_tester": "Audit 2026-12-05 : basculer le thème sombre et regarder les textes des boutons, cartes et filtres",
+         "attendu": "Tous les textes suivent le thème (plus de noir figé sur fond sombre) ; le chip genre sélectionné reste lisible (texte clair sur accent)."},
     ],
 })
 

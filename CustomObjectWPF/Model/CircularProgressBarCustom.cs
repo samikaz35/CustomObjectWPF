@@ -80,9 +80,22 @@ public class CircularProgressBarCustom : Control
     // défaut dans le dictionnaire générique de la librairie.
     static CircularProgressBarCustom()
     {
+        // Audit 2026-12-05 : pas d'interaction clavier (comme le
+        // ProgressBar de base) — pas d'arrêt de tabulation invisible.
+        FocusableProperty.OverrideMetadata(typeof(CircularProgressBarCustom),
+            new FrameworkPropertyMetadata(false));
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(CircularProgressBarCustom),
             new FrameworkPropertyMetadata(typeof(CircularProgressBarCustom)));
+        // Accessibilité (UIA, audit 2026-12-05) : une
+        // progression n'est pas un arrêt Tab (le
+        // ProgressBar de base force Focusable = False) —
+        // sans ceci, Control laisse Focusable = True et
+        // le Tab s'arrête sur un indicateur inerte, que
+        // UIA rapporte comme focalisable au clavier.
+        FocusableProperty.OverrideMetadata(
+            typeof(CircularProgressBarCustom),
+            new FrameworkPropertyMetadata(false));
     }
     #region Dependency Properties
 
@@ -106,7 +119,7 @@ public class CircularProgressBarCustom : Control
             typeof(CircularProgressBarCustom),
             new FrameworkPropertyMetadata(
                 0.0,
-                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault | FrameworkPropertyMetadataOptions.Journal,
                 OnValueChanged,
                 CoerceProgressValue));
 
@@ -122,7 +135,10 @@ public class CircularProgressBarCustom : Control
             // effective fait remonter la valeur bornée au modèle
             // (SetCurrentValue à effective inchangée ne relance
             // pas ce callback).
-            control.SetCurrentValue(ValueProperty, (double)e.NewValue);
+            // Audit 2026-12-05 : pendant une animation de Value,
+            // ne pas persister (voir ProgressBarCustom).
+            if (!control.ValeurAnimee)
+                control.SetCurrentValue(ValueProperty, (double)e.NewValue);
             control.RefreshRing();
             control.LeverEvenementValeurUia((double)e.OldValue, (double)e.NewValue);
             if (!SilentUpdate.IsSilent)
@@ -158,20 +174,89 @@ public class CircularProgressBarCustom : Control
     {
         if (d is CircularProgressBarCustom control)
         {
-            // Bornes changées : Value est re-coercée dans le
-            // nouvel intervalle (v57, W3) — CoerceValue lève
-            // OnValueChanged si la valeur effective bouge.
-            control.CoerceValue(ValueProperty);
-            // Re-coercition propagée : la base suit la valeur
-            // effective re-bornée (VAL-24).
-            control.SetCurrentValue(ValueProperty, control.Value);
-            control.RefreshRing();
+            // Accessibilité (UIA, audit 2026-12-05) : borne
+            // EFFECTIVE annoncée avant la re-coercition de
+            // Value (précédent RangeBase) — le peer expose
+            // les bornes effectives (NaN / inversion
+            // assainis comme CoerceProgressValue), donc
+            // l'événement porte ces mêmes valeurs, et le
+            // nom par défaut (« % ») est annoncé une fois
+            // avec les anciennes bornes.
+            double ancienneValeur = control.Value;
+            (double ancienLo, double ancienHi) = BornesEffectivesPour(
+                e.Property == MinimumProperty ? (double)e.OldValue : control.Minimum,
+                e.Property == MaximumProperty ? (double)e.OldValue : control.Maximum);
+            (double nouveauLo, double nouveauHi) = control.BornesEffectivesUIA();
             control.LeverEvenementBorneUia(
                 e.Property == MinimumProperty
                     ? RangeValuePatternIdentifiers.MinimumProperty
                     : RangeValuePatternIdentifiers.MaximumProperty,
-                (double)e.OldValue, (double)e.NewValue);
+                e.Property == MinimumProperty ? ancienLo : ancienHi,
+                e.Property == MinimumProperty ? nouveauLo : nouveauHi);
+            // Bornes changées : Value est re-coercée dans le
+            // nouvel intervalle (v57, W3) — CoerceValue lève
+            // OnValueChanged si la valeur effective bouge.
+            control._suspensionNomUia = true;
+            try
+            {
+                control.CoerceValue(ValueProperty);
+                // Re-coercition propagée : la base suit la valeur
+                // effective re-bornée (VAL-24). Pendant une
+                // animation, la correction différée s'en charge
+                // à la fin (audit 2026-12-05).
+                if (!control.ValeurAnimee)
+                    control.SetCurrentValue(ValueProperty, control.Value);
+                else
+                    control.PlanifierCorrectionValeur();
+            }
+            finally { control._suspensionNomUia = false; }
+            control.RefreshRing();
+            control.LeverChangementNomBornesUia(ancienneValeur, ancienLo, ancienHi, nouveauLo, nouveauHi);
         }
+    }
+
+    // Bornes effectives UIA (audit 2026-12-05) : même
+    // assainissement que CoerceProgressValue (Minimum
+    // NaN -> 0, Maximum NaN -> Minimum, inversion
+    // ramenée) — le peer RangeValue expose ces bornes,
+    // jamais un NaN ni une inversion qui casseraient
+    // l'invariant Minimum <= Value <= Maximum.
+    internal (double Lo, double Hi) BornesEffectivesUIA() => BornesEffectivesPour(Minimum, Maximum);
+
+    private static (double Lo, double Hi) BornesEffectivesPour(double minimum, double maximum)
+    {
+        // Audit 2026-12-05 : bornes toujours finies (NaN et
+        // ±Infini assainis) — un Minimum=+Infini donnait une
+        // Value infinie et un peer RangeValue invalide.
+        double lo = double.IsFinite(minimum) ? minimum : 0.0;
+        double hi = double.IsFinite(maximum) ? maximum : lo;
+        if (hi < lo) hi = lo;
+        return (lo, hi);
+    }
+
+    // Ratio 0..1 insensible au débordement (audit 2026-12-05) :
+    // normalisation par la plus grande magnitude ; plage nulle
+    // = anneau plein (parité ProgressBar de base).
+    internal static double RatioProgression(double valeur, double lo, double hi)
+    {
+        if (hi <= lo) return 1.0;
+        double m = Math.Max(Math.Abs(lo), Math.Max(Math.Abs(hi), Math.Abs(valeur)));
+        if (m <= 0 || !double.IsFinite(m)) return 0.0;
+        double ratio = (valeur / m - lo / m) / (hi / m - lo / m);
+        if (!double.IsFinite(ratio)) return 0.0;
+        return Math.Max(0, Math.Min(1, ratio));
+    }
+
+    private bool ValeurAnimee =>
+        DependencyPropertyHelper.GetValueSource(this, ValueProperty).IsAnimated;
+
+    // Texte « % » du nom par défaut UIA : même ratio
+    // que l'affichage (plage <= 0 -> 0 %, borné 0..100).
+    internal static string TextePourcentageUIA(double valeur, double lo, double hi)
+    {
+        double pourcentage = RatioProgression(valeur, lo, hi) * 100.0;
+        return Math.Round(pourcentage, MidpointRounding.AwayFromZero)
+            .ToString("0", CultureInfo.InvariantCulture) + "%";
     }
 
     // Coercition de Value (v57, W3), façon RangeBase : bornée à
@@ -189,9 +274,7 @@ public class CircularProgressBarCustom : Control
     private static object CoerceProgressValue(DependencyObject d, object baseValue)
     {
         var control = (CircularProgressBarCustom)d;
-        double lo = double.IsNaN(control.Minimum) ? 0.0 : control.Minimum;
-        double hi = double.IsNaN(control.Maximum) ? lo : control.Maximum;
-        if (hi < lo) hi = lo;
+        (double lo, double hi) = BornesEffectivesPour(control.Minimum, control.Maximum);
         double v = (double)baseValue;
         double coerced = double.IsNaN(v) || v < lo ? lo : v > hi ? hi : v;
         // Correction différée (round 2, VAL-24) : quand la
@@ -215,11 +298,21 @@ public class CircularProgressBarCustom : Control
     {
         if (_correctionValeurPlanifiee) return;
         _correctionValeurPlanifiee = true;
-        Dispatcher.BeginInvoke(WPF.Threading.DispatcherPriority.DataBind, () =>
+        Dispatcher.BeginInvoke(WPF.Threading.DispatcherPriority.DataBind, CorrigerValeur);
+    }
+
+    private void CorrigerValeur()
+    {
+        // Audit 2026-12-05 : pendant une animation de Value, la
+        // réécriture figerait la valeur de contrôle au tick
+        // animé ; réessai en Background jusqu'à la fin.
+        if (ValeurAnimee)
         {
-            _correctionValeurPlanifiee = false;
-            SetCurrentValue(ValueProperty, Value);
-        });
+            Dispatcher.BeginInvoke(WPF.Threading.DispatcherPriority.Background, CorrigerValeur);
+            return;
+        }
+        _correctionValeurPlanifiee = false;
+        SetCurrentValue(ValueProperty, Value);
     }
 
     /// <summary>
@@ -251,6 +344,16 @@ public class CircularProgressBarCustom : Control
         if (d is CircularProgressBarCustom control) control.RefreshRing();
     }
 
+    // Audit 2026-12-05 : épaisseur toujours finie bornée —
+    // le TemplateBinding pousse la valeur coercée à
+    // StrokeThickness (avant : négatif rendu en valeur absolue
+    // avec un rayon calculé pour 0, +Infini pathologique).
+    private static object CoerceRingThickness(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Min(1024, Math.Max(0, v)) : 8.0;
+    }
+
     /// <summary>
     /// Épaisseur de l'anneau (piste + arc), en px. Défaut : 8.
     /// Une valeur négative est ramenée à 0 (anneau invisible).
@@ -260,7 +363,7 @@ public class CircularProgressBarCustom : Control
             nameof(RingThickness),
             typeof(double),
             typeof(CircularProgressBarCustom),
-            new PropertyMetadata(8.0, OnRingGeometryChanged));
+            new PropertyMetadata(8.0, OnRingGeometryChanged, CoerceRingThickness));
 
     /// <summary>
     /// Angle de départ de l'arc, en degrés, sens horaire.
@@ -314,6 +417,12 @@ public class CircularProgressBarCustom : Control
     {
         if (d is CircularProgressBarCustom control)
         {
+            // Accessibilité (UIA, audit 2026-12-05) :
+            // invalider le peer comme le ProgressBar de
+            // base — le motif RangeValue disparaît en
+            // indéterminé et le nom par défaut change.
+            if (FrameworkElementAutomationPeer.FromElement(control) is CircularProgressBarCustomAutomationPeer peer)
+                peer.InvalidatePeer();
             control.RefreshRing();
             control.RefreshSpin();
         }
@@ -697,11 +806,31 @@ public class CircularProgressBarCustom : Control
     // UIA, aucun coût et aucun peer créé. Les événements UIA
     // se lèvent même sous SilentUpdate (ils décrivent l'état,
     // pas l'interaction).
+    // Suspension de l'événement Name pendant un
+    // changement de bornes (audit 2026-12-05) : le nom
+    // par défaut (« % ») est alors annoncé une fois
+    // par OnRangeChanged, avec les anciennes bornes.
+    private bool _suspensionNomUia;
+
     private void LeverEvenementValeurUia(double oldValue, double newValue)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is CircularProgressBarCustomAutomationPeer peer)
+        {
             peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+            if (!_suspensionNomUia)
+            {
+                (double lo, double hi) = BornesEffectivesUIA();
+                peer.LeverChangementNomParDefautUia(oldValue, lo, hi, newValue, lo, hi);
+            }
+        }
+    }
+
+    private void LeverChangementNomBornesUia(double ancienneValeur, double ancienLo, double ancienHi, double nouveauLo, double nouveauHi)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is CircularProgressBarCustomAutomationPeer peer)
+            peer.LeverChangementNomParDefautUia(ancienneValeur, ancienLo, ancienHi, Value, nouveauLo, nouveauHi);
     }
 
     private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
@@ -716,6 +845,10 @@ public class CircularProgressBarCustom : Control
     {
         base.OnApplyTemplate();
 
+        // Audit 2026-12-05 : arrêter l'horloge de l'ancien
+        // template avant d'écraser les champs.
+        StopSpin();
+
         _trackEllipse = GetTemplateChild("PART_TrackEllipse") as Ellipse;
         _fillPath = GetTemplateChild("PART_FillPath") as Path;
         _percentageText = GetTemplateChild("PART_PercentageText") as TextBlock;
@@ -728,6 +861,8 @@ public class CircularProgressBarCustom : Control
         Loaded += OnLoaded;
         Unloaded -= OnUnloaded;
         Unloaded += OnUnloaded;
+        IsVisibleChanged -= OnIsVisibleChanged;
+        IsVisibleChanged += OnIsVisibleChanged;
 
         RefreshNeon();
         // Premier calcul de l'arc (ActualWidth / ActualHeight sont
@@ -766,13 +901,20 @@ public class CircularProgressBarCustom : Control
     private Controls.Border? _badge;
 
     // Attache la pastille (créée une seule fois) à la grille racine
-    // du template. Si le template est réappliqué, on la rattache à
-    // la nouvelle grille : Children.Add la détache de l'ancienne.
+    // du template. Si le template est réappliqué, on la détache de
+    // l'ancienne grille puis on la rattache à la nouvelle.
     private void AttachBadge(Grid? rootGrid)
     {
         if (rootGrid == null) return;
         if (_badge == null) _badge = BadgeHelper.CreateBadge();
         if (_badge.Parent == rootGrid) return;
+        // Audit 2026-12-05 (CRASH) : VisualCollection.Add lève
+        // ArgumentException si le visuel a déjà un parent — la
+        // pastille garde l'ancienne grille comme parent après un
+        // changement de template. Retrait explicite d'abord
+        // (miroir ProgressBarCustom).
+        if (_badge.Parent is Panel ancienParent)
+            ancienParent.Children.Remove(_badge);
         rootGrid.Children.Add(_badge);
         // La pastille couvre toute la grille (pas juste la cellule
         // 0,0) : son coin est celui du contrôle entier.
@@ -810,6 +952,81 @@ public class CircularProgressBarCustom : Control
         RefreshRing();
     }
 
+    // Rechargé dans l'arbre visuel : le spinner repart (il
+    // avait été arrêté au déchargement, aucune horloge ne
+    // survit hors arbre).
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        RefreshSpin();
+    }
+
+    // Déchargé (retiré de la fenêtre, onglet fermé...) : on
+    // arrête l'horloge Forever. IsIndeterminate reste vrai :
+    // au rechargement, RefreshSpin la relance.
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        StopSpin();
+    }
+
+    // Ancêtre Collapsed (onglet masqué) : pas d'horloge
+    // invisible (parité ProgressBarCustom).
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        RefreshSpin();
+    }
+
+    // Animation du mode indéterminé : l'arc d'un quart de
+    // tour (ratio 0,25 dans RefreshRing) tourne en boucle
+    // (1 s, linéaire). Même pattern que
+    // ButtonCustom.RefreshLoading : DoubleAnimation lancée
+    // directement sur un RotateTransform créé en code (un
+    // Freezable de template est gelé et ne peut pas être
+    // animé), RenderTransformOrigin au centre. Appelée par
+    // le callback IsIndeterminate, OnApplyTemplate, Loaded
+    // et IsVisibleChanged ; arrêt propre par StopSpin —
+    // aucune horloge ne survit à la sortie du mode, au
+    // déchargement ou au masquage.
+    private bool _spinActif;
+
+    private void RefreshSpin()
+    {
+        if (_fillPath == null) return;
+        if (!IsIndeterminate || !IsVisible || !IsLoaded)
+        {
+            StopSpin();
+            return;
+        }
+        if (_spinActif) return;
+
+        RotateTransform rotate;
+        if (_fillPath.RenderTransform is RotateTransform existante && !existante.IsFrozen)
+        {
+            rotate = existante;
+        }
+        else
+        {
+            rotate = new RotateTransform();
+            _fillPath.RenderTransform = rotate;
+            _fillPath.RenderTransformOrigin = new Point(0.5, 0.5);
+        }
+        var anim = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1))
+        {
+            RepeatBehavior = RepeatBehavior.Forever
+        };
+        rotate.BeginAnimation(RotateTransform.AngleProperty, anim);
+        _spinActif = true;
+    }
+
+    // Arrête le spinner : l'animation est retirée, l'angle
+    // retombe à sa valeur de base (0 pour la rotation créée
+    // en code) et l'arc déterminé repart de StartAngle.
+    private void StopSpin()
+    {
+        _spinActif = false;
+        if (_fillPath?.RenderTransform is RotateTransform rotate && !rotate.IsFrozen)
+            rotate.BeginAnimation(RotateTransform.AngleProperty, null);
+    }
+
     #endregion
 
     #region Arc (géométrie + texte)
@@ -822,21 +1039,10 @@ public class CircularProgressBarCustom : Control
     private static readonly Brush DefaultTrackBrush = PinceauHelper.Gele(
         (Color)ColorConverter.ConvertFromString("#FF555555"));
 
-    // Le converter de la librairie : "premier Brush non nul gagne".
-    // Il est fait pour les MultiBinding XAML, mais ici la géométrie
-    // est calculée en code (RefreshRing) : on l'appelle en code avec
-    // (valeur, repli) — même règle, même résultat.
-    private static readonly FirstNonNullBrushConverter FirstNonNullConverter = new();
-
-    private static Brush ResolveBrush(Brush? value, Brush fallback)
-    {
-        object[] values = new object[2];
-        values[0] = value!;
-        values[1] = fallback;
-        object result = FirstNonNullConverter.Convert(
-            values, typeof(Brush), null!, CultureInfo.InvariantCulture);
-        return result is Brush brush ? brush : fallback;
-    }
+    // Audit 2026-12-05 : résolution directe (premier non nul)
+    // sans allocation de tableau ni appel convertisseur à
+    // chaque tick — même règle que FirstNonNullBrushConverter.
+    private static Brush ResolveBrush(Brush? value, Brush fallback) => value ?? fallback;
 
     // Point sur le cercle pour un angle en degrés, sens horaire,
     // 0 = à droite, -90 = en haut. En WPF, Y grandit vers le bas :
@@ -853,191 +1059,156 @@ public class CircularProgressBarCustom : Control
     // Appelée par les callbacks Value / Minimum / Maximum /
     // FillBrush / TrackBrush / RingThickness / StartAngle /
     // ShowPercentage, par le SizeChanged et au OnApplyTemplate.
+    // Géométrie réutilisée (audit 2026-12-05) : une seule
+    // PathGeometry/PathFigure mutée par tick au lieu d'allocations
+    // PathFigure+ArcSegment+PathGeometry à chaque RefreshRing.
+    private PathGeometry? _geometrieArc;
+    private PathFigure? _figureArc;
+    private ArcSegment? _segmentArc1;
+    private ArcSegment? _segmentArc2;
+    private double _centreAnneauX;
+    private double _centreAnneauY;
+    private int _dernierPourcentage = -1;
+    private Brush? _pinceauPisteCache;
+    private Brush? _pinceauArcCache;
+    private Brush? _sourcePisteCache;
+    private Brush? _sourceArcCache;
+
+    // Angle de départ normalisé dans [0,360) (audit 2026-12-05) :
+    // StartAngle=1e308 donnait angle*π/180=+Infini puis des
+    // points NaN malgré la garde IsFinite.
+    private static double AngleNormalise(double angle)
+    {
+        if (!double.IsFinite(angle)) return -90;
+        double normalise = angle % 360.0;
+        return normalise < 0 ? normalise + 360.0 : normalise;
+    }
+
     private void RefreshRing()
     {
-        if (_trackEllipse == null || _fillPath == null) return;
+        // Audit 2026-12-05 : gardes par partie — un template
+        // minimal arc+texte sans piste dessine quand même.
+        if (_trackEllipse == null && _fillPath == null && _percentageText == null) return;
 
-        // Couleurs effectives (retombée si null).
-        _trackEllipse.Stroke = ResolveBrush(TrackBrush, DefaultTrackBrush);
-        _fillPath.Stroke = ResolveBrush(FillBrush, DefaultFillBrush);
+        if (_trackEllipse != null)
+        {
+            if (!ReferenceEquals(_sourcePisteCache, TrackBrush))
+            {
+                _sourcePisteCache = TrackBrush;
+                _pinceauPisteCache = ResolveBrush(TrackBrush, DefaultTrackBrush);
+            }
+            if (!ReferenceEquals(_trackEllipse.Stroke, _pinceauPisteCache))
+                _trackEllipse.Stroke = _pinceauPisteCache;
+        }
+        if (_fillPath != null)
+        {
+            if (!ReferenceEquals(_sourceArcCache, FillBrush))
+            {
+                _sourceArcCache = FillBrush;
+                _pinceauArcCache = ResolveBrush(FillBrush, DefaultFillBrush);
+            }
+            if (!ReferenceEquals(_fillPath.Stroke, _pinceauArcCache))
+                _fillPath.Stroke = _pinceauArcCache;
+        }
 
-        // Ratio de progression entre 0 et 1. Maximum == Minimum (ou
-        // Maximum < Minimum) : division par 0 impossible -> anneau
-        // vide (RA7.4). NaN / Infini : anneau vide aussi (Math.Clamp
-        // ne borne pas NaN — même piège que NumericUpDown en v31).
-        // Indéterminé : arc fixe de 90° (ratio 0,25) — c'est la rotation
-        // (RefreshSpin) qui donne l'impression de chargement, pas la valeur.
         double ratio;
         if (IsIndeterminate)
         {
             ratio = 0.25;
         }
-        else if (!double.IsFinite(Value) || !double.IsFinite(Minimum) || !double.IsFinite(Maximum))
-        {
-            ratio = 0;
-        }
         else
         {
-            double range = Maximum - Minimum;
-            ratio = range <= 0 ? 0 : (Value - Minimum) / range;
+            (double lo, double hi) = BornesEffectivesPour(Minimum, Maximum);
+            ratio = RatioProgression(Value, lo, hi);
         }
-        // Une valeur hors bornes (ex. : Value > Maximum) ne doit pas
-        // faire déborder l'arc de la piste.
-        ratio = Math.Max(0, Math.Min(1, ratio));
 
-        // Géométrie : l'anneau s'adapte à la taille du contrôle (le
-        // plus petit côté gagne, pour rester un cercle). Le rayon est
-        // mesuré au CENTRE du trait : (taille - épaisseur) / 2.
-        // V9 (v53) : la piste ELLE-MÊME est rendue carrée ici (plus
-        // petit côté, centrée) — avant, l'Ellipse s'étirait sur toute
-        // la grille : avec Width=240 et Height=120 (playground Néon,
-        // qui force Width=240), la piste devenait une ellipse large
-        // et le néon (posé sur la piste) dessinait un gros cercle
-        // parasite autour. L'arc, lui, était déjà calculé en cercle.
-        double epaisseur = double.IsFinite(RingThickness) ? Math.Max(0, RingThickness) : 0;
+        double epaisseur = RingThickness; // coercée finie [0,1024]
         double taille = Math.Min(ActualWidth, ActualHeight);
-        if (double.IsFinite(taille) && taille > 0)
+        if (_trackEllipse != null && double.IsFinite(taille) && taille > 0)
         {
             _trackEllipse.Width = taille;
             _trackEllipse.Height = taille;
         }
         double rayon = (taille - epaisseur) / 2;
+        _centreAnneauX = ActualWidth / 2;
+        _centreAnneauY = ActualHeight / 2;
 
-        if (ratio <= 0 || rayon <= 0 || !double.IsFinite(rayon))
+        if (_fillPath != null)
         {
-            // Anneau vide (ou contrôle trop petit / pas encore mesuré) :
-            // pas d'arc du tout, juste la piste.
-            _fillPath.Data = null;
-        }
-        else if (ratio >= 1)
-        {
-            // Anneau plein : un seul ArcSegment dont départ = arrivée
-            // ne dessine rien de fiable en WPF — on fait le cercle en
-            // deux demi-arcs (180° + 180°).
-            double centreX = ActualWidth / 2;
-            double centreY = ActualHeight / 2;
-            double depart = double.IsFinite(StartAngle) ? StartAngle : -90;
-            Point pointDepart = PointOnCircle(centreX, centreY, rayon, depart);
-            Point pointMilieu = PointOnCircle(centreX, centreY, rayon, depart + 180);
-            PathFigure figure = new()
+            if (ratio <= 0 || rayon <= 0 || !double.IsFinite(rayon)
+                || !double.IsFinite(_centreAnneauX) || !double.IsFinite(_centreAnneauY))
             {
-                StartPoint = pointDepart,
-                IsFilled = false
-            };
-            figure.Segments.Add(new ArcSegment(
-                pointMilieu, new Size(rayon, rayon), 0, false,
-                SweepDirection.Clockwise, true));
-            figure.Segments.Add(new ArcSegment(
-                pointDepart, new Size(rayon, rayon), 0, false,
-                SweepDirection.Clockwise, true));
-            PathGeometry geometrie = new();
-            geometrie.Figures.Add(figure);
-            _fillPath.Data = geometrie;
-        }
-        else
-        {
-            // Arc partiel : un seul segment, de StartAngle à
-            // StartAngle + 360 * ratio (sens horaire).
-            double centreX = ActualWidth / 2;
-            double centreY = ActualHeight / 2;
-            double depart = double.IsFinite(StartAngle) ? StartAngle : -90;
-            Point pointDepart = PointOnCircle(centreX, centreY, rayon, depart);
-            Point pointArrivee = PointOnCircle(centreX, centreY, rayon, depart + 360 * ratio);
-            PathFigure figure = new()
+                _fillPath.Data = null;
+            }
+            else
             {
-                StartPoint = pointDepart,
-                IsFilled = false
-            };
-            figure.Segments.Add(new ArcSegment(
-                pointArrivee, new Size(rayon, rayon), 0, ratio > 0.5,
-                SweepDirection.Clockwise, true));
-            PathGeometry geometrie = new();
-            geometrie.Figures.Add(figure);
-            _fillPath.Data = geometrie;
+                double depart = AngleNormalise(StartAngle);
+                Point pointDepart = PointOnCircle(_centreAnneauX, _centreAnneauY, rayon, depart);
+                // Garde finale (audit 2026-12-05) : aucun point
+                // non fini ne part dans la géométrie (une mesure
+                // NaN lève dans le layout).
+                if (!double.IsFinite(pointDepart.X) || !double.IsFinite(pointDepart.Y))
+                {
+                    _fillPath.Data = null;
+                }
+                else
+                {
+                    if (_geometrieArc == null)
+                    {
+                        _segmentArc1 = new ArcSegment { SweepDirection = SweepDirection.Clockwise, IsStroked = true };
+                        _segmentArc2 = new ArcSegment { SweepDirection = SweepDirection.Clockwise, IsStroked = true };
+                        _figureArc = new PathFigure { IsFilled = false };
+                        _figureArc.Segments.Add(_segmentArc1);
+                        _figureArc.Segments.Add(_segmentArc2);
+                        _geometrieArc = new PathGeometry();
+                        _geometrieArc.Figures.Add(_figureArc);
+                    }
+                    _figureArc!.StartPoint = pointDepart;
+                    var tailleArc = new Size(rayon, rayon);
+                    if (ratio >= 1)
+                    {
+                        // Cercle plein en deux demi-arcs.
+                        Point pointMilieu = PointOnCircle(_centreAnneauX, _centreAnneauY, rayon, depart + 180);
+                        _segmentArc1!.Point = pointMilieu;
+                        _segmentArc1.Size = tailleArc;
+                        _segmentArc1.IsLargeArc = false;
+                        _segmentArc2!.Point = pointDepart;
+                        _segmentArc2.Size = tailleArc;
+                        _segmentArc2.IsLargeArc = false;
+                        if (_figureArc.Segments.Count < 2) _figureArc.Segments.Add(_segmentArc2);
+                    }
+                    else
+                    {
+                        Point pointArrivee = PointOnCircle(_centreAnneauX, _centreAnneauY, rayon, depart + 360 * ratio);
+                        if (!double.IsFinite(pointArrivee.X) || !double.IsFinite(pointArrivee.Y))
+                        {
+                            _fillPath.Data = null;
+                            goto TextePourcentage;
+                        }
+                        _segmentArc1!.Point = pointArrivee;
+                        _segmentArc1.Size = tailleArc;
+                        _segmentArc1.IsLargeArc = ratio > 0.5;
+                        if (_figureArc.Segments.Count > 1) _figureArc.Segments.RemoveAt(1);
+                    }
+                    if (!ReferenceEquals(_fillPath.Data, _geometrieArc))
+                        _fillPath.Data = _geometrieArc;
+                }
+            }
         }
 
+    TextePourcentage:
         if (_percentageText != null)
         {
-            // Arrondi à l'entier le plus proche ("42 %", pas "42,3 %").
-            // Indéterminé : pas de % du tout (juste l'arc qui tourne).
-            _percentageText.Text = ((int)Math.Round(ratio * 100)).ToString(CultureInfo.InvariantCulture) + " %";
+            int pourcentage = (int)Math.Round(ratio * 100, MidpointRounding.AwayFromZero);
+            if (pourcentage != _dernierPourcentage)
+            {
+                _dernierPourcentage = pourcentage;
+                _percentageText.Text = pourcentage.ToString(CultureInfo.InvariantCulture) + " %";
+            }
             _percentageText.Visibility = (!IsIndeterminate && ShowPercentage)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
         }
-    }
-
-    // Animation du mode indéterminé : fait tourner l'arc (un quart de
-    // cercle) autour du centre, en boucle. Même pattern que
-    // ButtonCustom.IsLoading (RefreshLoading) : une DoubleAnimation
-    // lancée directement sur le RotateTransform (BeginAnimation).
-    // La v33 utilisait un Storyboard : aucune animation visible,
-    // donc on reprend le pattern du bouton, qui lui marche.
-    // Appelée par le callback IsIndeterminate, par OnApplyTemplate
-    // et par Loaded (reprise après déchargement, v56).
-    // RenderTransformOrigin (0,5, 0,5) = centre du contrôle : pas
-    // besoin de ActualWidth, ça marche même avant le layout et ça
-    // survit aux redimensionnements sans relancer l'animation.
-    // Arrêt propre (v56) : IsIndeterminate = faux ou déchargé
-    // (StopSpin) — aucune horloge ne survit, pas de fuite.
-
-    // Rechargé dans l'arbre visuel : la rotation repart si le mode
-    // indéterminé est toujours actif (elle avait été arrêtée au
-    // déchargement).
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        RefreshSpin();
-    }
-
-    // Déchargé (retiré de la fenêtre, onglet fermé...) : on arrête
-    // la rotation pour ne pas faire tourner une horloge pour rien.
-    // IsIndeterminate reste vrai : au rechargement, elle repart.
-    private void OnUnloaded(object sender, RoutedEventArgs e)
-    {
-        StopSpin();
-    }
-
-    private void RefreshSpin()
-    {
-        if (_fillPath == null) return;
-        if (IsIndeterminate)
-        {
-            // La rotation est créée en code (pas dans le template, un
-            // RotateTransform de template est gelé et ne peut pas être
-            // animé — même raison que dans RefreshLoading du bouton).
-            Media.RotateTransform rotate;
-            if (_fillPath.RenderTransform is Media.RotateTransform r && !r.IsFrozen)
-            {
-                rotate = r;
-            }
-            else
-            {
-                rotate = new Media.RotateTransform();
-                _fillPath.RenderTransform = rotate;
-                _fillPath.RenderTransformOrigin = new Point(0.5, 0.5);
-            }
-            var anim = new Media.Animation.DoubleAnimation(0, 360, TimeSpan.FromSeconds(1))
-            {
-                RepeatBehavior = Media.Animation.RepeatBehavior.Forever
-            };
-            rotate.BeginAnimation(Media.RotateTransform.AngleProperty, anim);
-        }
-        else
-        {
-            StopSpin();
-        }
-    }
-
-    // Arrête la rotation indéterminée et retire le transform :
-    // l'arc redevient statique (il est de toute façon recalculé
-    // par RefreshRing quand IsIndeterminate est faux, ou hors
-    // arbre quand déchargé).
-    private void StopSpin()
-    {
-        if (_fillPath == null) return;
-        if (_fillPath.RenderTransform is Media.RotateTransform rotate && !rotate.IsFrozen)
-            rotate.BeginAnimation(Media.RotateTransform.AngleProperty, null);
-        _fillPath.RenderTransform = null;
     }
 
     #endregion
@@ -1048,15 +1219,21 @@ public class CircularProgressBarCustom : Control
 /// RangeValue en lecture seule, comme le ProgressBar de
 /// base. IsReadOnly vaut toujours true et SetValue lève
 /// InvalidOperationException (contrat UIA d'une plage en
-/// lecture seule). SmallChange / LargeChange valent 0 :
-/// une progression n'a pas de pas (même choix que le peer
-/// du ProgressBar de base). En mode indéterminé, UIA n'a
-/// pas de propriété dédiée : Value continue de rapporter
-/// la valeur courante et le nom par défaut devient
-/// « Indeterminate » (libellé technique simple, documenté
-/// ici ; un AutomationProperties.Name posé par l'app a
-/// toujours priorité). Hors indéterminé, le nom par défaut
-/// est le pourcentage entier invariant (ex. « 42% »).
+/// lecture seule). SmallChange / LargeChange valent
+/// NaN : une progression n'a pas de pas (comme le peer
+/// du ProgressBar de base — l'ancien 0 prétendait un
+/// pas nul réglable, audit 2026-12-05). Minimum /
+/// Maximum exposés sont les bornes effectives (même
+/// assainissement que la coercition de Value : jamais
+/// de NaN ni d'inversion par UIA). En mode
+/// indéterminé, le motif RangeValue n'est pas offert
+/// (comme le peer de base : une progression
+/// indéterminée n'a pas de valeur à rapporter) et le
+/// nom par défaut devient « Indeterminate » (libellé
+/// technique simple, documenté ici ; un
+/// AutomationProperties.Name posé par l'app a toujours
+/// priorité). Hors indéterminé, le nom par défaut est
+/// le pourcentage entier invariant (ex. « 42% »).
 /// </summary>
 public class CircularProgressBarCustomAutomationPeer : FrameworkElementAutomationPeer, IRangeValueProvider
 {
@@ -1091,33 +1268,74 @@ public class CircularProgressBarCustomAutomationPeer : FrameworkElementAutomatio
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
+        // Chaîne de nom de la base (audit 2026-12-05) :
+        // Name, puis étiquette LabeledBy gardée, puis
+        // repli pourcentage / « Indeterminate ».
         string name = AutomationProperties.GetName(_owner);
         if (!string.IsNullOrEmpty(name)) return name;
-        if (_owner.IsIndeterminate) return "Indeterminate";
-        double plage = _owner.Maximum - _owner.Minimum;
-        double pourcentage = plage > 0 ? (_owner.Value - _owner.Minimum) / plage * 100.0 : 0.0;
-        return pourcentage.ToString("0", CultureInfo.InvariantCulture) + "%";
+        string etiquette = NomEtiquette();
+        if (!string.IsNullOrEmpty(etiquette)) return etiquette;
+        // Nom indéterminé localisé (audit UIA 2026-12-05,
+        // équipe D) : « Indeterminate » anglais codé en dur
+        // partait tel quel chez un lecteur francophone.
+        if (_owner.IsIndeterminate)
+            return StringTable.Get("Progress_Indeterminate", "Indeterminate", null, _owner.Language.IetfLanguageTag);
+        (double lo, double hi) = _owner.BornesEffectivesUIA();
+        return CircularProgressBarCustom.TextePourcentageUIA(_owner.Value, lo, hi);
     }
+
+    private string NomEtiquette()
+    {
+        try { return GetLabeledByCore()?.GetName() ?? string.Empty; }
+        catch { return string.Empty; }
+    }
+
+    private bool NomParDefautActif()
+        => string.IsNullOrEmpty(AutomationProperties.GetName(_owner))
+           && string.IsNullOrEmpty(NomEtiquette());
+
+    internal void LeverChangementNomParDefautUia(double ancienneValeur, double ancienLo, double ancienHi, double nouvelleValeur, double nouveauLo, double nouveauHi)
+    {
+        if (_owner.IsIndeterminate || !NomParDefautActif()) return;
+        string ancienNom = CircularProgressBarCustom.TextePourcentageUIA(ancienneValeur, ancienLo, ancienHi);
+        string nouveauNom = CircularProgressBarCustom.TextePourcentageUIA(nouvelleValeur, nouveauLo, nouveauHi);
+        if (ancienNom == nouveauNom) return;
+        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+        // Feuille UIA (audit 2026-12-05) : sans cette
+        // surcharge, la marche visuelle de la base expose
+        // les Border et le TextBlock du pourcentage comme
+        // éléments Custom/Texte en double du nom.
+        => new List<AutomationPeer>();
 
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)
     {
-        if (patternInterface == PatternInterface.RangeValue)
+        // Indéterminé : pas de motif RangeValue (peer du
+        // ProgressBar de base, audit 2026-12-05) — une
+        // valeur périmée rapportée comme progression
+        // réelle trompe les clients ; le contrôle
+        // invalide le peer au basculement pour que les
+        // clients relisent les motifs.
+        if (patternInterface == PatternInterface.RangeValue && !_owner.IsIndeterminate)
             return this;
         return base.GetPattern(patternInterface);
     }
 
     // IRangeValueProvider (lecture seule)
-    /// <summary>Borne minimale de la plage (RangeValue).</summary>
-    public double Minimum => _owner.Minimum;
-    /// <summary>Borne maximale de la plage (RangeValue).</summary>
-    public double Maximum => _owner.Maximum;
+    /// <summary>Borne minimale effective de la plage (RangeValue).</summary>
+    public double Minimum => _owner.BornesEffectivesUIA().Lo;
+    /// <summary>Borne maximale effective de la plage (RangeValue).</summary>
+    public double Maximum => _owner.BornesEffectivesUIA().Hi;
     /// <summary>Valeur courante de la plage (RangeValue).</summary>
     public double Value => _owner.Value;
-    /// <summary>Petit pas de la plage (RangeValue).</summary>
-    public double SmallChange => 0.0;
-    /// <summary>Grand pas de la plage (RangeValue).</summary>
-    public double LargeChange => 0.0;
+    /// <summary>Petit pas de la plage (RangeValue) : NaN, lecture seule.</summary>
+    public double SmallChange => double.NaN;
+    /// <summary>Grand pas de la plage (RangeValue) : NaN, lecture seule.</summary>
+    public double LargeChange => double.NaN;
     /// <summary>Vrai si la valeur ne peut pas être réglée par UIA (RangeValue / Value).</summary>
     public bool IsReadOnly => true;
 

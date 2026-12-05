@@ -1183,3 +1183,406 @@ public sealed class ThmThemesFournis : ScenarioBase
         }
     }
 }
+
+
+// =====================================================================
+// PERSO-14 — Button : transform consommateur, chip sélectionné,
+// IsLoading désactive (audit exhaustif 2026-12-05, équipe 3 :
+// B1/B2/B4/B7/X3). Le transform posé par le consommateur sur le
+// contrôle survit au survol et au clic (l'échelle 0.97 vit sur
+// PART_RootGrid) ; SelectedForeground blanc s'applique au
+// présentateur sur fond sombre ; IsLoading rend IsEnabled faux
+// et Invoke UIA lève ElementNotEnabled.
+// =====================================================================
+public sealed class Perso14ButtonTransformChipLoading : ScenarioBase
+{
+    public override string Id => "PERSO-14";
+    public override string Groupe => "Personnalisation extrême";
+    public override string Titre => "Button : transform consommateur, chip sombre, IsLoading désactive";
+    public override string Controle => "ButtonCustom";
+    public override string Description =>
+        "ScaleTransform 1.2 consommateur inchangé après Down/Up/MouseLeave simulés (échelle 0.97 sur PART_RootGrid pendant le clic) ; " +
+        "chip IsSelected fond noir + SelectedForeground blanc : le présentateur rend blanc ; IsLoading -> IsEnabled faux, " +
+        "Invoke UIA lève ElementNotEnabled, retour à vrai après chargement ; coercitions IconWidth/IconSpacing/CornerRadius.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+
+        // --- Transform consommateur (B1) ---
+        var bouton = new ButtonCustom { Content = "Transform", Width = 220 };
+        var transformConsommateur = new ScaleTransform(1.2, 1.2);
+        bouton.RenderTransform = transformConsommateur;
+        panneau.Children.Add(bouton);
+
+        // --- Chip sélectionné sur fond sombre (B2) ---
+        var chip = new ButtonCustom
+        {
+            Content = "Chip sombre",
+            Width = 220,
+            Background = Brushes.Black,
+            SelectedBackground = Brushes.Black,
+            SelectedForeground = Brushes.White,
+            IsSelected = true
+        };
+        panneau.Children.Add(chip);
+
+        // --- Chargement (B4) ---
+        var charge = new ButtonCustom { Content = "Chargement", Width = 220 };
+        panneau.Children.Add(charge);
+
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        var racine = bouton.Template?.FindName("PART_RootGrid", bouton) as Grid;
+        ctx.Verifier(racine != null, "Button : PART_RootGrid introuvable");
+
+        bouton.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent });
+        await ctx.PomperAsync();
+        ctx.Verifier(bouton.IsPressedHeld, "Button : IsPressedHeld devrait être vrai après PreviewMouseLeftButtonDown");
+        ctx.Verifier(ReferenceEquals(transformConsommateur, bouton.RenderTransform),
+            "Button : le RenderTransform consommateur a été remplacé pendant le clic (B1)");
+        var echelle = racine!.RenderTransform as ScaleTransform;
+        ctx.Journal($"Pendant le clic : PART_RootGrid.RenderTransform = {(echelle == null ? racine.RenderTransform?.GetType().Name ?? "null" : $"Scale {echelle.ScaleX:0.00}")}.");
+        ctx.Verifier(echelle != null && Math.Abs(echelle.ScaleX - 0.97) < 1e-9,
+            "Button : l'échelle 0.97 devrait vivre sur PART_RootGrid pendant le clic (B1)");
+
+        bouton.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent });
+        await ctx.PomperAsync();
+        ctx.Verifier(!bouton.IsPressedHeld, "Button : IsPressedHeld devrait retomber après PreviewMouseLeftButtonUp");
+        ctx.Verifier(ReferenceEquals(transformConsommateur, bouton.RenderTransform),
+            "Button : le RenderTransform consommateur a été détruit au relâché (B1)");
+        ctx.Verifier(racine.RenderTransform == null,
+            "Button : l'échelle du clic devrait être retirée de PART_RootGrid au relâché (B1)");
+
+        bouton.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+            { RoutedEvent = UIElement.MouseLeaveEvent });
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(transformConsommateur, bouton.RenderTransform),
+            "Button : le RenderTransform consommateur a été détruit au MouseLeave (B1)");
+
+        // --- Chip : texte blanc effectif sur fond noir (B2) ---
+        var presentateur = chip.Template?.FindName("PART_ContentPresenter", chip) as ContentPresenter;
+        ctx.Verifier(presentateur != null, "Button chip : PART_ContentPresenter introuvable");
+        object? fgEffectif = presentateur!.GetValue(System.Windows.Documents.TextElement.ForegroundProperty);
+        ctx.Journal($"Chip sélectionné : Foreground effectif du présentateur = [{fgEffectif}].");
+        ctx.VerifierEgal<object?>(Brushes.White, fgEffectif,
+            "Button chip : SelectedForeground blanc appliqué au présentateur (B2)");
+        chip.IsSelected = false;
+        chip.Foreground = Brushes.Red;
+        await ctx.PomperAsync();
+        object? fgApres = presentateur.GetValue(System.Windows.Documents.TextElement.ForegroundProperty);
+        ctx.Journal($"Chip désélectionné, Foreground=Red : Foreground effectif du présentateur = [{fgApres}].");
+        ctx.VerifierEgal<object?>(Brushes.Red, fgApres,
+            "Button chip : après désélection, le présentateur hérite de nouveau le Foreground du bouton (B2)");
+
+        // --- IsLoading désactive (B4) ---
+        ctx.Verifier(charge.IsEnabled, "Button : IsEnabled devrait être vrai avant chargement");
+        charge.IsLoading = true;
+        await ctx.PomperAsync();
+        ctx.Journal($"IsLoading=true : IsEnabled={charge.IsEnabled}.");
+        ctx.Verifier(!charge.IsEnabled, "Button : IsLoading devrait rendre IsEnabled faux (B4)");
+        System.Windows.Automation.Peers.AutomationPeer peer = UiaAide.PeerDe(charge);
+        var invocation = UiaAide.MotifClient<System.Windows.Automation.Provider.IInvokeProvider>(
+            peer, System.Windows.Automation.Peers.PatternInterface.Invoke, "ButtonCustom");
+        UiaAide.ExigerLeve<System.Windows.Automation.ElementNotEnabledException>(
+            () => invocation.Invoke(), "Button IsLoading : Invoke UIA");
+        charge.IsLoading = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(charge.IsEnabled, "Button : IsEnabled devrait revenir à vrai après chargement (B4)");
+
+        // Un IsEnabled=false consommateur survit au cycle de chargement.
+        charge.IsEnabled = false;
+        charge.IsLoading = true;
+        await ctx.PomperAsync();
+        charge.IsLoading = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(!charge.IsEnabled,
+            "Button : un IsEnabled=false posé par le consommateur ne doit pas être forcé à vrai par IsLoading (B4)");
+        charge.IsEnabled = true;
+
+        // --- Coercitions (B7/X3) ---
+        bouton.IconWidth = -5;
+        ctx.VerifierEgal(0.0, bouton.IconWidth, "Button : IconWidth négatif coercé à 0 (B7)");
+        bouton.IconWidth = double.NaN;
+        ctx.VerifierEgal(20.0, bouton.IconWidth, "Button : IconWidth NaN coercé au défaut 20 (B7)");
+        bouton.IconSpacing = double.PositiveInfinity;
+        ctx.VerifierEgal(16.0, bouton.IconSpacing, "Button : IconSpacing infini coercé au défaut 16 (B7)");
+        bouton.CornerRadius = new CornerRadius(double.NaN, -3, 8, 8);
+        ctx.VerifierEgal(0.0, bouton.CornerRadius.TopLeft, "Button : CornerRadius NaN coercé à 0 (X3)");
+        ctx.VerifierEgal(0.0, bouton.CornerRadius.TopRight, "Button : CornerRadius négatif coercé à 0 (X3)");
+        ctx.VerifierEgal(8.0, bouton.CornerRadius.BottomRight, "Button : CornerRadius valide conservé (X3)");
+    }
+}
+
+// =====================================================================
+// PERSO-15 — Expander : Header interactif, Expand UIA et Binding,
+// template sans flèche, réapplication avec badge (audit exhaustif
+// 2026-12-05, équipe 3 : E1/E2/E3/E5/E6). Un bouton imbriqué dans
+// le Header ne bascule pas l'expandeur ; Expand/Collapse UIA
+// préservent un Binding TwoWay ; un template sans PART_ArrowText
+// fonctionne ; réappliquer le template avec un badge visible ne
+// plante pas.
+// =====================================================================
+public sealed class Perso15ExpanderHeaderUiaTemplate : ScenarioBase
+{
+    public override string Id => "PERSO-15";
+    public override string Groupe => "Personnalisation extrême";
+    public override string Titre => "Expander : Header interactif, UIA+Binding, template sans flèche, badge réappliqué";
+    public override string Controle => "ExpanderCustom";
+    public override string Description =>
+        "Bouton imbriqué dans Header : son clic ne bascule pas l'expandeur, le clic de l'en-tête oui ; Expand/Collapse UIA " +
+        "mettent à jour la source d'un Binding TwoWay sans le détruire ; template sans PART_ArrowText : bascule OK ; " +
+        "swap de Template x2 avec BadgeText visible : aucun crash, badge toujours attaché.";
+
+    private sealed class TemoinExpansion : System.ComponentModel.INotifyPropertyChanged
+    {
+        private bool _ouvert;
+        public bool Ouvert
+        {
+            get => _ouvert;
+            set
+            {
+                if (_ouvert == value) return;
+                _ouvert = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Ouvert)));
+            }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private static ControlTemplate TemplateMinimal(bool avecFleche)
+    {
+        string fleche = avecFleche
+            ? "<TextBlock x:Name=\"PART_ArrowText\" Grid.Column=\"1\" Text=\"▸\"/>"
+            : "";
+        string xaml =
+            "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+            "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +
+            "xmlns:local=\"clr-namespace:CustomObjectWPF.Model\" TargetType=\"{x:Type local:ExpanderCustom}\">" +
+            "<Grid x:Name=\"PART_RootGrid\">" +
+            "<Grid.RowDefinitions><RowDefinition Height=\"Auto\"/><RowDefinition Height=\"Auto\"/></Grid.RowDefinitions>" +
+            "<Border x:Name=\"PART_GlowBorder\" Grid.RowSpan=\"2\" Background=\"{TemplateBinding Background}\"/>" +
+            "<Border x:Name=\"PART_HeaderBand\" Grid.Row=\"0\">" +
+            "<Button x:Name=\"PART_HeaderButton\"><Grid><Grid.ColumnDefinitions>" +
+            "<ColumnDefinition Width=\"*\"/><ColumnDefinition Width=\"Auto\"/></Grid.ColumnDefinitions>" +
+            "<ContentPresenter x:Name=\"PART_HeaderPresenter\" Grid.Column=\"0\" Content=\"{TemplateBinding Header}\"/>" +
+            fleche +
+            "</Grid></Button></Border>" +
+            "<Border x:Name=\"PART_ContentHost\" Grid.Row=\"1\">" +
+            "<ContentPresenter x:Name=\"PART_ContentPresenter\" Visibility=\"Collapsed\" Content=\"{TemplateBinding Content}\"/>" +
+            "</Border></Grid></ControlTemplate>";
+        return (ControlTemplate)System.Windows.Markup.XamlReader.Parse(xaml);
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+
+        // --- Header interactif (E2) ---
+        int clicsInternes = 0;
+        var boutonInterne = new Controls.Button { Content = "Interne" };
+        boutonInterne.Click += (_, _) => clicsInternes++;
+        var expandeur = new ExpanderCustom
+        {
+            Header = boutonInterne,
+            Content = new TextBlock { Text = "Contenu déplié" },
+            Width = 320
+        };
+        panneau.Children.Add(expandeur);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        ctx.Verifier(!expandeur.IsExpanded, "Expander : replié au départ");
+
+        System.Windows.Automation.Peers.AutomationPeer peerInterne = UiaAide.PeerDe(boutonInterne);
+        UiaAide.MotifClient<System.Windows.Automation.Provider.IInvokeProvider>(
+            peerInterne, System.Windows.Automation.Peers.PatternInterface.Invoke, "Bouton imbriqué").Invoke();
+        await ctx.PomperAsync();
+        ctx.Journal($"Clic du bouton imbriqué : clics internes={clicsInternes}, IsExpanded={expandeur.IsExpanded}.");
+        ctx.VerifierEgal(1, clicsInternes, "Expander : le bouton imbriqué a reçu son clic");
+        ctx.Verifier(!expandeur.IsExpanded,
+            "Expander : le clic d'un bouton imbriqué dans Header ne doit pas basculer l'expandeur (E2)");
+
+        var boutonEntete = expandeur.Template?.FindName("PART_HeaderButton", expandeur) as Controls.Button;
+        ctx.Verifier(boutonEntete != null, "Expander : PART_HeaderButton introuvable");
+        UiaAide.MotifClient<System.Windows.Automation.Provider.IInvokeProvider>(
+            UiaAide.PeerDe(boutonEntete!), System.Windows.Automation.Peers.PatternInterface.Invoke, "Bouton d'en-tête").Invoke();
+        await ctx.PomperAsync();
+        ctx.Verifier(expandeur.IsExpanded, "Expander : le clic de l'en-tête lui-même doit basculer (E2)");
+        UiaAide.MotifClient<System.Windows.Automation.Provider.IInvokeProvider>(
+            UiaAide.PeerDe(boutonEntete!), System.Windows.Automation.Peers.PatternInterface.Invoke, "Bouton d'en-tête").Invoke();
+        await ctx.PomperAsync();
+        ctx.Verifier(!expandeur.IsExpanded, "Expander : second clic d'en-tête = repli (E2)");
+
+        // --- Expand UIA + Binding TwoWay (E5) ---
+        var temoin = new TemoinExpansion();
+        expandeur.SetBinding(ExpanderCustom.IsExpandedProperty,
+            new System.Windows.Data.Binding(nameof(TemoinExpansion.Ouvert))
+            {
+                Source = temoin,
+                Mode = System.Windows.Data.BindingMode.TwoWay
+            });
+        await ctx.PomperAsync();
+        var expansion = UiaAide.MotifClient<System.Windows.Automation.Provider.IExpandCollapseProvider>(
+            UiaAide.PeerDe(expandeur), System.Windows.Automation.Peers.PatternInterface.ExpandCollapse, "ExpanderCustom");
+        expansion.Expand();
+        await ctx.PomperAsync();
+        ctx.Journal($"Après Expand UIA : IsExpanded={expandeur.IsExpanded}, témoin={temoin.Ouvert}.");
+        ctx.Verifier(expandeur.IsExpanded && temoin.Ouvert,
+            "Expander : Expand UIA doit mettre à jour la source du Binding TwoWay (E5)");
+        ctx.Verifier(System.Windows.Data.BindingOperations.GetBindingExpression(
+                expandeur, ExpanderCustom.IsExpandedProperty) != null,
+            "Expander : le Binding TwoWay doit survivre à Expand UIA (E5)");
+        expansion.Collapse();
+        await ctx.PomperAsync();
+        ctx.Verifier(!expandeur.IsExpanded && !temoin.Ouvert,
+            "Expander : Collapse UIA doit mettre à jour la source du Binding TwoWay (E5)");
+
+        // --- HeaderTemplate (E3) ---
+        expandeur.Header = "Titre formaté";
+        expandeur.HeaderStringFormat = "« {0} »";
+        await ctx.PomperAsync();
+        var presentateurEntete = expandeur.Template?.FindName("PART_HeaderPresenter", expandeur) as ContentPresenter;
+        ctx.Verifier(presentateurEntete != null, "Expander : PART_HeaderPresenter introuvable");
+        ctx.VerifierEgal("« {0} »", presentateurEntete!.ContentStringFormat,
+            "Expander : HeaderStringFormat transmis au présentateur d'en-tête (E3)");
+        ctx.Verifier(presentateurEntete.RecognizesAccessKey,
+            "Expander : PART_HeaderPresenter doit reconnaître les mnémoniques (E4)");
+
+        // --- Template sans PART_ArrowText (E6) ---
+        ControlTemplate? templateOrigine = expandeur.Template;
+        expandeur.Template = TemplateMinimal(avecFleche: false);
+        await ctx.PomperAsync();
+        expandeur.IsExpanded = true;
+        await ctx.PomperAsync();
+        var presentateurContenu = expandeur.Template?.FindName("PART_ContentPresenter", expandeur) as ContentPresenter;
+        ctx.Verifier(presentateurContenu != null, "Expander sans flèche : PART_ContentPresenter introuvable");
+        ctx.VerifierEgal(Visibility.Visible, presentateurContenu!.Visibility,
+            "Expander : un template sans PART_ArrowText doit quand même déplier le contenu (E6)");
+        expandeur.IsExpanded = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Collapsed, presentateurContenu.Visibility,
+            "Expander : un template sans PART_ArrowText doit quand même replier le contenu (E6)");
+
+        // --- Réapplication avec badge visible (E1) ---
+        expandeur.BadgeText = "3";
+        await ctx.PomperAsync();
+        for (int i = 0; i < 2; i++)
+        {
+            expandeur.Template = TemplateMinimal(avecFleche: true);
+            await ctx.PomperAsync();
+            var racine = expandeur.Template?.FindName("PART_RootGrid", expandeur) as Grid;
+            ctx.Verifier(racine != null, $"Expander badge (swap {i}) : PART_RootGrid introuvable");
+            ctx.Journal($"Swap template {i} : PART_RootGrid a {racine!.Children.Count} enfants (badge inclus).");
+            expandeur.Template = templateOrigine;
+            await ctx.PomperAsync();
+        }
+        expandeur.IsExpanded = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(expandeur.IsExpanded, "Expander : toujours fonctionnel après réapplications avec badge (E1)");
+        ctx.Journal("Réapplications de template avec badge visible : aucun crash (E1).");
+    }
+}
+
+// =====================================================================
+// PERSO-16 — Divider opacité, Card bandeau/Padding, Divider sans
+// PART_Line2 (audit exhaustif 2026-12-05, équipe 3 : C2/C4/D1/D2).
+// Le séparateur par défaut rend à pleine opacité (Separator force
+// IsEnabled=false, l'ancien trigger le rendait à 50 %) ; une carte
+// sans titre n'a pas de bandeau ; Padding décale le contenu ; un
+// template Divider sans PART_Line2 rend quand même le trait.
+// =====================================================================
+public sealed class Perso16DividerCard : ScenarioBase
+{
+    public override string Id => "PERSO-16";
+    public override string Groupe => "Personnalisation extrême";
+    public override string Titre => "Divider pleine opacité, Card sans bandeau, Padding honoré, trait sans Line2";
+    public override string Controle => "DividerCustom, CardCustom";
+    public override string Description =>
+        "Divider par défaut : IsEnabled faux (Separator) mais Opacity 1 sur la racine ; Card Title vide : PART_HeaderBand " +
+        "Collapsed (hauteur 0), Title posé : Visible ; Card Padding 40 décale le contenu de 40+Bordure ; template Divider " +
+        "sans PART_Line2 : le trait principal est coordonné et visible, même avec Text+TextLineGap.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+
+        var separateur = new DividerCustom { Width = 300 };
+        panneau.Children.Add(separateur);
+
+        var contenuCarte = new TextBlock { Text = "Contenu de la carte" };
+        var carte = new CardCustom { Width = 320, Content = contenuCarte };
+        panneau.Children.Add(carte);
+
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        // --- Divider pleine opacité (D1) ---
+        var racineSep = separateur.Template?.FindName("PART_RootGrid", separateur) as Grid;
+        ctx.Verifier(racineSep != null, "Divider : PART_RootGrid introuvable");
+        ctx.Journal($"Divider : IsEnabled={separateur.IsEnabled}, Opacity racine={racineSep!.Opacity:0.00}.");
+        ctx.Verifier(!separateur.IsEnabled, "Divider : Separator force IsEnabled=false (prémisse D1)");
+        ctx.VerifierEgal(1.0, racineSep.Opacity,
+            "Divider : l'opacité par défaut doit être 1 malgré IsEnabled=false (D1)");
+
+        // --- Card sans titre = sans bandeau (C4) ---
+        var bandeau = carte.Template?.FindName("PART_HeaderBand", carte) as Border;
+        ctx.Verifier(bandeau != null, "Card : PART_HeaderBand introuvable");
+        ctx.Journal($"Card sans titre : bandeau Visibility={bandeau!.Visibility}, hauteur={bandeau.ActualHeight:0}.");
+        ctx.VerifierEgal(Visibility.Collapsed, bandeau.Visibility,
+            "Card : Title vide doit replier le bandeau entier (C4)");
+        ctx.VerifierEgal(0.0, bandeau.ActualHeight, "Card : bandeau replié = hauteur 0 (C4)");
+        carte.Title = "Titre";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Visible, bandeau.Visibility,
+            "Card : Title posé doit montrer le bandeau (C4)");
+        ctx.Verifier(bandeau.ActualHeight > 0, "Card : bandeau visible = hauteur > 0 (C4)");
+        carte.Title = null!;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("", carte.Title, "Card : Title null coercé en chaîne vide (C4)");
+        ctx.VerifierEgal(Visibility.Collapsed, bandeau.Visibility,
+            "Card : Title null (coercé vide) replie le bandeau (C4)");
+
+        // --- Card Padding honoré (C2) ---
+        Point MesurerContenu()
+        {
+            return contenuCarte.TranslatePoint(new Point(0, 0), carte);
+        }
+        carte.Padding = new Thickness(12);
+        await ctx.PomperAsync();
+        Point decalage12 = MesurerContenu();
+        carte.Padding = new Thickness(40);
+        await ctx.PomperAsync();
+        Point decalage40 = MesurerContenu();
+        ctx.Journal($"Card : décalage contenu Padding=12 -> ({decalage12.X:0.0},{decalage12.Y:0.0}) ; Padding=40 -> ({decalage40.X:0.0},{decalage40.Y:0.0}) ; BorderThickness={carte.BorderThickness.Left:0}.");
+        double attendu40 = 40 + carte.BorderThickness.Left;
+        ctx.Verifier(Math.Abs(decalage40.X - attendu40) < 1.5,
+            $"Card : Padding=40 doit décaler le contenu à {attendu40:0} px (obtenu {decalage40.X:0.0}) (C2)");
+        ctx.Verifier(decalage40.X > decalage12.X + 20,
+            "Card : augmenter Padding doit augmenter le décalage du contenu (C2)");
+
+        // --- Divider sans PART_Line2 (D2) ---
+        string xaml =
+            "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+            "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +
+            "xmlns:local=\"clr-namespace:CustomObjectWPF.Model\" TargetType=\"{x:Type local:DividerCustom}\">" +
+            "<Grid x:Name=\"PART_RootGrid\">" +
+            "<Line x:Name=\"PART_Line\" X1=\"0\" Y1=\"0\" X2=\"0\" Y2=\"0\" Stretch=\"None\"/>" +
+            "<Border x:Name=\"PART_TextBorder\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\">" +
+            "<TextBlock x:Name=\"PART_Text\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\"/>" +
+            "</Border></Grid></ControlTemplate>";
+        separateur.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(xaml);
+        separateur.Text = "ou";
+        separateur.TextLineGap = 8;
+        await ctx.PomperAsync();
+        var trait = separateur.Template?.FindName("PART_Line", separateur) as System.Windows.Shapes.Line;
+        ctx.Verifier(trait != null, "Divider sans Line2 : PART_Line introuvable");
+        ctx.Journal($"Divider sans PART_Line2 : trait X1={trait!.X1:0} X2={trait.X2:0} Y={trait.Y1:0}, Stroke={(trait.Stroke == null ? "null" : "posé")}.");
+        ctx.Verifier(trait.X2 > 0, "Divider : sans PART_Line2, le trait principal doit être coordonné (D2)");
+        ctx.Verifier(trait.Stroke != null, "Divider : sans PART_Line2, le trait doit avoir sa couleur (D2)");
+        ctx.VerifierEgal(Visibility.Visible, trait.Visibility,
+            "Divider : sans PART_Line2, le trait principal reste visible même avec Text+TextLineGap (D2)");
+    }
+}

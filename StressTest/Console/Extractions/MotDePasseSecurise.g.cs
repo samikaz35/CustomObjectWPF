@@ -1,9 +1,9 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Securite.cs:205 le 2026-12-05 — adaptations : verbatim sauf visibilité (plafond SecureString 65536, SEC-20).
-// Extrait de Securite.cs:211 le 2026-12-05 — adaptations : verbatim sauf visibilité (null = vide).
-// Extrait de Securite.cs:225 le 2026-12-05 — adaptations : verbatim sauf visibilité (comparaison BSTR, tampons effacés).
-// Extrait de Securite.cs:249 le 2026-12-05 — adaptations : verbatim sauf visibilité (copie défensive).
-// Extrait de Securite.cs:270 le 2026-12-05 — adaptations : verbatim sauf visibilité (préfixe borné).
+// Extrait de Securite.cs:214 le 2026-12-05 — adaptations : verbatim sauf visibilité (plafond SecureString 65536, SEC-20).
+// Extrait de Securite.cs:220 le 2026-12-05 — adaptations : verbatim sauf visibilité (null = vide).
+// Extrait de Securite.cs:240 le 2026-12-05 — adaptations : verbatim sauf visibilité (comparaison BSTR, tampons effacés).
+// Extrait de Securite.cs:268 le 2026-12-05 — adaptations : verbatim sauf visibilité (copie défensive).
+// Extrait de Securite.cs:289 le 2026-12-05 — adaptations : verbatim sauf visibilité (préfixe borné).
 
 #nullable enable
 
@@ -32,20 +32,24 @@ public static class MotDePasseSecuriseExtrait
         if (a.Length != b.Length) return false;
         if (a.Length == 0) return true;
         IntPtr tamponA = Marshal.SecureStringToBSTR(a);
-        IntPtr tamponB = Marshal.SecureStringToBSTR(b);
         try
         {
-            for (int i = 0; i < a.Length; i++)
+            IntPtr tamponB = Marshal.SecureStringToBSTR(b);
+            try
             {
-                if (Marshal.ReadInt16(tamponA, i * 2) != Marshal.ReadInt16(tamponB, i * 2))
-                    return false;
+                int difference = 0;
+                for (int i = 0; i < a.Length; i++)
+                    difference |= Marshal.ReadInt16(tamponA, i * 2) ^ Marshal.ReadInt16(tamponB, i * 2);
+                return difference == 0;
             }
-            return true;
+            finally
+            {
+                Marshal.ZeroFreeBSTR(tamponB);
+            }
         }
         finally
         {
             Marshal.ZeroFreeBSTR(tamponA);
-            Marshal.ZeroFreeBSTR(tamponB);
         }
     }
     public static SecureString CopierSecureString(SecureString source)

@@ -22,8 +22,12 @@ using WPF = System.Windows;
 namespace CustomObjectWPF.Model;
 
 /// <summary>
-/// Slider custom : glisser de la pastille, clic sur la piste pour sauter,
-/// flèches du clavier. CornerRadius (v58) pilote piste + pastille
+/// Slider custom : glisser de la pastille, clic sur la piste
+/// (saut au point si IsMoveToPointEnabled, sinon pas de
+/// LargeChange vers le point, comme le Slider de base),
+/// flèches du clavier. Une pose hors bornes renvoie la
+/// valeur coercée à la source TwoWay (décision 2026-12-05,
+/// aligné sur les autres contrôles de plage). CornerRadius (v58) pilote piste + pastille
 /// d'un coup (null = TrackCornerRadius / ThumbCornerRadius) ;
 /// BorderBrush / BorderThickness héritées encadrent piste et
 /// pastille. Value/Minimum/Maximum/Ticks hérités de Slider
@@ -55,6 +59,86 @@ public class SliderCustom : Slider
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(SliderCustom),
             new FrameworkPropertyMetadata(typeof(SliderCustom)));
+
+        // TwoWay aligné (décision Samuel, 2026-12-05) : la
+        // coercition RangeBase borne sans réécrire la source —
+        // poser 150 quand la valeur effective est déjà 100 ne
+        // déclenche aucun callback et la source TwoWay garde
+        // 150 (le trou prouvé par l'audit 2.33, parité native
+        // RangeBase). On remplace la coercition de Value par
+        // la nôtre : même bornage que ConstrainToRange
+        // (RangeBase.cs, sources WPF : v < Minimum -> Minimum,
+        // v > Maximum -> Maximum, sinon v ; Maximum effectif
+        // >= Minimum par CoerceMaximum, donc Minimum >
+        // Maximum borne à Minimum), plus la réécriture
+        // différée de la source quand la valeur coercée
+        // diffère de la valeur posée — même patron que
+        // ProgressBarCustom et les 5 autres contrôles alignés
+        // au round 5. Le callback de changement de base est
+        // conservé (null = fusion sans remplacement) :
+        // ValueChanged ne porte que des valeurs effectives,
+        // comme avant. Le snap reste dans les chemins
+        // d'interaction (drag, clic, clavier via ApplySnap),
+        // comme le Slider de base (SnapToTick n'est pas dans
+        // la coercition native non plus).
+        ValueProperty.OverrideMetadata(
+            typeof(SliderCustom),
+            new FrameworkPropertyMetadata(
+                0d,
+                FrameworkPropertyMetadataOptions.AffectsMeasure
+                    | FrameworkPropertyMetadataOptions.BindsTwoWayByDefault
+                    | FrameworkPropertyMetadataOptions.Journal,
+                null,
+                CoerceValueSlider));
+    }
+
+    // Bornage de Value, reproduction exacte de
+    // RangeBase.ConstrainToRange (sources WPF, RangeBase.cs)
+    // + planification de la réécriture TwoWay différée.
+    private static object CoerceValueSlider(DependencyObject d, object baseValue)
+    {
+        if (d is not SliderCustom slider) return baseValue;
+        double v = (double)baseValue;
+        double min = slider.Minimum;
+        double coerced;
+        if (v < min)
+        {
+            coerced = min;
+        }
+        else
+        {
+            double max = slider.Maximum;
+            coerced = v > max ? max : v;
+        }
+        if (!coerced.Equals(v)) slider.PlanifierCorrectionValeur();
+        return coerced;
+    }
+
+    private bool _correctionValeurPlanifiee;
+
+    // Réécriture différée de la source TwoWay (même patron
+    // que ProgressBarCustom, round 5) : jamais SetValue dans
+    // la coercition ; SetCurrentValue à priorité DataBind
+    // renvoie la valeur effective à la source sans détruire
+    // le Binding. Pendant une animation de Value, on
+    // réessaie en Background jusqu'à la fin de l'animation
+    // (la réécriture figerait sinon la valeur au tick animé).
+    private void PlanifierCorrectionValeur()
+    {
+        if (_correctionValeurPlanifiee) return;
+        _correctionValeurPlanifiee = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, CorrigerValeur);
+    }
+
+    private void CorrigerValeur()
+    {
+        if (DependencyPropertyHelper.GetValueSource(this, ValueProperty).IsAnimated)
+        {
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, CorrigerValeur);
+            return;
+        }
+        _correctionValeurPlanifiee = false;
+        SetCurrentValue(ValueProperty, Value);
     }
 
     #region Dependency Properties
@@ -218,7 +302,7 @@ public class SliderCustom : Slider
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(SliderCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
 
 
     /// <summary>
@@ -568,6 +652,22 @@ public class SliderCustom : Slider
         }
     }
 
+    // Garde géométrique (audit exhaustif 2026-12-05, même garde
+    // que ListBoxCustom, RA5.8) : Border.BorderThickness refuse
+    // les composantes négatives, NaN et infinies ; la valeur
+    // effective est bornée par côté (non fini -> 0, sinon
+    // [0, 10000]) au lieu de laisser un NaN relisible par l'app.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
@@ -759,7 +859,24 @@ public class SliderCustom : Slider
 
         double range = Maximum - Minimum;
         double ratio = range <= 0 ? 0 : (Value - Minimum) / range;
+        // Ratio NaN (audit exhaustif 2026-12-05) : RangeBase
+        // refuse les bornes infinies, mais Minimum = -1e308 et
+        // Maximum = 1e308 donnent range = +Infini (débordement)
+        // et (Maximum - Minimum) / range = NaN — Math.Min(1, NaN)
+        // rend NaN et Thickness(NaN) levait ArgumentException
+        // dans OnValueChanged. Même repli que
+        // RangeSliderCustom.RatioOf : à Maximum -> 1, sinon 0.
+        if (double.IsNaN(ratio)) ratio = Value >= Maximum ? 1 : 0;
         ratio = Math.Max(0, Math.Min(1, ratio)); // clamp 0..1
+        // IsDirectionReversed (audit exhaustif 2026-12-05) : la
+        // propriété héritée du Slider de base inverse le rendu
+        // (Minimum à droite / en haut) ET le clavier (commandes
+        // de la base) — le rendu maison l'ignorait : clavier et
+        // pastille partaient en sens contraires. Le miroir RTL
+        // reste celui du layout (PERSO-06), l'inversion ici est
+        // orthogonale, comme IsInverted du natif (XOR RTL géré
+        // par le layout, pas par le ratio).
+        if (IsDirectionReversed) ratio = 1 - ratio;
 
         // La pastille voyage sur (piste - sa propre taille)
         double pos = ratio * Math.Max(0, TrackLength() - ThumbSize);
@@ -788,13 +905,20 @@ public class SliderCustom : Slider
             // tirer vers la droite diminue (PERSO-06, vrai bug
             // RTL : la position de la pastille se miroir toute
             // seule via l'alignement, pas le drag ni le clic).
+            // IsDirectionReversed inverse aussi le sens du drag
+            // (audit exhaustif 2026-12-05, parité Slider natif).
             double sens = FlowDirection == FlowDirection.RightToLeft ? -1 : 1;
+            if (IsDirectionReversed) sens = -sens;
             newValue = Value + sens * e.HorizontalChange / travel * range;
         }
         else
         {
-            // Vers le haut (VerticalChange négatif) = augmenter
-            newValue = Value - e.VerticalChange / travel * range;
+            // Vers le haut (VerticalChange négatif) = augmenter ;
+            // IsDirectionReversed met Minimum en haut : le sens
+            // s'inverse (audit exhaustif 2026-12-05).
+            newValue = IsDirectionReversed
+                ? Value + e.VerticalChange / travel * range
+                : Value - e.VerticalChange / travel * range;
         }
 
         // SetCurrentValue : le drag met à jour la source d'un
@@ -839,7 +963,72 @@ public class SliderCustom : Slider
         }
 
         ratio = Math.Max(0, Math.Min(1, ratio));
-        SetCurrentValue(ValueProperty, ApplySnap(Minimum + ratio * (Maximum - Minimum)));
+        // IsDirectionReversed : le ratio visuel s'inverse
+        // (audit exhaustif 2026-12-05, parité Slider natif).
+        if (IsDirectionReversed) ratio = 1 - ratio;
+        AppliquerClicPiste(Minimum + ratio * (Maximum - Minimum));
+    }
+
+    // Clic sur la piste (décision Samuel, 2026-12-05) :
+    // IsMoveToPointEnabled honoré, comme le Slider de base
+    // (sources WPF, Slider.OnPreviewMouseLeftButtonDown +
+    // Track) — vrai : saut au point cliqué (snappé) ; faux
+    // (défaut) : un pas de LargeChange vers le point, sens
+    // selon la position relative à la valeur (les
+    // RepeatButtons DecreaseLarge / IncreaseLarge du natif
+    // déclenchent MoveToNextTick(±LargeChange)). La valeur
+    // cliquée est déjà en espace valeur (ratio corrigé RTL
+    // et IsDirectionReversed par l'appelant) : le sens du
+    // pas respecte donc les deux inversions.
+    private void AppliquerClicPiste(double valeurCliquee)
+    {
+        if (IsMoveToPointEnabled)
+        {
+            SetCurrentValue(ValueProperty, ApplySnap(valeurCliquee));
+            return;
+        }
+        if (valeurCliquee > Value) DeplacerParGrandPas(LargeChange);
+        else if (valeurCliquee < Value) DeplacerParGrandPas(-LargeChange);
+    }
+
+    // MoveToNextTick du Slider de base (sources WPF,
+    // Slider.cs) : snappe Value + direction borné, et si le
+    // snap ramène à Value, cherche le tick suivant dans le
+    // sens du pas (collection Ticks, sinon TickFrequency) —
+    // sans cette recherche, un LargeChange plus petit que
+    // le pas de tick laisserait la valeur immobile.
+    private void DeplacerParGrandPas(double direction)
+    {
+        if (direction == 0.0) return;
+        double value = Value;
+        double next = ApplySnap(Math.Max(Minimum, Math.Min(Maximum, value + direction)));
+        bool greaterThan = direction > 0;
+        if (next == value
+            && !(greaterThan && value == Maximum)
+            && !(!greaterThan && value == Minimum))
+        {
+            DoubleCollection ticks = Ticks;
+            if (ticks != null && ticks.Count > 0)
+            {
+                for (int i = 0; i < ticks.Count; i++)
+                {
+                    double tick = ticks[i];
+                    if (double.IsNaN(tick)) continue;
+                    if ((greaterThan && tick > value && (tick < next || next == value))
+                        || (!greaterThan && tick < value && (tick > next || next == value)))
+                    {
+                        next = tick;
+                    }
+                }
+            }
+            else if (IsSnapToTickEnabled && double.IsFinite(TickFrequency) && TickFrequency > 0)
+            {
+                double tickNumber = Math.Round((value - Minimum) / TickFrequency);
+                tickNumber += greaterThan ? 1.0 : -1.0;
+                next = Minimum + tickNumber * TickFrequency;
+            }
+        }
+        if (next != value) SetCurrentValue(ValueProperty, next);
     }
 
     /// <summary>
@@ -863,6 +1052,30 @@ public class SliderCustom : Slider
         if (double.IsNaN(value)) return double.IsNaN(Minimum) ? 0.0 : Minimum;
 
         if (!IsSnapToTickEnabled) return value;
+
+        // Ticks explicites (audit exhaustif 2026-12-05) : le
+        // Slider de base snappe sur la collection Ticks quand
+        // elle est non vide et IGNORE alors TickFrequency
+        // (Slider.SnapToTick, sources WPF) — le drag maison ne
+        // connaissait que TickFrequency : avec des Ticks posés,
+        // le clavier snappait juste et le drag faux. Même
+        // algorithme que la base : tick précédent / suivant,
+        // égalité -> suivant.
+        DoubleCollection ticks = Ticks;
+        if (ticks != null && ticks.Count > 0)
+        {
+            double precedent = Minimum;
+            double suivant = Maximum;
+            for (int i = 0; i < ticks.Count; i++)
+            {
+                double tick = ticks[i];
+                if (double.IsNaN(tick)) continue;
+                if (tick < value && tick > precedent) precedent = tick;
+                else if (tick > value && tick < suivant) suivant = tick;
+                else if (tick == value) return value;
+            }
+            return value >= (precedent + suivant) * 0.5 ? suivant : precedent;
+        }
 
         double freq = TickFrequency;
         // Fréquence non finie (+∞ / NaN) ou nulle / négative : pas
@@ -1050,7 +1263,25 @@ public class SliderCustom : Slider
 public class SliderCustomAutomationPeer : SliderAutomationPeer
 {
     /// <summary>Crée le peer pour le contrôle donné.</summary>
-    public SliderCustomAutomationPeer(SliderCustom owner) : base(owner) { }
+    public SliderCustomAutomationPeer(SliderCustom owner) : base(owner)
+    {
+        // Harmonisation librairie (audit 2026-12-05) :
+        // les autres peers de plage annoncent le
+        // changement IsReadOnly quand IsEnabled bascule
+        // (le peer RangeBase de base ne le fait pas —
+        // seul IsEnabled est annoncé par UpdatePeer).
+        // Même patron que RangeSliderCustom.
+        owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool ancienReadOnly = !(bool)e.OldValue;
+        bool readOnly = !IsEnabled();
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+    }
 
     /// <inheritdoc/>
     protected override string GetNameCore()

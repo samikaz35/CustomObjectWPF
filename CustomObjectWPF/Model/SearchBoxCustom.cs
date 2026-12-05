@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -64,7 +65,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_ClearButton", Type = typeof(Button))]
 [TemplatePart(Name = "PART_ClearImage", Type = typeof(Image))]
 [TemplatePart(Name = "PART_SuggestionPopup", Type = typeof(Popup))]
-[TemplatePart(Name = "PART_SuggestionListBox", Type = typeof(ListBox))]
+[TemplatePart(Name = "PART_SuggestionListBox", Type = typeof(ListeSuggestions))]
 public class SearchBoxCustom : Controls.TextBox
 {
 
@@ -93,11 +94,76 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(new CornerRadius(10), OnCornerRadiusChanged));
+            new PropertyMetadata(new CornerRadius(10), OnCornerRadiusChanged, CoerceCornerRadius));
 
     private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is SearchBoxCustom control) control.RefreshIconButtonCornerRadius();
+    }
+
+    // Gardes géométriques (audit v59, équipe A — mêmes gardes
+    // que ScrollViewerCustom/TextBoxCustom, RA5.8) : les
+    // valeurs géométriques de la liste (rayons, épaisseurs,
+    // largeur/opacité de scrollbar, hauteur max) sont posées
+    // en code ou par binding sur des Border/ListBox dont la
+    // validation WPF refuse NaN/négatif/infini — sans
+    // coercition, un binding hostile ou calculé (NaN) levait
+    // ArgumentException dans RefreshIconButtonCornerRadius
+    // (pose en code) ou échouait en silence dans les
+    // bindings du cadre de la liste (rendu figé, hauteur de
+    // liste non bornée).
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static object CoerceCornerRadiusNullable(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+        => double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+
+    private static object CoerceEpaisseurBordure(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not Thickness e) return baseValue;
+        return new Thickness(
+            CoteSur(e.Left), CoteSur(e.Top), CoteSur(e.Right), CoteSur(e.Bottom));
+    }
+
+    private static double CoteSur(double cote)
+        => double.IsFinite(cote) ? Math.Max(0, cote) : 0;
+
+    // Mêmes règles que ScrollViewerCustom.CoerceScrollBarWidth.
+    private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : ScrollViewerCustom.DefaultScrollBarWidth;
+    }
+
+    // Mêmes règles que ScrollViewerCustom.CoerceScrollBarOpacity.
+    private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Math.Clamp(v, 0.0, 1.0);
+    }
+
+    // Hauteur max de la liste : NaN → défaut 200 (un MaxHeight
+    // NaN est refusé par FrameworkElement, le binding vers la
+    // ListBox échouait en silence et la liste restait non
+    // bornée), négatif → 0, +Infini conservé (pas de plafond,
+    // valeur légitime pour MaxHeight).
+    private static object CoerceMaxDropDownHeight(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsNaN(v) ? 200.0 : Math.Max(0, v);
     }
 
     /// <summary>
@@ -311,7 +377,9 @@ public class SearchBoxCustom : Controls.TextBox
                 box._filtre.DefinirSource(e.NewValue as System.Collections.IEnumerable);
             else if (e.Property == DisplayMemberPathProperty)
                 box._filtre.InvaliderTextes();
-            box.RefreshSuggestions();
+                if (box._suggestionListBox is ListeSuggestions listeSuggestions)
+                    listeSuggestions.CheminAffichage = box.DisplayMemberPath;
+            box.RefreshSuggestions(preserverSurlignage: true);
         }
     }
 
@@ -366,7 +434,41 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(IsDropDownOpen),
             typeof(bool),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(false));
+            new PropertyMetadata(false, OnIsDropDownOpenChanged));
+
+    // Ouverture / fermeture de la liste (nouveau v59, décision
+    // D14 de l'audit 2e ronde) : même patron
+    // qu'AutoCompleteBoxCustom — le callback du DP est le seul
+    // endroit qui lève DropDownOpened / DropDownClosed, donc
+    // tous les chemins (frappe, choix, Échap, code, Binding,
+    // clic extérieur qui referme la Popup via le binding
+    // TwoWay, retrait du parent, peer UIA Expand/Collapse)
+    // sont couverts, sans doublon. Avant, seul le motif UIA
+    // ExpandCollapse signalait la bascule : l'asymétrie avec
+    // AutoCompleteBoxCustom est fermée.
+    private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is SearchBoxCustom control && !SilentUpdate.IsSilent)
+        {
+            control.RaiseEvent(new RoutedEventArgs(
+                (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, control));
+        }
+        // Notification UIA du motif ExpandCollapse (audit v59,
+        // équipe A) : sans elle, un lecteur d'écran ne voit pas
+        // la liste s'ouvrir/se fermer.
+        if (d is SearchBoxCustom champ)
+            champ.NotifierEtatExpandCollapse((bool)e.OldValue, (bool)e.NewValue);
+    }
+
+    private void NotifierEtatExpandCollapse(bool ancien, bool nouveau)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        AutomationPeer? peer = UIElementAutomationPeer.FromElement(this);
+        peer?.RaisePropertyChangedEvent(
+            ExpandCollapsePattern.ExpandCollapseStateProperty,
+            ancien ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
+            nouveau ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
 
     /// <summary>
     /// Hauteur max de la liste de suggestions (au-delà, elle défile).
@@ -377,7 +479,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(MaxDropDownHeight),
             typeof(double),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(200.0));
+            new PropertyMetadata(200.0, null, CoerceMaxDropDownHeight));
 
     /// <summary>
     /// Fond d'une suggestion dans la liste. Défaut : blanc.
@@ -468,7 +570,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(DropdownBorderThickness),
             typeof(Thickness),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(new Thickness(1)));
+            new PropertyMetadata(new Thickness(1), null, CoerceEpaisseurBordure));
 
     /// <summary>
     /// Coins arrondis du cadre du dropdown. null (defaut) = le
@@ -480,7 +582,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(DropdownCornerRadius),
             typeof(CornerRadius?),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, CoerceCornerRadiusNullable));
 
     /// <summary>
     /// Fond d'une suggestion quand la souris est dessus.
@@ -574,7 +676,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarWidth),
             typeof(double),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarWidth));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarWidth, null, CoerceScrollBarWidth));
 
     /// <summary>
     /// Coins arrondis de la pastille de la scrollbar de la liste de suggestions. Défaut : 6
@@ -585,7 +687,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarCornerRadius),
             typeof(CornerRadius),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius, null, CoerceCornerRadius));
 
     /// <summary>
     /// Opacité de la scrollbar de la liste de suggestions (0 =
@@ -597,7 +699,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarOpacity),
             typeof(double),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarOpacity));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarOpacity, null, CoerceScrollBarOpacity));
 
     /// <summary>
     /// Affiche des flèches aux deux bouts de la scrollbar de la liste de suggestions (haut /
@@ -623,7 +725,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarTrackCornerRadius),
             typeof(CornerRadius),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius, null, CoerceCornerRadius));
 
     /// <summary>
     /// Fond des flèches de la scrollbar de la liste de suggestions (quand
@@ -723,7 +825,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceEpaisseurBordure));
 
     #endregion
 
@@ -1404,7 +1506,7 @@ public class SearchBoxCustom : Controls.TextBox
 
         // Source observable modifiée : le helper a invalidé ses
         // caches, on refiltre (v59, Lot 4C).
-        _filtre.SourceChangee += () => RefreshSuggestions();
+        _filtre.SourceChangee += () => RefreshSuggestions(preserverSurlignage: true);
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -1440,6 +1542,9 @@ public class SearchBoxCustom : Controls.TextBox
         if (d is SearchBoxCustom box)
         {
             box.RefreshClearIcon();
+            // ClearIcon null ↔ image : la visibilité du bouton
+            // entier suit (audit v59, équipe A).
+            box.RefreshClearButtonVisibility();
         }
     }
 
@@ -1554,6 +1659,12 @@ public class SearchBoxCustom : Controls.TextBox
         Brush? couleur = _isSearchIconHovered && IconHoverColor != null ? IconHoverColor : IconColor;
         _searchImage.Source = TintedIconImage(SearchIcon, couleur);
         _searchImage.Visibility = SearchIcon == null ? Visibility.Collapsed : Visibility.Visible;
+        // SearchIcon null : le bouton entier disparaît (audit
+        // v59, équipe A) — avant, seule l'image était masquée
+        // et le bouton invisible restait cliquable (zone morte
+        // qui levait SearchIconClicked) et occupait sa colonne.
+        if (_searchButton != null)
+            _searchButton.Visibility = SearchIcon == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>
@@ -1702,6 +1813,51 @@ public class SearchBoxCustom : Controls.TextBox
         remove => RemoveHandler(SuggestionChosenEvent, value);
     }
 
+    /// <summary>
+    /// Se déclenche quand la liste de suggestions s'ouvre
+    /// (IsDropDownOpen passe à vrai) (nouveau v59, décision
+    /// D14 de l'audit 2e ronde : symétrique du DropDownOpened
+    /// d'AutoCompleteBoxCustom et du ComboBoxCustom).
+    /// En XAML : DropDownOpened="MaRecherche_DropDownOpened".
+    /// </summary>
+    public static readonly RoutedEvent DropDownOpenedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DropDownOpened),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(SearchBoxCustom));
+
+    /// <summary>DropDownOpened.</summary>
+    public event RoutedEventHandler DropDownOpened
+    {
+        add => AddHandler(DropDownOpenedEvent, value);
+        remove => RemoveHandler(DropDownOpenedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand la liste de suggestions se ferme
+    /// (IsDropDownOpen passe à faux : choix, Échap, clic
+    /// extérieur, retrait du parent) (nouveau v59, décision
+    /// D14 de l'audit 2e ronde : symétrique du DropDownClosed
+    /// d'AutoCompleteBoxCustom — avant, aucun événement
+    /// public ne signalait la fermeture).
+    /// En XAML : DropDownClosed="MaRecherche_DropDownClosed".
+    /// En code : maRecherche.DropDownClosed += (s, e) => Valider(maRecherche.Text);
+    /// </summary>
+    public static readonly RoutedEvent DropDownClosedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(DropDownClosed),
+            RoutingStrategy.Bubble,
+            typeof(RoutedEventHandler),
+            typeof(SearchBoxCustom));
+
+    /// <summary>DropDownClosed.</summary>
+    public event RoutedEventHandler DropDownClosed
+    {
+        add => AddHandler(DropDownClosedEvent, value);
+        remove => RemoveHandler(DropDownClosedEvent, value);
+    }
+
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
@@ -1721,6 +1877,22 @@ public class SearchBoxCustom : Controls.TextBox
 
         _clearButton = GetTemplateChild("PART_ClearButton") as Controls.Button;
         _searchButton = GetTemplateChild("PART_SearchButton") as Controls.Button;
+        // Noms UIA des boutons loupe/X (audit UIA, équipe B) :
+        // contenu Image seule, peers de base sans nom —
+        // boutons sans libellé au balayage du lecteur
+        // d'écran. Noms localisés par la table de chaînes
+        // (patron TagBox), sauf si le template pose déjà un
+        // nom.
+        if (_searchButton != null && string.IsNullOrEmpty(AutomationProperties.GetName(_searchButton)))
+        {
+            AutomationProperties.SetName(_searchButton,
+                StringTable.Get("SearchBox_Search", "Search", null, Language.IetfLanguageTag));
+        }
+        if (_clearButton != null && string.IsNullOrEmpty(AutomationProperties.GetName(_clearButton)))
+        {
+            AutomationProperties.SetName(_clearButton,
+                StringTable.Get("TextBox_Clear", "Clear text", null, Language.IetfLanguageTag));
+        }
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         _searchImage = GetTemplateChild("PART_SearchImage") as Controls.Image;
         _clearImage = GetTemplateChild("PART_ClearImage") as Controls.Image;
@@ -1752,6 +1924,20 @@ public class SearchBoxCustom : Controls.TextBox
         if (_suggestionListBox != null)
         {
             _suggestionListBox.ItemsSource = _suggestions;
+            // Contrat forcé (audit v59, équipe A) : un template
+            // consommateur qui omet SelectionMode="Single" ou la
+            // virtualisation cassait le choix (sélection
+            // multiple, défilement O(n) sans recyclage sur une
+            // source géante). Le code ne gère qu'une sélection
+            // simple virtualisée : on la pose ici.
+            _suggestionListBox.SelectionMode = Controls.SelectionMode.Single;
+            VirtualizingStackPanel.SetIsVirtualizing(_suggestionListBox, true);
+            VirtualizingStackPanel.SetVirtualizationMode(_suggestionListBox, VirtualizationMode.Recycling);
+            // Nom UIA gardé des items (audit v59, équipe A) :
+            // la liste interne est une ListeSuggestions dont le
+            // peer replie sur le texte affiché résolu.
+            if (_suggestionListBox is ListeSuggestions listeSuggestions)
+                listeSuggestions.CheminAffichage = DisplayMemberPath;
             _suggestionListBox.PreviewMouseLeftButtonUp += SuggestionListBox_PreviewMouseLeftButtonUp;
             _suggestionListBox.KeyDown += SuggestionListBox_KeyDown;
             // Template de la liste et style des lignes, construits
@@ -1782,6 +1968,12 @@ public class SearchBoxCustom : Controls.TextBox
         RefreshSearchButtonBackground();
         RefreshClearButtonBackground();
         RefreshClearButtonVisibility();
+        // Template sans liste (audit v59, équipe A) : un
+        // IsDropDownOpen resté vrai (posé en XAML, ou template
+        // réappliqué sans PART_SuggestionListBox) ouvrirait un
+        // Popup vide que RefreshSuggestions ne ferme plus
+        // (retour anticipé sur liste null).
+        if (_suggestionListBox == null) SetCurrentValue(IsDropDownOpenProperty, false);
         RefreshSuggestions();
         RefreshNeon();
         RefreshBadge();
@@ -1812,7 +2004,69 @@ public class SearchBoxCustom : Controls.TextBox
     protected override void OnGotFocus(RoutedEventArgs e)
     {
         base.OnGotFocus(e);
+        // Le GotFocus bulle depuis les enfants du Popup (la
+        // route d'événements du contenu d'un Popup remonte à
+        // son parent logique, Popup.GetUIParentCore — source
+        // WPF) : cliquer la scrollbar ou un item, ou naviguer
+        // au clavier dans la liste, relançait RefreshSuggestions,
+        // qui remettait SelectedIndex à 0 et le défilement en
+        // haut — la navigation clavier dans la liste était
+        // impossible au-delà du premier item (audit v59,
+        // équipe A). Le focus déjà dans la liste ne refiltre pas.
+        if (_suggestionListBox != null && _suggestionListBox.IsKeyboardFocusWithin) return;
         RefreshSuggestions();
+    }
+
+    // Perte du focus clavier (audit v59, équipe A) : sans
+    // elle, quitter le champ au clavier (Shift+Tab, focus
+    // programmatique, SetFocus UIA) laissait la liste ouverte
+    // — StaysOpen=false ne ferme que sur clic extérieur et
+    // désactivation d'app. Deux listes pouvaient même rester
+    // ouvertes ensemble. On ferme quand le nouveau focus
+    // n'est ni le champ, ni un de ses descendants visuels,
+    // ni le contenu du Popup (clic dans la liste, navigation
+    // clavier dedans : le focus y reste légitime).
+    /// <inheritdoc/>
+    protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnLostKeyboardFocus(e);
+        if (!IsDropDownOpen) return;
+        if (e.NewFocus is DependencyObject nouveau)
+        {
+            if (nouveau == this || IsAncestorOf(nouveau)) return;
+            if (_suggestionPopup?.Child is DependencyObject contenu
+                && (contenu == nouveau || (contenu is Visual visuel && visuel.IsAncestorOf(nouveau))))
+                return;
+        }
+        SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
+    // Propriétés héritées qui changent le comportement sans
+    // callback propre (audit v59, équipe A) : désactiver le
+    // champ pendant que la liste est ouverte la laissait
+    // affichée (Popup.StaysOpen=false ne réagit pas à
+    // IsEnabled) ; passer en lecture seule doit fermer la
+    // liste (le choix modifierait Text) et masquer le X ;
+    // Padding/BorderThickness entrent dans la taille
+    // responsive des boutons, recalculée seulement au
+    // SizeChanged avant.
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == IsEnabledProperty)
+        {
+            if (!IsEnabled) SetCurrentValue(IsDropDownOpenProperty, false);
+        }
+        else if (e.Property == IsReadOnlyProperty)
+        {
+            RefreshClearButtonVisibility();
+            RefreshSuggestions();
+        }
+        else if (e.Property == PaddingProperty || e.Property == BorderThicknessProperty)
+        {
+            RefreshIconButtonSizes();
+        }
     }
 
     // Clavier des suggestions (nouveau v37, RA4.3 : PreviewKeyDown
@@ -1826,27 +2080,44 @@ public class SearchBoxCustom : Controls.TextBox
         base.OnPreviewKeyDown(e);
         if (e.Handled) return;
 
+        // Modificateurs (audit v59, équipe A) : Bas/Haut/
+        // Entrée/Tab ne sont interceptés que sans aucun
+        // modificateur. Avant, Ctrl+Bas (paragraphe suivant),
+        // Shift+Bas (extension de sélection), Shift+Tab
+        // (navigation arrière), Ctrl+Tab et Shift+Entrée
+        // (saut de ligne) étaient volés par la liste.
+        bool sansModificateur = Keyboard.Modifiers == ModifierKeys.None;
+
         if (IsDropDownOpen)
         {
-            if (e.Key == Key.Down)
+            if (e.Key == Key.Down && sansModificateur)
             {
                 MoveSuggestionHighlight(1);
                 e.Handled = true;
             }
-            else if (e.Key == Key.Up)
+            else if (e.Key == Key.Up && sansModificateur)
             {
                 MoveSuggestionHighlight(-1);
                 e.Handled = true;
             }
-            else if (e.Key == Key.Enter)
+            else if (e.Key == Key.Enter && sansModificateur)
             {
-                ChooseSuggestion(_suggestionListBox?.SelectedItem ?? FirstSuggestion());
-                e.Handled = true;
+                // Entrée n'est avalée que si un choix existe
+                // (audit v59, équipe A) : liste ouverte sans
+                // suggestion (ouverte à la main), Entrée
+                // tombait dans le vide et Search ne partait
+                // jamais. Sans choix, elle retombe dans OnKeyDown.
+                object? choixEntree = _suggestionListBox?.SelectedItem ?? FirstSuggestion();
+                if (choixEntree != null)
+                {
+                    ChooseSuggestion(choixEntree);
+                    e.Handled = true;
+                }
             }
             // Tab (nouveau v38) : comme Entrée — choisit la suggestion
             // surlignée et ne déplace PAS le focus (e.Handled = true).
             // Sans suggestion surlignée, on laisse Tab déplacer le focus.
-            else if (e.Key == Key.Tab)
+            else if (e.Key == Key.Tab && sansModificateur)
             {
                 object? choix = _suggestionListBox?.SelectedItem ?? FirstSuggestion();
                 if (choix != null)
@@ -1861,28 +2132,38 @@ public class SearchBoxCustom : Controls.TextBox
                 e.Handled = true;
             }
         }
-        else if (e.Key == Key.Down)
+        else if (e.Key == Key.Down && sansModificateur)
         {
             // Liste fermée : Bas rouvre les suggestions s'il y en a.
+            // RefreshSuggestions décide de l'ouverture (focus,
+            // lecture seule, désactivé) : on ne marque Handled
+            // que si la liste s'est réellement ouverte, sinon
+            // Bas garde son rôle d'édition (curseur ligne
+            // suivante en multiligne).
             RefreshSuggestions();
-            if (_suggestions.Count > 0)
-            {
-                SetCurrentValue(IsDropDownOpenProperty, true);
-                e.Handled = true;
-            }
+            if (IsDropDownOpen) e.Handled = true;
         }
     }
 
     private void RefreshClearButtonVisibility()
     {
         if (_clearButton == null) return;
-        _clearButton.Visibility = string.IsNullOrEmpty(Text)
+        // ClearIcon null = pas de X du tout (audit v59, équipe
+        // A) : sans ce test, le bouton restait Visible avec
+        // une image Collapsed — zone cliquable invisible qui
+        // effaçait le texte. IsReadOnly : le X ne doit pas
+        // effacer un champ en lecture seule (parité avec le
+        // bouton effacer du TextBox de base).
+        _clearButton.Visibility = ClearIcon == null || IsReadOnly || string.IsNullOrEmpty(Text)
             ? Visibility.Collapsed
             : Visibility.Visible;
     }
 
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
+        // Lecture seule : le bouton est masqué, mais un clic
+        // déjà en vol ne doit pas effacer (audit v59, équipe A).
+        if (IsReadOnly) return;
         SetCurrentValue(TextProperty, string.Empty);
         Focus();
     }
@@ -1900,7 +2181,14 @@ public class SearchBoxCustom : Controls.TextBox
     {
         base.OnKeyDown(e);
 
-        if (e.Key == Key.Enter)
+        // Search seulement pour un Entrée « nu » (audit v59,
+        // équipe A) : avant, Entrée levait Search même déjà
+        // traitée (Handled), avec modificateurs (Ctrl+Entrée,
+        // Shift+Entrée) et en AcceptsReturn=true, où Entrée
+        // doit insérer le saut de ligne — la recherche partait
+        // à chaque ligne tapée.
+        if (e.Key == Key.Enter && !e.Handled
+            && Keyboard.Modifiers == ModifierKeys.None && !AcceptsReturn)
         {
             RaiseEvent(new RoutedEventArgs(SearchEvent, this));
         }
@@ -1924,8 +2212,22 @@ public class SearchBoxCustom : Controls.TextBox
     /// </summary>
     protected override Size MeasureOverride(Size availableSize)
     {
-        Size size = base.MeasureOverride(availableSize);
-        size.Width = LargeurDesireeFixe(Width, MinWidth, size.Width);
+        if (!double.IsNaN(Width)) return base.MeasureOverride(availableSize);
+        // Mesure à la largeur fixe (audit v59, équipe A) :
+        // avant, la base mesurait à la largeur offerte
+        // (parfois infinie) puis seule la largeur retournée
+        // était ramenée à MinWidth — la hauteur restait
+        // celle du texte mesuré à l'autre largeur. En
+        // multiligne TextWrapping=Wrap, le champ arrangé à
+        // MinWidth gardait la hauteur d'une ligne mesurée
+        // large et le texte enroulé était rogné/défilant.
+        // On mesure donc directement à la largeur qui sera
+        // arrangée (bornée par la largeur offerte quand le
+        // parent est plus étroit).
+        double largeurFixe = LargeurDesireeFixe(Width, MinWidth, 0);
+        double largeurMesure = Math.Min(availableSize.Width, largeurFixe);
+        Size size = base.MeasureOverride(new Size(largeurMesure, availableSize.Height));
+        size.Width = largeurFixe;
         return size;
     }
 
@@ -2189,7 +2491,49 @@ public class SearchBoxCustom : Controls.TextBox
     /// ItemsSource, rien ne s'ouvre : la barre se comporte
     /// exactement comme avant la v37.
     /// </summary>
-    private void RefreshSuggestions()
+    // Garde de réentrance du filtrage (audit v59, équipe A) :
+    // un getter consommateur (résolution de texte), un
+    // handler SelectionChanged/TextChanged ou un callback DP
+    // qui repose Text/ItemsSource pendant le Clear/Add
+    // relançait RefreshSuggestions en pleine passe — les deux
+    // passes s'entremêlaient (suggestions mélangées, doublons,
+    // surbrillance posée par la passe externe sur une liste
+    // déjà remplacée). Le garde transforme la réentrance en
+    // une passe supplémentaire sur l'état courant.
+    private bool _refiltrageEnCours;
+    private bool _refiltrageEnAttente;
+    private bool _preserverSurlignageEnAttente;
+
+    private void RefreshSuggestions() => RefreshSuggestions(preserverSurlignage: false);
+
+    private void RefreshSuggestions(bool preserverSurlignage)
+    {
+        if (_refiltrageEnCours)
+        {
+            _refiltrageEnAttente = true;
+            _preserverSurlignageEnAttente |= preserverSurlignage;
+            return;
+        }
+        _refiltrageEnCours = true;
+        try
+        {
+            bool preserver = preserverSurlignage;
+            do
+            {
+                _refiltrageEnAttente = false;
+                RefiltrerUneFois(preserver);
+                preserver = _preserverSurlignageEnAttente;
+                _preserverSurlignageEnAttente = false;
+            }
+            while (_refiltrageEnAttente);
+        }
+        finally
+        {
+            _refiltrageEnCours = false;
+        }
+    }
+
+    private void RefiltrerUneFois(bool preserverSurlignage)
     {
         if (_suggestionListBox == null) return;
         // Pendant un choix (ChooseSuggestion) : on ne refiltre pas et
@@ -2198,24 +2542,75 @@ public class SearchBoxCustom : Controls.TextBox
         // fermait pas la liste, nouveau v38).
         if (_isChoosingSuggestion) return;
 
-        _suggestions.Clear();
+        // Surbrillance à restaurer (audit v59, équipe A) :
+        // quand la source change en arrière-plan
+        // (SourceChangee, callbacks DP) pendant que
+        // l'utilisateur a fléché jusqu'à un item, le refiltrage
+        // ne doit pas le renvoyer au premier item. Restauration
+        // par référence, sinon par égalité gardée.
+        object? surligneAvant = preserverSurlignage ? _suggestionListBox.SelectedItem : null;
+
+        var nouvelles = new List<object>();
         if (ItemsSource != null)
         {
             foreach (object item in _filtre.Filtrer(Text, FilterMode, MaxSuggestions, GetSuggestionText))
             {
-                _suggestions.Add(item);
+                nouvelles.Add(item);
             }
         }
 
-        // Surbrillance : la première suggestion (Entrée la choisit
-        // directement, sans flèche).
-        _suggestionListBox.SelectedIndex = _suggestions.Count > 0 ? 0 : -1;
+        // Séquence identique : ne pas Clear/Add (audit v59,
+        // équipe A) — le Clear détruisait les conteneurs, le
+        // défilement et la surbrillance pour rien à chaque
+        // SourceChangee sans effet visible.
+        bool identique = _suggestions.Count == nouvelles.Count;
+        if (identique)
+        {
+            for (int i = 0; i < nouvelles.Count; i++)
+            {
+                if (!ReferenceEquals(_suggestions[i], nouvelles[i])) { identique = false; break; }
+            }
+        }
+        if (!identique)
+        {
+            _suggestions.Clear();
+            foreach (object item in nouvelles) _suggestions.Add(item);
+        }
 
-        if (IsKeyboardFocusWithin || IsFocused)
+        if (surligneAvant != null && _suggestions.Count > 0)
+        {
+            int index = -1;
+            for (int i = 0; i < _suggestions.Count; i++)
+            {
+                if (ReferenceEquals(_suggestions[i], surligneAvant)) { index = i; break; }
+            }
+            if (index < 0)
+            {
+                for (int i = 0; i < _suggestions.Count; i++)
+                {
+                    if (BornesSecurite.EgalSur(_suggestions[i], surligneAvant)) { index = i; break; }
+                }
+            }
+            _suggestionListBox.SelectedIndex = index >= 0 ? index : 0;
+        }
+        else
+        {
+            // Surbrillance : la première suggestion (Entrée la choisit
+            // directement, sans flèche).
+            _suggestionListBox.SelectedIndex = _suggestions.Count > 0 ? 0 : -1;
+        }
+
+        // Lecture seule / désactivé (audit v59, équipe A) : la
+        // liste ne s'ouvre pas et le choix ne doit pas
+        // modifier Text ; avant, IsReadOnly ouvrait la liste
+        // et un choix réécrivait le texte d'un champ en
+        // lecture seule.
+        bool peutOuvrir = !IsReadOnly && IsEnabled;
+        if ((IsKeyboardFocusWithin || IsFocused) && peutOuvrir)
         {
             SetCurrentValue(IsDropDownOpenProperty, _suggestions.Count > 0);
         }
-        else if (_suggestions.Count == 0)
+        else if (_suggestions.Count == 0 || !peutOuvrir)
         {
             SetCurrentValue(IsDropDownOpenProperty, false);
         }
@@ -2233,7 +2628,14 @@ public class SearchBoxCustom : Controls.TextBox
         if (suivant < 0) suivant = 0;
         if (suivant > _suggestions.Count - 1) suivant = _suggestions.Count - 1;
         _suggestionListBox.SelectedIndex = suivant;
-        _suggestionListBox.ScrollIntoView(_suggestionListBox.SelectedItem);
+        // ScrollIntoView gardé (audit v59, équipe A) :
+        // ItemsControl.EqualsEx (source WPF) n'attrape que
+        // InvalidCastException — un Equals d'item hostile qui
+        // lève autre chose traversait ScrollIntoView et
+        // plantait la flèche. Le défilement est non fatal :
+        // la surbrillance est déjà posée.
+        try { _suggestionListBox.ScrollIntoView(_suggestionListBox.SelectedItem); }
+        catch { /* item hostile : surbrillance posée, défilement sauté */ }
     }
 
     /// <summary>
@@ -2247,19 +2649,36 @@ public class SearchBoxCustom : Controls.TextBox
     private void ChooseSuggestion(object? suggestion)
     {
         if (suggestion == null) return;
+        // Lecture seule (audit v59, équipe A) : un choix ne
+        // réécrit jamais un champ IsReadOnly (la liste ne
+        // s'ouvre plus dans ce mode, mais un choix déjà en vol
+        // — bascule pendant le clic — est aussi refusé).
+        if (IsReadOnly) return;
         _isChoosingSuggestion = true;
-        // SetCurrentValue : le choix met à jour la source du
-        // Binding TwoWay sur Text au lieu de le détruire (RA2.5).
-        SetCurrentValue(TextProperty, GetSuggestionText(suggestion));
-        CaretIndex = Text.Length;
-        SetCurrentValue(IsDropDownOpenProperty, false);
-        // Le drapeau reste levé pendant Focus() : OnGotFocus appelle
-        // RefreshSuggestions, qui doit IGNORER cet appel (voir le
-        // garde en tête de RefreshSuggestions) — sinon la liste se
-        // rouvrirait aussitôt (clic / Entrée / Tab). Il ne retombe
-        // qu'après, quand le choix est fini.
-        Focus();
-        _isChoosingSuggestion = false;
+        try
+        {
+            // SetCurrentValue : le choix met à jour la source du
+            // Binding TwoWay sur Text au lieu de le détruire (RA2.5).
+            SetCurrentValue(TextProperty, GetSuggestionText(suggestion));
+            CaretIndex = Text.Length;
+            SetCurrentValue(IsDropDownOpenProperty, false);
+            // Le drapeau reste levé pendant Focus() : OnGotFocus appelle
+            // RefreshSuggestions, qui doit IGNORER cet appel (voir le
+            // garde en tête de RefreshSuggestions) — sinon la liste se
+            // rouvrirait aussitôt (clic / Entrée / Tab). Il ne retombe
+            // qu'après, quand le choix est fini.
+            Focus();
+        }
+        finally
+        {
+            // Drapeau toujours reposé (audit v59, équipe A) :
+            // avant, toute exception entre la pose et la remise
+            // (handler consommateur TextChanged/GotFocus qui
+            // lève, converter de binding) laissait le drapeau
+            // levé pour toujours — RefreshSuggestions retournait
+            // à vie et le contrôle ne proposait plus rien.
+            _isChoosingSuggestion = false;
+        }
         RaiseEvent(new SuggestionSelectedEventArgs(SuggestionChosenEvent, suggestion));
     }
 
@@ -2272,9 +2691,16 @@ public class SearchBoxCustom : Controls.TextBox
     {
         if (_suggestionListBox == null) return;
         DependencyObject? clicked = e.OriginalSource as DependencyObject;
-        if (clicked != null && ItemsControl.ContainerFromElement(_suggestionListBox, clicked) != null)
+        // Item du conteneur relâché, pas SelectedItem (audit
+        // v59, équipe A) : la sélection se pose au MouseDown ;
+        // glisser de A vers B et relâcher sur B choisissait A
+        // (SelectedItem) alors que le relâchement visait B.
+        if (clicked != null
+            && ItemsControl.ContainerFromElement(_suggestionListBox, clicked) is DependencyObject conteneur)
         {
-            ChooseSuggestion(_suggestionListBox.SelectedItem);
+            object? item = _suggestionListBox.ItemContainerGenerator.ItemFromContainer(conteneur);
+            if (item != null && item != DependencyProperty.UnsetValue)
+                ChooseSuggestion(item);
         }
     }
 
@@ -2322,7 +2748,7 @@ public class SearchBoxCustom : Controls.TextBox
         // RefreshSuggestions n'ouvre plus. On rend le focus au champ
         // dans ce seul cas (parite ComboBox de base) ; aucun vol si
         // le focus est parti vers un vrai element.
-        if (!_isChoosingSuggestion && Keyboard.FocusedElement == null && IsEnabled)
+        if (!_isChoosingSuggestion && Keyboard.FocusedElement == null && IsEnabled && IsLoaded)
             Focus();
     }
 
@@ -2380,6 +2806,14 @@ public class SearchBoxCustom : Controls.TextBox
         border.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
 
         FrameworkElementFactory scroll = new(typeof(ScrollViewerCustom));
+        // MinWidth/MinHeight à 0 (audit v59, équipe A) : le
+        // style de ScrollViewerCustom pose MinWidth=200 /
+        // MinHeight=120 (taille de dépôt designer) — hérités
+        // ici, ils forçaient la liste à ~120 px de haut même
+        // pour une seule suggestion et à 200 px de large même
+        // pour un champ plus étroit.
+        scroll.SetValue(FrameworkElement.MinWidthProperty, 0.0);
+        scroll.SetValue(FrameworkElement.MinHeightProperty, 0.0);
         scroll.SetValue(Controls.ScrollViewer.VerticalScrollBarVisibilityProperty,
             Controls.ScrollBarVisibility.Auto);
         scroll.SetValue(Controls.ScrollViewer.HorizontalScrollBarVisibilityProperty,
@@ -2584,10 +3018,72 @@ public class SearchBoxCustom : Controls.TextBox
 /// valeurs posées par AutomationProperties, lues
 /// directement.
 /// </summary>
-public class SearchBoxCustomAutomationPeer : TextBoxAutomationPeer
+public class SearchBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandCollapseProvider
 {
     /// <summary>Crée le peer pour le contrôle donné.</summary>
     public SearchBoxCustomAutomationPeer(SearchBoxCustom owner) : base(owner) { }
+
+    // Motif ExpandCollapse (audit v59, équipe A) : le peer
+    // héritait seulement Value/Text du TextBox — un client
+    // UIA ne voyait ni l'état ouvert/fermé de la liste, ni ne
+    // pouvait l'ouvrir/fermer. Expand/Collapse passent par
+    // SetCurrentValue (RA2.5 : le binding TwoWay éventuel sur
+    // IsDropDownOpen est mis à jour, pas détruit).
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.ExpandCollapse) return this;
+        // Motif Scroll gardé (audit UIA, équipe B) : voir
+        // FournisseurScrollGarde (NaN de SetScrollPercent).
+        if (patternInterface == PatternInterface.Scroll)
+        {
+            return base.GetPattern(patternInterface) is IScrollProvider interne
+                ? new FournisseurScrollGarde(interne)
+                : null;
+        }
+        return base.GetPattern(patternInterface);
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
+    }
+
+    /// <inheritdoc/>
+    public ExpandCollapseState ExpandCollapseState =>
+        Owner is SearchBoxCustom champ && champ.IsDropDownOpen
+            ? ExpandCollapseState.Expanded
+            : ExpandCollapseState.Collapsed;
+
+    /// <inheritdoc/>
+    public void Expand()
+    {
+        if (Owner is SearchBoxCustom champ)
+            champ.SetCurrentValue(SearchBoxCustom.IsDropDownOpenProperty, true);
+    }
+
+    /// <inheritdoc/>
+    public void Collapse()
+    {
+        if (Owner is SearchBoxCustom champ)
+            champ.SetCurrentValue(SearchBoxCustom.IsDropDownOpenProperty, false);
+    }
 
     /// <inheritdoc/>
     protected override string GetNameCore()

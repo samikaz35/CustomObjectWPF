@@ -16,6 +16,9 @@
            PART_CheckBoxBorder   : Border, la case (porte le Néon)
            PART_OptionMark       : Path, le crochet (opacité par
                                    trigger IsChecked)
+           PART_IndeterminateMark : Rectangle, le carré plein de
+                                   l'état indéterminé (IsChecked
+                                   null, opacité par trigger)
            PART_ContentPresenter : libellé (marge BoxSpacing via
                                    DoubleToLeftMarginConverter)
 
@@ -41,11 +44,19 @@
                                     BorderBrush="{TemplateBinding BorderBrush}"
                                     BorderThickness="{TemplateBinding BorderThickness}"
                                     CornerRadius="{TemplateBinding CornerRadius}">
-                                <Path x:Name="PART_OptionMark"
-                                      Data="F1 M 9.97498,1.22334L 4.6983,9.09834L 4.52164,9.09834L 0,5.19331L 1.27664,3.52165L 4.255,6.08833L 8.33331,1.52588e-005L 9.97498,1.22334 Z"
-                                      Fill="{TemplateBinding CheckColor}"
-                                      Margin="2" Stretch="Uniform"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+                                <Grid>
+                                    <Path x:Name="PART_OptionMark"
+                                          Data="F1 M 9.97498,1.22334L 4.6983,9.09834L 4.52164,9.09834L 0,5.19331L 1.27664,3.52165L 4.255,6.08833L 8.33331,1.52588e-005L 9.97498,1.22334 Z"
+                                          Fill="{TemplateBinding CheckColor}"
+                                          Margin="2" Stretch="Uniform"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+                                    <!-- Indéterminé (décision Samuel, 2026-12-05) :
+                                         carré plein comme le CheckBox natif,
+                                         même couleur CheckColor que le crochet. -->
+                                    <Rectangle x:Name="PART_IndeterminateMark"
+                                               Fill="{TemplateBinding CheckColor}"
+                                               Margin="3" Opacity="0"/>
+                                </Grid>
                             </Border>
                             <ContentPresenter x:Name="PART_ContentPresenter"
                                               Content="{TemplateBinding Content}"
@@ -59,6 +70,9 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="PART_OptionMark" Property="Opacity" Value="1"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="PART_IndeterminateMark" Property="Opacity" Value="1"/>
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="PART_CheckBoxBorder" Property="BorderBrush"

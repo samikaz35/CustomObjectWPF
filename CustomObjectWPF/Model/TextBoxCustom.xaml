@@ -79,9 +79,16 @@
                             </TextBlock>
                             <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
                                           Margin="{TemplateBinding Padding}"/>
+                            <!-- Focusable=False (audit v59, équipe A, RA5.8 :
+                                 même choix que SearchBoxCustom) : sans lui, le
+                                 X était un arrêt Tab sans visuel de focus (le
+                                 sous-template n'a pas d'état focalisé), prenait
+                                 le focus au clic (ButtonBase.Focus) puis
+                                 devenait Collapsed après l'effacement — focus
+                                 orphelin jusqu'au prochain Tab. -->
                             <Button x:Name="PART_ClearButton" Grid.Column="1"
                                     HorizontalAlignment="Right" VerticalAlignment="Center"
-                                    Margin="0,0,4,0" Visibility="Collapsed"
+                                    Margin="0,0,4,0" Visibility="Collapsed" Focusable="False"
                                     Template="{StaticResource TextBoxClearButtonTemplate}">
                                 <Image x:Name="PART_ClearImage" Width="14" Height="14"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"

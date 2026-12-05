@@ -252,7 +252,21 @@ public class ColorPickerCustom : Control
             nameof(IsDropDownOpen),
             typeof(bool),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(false, OnIsDropDownOpenChanged));
+            new FrameworkPropertyMetadata(
+                false,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnIsDropDownOpenChanged,
+                CoerceIsDropDownOpen));
+
+    // Coercition désactivé (parité ComboBox de base) : un
+    // contrôle désactivé ne peut pas ouvrir sa palette,
+    // et se désactiver palette ouverte la referme
+    // (re-coercition dans OnPropertyChanged).
+    private static object CoerceIsDropDownOpen(DependencyObject d, object baseValue)
+    {
+        if (baseValue is true && d is ColorPickerCustom picker && !picker.IsEnabled) return false;
+        return baseValue;
+    }
 
     /// <summary>
     /// Autorise l'état « aucune couleur » (nouveau v56). Faux
@@ -926,6 +940,12 @@ public class ColorPickerCustom : Control
     // boutons si l'état affiché est déjà celui demandé.
     // _sigCompte = -1 : rien de construit.
     private int _sigCompte = -1;
+    // Reconstruction de palette planifiée (coalescence
+    // des CollectionChanged : un remplissage en boucle
+    // de 512 ajouts reconstruisait les pastilles 512
+    // fois, en O(n²)). Le flush synchrone vit dans
+    // Popup_Opened et OnApplyTemplate.
+    private bool _refreshPresetsPlanifie;
     // Couleurs affichées (copie, plafond 512) : la signature
     // compare la SÉQUENCE, pas un hash 32 bits — une collision
     // de hash entre deux palettes différentes aurait gardé des
@@ -941,6 +961,13 @@ public class ColorPickerCustom : Control
     // Sous-template XAML des pastilles, résolu une fois par
     // instance (PresetButtonTemplate, v59 lot 5B).
     private Controls.ControlTemplate? _presetButtonTemplate;
+    // Repli code du template de pastille, mis en cache :
+    // sans cache, chaque RefreshPresets construisait une
+    // instance neuve, la signature la voyait différente
+    // et reconstruisait toutes les pastilles.
+    private Controls.ControlTemplate? _templateRepli;
+    private CornerRadius _repliCoin;
+    private Brush? _repliSurvol;
     private Controls.Slider? _sliderR;
     private Controls.Slider? _sliderV;
     private Controls.Slider? _sliderB;
@@ -1143,6 +1170,7 @@ public class ColorPickerCustom : Control
     {
         if (d is not ColorPickerCustom picker) return;
         picker.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
+        picker.InvaliderPeerUIA();
         if ((bool)e.NewValue)
         {
             picker._couleurOuverture = picker.SelectedColor;
@@ -1174,17 +1202,38 @@ public class ColorPickerCustom : Control
     {
         if (d is ColorPickerCustom picker)
         {
+            // Abonnement faible (CollectionChangedEventManager) :
+            // un abonnement fort laisserait une collection
+            // consommateur de longue durée retenir ce picker
+            // pour toujours.
             if (e.OldValue is ObservableCollection<Media.Color> ancienne)
-                ancienne.CollectionChanged -= picker.PresetColors_CollectionChanged;
+                WeakEventManager<System.Collections.Specialized.INotifyCollectionChanged, System.Collections.Specialized.NotifyCollectionChangedEventArgs>.RemoveHandler(ancienne, nameof(System.Collections.Specialized.INotifyCollectionChanged.CollectionChanged), picker.PresetColors_CollectionChanged);
             if (e.NewValue is ObservableCollection<Media.Color> nouvelle)
-                nouvelle.CollectionChanged += picker.PresetColors_CollectionChanged;
-            picker.RefreshPresets();
+                WeakEventManager<System.Collections.Specialized.INotifyCollectionChanged, System.Collections.Specialized.NotifyCollectionChangedEventArgs>.AddHandler(nouvelle, nameof(System.Collections.Specialized.INotifyCollectionChanged.CollectionChanged), picker.PresetColors_CollectionChanged);
+            picker.PlanifierRefreshPresets();
         }
     }
 
     private void PresetColors_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
-        RefreshPresets();
+        PlanifierRefreshPresets();
+    }
+
+    // Coalescence des reconstructions de palette : les
+    // ajouts en boucle (remplissage d'une palette venue
+    // de données) ne reconstruisent les pastilles qu'une
+    // fois, au prochain cycle du Dispatcher. La palette
+    // n'est visible que Popup ouverte : Popup_Opened
+    // flush en synchrone avant l'affichage.
+    private void PlanifierRefreshPresets()
+    {
+        if (_refreshPresetsPlanifie) return;
+        _refreshPresetsPlanifie = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
+        {
+            _refreshPresetsPlanifie = false;
+            RefreshPresets();
+        });
     }
 
     private static void OnHexWatermarkChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1278,19 +1327,33 @@ public class ColorPickerCustom : Control
         _isSyncing = true;
         try
         {
-            Media.Color couleur = SelectedColor;
-            if (_sliderR != null) _sliderR.Value = couleur.R;
-            if (_sliderV != null) _sliderV.Value = couleur.G;
-            if (_sliderB != null) _sliderB.Value = couleur.B;
-            if (_valueR != null) _valueR.Text = couleur.R.ToString(CultureInfo.InvariantCulture);
-            if (_valueV != null) _valueV.Text = couleur.G.ToString(CultureInfo.InvariantCulture);
-            if (_valueB != null) _valueB.Text = couleur.B.ToString(CultureInfo.InvariantCulture);
-            // On n'écrase pas la frappe en cours : si l'utilisateur
-            // est en train de taper dans le champ Hex, son texte
-            // reste tel quel jusqu'à Entrée / perte de focus.
-            if (_hexBox != null && !_hexModifie)
-                _hexBox.Text = ToHex(couleur);
-            RefreshHexWatermark();
+            // Boucle de re-synchronisation (audit v59) : un
+            // handler consommateur branché sur un curseur
+            // ou le champ Hex (template consommateur) peut
+            // changer SelectedColor pendant la recopie — la
+            // RefreshFromColor imbriquée sort aussitôt
+            // (_isSyncing), donc on relit la couleur et on
+            // recopie jusqu'à stabilité, borné pour qu'un
+            // handler qui oscille ne boucle pas sans fin.
+            Media.Color couleur;
+            int garde = 0;
+            do
+            {
+                couleur = SelectedColor;
+                if (_sliderR != null) _sliderR.Value = couleur.R;
+                if (_sliderV != null) _sliderV.Value = couleur.G;
+                if (_sliderB != null) _sliderB.Value = couleur.B;
+                if (_valueR != null) _valueR.Text = couleur.R.ToString(CultureInfo.InvariantCulture);
+                if (_valueV != null) _valueV.Text = couleur.G.ToString(CultureInfo.InvariantCulture);
+                if (_valueB != null) _valueB.Text = couleur.B.ToString(CultureInfo.InvariantCulture);
+                // On n'écrase pas la frappe en cours : si l'utilisateur
+                // est en train de taper dans le champ Hex, son texte
+                // reste tel quel jusqu'à Entrée / perte de focus.
+                if (_hexBox != null && !_hexModifie)
+                    _hexBox.Text = ToHex(couleur);
+                RefreshHexWatermark();
+            }
+            while (SelectedColor != couleur && ++garde < 8);
         }
         finally
         {
@@ -1324,6 +1387,7 @@ public class ColorPickerCustom : Control
 
     private void RefreshPresets()
     {
+        _refreshPresetsPlanifie = false;
         if (_presetGrid == null) return;
         double taille = BornesSecurite.TaillePastille(PresetSwatchSize);
         double espacement = BornesSecurite.EspacementPastille(PresetSwatchSpacing);
@@ -1411,6 +1475,13 @@ public class ColorPickerCustom : Control
                 BorderThickness = new Thickness(1),
                 Template = templatePastille
             };
+            // Nom accessible (audit 2026-12-05) : la pastille
+            // est un bouton sans contenu — sans Name, un
+            // lecteur d'écran annonce « bouton » sans dire
+            // quelle couleur il choisit. Le code hex est le
+            // nom (même texte que le motif Value du peer).
+            AutomationProperties.SetName(pastille, ToHex(couleur));
+            pastille.ToolTip = ToHex(couleur);
             pastille.Click += PresetButton_Click;
             _presetGrid.Children.Add(pastille);
         }
@@ -1429,6 +1500,17 @@ public class ColorPickerCustom : Control
     private void MajPastillesEnPlace()
     {
         if (_presetGrid == null) return;
+        // Repli code actif (ressource XAML absente) : ses
+        // coins et son survol sont figés à la construction
+        // du template, les ressources de grille posées
+        // ici ne l'atteignent pas — reconstruire, sinon
+        // un changement de coins/survol resterait sans
+        // effet jusqu'au prochain RefreshPresets.
+        if (_presetButtonTemplate == null)
+        {
+            RefreshPresets();
+            return;
+        }
         if (_presetGrid.Children.Count == 0 || _sigCompte < 0)
         {
             RefreshPresets();
@@ -1466,7 +1548,17 @@ public class ColorPickerCustom : Control
         _choixExplicite = true;
         SetCurrentValue(IsEmptyProperty, true);
         SetCurrentValue(IsDropDownOpenProperty, false);
-        Focus();
+        FocaliserChamp();
+    }
+
+    // Rend le focus au champ : le bouton du champ est
+    // l'arrêt Tab du contrôle (le contrôle seul focalisé
+    // ne montre pas le même visuel et casse l'ordre de
+    // tabulation attendu).
+    private void FocaliserChamp()
+    {
+        if (_fieldButton != null) _fieldButton.Focus();
+        else Focus();
     }
 
     // Clic sur une pastille : la couleur est choisie et la Popup se
@@ -1479,7 +1571,7 @@ public class ColorPickerCustom : Control
             SetCurrentValue(SelectedColorProperty, couleur);
             SetCurrentValue(IsEmptyProperty, false);
             SetCurrentValue(IsDropDownOpenProperty, false);
-            Focus();
+            FocaliserChamp();
         }
     }
 
@@ -1538,9 +1630,18 @@ public class ColorPickerCustom : Control
         if (_hexBox == null) return;
         if (e.Key == Key.Enter)
         {
-            CommitHex();
-            SetCurrentValue(IsDropDownOpenProperty, false);
-            Focus();
+            // Hex invalide : la Popup reste ouverte, texte
+            // sélectionné pour correction — fermer jetait
+            // la frappe sans laisser corriger.
+            if (CommitHex())
+            {
+                SetCurrentValue(IsDropDownOpenProperty, false);
+                FocaliserChamp();
+            }
+            else
+            {
+                _hexBox.SelectAll();
+            }
             e.Handled = true;
         }
         else if (e.Key == Key.Escape)
@@ -1563,16 +1664,19 @@ public class ColorPickerCustom : Control
     /// reprend la couleur courante (l'ancienne valeur revient, rien
     /// n'est perdu). RA6.1 : null guard.
     /// </summary>
-    private void CommitHex()
+    // Vrai si le champ contenait un hex valide (ou rien
+    // à valider) ; faux si la frappe a été rejetée (le
+    // champ reprend la couleur courante).
+    private bool CommitHex()
     {
-        if (_hexBox == null) return;
+        if (_hexBox == null) return true;
         if (!_hexModifie)
         {
             // Aucune frappe à valider : le champ se resynchronise
             // sur la couleur courante au lieu de la réécrire.
             _hexBox.Text = ToHex(SelectedColor);
             RefreshHexWatermark();
-            return;
+            return true;
         }
         _hexModifie = false;
         if (TryParseHex(_hexBox.Text, out Media.Color couleur))
@@ -1583,12 +1687,12 @@ public class ColorPickerCustom : Control
                 SetCurrentValue(SelectedColorProperty, couleur);
             else
                 _hexBox.Text = ToHex(couleur);
+            RefreshHexWatermark();
+            return true;
         }
-        else
-        {
-            _hexBox.Text = ToHex(SelectedColor);
-        }
+        _hexBox.Text = ToHex(SelectedColor);
         RefreshHexWatermark();
+        return false;
     }
 
     /// <summary>
@@ -1728,6 +1832,9 @@ public class ColorPickerCustom : Control
     {
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) RefreshLangueUi();
+        // Se désactiver palette ouverte la referme
+        // (re-coercition, parité ComboBox de base).
+        if (e.Property == IsEnabledProperty) CoerceValue(IsDropDownOpenProperty);
     }
 
     /// <inheritdoc/>
@@ -1735,10 +1842,12 @@ public class ColorPickerCustom : Control
 
     // Accessibilité (UIA) : lève le changement de valeur pour les
     // clients d'accessibilité, seulement si un client écoute.
+    // FromElement (audit 2026-12-05) : ne pas créer le peer
+    // pour un contrôle qu'aucun client n'a encore visité.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
     }
 
@@ -1747,11 +1856,30 @@ public class ColorPickerCustom : Control
     private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
             etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
             estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
     }
+
+    // Accessibilité (UIA, audit 2026-12-05) : les enfants du
+    // peer changent à l'ouverture/fermeture et à la
+    // (ré)application du template — invalider le peer pour
+    // que les clients relisent l'arbre.
+    private void InvaliderPeerUIA()
+        => FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();
+
+    // Accessibilité (UIA) : parties exposées comme enfants
+    // du peer quand la palette est ouverte (curseurs R/V/B,
+    // champ hex, boutons, pastilles) — voir GetChildrenCore.
+    internal UIElement? PartieCurseurRUIA => _sliderR;
+    internal UIElement? PartieCurseurVUIA => _sliderV;
+    internal UIElement? PartieCurseurBUIA => _sliderB;
+    internal UIElement? PartieHexUIA => _hexBox;
+    internal UIElement? PartieCopierUIA => _copyHexButton;
+    internal UIElement? PartieEffacerUIA => _clearColorButton;
+    internal Panel? PartiePastillesUIA => _presetGrid;
+    internal UIElement? PartieBoutonUIA => _fieldButton;
 
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
@@ -1784,6 +1912,9 @@ public class ColorPickerCustom : Control
         // Parties du template XAML (v59, lot 5B) : contrat
         // PART_ déclaré par les [TemplatePart] de la classe.
         _fieldButton = GetTemplateChild("PART_FieldButton") as Controls.Button;
+        // Nom UIA du composite transmis au bouton du champ
+        // focalisé (audit UIA 2026-12-05, équipe D).
+        UiaHelper.TransmettreNomUia(_fieldButton);
         _popup = GetTemplateChild("PART_Popup") as Popup;
         _presetGrid = GetTemplateChild("PART_PresetGrid") as UniformGrid;
         _sliderR = GetTemplateChild("PART_SliderR") as Controls.Slider;
@@ -1793,6 +1924,7 @@ public class ColorPickerCustom : Control
         _valueV = GetTemplateChild("PART_ValueV") as Controls.TextBlock;
         _valueB = GetTemplateChild("PART_ValueB") as Controls.TextBlock;
         _hexBox = GetTemplateChild("PART_HexBox") as Controls.TextBox;
+        UiaHelper.TransmettreNomUia(_hexBox);
         _copyHexButton = GetTemplateChild("PART_CopyHexButton") as Controls.Button;
         _clearColorButton = GetTemplateChild("PART_ClearColorButton") as Controls.Button;
         _clearColorText = GetTemplateChild("PART_ClearColorText") as Controls.TextBlock;
@@ -1827,6 +1959,10 @@ public class ColorPickerCustom : Control
 
         // État initial (RA6.2) : la palette, les curseurs et le champ
         // Hex reflètent SelectedColor dès l'affichage.
+        // Le template vient de changer : la ressource de
+        // pastille mise en cache peut venir de l'ancien
+        // thème, on la re-résout.
+        _presetButtonTemplate = null;
         RefreshPresets();
         if (_presetButtonTemplate == null)
         {
@@ -1840,6 +1976,7 @@ public class ColorPickerCustom : Control
         AttachBadge(fieldGrid);
         RefreshBadge();
         RefreshLangueUi();
+        InvaliderPeerUIA();
     }
 
     private void PresetTemplateLoadedRetry(object sender, RoutedEventArgs e)
@@ -1884,6 +2021,10 @@ public class ColorPickerCustom : Control
     // taper un code tout de suite) et on commence à suivre le champ.
     private void Popup_Opened(object? sender, EventArgs e)
     {
+        // Flush synchrone d'une reconstruction planifiée
+        // (coalescence des CollectionChanged) : la
+        // palette affichée est à jour dès l'ouverture.
+        RefreshPresets();
         _hexBox?.Focus();
 
         // La Popup doit suivre le champ quand on défile :
@@ -1901,7 +2042,7 @@ public class ColorPickerCustom : Control
         // null et l'utilisateur ne peut plus taper sans cliquer.
         // On rend le focus au contrôle dans ce seul cas.
         if (Keyboard.FocusedElement == null && IsEnabled)
-            Focus();
+            FocaliserChamp();
         // La Popup se referme : une frappe hex non validée est
         // annulée, le champ reprend la couleur courante.
         _hexModifie = false;
@@ -1927,6 +2068,10 @@ public class ColorPickerCustom : Control
 
     private void AnnulerEtFermer()
     {
+        // Fermée : rien à annuler (la photo d'ouverture
+        // est périmée, la restaurer écraserait un choix
+        // fait depuis).
+        if (!IsDropDownOpen) return;
         _annulation = true;
         _restauration = true;
         try
@@ -1941,7 +2086,7 @@ public class ColorPickerCustom : Control
         _hexModifie = false;
         if (_hexBox != null) _hexBox.Text = ToHex(SelectedColor);
         SetCurrentValue(IsDropDownOpenProperty, false);
-        Focus();
+        FocaliserChamp();
     }
 
     // Échap n'importe où dans la Popup (curseur, pastille, bouton
@@ -1958,6 +2103,27 @@ public class ColorPickerCustom : Control
             AnnulerEtFermer();
             e.Handled = true;
         }
+        else if (e.Key == Key.Tab)
+        {
+            // Tab : fermer et sortir du contrôle (parité
+            // ComboBox). Sans ce handler, Tab déplace le
+            // focus hors de la Popup mais la laisse
+            // ouverte, capture souris engagée. Le focus
+            // passe d'abord au champ : la perte de focus
+            // du champ Hex valide la frappe en cours
+            // avant que la fermeture ne décide du
+            // ColorConfirmed.
+            e.Handled = true;
+            bool arriere = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
+            FocaliserChamp();
+            SetCurrentValue(IsDropDownOpenProperty, false);
+            if (_fieldButton != null)
+                _fieldButton.MoveFocus(new TraversalRequest(
+                    arriere ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next));
+            else
+                MoveFocus(new TraversalRequest(
+                    arriere ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next));
+        }
     }
 
     /// <summary>OnKeyDown(KeyEventArgs).</summary>
@@ -1965,7 +2131,16 @@ public class ColorPickerCustom : Control
     {
         base.OnKeyDown(e);
 
-        if (!IsDropDownOpen && (e.Key == Key.Down || e.Key == Key.Enter || e.Key == Key.Space))
+        // Alt+Bas : ouvrir/fermer (parité ComboBox de
+        // base). Alt+Bas arrive en Key.System /
+        // SystemKey=Down.
+        if (e.Key == Key.System && e.SystemKey == Key.Down
+            && (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt)
+        {
+            SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
+            e.Handled = true;
+        }
+        else if (!IsDropDownOpen && (e.Key == Key.Down || e.Key == Key.Enter || e.Key == Key.Space))
         {
             SetCurrentValue(IsDropDownOpenProperty, true);
             e.Handled = true;
@@ -2065,9 +2240,14 @@ public class ColorPickerCustom : Control
             return ressource;
         }
 
-        return BuildPresetButtonTemplate(
-            PresetSwatchCornerRadius,
-            PresetSwatchHoverBorderBrush ?? Media.Brushes.Black);
+        Brush survolRepli = PresetSwatchHoverBorderBrush ?? Media.Brushes.Black;
+        if (_templateRepli != null && _repliCoin == PresetSwatchCornerRadius
+            && ReferenceEquals(_repliSurvol, survolRepli))
+            return _templateRepli;
+        _templateRepli = BuildPresetButtonTemplate(PresetSwatchCornerRadius, survolRepli);
+        _repliCoin = PresetSwatchCornerRadius;
+        _repliSurvol = survolRepli;
+        return _templateRepli;
     }
 
     // Retrouve une ressource string du dictionnaire de thème
@@ -2164,7 +2344,19 @@ public class ColorPickerCustom : Control
 public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider
 {
     /// <summary>Crée le peer pour le ColorPicker donné.</summary>
-    public ColorPickerCustomAutomationPeer(ColorPickerCustom owner) : base(owner) { }
+    public ColorPickerCustomAutomationPeer(ColorPickerCustom owner) : base(owner)
+    {
+        owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool ancienReadOnly = !(bool)e.OldValue;
+        bool readOnly = IsReadOnly;
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+    }
 
     private ColorPickerCustom Controle => (ColorPickerCustom)Owner;
 
@@ -2210,7 +2402,53 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
     }
 
     /// <inheritdoc/>
-    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // Enfants réels quand la palette est ouverte (audit
+        // 2026-12-05) : curseurs R/V/B (leurs peers portent
+        // RangeValue), champ hex, boutons Copier/Effacer et
+        // pastilles (boutons nommés par leur hex, motif
+        // Invoke). Sans eux, un lecteur d'écran ne pouvait
+        // ni régler un canal ni choisir une pastille, et le
+        // focus clavier atterrissait sur des peers orphelins.
+        var enfants = new List<AutomationPeer>();
+        // Bouton du champ toujours (audit UIA 2026-12-05,
+        // équipe D) : c'est l'arrêt Tab et l'action
+        // d'ouverture — fermé, il doit rester atteignable
+        // (Invoke) au lecteur d'écran.
+        AjouterEnfant(enfants, Controle.PartieBoutonUIA);
+        if (!Controle.IsDropDownOpen) return enfants;
+        AjouterEnfant(enfants, Controle.PartieCurseurRUIA);
+        AjouterEnfant(enfants, Controle.PartieCurseurVUIA);
+        AjouterEnfant(enfants, Controle.PartieCurseurBUIA);
+        AjouterEnfant(enfants, Controle.PartieHexUIA);
+        AjouterEnfant(enfants, Controle.PartieCopierUIA);
+        AjouterEnfant(enfants, Controle.PartieEffacerUIA);
+        if (Controle.PartiePastillesUIA is Panel grille)
+            foreach (UIElement pastille in grille.Children)
+                AjouterEnfant(enfants, pastille);
+        return enfants;
+    }
+
+    private static void AjouterEnfant(List<AutomationPeer> enfants, UIElement? element)
+    {
+        if (element != null
+            && UIElementAutomationPeer.CreatePeerForElement(element) is AutomationPeer peer)
+            enfants.Add(peer);
+    }
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => Controle.IsKeyboardFocusWithin;
+
+    /// <inheritdoc/>
+    protected override void SetFocusCore()
+    {
+        // Palette ouverte : le focus va au champ hex (même
+        // cible que Popup_Opened) ; fermée : au contrôle.
+        FrameworkElement cible = Controle.IsDropDownOpen && Controle.PartieHexUIA is FrameworkElement hex
+            ? hex : Controle;
+        UiaHelper.FocaliserCible(Controle, cible);
+    }
 
     /// <inheritdoc/>
     public ExpandCollapseState ExpandCollapseState => Controle.IsDropDownOpen
@@ -2221,14 +2459,16 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
     public void Expand()
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.IsDropDownOpen = true;
+        // SetCurrentValue : un Binding sur IsDropDownOpen
+        // survit à l'ouverture UIA (RA2.5).
+        Controle.SetCurrentValue(ColorPickerCustom.IsDropDownOpenProperty, true);
     }
 
     /// <inheritdoc/>
     public void Collapse()
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.IsDropDownOpen = false;
+        Controle.SetCurrentValue(ColorPickerCustom.IsDropDownOpenProperty, false);
     }
 
     /// <inheritdoc/>
@@ -2241,18 +2481,24 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        // ArgumentNullException (audit 2026-12-05) : null
+        // suivait le chemin « vide » et effaçait la couleur
+        // en silence quand AllowEmpty est vrai.
+        ArgumentNullException.ThrowIfNull(value);
         if (string.IsNullOrWhiteSpace(value))
         {
             if (Controle.AllowEmpty)
             {
-                Controle.IsEmpty = true;
+                Controle.SetCurrentValue(ColorPickerCustom.IsEmptyProperty, true);
                 return;
             }
             throw new ArgumentException("Valeur vide refusée : AllowEmpty est faux.", nameof(value));
         }
         if (ColorPickerCustom.TryParseHex(value, out Media.Color couleur))
         {
-            Controle.SelectedColor = couleur;
+            // SetCurrentValue : un Binding TwoWay sur
+            // SelectedColor survit à l'écriture UIA.
+            Controle.SetCurrentValue(ColorPickerCustom.SelectedColorProperty, couleur);
             return;
         }
         throw new ArgumentException("Couleur hexadécimale invalide.", nameof(value));

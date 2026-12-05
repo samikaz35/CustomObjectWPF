@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RichTextBoxCustom.cs:3989 le 2026-12-05 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
-// Extrait de RichTextBoxCustom.cs:4006 le 2026-12-05 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
-// Extrait de RichTextBoxCustom.cs:4050 le 2026-12-05 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
-// Extrait de RichTextBoxCustom.cs:4102 le 2026-12-05 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
+// Extrait de RichTextBoxCustom.cs:4993 le 2026-12-05 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
+// Extrait de RichTextBoxCustom.cs:5010 le 2026-12-05 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
+// Extrait de RichTextBoxCustom.cs:5054 le 2026-12-05 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
+// Extrait de RichTextBoxCustom.cs:5106 le 2026-12-05 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
 
 #nullable enable
 
@@ -111,18 +111,38 @@ public static class PastePolicy
         public const long MaxImagePixels = 16_000_000;
         public const int MaxXamlChars = 20_000_000;
 
+        // XamlPackage décompressé (audit B) : le plafond de
+        // 20 000 000 borne le paquet compressé, pas son contenu
+        // décompressé (zip bomb OPC). Total décompressé borné à
+        // ~96 Mo : une image BMP de 16 000 000 pixels fait
+        // ~64 Mo, plus le XAML (20 Mo) et les parties annexes.
+        public const long MaxXamlPackageDecompressedBytes = 96_000_000;
+
+        // Taille d'affichage maximale d'une image collée, en DIP
+        // (audit B) : le plafond de pixels ne borne pas la taille
+        // d'affichage (DPI mensonger d'un DIB, \picwgoal RTF
+        // géant) et une image de millions de DIP gèle la mise
+        // en page. 4 000 DIP reste très au-delà d'une page.
+        public const int MaxImageDip = 4000;
+
         public static PasteDecision Decide(PasteInput input, bool allowXamlPaste)
         {
-            // Texte : UnicodeText prime sur Text quand les deux
-            // sont présents (même contenu, encodage le plus riche).
-            bool textPresent = input.HasUnicodeText || input.HasText;
-            long textChars = input.HasUnicodeText
-                ? input.UnicodeTextChars
-                : input.TextChars;
-            bool textRefused = textPresent
-                && (textChars < 0 || textChars > MaxTextChars);
-            bool keepUnicode = input.HasUnicodeText && !textRefused;
-            bool keepText = input.HasText && !textRefused;
+            // Texte : chaque format texte est jugé sur sa propre
+            // taille (audit B, 2026-12-05). UnicodeText et Text
+            // peuvent diverger (objet hostile, conversion OLE
+            // partielle) : juger les deux sur la seule taille
+            // Unicode retenait un Text géant derrière un Unicode
+            // petit, et refusait un Text petit derrière un Unicode
+            // géant ou illisible. PreferredFormat garde la
+            // priorité Unicode du TextEditor.
+            bool keepUnicode = input.HasUnicodeText
+                && input.UnicodeTextChars >= 0
+                && input.UnicodeTextChars <= MaxTextChars;
+            bool keepText = input.HasText
+                && input.TextChars >= 0
+                && input.TextChars <= MaxTextChars;
+            bool textRefused = (input.HasUnicodeText && !keepUnicode)
+                || (input.HasText && !keepText);
 
             bool rtfRefused = input.HasRtf
                 && (input.RtfChars < 0 || input.RtfChars > MaxRtfChars);
@@ -164,6 +184,513 @@ public static class PastePolicy
                 keepUnicode, keepText, keepRtf,
                 keepBitmap, keepXaml, keepXamlPackage,
                 xamlRefused, textRefused, rtfRefused, bitmapRefused);
+        }
+
+        /// <summary>
+        /// Vrai si déléguer le collage au TextEditor peut
+        /// ressusciter un format refusé (audit B, 2026-12-05) :
+        /// PasteContentData de WPF, quand le format appliqué
+        /// échoue, revient à l'objet SOURCE
+        /// (dataObjectToApply = dataObject) et essaie les formats
+        /// suivants dans l'ordre XamlPackage, Xaml, RTF,
+        /// UnicodeText, Text. Un format présent mais non retenu
+        /// situé après le format préféré dans cette chaîne peut
+        /// donc passer sans plafond (RTF malformé + texte géant :
+        /// le repli colle le texte géant). L'appelant insère
+        /// alors lui-même depuis la charge assainie
+        /// (Selection.Load), sans jamais passer l'objet source
+        /// au TextEditor.
+        /// </summary>
+        internal static bool RepliRisque(PasteInput input, PasteDecision decision)
+        {
+            bool texteRefuse = (input.HasUnicodeText && !decision.KeepUnicodeText)
+                || (input.HasText && !decision.KeepText);
+            bool rtfRefuse = input.HasRtf && !decision.KeepRtf;
+            bool xamlRefuse = input.HasXaml && !decision.KeepXaml;
+            string prefere = PreferredFormat(decision);
+            if (prefere == "XamlPackage") return xamlRefuse || rtfRefuse || texteRefuse;
+            if (prefere == "Xaml") return rtfRefuse || texteRefuse;
+            if (prefere == "Rich Text Format") return texteRefuse;
+            return false;
+        }
+
+        /// <summary>
+        /// Vrai si le RTF contient un champ INCLUDEPICTURE
+        /// (audit B) : le convertisseur RTF de WPF remplace
+        /// alors l'UriSource de l'image par l'URI http du champ
+        /// (RtfToXamlReader.GetIncludePictureUri) et le
+        /// BitmapImage OnLoad télécharge l'image distante dès
+        /// le collage (requête réseau vers le serveur de
+        /// l'émetteur, sans clic). Le RTF concerné est refusé,
+        /// avec repli sur le texte brut. La recherche se fait
+        /// sur le RTF normalisé (échappements \'xx et \uN
+        /// décodés, mots de contrôle et accolades retirés) :
+        /// le convertisseur concatène les nœuds texte décodés,
+        /// un scan du texte brut serait contournable.
+        /// </summary>
+        internal static bool RtfContientIncludePicture(string rtf)
+        {
+            string normalise = NormaliserRtfPourRecherche(rtf);
+            return normalise.Contains("INCLUDEPICTURE", StringComparison.Ordinal);
+        }
+
+        private static string NormaliserRtfPourRecherche(string rtf)
+        {
+            var sb = new System.Text.StringBuilder(rtf.Length);
+            int sautUnicode = 1;
+            int i = 0;
+            while (i < rtf.Length)
+            {
+                char c = rtf[i];
+                if (c == '{' || c == '}')
+                {
+                    i++;
+                    continue;
+                }
+                if (c != '\\')
+                {
+                    sb.Append(c);
+                    i++;
+                    continue;
+                }
+                if (i + 1 >= rtf.Length) break;
+                char suivant = rtf[i + 1];
+                if (suivant == '\'' && i + 3 < rtf.Length
+                    && EstHex(rtf[i + 2]) && EstHex(rtf[i + 3]))
+                {
+                    sb.Append((char)(ValeurHex(rtf[i + 2]) * 16 + ValeurHex(rtf[i + 3])));
+                    i += 4;
+                    continue;
+                }
+                if (suivant == '\\' || suivant == '{' || suivant == '}')
+                {
+                    sb.Append(suivant);
+                    i += 2;
+                    continue;
+                }
+                if (!EstLettre(suivant))
+                {
+                    i += 2;
+                    continue;
+                }
+                int debutMot = i + 1;
+                int j = debutMot;
+                while (j < rtf.Length && EstLettre(rtf[j])) j++;
+                string mot = rtf.Substring(debutMot, j - debutMot);
+                int k = j;
+                bool negatif = false;
+                if (k < rtf.Length && rtf[k] == '-')
+                {
+                    negatif = true;
+                    k++;
+                }
+                long parametre = 0;
+                bool aParametre = false;
+                while (k < rtf.Length && rtf[k] >= '0' && rtf[k] <= '9')
+                {
+                    parametre = parametre * 10 + (rtf[k] - '0');
+                    if (parametre > 1_000_000) parametre = 1_000_001;
+                    aParametre = true;
+                    k++;
+                }
+                if (k < rtf.Length && rtf[k] == ' ') k++;
+                if (mot == "uc" && aParametre)
+                {
+                    sautUnicode = (int)Math.Min(parametre, 10);
+                }
+                else if (mot == "u" && aParametre)
+                {
+                    long code = negatif ? parametre + 65536 : parametre;
+                    sb.Append((char)(code & 0xFFFF));
+                    int sauts = sautUnicode;
+                    while (sauts > 0 && k < rtf.Length)
+                    {
+                        if (rtf[k] == '\\' && k + 3 < rtf.Length
+                            && rtf[k + 1] == '\'' && EstHex(rtf[k + 2]) && EstHex(rtf[k + 3]))
+                        {
+                            k += 4;
+                            sauts--;
+                        }
+                        else if (rtf[k] != '\\' && rtf[k] != '{' && rtf[k] != '}')
+                        {
+                            k++;
+                            sauts--;
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+                }
+                i = k;
+            }
+            return sb.ToString();
+        }
+
+        private static bool EstLettre(char c)
+            => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+
+        private static bool EstHex(char c)
+            => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+
+        private static int ValeurHex(char c)
+            => c <= '9' ? c - '0' : (c <= 'F' ? c - 'A' + 10 : c - 'a' + 10);
+
+        /// <summary>
+        /// Vrai si toutes les images \pict du RTF respectent le
+        /// plafond de pixels, cumulées (audit B) : le plafond
+        /// Bitmap ne couvrait pas les images RTF, décodées par
+        /// WIC/GDI+ dès le collage (PNG/JPEG compressés à
+        /// dimensions géantes, WMF rendu par GDI+). Les
+        /// dimensions sont lues dans les en-têtes (PNG IHDR,
+        /// JPEG SOF, WMF placeable, DIB, EMF) avant tout
+        /// décodage ; un \pict sans format explicite vaut
+        /// métafichier par défaut RTF. Un
+        /// en-tête illisible, un WMF non placeable (dimensions
+        /// non bornables sans le rendre) ou un cumul au-delà
+        /// du plafond refusent le RTF (repli texte). Les
+        /// images \shppict, filtrées par le convertisseur de
+        /// WPF (picture redondante de Word), ne comptent pas.
+        /// </summary>
+        internal static bool RtfImagesDansPlafond(string rtf)
+        {
+            long totalPixels = 0;
+            // Pile de groupes : [0] = groupe racine implicite.
+            var pile = new System.Collections.Generic.List<GroupeRtf> { new GroupeRtf() };
+            int i = 0;
+            while (i < rtf.Length)
+            {
+                char c = rtf[i];
+                GroupeRtf courant = pile[pile.Count - 1];
+                if (c == '{')
+                {
+                    pile.Add(new GroupeRtf());
+                    i++;
+                    continue;
+                }
+                if (c == '}')
+                {
+                    if (pile.Count > 1)
+                    {
+                        if (!EvaluerPict(courant, ref totalPixels)) return false;
+                        pile.RemoveAt(pile.Count - 1);
+                    }
+                    i++;
+                    continue;
+                }
+                if (c == '\\')
+                {
+                    if (!LireMotControle(rtf, ref i, out string mot, out long parametre, out bool aParametre))
+                        continue;
+                    if (mot == "shppict") courant.ShpPict = true;
+                    else if (mot == "shpinst") courant.ShpInst = true;
+                    else if (mot == "pict")
+                    {
+                        GroupeRtf parent = pile.Count > 1 ? pile[pile.Count - 2] : courant;
+                        courant.Pict = true;
+                        courant.PictFiltre = parent.ShpPict || parent.ShpInst;
+                    }
+                    else if (courant.Pict && !courant.PictFiltre)
+                    {
+                        if (mot == "pngblip") courant.Format = 1;
+                        else if (mot == "jpegblip") courant.Format = 2;
+                        else if (mot == "wmetafile") courant.Format = 3;
+                        else if (mot == "dibitmap" || mot == "wbitmap") courant.Format = 4;
+                        else if (mot == "emfblip") courant.Format = 5;
+                        else if (mot == "bin" && aParametre)
+                        {
+                            long restant = parametre;
+                            while (restant > 0 && i < rtf.Length)
+                            {
+                                AjouterOctetImage(courant, (byte)rtf[i]);
+                                i++;
+                                restant--;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (courant.Pict && !courant.PictFiltre && EstHex(c))
+                {
+                    if (courant.Nibble < 0)
+                    {
+                        courant.Nibble = ValeurHex(c);
+                    }
+                    else
+                    {
+                        AjouterOctetImage(courant, (byte)(courant.Nibble * 16 + ValeurHex(c)));
+                        courant.Nibble = -1;
+                    }
+                }
+                i++;
+            }
+            foreach (GroupeRtf groupe in pile)
+            {
+                if (!EvaluerPict(groupe, ref totalPixels)) return false;
+            }
+            return true;
+        }
+
+        private sealed class GroupeRtf
+        {
+            public bool ShpPict;
+            public bool ShpInst;
+            public bool Pict;
+            public bool PictFiltre;
+            public int Format; // 0 inconnu, 1 PNG, 2 JPEG, 3 WMF
+            public int Nibble = -1;
+            public bool Tronque;
+            public readonly System.Collections.Generic.List<byte> Octets = new();
+        }
+
+        private static void AjouterOctetImage(GroupeRtf groupe, byte octet)
+        {
+            // Les en-têtes PNG/JPEG/WMF vivent au début ; 4 Mo
+            // suffisent largement (un SOF JPEG après segments
+            // APP géants reste borné par la taille des segments).
+            if (groupe.Octets.Count < 4_000_000) groupe.Octets.Add(octet);
+            else groupe.Tronque = true;
+        }
+
+        private static bool EvaluerPict(GroupeRtf groupe, ref long totalPixels)
+        {
+            if (!groupe.Pict || groupe.PictFiltre) return true;
+            // Échec fermé (décision D2, 2026-12-05) : un \pict
+            // sans format explicite vaut métafichier par défaut
+            // RTF et passe par l'en-tête placeable ; aucun
+            // format ne contourne le plafond pixels.
+            long pixels;
+            if (groupe.Format == 1) pixels = PixelsPng(groupe.Octets);
+            else if (groupe.Format == 2) pixels = PixelsJpeg(groupe.Octets);
+            else if (groupe.Format == 4) pixels = PixelsDib(groupe.Octets);
+            else if (groupe.Format == 5) pixels = PixelsEmf(groupe.Octets);
+            else pixels = PixelsWmf(groupe.Octets);
+            if (pixels < 0) return false;
+            totalPixels += pixels;
+            return totalPixels <= MaxImagePixels;
+        }
+
+        private static long PixelsDib(System.Collections.Generic.List<byte> o)
+        {
+            // BITMAPINFOHEADER (>= 40 octets) : largeur int32
+            // à 4, hauteur int32 à 8 (négative = top-down).
+            // BITMAPCOREHEADER (12 octets) : int16 à 4 et 6.
+            if (o.Count < 12) return -1;
+            long tailleEntete = (long)o[0] | ((long)o[1] << 8) | ((long)o[2] << 16) | ((long)o[3] << 24);
+            long largeur, hauteur;
+            if (tailleEntete == 12)
+            {
+                largeur = o[4] | (o[5] << 8);
+                hauteur = o[6] | (o[7] << 8);
+            }
+            else if (tailleEntete >= 40)
+            {
+                largeur = (int)((long)o[4] | ((long)o[5] << 8) | ((long)o[6] << 16) | ((long)o[7] << 24));
+                hauteur = (int)((long)o[8] | ((long)o[9] << 8) | ((long)o[10] << 16) | ((long)o[11] << 24));
+                if (largeur < 0) largeur = -largeur;
+                if (hauteur < 0) hauteur = -hauteur;
+            }
+            else return -1;
+            if (largeur <= 0 || hauteur <= 0) return -1;
+            return largeur * hauteur;
+        }
+
+        private static long PixelsEmf(System.Collections.Generic.List<byte> o)
+        {
+            // En-tête EMF (88 octets) : iType = 1 à 0,
+            // rclBounds (unités device) à 8, rclFrame
+            // (0,01 mm) à 24. Les pixels de rendu viennent de
+            // rclFrame ; repli sur rclBounds si le cadre est
+            // dégénéré. En-tête illisible : refus.
+            if (o.Count < 40) return -1;
+            long type = (long)o[0] | ((long)o[1] << 8) | ((long)o[2] << 16) | ((long)o[3] << 24);
+            if (type != 1) return -1;
+            long LireI32(int pos) =>
+                (int)((long)o[pos] | ((long)o[pos + 1] << 8) | ((long)o[pos + 2] << 16) | ((long)o[pos + 3] << 24));
+            double largeurDip = (LireI32(32) - LireI32(24)) / 100.0 * 96.0 / 25.4;
+            double hauteurDip = (LireI32(36) - LireI32(28)) / 100.0 * 96.0 / 25.4;
+            if (largeurDip <= 0 || hauteurDip <= 0)
+            {
+                largeurDip = LireI32(16) - LireI32(8) + 1;
+                hauteurDip = LireI32(20) - LireI32(12) + 1;
+            }
+            if (largeurDip <= 0 || hauteurDip <= 0) return -1;
+            return (long)Math.Ceiling(largeurDip) * (long)Math.Ceiling(hauteurDip);
+        }
+
+        private static long PixelsPng(System.Collections.Generic.List<byte> o)
+        {
+            if (o.Count < 24) return -1;
+            if (o[0] != 0x89 || o[1] != 0x50 || o[2] != 0x4E || o[3] != 0x47
+                || o[4] != 0x0D || o[5] != 0x0A || o[6] != 0x1A || o[7] != 0x0A)
+                return -1;
+            if (o[12] != (byte)'I' || o[13] != (byte)'H' || o[14] != (byte)'D' || o[15] != (byte)'R')
+                return -1;
+            long largeur = ((long)o[16] << 24) | ((long)o[17] << 16) | ((long)o[18] << 8) | o[19];
+            long hauteur = ((long)o[20] << 24) | ((long)o[21] << 16) | ((long)o[22] << 8) | o[23];
+            if (largeur <= 0 || hauteur <= 0) return -1;
+            return largeur * hauteur;
+        }
+
+        private static long PixelsJpeg(System.Collections.Generic.List<byte> o)
+        {
+            if (o.Count < 4 || o[0] != 0xFF || o[1] != 0xD8) return -1;
+            int pos = 2;
+            while (pos + 3 < o.Count)
+            {
+                if (o[pos] != 0xFF) return -1;
+                int marqueurPos = pos + 1;
+                while (marqueurPos < o.Count && o[marqueurPos] == 0xFF) marqueurPos++;
+                if (marqueurPos >= o.Count) return -1;
+                byte marqueur = o[marqueurPos];
+                if (marqueur == 0xD9 || marqueur == 0xDA) return -1;
+                if (marqueur >= 0xD0 && marqueur <= 0xD8)
+                {
+                    pos = marqueurPos + 1;
+                    continue;
+                }
+                if (marqueurPos + 2 >= o.Count) return -1;
+                int longueur = (o[marqueurPos + 1] << 8) | o[marqueurPos + 2];
+                if (longueur < 2) return -1;
+                bool sof = marqueur == 0xC0 || marqueur == 0xC1 || marqueur == 0xC2
+                    || marqueur == 0xC3 || marqueur == 0xC5 || marqueur == 0xC6
+                    || marqueur == 0xC7 || marqueur == 0xC9 || marqueur == 0xCA
+                    || marqueur == 0xCB || marqueur == 0xCD || marqueur == 0xCE
+                    || marqueur == 0xCF;
+                if (sof)
+                {
+                    if (marqueurPos + 7 >= o.Count) return -1;
+                    long hauteur = (o[marqueurPos + 4] << 8) | o[marqueurPos + 5];
+                    long largeur = (o[marqueurPos + 6] << 8) | o[marqueurPos + 7];
+                    if (largeur <= 0 || hauteur <= 0) return -1;
+                    return largeur * hauteur;
+                }
+                pos = marqueurPos + 1 + longueur;
+            }
+            return -1;
+        }
+
+        private static long PixelsWmf(System.Collections.Generic.List<byte> o)
+        {
+            // En-tête placeable (APM) seulement : ses bornes
+            // donnent la taille de rendu GDI+. Sans lui, la
+            // taille ne se borne pas sans rendre le métafichier.
+            if (o.Count < 22) return -1;
+            if (o[0] != 0xD7 || o[1] != 0xCD || o[2] != 0xC6 || o[3] != 0x9A) return -1;
+            int gauche = (short)(o[6] | (o[7] << 8));
+            int haut = (short)(o[8] | (o[9] << 8));
+            int droite = (short)(o[10] | (o[11] << 8));
+            int bas = (short)(o[12] | (o[13] << 8));
+            int pouce = o[14] | (o[15] << 8);
+            if (pouce <= 0) return -1;
+            double largeurDip = (droite - gauche) * 96.0 / pouce;
+            double hauteurDip = (bas - haut) * 96.0 / pouce;
+            if (largeurDip <= 0 || hauteurDip <= 0) return -1;
+            return (long)Math.Ceiling(largeurDip) * (long)Math.Ceiling(hauteurDip);
+        }
+
+        private static bool LireMotControle(
+            string rtf, ref int i, out string mot, out long parametre, out bool aParametre)
+        {
+            mot = string.Empty;
+            parametre = 0;
+            aParametre = false;
+            if (i + 1 >= rtf.Length)
+            {
+                i = rtf.Length;
+                return false;
+            }
+            char suivant = rtf[i + 1];
+            if (suivant == '\'' )
+            {
+                i = Math.Min(i + 4, rtf.Length);
+                return false;
+            }
+            if (!EstLettre(suivant))
+            {
+                i += 2;
+                return false;
+            }
+            int debutMot = i + 1;
+            int j = debutMot;
+            while (j < rtf.Length && EstLettre(rtf[j])) j++;
+            mot = rtf.Substring(debutMot, j - debutMot);
+            int k = j;
+            bool negatif = false;
+            if (k < rtf.Length && rtf[k] == '-')
+            {
+                negatif = true;
+                k++;
+            }
+            while (k < rtf.Length && rtf[k] >= '0' && rtf[k] <= '9')
+            {
+                parametre = parametre * 10 + (rtf[k] - '0');
+                if (parametre > 1_000_000_000) parametre = 1_000_000_001;
+                aParametre = true;
+                k++;
+            }
+            if (negatif) parametre = -parametre;
+            if (k < rtf.Length && rtf[k] == ' ') k++;
+            i = k;
+            return true;
+        }
+
+        /// <summary>
+        /// Borne la taille d'affichage des images RTF
+        /// (audit B) : \picwgoal/\pichgoal (twips) plafonnés à
+        /// MaxImageDip (4 000 DIP = 60 000 twips) et
+        /// \picscalex/\picscaley à 100. Sans cela, une image
+        /// de quelques pixels affichée à des millions de DIP
+        /// gèle la mise en page malgré le plafond de pixels.
+        /// Les données \bin sont recopiées telles quelles
+        /// (un remplacement dans les octets binaires
+        /// corromprait l'image).
+        /// </summary>
+        internal static string ClamperDimensionsRtf(string rtf)
+        {
+            var sb = new System.Text.StringBuilder(rtf.Length);
+            int i = 0;
+            while (i < rtf.Length)
+            {
+                char c = rtf[i];
+                if (c != '\\')
+                {
+                    sb.Append(c);
+                    i++;
+                    continue;
+                }
+                int debut = i;
+                if (!LireMotControle(rtf, ref i, out string mot, out long parametre, out bool aParametre))
+                {
+                    sb.Append(rtf, debut, i - debut);
+                    continue;
+                }
+                if (mot == "bin" && aParametre)
+                {
+                    sb.Append(rtf, debut, i - debut);
+                    long restant = parametre;
+                    while (restant > 0 && i < rtf.Length)
+                    {
+                        sb.Append(rtf[i]);
+                        i++;
+                        restant--;
+                    }
+                    continue;
+                }
+                if (aParametre && (mot == "picwgoal" || mot == "pichgoal") && parametre > MaxImageDip * 15)
+                {
+                    sb.Append('\\').Append(mot).Append(MaxImageDip * 15).Append(' ');
+                }
+                else if (aParametre && (mot == "picscalex" || mot == "picscaley") && parametre > 100)
+                {
+                    sb.Append('\\').Append(mot).Append(100).Append(' ');
+                }
+                else
+                {
+                    sb.Append(rtf, debut, i - debut);
+                }
+            }
+            return sb.ToString();
         }
 
         /// <summary>

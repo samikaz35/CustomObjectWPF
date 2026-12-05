@@ -636,7 +636,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         Border? fond = ValAide.Partie<Border>(bouton, "PART_GlowBorder");
         Image? icone = ValAide.Partie<Image>(bouton, "PART_IconImage");
         Ellipse? spinner = ValAide.Partie<Ellipse>(bouton, "PART_LoadingSpinner");
-        StackPanel? panneauBouton = ValAide.Partie<StackPanel>(bouton, "PART_ContentPanel");
+        Grid? panneauBouton = ValAide.Partie<Grid>(bouton, "PART_ContentPanel");
         Grid? grilleBouton = ValAide.Partie<Grid>(bouton, "PART_RootGrid");
         ctx.Verifier(fond != null && icone != null && spinner != null && panneauBouton != null && grilleBouton != null,
             "Button : une partie PART_ est introuvable");
@@ -675,14 +675,16 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(fond.Background is SolidColorBrush cyan && cyan.Color == Color.FromRgb(0x00, 0xD1, 0xFF),
             $"Button sélectionné sans fond : cyan #FF00D1FF attendu, obtenu {fond.Background}");
-        ctx.VerifierEgal(Brushes.Black, bouton.Foreground, "Button sélectionné : texte noir par défaut");
-        // Filet audit round 5 : SelectedForeground posé doit
-        // s'appliquer (le setter Foreground sans TargetName liait
-        // en TemplatedParent, null sur le contrôle lui-même —
-        // repli noir silencieux ; corrigé en Self).
+        // Audit 2026-12-05 (B2) : le Foreground sélectionné vit
+        // sur le présentateur (TextElement.Foreground) — le
+        // Foreground du contrôle (thème/héritage) ne doit plus
+        // battre le trigger. On lit donc le présentateur.
+        ContentPresenter? presentateurBouton = ValAide.Partie<ContentPresenter>(bouton, "PART_ContentPresenter");
+        ctx.Verifier(presentateurBouton != null, "Button : PART_ContentPresenter introuvable");
+        ctx.VerifierEgal(Brushes.Black, TextElement.GetForeground(presentateurBouton!), "Button sélectionné : texte noir par défaut (présentateur)");
         bouton.SelectedForeground = Brushes.White;
         await ctx.PomperAsync();
-        ctx.VerifierEgal(Brushes.White, bouton.Foreground, "Button sélectionné : SelectedForeground posé appliqué");
+        ctx.VerifierEgal(Brushes.White, TextElement.GetForeground(presentateurBouton!), "Button sélectionné : SelectedForeground posé appliqué (présentateur)");
         bouton.SelectedForeground = null;
         bouton.SelectedBackground = Brushes.Green;
 
@@ -1311,9 +1313,10 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
     public override string Controle => "CheckBoxCustom, RadioButtonCustom, ProgressBarCustom, CircularProgressBarCustom";
     public override string Description =>
         "Chaque contrôle : style par défaut (Generic.xaml) appliqué, parties PART_ trouvées, état de base " +
-        "fonctionnel. CheckBox : coché -> PART_OptionMark opacité 1, décoché -> 0, BoxSize/BoxSpacing suivis, " +
+        "fonctionnel. CheckBox : coché -> PART_OptionMark opacité 1, décoché -> 0, indéterminé -> carré plein " +
+        "PART_IndeterminateMark visible (décision 2026-12-05), BoxSize/BoxSpacing suivis, " +
         "coercitions finies (NaN -> défauts, négatif -> 0, v59), Néon sur PART_CheckBoxBorder, badge dans " +
-        "PART_ContentPanel. Radio : coché -> PART_OptionDot visible, taille du point = BoxSize/2, désactivé -> " +
+        "PART_ContentPanel. Radio : coché ou indéterminé -> PART_OptionDot visible, taille du point = BoxSize/2, désactivé -> " +
         "opacité 0,5 sur PART_RootGrid, badge en colonne 2. ProgressBar : Value 50/100 -> remplissage moitié " +
         "largeur, pourcentage « 50 % », indéterminé -> bloc visible + animation, Néon sur PART_TrackBorder. " +
         "Circular : Value 25 -> arc présent, pourcentage, indéterminé -> rotation, Néon sur PART_TrackEllipse. " +
@@ -1351,6 +1354,19 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         chk.IsChecked = false;
         await ctx.PomperAsync();
         ctx.VerifierEgal(0.0, crochet.Opacity, "CheckBox décochée : crochet caché");
+
+        // Indéterminé (décision Samuel, 2026-12-05) : IsChecked
+        // null montre le carré plein (parité CheckBox natif),
+        // crochet caché ; retour à false masque le carré.
+        System.Windows.Shapes.Rectangle? carre = ValAide.Partie<System.Windows.Shapes.Rectangle>(chk, "PART_IndeterminateMark");
+        ctx.Verifier(carre != null, "CheckBox : PART_IndeterminateMark introuvable");
+        chk.IsChecked = null;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1.0, carre!.Opacity, "CheckBox indéterminée : carré plein visible (trigger IsChecked null)");
+        ctx.VerifierEgal(0.0, crochet.Opacity, "CheckBox indéterminée : crochet caché");
+        chk.IsChecked = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0.0, carre.Opacity, "CheckBox décochée : carré indéterminé caché");
 
         // Coercitions finies (v59) : NaN -> défaut, négatif -> 0.
         chk.BoxSize = double.NaN;
@@ -1417,6 +1433,16 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         ctx.VerifierEgal(1.0, point.Opacity, "Radio coché : point visible (trigger IsChecked)");
         ctx.Verifier(radio2.IsChecked != true, "Radio : le groupe a décoché l'autre bouton (base RadioButton)");
+
+        // Indéterminé (décision Samuel, 2026-12-05) : le
+        // RadioButton natif montre le point quand IsChecked
+        // est null ; retour à false le masque.
+        radio.IsChecked = null;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1.0, point.Opacity, "Radio indéterminé : point visible (parité natif)");
+        radio.IsChecked = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(0.0, point.Opacity, "Radio décoché : point caché");
 
         radio.IsEnabled = false;
         await ctx.PomperAsync();

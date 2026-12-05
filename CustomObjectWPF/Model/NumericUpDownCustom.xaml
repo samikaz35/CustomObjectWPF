@@ -35,7 +35,8 @@
            PART_SuffixText  : TextBlock du suffixe (visibilité en
                               code, comme le préfixe)
            PART_UpButton    : RepeatButton + (clic en code,
-                              visibilité en code)
+                              visibilité en code : Hidden en mode
+                              survol au repos, place gardée — D12)
            PART_DownButton  : RepeatButton − (idem)
            PART_UpSymbol    : Path du symbole + (géométrie posée
                               en code par SyncSymbols selon
@@ -125,7 +126,10 @@
                                            FontSize="{TemplateBinding FontSize}"/>
                             </Grid>
                             <!-- Colonne des boutons : + en haut, − en bas.
-                                 RepeatButton : maintenir répète le clic. -->
+                                 RepeatButton : maintenir répète le clic.
+                                 Largeur fixe 28 : en mode survol, les
+                                 boutons masqués sont Hidden (D12), la
+                                 place reste réservée, aucun jitter. -->
                             <Grid Grid.Column="1" Width="28">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="*"/>

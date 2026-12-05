@@ -8,8 +8,7 @@
 
          Parties nommées (contrat du template, voir [TemplatePart]
          dans DividerCustom.cs) :
-           PART_RootGrid   : Grid racine (marge Spacing posée en code ;
-                             opacité 0.5 quand le contrôle est désactivé)
+           PART_RootGrid   : Grid racine (marge Spacing posée en code)
            PART_Line       : Line, trait principal (coordonnées en code)
            PART_Line2      : Line, 2e segment (jour TextLineGap)
            PART_TextBorder : Border, pastille de texte (fond/coins/marge en code)
@@ -24,7 +23,10 @@
          (gardes null dans RefreshVisual). -->
 
     <Style TargetType="{x:Type local:DividerCustom}" BasedOn="{StaticResource {x:Type Separator}}">
-        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04). -->
+        <!-- Designer : taille minimale au dépôt (glisser-déposer VS, 2026-12-04).
+             D7 (audit 2026-12-05) : les minima suivent
+             l'orientation (trigger ci-dessous) — un séparateur
+             vertical n'a pas besoin de 40 px de large. -->
         <Setter Property="MinWidth" Value="40"/>
         <Setter Property="MinHeight" Value="16"/>
         <Setter Property="Template">
@@ -37,14 +39,26 @@
                             <TextBlock x:Name="PART_Text" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                     </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="PART_RootGrid" Property="Opacity" Value="0.5"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
+                    <!-- D1 (audit 2026-12-05) : plus de trigger
+                         IsEnabled -> Opacity 0.5. Separator
+                         force IsEnabled=false : le trigger
+                         était toujours actif et tout
+                         séparateur rendait à 50 % d'opacité
+                         par défaut. Un séparateur n'a pas
+                         d'état désactivé visuel. -->
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+        <!-- D7 (audit 2026-12-05) : minima selon l'orientation.
+             Style.Triggers après les Setter : un élément de
+             propriété au milieu du contenu lève MC3088
+             (correctif build, équipe B). -->
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Vertical">
+                <Setter Property="MinWidth" Value="16"/>
+                <Setter Property="MinHeight" Value="40"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
 </ResourceDictionary>

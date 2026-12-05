@@ -42,6 +42,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows;
@@ -147,6 +148,10 @@ public class RichTextBoxCustom : Control
     /// focus comme le TextBox de WPF : les compteurs et les
     /// aperçus liés suivent la frappe en direct.
     ///   &lt;custom:RichTextBoxCustom Text="{Binding Critique}" /&gt;
+    /// Le texte relu depuis un Document suit TextRange.Text :
+    /// les marqueurs de liste (puces, numéros) y figurent comme
+    /// caractères, et un objet embarqué (image) y vaut une
+    /// espace (GetTextInternal, TextRangeBase.cs).
     /// Pour charger un texte sans lever TextChanged, poser dans
     /// un scope SilentUpdate (Common.cs) : la valeur et le Binding
     /// circulent, l'événement est retenu. null est ramené à ""
@@ -258,7 +263,7 @@ public class RichTextBoxCustom : Control
             nameof(Zoom),
             typeof(double),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(1.0, OnZoomChanged));
+            new PropertyMetadata(1.0, OnZoomChanged, CoerceZoom));
 
     /// <summary>
     /// Texte recherché par FindNext / FindPrevious (recherche
@@ -270,7 +275,7 @@ public class RichTextBoxCustom : Control
             nameof(SearchText),
             typeof(string),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(string.Empty, OnSearchTextChanged));
+            new PropertyMetadata(string.Empty, OnSearchTextChanged, CoerceTextValue));
 
     private static readonly DependencyPropertyKey WordCountPropertyKey =
         DependencyProperty.RegisterReadOnly(
@@ -1218,11 +1223,21 @@ public class RichTextBoxCustom : Control
         set => SetValue(ToolbarDropDownBorderBrushProperty, value);
     }
 
-    /// <summary>Sélection courante (lecture seule, relayée du RichTextBox interne).</summary>
-    public TextSelection? Selection => _innerBox?.Selection;
+    /// <summary>
+    /// Sélection courante de la zone visible (lecture seule) :
+    /// l'aperçu rendu en mode Markdown, sinon l'éditeur — même
+    /// boîte que la recherche et le peer UIA (audit C,
+    /// 2026-12-05 : avant, Selection exposait toujours
+    /// l'éditeur caché en aperçu, donc FindNext sélectionnait
+    /// dans l'aperçu pendant que Selection.Text lisait "").
+    /// En aperçu, la sélection est en lecture seule (le
+    /// TextSelection.Text en écriture y lève, comme le
+    /// RichTextBox de base en IsReadOnly).
+    /// </summary>
+    public TextSelection? Selection => BoiteRecherche()?.Selection;
 
-    /// <summary>Position du curseur (lecture seule, relayée du RichTextBox interne).</summary>
-    public TextPointer? CaretPosition => _innerBox?.CaretPosition;
+    /// <summary>Position du curseur de la zone visible (lecture seule, même boîte que Selection).</summary>
+    public TextPointer? CaretPosition => BoiteRecherche()?.CaretPosition;
 
     #endregion
 
@@ -1257,13 +1272,8 @@ public class RichTextBoxCustom : Control
     private Controls.RichTextBox? _innerBox;
     private Controls.RichTextBox? _previewBox;
 
-    // Cache de décision de dépôt (v59, Lot 2E) : PreviewDragOver
-    // se répète à chaque mouvement de souris ; la décision est
-    // calculée une fois par objet de données glissé (voir
-    // DecisionDepot).
-    private IDataObject? _depotObjetCache;
-    private PasteDecision _depotDecisionCache;
-    private bool _depotAutoriseCache;
+    // Décision de dépôt (v59, Lot 2E ; audit B : présence au
+    // survol, lecture complète au Drop — voir DecisionDepot).
     private Controls.Grid? _editorGrid;
     private Controls.Border? _toolbarBorder;
     private Controls.StackPanel? _toolbarPanel;
@@ -1309,6 +1319,28 @@ public class RichTextBoxCustom : Control
     // dès qu'un chemin de mutation n'est pas couvert par
     // le splice (repli = lecture complète, toujours juste).
     private string? _texteCache;
+
+    // Carte des bords du splice (audit 2026-12-05, équipe 3) :
+    // positions symboles et deltas caractères (chars - 1) des
+    // bords non-texte du document interne, avec sommes préfixes.
+    // Elle donne debutChars/supprimesChars en O(log n) au lieu
+    // des marches O(n) par frappe (CompterCharsRestants
+    // supprimée) ; reconstruite à chaque lecture complète,
+    // mise à jour incrémentalement par chaque splice vérifié,
+    // invalidée avec _texteCache. _spliceAutorise tombe dès que
+    // la marche rencontre un élément dont GetTextInternal
+    // produit des caractères hors Paragraph-end/LineBreak
+    // (listes, tableaux, éléments embarqués...) : repli lecture
+    // complète. L'ancre (fin du dernier splice) rend la
+    // résolution du pointeur de début quasi O(1) en frappe
+    // séquentielle.
+    private List<(int Symbole, int Delta)>? _carteBords;
+    private List<int> _carteBordsPrefixe = new();
+    private int _totalSymbolesCache;
+    private bool _spliceAutorise;
+    private TextPointer? _ancreSplice;
+    private int _ancreSpliceSymboles;
+    private FlowDocument? _ancreSpliceDoc;
 
     // --- Barre d'outils (lot 2) ---
     private bool _barreBranchee; // parties de la barre du template courant câblées (lot 5F)
@@ -1389,6 +1421,7 @@ public class RichTextBoxCustom : Control
     // (éditeur vs aperçu).
     private int _carteVersion;
     private Controls.RichTextBox? _carteBoite;
+    private FlowDocument? _carteDocument; // instance du document cartographié (audit 2026-12-05, équipe 3)
     private int _carteVersionCache = -1;
     private string _carteTexteCache = string.Empty;
     private List<SegmentTexte> _carteSegmentsCache = new();
@@ -1468,6 +1501,10 @@ public class RichTextBoxCustom : Control
     private FlowDocument? _plageCouleurDoc;
     private bool _changementPopupCouleur; // bascule d'une popup de couleur à l'autre : pas de finalisation entre les deux
     private bool _couleurAppliqueeSession; // au moins une couleur appliquée depuis l'ouverture : la fermeture réduit alors la sélection pour voir le résultat
+    private bool _groupeCouleurOuvert; // session de choix de couleur : un seul bloc Undo (audit 2026-12-05, équipe 3)
+    private Controls.RichTextBox? _groupeCouleurBoite;
+    private string? _debordementCle; // signature du dernier placement de débordement (audit 2026-12-05, équipe 3)
+    private double _debordementLargeur = double.NaN;
 
     // Compteurs de base (ceux de Text) capturés au début de
     // l'édition d'un bloc (v58) : pendant la frappe dans le bloc,
@@ -1481,6 +1518,9 @@ public class RichTextBoxCustom : Control
     // résolution de langue (TexteLangue) ne se refait qu'au
     // changement de langue, pas à chaque frappe.
     private string? _formatStatutCache;
+    // Mention « aperçu tronqué » mise en cache comme le
+    // format (décision D8, 2026-12-05).
+    private string? _texteTronqueCache;
 
     // Retombées neutres des boutons de la barre (DPs
     // ToolbarButton* null) : ressources XAML du template
@@ -1548,6 +1588,85 @@ public class RichTextBoxCustom : Control
         // la garde du rendu Markdown.
         AddHandler(Hyperlink.RequestNavigateEvent,
             new RequestNavigateEventHandler(LienExterne_RequestNavigate));
+
+        // Déchargement (audit 2026-12-05, équipe 3) : les popups
+        // de la barre (couleurs en StaysOpen=true, recherche,
+        // débordement) et le suivi de fenêtre ne survivent pas
+        // au retrait du contrôle de l'arbre.
+        Unloaded += (_, _) =>
+        {
+            FermerPopupsCouleur();
+            if (_popupRecherche != null) _popupRecherche.IsOpen = false;
+            FermerPopupDebordement();
+            DetacherSuiviPopups();
+            FermerGroupeCouleur();
+        };
+
+        // Surfaces texte secondaires (audit B, 2026-12-05) :
+        // le champ de recherche et le champ éditable de la
+        // combo taille sont des TextBox plain — leur collage
+        // ne traversait aucun plafond (un texte géant y gelait
+        // la recherche et la barre). Le Pasting bouillonne
+        // jusqu'ici : même plafond de texte que les autres
+        // champs plain. Les RichTextBox (éditeur, aperçu,
+        // imbriqués) sont exclus : leur politique complète
+        // s'applique déjà en amont.
+        AddHandler(DataObject.PastingEvent,
+            new DataObjectPastingEventHandler(DescendantTexte_Pasting));
+        AddHandler(DragDrop.PreviewDragOverEvent,
+            new DragEventHandler(DescendantTexte_PreviewDragOver));
+        AddHandler(DragDrop.PreviewDropEvent,
+            new DragEventHandler(DescendantTexte_PreviewDrop));
+    }
+
+    private void DescendantTexte_Pasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (e.Source is not Controls.TextBox) return;
+        string? texte = LireTexteBrut(e.DataObject);
+        if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+        {
+            e.CancelCommand();
+        }
+    }
+
+    private void DescendantTexte_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (!CibleTextePlain(e.OriginalSource)) return;
+        if (e.Data == null
+            || (!EstPresent(e.Data, DataFormats.UnicodeText)
+                && !EstPresent(e.Data, DataFormats.Text)))
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        }
+    }
+
+    private void DescendantTexte_PreviewDrop(object sender, DragEventArgs e)
+    {
+        if (!CibleTextePlain(e.OriginalSource)) return;
+        string? texte = LireTexteBrut(e.Data);
+        if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+        }
+    }
+
+    // Vrai si l'événement vise un TextBox plain descendant
+    // (recherche, combo éditable, champ de bloc) plutôt qu'un
+    // RichTextBox ou une zone non texte.
+    private static bool CibleTextePlain(object? source)
+    {
+        DependencyObject? courant = source as DependencyObject;
+        while (courant != null)
+        {
+            if (courant is Controls.TextBox) return true;
+            if (courant is TextBoxBase) return false;
+            courant = courant is Visual || courant is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return false;
     }
 
     #endregion
@@ -1568,7 +1687,7 @@ public class RichTextBoxCustom : Control
             // deux fois (ici pendant le SetCurrentValue, puis
             // dans InnerBox_TextChanged).
             bool poseExterne = !c._isSyncing;
-            c.SyncTextToInner();
+            bool compteursFaits = c.SyncTextToInner();
             // Les compteurs viennent de Text : on les recalcule
             // meme si le template n'est pas encore applique (Text
             // pose en XAML/code avant le chargement) — sinon
@@ -1578,7 +1697,7 @@ public class RichTextBoxCustom : Control
             // frappe, complet a la confirmation d'un bloc et a la
             // pose de Document) — recalculer ici aussi comptait
             // les mots deux fois par touche.
-            if (poseExterne) c.RefreshCounts();
+            if (poseExterne && !compteursFaits) c.RefreshCounts();
             if (poseExterne) c.LeverTextChanged();
         }
     }
@@ -1631,14 +1750,24 @@ public class RichTextBoxCustom : Control
         // OnApplyTemplate pose Document = _innerBox.Document) :
         // rien a synchroniser, Text garde sa valeur.
         if (c._innerBox != null && ReferenceEquals(c._innerBox.Document, doc)) return;
+        // Document déjà hébergé par un autre RichTextBox
+        // (audit 2026-12-05, équipe 3) : AppliquerTexteDepuisDocument
+        // clone le document (XamlPackage borné) au lieu de lever
+        // — poser le même FlowDocument sur deux contrôles
+        // affiche le texte des deux côtés, chacun sur son clone.
+        // Avant le template, le clonage se fait dans
+        // OnApplyTemplate.
         c.AppliquerTexteDepuisDocument(doc);
     }
 
     /// <summary>
     /// Document pose de l'exterieur (code, Binding, XAML) : le champ
     /// interne prend le document et Text est relu depuis lui.
-    /// Remplacer RichTextBox.Document ne leve pas TextChanged du
-    /// champ interne : sans cette relecture, Text, WordCount /
+    /// Remplacer RichTextBox.Document leve TextChanged du champ
+    /// interne avec UndoAction.Clear et zero changement
+    /// (RichTextBox.cs:435-448) : InnerBox_TextChanged le voit
+    /// sous _isSyncing et ne synchronise rien, d'ou cette
+    /// relecture — sans elle, Text, WordCount /
     /// CharacterCount et l'apercu Markdown resteraient sur
     /// l'ancien texte (v54, lot J). Une edition de bloc en cours
     /// est abandonnee (ses bornes ne correspondent plus).
@@ -1654,17 +1783,64 @@ public class RichTextBoxCustom : Control
             _editeurBloc = null;
         }
         _positionRecherche = -1;
+        // Le document interne change d'instance : la carte de
+        // recherche pointe dans l'ancien document (audit C,
+        // 2026-12-05). A invalider meme si le texte est le
+        // meme (texteChange faux ne leve pas LeverTextChanged,
+        // seul increment de _carteVersion avant ce correctif) :
+        // Selection.Select avec des pointeurs d'un autre
+        // conteneur leve ArgumentException (ValidateAndThrow).
+        InvaliderCarteRecherche();
         string nouveauTexte = LireTexteDocument(doc);
-        _texteCache = doc != null ? nouveauTexte : null;
-        bool texteChange = Text != nouveauTexte;
+        bool texteChange = false;
         _isSyncing = true;
         try
         {
             if (_innerBox != null && doc != null
                 && !ReferenceEquals(_innerBox.Document, doc))
             {
-                _innerBox.Document = doc;
+                try
+                {
+                    _innerBox.Document = doc;
+                }
+                catch (ArgumentException)
+                {
+                    // Document déjà hébergé par un autre
+                    // RichTextBox (audit 2026-12-05, équipe 3) :
+                    // cloner (XamlPackage borné) et afficher le
+                    // clone — poser le même FlowDocument sur deux
+                    // contrôles ne lève plus. Repli si le clonage
+                    // échoue : garder le document interne affiché,
+                    // Document et le cache suivent le réel affiché.
+                    FlowDocument? clone = ClonerDocumentBorne(doc);
+                    bool clonePose = false;
+                    if (clone != null)
+                    {
+                        try
+                        {
+                            _innerBox.Document = clone;
+                            SetCurrentValue(DocumentProperty, clone);
+                            clonePose = true;
+                        }
+                        catch (ArgumentException)
+                        {
+                            clonePose = false;
+                        }
+                    }
+                    if (!clonePose)
+                    {
+                        SetCurrentValue(DocumentProperty, _innerBox.Document);
+                        nouveauTexte = LireTexteDocument(_innerBox.Document);
+                    }
+                }
+                RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_innerBox);
             }
+            // Cache alimenté après l'assignation réussie (audit
+            // 2026-12-05, équipe 3) : avant, il était posé avant
+            // l'assignation et restait faux si elle levait.
+            _texteCache = doc != null ? nouveauTexte : null;
+            ReconstruireCarteBords();
+            texteChange = Text != nouveauTexte;
             // SetCurrentValue (v56) : Text est TwoWay par défaut,
             // un SetValue détruirait le Binding de l'app dès le
             // premier Document posé. La valeur effective change
@@ -1675,10 +1851,60 @@ public class RichTextBoxCustom : Control
         {
             _isSyncing = false;
         }
+        // Mutation imbriquee pendant la fenetre _isSyncing
+        // (setter de Binding qui touche Document pendant la
+        // remontee de Text) : InnerBox_TextChanged a invalide
+        // le cache au lieu de synchroniser (audit C,
+        // 2026-12-05). On relit le champ et on adopte son
+        // texte pour ne pas laisser Text/compteurs perimes.
+        if (_texteCache == null && _innerBox != null)
+        {
+            string relu = LireTexteInner();
+            if (Text != relu)
+            {
+                _isSyncing = true;
+                try
+                {
+                    SetCurrentValue(TextProperty, relu);
+                }
+                finally
+                {
+                    _isSyncing = false;
+                }
+                texteChange = true;
+            }
+        }
         RefreshCounts();
         RefreshWatermark();
         if (MarkdownPreview) RendreApercu();
         if (texteChange) LeverTextChanged();
+    }
+
+    // Clone borné d'un FlowDocument déjà hébergé (audit
+    // 2026-12-05, équipe 3) : XamlPackage Save/Load interne,
+    // plafond 20 Mo ; null si le Save/Load échoue (l'appelant
+    // garde alors le document affiché). Le package est produit
+    // par notre Save depuis un document construit par l'app
+    // hôte (types déjà instanciés par elle), jamais depuis le
+    // presse-papiers.
+    private static FlowDocument? ClonerDocumentBorne(FlowDocument doc)
+    {
+        try
+        {
+            using var flux = new MemoryStream();
+            new TextRange(doc.ContentStart, doc.ContentEnd)
+                .Save(flux, DataFormats.XamlPackage);
+            if (flux.Length > 20_000_000) return null;
+            flux.Position = 0;
+            var clone = new FlowDocument();
+            new TextRange(clone.ContentStart, clone.ContentEnd)
+                .Load(flux, DataFormats.XamlPackage);
+            return clone;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static void OnMarkdownPreviewChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1699,30 +1925,22 @@ public class RichTextBoxCustom : Control
             c.TerminerEditionBloc(annuler: false);
     }
 
+    // Coercition de Zoom (audit C, 2026-12-05) : la valeur
+    // effective est toujours bornée, sans SetCurrentValue
+    // réentrant dans le callback de changement (l'ancien
+    // mécanisme redéclenchait OnZoomChanged et, en Binding
+    // TwoWay, pouvait ping-ponguer avec une source qui
+    // réécrit NaN). NaN (binding erroné) -> 1,0
+    // (Math.Clamp(NaN) = NaN) ; ±Infini -> bornes (Clamp).
+    private static object CoerceZoom(DependencyObject d, object baseValue)
+    {
+        double z = baseValue is double v ? v : 1.0;
+        return double.IsNaN(z) ? 1.0 : Math.Clamp(z, 0.5, 3.0);
+    }
+
     private static void OnZoomChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RichTextBoxCustom c)
-        {
-            // Borné 0,5 - 3,0 : une valeur hors bornes est ramenée
-            // (le SetCurrentValue redéclenche ce callback avec la
-            // valeur bornée, sans détruire un Binding sur Zoom —
-            // v56 ; avant, un SetValue tuait le Binding dès la
-            // première valeur hors bornes).
-            // NaN (binding erroné) : ramené à 1,0 (Math.Clamp(NaN) = NaN).
-            double z = c.Zoom;
-            if (double.IsNaN(z))
-            {
-                c.SetCurrentValue(ZoomProperty, 1.0);
-                return;
-            }
-            double borne = Math.Clamp(z, 0.5, 3.0);
-            if (borne != z)
-            {
-                c.SetCurrentValue(ZoomProperty, borne);
-                return;
-            }
-            c.RefreshZoom();
-        }
+        if (d is RichTextBoxCustom c) c.RefreshZoom();
     }
 
     private static void OnIsReadOnlyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1735,6 +1953,10 @@ public class RichTextBoxCustom : Control
             // travail tapé n'est pas perdu), puis l'aperçu redevient
             // une lecture seule.
             if (c.IsReadOnly) c.TerminerEditionBloc(annuler: false);
+            // Barre d'outils (audit 2026-12-05, équipe 3) : la
+            // lecture seule désactive la mise en forme.
+            c.RefreshEtatModeAffichage();
+            c.RefreshBarreOutils();
         }
     }
 
@@ -1794,7 +2016,11 @@ public class RichTextBoxCustom : Control
     {
         if (_texteCache != null) return _texteCache;
         string lu = LireTexteDocument(_innerBox?.Document);
-        if (_innerBox != null) _texteCache = lu;
+        if (_innerBox != null)
+        {
+            _texteCache = lu;
+            ReconstruireCarteBords();
+        }
         return lu;
     }
 
@@ -1869,21 +2095,24 @@ public class RichTextBoxCustom : Control
         return t;
     }
 
-    // Splice vérifié du cache de texte (2026-12-04, round 4) :
-    // après un changement unique du champ interne, le nouveau
-    // texte = préfixe du cache + segment ajouté relu dans
-    // l'arbre + suffixe du cache. Les offsets de TextChange
-    // sont en symboles (les bords d'éléments comptent) : on
-    // les convertit en caractères par une marche des
-    // contextes (aucune allocation de chaîne), avec les mêmes
-    // règles que TextRange.Text (retour de paragraphe et
-    // LineBreak = 2 caractères, autres bords = 0). Deux
-    // fenêtres de contrôle relues dans l'arbre (64 caractères
-    // avant et après le changement) épinglent l'offset : si
-    // une règle de conversion était fausse, une fenêtre
-    // divergerait du cache et on retombe sur la lecture
-    // complète. Tout échec (changement multiple, cache
-    // invalide, fenêtre divergente) rend false.
+    // Splice vérifié du cache de texte (2026-12-04, round 4 ;
+    // carte des bords audit 2026-12-05, équipe 3) : après un
+    // changement unique du champ interne, le nouveau texte =
+    // préfixe du cache + segment ajouté relu dans l'arbre +
+    // suffixe du cache. Les offsets de TextChange sont en
+    // symboles : la carte des bords (reconstruite à chaque
+    // lecture complète) les convertit en caractères en O(log n)
+    // — debutChars et supprimesChars sans marche O(n), et le
+    // total de symboles vérifié borne les offsets. Le splice
+    // est interdit dès que le document contient un élément
+    // dont GetTextInternal produit des caractères hors du
+    // modèle Paragraph-end/LineBreak = 2 (marqueurs de liste,
+    // \t de cellule, éléments embarqués, BlockUIContainer,
+    // AnchoredBlock, AccessText) : la carte tombe alors et la
+    // lecture complète prend le relais. Deux fenêtres de
+    // contrôle relues dans l'arbre (64 caractères avant et
+    // après) épinglent l'offset : toute divergence retombe sur
+    // la lecture complète.
     private bool EssayerSpliceTexte(
         ICollection<TextChange> changements,
         out string texte, out int offsetChars,
@@ -1894,29 +2123,38 @@ public class RichTextBoxCustom : Control
         supprimesChars = 0;
         ajoutesChars = 0;
         if (_texteCache == null || _innerBox == null) return false;
+        if (!_spliceAutorise || _carteBords == null) return false;
         if (changements.Count != 1) return false;
         TextChange changement = null!;
         foreach (TextChange c in changements) changement = c;
         FlowDocument doc = _innerBox.Document;
         string ancien = _texteCache;
+        if (changement.Offset < 0 || changement.Offset > _totalSymbolesCache
+            || changement.RemovedLength < 0
+            || changement.Offset + changement.RemovedLength > _totalSymbolesCache
+            || changement.AddedLength < 0)
+            return false;
 
-        // Début du changement : symboles -> caractères.
-        TextPointer? debut = AvancerSymboles(
-            doc.ContentStart, changement.Offset, out int debutChars);
+        int debutChars = CharsAvantSymboles(changement.Offset);
+        TextPointer? debut = PointerPourSymboles(doc, changement.Offset);
         if (debut == null) return false;
         TextPointer? fin = debut.GetPositionAtOffset(
             changement.AddedLength, LogicalDirection.Forward);
         if (fin == null) return false;
         string ajoute = new TextRange(debut, fin).Text;
 
-        // Longueur caractères totale (même élagage du retour
-        // final que LireTexteDocument).
-        if (!CompterCharsRestants(fin, out int suffixeBrut)) return false;
-        int totalChars = debutChars + ajoute.Length + suffixeBrut;
-        if (doc.Blocks.Count > 0) totalChars -= 2;
-        int suffixeChars = totalChars - debutChars - ajoute.Length;
-        int supprimes = ancien.Length - debutChars - suffixeChars;
-        if (suffixeChars < 0 || supprimes < 0) return false;
+        // Bords du segment ajouté : marche bornée au segment ;
+        // tout élément non trivial fait échouer le splice.
+        if (!MarcherSegmentAjoute(debut, changement.AddedLength,
+                out List<(int Symbole, int Delta)> bordsAjoutes))
+            return false;
+
+        int supprimes = changement.RemovedLength
+            + SommeDeltasBords(changement.Offset,
+                changement.Offset + changement.RemovedLength);
+        int suffixeChars = ancien.Length - debutChars - supprimes;
+        if (supprimes < 0 || suffixeChars < 0) return false;
+        int totalChars = debutChars + ajoute.Length + suffixeChars;
 
         // Fenêtre avant : le texte de l'arbre juste avant le
         // changement égale le cache au même endroit.
@@ -1942,8 +2180,12 @@ public class RichTextBoxCustom : Control
                 && fenetre.EndsWith("\r\n", StringComparison.Ordinal))
             {
                 fenetre = fenetre[..^2];
+                // L'élagage réduit aussi l'avance comptée (audit
+                // 2026-12-05, équipe 3) : sans ça, tout splice en
+                // fin de document échouait sur fenetre.Length.
+                avance -= 2;
             }
-            if (fenetre.Length != avance) return false;
+            if (avance < 0 || fenetre.Length != avance) return false;
             if (debutChars + supprimes + avance > ancien.Length) return false;
             if (!ancien.AsSpan(debutChars + supprimes, avance).SequenceEqual(fenetre))
                 return false;
@@ -1953,16 +2195,231 @@ public class RichTextBoxCustom : Control
             ancien.AsSpan(0, debutChars), ajoute,
             ancien.AsSpan(debutChars + supprimes));
         if (texte.Length != totalChars) return false;
+        MettreAJourCarteBords(changement, bordsAjoutes);
         _texteCache = texte;
+        _ancreSplice = fin;
+        _ancreSpliceSymboles = changement.Offset + changement.AddedLength;
+        _ancreSpliceDoc = doc;
         offsetChars = debutChars;
         supprimesChars = supprimes;
         ajoutesChars = ajoute.Length;
         return true;
     }
 
+    // Élément dont GetTextInternal produit des caractères hors
+    // du modèle Paragraph-end/LineBreak = 2, autres bords = 0 :
+    // marqueurs de liste (longueur variable), \t de fin de
+    // cellule mono-paragraphe, espace d'élément embarqué,
+    // \r\n de BlockUIContainer et d'AnchoredBlock, marqueur
+    // AccessText. Le splice ne sait pas les compter : il
+    // échoue et la lecture complète prend le relais.
+    private static bool ContexteNonTrivial(
+        TextPointer pointeur, TextPointerContext contexte, LogicalDirection direction)
+    {
+        if (contexte == TextPointerContext.EmbeddedElement) return true;
+        // Patterns séparés (pas de or-pattern) : le scrutinee
+        // DependencyObject n'est pas implicitement convertible
+        // en TextElement, et AccessText n'est pas un TextElement
+        // (CS0266/CS8121 avec le or-pattern mixte).
+        DependencyObject? parent = pointeur.Parent;
+        if (parent is ListItem || parent is List || parent is Table
+            || parent is TableCell || parent is TableRow
+            || parent is TableRowGroup || parent is AnchoredBlock
+            || parent is BlockUIContainer || parent is AccessText)
+            return true;
+        DependencyObject? adjacent = pointeur.GetAdjacentElement(direction);
+        return adjacent is ListItem || adjacent is List
+            || adjacent is Table || adjacent is TableCell
+            || adjacent is TableRow || adjacent is TableRowGroup
+            || adjacent is AnchoredBlock || adjacent is BlockUIContainer
+            || adjacent is AccessText;
+    }
+
+    private void InvaliderCarteBords()
+    {
+        _carteBords = null;
+        _carteBordsPrefixe.Clear();
+        _totalSymbolesCache = 0;
+        _spliceAutorise = false;
+        _ancreSplice = null;
+        _ancreSpliceDoc = null;
+    }
+
+    // Marche complète des symboles (lecture complète seulement) :
+    // remplit la carte des bords et le total de symboles
+    // vérifié, ou interdit le splice si un élément non trivial
+    // est rencontré (la carte reste invalidée).
+    private void ReconstruireCarteBords()
+    {
+        InvaliderCarteBords();
+        if (_innerBox == null) return;
+        FlowDocument doc = _innerBox.Document;
+        var bords = new List<(int Symbole, int Delta)>();
+        var prefixe = new List<int>();
+        int symboles = 0;
+        int somme = 0;
+        TextPointer pointeur = doc.ContentStart;
+        const int PlafondPas = 4_000_000;
+        for (int pas = 0; pas < PlafondPas; pas++)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None)
+            {
+                _carteBords = bords;
+                _carteBordsPrefixe = prefixe;
+                _totalSymbolesCache = symboles;
+                _spliceAutorise = true;
+                return;
+            }
+            if (contexte == TextPointerContext.Text)
+            {
+                int run = pointeur.GetTextRunLength(LogicalDirection.Forward);
+                if (run <= 0) return;
+                symboles += run;
+            }
+            else
+            {
+                if (ContexteNonTrivial(pointeur, contexte, LogicalDirection.Forward))
+                    return;
+                int delta = CharsContexteAvant(pointeur, contexte) - 1;
+                somme += delta;
+                bords.Add((symboles, delta));
+                prefixe.Add(somme);
+                symboles++;
+            }
+            TextPointer? suivant =
+                pointeur.GetNextContextPosition(LogicalDirection.Forward);
+            if (suivant == null) return;
+            pointeur = suivant;
+        }
+        // Plafond dépassé : splice interdit (repli lecture complète).
+    }
+
+    // Caractères avant un offset symboles : symboles + somme des
+    // deltas des bords strictement avant lui.
+    private int CharsAvantSymboles(int symboles)
+    {
+        int idx = PremierBordDepuis(symboles);
+        int somme = idx > 0 ? _carteBordsPrefixe[idx - 1] : 0;
+        return symboles + somme;
+    }
+
+    private int SommeDeltasBords(int debutSymboles, int finSymboles)
+    {
+        int i0 = PremierBordDepuis(debutSymboles);
+        int i1 = PremierBordDepuis(finSymboles);
+        int s1 = i1 > 0 ? _carteBordsPrefixe[i1 - 1] : 0;
+        int s0 = i0 > 0 ? _carteBordsPrefixe[i0 - 1] : 0;
+        return s1 - s0;
+    }
+
+    // Index du premier bord de symbole >= « symboles ».
+    private int PremierBordDepuis(int symboles)
+    {
+        List<(int Symbole, int Delta)> bords = _carteBords!;
+        int bas = 0, haut = bords.Count;
+        while (bas < haut)
+        {
+            int milieu = bas + (haut - bas) / 2;
+            if (bords[milieu].Symbole < symboles) bas = milieu + 1;
+            else haut = milieu;
+        }
+        return bas;
+    }
+
+    // Pointeur d'un offset symboles : depuis l'ancre du dernier
+    // splice quand elle est dans le même document (frappe
+    // séquentielle quasi O(1)), sinon depuis ContentStart. Un
+    // pointeur faux est rattrapé par les fenêtres de contrôle.
+    private TextPointer? PointerPourSymboles(FlowDocument doc, int symboles)
+    {
+        if (_ancreSplice != null && ReferenceEquals(_ancreSpliceDoc, doc))
+        {
+            int delta = symboles - _ancreSpliceSymboles;
+            TextPointer? p = _ancreSplice.GetPositionAtOffset(
+                delta, delta >= 0 ? LogicalDirection.Forward : LogicalDirection.Backward);
+            if (p != null) return p;
+        }
+        return doc.ContentStart.GetPositionAtOffset(symboles, LogicalDirection.Forward);
+    }
+
+    // Bords du segment ajouté (positions locales) ; faux si un
+    // élément non trivial y apparaît ou si la marche sort.
+    private static bool MarcherSegmentAjoute(
+        TextPointer debut, int symbolesAjoutes,
+        out List<(int Symbole, int Delta)> bords)
+    {
+        bords = new List<(int Symbole, int Delta)>();
+        TextPointer pointeur = debut;
+        int restants = symbolesAjoutes;
+        int local = 0;
+        while (restants > 0)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None) return false;
+            if (contexte == TextPointerContext.Text)
+            {
+                int run = pointeur.GetTextRunLength(LogicalDirection.Forward);
+                int prendre = Math.Min(run, restants);
+                if (prendre <= 0) return false;
+                TextPointer? suivant = prendre == run
+                    ? pointeur.GetNextContextPosition(LogicalDirection.Forward)
+                    : pointeur.GetPositionAtOffset(prendre, LogicalDirection.Forward);
+                if (suivant == null) return false;
+                pointeur = suivant;
+                local += prendre;
+                restants -= prendre;
+            }
+            else
+            {
+                if (ContexteNonTrivial(pointeur, contexte, LogicalDirection.Forward))
+                    return false;
+                bords.Add((local, CharsContexteAvant(pointeur, contexte) - 1));
+                TextPointer? suivant =
+                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivant == null) return false;
+                pointeur = suivant;
+                local++;
+                restants--;
+            }
+        }
+        return true;
+    }
+
+    // Mise à jour incrémentale de la carte après un splice
+    // vérifié : bords supprimés retirés, bords ajoutés insérés,
+    // bords suivants décalés, sommes préfixes recalculées à
+    // partir du point de changement (entiers seulement).
+    private void MettreAJourCarteBords(
+        TextChange changement, List<(int Symbole, int Delta)> bordsAjoutes)
+    {
+        List<(int Symbole, int Delta)> bords = _carteBords!;
+        int i0 = PremierBordDepuis(changement.Offset);
+        int i1 = PremierBordDepuis(changement.Offset + changement.RemovedLength);
+        int decalage = changement.AddedLength - changement.RemovedLength;
+        bords.RemoveRange(i0, i1 - i0);
+        _carteBordsPrefixe.RemoveRange(i0, i1 - i0);
+        for (int i = i0; i < bords.Count; i++)
+            bords[i] = (bords[i].Symbole + decalage, bords[i].Delta);
+        for (int k = bordsAjoutes.Count - 1; k >= 0; k--)
+        {
+            bords.Insert(i0, (changement.Offset + bordsAjoutes[k].Symbole, bordsAjoutes[k].Delta));
+            _carteBordsPrefixe.Insert(i0, 0);
+        }
+        int somme = i0 > 0 ? _carteBordsPrefixe[i0 - 1] : 0;
+        for (int i = i0; i < bords.Count; i++)
+        {
+            somme += bords[i].Delta;
+            _carteBordsPrefixe[i] = somme;
+        }
+        _totalSymbolesCache += decalage;
+    }
+
     // Caractères d'un contexte non-texte en marche avant :
     // fin de paragraphe et LineBreak valent 2 (\r\n dans
-    // TextRange.Text), tout autre bord vaut 0.
+    // TextRange.Text), tout autre bord trivial vaut 0.
     private static int CharsContexteAvant(TextPointer pointeur, TextPointerContext contexte)
     {
         if (contexte == TextPointerContext.ElementEnd
@@ -1981,82 +2438,6 @@ public class RichTextBoxCustom : Control
         if (contexte == TextPointerContext.ElementEnd
             && pointeur.GetAdjacentElement(LogicalDirection.Backward) is LineBreak) return 2;
         return 0;
-    }
-
-    // Avance de « symboles » symboles depuis le pointeur en
-    // comptant les caractères traversés. Null si la marche
-    // sort du document.
-    private static TextPointer? AvancerSymboles(
-        TextPointer depart, int symboles, out int chars)
-    {
-        chars = 0;
-        TextPointer pointeur = depart;
-        int restants = symboles;
-        while (restants > 0)
-        {
-            TextPointerContext contexte =
-                pointeur.GetPointerContext(LogicalDirection.Forward);
-            if (contexte == TextPointerContext.None) return null;
-            if (contexte == TextPointerContext.Text)
-            {
-                int run = pointeur.GetTextRunLength(LogicalDirection.Forward);
-                if (run <= restants)
-                {
-                    chars += run;
-                    restants -= run;
-                    TextPointer? suivant =
-                        pointeur.GetNextContextPosition(LogicalDirection.Forward);
-                    if (suivant == null) return null;
-                    pointeur = suivant;
-                }
-                else
-                {
-                    chars += restants;
-                    TextPointer? suivant = pointeur.GetPositionAtOffset(
-                        restants, LogicalDirection.Forward);
-                    if (suivant == null) return null;
-                    pointeur = suivant;
-                    restants = 0;
-                }
-            }
-            else
-            {
-                chars += CharsContexteAvant(pointeur, contexte);
-                restants--;
-                TextPointer? suivant =
-                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
-                if (suivant == null) return null;
-                pointeur = suivant;
-            }
-        }
-        return pointeur;
-    }
-
-    // Caractères du pointeur jusqu'à la fin du document
-    // (retour final de paragraphe inclus, élagué par
-    // l'appelant comme LireTexteDocument).
-    private static bool CompterCharsRestants(TextPointer depart, out int chars)
-    {
-        chars = 0;
-        TextPointer pointeur = depart;
-        while (true)
-        {
-            TextPointerContext contexte =
-                pointeur.GetPointerContext(LogicalDirection.Forward);
-            if (contexte == TextPointerContext.None) return true;
-            if (contexte == TextPointerContext.Text)
-            {
-                chars += pointeur.GetTextRunLength(LogicalDirection.Forward);
-            }
-            else
-            {
-                chars += CharsContexteAvant(pointeur, contexte);
-            }
-            TextPointer? suivant =
-                pointeur.GetNextContextPosition(LogicalDirection.Forward);
-            if (suivant == null) return false;
-            pointeur = suivant;
-        }
     }
 
     // Avance d'au plus « maxChars » caractères (fenêtre de
@@ -2085,6 +2466,7 @@ public class RichTextBoxCustom : Control
             }
             else
             {
+                if (ContexteNonTrivial(pointeur, contexte, LogicalDirection.Forward)) return null;
                 int bord = CharsContexteAvant(pointeur, contexte);
                 if (chars + bord > maxChars) break;
                 TextPointer? suivant =
@@ -2122,6 +2504,7 @@ public class RichTextBoxCustom : Control
             }
             else
             {
+                if (ContexteNonTrivial(pointeur, contexte, LogicalDirection.Backward)) return null;
                 int bord = CharsContexteArriere(pointeur, contexte);
                 if (chars + bord > maxChars) break;
                 TextPointer? suivant =
@@ -2143,9 +2526,13 @@ public class RichTextBoxCustom : Control
     /// retours de ligne près, conserve le document et son
     /// historique Undo/Redo.
     /// </summary>
-    private void SyncTextToInner()
+    // Rend vrai si les compteurs ont deja ete recalcules sur
+    // ce chemin (audit C, 2026-12-05 : OnTextChanged
+    // recomptait les mots une deuxieme fois apres le
+    // remplacement complet et l'ajout incremental).
+    private bool SyncTextToInner()
     {
-        if (_isSyncing || _innerBox == null) return;
+        if (_isSyncing || _innerBox == null) return false;
         string texte = Text ?? string.Empty;
         // Pose du même texte (à retours de ligne près) : on ne
         // remplace PAS le document (v57, W10) — le remplacer
@@ -2172,8 +2559,14 @@ public class RichTextBoxCustom : Control
                 _editeurBloc = null;
             }
             if (MarkdownPreview) RendreApercu();
-            return;
+            return false;
         }
+        // Le texte change vraiment : la position de recherche
+        // memorisee ne veut plus rien dire (audit C,
+        // 2026-12-05 : le remplacement complet de Document ne
+        // passait pas par _positionRecherche = -1, FindNext
+        // repartait d'un offset de l'ancien texte).
+        _positionRecherche = -1;
         // Text vient de changer de l'extérieur pendant l'édition
         // d'un bloc de l'aperçu (v54) : les bornes du bloc ne
         // correspondent plus au nouveau texte, l'édition en cours
@@ -2202,14 +2595,17 @@ public class RichTextBoxCustom : Control
         {
             RefreshWatermark();
             if (MarkdownPreview) RendreApercu();
-            return;
+            return true;
         }
         _isSyncing = true;
         try
         {
             _innerBox.Document = new FlowDocument(new Paragraph(new Run(texte)));
+            RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_innerBox);
             _documentTexteBrut = true;
             _texteCache = texte;
+            _positionRecherche = -1;
+            ReconstruireCarteBords();
         }
         finally
         {
@@ -2220,11 +2616,17 @@ public class RichTextBoxCustom : Control
         // OnDocumentChanged voit la meme instance et ne fait rien.
         // SetCurrentValue (v56) : un Binding sur Document survit.
         SetCurrentValue(DocumentProperty, _innerBox.Document);
+        // Nouvelle instance de document : carte de recherche
+        // perimee (audit C, 2026-12-05 ; LeverTextChanged
+        // couvre la pose externe, pas l'appel depuis
+        // OnApplyTemplate).
+        InvaliderCarteRecherche();
         RefreshCounts();
         RefreshWatermark();
         // En aperçu, le rendu suit Text (v54 : sans ça, la
         // correspondance bloc ↔ source serait périmée).
         if (MarkdownPreview) RendreApercu();
+        return true;
     }
 
     // Ajout incrémental (2026-12-04, round 3) : étend le Run
@@ -2256,7 +2658,13 @@ public class RichTextBoxCustom : Control
         try
         {
             _innerBox.IsUndoEnabled = false;
-            run.Text += suffixe;
+            // InsertTextInRun plutot que run.Text += (audit C,
+            // 2026-12-05) : aucun aller-retour par la chaine
+            // complete (run.Text allouait O(n) par pose), et
+            // les retours du suffixe restent des caracteres du
+            // Run (TextRange.Text les scinderait en
+            // paragraphes, ce qui casserait la forme 1 Run).
+            run.ContentEnd.InsertTextInRun(suffixe);
         }
         finally
         {
@@ -2264,6 +2672,11 @@ public class RichTextBoxCustom : Control
             _isSyncing = false;
         }
         _texteCache = texte;
+        ReconstruireCarteBords();
+        // Le document reste le texte brut (un Run etendu) :
+        // InnerBox_TextChanged imbrique a pu retomber
+        // _documentTexteBrut pendant l'insertion (audit C).
+        _documentTexteBrut = true;
         // Même instance : OnDocumentChanged ne fait rien, mais
         // la pose garde le même contrat que le remplacement.
         SetCurrentValue(DocumentProperty, _innerBox.Document);
@@ -2274,9 +2687,32 @@ public class RichTextBoxCustom : Control
     private void InnerBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         // Le document a changé : l'ancienne position de recherche ne
-        // veut plus rien dire (v53, P9).
+        // veut plus rien dire (v53, P9). Capturee pour la
+        // branche mise-en-forme-seule, qui la restaure (audit
+        // C, 2026-12-05 : gras/couleur ne doit pas faire
+        // repartir FindNext du debut, le texte n'a pas bouge).
+        int positionAvant = _positionRecherche;
         _positionRecherche = -1;
-        if (_isSyncing) return;
+        if (_isSyncing)
+        {
+            // Changement imbrique pendant une fenetre de
+            // synchronisation (audit C, 2026-12-05) : un vrai
+            // changement de contenu (Changes non vide) venu
+            // d'un setter de Binding ou d'un handler pendant
+            // SetCurrentValue(Text) ne doit pas laisser le
+            // cache perime — on l'invalide, l'appelant relit.
+            // L'evenement de remplacement de Document
+            // (UndoAction.Clear, zero changement,
+            // RichTextBox.cs:435-448) garde le cache que
+            // l'appelant pose lui-meme.
+            if (e.Changes.Count > 0)
+            {
+                _texteCache = null;
+                InvaliderCarteBords();
+                _documentTexteBrut = false;
+            }
+            return;
+        }
         // Édition ou mise en forme par l'utilisateur : le
         // document n'est plus le texte brut intact (2026-12-04).
         _documentTexteBrut = false;
@@ -2288,6 +2724,38 @@ public class RichTextBoxCustom : Control
         // renormalisait les retours de ligne, deux fois. Ici : seuls
         // les états de la barre suivent la mise en forme, et
         // TextChanged part comme avant (l'app observe le document).
+        // Remplacement de Document hors synchronisation
+        // (audit C, 2026-12-05) : le setter RichTextBox.Document
+        // leve TextChanged avec UndoAction.Clear et zero
+        // changement (RichTextBox.cs:435-448). Nos poses
+        // passent sous _isSyncing, mais un template
+        // consommateur peut poser PART_InnerBox.Document en
+        // code : sans cette branche, Text, le cache et les
+        // compteurs restaient sur l'ancien document.
+        if (e.Changes.Count == 0 && e.UndoAction == UndoAction.Clear)
+        {
+            _documentTexteBrut = false;
+            _texteCache = null;
+            string relu = LireTexteInner();
+            _isSyncing = true;
+            try
+            {
+                if (Text != relu) SetCurrentValue(TextProperty, relu);
+            }
+            finally
+            {
+                _isSyncing = false;
+            }
+            SetCurrentValue(DocumentProperty, _innerBox!.Document);
+            InvaliderCarteRecherche();
+            RefreshCounts();
+            RefreshWatermark();
+            RefreshBarreOutils();
+            if (MarkdownPreview) RendreApercu();
+            LeverTextChanged();
+            return;
+        }
+
         bool texteModifie = false;
         foreach (TextChange changement in e.Changes)
         {
@@ -2299,9 +2767,25 @@ public class RichTextBoxCustom : Control
         }
         if (!texteModifie)
         {
+            _positionRecherche = positionAvant;
             RefreshBarreOutils();
-            LeverTextChanged();
+            LeverTextChanged(texteChange: false);
             return;
+        }
+
+        // Mutation du champ interne pendant l'edition d'un
+        // bloc (audit C, 2026-12-05) : Undo()/Selection en
+        // code pendant l'aperçu. Les bornes du bloc et la
+        // base des compteurs provisoires ne valent plus :
+        // on abandonne l'edition (le re-rendu plus bas
+        // remplace le document d'aperçu) et les compteurs
+        // repartent en comptage complet (anciensMots est le
+        // provisoire du bloc, pas celui de Text).
+        bool editionInterrompue = _editionEnCours;
+        if (editionInterrompue)
+        {
+            _editionEnCours = false;
+            _editeurBloc = null;
         }
 
         string ancienTexte = Text ?? string.Empty;
@@ -2309,9 +2793,11 @@ public class RichTextBoxCustom : Control
         // Texte après changement (2026-12-04, round 4) : splice
         // vérifié sur le cache quand le changement est unique
         // (frappe, collage simple, Undo/Redo simple) — on ne
-        // relit que le segment ajouté et deux fenêtres de
-        // contrôle, au lieu de marcher tout l'arbre des
-        // symboles (TextRange.Text complet). Repli : lecture
+        // relit en chaine que le segment ajouté et deux
+        // fenêtres de contrôle, au lieu de marcher tout
+        // l'arbre des symboles en TextRange.Text complet (la
+        // marche de verification des symboles reste O(n),
+        // sans allocation de chaine). Repli : lecture
         // complète, toujours juste. Les offsets caractères du
         // splice alimentent aussi les compteurs incrémentaux
         // (les offsets de TextChange sont en symboles, pas en
@@ -2328,6 +2814,7 @@ public class RichTextBoxCustom : Control
         else
         {
             _texteCache = null;
+            InvaliderCarteBords();
             t = LireTexteInner();
             offsetChars = -1;
         }
@@ -2349,6 +2836,30 @@ public class RichTextBoxCustom : Control
         {
             _isSyncing = false;
         }
+        // Mutation imbriquee pendant la remontee du Binding
+        // (audit C, 2026-12-05) : le cache a ete invalide par
+        // le handler imbrique, t est perime. Le document
+        // gagne : on adopte son texte relu et les compteurs
+        // repartent en comptage complet.
+        if (_texteCache == null)
+        {
+            string relu = LireTexteInner();
+            if (relu != t)
+            {
+                _isSyncing = true;
+                try
+                {
+                    SetCurrentValue(TextProperty, relu);
+                }
+                finally
+                {
+                    _isSyncing = false;
+                }
+                t = relu;
+                offsetChars = -1;
+            }
+        }
+        if (editionInterrompue) offsetChars = -1;
         // Réconciliation (v56) : si la source du Binding TwoWay a
         // transformé la valeur pendant la remontée (setter qui
         // réécrit, ex. : tout en majuscules), Text diffère du
@@ -2363,8 +2874,14 @@ public class RichTextBoxCustom : Control
         if (texteActuel == t
             || TextesEgauxARetoursPres(texteActuel, t))
         {
-            AppliquerCompteursIncremental(ancienTexte, t, anciensMots,
-                offsetChars, supprimesChars, ajoutesChars);
+            // Texte inchange (mise en forme passee par le
+            // splice) : compteurs deja exacts, on evite les
+            // comparaisons O(n) du delta (audit C).
+            if (t != ancienTexte)
+            {
+                AppliquerCompteursIncremental(ancienTexte, t, anciensMots,
+                    offsetChars, supprimesChars, ajoutesChars);
+            }
         }
         else
         {
@@ -2414,14 +2931,24 @@ public class RichTextBoxCustom : Control
         if (offset + supprimes > ancien.Length) return -1;
         if (offset + ajoutes > nouveau.Length) return -1;
         if (ancien.Length - supprimes + ajoutes != nouveau.Length) return -1;
-        // Préfixe et suffixe inchangés (comparaisons ordinales sans
-        // allocation) : prouve que les offsets parlent bien des
-        // mêmes caractères dans les deux textes.
-        if (string.Compare(ancien, 0, nouveau, 0, offset, StringComparison.Ordinal) != 0)
+        // Préfixe et suffixe inchangés, vérifiés par fenêtres
+        // bornées autour du changement (audit 2026-12-05,
+        // équipe 3) : les offsets viennent du splice vérifié
+        // (fenêtres arbre/cache de 64 caractères) et l'équation
+        // de longueurs ci-dessus est exacte ; comparer tout le
+        // préfixe/suffixe coûtait O(n) par frappe. 64 caractères
+        // de chaque côté épinglent l'alignement pour le delta de
+        // mots ; en cas de divergence, repli comptage complet.
+        int prefixeDebut = Math.Max(0, offset - 64);
+        if (string.Compare(ancien, prefixeDebut, nouveau, prefixeDebut,
+                offset - prefixeDebut, StringComparison.Ordinal) != 0)
             return -1;
-        int suffixe = ancien.Length - (offset + supprimes);
+        int suffixeAncien = ancien.Length - (offset + supprimes);
+        int suffixeNouveau = nouveau.Length - (offset + ajoutes);
+        if (suffixeAncien != suffixeNouveau) return -1;
+        int suffixeFenetre = Math.Min(64, suffixeAncien);
         if (string.Compare(ancien, offset + supprimes, nouveau, offset + ajoutes,
-                suffixe, StringComparison.Ordinal) != 0)
+                suffixeFenetre, StringComparison.Ordinal) != 0)
             return -1;
         int gauche = offset > 0 ? offset - 1 : offset;
         int ancienneFin = offset + supprimes;
@@ -2450,21 +2977,58 @@ public class RichTextBoxCustom : Control
     // poses normales — tout part comme avant. La
     // synchronisation interne (compteurs, aperçu, barre
     // d'outils) n'est jamais retenue : seul l'événement l'est.
-    private void LeverTextChanged()
+    // Invalide la cartographie de recherche (audit C,
+    // 2026-12-05) : a appeler a chaque remplacement
+    // d'instance de document (interne ou aperçu) et a
+    // chaque mutation du document d'aperçu, pas seulement
+    // via LeverTextChanged — les segments gardent des
+    // TextPointer dans l'ancien document, et
+    // Selection.Select avec des pointeurs d'un autre
+    // conteneur leve ArgumentException (ValidateAndThrow,
+    // TextSelection.cs) ou tombe sur des pointeurs morts.
+    private void InvaliderCarteRecherche() => _carteVersion++;
+
+    private void LeverTextChanged(bool texteChange = true)
     {
-        _carteVersion++; // invalide la cartographie de recherche (optimisation 2026-12-04)
+        // Mise en forme seule (texteChange=false, audit
+        // 2026-12-05, équipe 3) : ni le texte ni les symboles
+        // n'ont bougé, la cartographie de recherche et la
+        // position de recherche restent valides.
+        if (texteChange) InvaliderCarteRecherche();
         if (!SilentUpdate.IsSilent) TextChanged?.Invoke(this, EventArgs.Empty);
         // Accessibilité (UIA) : le texte du document a changé.
-        if (AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextChanged))
-            UIElementAutomationPeer.CreatePeerForElement(this)?.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextChanged);
+        // Le TextAdaptor natif lève déjà TextPatternOnTextChanged
+        // sur chaque changement du conteneur (TextAdaptor.cs:316)
+        // et son peer de boîte est agrégé sur celui-ci
+        // (EventsSource) : lever aussi ici doublait chaque
+        // frappe pour les lecteurs d'écran (audit UIA
+        // 2026-12-05, équipe C). On ne lève donc que quand
+        // l'adaptateur ne couvre pas le conteneur actif
+        // (remplacement de Document, adaptateur pas encore
+        // créé) — les cas où aucun événement natif ne part.
+        LeverEvenementUiaSiNonCouvert(AutomationEvents.TextPatternOnTextChanged);
     }
 
     private void LeverSelectionChanged()
     {
         if (!SilentUpdate.IsSilent) SelectionChanged?.Invoke(this, EventArgs.Empty);
-        // Accessibilité (UIA) : la sélection du document a changé.
-        if (AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextSelectionChanged))
-            UIElementAutomationPeer.CreatePeerForElement(this)?.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
+        // Accessibilité (UIA) : la sélection du document a
+        // changé. Même déduplication que LeverTextChanged :
+        // l'adaptateur natif lève déjà l'événement
+        // (TextAdaptor.cs:324), en plus du relais hérité de
+        // TextBoxBase (parité RichTextBox de base) ; notre
+        // levée ne sert que quand l'adaptateur ne couvre pas.
+        LeverEvenementUiaSiNonCouvert(AutomationEvents.TextPatternOnTextSelectionChanged);
+    }
+
+    private void LeverEvenementUiaSiNonCouvert(AutomationEvents evenement)
+    {
+        if (!AutomationPeer.ListenerExists(evenement)) return;
+        if (UIElementAutomationPeer.CreatePeerForElement(this)
+            is not RichTextBoxCustomAutomationPeer peer) return;
+        peer.LierBoites();
+        if (!RichTextBoxCustomAutomationPeer.AdaptateurCouvreEvenements(BoiteActiveUIA, peer))
+            peer.RaiseAutomationEvent(evenement);
     }
 
     /// <summary>
@@ -2487,18 +3051,20 @@ public class RichTextBoxCustom : Control
         RefreshStatusBar();
     }
 
-    // Mots = blocs separes par espace, tabulation ou retour a la
-    // ligne (meme decoupage que l'ancien Split, sans allouer le
-    // tableau de mots a chaque frappe). Les espaces insecables
-    // U+00A0 et U+202F (ponctuation francaise) separent aussi
-    // (v57, W11 : avant, "mot\u00A0!" comptait pour un seul mot).
+    // Mots = blocs separes par un blanc Unicode
+    // (char.IsWhiteSpace : espace, tabulation, retours,
+    // U+00A0/U+202F de la ponctuation francaise, U+000B,
+    // U+0085, U+2000-U+200A, U+3000...). Audit C,
+    // 2026-12-05 : l'ancienne liste fermee comptait
+    // "a\u2009b" (espace fine) pour un seul mot ; IsWhiteSpace
+    // couvre les memes cas qu'avant plus les autres blancs.
     private static int CompterMots(string texte)
     {
         int mots = 0;
         bool dansMot = false;
         foreach (char ch in texte)
         {
-            bool separateur = ch is ' ' or '\t' or '\r' or '\n' or '\u00A0' or '\u202F';
+            bool separateur = char.IsWhiteSpace(ch);
             if (!separateur && !dansMot)
             {
                 mots++;
@@ -2620,11 +3186,38 @@ public class RichTextBoxCustom : Control
         if (_popupRecherche != null) _popupRecherche.IsOpen = false;
         RefreshEtatModeAffichage();
         RefreshBarreOutils();
+        // Accessibilité (UIA) : le document servi par le motif
+        // Text vient de changer de boîte (source <-> rendu) —
+        // les enfants promus (liens) et les plages des clients
+        // doivent être relus. Sans ça, l'arbre UIA gardait les
+        // liens de l'autre document jusqu'à la prochaine
+        // invalidation visuelle (audit UIA 2026-12-05,
+        // équipe C). Gardé : un échec UIA ne doit jamais
+        // empêcher la bascule d'affichage.
+        try
+        {
+            if (UIElementAutomationPeer.FromElement(this)
+                is RichTextBoxCustomAutomationPeer peerUia)
+            {
+                peerUia.ResetChildrenCache();
+                if (AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextChanged))
+                    peerUia.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextChanged);
+                if (AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextSelectionChanged))
+                    peerUia.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
+            }
+        }
+        catch
+        {
+        }
     }
 
     /// <summary>Applique le zoom (ScaleTransform sur la zone d'édition : éditeur + aperçu).</summary>
     private void RefreshZoom()
     {
+        // Le zoom change les rectangles : le paragraphe
+        // memorise comme visible par la recherche ne l'est
+        // peut-etre plus (audit C, 2026-12-05).
+        _ameneParagrapheVisible = false;
         if (_editorGrid == null) return;
         _editorGrid.LayoutTransform = Math.Abs(Zoom - 1.0) < 0.001
             ? null
@@ -2651,7 +3244,7 @@ public class RichTextBoxCustom : Control
     {
         try
         {
-            if (e.Uri != null && e.Uri.Scheme is "http" or "https" or "mailto")
+            if (e.Uri != null && e.Uri.IsAbsoluteUri && e.Uri.Scheme is "http" or "https" or "mailto")
                 Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
         }
         catch
@@ -2672,6 +3265,11 @@ public class RichTextBoxCustom : Control
     private string? _apercuSourceCache;
     private FlowDocument? _apercuDocCache;
     private bool _apercuEditionTouchee;
+    // Dernier rendu d'aperçu tronqué par les plafonds du
+    // parseur (décision D8, 2026-12-05) : la barre de
+    // statut le signale, sinon des blocs invisibles et
+    // non éditables passaient inaperçus.
+    private bool _apercuTronque;
 
     private void RendreApercu()
     {
@@ -2698,6 +3296,17 @@ public class RichTextBoxCustom : Control
         // (un Block WPF par bloc du modèle, dans l'ordre).
         string source = Text ?? string.Empty;
         MarkdownDocument modele = MarkdownParser.Parse(source);
+        // Troncature signalée (décision D8, 2026-12-05) :
+        // au-delà des plafonds (MaxBlocks/MaxInlines), des
+        // blocs manquent à l'aperçu sans le dire — la barre
+        // de statut porte la mention tant que le rendu est
+        // tronqué. Le chemin cache ci-dessus garde la même
+        // source, donc le même état.
+        if (modele.Truncated != _apercuTronque)
+        {
+            _apercuTronque = modele.Truncated;
+            RefreshStatusBar();
+        }
         FlowDocument rendu = MarkdownRenderer.Render(modele);
         _blocsApercu = new List<BlocSource>(modele.Blocks.Count);
         int indexBloc = 0;
@@ -2711,6 +3320,12 @@ public class RichTextBoxCustom : Control
                 source.Substring(blocModele.SourceStart, blocModele.SourceLength)));
         }
         _previewBox.Document = rendu;
+        // Nouvelle instance : les segments de la carte de
+        // recherche pointent dans l'ancien rendu (audit C,
+        // 2026-12-05). Le chemin cache ci-dessus garde la
+        // meme instance et n'invalide pas.
+        InvaliderCarteRecherche();
+        RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_previewBox);
         _apercuSourceCache = source;
         _apercuDocCache = rendu;
         _apercuEditionTouchee = false;
@@ -2945,6 +3560,11 @@ public class RichTextBoxCustom : Control
         _editionEnCours = true;
         _editionEtablie = false;
         _apercuEditionTouchee = true; // le document d'aperçu va être muté (cache TXT-03)
+        // Le bloc rendu vient de quitter le document : la
+        // carte de recherche contient ses pointeurs morts
+        // (audit C, 2026-12-05).
+        InvaliderCarteRecherche();
+        _positionRecherche = -1;
 
         int caret = Math.Clamp(offsetRendu, 0, editeur.Text.Length);
         FocaliserEditeurBloc(editeur, conteneur, caret);
@@ -2968,8 +3588,15 @@ public class RichTextBoxCustom : Control
         _editionDebut = texte.Length;
         _editionLongueur = 0;
         _editionSourceOriginale = string.Empty;
+        // Ligne vide deja presente, en \n ou \r\n (audit C,
+        // 2026-12-05 : "...\r\n\r\n" ne finit pas par "\n\n",
+        // l'ancien test ajoutait un retour de trop).
+        bool ligneVide = texte.EndsWith("\n\n", StringComparison.Ordinal)
+            || texte.EndsWith("\r\n\r\n", StringComparison.Ordinal)
+            || texte.EndsWith("\n\r\n", StringComparison.Ordinal)
+            || texte.EndsWith("\r\n\n", StringComparison.Ordinal);
         _editionPrefixe =
-            texte.Length == 0 || texte.EndsWith("\n\n", StringComparison.Ordinal)
+            texte.Length == 0 || ligneVide
                 ? string.Empty
                 : texte.EndsWith("\n", StringComparison.Ordinal) ? "\n" : "\n\n";
         _compteursBaseMots = CompterMots(texte);
@@ -2982,6 +3609,8 @@ public class RichTextBoxCustom : Control
         _editionEnCours = true;
         _editionEtablie = false;
         _apercuEditionTouchee = true; // le document d'aperçu va être muté (cache TXT-03)
+        InvaliderCarteRecherche();
+        _positionRecherche = -1;
 
         FocaliserEditeurBloc(editeur, conteneur, 0);
     }
@@ -3197,7 +3826,13 @@ public class RichTextBoxCustom : Control
         bool sansChangement = annuler
             || (_editionLongueur == 0 && string.IsNullOrWhiteSpace(texteEdite));
         string nouvelleSource = _editionPrefixe + texteEdite;
-        if (!sansChangement && nouvelleSource == _editionSourceOriginale)
+        // A retours de ligne pres (audit C, 2026-12-05) : un
+        // bloc aux retours mixtes (\n et \r\n) confirme sans
+        // changement ressortait en \r\n uniforme du champ et
+        // paraissait modifie (TextChanged pour rien).
+        if (!sansChangement
+            && (nouvelleSource == _editionSourceOriginale
+                || TextesEgauxARetoursPres(nouvelleSource, _editionSourceOriginale)))
         {
             sansChangement = true;
         }
@@ -3225,6 +3860,14 @@ public class RichTextBoxCustom : Control
             + nouvelleSource
             + texteActuel[(_editionDebut + _editionLongueur)..];
         _positionRecherche = -1;
+        // Confirmation annulable (décision D6, 2026-12-05) :
+        // appliquer d'abord la plage du bloc dans le champ
+        // interne (une unité Undo, historique conservé) ;
+        // SyncTextToInner ci-dessous verra alors le même
+        // texte à retours près et ne remplacera pas le
+        // document. Contexte non trivial ou échec : repli
+        // sur le remplacement complet, comme avant.
+        EssayerAppliquerEditionParPlage(texteActuel, nouvelleSource);
         _isSyncing = true;
         try
         {
@@ -3241,6 +3884,121 @@ public class RichTextBoxCustom : Control
         RefreshWatermark();
         RendreApercu();
         LeverTextChanged();
+    }
+
+    // Confirmation de bloc annulable (décision D6, 2026-12-05) :
+    // remplace la plage du bloc dans le document interne par
+    // Selection.Text (chemin TextEditor : une seule unité
+    // Undo, Ctrl+Z restaure le texte d'origine du bloc, Ctrl+Y
+    // réapplique). Avant, la confirmation remplaçait tout le
+    // FlowDocument via SyncTextToInner et détruisait
+    // l'historique Undo/Redo. Conditions : le texte interne
+    // correspond à Text à retours près, les offsets du bloc
+    // se traduisent dans le texte cartographié, la plage relue
+    // vaut la source d'origine, et tout le contexte de la
+    // plage est trivial (même critère ContexteNonTrivial que
+    // le cache texte : aucun élément embarqué, tableau, liste
+    // ou BlockUIContainer dans la plage). L'édition part sous
+    // _isSyncing : InnerBox_TextChanged invalide le cache et
+    // laisse l'appelant poser Text exact et lever TextChanged
+    // une seule fois. Tout échec rend faux et l'appelant
+    // retombe sur le remplacement complet, qui répare aussi
+    // un document interne déjà touché.
+    private bool EssayerAppliquerEditionParPlage(string texteActuel, string nouvelleSource)
+    {
+        if (_innerBox == null) return false;
+        try
+        {
+            (string carto, List<SegmentTexte> segments) = CartographierTexte(_innerBox);
+            if (!TextesEgauxARetoursPres(texteActuel, carto)) return false;
+            int debutCarto = MapperOffsetRetours(texteActuel, carto, _editionDebut);
+            int finCarto = MapperOffsetRetours(
+                texteActuel, carto, _editionDebut + _editionLongueur);
+            if (debutCarto < 0 || finCarto < debutCarto) return false;
+            TextPointer? debut = PointerVersIndex(_innerBox, segments, debutCarto, carto);
+            TextPointer? fin = PointerVersIndex(_innerBox, segments, finCarto, carto);
+            if (debut == null || fin == null || debut.CompareTo(fin) > 0) return false;
+
+            TextPointer pointeur = debut;
+            int pas = 0;
+            while (pointeur.CompareTo(fin) < 0 && pas < 4_000_000)
+            {
+                TextPointerContext contexte =
+                    pointeur.GetPointerContext(LogicalDirection.Forward);
+                if (contexte == TextPointerContext.None) break;
+                if (ContexteNonTrivial(pointeur, contexte, LogicalDirection.Forward))
+                    return false;
+                TextPointer? suivant =
+                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivant == null) break;
+                pointeur = suivant;
+                pas++;
+            }
+            if (ContexteNonTrivial(fin,
+                    fin.GetPointerContext(LogicalDirection.Backward),
+                    LogicalDirection.Backward))
+                return false;
+
+            string plageTexte = new TextRange(debut, fin).Text;
+            if (!TextesEgauxARetoursPres(plageTexte, _editionSourceOriginale))
+                return false;
+
+            _isSyncing = true;
+            try
+            {
+                _innerBox.Selection.Select(debut, fin);
+                _innerBox.Selection.Text = nouvelleSource;
+            }
+            finally
+            {
+                _isSyncing = false;
+            }
+
+            string attendu = texteActuel[.._editionDebut]
+                + nouvelleSource
+                + texteActuel[(_editionDebut + _editionLongueur)..];
+            return TextesEgauxARetoursPres(LireTexteInner(), attendu);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    // Traduit un offset caractère de « source » en offset de
+    // « cible », les deux textes étant égaux à retours de
+    // ligne près (même marche que TextesEgauxARetoursPres).
+    // -1 si les textes divergent avant l'offset ou si
+    // l'offset tombe au milieu d'un retour \r\n.
+    private static int MapperOffsetRetours(string source, string cible, int offsetSource)
+    {
+        if (offsetSource < 0 || offsetSource > source.Length) return -1;
+        int i = 0, j = 0;
+        while (i < offsetSource)
+        {
+            if (j >= cible.Length) return -1;
+            int retourSource = LongueurRetour(source, i);
+            int retourCible = LongueurRetour(cible, j);
+            if (retourSource > 0 || retourCible > 0)
+            {
+                if (retourSource == 0 || retourCible == 0) return -1;
+                if (i + retourSource > offsetSource) return -1;
+                i += retourSource;
+                j += retourCible;
+                continue;
+            }
+            if (source[i] != cible[j]) return -1;
+            i++;
+            j++;
+        }
+        return j;
+    }
+
+    private static int LongueurRetour(string texte, int index)
+    {
+        if (texte[index] == '\r')
+            return index + 1 < texte.Length && texte[index + 1] == '\n' ? 2 : 1;
+        return texte[index] == '\n' ? 1 : 0;
     }
 
     #endregion
@@ -3282,11 +4040,39 @@ public class RichTextBoxCustom : Control
         // toutes les propriétés de mise en forme de la sélection
         // (police, taille, gras, italique, soulignés, couleurs,
         // surligneur), sans toucher aux listes ni au texte.
-        if (_innerBox == null) return;
+        // Lecture seule (audit 2026-12-05, équipe 3) : retour
+        // silencieux, la barre ne contourne plus IsReadOnly.
+        if (_innerBox == null || IsReadOnly) return;
         TextSelection sel = _innerBox.Selection;
-        sel.ClearAllProperties();
-        Paragraph? para = sel.Start.Paragraph;
-        if (para != null) para.TextAlignment = TextAlignment.Left;
+        _innerBox.BeginChange();
+        try
+        {
+            sel.ClearAllProperties();
+            // Alignement (audit 2026-12-05, équipe 3) : tous les
+            // paragraphes touchés par la sélection, pas seulement
+            // celui du début, dans le même bloc d'annulation.
+            var vus = new HashSet<Paragraph>();
+            TextPointer pointeur = sel.Start;
+            const int PlafondPas = 100_000;
+            for (int pas = 0; pas < PlafondPas; pas++)
+            {
+                Paragraph? para = pointeur.Paragraph;
+                if (para != null && vus.Add(para))
+                    para.TextAlignment = TextAlignment.Left;
+                if (pointeur.CompareTo(sel.End) >= 0) break;
+                TextPointer? suivant =
+                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivant == null) break;
+                pointeur = suivant;
+            }
+            Paragraph? paraFin = sel.End.Paragraph;
+            if (paraFin != null && vus.Add(paraFin))
+                paraFin.TextAlignment = TextAlignment.Left;
+        }
+        finally
+        {
+            _innerBox.EndChange();
+        }
         _innerBox.Focus();
     }
 
@@ -3326,9 +4112,26 @@ public class RichTextBoxCustom : Control
         Controls.RichTextBox? boite = BoiteRecherche();
         if (boite == null || string.IsNullOrEmpty(SearchText)) return false;
         (string texte, List<SegmentTexte> segments) = CartographierTexte(boite);
+        // Départ (audit 2026-12-05, équipe 3) : si la sélection
+        // courante est exactement la dernière occurrence trouvée,
+        // avancer d'UN caractère (chevauchements : « aa » dans
+        // « aaa » se trouve aussi en 1) ; sinon repartir de la fin
+        // de la sélection courante (clic, sélection manuelle, pose
+        // programmatique) au lieu d'ignorer le curseur.
+        int selDebut = IndexDepuisPointer(boite, segments, boite.Selection.Start);
+        int selFin = IndexDepuisPointer(boite, segments, boite.Selection.End);
+        // Chevauchements (décision D9, 2026-12-05) : depuis la
+        // dernière occurrence, avancer d'UN caractère après
+        // son début, jamais de la longueur du motif (« aa »
+        // dans « aaa » se trouve en 0 puis en 1). Le début de
+        // sélection suffit à reconnaître l'occurrence : exiger
+        // aussi la fin exacte ratait les occurrences qui
+        // traversent des segments marqueurs, où la fin relue
+        // par pointeurs ne vaut pas début + longueur.
         int depart = _positionRecherche >= 0
-            ? _positionRecherche + SearchText.Length
-            : 0;
+            && selDebut == _positionRecherche
+            ? _positionRecherche + 1
+            : selFin;
         int index = depart <= texte.Length
             ? texte.IndexOf(SearchText, depart, StringComparison.OrdinalIgnoreCase)
             : -1;
@@ -3349,15 +4152,29 @@ public class RichTextBoxCustom : Control
         Controls.RichTextBox? boite = BoiteRecherche();
         if (boite == null || string.IsNullOrEmpty(SearchText)) return false;
         (string texte, List<SegmentTexte> segments) = CartographierTexte(boite);
+        // Miroir de FindNextCore (audit 2026-12-05, équipe 3) :
+        // depuis la dernière occurrence, reculer d'un caractère
+        // avant son début (chevauchements) ; sinon partir du
+        // début de la sélection courante.
+        int selDebut = IndexDepuisPointer(boite, segments, boite.Selection.Start);
+        int selFin = IndexDepuisPointer(boite, segments, boite.Selection.End);
         int index;
-        if (_positionRecherche > 0)
+        // Même reconnaissance que FindNextCore (décision D9,
+        // 2026-12-05) : le début de sélection suffit.
+        if (_positionRecherche >= 0
+            && selDebut == _positionRecherche)
         {
-            index = texte.LastIndexOf(SearchText, _positionRecherche - 1,
-                StringComparison.OrdinalIgnoreCase);
+            index = _positionRecherche > 0
+                ? texte.LastIndexOf(SearchText, _positionRecherche - 1,
+                    StringComparison.OrdinalIgnoreCase)
+                : -1;
         }
         else
         {
-            index = texte.LastIndexOf(SearchText, StringComparison.OrdinalIgnoreCase);
+            index = selDebut > 0
+                ? texte.LastIndexOf(SearchText, selDebut - 1,
+                    StringComparison.OrdinalIgnoreCase)
+                : -1;
         }
         if (index < 0)
         {
@@ -3369,6 +4186,44 @@ public class RichTextBoxCustom : Control
             return false;
         }
         return SelectionnerOccurrence(boite, segments, texte, index, focus);
+    }
+
+    // Index caractère d'un pointeur dans le texte cartographié
+    // (audit 2026-12-05, équipe 3) : segment contenant le
+    // pointeur par recherche binaire sur les débuts de segments ;
+    // un segment marqueur compte ses caractères dès son premier
+    // symbole franchi ; un pointeur entre segments relit l'écart
+    // borné en chaîne.
+    private static int IndexDepuisPointer(
+        Controls.RichTextBox boite, List<SegmentTexte> segments, TextPointer pointeur)
+    {
+        if (segments.Count == 0)
+            return new TextRange(boite.Document.ContentStart, pointeur).Text.Length;
+        int bas = 0, haut = segments.Count - 1, candidat = -1;
+        while (bas <= haut)
+        {
+            int milieu = bas + (haut - bas) / 2;
+            if (segments[milieu].Debut.CompareTo(pointeur) <= 0)
+            {
+                candidat = milieu;
+                bas = milieu + 1;
+            }
+            else haut = milieu - 1;
+        }
+        if (candidat < 0)
+            return new TextRange(boite.Document.ContentStart, pointeur).Text.Length;
+        SegmentTexte segment = segments[candidat];
+        int offsetSymboles = segment.Debut.GetOffsetToPosition(pointeur);
+        if (offsetSymboles <= segment.Symboles)
+        {
+            if (segment.Symboles == segment.Texte.Length)
+                return segment.IndexDebut + Math.Max(0, offsetSymboles);
+            return segment.IndexDebut + (offsetSymboles <= 0 ? 0 : segment.Texte.Length);
+        }
+        TextPointer finSegment = segment.Debut.GetPositionAtOffset(segment.Symboles)
+            ?? segment.Debut;
+        return segment.IndexDebut + segment.Texte.Length
+            + new TextRange(finSegment, pointeur).Text.Length;
     }
 
     private bool SelectionnerOccurrence(
@@ -3403,7 +4258,13 @@ public class RichTextBoxCustom : Control
     private Paragraph? _ameneParagraphe;
     private long _ameneVersion = -1;
     private double _ameneOffset;
+    // Hauteur de vue au moment de la memorisation (audit C,
+    // 2026-12-05) : un redimensionnement de fenetre change
+    // le viewport sans changer version ni offset, le
+    // paragraphe memorise comme visible peut ne plus tenir.
+    private double _ameneViewport;
     private bool _ameneParagrapheVisible;
+    private double _ameneZoom; // clé du cache d'occurrence visible (audit 2026-12-05, équipe 3)
 
     // Fait défiler le ScrollViewer interne pour amener le
     // caractère visé dans le tiers supérieur de la vue. Repli
@@ -3422,7 +4283,9 @@ public class RichTextBoxCustom : Control
             if (scroll != null && paragraphe != null && _ameneParagrapheVisible
                 && ReferenceEquals(paragraphe, _ameneParagraphe)
                 && _ameneVersion == _carteVersion
-                && scroll.VerticalOffset == _ameneOffset)
+                && scroll.VerticalOffset == _ameneOffset
+                && scroll.ViewportHeight == _ameneViewport
+                && _ameneZoom == Zoom)
             {
                 return;
             }
@@ -3454,6 +4317,8 @@ public class RichTextBoxCustom : Control
             _ameneParagraphe = paragraphe;
             _ameneVersion = _carteVersion;
             _ameneOffset = scroll.VerticalOffset;
+            _ameneViewport = scroll.ViewportHeight;
+            _ameneZoom = Zoom;
             _ameneParagrapheVisible = false;
         }
         catch (Exception)
@@ -3471,6 +4336,8 @@ public class RichTextBoxCustom : Control
         _ameneParagraphe = paragraphe;
         _ameneVersion = _carteVersion;
         _ameneOffset = scroll.VerticalOffset;
+        _ameneViewport = scroll.ViewportHeight;
+        _ameneZoom = Zoom;
         _ameneParagrapheVisible = false;
         if (paragraphe == null) return;
         Rect haut = paragraphe.ContentStart.GetCharacterRect(LogicalDirection.Forward);
@@ -3482,9 +4349,12 @@ public class RichTextBoxCustom : Control
         }
     }
 
-    // Un segment de texte brut : un Run du document et l'index de
-    // son premier caractère dans le texte brut reconstruit.
-    private sealed record SegmentTexte(TextPointer Debut, int IndexDebut, string Texte);
+    // Un segment de texte brut : texte d'un Run ou marqueur
+    // produit par un symbole (\r\n, marqueur de liste, \t,
+    // espace d'élément embarqué), son index de premier caractère
+    // dans le texte brut reconstruit et le nombre de symboles
+    // qu'il couvre (audit 2026-12-05, équipe 3).
+    private sealed record SegmentTexte(TextPointer Debut, int IndexDebut, string Texte, int Symboles);
 
     /// <summary>
     /// Un bloc rendu de l'aperçu et sa source : bornes dans Text
@@ -3517,72 +4387,59 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private (string Texte, List<SegmentTexte> Segments) CartographierTexte(Controls.RichTextBox boite)
     {
-        if (ReferenceEquals(_carteBoite, boite) && _carteVersionCache == _carteVersion)
+        // Clé de carte (audit 2026-12-05, équipe 3) : l'instance
+        // du document fait partie de la clé — un Document remplacé
+        // sans LeverTextChanged ne sert plus des segments périmés.
+        if (ReferenceEquals(_carteBoite, boite)
+            && ReferenceEquals(_carteDocument, boite.Document)
+            && _carteVersionCache == _carteVersion)
             return (_carteTexteCache, _carteSegmentsCache);
         var segments = new List<SegmentTexte>();
         var texte = new StringBuilder();
-        bool dejaEcrit = false;
-
-        // Parcours itératif (v59, durcissement) : l'ancienne version
-        // était récursive sur la profondeur du document — un
-        // Document externe profondément imbriqué (Sections/Spans
-        // construits depuis des données) partait en
-        // StackOverflowException, non rattrapable, à la première
-        // recherche. Ici la pile est explicite (tas), l'ordre reste
-        // l'ordre du document (pré-ordre, enfants empilés à
-        // l'envers), et un plafond d'éléments borne le coût : au-delà,
-        // la cartographie couvre le préfixe mappé.
+        // Marche des symboles alignée sur GetTextInternal (audit
+        // 2026-12-05, équipe 3) : chaque symbole non-texte
+        // contribue exactement les caractères que TextRange.Text
+        // produit pour lui (marqueurs de liste, \t de cellule,
+        // \r\n de LineBreak/BlockUIContainer/AnchoredBlock,
+        // espace d'élément embarqué, marqueur AccessText), relus
+        // par un TextRange borné au symbole au lieu de recopier
+        // les règles à la main. La marche est itérative (aucune
+        // récursion sur la profondeur) et plafonnée : au-delà,
+        // la carte couvre le préfixe mappé.
         const int PlafondElements = 1_000_000;
         int elements = 0;
-        var pile = new Stack<object>();
-        var tampon = new List<object>();
-        pile.Push(boite.Document.Blocks);
-        while (pile.Count > 0)
+        TextPointer pointeur = boite.Document.ContentStart;
+        while (elements < PlafondElements)
         {
-            if (++elements > PlafondElements) break;
-            object courant = pile.Pop();
-            switch (courant)
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None) break;
+            elements++;
+            TextPointer? suivant =
+                pointeur.GetNextContextPosition(LogicalDirection.Forward);
+            if (suivant == null) break;
+            if (contexte == TextPointerContext.Text)
             {
-                case BlockCollection blocs:
-                    // Les collections WPF n'ont pas d'indexeur :
-                    // tampon puis empilement à l'envers.
-                    tampon.Clear();
-                    foreach (Block b in blocs) tampon.Add(b);
-                    for (int i = tampon.Count - 1; i >= 0; i--) pile.Push(tampon[i]);
-                    break;
-                case InlineCollection inlines:
-                    tampon.Clear();
-                    foreach (Inline il in inlines) tampon.Add(il);
-                    for (int i = tampon.Count - 1; i >= 0; i--) pile.Push(tampon[i]);
-                    break;
-                case Paragraph para:
-                    if (dejaEcrit) texte.Append("\r\n");
-                    dejaEcrit = true;
-                    pile.Push(para.Inlines);
-                    break;
-                case List liste:
-                    tampon.Clear();
-                    foreach (ListItem item in liste.ListItems) tampon.Add(item.Blocks);
-                    for (int i = tampon.Count - 1; i >= 0; i--) pile.Push(tampon[i]);
-                    break;
-                case Section section:
-                    pile.Push(section.Blocks);
-                    break;
-                case Run run:
-                    if (run.Text.Length > 0)
-                    {
-                        segments.Add(new SegmentTexte(run.ContentStart, texte.Length, run.Text));
-                        texte.Append(run.Text);
-                    }
-                    break;
-                case Span span:
-                    pile.Push(span.Inlines);
-                    break;
-                default:
-                    break; // Table, BlockUIContainer, InlineUIContainer : pas de texte brut ici
+                string run = pointeur.GetTextInRun(LogicalDirection.Forward);
+                if (run.Length > 0)
+                {
+                    segments.Add(new SegmentTexte(pointeur, texte.Length, run, run.Length));
+                    texte.Append(run);
+                }
             }
+            else
+            {
+                string marqueur = new TextRange(pointeur, suivant).Text;
+                if (marqueur.Length > 0)
+                {
+                    segments.Add(new SegmentTexte(pointeur, texte.Length, marqueur, 1));
+                    texte.Append(marqueur);
+                }
+            }
+            pointeur = suivant;
         }
         _carteBoite = boite;
+        _carteDocument = boite.Document;
         _carteVersionCache = _carteVersion;
         _carteTexteCache = texte.ToString();
         _carteSegmentsCache = segments;
@@ -3625,8 +4482,18 @@ public class RichTextBoxCustom : Control
             SegmentTexte segment = segments[candidat];
             int fin = segment.IndexDebut + segment.Texte.Length;
             if (index <= fin)
-                return segment.Debut.GetPositionAtOffset(index - segment.IndexDebut);
-            // Index dans un séparateur "\r\n" : début du Run suivant.
+            {
+                int delta = index - segment.IndexDebut;
+                if (segment.Symboles == segment.Texte.Length)
+                    return segment.Debut.GetPositionAtOffset(delta);
+                // Segment marqueur (audit 2026-12-05, équipe 3) :
+                // début du marqueur, ou juste après lui si
+                // l'index vise sa fin.
+                return delta <= 0
+                    ? segment.Debut
+                    : segment.Debut.GetPositionAtOffset(segment.Symboles);
+            }
+            // Index dans un séparateur : début du segment suivant.
             if (candidat + 1 < segments.Count) return segments[candidat + 1].Debut;
         }
         else if (segments.Count > 0)
@@ -3709,7 +4576,25 @@ public class RichTextBoxCustom : Control
     // déléguer le motif Text au peer du RichTextBox d'origine.
     internal Controls.RichTextBox? BoiteInterneUIA => _innerBox;
 
-    /// <summary>OnApplyTemplate().</summary>
+    // Boîte servie par le peer UIA : l'aperçu rendu en mode
+    // Markdown (c'est le document que l'utilisateur voit et
+    // sélectionne), sinon l'éditeur — même choix que la
+    // recherche (BoiteRecherche). Avant l'audit UIA
+    // 2026-12-05 (équipe C), le peer servait toujours
+    // l'éditeur, donc la source Markdown avec ses marqueurs
+    // pendant que l'écran montrait le rendu.
+    internal Controls.RichTextBox? BoiteActiveUIA => BoiteRecherche();
+
+    // Boîte non servie (l'autre zone) : agrégée par le peer
+    // (EventsSource) mais ses enfants texte ne sont pas
+    // promus dans l'arbre UIA tant qu'elle est invisible.
+    internal Controls.RichTextBox? BoiteInactiveUIA =>
+        MarkdownPreview && _previewBox != null ? _innerBox : _previewBox;
+
+    /// <summary>OnApplyTemplate(). À la réapplication, la sélection
+    /// est restaurée en offsets symboles ; l'historique Undo/Redo
+    /// appartient au TextEditor de l'ancien champ interne et ne se
+    /// transfère pas (perte documentée).</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -3720,6 +4605,30 @@ public class RichTextBoxCustom : Control
         // ArgumentException « Le document appartient déjà à un
         // autre RichTextBox » (constat test v59).
         Controls.RichTextBox? ancienInner = _innerBox;
+        // Sélection sauvegardée en symboles (audit 2026-12-05,
+        // équipe 3) : le Document déménage vers le nouveau champ
+        // interne ; sans restauration, le curseur repartait au
+        // début. L'historique Undo/Redo, lui, appartient au
+        // TextEditor de l'ancien champ et ne se transfère pas :
+        // perte documentée, seule la sélection est restaurée.
+        FlowDocument? docSauve = ancienInner?.Document;
+        int selDebutSymboles = -1;
+        int selFinSymboles = -1;
+        if (ancienInner != null && docSauve != null)
+        {
+            try
+            {
+                selDebutSymboles = docSauve.ContentStart
+                    .GetOffsetToPosition(ancienInner.Selection.Start);
+                selFinSymboles = docSauve.ContentStart
+                    .GetOffsetToPosition(ancienInner.Selection.End);
+            }
+            catch (Exception)
+            {
+                selDebutSymboles = -1;
+                selFinSymboles = -1;
+            }
+        }
 
         // On se désabonne d'abord (sécurité si le template est réappliqué).
         if (_innerBox != null)
@@ -3731,8 +4640,6 @@ public class RichTextBoxCustom : Control
             DataObject.RemovePastingHandler(_innerBox, InnerBox_Pasting);
             _innerBox.PreviewDragOver -= Editeur_PreviewDragOver;
             _innerBox.PreviewDrop -= Editeur_PreviewDrop;
-            _innerBox.PreviewDragLeave -= Editeur_PreviewDragLeave;
-            _depotObjetCache = null;
         }
         if (_previewBox != null)
         {
@@ -3756,14 +4663,28 @@ public class RichTextBoxCustom : Control
         // ne touchent pas les anciennes instances abandonnées.
         DesabonnerBarreOutils();
         _barreBranchee = false;
+        // Popups de couleur et groupe Undo de session (audit
+        // 2026-12-05, équipe 3) : fermés avant le remplacement
+        // du champ interne, le groupe ne doit pas rester ouvert
+        // sur l'ancienne boîte.
+        FermerPopupsCouleur();
+        FermerGroupeCouleur();
 
         _innerBox = GetTemplateChild("PART_InnerBox") as Controls.RichTextBox;
         _previewBox = GetTemplateChild("PART_PreviewBox") as Controls.RichTextBox;
+        // Nom UIA du composite transmis aux boîtes focalisées
+        // (audit UIA 2026-12-05, équipe D) : l'événement de
+        // focus part du peer de la boîte active.
+        UiaHelper.TransmettreNomUia(_innerBox);
+        UiaHelper.TransmettreNomUia(_previewBox);
         _editorGrid = GetTemplateChild("PART_EditorGrid") as Controls.Grid;
+        // Désabonnement de l'ancien cadre avant réassignation
+        // (audit 2026-12-05, équipe 3).
+        if (_toolbarBorder != null)
+            _toolbarBorder.IsVisibleChanged -= ToolbarBorder_IsVisibleChanged;
         _toolbarBorder = GetTemplateChild("PART_ToolbarBorder") as Controls.Border;
         if (_toolbarBorder != null)
         {
-            _toolbarBorder.IsVisibleChanged -= ToolbarBorder_IsVisibleChanged;
             _toolbarBorder.IsVisibleChanged += ToolbarBorder_IsVisibleChanged;
         }
         _toolbarPanel = GetTemplateChild("PART_ToolbarPanel") as Controls.StackPanel;
@@ -3822,7 +4743,6 @@ public class RichTextBoxCustom : Control
             DataObject.AddPastingHandler(_innerBox, InnerBox_Pasting);
             _innerBox.PreviewDragOver += Editeur_PreviewDragOver;
             _innerBox.PreviewDrop += Editeur_PreviewDrop;
-            _innerBox.PreviewDragLeave += Editeur_PreviewDragLeave;
             _innerBox.IsReadOnly = IsReadOnly;
             _innerBox.Language = LangueCorrecteur();
             SpellCheck.SetIsEnabled(_innerBox, SpellCheckEnabled);
@@ -3855,6 +4775,16 @@ public class RichTextBoxCustom : Control
             DataObject.AddPastingHandler(_previewBox, Apercu_Pasting);
             _previewBox.PreviewDragOver += Apercu_PreviewDragOver;
             _previewBox.PreviewDrop += Apercu_PreviewDrop;
+            // Lecture seule forcée en code (audit 2026-12-05,
+            // équipes C et 3) : un template consommateur qui
+            // oublie IsReadOnly sur PART_PreviewBox rendrait
+            // l'aperçu éditable au clavier, hors de tout
+            // handler (aucun TextChanged branché sur
+            // _previewBox : bornes de blocs et carte
+            // périmées en silence). IsDocumentEnabled garde
+            // liens et sélection actifs en lecture seule.
+            _previewBox.IsReadOnly = true;
+            _previewBox.IsDocumentEnabled = true;
             _previewBox.Language = LangueCorrecteur();
         }
         // Template (ré)appliqué : aucun bloc en édition, la
@@ -3876,6 +4806,7 @@ public class RichTextBoxCustom : Control
         // Nouvelle boîte interne possible : le cache de texte
         // repart de zéro (SyncTextToInner le réalimente).
         _texteCache = null;
+        InvaliderCarteBords();
         // État initial : le document et le texte posés en XAML/code
         // avant le chargement doivent remplir le champ interne.
         if (_innerBox != null)
@@ -3893,11 +4824,80 @@ public class RichTextBoxCustom : Control
                     && ReferenceEquals(ancienInner.Document, Document))
                 {
                     ancienInner.Document = new FlowDocument();
+                    RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(ancienInner);
                 }
-                _innerBox.Document = Document;
+                try
+                {
+                    _innerBox.Document = Document;
+                    RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_innerBox);
+                }
+                catch (ArgumentException)
+                {
+                    // Document hébergé par un autre RichTextBox
+                    // (audit 2026-12-05, équipe 3) : cloner
+                    // (XamlPackage borné) plutôt que perdre le
+                    // texte ; OnApplyTemplate tourne pendant le
+                    // layout, il ne doit pas lever. Repli : le
+                    // champ garde son document, Document suit.
+                    FlowDocument? clone = ClonerDocumentBorne(Document);
+                    bool clonePose = false;
+                    if (clone != null)
+                    {
+                        try
+                        {
+                            _innerBox.Document = clone;
+                            RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_innerBox);
+                            SetCurrentValue(DocumentProperty, clone);
+                            clonePose = true;
+                        }
+                        catch (ArgumentException)
+                        {
+                            clonePose = false;
+                        }
+                    }
+                    if (!clonePose)
+                        SetCurrentValue(DocumentProperty, _innerBox.Document);
+                }
             }
         }
         SyncTextToInner();
+        // Restauration de la sélection sauvegardée (audit
+        // 2026-12-05, équipe 3), seulement si le même document
+        // est toujours affiché (SyncTextToInner a pu le
+        // remplacer si Text différait).
+        if (_innerBox != null && docSauve != null
+            && ReferenceEquals(_innerBox.Document, docSauve)
+            && selDebutSymboles >= 0 && selFinSymboles >= selDebutSymboles)
+        {
+            try
+            {
+                int totalSymboles = docSauve.ContentStart
+                    .GetOffsetToPosition(docSauve.ContentEnd);
+                TextPointer? pDebut = docSauve.ContentStart.GetPositionAtOffset(
+                    Math.Min(selDebutSymboles, totalSymboles), LogicalDirection.Forward);
+                TextPointer? pFin = docSauve.ContentStart.GetPositionAtOffset(
+                    Math.Min(selFinSymboles, totalSymboles), LogicalDirection.Forward);
+                if (pDebut != null && pFin != null)
+                    _innerBox.Selection.Select(pDebut, pFin);
+            }
+            catch (Exception)
+            {
+                // Sélection non restaurable : le curseur reste où
+                // le nouveau champ l'a mis, jamais de crash en layout.
+            }
+        }
+        // Accessibilité (UIA) : si un lecteur d'écran a déjà
+        // créé le peer, les nouvelles boîtes du template sont
+        // agrégées tout de suite (EventsSource), avant tout
+        // événement de focus sur elles.
+        try
+        {
+            (UIElementAutomationPeer.FromElement(this)
+                as RichTextBoxCustomAutomationPeer)?.LierBoites();
+        }
+        catch
+        {
+        }
         RefreshNeon();
         AttachBadge(GetTemplateChild("PART_FieldGrid") as Controls.Grid);
         RefreshWatermark();
@@ -3930,8 +4930,12 @@ public class RichTextBoxCustom : Control
 
         if (double.IsInfinity(availableSize.Width))
         {
-            size.Width = MinWidth;
+            // MinWidth NaN (audit 2026-12-05, équipe 3) : traité
+            // comme 0, jamais propagé en largeur désirée NaN.
+            size.Width = double.IsNaN(MinWidth) ? 0 : MinWidth;
         }
+        if (double.IsNaN(size.Width))
+            size.Width = double.IsNaN(MinWidth) ? 0 : MinWidth;
         return size;
     }
 
@@ -4106,18 +5110,38 @@ public class RichTextBoxCustom : Control
         internal const long MaxImagePixels = 16_000_000;
         internal const int MaxXamlChars = 20_000_000;
 
+        // XamlPackage décompressé (audit B) : le plafond de
+        // 20 000 000 borne le paquet compressé, pas son contenu
+        // décompressé (zip bomb OPC). Total décompressé borné à
+        // ~96 Mo : une image BMP de 16 000 000 pixels fait
+        // ~64 Mo, plus le XAML (20 Mo) et les parties annexes.
+        internal const long MaxXamlPackageDecompressedBytes = 96_000_000;
+
+        // Taille d'affichage maximale d'une image collée, en DIP
+        // (audit B) : le plafond de pixels ne borne pas la taille
+        // d'affichage (DPI mensonger d'un DIB, \picwgoal RTF
+        // géant) et une image de millions de DIP gèle la mise
+        // en page. 4 000 DIP reste très au-delà d'une page.
+        internal const int MaxImageDip = 4000;
+
         internal static PasteDecision Decide(PasteInput input, bool allowXamlPaste)
         {
-            // Texte : UnicodeText prime sur Text quand les deux
-            // sont présents (même contenu, encodage le plus riche).
-            bool textPresent = input.HasUnicodeText || input.HasText;
-            long textChars = input.HasUnicodeText
-                ? input.UnicodeTextChars
-                : input.TextChars;
-            bool textRefused = textPresent
-                && (textChars < 0 || textChars > MaxTextChars);
-            bool keepUnicode = input.HasUnicodeText && !textRefused;
-            bool keepText = input.HasText && !textRefused;
+            // Texte : chaque format texte est jugé sur sa propre
+            // taille (audit B, 2026-12-05). UnicodeText et Text
+            // peuvent diverger (objet hostile, conversion OLE
+            // partielle) : juger les deux sur la seule taille
+            // Unicode retenait un Text géant derrière un Unicode
+            // petit, et refusait un Text petit derrière un Unicode
+            // géant ou illisible. PreferredFormat garde la
+            // priorité Unicode du TextEditor.
+            bool keepUnicode = input.HasUnicodeText
+                && input.UnicodeTextChars >= 0
+                && input.UnicodeTextChars <= MaxTextChars;
+            bool keepText = input.HasText
+                && input.TextChars >= 0
+                && input.TextChars <= MaxTextChars;
+            bool textRefused = (input.HasUnicodeText && !keepUnicode)
+                || (input.HasText && !keepText);
 
             bool rtfRefused = input.HasRtf
                 && (input.RtfChars < 0 || input.RtfChars > MaxRtfChars);
@@ -4162,6 +5186,513 @@ public class RichTextBoxCustom : Control
         }
 
         /// <summary>
+        /// Vrai si déléguer le collage au TextEditor peut
+        /// ressusciter un format refusé (audit B, 2026-12-05) :
+        /// PasteContentData de WPF, quand le format appliqué
+        /// échoue, revient à l'objet SOURCE
+        /// (dataObjectToApply = dataObject) et essaie les formats
+        /// suivants dans l'ordre XamlPackage, Xaml, RTF,
+        /// UnicodeText, Text. Un format présent mais non retenu
+        /// situé après le format préféré dans cette chaîne peut
+        /// donc passer sans plafond (RTF malformé + texte géant :
+        /// le repli colle le texte géant). L'appelant insère
+        /// alors lui-même depuis la charge assainie
+        /// (Selection.Load), sans jamais passer l'objet source
+        /// au TextEditor.
+        /// </summary>
+        internal static bool RepliRisque(PasteInput input, PasteDecision decision)
+        {
+            bool texteRefuse = (input.HasUnicodeText && !decision.KeepUnicodeText)
+                || (input.HasText && !decision.KeepText);
+            bool rtfRefuse = input.HasRtf && !decision.KeepRtf;
+            bool xamlRefuse = input.HasXaml && !decision.KeepXaml;
+            string prefere = PreferredFormat(decision);
+            if (prefere == "XamlPackage") return xamlRefuse || rtfRefuse || texteRefuse;
+            if (prefere == "Xaml") return rtfRefuse || texteRefuse;
+            if (prefere == "Rich Text Format") return texteRefuse;
+            return false;
+        }
+
+        /// <summary>
+        /// Vrai si le RTF contient un champ INCLUDEPICTURE
+        /// (audit B) : le convertisseur RTF de WPF remplace
+        /// alors l'UriSource de l'image par l'URI http du champ
+        /// (RtfToXamlReader.GetIncludePictureUri) et le
+        /// BitmapImage OnLoad télécharge l'image distante dès
+        /// le collage (requête réseau vers le serveur de
+        /// l'émetteur, sans clic). Le RTF concerné est refusé,
+        /// avec repli sur le texte brut. La recherche se fait
+        /// sur le RTF normalisé (échappements \'xx et \uN
+        /// décodés, mots de contrôle et accolades retirés) :
+        /// le convertisseur concatène les nœuds texte décodés,
+        /// un scan du texte brut serait contournable.
+        /// </summary>
+        internal static bool RtfContientIncludePicture(string rtf)
+        {
+            string normalise = NormaliserRtfPourRecherche(rtf);
+            return normalise.Contains("INCLUDEPICTURE", StringComparison.Ordinal);
+        }
+
+        private static string NormaliserRtfPourRecherche(string rtf)
+        {
+            var sb = new System.Text.StringBuilder(rtf.Length);
+            int sautUnicode = 1;
+            int i = 0;
+            while (i < rtf.Length)
+            {
+                char c = rtf[i];
+                if (c == '{' || c == '}')
+                {
+                    i++;
+                    continue;
+                }
+                if (c != '\\')
+                {
+                    sb.Append(c);
+                    i++;
+                    continue;
+                }
+                if (i + 1 >= rtf.Length) break;
+                char suivant = rtf[i + 1];
+                if (suivant == '\'' && i + 3 < rtf.Length
+                    && EstHex(rtf[i + 2]) && EstHex(rtf[i + 3]))
+                {
+                    sb.Append((char)(ValeurHex(rtf[i + 2]) * 16 + ValeurHex(rtf[i + 3])));
+                    i += 4;
+                    continue;
+                }
+                if (suivant == '\\' || suivant == '{' || suivant == '}')
+                {
+                    sb.Append(suivant);
+                    i += 2;
+                    continue;
+                }
+                if (!EstLettre(suivant))
+                {
+                    i += 2;
+                    continue;
+                }
+                int debutMot = i + 1;
+                int j = debutMot;
+                while (j < rtf.Length && EstLettre(rtf[j])) j++;
+                string mot = rtf.Substring(debutMot, j - debutMot);
+                int k = j;
+                bool negatif = false;
+                if (k < rtf.Length && rtf[k] == '-')
+                {
+                    negatif = true;
+                    k++;
+                }
+                long parametre = 0;
+                bool aParametre = false;
+                while (k < rtf.Length && rtf[k] >= '0' && rtf[k] <= '9')
+                {
+                    parametre = parametre * 10 + (rtf[k] - '0');
+                    if (parametre > 1_000_000) parametre = 1_000_001;
+                    aParametre = true;
+                    k++;
+                }
+                if (k < rtf.Length && rtf[k] == ' ') k++;
+                if (mot == "uc" && aParametre)
+                {
+                    sautUnicode = (int)Math.Min(parametre, 10);
+                }
+                else if (mot == "u" && aParametre)
+                {
+                    long code = negatif ? parametre + 65536 : parametre;
+                    sb.Append((char)(code & 0xFFFF));
+                    int sauts = sautUnicode;
+                    while (sauts > 0 && k < rtf.Length)
+                    {
+                        if (rtf[k] == '\\' && k + 3 < rtf.Length
+                            && rtf[k + 1] == '\'' && EstHex(rtf[k + 2]) && EstHex(rtf[k + 3]))
+                        {
+                            k += 4;
+                            sauts--;
+                        }
+                        else if (rtf[k] != '\\' && rtf[k] != '{' && rtf[k] != '}')
+                        {
+                            k++;
+                            sauts--;
+                        }
+                        else
+                        {
+                            break;
+                        }
+                    }
+                }
+                i = k;
+            }
+            return sb.ToString();
+        }
+
+        private static bool EstLettre(char c)
+            => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+
+        private static bool EstHex(char c)
+            => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+
+        private static int ValeurHex(char c)
+            => c <= '9' ? c - '0' : (c <= 'F' ? c - 'A' + 10 : c - 'a' + 10);
+
+        /// <summary>
+        /// Vrai si toutes les images \pict du RTF respectent le
+        /// plafond de pixels, cumulées (audit B) : le plafond
+        /// Bitmap ne couvrait pas les images RTF, décodées par
+        /// WIC/GDI+ dès le collage (PNG/JPEG compressés à
+        /// dimensions géantes, WMF rendu par GDI+). Les
+        /// dimensions sont lues dans les en-têtes (PNG IHDR,
+        /// JPEG SOF, WMF placeable, DIB, EMF) avant tout
+        /// décodage ; un \pict sans format explicite vaut
+        /// métafichier par défaut RTF. Un
+        /// en-tête illisible, un WMF non placeable (dimensions
+        /// non bornables sans le rendre) ou un cumul au-delà
+        /// du plafond refusent le RTF (repli texte). Les
+        /// images \shppict, filtrées par le convertisseur de
+        /// WPF (picture redondante de Word), ne comptent pas.
+        /// </summary>
+        internal static bool RtfImagesDansPlafond(string rtf)
+        {
+            long totalPixels = 0;
+            // Pile de groupes : [0] = groupe racine implicite.
+            var pile = new System.Collections.Generic.List<GroupeRtf> { new GroupeRtf() };
+            int i = 0;
+            while (i < rtf.Length)
+            {
+                char c = rtf[i];
+                GroupeRtf courant = pile[pile.Count - 1];
+                if (c == '{')
+                {
+                    pile.Add(new GroupeRtf());
+                    i++;
+                    continue;
+                }
+                if (c == '}')
+                {
+                    if (pile.Count > 1)
+                    {
+                        if (!EvaluerPict(courant, ref totalPixels)) return false;
+                        pile.RemoveAt(pile.Count - 1);
+                    }
+                    i++;
+                    continue;
+                }
+                if (c == '\\')
+                {
+                    if (!LireMotControle(rtf, ref i, out string mot, out long parametre, out bool aParametre))
+                        continue;
+                    if (mot == "shppict") courant.ShpPict = true;
+                    else if (mot == "shpinst") courant.ShpInst = true;
+                    else if (mot == "pict")
+                    {
+                        GroupeRtf parent = pile.Count > 1 ? pile[pile.Count - 2] : courant;
+                        courant.Pict = true;
+                        courant.PictFiltre = parent.ShpPict || parent.ShpInst;
+                    }
+                    else if (courant.Pict && !courant.PictFiltre)
+                    {
+                        if (mot == "pngblip") courant.Format = 1;
+                        else if (mot == "jpegblip") courant.Format = 2;
+                        else if (mot == "wmetafile") courant.Format = 3;
+                        else if (mot == "dibitmap" || mot == "wbitmap") courant.Format = 4;
+                        else if (mot == "emfblip") courant.Format = 5;
+                        else if (mot == "bin" && aParametre)
+                        {
+                            long restant = parametre;
+                            while (restant > 0 && i < rtf.Length)
+                            {
+                                AjouterOctetImage(courant, (byte)rtf[i]);
+                                i++;
+                                restant--;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (courant.Pict && !courant.PictFiltre && EstHex(c))
+                {
+                    if (courant.Nibble < 0)
+                    {
+                        courant.Nibble = ValeurHex(c);
+                    }
+                    else
+                    {
+                        AjouterOctetImage(courant, (byte)(courant.Nibble * 16 + ValeurHex(c)));
+                        courant.Nibble = -1;
+                    }
+                }
+                i++;
+            }
+            foreach (GroupeRtf groupe in pile)
+            {
+                if (!EvaluerPict(groupe, ref totalPixels)) return false;
+            }
+            return true;
+        }
+
+        private sealed class GroupeRtf
+        {
+            public bool ShpPict;
+            public bool ShpInst;
+            public bool Pict;
+            public bool PictFiltre;
+            public int Format; // 0 inconnu, 1 PNG, 2 JPEG, 3 WMF
+            public int Nibble = -1;
+            public bool Tronque;
+            public readonly System.Collections.Generic.List<byte> Octets = new();
+        }
+
+        private static void AjouterOctetImage(GroupeRtf groupe, byte octet)
+        {
+            // Les en-têtes PNG/JPEG/WMF vivent au début ; 4 Mo
+            // suffisent largement (un SOF JPEG après segments
+            // APP géants reste borné par la taille des segments).
+            if (groupe.Octets.Count < 4_000_000) groupe.Octets.Add(octet);
+            else groupe.Tronque = true;
+        }
+
+        private static bool EvaluerPict(GroupeRtf groupe, ref long totalPixels)
+        {
+            if (!groupe.Pict || groupe.PictFiltre) return true;
+            // Échec fermé (décision D2, 2026-12-05) : un \pict
+            // sans format explicite vaut métafichier par défaut
+            // RTF et passe par l'en-tête placeable ; aucun
+            // format ne contourne le plafond pixels.
+            long pixels;
+            if (groupe.Format == 1) pixels = PixelsPng(groupe.Octets);
+            else if (groupe.Format == 2) pixels = PixelsJpeg(groupe.Octets);
+            else if (groupe.Format == 4) pixels = PixelsDib(groupe.Octets);
+            else if (groupe.Format == 5) pixels = PixelsEmf(groupe.Octets);
+            else pixels = PixelsWmf(groupe.Octets);
+            if (pixels < 0) return false;
+            totalPixels += pixels;
+            return totalPixels <= MaxImagePixels;
+        }
+
+        private static long PixelsDib(System.Collections.Generic.List<byte> o)
+        {
+            // BITMAPINFOHEADER (>= 40 octets) : largeur int32
+            // à 4, hauteur int32 à 8 (négative = top-down).
+            // BITMAPCOREHEADER (12 octets) : int16 à 4 et 6.
+            if (o.Count < 12) return -1;
+            long tailleEntete = (long)o[0] | ((long)o[1] << 8) | ((long)o[2] << 16) | ((long)o[3] << 24);
+            long largeur, hauteur;
+            if (tailleEntete == 12)
+            {
+                largeur = o[4] | (o[5] << 8);
+                hauteur = o[6] | (o[7] << 8);
+            }
+            else if (tailleEntete >= 40)
+            {
+                largeur = (int)((long)o[4] | ((long)o[5] << 8) | ((long)o[6] << 16) | ((long)o[7] << 24));
+                hauteur = (int)((long)o[8] | ((long)o[9] << 8) | ((long)o[10] << 16) | ((long)o[11] << 24));
+                if (largeur < 0) largeur = -largeur;
+                if (hauteur < 0) hauteur = -hauteur;
+            }
+            else return -1;
+            if (largeur <= 0 || hauteur <= 0) return -1;
+            return largeur * hauteur;
+        }
+
+        private static long PixelsEmf(System.Collections.Generic.List<byte> o)
+        {
+            // En-tête EMF (88 octets) : iType = 1 à 0,
+            // rclBounds (unités device) à 8, rclFrame
+            // (0,01 mm) à 24. Les pixels de rendu viennent de
+            // rclFrame ; repli sur rclBounds si le cadre est
+            // dégénéré. En-tête illisible : refus.
+            if (o.Count < 40) return -1;
+            long type = (long)o[0] | ((long)o[1] << 8) | ((long)o[2] << 16) | ((long)o[3] << 24);
+            if (type != 1) return -1;
+            long LireI32(int pos) =>
+                (int)((long)o[pos] | ((long)o[pos + 1] << 8) | ((long)o[pos + 2] << 16) | ((long)o[pos + 3] << 24));
+            double largeurDip = (LireI32(32) - LireI32(24)) / 100.0 * 96.0 / 25.4;
+            double hauteurDip = (LireI32(36) - LireI32(28)) / 100.0 * 96.0 / 25.4;
+            if (largeurDip <= 0 || hauteurDip <= 0)
+            {
+                largeurDip = LireI32(16) - LireI32(8) + 1;
+                hauteurDip = LireI32(20) - LireI32(12) + 1;
+            }
+            if (largeurDip <= 0 || hauteurDip <= 0) return -1;
+            return (long)Math.Ceiling(largeurDip) * (long)Math.Ceiling(hauteurDip);
+        }
+
+        private static long PixelsPng(System.Collections.Generic.List<byte> o)
+        {
+            if (o.Count < 24) return -1;
+            if (o[0] != 0x89 || o[1] != 0x50 || o[2] != 0x4E || o[3] != 0x47
+                || o[4] != 0x0D || o[5] != 0x0A || o[6] != 0x1A || o[7] != 0x0A)
+                return -1;
+            if (o[12] != (byte)'I' || o[13] != (byte)'H' || o[14] != (byte)'D' || o[15] != (byte)'R')
+                return -1;
+            long largeur = ((long)o[16] << 24) | ((long)o[17] << 16) | ((long)o[18] << 8) | o[19];
+            long hauteur = ((long)o[20] << 24) | ((long)o[21] << 16) | ((long)o[22] << 8) | o[23];
+            if (largeur <= 0 || hauteur <= 0) return -1;
+            return largeur * hauteur;
+        }
+
+        private static long PixelsJpeg(System.Collections.Generic.List<byte> o)
+        {
+            if (o.Count < 4 || o[0] != 0xFF || o[1] != 0xD8) return -1;
+            int pos = 2;
+            while (pos + 3 < o.Count)
+            {
+                if (o[pos] != 0xFF) return -1;
+                int marqueurPos = pos + 1;
+                while (marqueurPos < o.Count && o[marqueurPos] == 0xFF) marqueurPos++;
+                if (marqueurPos >= o.Count) return -1;
+                byte marqueur = o[marqueurPos];
+                if (marqueur == 0xD9 || marqueur == 0xDA) return -1;
+                if (marqueur >= 0xD0 && marqueur <= 0xD8)
+                {
+                    pos = marqueurPos + 1;
+                    continue;
+                }
+                if (marqueurPos + 2 >= o.Count) return -1;
+                int longueur = (o[marqueurPos + 1] << 8) | o[marqueurPos + 2];
+                if (longueur < 2) return -1;
+                bool sof = marqueur == 0xC0 || marqueur == 0xC1 || marqueur == 0xC2
+                    || marqueur == 0xC3 || marqueur == 0xC5 || marqueur == 0xC6
+                    || marqueur == 0xC7 || marqueur == 0xC9 || marqueur == 0xCA
+                    || marqueur == 0xCB || marqueur == 0xCD || marqueur == 0xCE
+                    || marqueur == 0xCF;
+                if (sof)
+                {
+                    if (marqueurPos + 7 >= o.Count) return -1;
+                    long hauteur = (o[marqueurPos + 4] << 8) | o[marqueurPos + 5];
+                    long largeur = (o[marqueurPos + 6] << 8) | o[marqueurPos + 7];
+                    if (largeur <= 0 || hauteur <= 0) return -1;
+                    return largeur * hauteur;
+                }
+                pos = marqueurPos + 1 + longueur;
+            }
+            return -1;
+        }
+
+        private static long PixelsWmf(System.Collections.Generic.List<byte> o)
+        {
+            // En-tête placeable (APM) seulement : ses bornes
+            // donnent la taille de rendu GDI+. Sans lui, la
+            // taille ne se borne pas sans rendre le métafichier.
+            if (o.Count < 22) return -1;
+            if (o[0] != 0xD7 || o[1] != 0xCD || o[2] != 0xC6 || o[3] != 0x9A) return -1;
+            int gauche = (short)(o[6] | (o[7] << 8));
+            int haut = (short)(o[8] | (o[9] << 8));
+            int droite = (short)(o[10] | (o[11] << 8));
+            int bas = (short)(o[12] | (o[13] << 8));
+            int pouce = o[14] | (o[15] << 8);
+            if (pouce <= 0) return -1;
+            double largeurDip = (droite - gauche) * 96.0 / pouce;
+            double hauteurDip = (bas - haut) * 96.0 / pouce;
+            if (largeurDip <= 0 || hauteurDip <= 0) return -1;
+            return (long)Math.Ceiling(largeurDip) * (long)Math.Ceiling(hauteurDip);
+        }
+
+        private static bool LireMotControle(
+            string rtf, ref int i, out string mot, out long parametre, out bool aParametre)
+        {
+            mot = string.Empty;
+            parametre = 0;
+            aParametre = false;
+            if (i + 1 >= rtf.Length)
+            {
+                i = rtf.Length;
+                return false;
+            }
+            char suivant = rtf[i + 1];
+            if (suivant == '\'' )
+            {
+                i = Math.Min(i + 4, rtf.Length);
+                return false;
+            }
+            if (!EstLettre(suivant))
+            {
+                i += 2;
+                return false;
+            }
+            int debutMot = i + 1;
+            int j = debutMot;
+            while (j < rtf.Length && EstLettre(rtf[j])) j++;
+            mot = rtf.Substring(debutMot, j - debutMot);
+            int k = j;
+            bool negatif = false;
+            if (k < rtf.Length && rtf[k] == '-')
+            {
+                negatif = true;
+                k++;
+            }
+            while (k < rtf.Length && rtf[k] >= '0' && rtf[k] <= '9')
+            {
+                parametre = parametre * 10 + (rtf[k] - '0');
+                if (parametre > 1_000_000_000) parametre = 1_000_000_001;
+                aParametre = true;
+                k++;
+            }
+            if (negatif) parametre = -parametre;
+            if (k < rtf.Length && rtf[k] == ' ') k++;
+            i = k;
+            return true;
+        }
+
+        /// <summary>
+        /// Borne la taille d'affichage des images RTF
+        /// (audit B) : \picwgoal/\pichgoal (twips) plafonnés à
+        /// MaxImageDip (4 000 DIP = 60 000 twips) et
+        /// \picscalex/\picscaley à 100. Sans cela, une image
+        /// de quelques pixels affichée à des millions de DIP
+        /// gèle la mise en page malgré le plafond de pixels.
+        /// Les données \bin sont recopiées telles quelles
+        /// (un remplacement dans les octets binaires
+        /// corromprait l'image).
+        /// </summary>
+        internal static string ClamperDimensionsRtf(string rtf)
+        {
+            var sb = new System.Text.StringBuilder(rtf.Length);
+            int i = 0;
+            while (i < rtf.Length)
+            {
+                char c = rtf[i];
+                if (c != '\\')
+                {
+                    sb.Append(c);
+                    i++;
+                    continue;
+                }
+                int debut = i;
+                if (!LireMotControle(rtf, ref i, out string mot, out long parametre, out bool aParametre))
+                {
+                    sb.Append(rtf, debut, i - debut);
+                    continue;
+                }
+                if (mot == "bin" && aParametre)
+                {
+                    sb.Append(rtf, debut, i - debut);
+                    long restant = parametre;
+                    while (restant > 0 && i < rtf.Length)
+                    {
+                        sb.Append(rtf[i]);
+                        i++;
+                        restant--;
+                    }
+                    continue;
+                }
+                if (aParametre && (mot == "picwgoal" || mot == "pichgoal") && parametre > MaxImageDip * 15)
+                {
+                    sb.Append('\\').Append(mot).Append(MaxImageDip * 15).Append(' ');
+                }
+                else if (aParametre && (mot == "picscalex" || mot == "picscaley") && parametre > 100)
+                {
+                    sb.Append('\\').Append(mot).Append(100).Append(' ');
+                }
+                else
+                {
+                    sb.Append(rtf, debut, i - debut);
+                }
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>
         /// Format à appliquer dans l'objet assaini, dans l'ordre de
         /// préférence du TextEditor de base (XamlPackage, Xaml,
         /// RTF, image, texte Unicode, texte). Les littéraux
@@ -4203,11 +5734,21 @@ public class RichTextBoxCustom : Control
     {
         // Pasting bouillonne : un collage dans un TextBoxBase
         // imbriqué (contrôle d'un Document externe) traverse ce
-        // handler. Son TextEditor ne lit que du texte (aucun
-        // XAML instanciable) : on n'y applique que le plafond de
-        // texte, sans toucher à son objet ni à son format.
+        // handler. Un TextBox imbriqué ne lit que du texte :
+        // plafond de texte seul. Un RichTextBox imbriqué a le
+        // même TextEditor riche que l'éditeur principal : il
+        // appliquerait Xaml/XamlPackage/RTF sans plafond si on
+        // ne bornait que le texte (audit B, 2026-12-05 — le
+        // commentaire d'origine supposait à tort « texte
+        // seulement » pour tout TextBoxBase). Il reçoit donc
+        // la politique complète.
         if (e.Source is TextBoxBase boite && boite != _innerBox)
         {
+            if (boite is Controls.RichTextBox boiteRiche)
+            {
+                AppliquerPolitiqueCollage(e, boiteRiche);
+                return;
+            }
             string? texte = LireTexteBrut(e.DataObject);
             if (texte == null || texte.Length > PastePolicy.MaxTextChars)
             {
@@ -4215,6 +5756,12 @@ public class RichTextBoxCustom : Control
             }
             return;
         }
+        if (_innerBox != null) AppliquerPolitiqueCollage(e, _innerBox);
+    }
+
+    private void AppliquerPolitiqueCollage(
+        DataObjectPastingEventArgs e, Controls.RichTextBox cible)
+    {
         try
         {
             PasteInput input = LireCollage(
@@ -4223,9 +5770,11 @@ public class RichTextBoxCustom : Control
             if (decision.Action == PasteAction.Reject)
             {
                 e.CancelCommand();
+                return;
             }
-            else if (decision.KeepBitmap && payload.Bitmap != null
-                && PastePolicy.PreferredFormat(decision) == DataFormats.Bitmap)
+            string formatPrefere = PastePolicy.PreferredFormat(decision);
+            if (decision.KeepBitmap && payload.Bitmap != null
+                && formatPrefere == DataFormats.Bitmap)
             {
                 // Image seule retenue : insertion directe plutôt
                 // que le chemin natif Bitmap -> XamlPackage ->
@@ -4233,20 +5782,61 @@ public class RichTextBoxCustom : Control
                 // presse-papiers natif (SEC-23, rounds 1-3 :
                 // image lisible, aucun conteneur inséré, aucune
                 // erreur). Même résultat que le natif (un
-                // InlineUIContainer/Image à la taille DIP de
-                // l'image), un seul bloc d'annulation, politique
-                // inchangée.
+                // InlineUIContainer/Image), un seul bloc
+                // d'annulation, politique inchangée.
                 e.CancelCommand();
-                InsererImageCollee(payload.Bitmap);
+                InsererImageCollee(cible, payload.Bitmap);
+                return;
             }
-            else if (decision.Action == PasteAction.PasteSanitized)
+            if (PastePolicy.RepliRisque(input, decision))
             {
-                e.DataObject = ConstruireAssaini(payload, decision);
-                e.FormatToApply = PastePolicy.PreferredFormat(decision);
+                // Le repli natif de PasteContentData reviendrait
+                // à l'objet source et ressusciterait un format
+                // refusé (audit B) : insertion manuelle depuis
+                // la charge assainie mesurée, même chaîne de
+                // repli (XamlPackage, Xaml, RTF, texte, image)
+                // mais sans jamais relire la source.
+                e.CancelCommand();
+                // Plafond de texte (audit 2026-12-05, équipe 3) :
+                // un RTF/XAML gardé peut insérer plus de texte
+                // que le plafond de texte (20M source vs 10M
+                // texte) — mesurer et annuler si dépassé.
+                int avantManuel = LongueurTexteCible(cible);
+                int supprimesManuel = cible.Selection.Text.Length;
+                InsererColleAssaini(cible, payload, decision);
+                if (LongueurTexteCible(cible) - avantManuel + supprimesManuel
+                    > PastePolicy.MaxTextChars && cible.CanUndo)
+                {
+                    cible.Undo();
+                }
+                return;
             }
-            // PasteAsIs : objet et format d'origine inchangés
-            // (comportement de base, aucun XAML présent ou
-            // AllowXamlPaste sans dépassement).
+            // Toujours reconstruire (audit B) : même sans format
+            // écarté, l'objet d'origine ne passe plus tel quel.
+            // Le TextEditor relisait la source (presse-papiers
+            // OLE à rendu différé, presse-papiers remplacé entre
+            // la lecture et le collage) sans repasser par les
+            // plafonds. La reconstruction contient exactement
+            // les formats retenus, déjà matérialisés et mesurés ;
+            // pour l'éditeur, le résultat est celui de la base.
+            bool formatRiche = formatPrefere == DataFormats.XamlPackage
+                || formatPrefere == DataFormats.Xaml
+                || formatPrefere == DataFormats.Rtf;
+            TextPointer? debut = formatRiche
+                ? cible.Selection.Start.GetPositionAtOffset(0, LogicalDirection.Backward)
+                : null;
+            TextPointer? fin = formatRiche
+                ? cible.Selection.End.GetPositionAtOffset(0, LogicalDirection.Forward)
+                : null;
+            int avantNatif = formatRiche ? LongueurTexteCible(cible) : 0;
+            int supprimesNatif = formatRiche ? cible.Selection.Text.Length : 0;
+            e.DataObject = ConstruireAssaini(payload, decision);
+            e.FormatToApply = formatPrefere;
+            if (debut != null && fin != null)
+            {
+                PlanifierClampImages(cible, debut, fin);
+                PlanifierMesureCollage(cible, avantNatif, supprimesNatif);
+            }
         }
         catch (Exception)
         {
@@ -4256,12 +5846,228 @@ public class RichTextBoxCustom : Control
         }
     }
 
+    private static int LongueurTexteCible(Controls.RichTextBox cible)
+        => new TextRange(cible.Document.ContentStart, cible.Document.ContentEnd).Text.Length;
+
+    // Mesure différée du texte inséré par le collage natif
+    // reconstruit (audit 2026-12-05, équipe 3) : un RTF/XAML
+    // gardé peut insérer plus de texte que le plafond de texte.
+    // Annulation seulement si le dépassement est constaté et
+    // qu'aucune frappe intercalée n'a pu créer une autre unité
+    // (le dépassement reste borné par les plafonds RTF/XAML).
+    private void PlanifierMesureCollage(Controls.RichTextBox cible, int avant, int supprimes)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            try
+            {
+                int insere = LongueurTexteCible(cible) - avant + supprimes;
+                if (insere > PastePolicy.MaxTextChars
+                    && insere <= PastePolicy.MaxRtfChars && cible.CanUndo)
+                {
+                    cible.Undo();
+                }
+            }
+            catch (Exception)
+            {
+                // Mesure impossible : le collage reste borné par
+                // les plafonds RTF/XAML, jamais de crash différé.
+            }
+        }));
+    }
+
+    // Insertion manuelle d'un collage assaini (repli risqué) :
+    // même chaîne que PasteContentData de WPF, mais chaque
+    // format vient de la charge déjà mesurée. Selection.Load
+    // charge l'élément avant de remplacer la sélection (un
+    // échec laisse le document intact, le format suivant est
+    // essayé). Le bloc de changement de l'appelant (Paste ou
+    // dépôt) groupe l'annulation ; le curseur finit après le
+    // contenu inséré, comme le collage natif.
+    private static void InsererColleAssaini(
+        Controls.RichTextBox cible, PastePayload payload, PasteDecision decision)
+    {
+        bool insere = false;
+        if (decision.KeepXamlPackage && payload.XamlPackage != null)
+        {
+            insere = EssayerCharger(cible,
+                new System.IO.MemoryStream(payload.XamlPackage),
+                DataFormats.XamlPackage);
+        }
+        if (!insere && decision.KeepXaml && payload.Xaml != null)
+        {
+            // Jamais Selection.Load(Xaml) : TextRange.Xml charge
+            // avec le lecteur XAML NON restrictif
+            // (_useRestrictiveXamlXmlReader faux hors StickyNotes),
+            // alors que PasteXaml de WPF utilise le lecteur
+            // restrictif. Le fragment est emballé en XamlPackage
+            // minimal : LoadElement charge alors en restrictif,
+            // comme le collage natif (audit B).
+            System.IO.MemoryStream? paquet = CreerPaquetDepuisXaml(payload.Xaml);
+            if (paquet != null)
+            {
+                insere = EssayerCharger(cible, paquet, DataFormats.XamlPackage);
+            }
+        }
+        if (!insere && decision.KeepRtf && payload.Rtf != null)
+        {
+            // UTF-8 : StreamReader de TextRange.Load décode en
+            // UTF-8, l'aller-retour rend la chaîne RTF exacte
+            // (Latin1 corromprait les caractères > 127).
+            insere = EssayerCharger(cible,
+                new System.IO.MemoryStream(Encoding.UTF8.GetBytes(payload.Rtf)),
+                DataFormats.Rtf);
+        }
+        if (!insere && decision.KeepUnicodeText && payload.UnicodeText != null)
+        {
+            cible.Selection.Text = payload.UnicodeText;
+            insere = true;
+        }
+        else if (!insere && decision.KeepText && payload.Text != null)
+        {
+            cible.Selection.Text = payload.Text;
+            insere = true;
+        }
+        if (!insere && decision.KeepBitmap && payload.Bitmap != null)
+        {
+            InsererImageCollee(cible, payload.Bitmap);
+            return;
+        }
+        if (insere)
+        {
+            ClamperImagesPlage(cible.Selection.Start, cible.Selection.End);
+            cible.CaretPosition = cible.Selection.End;
+        }
+    }
+
+    // Paquet WPF minimal autour d'un fragment XAML (même
+    // structure que WpfPayload.CreateWpfEntryPart : partie
+    // /Xaml/Document.xaml, type application/vnd.ms-wpf.xaml+xml,
+    // relation d'entrée du paquet). Sert uniquement à charger
+    // le fragment par LoadElement (lecteur restrictif).
+    private static System.IO.MemoryStream? CreerPaquetDepuisXaml(string xaml)
+    {
+        try
+        {
+            var flux = new System.IO.MemoryStream();
+            using (System.IO.Packaging.Package package =
+                System.IO.Packaging.Package.Open(
+                    flux, System.IO.FileMode.Create, System.IO.FileAccess.ReadWrite))
+            {
+                var uriEntree = new Uri("/Xaml/Document.xaml", UriKind.Relative);
+                System.IO.Packaging.PackagePart partie = package.CreatePart(
+                    uriEntree, "application/vnd.ms-wpf.xaml+xml",
+                    System.IO.Packaging.CompressionOption.Normal);
+                package.CreateRelationship(
+                    uriEntree, System.IO.Packaging.TargetMode.Internal,
+                    "http://schemas.microsoft.com/wpf/2005/10/xaml/entry");
+                using System.IO.Stream fluxPartie = partie.GetStream();
+                byte[] octets = Encoding.UTF8.GetBytes(xaml);
+                fluxPartie.Write(octets, 0, octets.Length);
+            }
+            flux.Position = 0;
+            return flux;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static bool EssayerCharger(
+        Controls.RichTextBox cible, System.IO.Stream flux, string format)
+    {
+        try
+        {
+            using (flux)
+            {
+                cible.Selection.Load(flux, format);
+            }
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    // Borne la taille d'affichage des images d'une plage
+    // collée (audit B) : une image de quelques pixels peut
+    // s'afficher à des millions de DIP (DPI mensonger, XAML
+    // Width géant) et geler la mise en page malgré le plafond
+    // de pixels. Planifié après le collage délégué (priorité
+    // Normal, avant le rendu) ; les pointeurs capturés
+    // encadrent le contenu inséré. Un échec (document
+    // remplacé entre-temps) laisse l'image telle quelle.
+    private static void PlanifierClampImages(
+        Controls.RichTextBox cible, TextPointer debut, TextPointer fin)
+    {
+        cible.Dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Normal,
+            new Action(() => ClamperImagesPlage(debut, fin)));
+    }
+
+    private static void ClamperImagesPlage(TextPointer debut, TextPointer fin)
+    {
+        try
+        {
+            TextPointer? pointeur = debut.GetPositionAtOffset(0, LogicalDirection.Forward);
+            while (pointeur != null && pointeur.CompareTo(fin) < 0)
+            {
+                if (pointeur.GetPointerContext(LogicalDirection.Forward)
+                        == TextPointerContext.EmbeddedElement
+                    && pointeur.GetAdjacentElement(LogicalDirection.Forward)
+                        is Controls.Image image)
+                {
+                    ClamperImage(image);
+                }
+                pointeur = pointeur.GetNextContextPosition(LogicalDirection.Forward);
+            }
+        }
+        catch (Exception)
+        {
+            // Plage périmée (document remplacé) : rien à borner.
+        }
+    }
+
+    private static void ClamperImage(Controls.Image image)
+    {
+        double largeur = image.Width;
+        double hauteur = image.Height;
+        if (double.IsNaN(largeur)) largeur = image.Source?.Width ?? double.NaN;
+        if (double.IsNaN(hauteur)) hauteur = image.Source?.Height ?? double.NaN;
+        if (!double.IsFinite(largeur) || !double.IsFinite(hauteur)
+            || largeur <= 0 || hauteur <= 0)
+        {
+            if (image.Source is BitmapSource bitmap)
+            {
+                largeur = bitmap.PixelWidth;
+                hauteur = bitmap.PixelHeight;
+            }
+            else
+            {
+                return;
+            }
+        }
+        double max = Math.Max(largeur, hauteur);
+        if (max <= PastePolicy.MaxImageDip) return;
+        double echelle = PastePolicy.MaxImageDip / max;
+        image.Width = largeur * echelle;
+        image.Height = hauteur * echelle;
+    }
+
     private void Editeur_PreviewDragOver(object sender, DragEventArgs e)
     {
         if (_innerBox == null || sender != _innerBox) return;
-        if (CibleTexteImbriquee(e.OriginalSource, _innerBox)) return;
+        // TextBox imbriqué : son éditeur plain gère le dépôt
+        // (plafond texte au Pasting). RichTextBox imbriqué :
+        // même refus précoce que l'éditeur principal, sinon
+        // son TextEditor efface la source d'un déplacement
+        // interne avant le Pasting qui refuserait (audit B).
+        TextBoxBase? imbriquee = BoiteImbriquee(e.OriginalSource, _innerBox);
+        if (imbriquee != null && imbriquee is not Controls.RichTextBox) return;
         if (_innerBox.IsReadOnly
-            || DecisionDepot(e.Data).Action == PasteAction.Reject)
+            || DecisionDepot(e.Data, complet: false).Action == PasteAction.Reject)
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
@@ -4275,9 +6081,10 @@ public class RichTextBoxCustom : Control
     private void Editeur_PreviewDrop(object sender, DragEventArgs e)
     {
         if (_innerBox == null || sender != _innerBox) return;
-        if (CibleTexteImbriquee(e.OriginalSource, _innerBox)) return;
+        TextBoxBase? imbriquee = BoiteImbriquee(e.OriginalSource, _innerBox);
+        if (imbriquee != null && imbriquee is not Controls.RichTextBox) return;
         if (_innerBox.IsReadOnly
-            || DecisionDepot(e.Data).Action == PasteAction.Reject)
+            || DecisionDepot(e.Data, complet: true).Action == PasteAction.Reject)
         {
             // Refus avant le Drop du TextEditor : il efface la
             // sélection source d'un déplacement interne avant
@@ -4286,42 +6093,182 @@ public class RichTextBoxCustom : Control
             e.Effects = DragDropEffects.None;
             e.Handled = true;
         }
-        _depotObjetCache = null;
     }
 
-    private void Editeur_PreviewDragLeave(object sender, DragEventArgs e)
-        => _depotObjetCache = null;
-
-    // Décision de dépôt mise en cache par objet glissé :
-    // PreviewDragOver se répète à chaque mouvement de souris et
-    // relire les données (rendu différé OLE) à chaque fois
-    // coûterait cher sur un contenu géant.
-    private PasteDecision DecisionDepot(IDataObject? donnees)
+    // Décision de dépôt. Au survol (complet: false), présence
+    // des formats seulement, sans matérialiser les données
+    // (audit B) : PreviewDragOver se répète à chaque mouvement
+    // de souris et GetData sur un objet OLE à rendu différé
+    // forçait la source à rendre un contenu géant (gel au
+    // simple survol, et certaines sources refusent GetData
+    // avant le Drop). Le refus précoce reste honnête pour les
+    // cas décidables sans taille (XAML seul, format inconnu
+    // seul). Au Drop (complet: true), lecture complète et
+    // fraîche : c'est elle qui protège la sélection source
+    // d'un déplacement interne refusé, sans cache périmé.
+    private PasteDecision DecisionDepot(IDataObject? donnees, bool complet)
     {
         if (donnees == null)
         {
             return PastePolicy.Decide(default, AllowXamlPaste);
         }
-        if (ReferenceEquals(donnees, _depotObjetCache)
-            && _depotAutoriseCache == AllowXamlPaste)
-        {
-            return _depotDecisionCache;
-        }
-        PasteDecision decision;
         try
         {
-            PasteInput input = LireCollage(donnees, AllowXamlPaste, out _);
-            decision = PastePolicy.Decide(input, AllowXamlPaste);
+            PasteInput input = complet
+                ? LireCollage(donnees, AllowXamlPaste, out _)
+                : LirePresence(donnees, AllowXamlPaste);
+            return PastePolicy.Decide(input, AllowXamlPaste);
         }
         catch (Exception)
         {
             // Échec fermé : dépôt refusé (curseur « interdit »).
-            decision = PastePolicy.Decide(default, AllowXamlPaste);
+            return PastePolicy.Decide(default, AllowXamlPaste);
         }
-        _depotObjetCache = donnees;
-        _depotAutoriseCache = AllowXamlPaste;
-        _depotDecisionCache = decision;
-        return decision;
+    }
+
+    // Sonde légère de dépôt (audit B présence seule ; tailles
+    // réelles audit 2026-12-05, équipe 3) : PreviewDragOver se
+    // répète à chaque mouvement — présence des formats et
+    // tailles sans conversion lourde (pas d'encodage PNG GDI) ;
+    // la lecture complète (LireCollage) ne sert qu'au Pasting et
+    // au Drop complet. Les tailles texte/RTF/XAML sont exactes
+    // (longueurs), les dimensions image viennent du
+    // BitmapSource, de System.Drawing par réflexion ou de
+    // l'en-tête DIB, sans décodage : le curseur au survol est
+    // honnête aussi pour les contenus hors plafond.
+    private static PasteInput LirePresence(IDataObject source, bool allowXamlPaste)
+    {
+        bool hasUnicode = EstPresent(source, DataFormats.UnicodeText);
+        bool hasText = EstPresent(source, DataFormats.Text);
+        bool hasRtf = EstPresent(source, DataFormats.Rtf);
+        bool hasBitmap = EstPresent(source, DataFormats.Bitmap)
+            || EstPresent(source, "DeviceIndependentBitmap")
+            || EstPresent(source, "System.Drawing.Bitmap");
+        bool hasXaml = EstPresent(source, DataFormats.Xaml);
+        bool hasXamlPackage = EstPresent(source, DataFormats.XamlPackage);
+        bool hasOther = AFormatsInconnus(source);
+
+        long unicodeChars = -1;
+        if (hasUnicode && LireDonnee(source, DataFormats.UnicodeText) is string unicode)
+            unicodeChars = unicode.Length;
+        long textChars = -1;
+        if (hasText && LireDonnee(source, DataFormats.Text) is string texte)
+            textChars = texte.Length;
+        long rtfChars = -1;
+        if (hasRtf)
+        {
+            string? rtf = LireRtf(LireDonnee(source, DataFormats.Rtf));
+            if (rtf != null)
+            {
+                rtfChars = rtf.Length;
+                if (PastePolicy.RtfContientIncludePicture(rtf)
+                    || !PastePolicy.RtfImagesDansPlafond(rtf)
+                    || (!allowXamlPaste && RtfContientObjet(rtf)))
+                    rtfChars = -1;
+            }
+        }
+        long bitmapPixels = -1;
+        if (hasBitmap)
+        {
+            bitmapPixels = DimensionsImageSonde(LireDonnee(source, DataFormats.Bitmap));
+            if (bitmapPixels < 0)
+                bitmapPixels = DimensionsImageSonde(LireDonnee(source, "DeviceIndependentBitmap"));
+            if (bitmapPixels < 0)
+                bitmapPixels = DimensionsImageSonde(LireDonnee(source, "System.Drawing.Bitmap"));
+            if (bitmapPixels < 0 && source is DataObject objetImage)
+            {
+                try
+                {
+                    BitmapSource? image = objetImage.GetImage();
+                    if (image != null)
+                        bitmapPixels = (long)image.PixelWidth * image.PixelHeight;
+                }
+                catch (Exception) { bitmapPixels = -1; }
+            }
+        }
+        long xamlChars = -1;
+        if (hasXaml && allowXamlPaste
+            && LireDonnee(source, DataFormats.Xaml) is string xaml)
+            xamlChars = xaml.Length;
+        long xamlPackageBytes = -1;
+        if (hasXamlPackage && allowXamlPaste)
+            LireXamlPackage(LireDonnee(source, DataFormats.XamlPackage), out xamlPackageBytes);
+
+        return new PasteInput(
+            hasUnicode, unicodeChars,
+            hasText, textChars,
+            hasRtf, rtfChars,
+            hasBitmap, bitmapPixels,
+            hasXaml, xamlChars,
+            hasXamlPackage, xamlPackageBytes,
+            hasOther);
+    }
+
+    private static long DimensionsImageSonde(object? donnee)
+    {
+        if (donnee is BitmapSource source)
+        {
+            try { return (long)source.PixelWidth * source.PixelHeight; }
+            catch (Exception) { return -1; }
+        }
+        if (donnee is byte[] octets) return DimensionsDib(octets);
+        if (donnee is Stream flux) return DimensionsDibFlux(flux);
+        if (donnee == null) return -1;
+        Type type = donnee.GetType();
+        if (type.FullName != "System.Drawing.Bitmap"
+            && type.FullName != "System.Drawing.Image")
+            return -1;
+        try
+        {
+            int largeur = (int)(type.GetProperty("Width")?.GetValue(donnee) ?? 0);
+            int hauteur = (int)(type.GetProperty("Height")?.GetValue(donnee) ?? 0);
+            return largeur > 0 && hauteur > 0 ? (long)largeur * hauteur : -1;
+        }
+        catch (Exception) { return -1; }
+    }
+
+    // Dimensions d'un DIB depuis son en-tête (BITMAPINFOHEADER :
+    // largeur/hauteur int32 aux octets 4/8 ; BITMAPCOREHEADER :
+    // uint16 aux octets 4/6), sans décodage.
+    private static long DimensionsDib(byte[] octets)
+    {
+        if (octets.Length < 12) return -1;
+        int tailleEntete = BitConverter.ToInt32(octets, 0);
+        if (tailleEntete >= 40)
+        {
+            int largeur = BitConverter.ToInt32(octets, 4);
+            int hauteur = Math.Abs(BitConverter.ToInt32(octets, 8));
+            return largeur > 0 && hauteur > 0 ? (long)largeur * hauteur : -1;
+        }
+        if (tailleEntete == 12)
+        {
+            int largeur = BitConverter.ToUInt16(octets, 4);
+            int hauteur = BitConverter.ToUInt16(octets, 6);
+            return largeur > 0 && hauteur > 0 ? (long)largeur * hauteur : -1;
+        }
+        return -1;
+    }
+
+    private static long DimensionsDibFlux(Stream flux)
+    {
+        // Flux non repositionnable : ne pas le consommer, la
+        // lecture complète au Pasting décidera.
+        if (!flux.CanSeek) return -1;
+        try
+        {
+            long position = flux.Position;
+            byte[] entete = new byte[16];
+            int lu = 0;
+            while (lu < entete.Length)
+            {
+                int n = flux.Read(entete, lu, entete.Length - lu);
+                if (n <= 0) break;
+                lu += n;
+            }
+            flux.Position = position;
+            return lu >= 12 ? DimensionsDib(entete) : -1;
+        }
+        catch (Exception) { return -1; }
     }
 
     // Aperçu Markdown : lecture seule (IsReadOnly dans le
@@ -4336,14 +6283,16 @@ public class RichTextBoxCustom : Control
         // (TextBox imbriqué) : son propre handler
         // (EditeurBloc_Pasting) borne le texte, on ne l'annule
         // pas ici.
-        if (e.Source is TextBoxBase boite && boite != _previewBox) return;
+        if (e.Source is TextBoxBase boite && boite != _previewBox
+            && boite is not Controls.RichTextBox) return;
         e.CancelCommand();
     }
 
     private void Apercu_PreviewDragOver(object sender, DragEventArgs e)
     {
         if (_previewBox == null || sender != _previewBox) return;
-        if (CibleTexteImbriquee(e.OriginalSource, _previewBox)) return;
+        TextBoxBase? imbriquee = BoiteImbriquee(e.OriginalSource, _previewBox);
+        if (imbriquee != null && imbriquee is not Controls.RichTextBox) return;
         e.Effects = DragDropEffects.None;
         e.Handled = true;
     }
@@ -4351,7 +6300,8 @@ public class RichTextBoxCustom : Control
     private void Apercu_PreviewDrop(object sender, DragEventArgs e)
     {
         if (_previewBox == null || sender != _previewBox) return;
-        if (CibleTexteImbriquee(e.OriginalSource, _previewBox)) return;
+        TextBoxBase? imbriquee = BoiteImbriquee(e.OriginalSource, _previewBox);
+        if (imbriquee != null && imbriquee is not Controls.RichTextBox) return;
         e.Effects = DragDropEffects.None;
         e.Handled = true;
     }
@@ -4371,8 +6321,13 @@ public class RichTextBoxCustom : Control
 
     private void EditeurBloc_PreviewDragOver(object sender, DragEventArgs e)
     {
-        string? texte = LireTexteBrut(e.Data);
-        if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+        // Présence seulement au survol (audit B) : LireTexteBrut
+        // à chaque mouvement de souris relisait le texte entier
+        // de la source OLE. Le plafond de taille s'applique au
+        // Drop et au Pasting, une seule fois.
+        if (e.Data == null
+            || (!EstPresent(e.Data, DataFormats.UnicodeText)
+                && !EstPresent(e.Data, DataFormats.Text)))
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
@@ -4412,21 +6367,22 @@ public class RichTextBoxCustom : Control
         return null;
     }
 
-    // Vrai si le dépôt vise un TextBoxBase imbriqué (champ
-    // d'édition de bloc dans l'aperçu, contrôle d'un Document
-    // externe) : son propre TextEditor gère le dépôt, nos gardes
-    // Preview ne doivent pas le court-circuiter.
-    private static bool CibleTexteImbriquee(object? source, TextBoxBase editeur)
+    // TextBoxBase imbriqué visé par un dépôt (champ d'édition
+    // de bloc dans l'aperçu, contrôle d'un Document externe),
+    // ou null si le dépôt vise l'éditeur lui-même. Un TextBox
+    // imbriqué gère son dépôt (texte borné) ; un RichTextBox
+    // imbriqué reçoit les mêmes gardes que l'éditeur (audit B).
+    private static TextBoxBase? BoiteImbriquee(object? source, TextBoxBase editeur)
     {
         DependencyObject? courant = source as DependencyObject;
         while (courant != null)
         {
-            if (courant is TextBoxBase boite) return boite != editeur;
+            if (courant is TextBoxBase boite) return boite == editeur ? null : boite;
             courant = courant is Visual || courant is Media.Media3D.Visual3D
                 ? VisualTreeHelper.GetParent(courant)
                 : LogicalTreeHelper.GetParent(courant);
         }
-        return false;
+        return null;
     }
 
     // Lit un objet de collage/dépôt : présence des formats, puis
@@ -4466,6 +6422,25 @@ public class RichTextBoxCustom : Control
         if (hasRtf)
         {
             payload.Rtf = LireRtf(LireDonnee(source, DataFormats.Rtf));
+            if (payload.Rtf != null
+                && payload.Rtf.Length <= PastePolicy.MaxRtfChars)
+            {
+                // Gardes RTF (audit B) : champ INCLUDEPICTURE
+                // (téléchargement distant au collage) et images
+                // \pict hors plafond de pixels refusent le RTF
+                // (rtfChars reste -1 : repli texte). Dimensions
+                // d'affichage bornées ensuite.
+                if (PastePolicy.RtfContientIncludePicture(payload.Rtf)
+                    || !PastePolicy.RtfImagesDansPlafond(payload.Rtf)
+                    || (!allowXamlPaste && RtfContientObjet(payload.Rtf)))
+                {
+                    payload.Rtf = null;
+                }
+                else
+                {
+                    payload.Rtf = PastePolicy.ClamperDimensionsRtf(payload.Rtf);
+                }
+            }
             if (payload.Rtf != null) rtfChars = payload.Rtf.Length;
         }
         long bitmapPixels = -1;
@@ -4521,6 +6496,14 @@ public class RichTextBoxCustom : Control
         {
             payload.XamlPackage = LireXamlPackage(
                 LireDonnee(source, DataFormats.XamlPackage), out xamlPackageBytes);
+            if (payload.XamlPackage != null
+                && !PaquetXamlDansPlafonds(payload.XamlPackage))
+            {
+                // Zip bomb OPC ou partie XAML décompressée
+                // géante (audit B) : format refusé.
+                payload.XamlPackage = null;
+                xamlPackageBytes = -1;
+            }
         }
 
         return new PasteInput(
@@ -4634,6 +6617,39 @@ public class RichTextBoxCustom : Control
     // chaîne ; un flux ou des octets sont décodés en Latin1
     // (bijection octet <-> caractère : le RTF échappe tout
     // non-ASCII en \'xx ou \u, aucun octet ne se perd).
+    // Objet OLE RTF (audit 2026-12-05, équipe 3 ; décision
+    // D2, 2026-12-05) : hors mode AllowXamlPaste, un RTF
+    // contenant \object est refusé comme format (repli texte
+    // gardé). Le \wmetafile, lui, passe : ses dimensions
+    // sont bornées par le plafond pixels (en-tête placeable
+    // lu par RtfImagesDansPlafond) — refuser les deux
+    // cassait la copie d'image Word/WPF via RTF.
+    // Balayage des mots de contrôle (\'xx et symboles ignorés),
+    // pas du texte : un \object littéral dans le texte ne
+    // déclenche pas la garde.
+    private static bool RtfContientObjet(string rtf)
+    {
+        for (int i = 0; i < rtf.Length; i++)
+        {
+            if (rtf[i] != '\\') continue;
+            if (i + 1 >= rtf.Length) break;
+            char suivant = rtf[i + 1];
+            if (suivant == '\'')
+            {
+                i += 3; // 'xx : deux chiffres hexadécimaux
+                continue;
+            }
+            if (!char.IsLetter(suivant)) { i++; continue; }
+            int debutMot = i + 1;
+            int finMot = debutMot;
+            while (finMot < rtf.Length && char.IsLetter(rtf[finMot])) finMot++;
+            string mot = rtf[debutMot..finMot];
+            if (mot == "object") return true;
+            i = finMot - 1;
+        }
+        return false;
+    }
+
     private static string? LireRtf(object? donnee)
     {
         if (donnee is string texte) return texte;
@@ -4669,12 +6685,73 @@ public class RichTextBoxCustom : Control
         return null;
     }
 
-    // Lit au plus maxOctets d'un flux (plafond + 1 suffit à
-    // prouver le dépassement sans matérialiser un flux géant).
-    private static byte[]? LireFluxBorne(System.IO.Stream flux, int maxOctets)
+    // Paquet XAML dans les plafonds décompressés (audit B) :
+    // le plafond de 20 000 000 borne le paquet compressé, pas
+    // le contenu OPC décompressé (zip bomb : le lecteur XAML
+    // et WIC décompresseraient des gigaoctets). Total
+    // décompressé borné (MaxXamlPackageDecompressedBytes) et
+    // partie XAML bornée à MaxXamlChars octets, comptés en
+    // flux avec arrêt dès le dépassement. Paquet illisible :
+    // refus (échec fermé).
+    private static bool PaquetXamlDansPlafonds(byte[] paquet)
     {
         try
         {
+            using var flux = new System.IO.MemoryStream(paquet);
+            using System.IO.Packaging.Package package =
+                System.IO.Packaging.Package.Open(
+                    flux, System.IO.FileMode.Open, System.IO.FileAccess.Read);
+            byte[] tampon = new byte[81920];
+            long total = 0;
+            foreach (System.IO.Packaging.PackagePart partie in package.GetParts())
+            {
+                long taillePartie = 0;
+                using (System.IO.Stream fluxPartie = partie.GetStream())
+                {
+                    int lu;
+                    while ((lu = fluxPartie.Read(tampon, 0, tampon.Length)) > 0)
+                    {
+                        taillePartie += lu;
+                        total += lu;
+                        if (total > PastePolicy.MaxXamlPackageDecompressedBytes)
+                            return false;
+                    }
+                }
+                bool partieXaml = partie.Uri.OriginalString.EndsWith(
+                        ".xaml", StringComparison.OrdinalIgnoreCase)
+                    || (partie.ContentType != null
+                        && (partie.ContentType.Contains(
+                                "xaml", StringComparison.OrdinalIgnoreCase)
+                            || partie.ContentType.Contains(
+                                "x+xml", StringComparison.OrdinalIgnoreCase)));
+                if (partieXaml && taillePartie > PastePolicy.MaxXamlChars)
+                    return false;
+            }
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    // Lit au plus maxOctets d'un flux (plafond + 1 suffit à
+    // prouver le dépassement sans matérialiser un flux géant).
+    // La position d'un flux seekable est restaurée (audit B) :
+    // LireCollage est appelé au Drop puis au Pasting sur le
+    // même objet — un flux consommé sans restauration rendait
+    // un paquet vide à la seconde lecture.
+    private static byte[]? LireFluxBorne(System.IO.Stream flux, int maxOctets)
+    {
+        long positionInitiale = 0;
+        bool restaurer = false;
+        try
+        {
+            if (flux.CanSeek)
+            {
+                positionInitiale = flux.Position;
+                restaurer = true;
+            }
             using var memoire = new System.IO.MemoryStream();
             byte[] tampon = new byte[81920];
             int lu;
@@ -4691,6 +6768,14 @@ public class RichTextBoxCustom : Control
         {
             return null;
         }
+        finally
+        {
+            if (restaurer)
+            {
+                try { flux.Position = positionInitiale; }
+                catch (Exception) { /* flux fermé par la source */ }
+            }
+        }
     }
 
     // Objet assaini : seuls les formats retenus sont copiés, rien
@@ -4700,26 +6785,30 @@ public class RichTextBoxCustom : Control
     // le ferait le TextEditor de base (InlineUIContainer avec
     // une Image à la taille DIP naturelle), dans un seul bloc
     // d'annulation. Le curseur finit après l'image.
-    private void InsererImageCollee(BitmapSource bitmap)
+    private static void InsererImageCollee(
+        Controls.RichTextBox cible, BitmapSource bitmap)
     {
-        if (_innerBox == null) return;
         var image = new Controls.Image
         {
             Source = bitmap,
             Width = bitmap.Width,
             Height = bitmap.Height
         };
-        _innerBox.BeginChange();
+        // Taille d'affichage bornée (audit B) : un DPI
+        // mensonger (DIB à 1 pels/mètre) donne une Width de
+        // millions de DIP malgré le plafond de pixels.
+        ClamperImage(image);
+        cible.BeginChange();
         try
         {
-            if (!_innerBox.Selection.IsEmpty)
-                _innerBox.Selection.Text = string.Empty;
-            var conteneur = new InlineUIContainer(image, _innerBox.CaretPosition);
-            _innerBox.CaretPosition = conteneur.ElementEnd;
+            if (!cible.Selection.IsEmpty)
+                cible.Selection.Text = string.Empty;
+            var conteneur = new InlineUIContainer(image, cible.CaretPosition);
+            cible.CaretPosition = conteneur.ElementEnd;
         }
         finally
         {
-            _innerBox.EndChange();
+            cible.EndChange();
         }
     }
 
@@ -4804,6 +6893,23 @@ public class RichTextBoxCustom : Control
             _comboTaille.SelectionChanged += ComboTaille_SelectionChanged;
             _comboTaille.LostFocus += ComboTaille_LostFocus;
             _comboTaille.DropDownOpened += Combo_DropDownOpened;
+            // Champ éditable borné (audit B) : une taille de
+            // police tient en 10 caractères ; le collage y est
+            // filtré par MaxLength en plus du plafond Pasting.
+            try
+            {
+                _comboTaille.ApplyTemplate();
+                if (_comboTaille.Template.FindName(
+                        "PART_EditableTextBox", _comboTaille) is Controls.TextBox champTaille)
+                {
+                    champTaille.MaxLength = 10;
+                }
+            }
+            catch (Exception)
+            {
+                // Template consommateur sans champ éditable :
+                // le plafond Pasting du contrôle reste la garde.
+            }
         }
 
         if (_btnGras != null) _btnGras.Click += BtnGras_Click;
@@ -4898,6 +7004,13 @@ public class RichTextBoxCustom : Control
     // CreerPopupsBarre) : leurs handlers restent branchés.
     private void DesabonnerBarreOutils()
     {
+        // Listes déroulantes de l'ancien template (audit
+        // 2026-12-05, équipe 3) : leurs ScrollViewer ne doivent
+        // pas garder le handler molette ni bloquer le
+        // ré-attachement des nouvelles combos.
+        foreach (ScrollViewer scroll in _moletteListesAttachee)
+            scroll.PreviewMouseWheel -= ListeDeroulante_PreviewMouseWheel;
+        _moletteListesAttachee.Clear();
         if (_toolbarPanel != null) _toolbarPanel.SizeChanged -= PanneauBarre_SizeChanged;
         if (_comboPolice != null)
         {
@@ -4982,6 +7095,8 @@ public class RichTextBoxCustom : Control
         _barreItems.Clear();
         _ordrePanneau.Clear();
         _separateurs.Clear();
+        _debordementCle = null;
+        _debordementLargeur = double.NaN;
         var separateurs = new HashSet<FrameworkElement>();
         for (int i = 1; i <= 7; i++)
         {
@@ -5041,9 +7156,18 @@ public class RichTextBoxCustom : Control
     // Handlers des boutons de la barre : mêmes corps que les
     // anciennes lambdas de construction, en méthodes nommées
     // pour pouvoir se désabonner à la réapplication du template.
-    // Dernier bouton bascule ayant reçu un vrai Click (souris ou
-    // clavier) : son Checked/Unchecked différé est annulé.
-    private Controls.Primitives.ToggleButton? _basculeClicRecu;
+    // Vrai Click (souris ou clavier) sur un bouton bascule :
+    // ToggleButton.OnClick lève Checked/Unchecked (OnToggle)
+    // AVANT Click (sources WPF, ToggleButton.cs) — le Click
+    // décrémente donc le compteur différé de SON bouton :
+    // l'action de ce Click est déjà appliquée en synchrone
+    // par son handler Btn*_Click. L'ancien marqueur unique
+    // _basculeClicRecu était écrasé par le second bouton
+    // cliqué dans la même frame Render : le différé du
+    // premier bouton réappliquait sa bascule et annulait
+    // son clic (audit UIA 2026-12-05, équipe D). Le
+    // décrément par bouton garde la parité exacte dans
+    // tous les entrelacements clic/UIA.
 
     private void BrancherBasculeUIA(Controls.Primitives.ToggleButton? bouton)
     {
@@ -5063,7 +7187,9 @@ public class RichTextBoxCustom : Control
 
     private void Bascule_ClickMarqueur(object sender, RoutedEventArgs e)
     {
-        if (sender is Controls.Primitives.ToggleButton bouton) _basculeClicRecu = bouton;
+        if (sender is Controls.Primitives.ToggleButton bouton
+            && _basculesEnAttente.TryGetValue(bouton, out int n) && n > 0)
+            _basculesEnAttente[bouton] = n - 1;
     }
 
     // Bascules UIA en attente par bouton (coalescence,
@@ -5075,9 +7201,11 @@ public class RichTextBoxCustom : Control
     // bascules sont des inversions : deux = retour à l'état
     // initial, aucun rendu intermédiaire n'a lieu entre elles
     // puisque tout se joue avant le prochain Render). Les
-    // alignements, idempotents, s'appliquent une fois. Le
-    // marqueur de clic réel annule toujours le différé (le
-    // Click a déjà appliqué l'action en synchrone).
+    // alignements, idempotents, s'appliquent une fois. Un
+    // vrai Click décrémente le compte de son bouton (son
+    // action est déjà appliquée en synchrone) : le différé
+    // n'applique que la parité des bascules restantes
+    // (UIA), jamais un clic déjà fait.
     private readonly Dictionary<Controls.Primitives.ToggleButton, int> _basculesEnAttente = new();
 
     private void Bascule_CheckedUnchecked(object sender, RoutedEventArgs e)
@@ -5090,11 +7218,10 @@ public class RichTextBoxCustom : Control
         {
             int compte = _basculesEnAttente.TryGetValue(bouton, out int c) ? c : 0;
             _basculesEnAttente.Remove(bouton);
-            if (ReferenceEquals(_basculeClicRecu, bouton))
-            {
-                _basculeClicRecu = null;
-                return;
-            }
+            // Compte 0 : seuls des vrais Clicks ont basculé
+            // ce bouton (chacun décrémenté par son Click) —
+            // tout est déjà appliqué en synchrone.
+            if (compte <= 0) return;
             bool impair = compte % 2 == 1;
             if (bouton == _btnGras) { if (impair) BasculerGras(); }
             else if (bouton == _btnItalique) { if (impair) BasculerItalique(); }
@@ -5162,8 +7289,32 @@ public class RichTextBoxCustom : Control
 
     private void BtnSurligneur_Click(object sender, RoutedEventArgs e)
     {
-        if (ConsommerZoneChevron()) BasculerPopupSurligneur();
+        if (ConsommerZoneChevron())
+        {
+            // Zone chevron (audit 2026-12-05, équipe 3) : le
+            // ToggleButton a déjà basculé son état coché avant
+            // Click, mais ouvrir la palette ne bascule pas le
+            // surligneur — reposer l'état depuis la sélection.
+            RestaurerCocheSurligneur();
+            BasculerPopupSurligneur();
+        }
         else BasculerSurligneur();
+    }
+
+    private void RestaurerCocheSurligneur()
+    {
+        if (_btnSurligneur == null || _innerBox == null) return;
+        _majBarre = true;
+        try
+        {
+            PoserCoche(_btnSurligneur,
+                _innerBox.Selection.GetPropertyValue(TextElement.BackgroundProperty)
+                    is SolidColorBrush fond && fond.Color == _dernierSurligneur);
+        }
+        finally
+        {
+            _majBarre = false;
+        }
     }
 
     // Surligneur en bascule : sélection déjà surlignée
@@ -5173,7 +7324,7 @@ public class RichTextBoxCustom : Control
     // mise en forme du prochain texte tapé.
     private void BasculerSurligneur()
     {
-        if (_innerBox == null) return;
+        if (_innerBox == null || IsReadOnly) return;
         FermerPopupsCouleur();
         object actuel = _innerBox.Selection.GetPropertyValue(TextElement.BackgroundProperty);
         bool deja = actuel is SolidColorBrush pinceau && pinceau.Color == _dernierSurligneur;
@@ -5189,7 +7340,7 @@ public class RichTextBoxCustom : Control
     // une couleur de texte n'a pas d'équivalent Word).
     private void AppliquerCouleurTexteDirecte()
     {
-        if (_innerBox == null) return;
+        if (_innerBox == null || IsReadOnly) return;
         FermerPopupsCouleur();
         _innerBox.Selection.ApplyPropertyValue(
             TextElement.ForegroundProperty, PinceauHelper.Gele(_derniereCouleurTexte));
@@ -5211,12 +7362,14 @@ public class RichTextBoxCustom : Control
 
     private void BtnAnnuler_Click(object sender, RoutedEventArgs e)
     {
+        if (IsReadOnly) return;
         _innerBox?.Undo();
         RefreshBarreOutils();
     }
 
     private void BtnRetablir_Click(object sender, RoutedEventArgs e)
     {
+        if (IsReadOnly) return;
         _innerBox?.Redo();
         RefreshBarreOutils();
     }
@@ -5313,6 +7466,7 @@ public class RichTextBoxCustom : Control
         // relégué au menu hamburger fermé perdait la popup.
         popup.Closed += PopupCouleur_Closed;
         popup.Opened += PopupCouleur_Opened;
+        cadre.PreviewKeyDown += PopupCouleurContenu_PreviewKeyDown;
         return popup;
     }
 
@@ -5373,6 +7527,32 @@ public class RichTextBoxCustom : Control
     // couleur est ouverte, test par bornes écran (popup, palette
     // interne du picker, boutons couleur exclus pour laisser la
     // bascule au Click). Échap ferme aussi.
+    // Échap dans le contenu d'une popup de couleur (audit
+    // 2026-12-05, équipe 3) : le suivi fenêtre ne reçoit pas les
+    // touches de la fenêtre de la popup. Premier Échap : annule
+    // la palette interne du picker si elle est ouverte (comme
+    // son propre Échap) ; second Échap : ferme la popup externe.
+    private void PopupCouleurContenu_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        if (sender is Border cadre && cadre.Child is ColorPickerCustom picker
+            && picker.IsDropDownOpen)
+        {
+            picker.AnnulerChoix();
+        }
+        else
+        {
+            FermerPopupsCouleur();
+        }
+        e.Handled = true;
+    }
+
+    // Fenêtre désactivée (audit 2026-12-05, équipe 3) : les
+    // popups de couleur StaysOpen=true ne se ferment pas toutes
+    // seules quand l'utilisateur change d'application.
+    private void Fenetre_DeactivatedPopups(object? sender, EventArgs e)
+        => FermerPopupsCouleur();
+
     private void PopupCouleur_Opened(object? sender, EventArgs e)
     {
         if (_fenetreSuiviPopups != null) return;
@@ -5382,6 +7562,7 @@ public class RichTextBoxCustom : Control
             new MouseButtonEventHandler(Fenetre_PreviewMouseDownPopups), true);
         _fenetreSuiviPopups.AddHandler(UIElement.PreviewKeyDownEvent,
             new KeyEventHandler(Fenetre_PreviewKeyDownPopups), true);
+        _fenetreSuiviPopups.Deactivated += Fenetre_DeactivatedPopups;
     }
 
     private void DetacherSuiviPopups()
@@ -5391,6 +7572,7 @@ public class RichTextBoxCustom : Control
             new MouseButtonEventHandler(Fenetre_PreviewMouseDownPopups));
         _fenetreSuiviPopups.RemoveHandler(UIElement.PreviewKeyDownEvent,
             new KeyEventHandler(Fenetre_PreviewKeyDownPopups));
+        _fenetreSuiviPopups.Deactivated -= Fenetre_DeactivatedPopups;
         _fenetreSuiviPopups = null;
     }
 
@@ -5437,21 +7619,21 @@ public class RichTextBoxCustom : Control
 
     private bool PointDansBoutonCouleur(Point pointEcran)
     {
-        return (BornesEcran(_btnCouleurTexte)?.Contains(pointEcran) ?? false)
-            || (BornesEcran(_btnSurligneur)?.Contains(pointEcran) ?? false);
+        return PointDansElement(_btnCouleurTexte, pointEcran)
+            || PointDansElement(_btnSurligneur, pointEcran);
     }
 
     private void FermerPopupSiExterieur(Controls.Primitives.Popup? popup, Point pointEcran)
     {
         if (popup?.IsOpen != true) return;
-        if (BornesEcran(popup.Child as FrameworkElement)?.Contains(pointEcran) == true) return;
+        if (PointDansElement(popup.Child as FrameworkElement, pointEcran)) return;
         // Palette interne du ColorPicker (sa propre Popup) : un
         // clic sur une pastille est intérieur.
         if (popup.Child is Border cadre && cadre.Child is ColorPickerCustom picker
             && picker.IsDropDownOpen)
         {
             Controls.Primitives.Popup? palette = TrouverPopupDescendante(picker);
-            if (BornesEcran(palette?.Child as FrameworkElement)?.Contains(pointEcran) == true) return;
+            if (PointDansElement(palette?.Child as FrameworkElement, pointEcran)) return;
         }
         popup.IsOpen = false;
     }
@@ -5469,15 +7651,42 @@ public class RichTextBoxCustom : Control
         return null;
     }
 
-    // Bornes écran d'un élément, null s'il n'est pas connecté à
-    // l'écran (garde VIE-02 : jamais de PointToScreen sur un
-    // visuel déconnecté).
-    private static Rect? BornesEcran(FrameworkElement? element)
+    // Point écran dans un élément (audit 2026-12-05, équipe 3) :
+    // conversion en DIP par PointFromScreen — l'ancien calcul
+    // mélangeait coin écran en pixels physiques et taille en
+    // DIP, faux dès que le DPI diffère de 96. Garde VIE-02 :
+    // jamais de conversion sur un visuel déconnecté.
+    private static bool PointDansElement(FrameworkElement? element, Point pointEcran)
     {
-        if (element == null || !element.IsVisible) return null;
-        if (PresentationSource.FromVisual(element) == null) return null;
-        Point coin = element.PointToScreen(new Point(0, 0));
-        return new Rect(coin, new Size(element.ActualWidth, element.ActualHeight));
+        if (element == null || !element.IsVisible) return false;
+        if (PresentationSource.FromVisual(element) == null) return false;
+        try
+        {
+            Point local = element.PointFromScreen(pointEcran);
+            return local.X >= 0 && local.Y >= 0
+                && local.X <= element.ActualWidth
+                && local.Y <= element.ActualHeight;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private bool FocusDansPopupCouleur(IInputElement? focus)
+    {
+        if (focus is not DependencyObject objet) return false;
+        DependencyObject? courant = objet;
+        while (courant != null)
+        {
+            if (ReferenceEquals(courant, _popupCouleurTexte?.Child)
+                || ReferenceEquals(courant, _popupSurligneur?.Child))
+                return true;
+            courant = courant is Visual || courant is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return false;
     }
 
     private void PopupCouleur_Closed(object? sender, EventArgs e)
@@ -5497,8 +7706,17 @@ public class RichTextBoxCustom : Control
         _plageCouleurFin = null;
         _plageCouleurDoc = null;
         _couleurAppliqueeSession = false;
+        FermerGroupeCouleur();
+        // États de la barre à jour même sans application (audit
+        // 2026-12-05, équipe 3) : fermeture par chevron/Échap.
+        RefreshBarreOutils();
         if (_innerBox == null || MarkdownPreview) return;
-        _innerBox.Focus();
+        // Focus seulement s'il est orphelin (audit 2026-12-05,
+        // équipe 3) : fermer la popup ne doit pas voler le focus
+        // à un autre contrôle qui l'a pris entre-temps.
+        IInputElement? focusActuel = Keyboard.FocusedElement;
+        if (focusActuel == null || FocusDansPopupCouleur(focusActuel))
+            _innerBox.Focus();
         // Réduction seulement si une couleur a été appliquée :
         // ouvrir puis refermer sans choisir garde la sélection.
         if (plageValide && appliquee) ReduireSelectionPourVoirResultat();
@@ -5549,6 +7767,7 @@ public class RichTextBoxCustom : Control
             {
                 _syncPicker = false;
             }
+            OuvrirGroupeCouleur();
             _popupCouleurTexte.PlacementTarget = CiblePopup(_btnCouleurTexte);
         }
         _popupCouleurTexte.IsOpen = ouverture;
@@ -5585,6 +7804,7 @@ public class RichTextBoxCustom : Control
             {
                 _syncPicker = false;
             }
+            OuvrirGroupeCouleur();
             _popupSurligneur.PlacementTarget = CiblePopup(_btnSurligneur);
         }
         _popupSurligneur.IsOpen = ouverture;
@@ -5600,11 +7820,15 @@ public class RichTextBoxCustom : Control
 
     #region Commandes de mise en forme
 
-    private void AppliquerProprieteCaractere(DependencyProperty propriete, object valeur)
+    private void AppliquerProprieteCaractere(
+        DependencyProperty propriete, object valeur, bool refocaliser = true)
     {
-        if (_innerBox == null) return;
+        // Lecture seule (audit 2026-12-05, équipe 3) : garde
+        // silencieuse — les boutons sont désactivés, mais les
+        // chemins UIA/programmatiques ne doivent pas contourner.
+        if (_innerBox == null || IsReadOnly) return;
         _innerBox.Selection.ApplyPropertyValue(propriete, valeur);
-        _innerBox.Focus();
+        if (refocaliser) _innerBox.Focus();
         RefreshBarreOutils();
     }
 
@@ -5637,26 +7861,95 @@ public class RichTextBoxCustom : Control
     // (si elle n'y était pas). Une sélection mixte repart de zéro.
     private void BasculerSoulignement(TextDecorationLocation emplacement)
     {
-        if (_innerBox == null) return;
-        var actuelle = _innerBox.Selection.GetPropertyValue(
-            Inline.TextDecorationsProperty) as TextDecorationCollection;
-        var nouvelle = new TextDecorationCollection();
-        bool present = false;
-        if (actuelle != null)
+        if (_innerBox == null || IsReadOnly) return;
+        TextSelection sel = _innerBox.Selection;
+        if (sel.IsEmpty)
         {
-            foreach (TextDecoration deco in actuelle)
+            var actuelleVide = sel.GetPropertyValue(
+                Inline.TextDecorationsProperty) as TextDecorationCollection;
+            var nouvelleVide = new TextDecorationCollection();
+            bool presentVide = false;
+            if (actuelleVide != null)
             {
-                if (deco.Location == emplacement) present = true;
-                else nouvelle.Add(deco);
+                foreach (TextDecoration deco in actuelleVide)
+                {
+                    if (deco.Location == emplacement) presentVide = true;
+                    else nouvelleVide.Add(deco);
+                }
+            }
+            if (!presentVide)
+            {
+                nouvelleVide.Add(emplacement == TextDecorationLocation.Underline
+                    ? TextDecorations.Underline[0]
+                    : TextDecorations.Strikethrough[0]);
+            }
+            AppliquerProprieteCaractere(Inline.TextDecorationsProperty, nouvelleVide);
+            return;
+        }
+        // Sélection mixte (audit 2026-12-05, équipe 3) : bascule
+        // par segments uniformes — chaque segment garde ses
+        // autres décorations ; si tous portent déjà la décoration
+        // visée, elle est retirée partout, sinon elle est ajoutée
+        // aux segments qui ne l'ont pas. L'ancien code repartait
+        // d'une collection neuve sur sélection mixte et perdait
+        // les autres décorations. Seuls les segments texte
+        // comptent (les bords ne portent pas de décoration).
+        var segments = new List<(TextRange Plage, TextDecorationCollection Decorations)>();
+        TextPointer pointeur = sel.Start;
+        const int PlafondPas = 100_000;
+        bool tousOnt = true;
+        for (int pas = 0; pas < PlafondPas && pointeur.CompareTo(sel.End) < 0; pas++)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            TextPointer? suivant =
+                pointeur.GetNextContextPosition(LogicalDirection.Forward);
+            if (suivant == null) break;
+            if (contexte == TextPointerContext.Text)
+            {
+                TextPointer finSegment = suivant.CompareTo(sel.End) > 0 ? sel.End : suivant;
+                var plage = new TextRange(pointeur, finSegment);
+                var decos = plage.GetPropertyValue(
+                    Inline.TextDecorationsProperty) as TextDecorationCollection;
+                bool ont = false;
+                if (decos != null)
+                {
+                    foreach (TextDecoration deco in decos)
+                        if (deco.Location == emplacement) ont = true;
+                }
+                if (!ont) tousOnt = false;
+                segments.Add((plage, decos ?? new TextDecorationCollection()));
+            }
+            pointeur = suivant;
+        }
+        if (segments.Count == 0) return;
+        _innerBox.BeginChange();
+        try
+        {
+            foreach ((TextRange plage, TextDecorationCollection decos) in segments)
+            {
+                var nouvelle = new TextDecorationCollection();
+                bool ont = false;
+                foreach (TextDecoration deco in decos)
+                {
+                    if (deco.Location == emplacement) ont = true;
+                    else nouvelle.Add(deco);
+                }
+                if (!tousOnt && !ont)
+                {
+                    nouvelle.Add(emplacement == TextDecorationLocation.Underline
+                        ? TextDecorations.Underline[0]
+                        : TextDecorations.Strikethrough[0]);
+                }
+                plage.ApplyPropertyValue(Inline.TextDecorationsProperty, nouvelle);
             }
         }
-        if (!present)
+        finally
         {
-            nouvelle.Add(emplacement == TextDecorationLocation.Underline
-                ? TextDecorations.Underline[0]
-                : TextDecorations.Strikethrough[0]);
+            _innerBox.EndChange();
         }
-        AppliquerProprieteCaractere(Inline.TextDecorationsProperty, nouvelle);
+        _innerBox.Focus();
+        RefreshBarreOutils();
     }
 
     // Application d'une couleur pendant le choix (v58) : la plage
@@ -5673,23 +7966,53 @@ public class RichTextBoxCustom : Control
     // qui devient la mise en forme du prochain texte tapé.
     private void AppliquerCouleurPlage(DependencyProperty propriete, Media.Color couleur)
     {
-        if (_innerBox == null) return;
+        if (_innerBox == null || IsReadOnly) return;
         var pinceau = PinceauHelper.Gele(couleur);
-        if (_plageCouleurDoc != null
+        bool plageCapturee = _plageCouleurDoc != null
             && ReferenceEquals(_plageCouleurDoc, _innerBox.Document)
             && _plageCouleurDebut != null && _plageCouleurFin != null
-            && _plageCouleurDebut.CompareTo(_plageCouleurFin) < 0)
+            && _plageCouleurDebut.CompareTo(_plageCouleurFin) < 0;
+        TextRange plage = plageCapturee
+            ? new TextRange(_plageCouleurDebut, _plageCouleurFin)
+            : _innerBox.Selection;
+        // Garde même-valeur (audit 2026-12-05, équipe 3) : la
+        // plage porte déjà uniformément cette couleur — appliquer
+        // quand même créait une unité Undo par tick de curseur.
+        if (plage.GetPropertyValue(propriete) is SolidColorBrush actuel
+            && actuel.Color == couleur)
         {
-            new TextRange(_plageCouleurDebut, _plageCouleurFin)
-                .ApplyPropertyValue(propriete, pinceau);
+            _couleurAppliqueeSession = true;
+            RefreshBarreOutils();
+            return;
+        }
+        plage.ApplyPropertyValue(propriete, pinceau);
+        if (plageCapturee)
             _innerBox.Selection.Select(_plageCouleurDebut, _plageCouleurFin);
-        }
-        else
-        {
-            _innerBox.Selection.ApplyPropertyValue(propriete, pinceau);
-        }
         _couleurAppliqueeSession = true;
         RefreshBarreOutils();
+    }
+
+    // Session de choix de couleur (audit 2026-12-05, équipe 3) :
+    // un seul bloc d'annulation pour toute la session (curseurs,
+    // pastilles répétées) au lieu d'une unité Undo par tick.
+    // Ouvert à l'ouverture d'une popup de couleur, fermé à la
+    // fermeture finale (PopupCouleur_Closed) ; l'annulation
+    // Échap restaure la couleur d'ouverture dans le même bloc.
+    private void OuvrirGroupeCouleur()
+    {
+        if (_groupeCouleurOuvert || _innerBox == null) return;
+        _groupeCouleurBoite = _innerBox;
+        _groupeCouleurBoite.BeginChange();
+        _groupeCouleurOuvert = true;
+    }
+
+    private void FermerGroupeCouleur()
+    {
+        if (!_groupeCouleurOuvert) return;
+        _groupeCouleurOuvert = false;
+        try { _groupeCouleurBoite?.EndChange(); }
+        catch (Exception) { /* boîte abandonnée : rien à fermer */ }
+        _groupeCouleurBoite = null;
     }
 
     private void AppliquerCouleurTexte(Media.Color couleur)
@@ -5714,7 +8037,7 @@ public class RichTextBoxCustom : Control
 
     private void AppliquerAlignement(TextAlignment alignement)
     {
-        if (_innerBox == null) return;
+        if (_innerBox == null || IsReadOnly) return;
         switch (alignement)
         {
             case TextAlignment.Center:
@@ -5736,7 +8059,7 @@ public class RichTextBoxCustom : Control
 
     private void BasculerPuces()
     {
-        if (_innerBox == null) return;
+        if (_innerBox == null || IsReadOnly) return;
         EditingCommands.ToggleBullets.Execute(null, _innerBox);
         _innerBox.Focus();
         RefreshBarreOutils();
@@ -5744,7 +8067,7 @@ public class RichTextBoxCustom : Control
 
     private void BasculerNumeros()
     {
-        if (_innerBox == null) return;
+        if (_innerBox == null || IsReadOnly) return;
         EditingCommands.ToggleNumbering.Execute(null, _innerBox);
         _innerBox.Focus();
         RefreshBarreOutils();
@@ -5770,15 +8093,24 @@ public class RichTextBoxCustom : Control
 
     private void ComboTaille_LostFocus(object sender, RoutedEventArgs e)
     {
-        // Taille tapée à la main (la combo est éditable) : on l'applique
-        // à la perte de focus. Bornée 6 à 200.
-        if (_majBarre || _comboTaille == null) return;
-        if (double.TryParse(_comboTaille.Text, NumberStyles.Float,
-                CultureInfo.InvariantCulture, out double taille)
-            && taille >= 6 && taille <= 200)
-        {
-            AppliquerProprieteCaractere(TextElement.FontSizeProperty, taille);
-        }
+        // Taille tapée à la main (la combo est éditable) : on
+        // l'applique à la perte de focus. Bornée 6 à 200.
+        // Culture courante d'abord, invariante en repli (audit
+        // 2026-12-05, équipe 3) ; pas de refocalisation de
+        // l'éditeur sur ce chemin (le focus part ailleurs) et
+        // garde même-valeur.
+        if (_majBarre || _comboTaille == null || _innerBox == null) return;
+        string saisie = _comboTaille.Text ?? string.Empty;
+        if (!double.TryParse(saisie, NumberStyles.Float,
+                CultureInfo.CurrentCulture, out double taille)
+            && !double.TryParse(saisie, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out taille))
+            return;
+        if (taille < 6 || taille > 200) return;
+        if (_innerBox.Selection.GetPropertyValue(TextElement.FontSizeProperty)
+                is double actuelle && actuelle == taille)
+            return;
+        AppliquerProprieteCaractere(TextElement.FontSizeProperty, taille, refocaliser: false);
     }
 
     #endregion
@@ -5908,11 +8240,15 @@ public class RichTextBoxCustom : Control
             PoserCoche(_btnPuces, liste != null && liste.MarkerStyle == TextMarkerStyle.Disc);
             PoserCoche(_btnNumeros, liste != null && liste.MarkerStyle == TextMarkerStyle.Decimal);
 
-            // Annuler / rétablir.
-            if (_btnAnnuler != null && _btnAnnuler.IsEnabled != _innerBox.CanUndo)
-                _btnAnnuler.IsEnabled = _innerBox.CanUndo;
-            if (_btnRetablir != null && _btnRetablir.IsEnabled != _innerBox.CanRedo)
-                _btnRetablir.IsEnabled = _innerBox.CanRedo;
+            // Annuler / rétablir (désactivés en aperçu et en
+            // lecture seule, comme le reste de la mise en forme —
+            // audit 2026-12-05, équipe 3).
+            bool peutAnnuler = _innerBox.CanUndo && !MarkdownPreview && !IsReadOnly;
+            bool peutRetablir = _innerBox.CanRedo && !MarkdownPreview && !IsReadOnly;
+            if (_btnAnnuler != null && _btnAnnuler.IsEnabled != peutAnnuler)
+                _btnAnnuler.IsEnabled = peutAnnuler;
+            if (_btnRetablir != null && _btnRetablir.IsEnabled != peutRetablir)
+                _btnRetablir.IsEnabled = peutRetablir;
 
             // Police / taille de la sélection (posées seulement si
             // elles changent : poser SelectedItem/Text à chaque
@@ -5957,6 +8293,7 @@ public class RichTextBoxCustom : Control
         {
             _majBarre = false;
         }
+        _barreSale = false; // états recalculés : plus rien de périmé (audit 2026-12-05, équipe 3)
     }
 
     private static bool DecorationPresente(TextSelection sel, TextDecorationLocation emplacement)
@@ -6053,6 +8390,7 @@ public class RichTextBoxCustom : Control
     private void RefreshLangueUi()
     {
         _formatStatutCache = null; // la langue a pu changer (v58)
+        _texteTronqueCache = null;
         RefreshTextesBarreOutils();
         RefreshStatusBar();
         RefreshLangueCorrecteur();
@@ -6064,27 +8402,37 @@ public class RichTextBoxCustom : Control
     // barre et à chaque changement de langue (RefreshLangueUi).
     private void RefreshTextesBarreOutils()
     {
-        if (_comboPolice != null) _comboPolice.ToolTip = TexteLangue("RichTextBox_Toolbar_Font", "Font");
-        if (_comboTaille != null) _comboTaille.ToolTip = TexteLangue("RichTextBox_Toolbar_Size", "Size");
-        if (_btnGras != null) _btnGras.ToolTip = TexteLangue("RichTextBox_Toolbar_Bold", "Bold");
-        if (_btnItalique != null) _btnItalique.ToolTip = TexteLangue("RichTextBox_Toolbar_Italic", "Italic");
-        if (_btnSouligne != null) _btnSouligne.ToolTip = TexteLangue("RichTextBox_Toolbar_Underline", "Underline");
-        if (_btnBarre != null) _btnBarre.ToolTip = TexteLangue("RichTextBox_Toolbar_Strikethrough", "Strikethrough");
-        if (_btnCouleurTexte != null) _btnCouleurTexte.ToolTip = TexteLangue("RichTextBox_Toolbar_TextColor", "Text color (chevron: choose color)");
-        if (_btnSurligneur != null) _btnSurligneur.ToolTip = TexteLangue("RichTextBox_Toolbar_Highlight", "Highlight (chevron: choose color)");
-        if (_btnAlignGauche != null) _btnAlignGauche.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignLeft", "Align left");
-        if (_btnAlignCentre != null) _btnAlignCentre.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignCenter", "Align center");
-        if (_btnAlignDroite != null) _btnAlignDroite.ToolTip = TexteLangue("RichTextBox_Toolbar_AlignRight", "Align right");
-        if (_btnAlignJustifie != null) _btnAlignJustifie.ToolTip = TexteLangue("RichTextBox_Toolbar_Justify", "Justify");
-        if (_btnPuces != null) _btnPuces.ToolTip = TexteLangue("RichTextBox_Toolbar_Bullets", "Bullets");
-        if (_btnNumeros != null) _btnNumeros.ToolTip = TexteLangue("RichTextBox_Toolbar_Numbering", "Numbering");
-        if (_btnAnnuler != null) _btnAnnuler.ToolTip = TexteLangue("RichTextBox_Toolbar_Undo", "Undo");
-        if (_btnRetablir != null) _btnRetablir.ToolTip = TexteLangue("RichTextBox_Toolbar_Redo", "Redo");
-        if (_btnEffacer != null) _btnEffacer.ToolTip = TexteLangue("RichTextBox_Toolbar_ClearFormatting", "Clear formatting");
-        if (_btnRecherche != null) _btnRecherche.ToolTip = TexteLangue("RichTextBox_Toolbar_Search", "Search");
-        if (_btnBasculeApercu != null) _btnBasculeApercu.ToolTip = TexteLangue("RichTextBox_Toolbar_MarkdownTooltip", "Switch between source and preview");
+        // Nom UIA = même libellé localisé que l'infobulle
+        // (audit UIA 2026-12-05, équipe D) : sans Name, le
+        // peer du bouton annonce son glyphe (« B », « I »…)
+        // comme nom ; l'infobulle ne voyage qu'en HelpText.
+        static void Nommer(FrameworkElement? element, string texte)
+        {
+            if (element == null) return;
+            element.ToolTip = texte;
+            AutomationProperties.SetName(element, texte);
+        }
+        Nommer(_comboPolice, TexteLangue("RichTextBox_Toolbar_Font", "Font"));
+        Nommer(_comboTaille, TexteLangue("RichTextBox_Toolbar_Size", "Size"));
+        Nommer(_btnGras, TexteLangue("RichTextBox_Toolbar_Bold", "Bold"));
+        Nommer(_btnItalique, TexteLangue("RichTextBox_Toolbar_Italic", "Italic"));
+        Nommer(_btnSouligne, TexteLangue("RichTextBox_Toolbar_Underline", "Underline"));
+        Nommer(_btnBarre, TexteLangue("RichTextBox_Toolbar_Strikethrough", "Strikethrough"));
+        Nommer(_btnCouleurTexte, TexteLangue("RichTextBox_Toolbar_TextColor", "Text color (chevron: choose color)"));
+        Nommer(_btnSurligneur, TexteLangue("RichTextBox_Toolbar_Highlight", "Highlight (chevron: choose color)"));
+        Nommer(_btnAlignGauche, TexteLangue("RichTextBox_Toolbar_AlignLeft", "Align left"));
+        Nommer(_btnAlignCentre, TexteLangue("RichTextBox_Toolbar_AlignCenter", "Align center"));
+        Nommer(_btnAlignDroite, TexteLangue("RichTextBox_Toolbar_AlignRight", "Align right"));
+        Nommer(_btnAlignJustifie, TexteLangue("RichTextBox_Toolbar_Justify", "Justify"));
+        Nommer(_btnPuces, TexteLangue("RichTextBox_Toolbar_Bullets", "Bullets"));
+        Nommer(_btnNumeros, TexteLangue("RichTextBox_Toolbar_Numbering", "Numbering"));
+        Nommer(_btnAnnuler, TexteLangue("RichTextBox_Toolbar_Undo", "Undo"));
+        Nommer(_btnRetablir, TexteLangue("RichTextBox_Toolbar_Redo", "Redo"));
+        Nommer(_btnEffacer, TexteLangue("RichTextBox_Toolbar_ClearFormatting", "Clear formatting"));
+        Nommer(_btnRecherche, TexteLangue("RichTextBox_Toolbar_Search", "Search"));
+        Nommer(_btnBasculeApercu, TexteLangue("RichTextBox_Toolbar_MarkdownTooltip", "Switch between source and preview"));
         if (_texteBasculeApercu != null) _texteBasculeApercu.Text = TexteLangue("RichTextBox_Toolbar_Markdown", "Source ⇄ Preview");
-        if (_hamburgerBtn != null) _hamburgerBtn.ToolTip = TexteLangue("RichTextBox_Toolbar_MoreTools", "More tools");
+        Nommer(_hamburgerBtn, TexteLangue("RichTextBox_Toolbar_MoreTools", "More tools"));
         if (_texteTitreRecherche != null) _texteTitreRecherche.Text = TexteLangue("RichTextBox_Search_Title", "Search in the text");
         if (_btnRechercheSuivant != null) _btnRechercheSuivant.Content = TexteLangue("RichTextBox_Search_Next", "Next");
         if (_btnRecherchePrecedent != null) _btnRecherchePrecedent.Content = TexteLangue("RichTextBox_Search_Previous", "Previous");
@@ -6114,9 +8462,12 @@ public class RichTextBoxCustom : Control
         }
         foreach (FrameworkElement item in _barreItems)
         {
+            // Lecture seule (audit 2026-12-05, équipe 3) : la mise
+            // en forme est désactivée comme en aperçu ; recherche
+            // et bascule restent actives.
             bool actif = item == _btnBasculeApercu
                 || item == _btnRecherche
-                || !MarkdownPreview;
+                || (!MarkdownPreview && !IsReadOnly);
             if (item.IsEnabled != actif) item.IsEnabled = actif;
         }
         if (_hamburgerBtn != null) _hamburgerBtn.IsEnabled = true;
@@ -6143,17 +8494,29 @@ public class RichTextBoxCustom : Control
         // qu'au changement de langue (RefreshLangueUi).
         string format = _formatStatutCache ??=
             TexteLangue("RichTextBox_StatusBar", "{0} words · {1} characters");
+        string texteStatut;
         try
         {
-            _statusText.Text = string.Format(CultureInfo.CurrentCulture, format, WordCount, CharacterCount);
+            texteStatut = string.Format(CultureInfo.CurrentCulture, format, WordCount, CharacterCount);
         }
         catch (FormatException)
         {
             // Format cassé (accolade orpheline...) : repli anglais,
             // jamais de plantage pour un compteur.
-            _statusText.Text = string.Format(CultureInfo.CurrentCulture,
+            texteStatut = string.Format(CultureInfo.CurrentCulture,
                 "{0} words · {1} characters", WordCount, CharacterCount);
         }
+        // Aperçu tronqué par les plafonds du parseur
+        // (décision D8, 2026-12-05) : la mention suit les
+        // compteurs tant que le rendu est tronqué ; elle
+        // disparaît dès que le rendu redevient complet.
+        if (MarkdownPreview && _apercuTronque)
+        {
+            string mention = _texteTronqueCache ??=
+                TexteLangue("RichTextBox_PreviewTruncated", "preview truncated");
+            texteStatut += " · " + mention;
+        }
+        _statusText.Text = texteStatut;
     }
 
     /// <summary>
@@ -6216,6 +8579,11 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private void Editeur_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // Delta = 0 avalé (audit v59 équipe 3 C12) : le
+        // OnMouseWheel natif du ScrollViewer interne ferait
+        // MouseWheelUp en bulle (Delta non < 0 = haut) — un
+        // Delta 0 ne défile rien, ni ici ni à la page.
+        if (e.Delta == 0) { e.Handled = true; return; }
         if (sender is not Controls.RichTextBox boite) return;
         ScrollViewer? scroll;
         if (boite == _innerBox)
@@ -6280,36 +8648,30 @@ public class RichTextBoxCustom : Control
         FermerPopupsCouleur();
     }
 
-    // Fait défiler le ScrollViewer interne de 3 lignes par cran de
-    // molette (le pas standard de WPF, WheelScrollLines), sans
-    // dépasser les bouts. Vrai (et e.Handled = true) quand on a
-    // défilé ; faux quand on est déjà au bout dans le sens de la
-    // molette — l'appelant décide alors du relais au parent.
-    // Garde v57 (W2) : la boucle s'arrête dès que l'offset ne
-    // bouge plus (même arrêt que WheelScrollHelper.ScrollInnerList,
-    // RA5.8) — un Delta énorme ne lance plus des centaines de
-    // milliers de LineDown() à vide.
+    // Fait défiler le ScrollViewer interne à la molette, sans
+    // dépasser les bouts. Vrai (e.Handled posé par le helper)
+    // quand le viewer a consommé l'événement ; faux quand il
+    // est déjà au bout dans le sens voulu — l'appelant décide
+    // alors du relais au parent.
+    // Délégation complète à WheelScrollHelper.ScrollInnerList
+    // (audit v59 équipe 3 C1, RA5.8 : un seul mécanisme) :
+    // boucle LineUp/LineDown sans relire l'offset entre les
+    // pas — l'IScrollInfo enfile les pas et définit la taille
+    // d'une ligne (ligne de texte pour TextBoxView/
+    // FlowDocumentView : ~48 px/cran, là où l'ancienne cible
+    // directe déduisait le pas de CanContentScroll — 1 pour
+    // l'éditeur, donc 3 px/cran). Le helper couvre aussi le
+    // mode page (WheelScrollLines = -1), Shift+molette
+    // horizontal et l'accumulation haute résolution par
+    // viewer ; il consomme (Handled) dès que le viewer peut
+    // défiler dans le sens, même avant un cran accumulé
+    // complet — pas de relais intempestif à la page. Gardes
+    // v57 (W1/W2) : Delta = int.MinValue sûr, itérations
+    // bornées avec saut au bout.
     private static bool DefilerMolette(ScrollViewer scroll, MouseWheelEventArgs e)
     {
-        if (e.Delta == 0) return false;
-        if (e.Delta > 0 && scroll.VerticalOffset <= 0) return false;
-        if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return false;
-        // Cible directe (2026-12-04, VAL-34) : l'ancienne boucle
-        // LineUp/LineDown lisait VerticalOffset après chaque pas
-        // — en défilement physique, l'offset ne reflète le pas
-        // qu'à la passe de layout suivante : la boucle cassait
-        // après un pas, l'appelant relayait à la page, et les
-        // deux défilaient (double défilement). Même calcul que
-        // WheelScrollHelper.ScrollInnerList (RA5.8) : cible
-        // bornée en une fois, Handled seulement si on a bougé.
-        double pasLigne = scroll.CanContentScroll ? 1.0 : 16.0;
-        double cible = WheelScrollHelper.OffsetCible(
-            scroll.VerticalOffset, scroll.ScrollableHeight, e.Delta,
-            SystemParameters.WheelScrollLines, pasLigne);
-        if (cible == scroll.VerticalOffset) return false;
-        scroll.ScrollToVerticalOffset(cible);
-        e.Handled = true;
-        return true;
+        WheelScrollHelper.ScrollInnerList(scroll, e);
+        return e.Handled;
     }
 
     // Cherche le ScrollViewer interne dans l'arbre visuel (il n'a pas
@@ -6336,13 +8698,15 @@ public class RichTextBoxCustom : Control
 
     /// <summary>
     /// Une liste déroulante police/taille vient de s'ouvrir (v53,
-    /// P10) : on referme le menu hamburger (sa Popup StaysOpen=false
-    /// capte la souris et avalerait clics et molette dans la liste)
-    /// et on branche la molette sur le ScrollViewer de la liste.
+    /// P10) : on branche la molette sur le ScrollViewer de la
+    /// liste. Le menu hamburger n'est plus refermé ici (audit
+    /// 2026-12-05, équipe 3) : fermer le débordement sur
+    /// DropDownOpened arrachait la capture au moment où la liste
+    /// s'ouvrait ; le transfert de capture natif des popups
+    /// suffit — à valider visuellement sur Windows (TXT-27).
     /// </summary>
     private void Combo_DropDownOpened(object? sender, EventArgs e)
     {
-        FermerPopupDebordement();
         if (sender is Controls.ComboBox combo) AttacherMoletteListeDeroulante(combo);
     }
 
@@ -6360,11 +8724,16 @@ public class RichTextBoxCustom : Control
 
     private void ListeDeroulante_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // Delta = 0 avalé (audit v59 équipe 3 C12) : le natif
+        // ferait MouseWheelUp en bulle.
+        if (e.Delta == 0) { e.Handled = true; return; }
         // Liste deroulante ouverte : pas de relais a la page (la
         // Popup est ouverte, la page derriere ne doit pas defiler).
-        // Aux bouts, le ScrollViewer de la liste avale la molette,
-        // c'est le comportement voulu ici.
-        if (sender is ScrollViewer scroll) DefilerMolette(scroll, e);
+        // Aux bouts, la molette est consommée explicitement ici
+        // (avant, on comptait sur le OnMouseWheel natif du
+        // ScrollViewer de la liste pour l'avaler).
+        if (sender is ScrollViewer scroll && !DefilerMolette(scroll, e))
+            e.Handled = true;
     }
 
     /// <summary>
@@ -6437,8 +8806,19 @@ public class RichTextBoxCustom : Control
         _champRecherche = new Controls.TextBox
         {
             Width = 230,
-            Margin = new Thickness(0, 0, 0, 6)
+            Margin = new Thickness(0, 0, 0, 6),
+            // Recherche bornée (audit B) : au-delà de 10 000
+            // caractères, un terme de recherche ne sert plus et
+            // le collage filtré par MaxLength ne gèle plus la
+            // recherche dans le document.
+            MaxLength = 10_000
         };
+        // La popup vit dans son propre arbre : les gardes du
+        // RichTextBoxCustom n'y descendent pas toujours, le
+        // champ porte donc ses propres gardes (audit B).
+        DataObject.AddPastingHandler(_champRecherche, EditeurBloc_Pasting);
+        _champRecherche.PreviewDragOver += EditeurBloc_PreviewDragOver;
+        _champRecherche.PreviewDrop += EditeurBloc_PreviewDrop;
         _champRecherche.TextChanged += Recherche_TextChanged;
         _champRecherche.KeyDown += Recherche_KeyDown;
 
@@ -6487,6 +8867,10 @@ public class RichTextBoxCustom : Control
             Padding = new Thickness(8),
             Child = panneau
         };
+        // Échap depuis les boutons aussi (audit 2026-12-05,
+        // équipe 3) : handler sur le contenu de la popup, pas
+        // seulement sur le champ.
+        cadre.PreviewKeyDown += RecherchePopup_PreviewKeyDown;
 
         _popupRecherche = new Controls.Primitives.Popup
         {
@@ -6570,10 +8954,27 @@ public class RichTextBoxCustom : Control
         MettreAJourResultatRecherche(FindNextCore(focus: false));
     }
 
+    private void RecherchePopup_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            if (_popupRecherche != null) _popupRecherche.IsOpen = false;
+            e.Handled = true;
+        }
+    }
+
     private void Recherche_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
         {
+            // Recherche vide (audit 2026-12-05, équipe 3) : Entrée
+            // ne doit pas afficher « Introuvable » pour rien.
+            if (string.IsNullOrEmpty(SearchText))
+            {
+                if (_texteResultatRecherche != null) _texteResultatRecherche.Text = string.Empty;
+                e.Handled = true;
+                return;
+            }
             bool trouve = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift
                 ? FindPreviousCore(focus: false)
                 : FindNextCore(focus: false);
@@ -6590,6 +8991,11 @@ public class RichTextBoxCustom : Control
     private void MettreAJourResultatRecherche(bool trouve)
     {
         if (_texteResultatRecherche == null) return;
+        if (string.IsNullOrEmpty(SearchText))
+        {
+            _texteResultatRecherche.Text = string.Empty;
+            return;
+        }
         _texteResultatRecherche.Text = trouve
             ? string.Empty
             : TexteLangue("RichTextBox_Search_NotFound", "Not found");
@@ -6631,60 +9037,31 @@ public class RichTextBoxCustom : Control
 
         bool basculeEpinglee = _basculeMarkdownVisible && _btnBasculeApercu != null;
 
-        // Tout remettre dans la barre, on remesure depuis zéro
-        // (sauf la bascule hors mode Markdown : cachée, exclue).
-        // Retrait ciblé (lot 5F) : on retire les éléments gérés
-        // des deux panneaux, sans toucher à un élément étranger
-        // qu'un template consommateur aurait déclaré dans le
-        // panneau. Avec le template par défaut, les panneaux ne
-        // contiennent que les éléments gérés : même résultat que
-        // les anciens Children.Clear().
-        foreach (FrameworkElement item in _barreItems)
-        {
-            _toolbarPanel.Children.Remove(item);
-            _overflowPanel.Children.Remove(item);
-        }
-        foreach (FrameworkElement item in _barreItems)
-        {
-            item.HorizontalAlignment = HorizontalAlignment.Left;
-            if (item == _btnBasculeApercu && !basculeEpinglee)
-            {
-                item.Visibility = Visibility.Collapsed;
-                continue;
-            }
-            item.Visibility = Visibility.Visible;
-            _toolbarPanel.Children.Add(item);
-        }
-
-        // Réserve de la bascule épinglée : les autres éléments se
-        // partagent le reste, la bascule garde sa place en fin de
-        // barre (ordre visuel inchangé).
+        // Placement souhaité calculé sans déplacer (audit
+        // 2026-12-05, équipe 3) : mesures seules, puis seuls les
+        // éléments dont le panneau change sont déplacés ; si la
+        // signature (largeur + placement) est inchangée et le
+        // placement déjà conforme, aucun déplacement. L'ancien
+        // code retirait et ré-ajoutait tout à chaque SizeChanged,
+        // ce qui perdait le focus clavier de l'élément déplacé.
         double reserveBascule = 0;
         if (basculeEpinglee)
         {
-            _btnBasculeApercu!.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            reserveBascule = _btnBasculeApercu.DesiredSize.Width
-                + _btnBasculeApercu.Margin.Left + _btnBasculeApercu.Margin.Right;
+            reserveBascule = MesurerLargeurBarre(_btnBasculeApercu!);
         }
-
-        // Mesure unique de chaque élément (hors bascule).
         var largeurs = new Dictionary<FrameworkElement, double>();
         double totalAutres = 0;
         foreach (FrameworkElement item in _barreItems)
         {
             if (item == _btnBasculeApercu) continue;
-            item.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double largeur = item.DesiredSize.Width + item.Margin.Left + item.Margin.Right;
+            double largeur = MesurerLargeurBarre(item);
             largeurs[item] = largeur;
             totalAutres += largeur;
         }
 
         // Deux passes (correctif 2026-12-04) : si tout tient dans
-        // la barre sans hamburger, aucune réserve n'est soustraite
-        // (avant, les 44 px réservés en permanence faisaient
-        // déborder le dernier séparateur à 900 px et le hamburger
-        // apparaissait pour un séparateur masqué). Sinon, la
-        // réserve hamburger (28 + marges) stabilise la mesure.
+        // la barre sans hamburger, aucune réserve n'est soustraite ;
+        // sinon, la réserve hamburger stabilise la mesure.
         double dispoAutres;
         if (totalAutres + reserveBascule <= _toolbarBorder.ActualWidth - 8)
         {
@@ -6698,11 +9075,12 @@ public class RichTextBoxCustom : Control
             if (dispoAutres < 0) dispoAutres = 0;
         }
 
+        var enDebordement = new HashSet<FrameworkElement>();
         double cumule = 0;
         bool deborde = false;
         foreach (FrameworkElement item in _barreItems)
         {
-            if (item == _btnBasculeApercu) continue; // épinglée ou exclue, déjà placée
+            if (item == _btnBasculeApercu) continue; // épinglée ou exclue
             double largeur = largeurs[item];
             if (!deborde && cumule + largeur <= dispoAutres)
             {
@@ -6711,51 +9089,117 @@ public class RichTextBoxCustom : Control
             else
             {
                 deborde = true;
-                _toolbarPanel.Children.Remove(item);
-                if (_separateurs.Contains(item))
-                {
-                    item.Visibility = Visibility.Collapsed;
-                }
-                else
-                {
-                    item.HorizontalAlignment = HorizontalAlignment.Stretch;
-                }
-                _overflowPanel.Children.Add(item);
+                enDebordement.Add(item);
             }
         }
-
         // Un débordement composé uniquement de séparateurs ne
-        // justifie pas le hamburger : ils reviennent dans la
-        // barre (suffixe de _barreItems, l'ordre est gardé).
-        bool resteReel = _overflowPanel.Children
-            .OfType<FrameworkElement>().Any(i => !_separateurs.Contains(i));
-        if (!resteReel)
+        // justifie pas le hamburger : ils restent dans la barre.
+        bool resteReel = enDebordement.Any(i => !_separateurs.Contains(i));
+        if (!resteReel) enDebordement.Clear();
+
+        string cle = string.Join(",", _barreItems.Select(
+            i => enDebordement.Contains(i) ? "1" : "0"))
+            + (basculeEpinglee ? "B" : "-");
+        double largeurBarre = _toolbarBorder.ActualWidth;
+        if (cle == _debordementCle
+            && Math.Abs(largeurBarre - _debordementLargeur) < 0.5
+            && PlacementConforme(enDebordement, basculeEpinglee))
         {
-            foreach (FrameworkElement item in _overflowPanel.Children
-                .OfType<FrameworkElement>().ToList())
+            _hamburgerBtn.Visibility = resteReel
+                ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
+
+        IInputElement? focusAvant = Keyboard.FocusedElement;
+        bool focusDansBarre = focusAvant is DependencyObject objetFocus
+            && (EstDescendantDe(objetFocus, _toolbarPanel)
+                || EstDescendantDe(objetFocus, _overflowPanel));
+        bool focusDeplace = false;
+
+        foreach (FrameworkElement item in _barreItems)
+        {
+            Panel? cible;
+            if (item == _btnBasculeApercu && !basculeEpinglee) cible = null;
+            else if (enDebordement.Contains(item)) cible = _overflowPanel;
+            else cible = _toolbarPanel;
+            Panel? actuel = item.Parent as Panel;
+            if (!ReferenceEquals(actuel, cible))
             {
-                _overflowPanel.Children.Remove(item);
-                item.Visibility = Visibility.Visible;
-                item.HorizontalAlignment = HorizontalAlignment.Left;
-                _toolbarPanel.Children.Add(item);
+                actuel?.Children.Remove(item);
+                cible?.Children.Add(item);
+                if (focusDansBarre && focusAvant is DependencyObject fo
+                    && EstDescendantDe(fo, item))
+                    focusDeplace = true;
+            }
+            if (cible == null)
+            {
+                if (item.Visibility != Visibility.Collapsed)
+                    item.Visibility = Visibility.Collapsed;
+            }
+            else if (ReferenceEquals(cible, _overflowPanel))
+            {
+                Visibility vis = _separateurs.Contains(item)
+                    ? Visibility.Collapsed : Visibility.Visible;
+                if (item.Visibility != vis) item.Visibility = vis;
+                if (!_separateurs.Contains(item)
+                    && item.HorizontalAlignment != HorizontalAlignment.Stretch)
+                    item.HorizontalAlignment = HorizontalAlignment.Stretch;
+            }
+            else
+            {
+                if (item.Visibility != Visibility.Visible)
+                    item.Visibility = Visibility.Visible;
+                if (item.HorizontalAlignment != HorizontalAlignment.Left)
+                    item.HorizontalAlignment = HorizontalAlignment.Left;
             }
         }
         _hamburgerBtn.Visibility = resteReel
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-        // Ordre déclaré (correctif 2026-12-04, L5F-05) : les
-        // retraits/ré-ajouts ci-dessus remettent les éléments
-        // gérés en fin de panneau ; un élément étranger déclaré
-        // par un template consommateur (jamais retiré) se
-        // retrouvait donc en tête au lieu de sa place déclarée.
-        // On réordonne chaque panneau selon l'ordre déclaré à
-        // l'application du template ; la bascule épinglée reste
-        // en fin de barre (contrat visuel v58), les éléments
-        // ajoutés après coup (hors ordre déclaré) gardent leur
-        // ordre relatif après les éléments déclarés.
+        // Ordre déclaré (correctif 2026-12-04, L5F-05) : chaque
+        // panneau suit l'ordre du template ; la bascule épinglée
+        // reste en fin de barre.
         ReordonnerPanneau(_toolbarPanel, basculeEnFin: true);
         ReordonnerPanneau(_overflowPanel, basculeEnFin: false);
+        _debordementCle = cle;
+        _debordementLargeur = largeurBarre;
+
+        // Focus restauré si l'élément focalisé a été déplacé (le
+        // retrait/ré-ajout déconnecte le focus clavier).
+        if (focusDeplace && focusAvant is UIElement elementFocus
+            && !ReferenceEquals(Keyboard.FocusedElement, focusAvant)
+            && elementFocus.IsVisible)
+        {
+            elementFocus.Focus();
+        }
+    }
+
+    // Largeur mesurée d'un élément de barre, marges incluses ;
+    // un séparateur replié (Collapsed dans le débordement) est
+    // remesuré visible le temps de la mesure, sans rendu
+    // intermédiaire (même passe synchrone).
+    private static double MesurerLargeurBarre(FrameworkElement item)
+    {
+        Visibility visAvant = item.Visibility;
+        if (visAvant == Visibility.Collapsed) item.Visibility = Visibility.Visible;
+        item.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double largeur = item.DesiredSize.Width + item.Margin.Left + item.Margin.Right;
+        if (visAvant == Visibility.Collapsed) item.Visibility = visAvant;
+        return largeur;
+    }
+
+    private bool PlacementConforme(HashSet<FrameworkElement> enDebordement, bool basculeEpinglee)
+    {
+        foreach (FrameworkElement item in _barreItems)
+        {
+            Panel? cible;
+            if (item == _btnBasculeApercu && !basculeEpinglee) cible = null;
+            else if (enDebordement.Contains(item)) cible = _overflowPanel;
+            else cible = _toolbarPanel;
+            if (!ReferenceEquals(item.Parent as Panel, cible)) return false;
+        }
+        return true;
     }
 
     // Réordonne les enfants d'un panneau de barre selon
@@ -6825,9 +9269,16 @@ public class RichTextBoxCustom : Control
 /// <summary>
 /// Peer d'accessibilité (UIA) de <see cref="RichTextBoxCustom"/> :
 /// type Document, motif Text délégué au peer du RichTextBox
-/// interne (le vrai document, sa sélection et ses plages). Avant
-/// l'application du template, le peer force l'application (style
-/// implicite résolu à la demande) ; DocumentRange ne lève que si
+/// actif — l'aperçu rendu en mode Markdown, l'éditeur sinon
+/// (même choix que la recherche, BoiteRecherche). Les deux
+/// boîtes internes sont agrégées sur ce peer (EventsSource) et
+/// ne paraissent pas comme enfants UIA : l'arbre expose la
+/// barre d'outils et les enfants texte (liens, éléments
+/// embarqués) du document actif, comme un RichTextBox de base
+/// expose ses enfants texte. Avant l'application du template,
+/// le peer force l'application (style implicite résolu à la
+/// demande) ; les méthodes du motif lèvent
+/// ElementNotAvailableException avec le diagnostic complet si
 /// aucun style n'est résoluble.
 /// </summary>
 public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, ITextProvider
@@ -6837,92 +9288,132 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
 
     private RichTextBoxCustom Controle => (RichTextBoxCustom)Owner;
 
-    private ITextProvider? FournisseurInterne
+    // Boîte servie par le motif Text (aperçu en mode Markdown,
+    // éditeur sinon). Avant l'audit UIA 2026-12-05 (équipe C),
+    // le peer servait toujours l'éditeur : en aperçu, un
+    // lecteur d'écran lisait la source Markdown (marqueurs
+    // **, #, [](...) compris) et la sélection d'un champ
+    // invisible, pendant que l'écran montrait le rendu.
+    private Controls.RichTextBox? BoiteActive => Controle.BoiteActiveUIA;
+
+    // Applique le template à la demande quand la boîte interne
+    // n'existe pas encore (client UIA avant le premier layout,
+    // crash UIA-08 d'origine). Retourne vrai si une boîte
+    // active est disponible après l'essai.
+    private bool AssurerBoiteActive()
     {
-        get
+        // Un client UIA peut interroger le peer avant le premier
+        // layout (template pas encore appliqué) : on applique le
+        // template à la demande plutôt que de lever (crash
+        // UIA-08). ApplyTemplate seul ne suffit pas sur un
+        // contrôle détaché : FrameworkElement.ApplyTemplate ne
+        // fait rien tant que TemplateInternal est null, et le
+        // style de thème (qui pose Template) n'est appliqué qu'à
+        // la connexion à l'arbre. On résout donc le style
+        // implicite (celui que WPF appliquerait : ressources de
+        // l'app, sinon Generic.xaml via DefaultStyleKey) et on
+        // le pose comme Style seulement si aucun Style local
+        // n'existe — un Style explicite du consommateur, posé
+        // avant ou après, garde toujours la main.
+        // Toute la résolution est gardée (audit 2026-12-05) :
+        // un template consommateur brisé (StaticResource
+        // manquante, élément qui lève à la construction) ne
+        // doit pas faire lever le peer avec l'exception brute ;
+        // l'échec est conservé et les méthodes du motif lèvent
+        // ElementNotAvailableException avec le diagnostic
+        // complet de chaque maillon.
+        try
         {
-            // Un client UIA peut interroger le peer avant le premier
-            // layout (template pas encore appliqué) : on applique le
-            // template à la demande plutôt que de lever (crash
-            // UIA-08). ApplyTemplate seul ne suffit pas sur un
-            // contrôle détaché : FrameworkElement.ApplyTemplate ne
-            // fait rien tant que TemplateInternal est null, et le
-            // style de thème (qui pose Template) n'est appliqué qu'à
-            // la connexion à l'arbre. On résout donc le style
-            // implicite (celui que WPF appliquerait : ressources de
-            // l'app, sinon Generic.xaml via DefaultStyleKey) et on
-            // le pose comme Style seulement si aucun Style local
-            // n'existe — un Style explicite du consommateur, posé
-            // avant ou après, garde toujours la main.
-            // Toute la résolution est gardée (audit 2026-12-05) :
-            // un template consommateur brisé (StaticResource
-            // manquante, élément qui lève à la construction) ne
-            // doit pas faire lever le peer avec l'exception brute ;
-            // l'échec est conservé et DocumentRange lève avec le
-            // diagnostic complet de chaque maillon.
-            try
+            if (Controle.BoiteInterneUIA == null)
             {
-                if (Controle.BoiteInterneUIA == null)
+                Style? stylePose = null;
+                bool templatePose = false;
+                if (Controle.ReadLocalValue(FrameworkElement.StyleProperty)
+                        == DependencyProperty.UnsetValue)
                 {
-                    if (Controle.ReadLocalValue(FrameworkElement.StyleProperty)
-                            == DependencyProperty.UnsetValue)
+                    // Résolution du style (sources WPF relues au
+                    // round 5) : TryFindResource(type) explicite
+                    // descend jusqu'à SystemResources, qui sert le
+                    // dictionnaire générique de l'assembly
+                    // (SystemResources.FindDictionaryResource →
+                    // LoadGenericDictionary) — seul le lookup de
+                    // style IMPLICITE (FindImplicitStyleResource)
+                    // s'arrête à l'app. Le style de thème est donc
+                    // normalement trouvé dès la première branche ;
+                    // le chargement pack URI reste un repli
+                    // déterministe si le ThemeInfo de l'assembly
+                    // hôte empêchait la résolution système.
+                    Style? styleImplicite =
+                        Controle.TryFindResource(typeof(RichTextBoxCustom)) as Style
+                        ?? StyleThemeLibrairie();
+                    if (styleImplicite != null)
                     {
-                        // Résolution du style (sources WPF relues au
-                        // round 5) : TryFindResource(type) explicite
-                        // descend jusqu'à SystemResources, qui sert le
-                        // dictionnaire générique de l'assembly
-                        // (SystemResources.FindDictionaryResource →
-                        // LoadGenericDictionary) — seul le lookup de
-                        // style IMPLICITE (FindImplicitStyleResource)
-                        // s'arrête à l'app. Le style de thème est donc
-                        // normalement trouvé dès la première branche ;
-                        // le chargement pack URI reste un repli
-                        // déterministe si le ThemeInfo de l'assembly
-                        // hôte empêchait la résolution système.
-                        Style? styleImplicite =
-                            Controle.TryFindResource(typeof(RichTextBoxCustom)) as Style
-                            ?? StyleThemeLibrairie();
-                        if (styleImplicite != null)
+                        Controle.Style = styleImplicite;
+                        stylePose = styleImplicite;
+                        // Filet déterministe (UIA-08, round 4 encore
+                        // en crash) : si le cache de style n'a pas
+                        // alimenté TemplateInternal au moment de
+                        // l'appel, ApplyTemplate reste un no-op.
+                        // On pose alors le Template du style
+                        // directement (valeur du setter Template) :
+                        // TemplateInternal devient non-null à coup
+                        // sûr et ApplyTemplate construit l'arbre.
+                        // Le Style posé ci-dessus continue de
+                        // fournir les autres setters.
+                        if (Controle.BoiteInterneUIA == null
+                            && Controle.ReadLocalValue(Control.TemplateProperty)
+                                == DependencyProperty.UnsetValue)
                         {
-                            Controle.Style = styleImplicite;
-                            // Filet déterministe (UIA-08, round 4 encore
-                            // en crash) : si le cache de style n'a pas
-                            // alimenté TemplateInternal au moment de
-                            // l'appel, ApplyTemplate reste un no-op.
-                            // On pose alors le Template du style
-                            // directement (valeur du setter Template) :
-                            // TemplateInternal devient non-null à coup
-                            // sûr et ApplyTemplate construit l'arbre.
-                            // Le Style posé ci-dessus continue de
-                            // fournir les autres setters.
-                            if (Controle.BoiteInterneUIA == null
-                                && Controle.ReadLocalValue(Control.TemplateProperty)
-                                    == DependencyProperty.UnsetValue)
+                            foreach (SetterBase sb in styleImplicite.Setters)
                             {
-                                foreach (SetterBase sb in styleImplicite.Setters)
+                                if (sb is Setter setter
+                                    && setter.Property == Control.TemplateProperty
+                                    && setter.Value is ControlTemplate modele)
                                 {
-                                    if (sb is Setter setter
-                                        && setter.Property == Control.TemplateProperty
-                                        && setter.Value is ControlTemplate modele)
-                                    {
-                                        Controle.Template = modele;
-                                        break;
-                                    }
+                                    Controle.Template = modele;
+                                    templatePose = true;
+                                    break;
                                 }
                             }
                         }
                     }
-                    _dernierApplyTemplate = Controle.ApplyTemplate();
+                }
+                _dernierApplyTemplate = Controle.ApplyTemplate();
+                // Les valeurs locales posées ci-dessus ne servent
+                // qu'à forcer la construction pré-connexion : on
+                // les retire dès que la boîte existe, pour que le
+                // style implicite (app, thème dynamique) reprenne
+                // la main à la connexion au lieu de rester figé
+                // sur l'instantané résolu ici (audit UIA
+                // 2026-12-05, équipe C). L'arbre construit reste
+                // en place jusqu'à la réapplication au layout,
+                // et OnApplyTemplate transfère le Document.
+                // En cas d'échec on garde les valeurs posées :
+                // ApplyTemplate reste alors un no-op aux appels
+                // suivants au lieu de reconstruire en boucle.
+                if (Controle.BoiteInterneUIA != null)
+                {
+                    if (templatePose) Controle.ClearValue(Control.TemplateProperty);
+                    if (stylePose != null) Controle.ClearValue(FrameworkElement.StyleProperty);
                 }
             }
-            catch (Exception ex)
-            {
-                _erreurApplication = $"{ex.GetType().Name} : {ex.Message}";
-                _dernierApplyTemplate = false;
-            }
-            if (Controle.BoiteInterneUIA is not { } boite)
+        }
+        catch (Exception ex)
+        {
+            _erreurApplication = $"{ex.GetType().Name} : {ex.Message}";
+            _dernierApplyTemplate = false;
+        }
+        return BoiteActive != null;
+    }
+
+    private ITextProvider? FournisseurInterne
+    {
+        get
+        {
+            if (!AssurerBoiteActive())
                 return null;
-            RafraichirAdaptateurSiDocumentChange(boite);
+            Controls.RichTextBox boite = BoiteActive!;
+            RafraichirAdaptateurSiPerime(boite);
             // Le fournisseur s'obtient par GetPattern(Text) sur
             // le peer natif, JAMAIS par cast du peer (round 5,
             // cause racine UIA-08 des rounds 1-4) :
@@ -6934,61 +9425,224 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
             // quel que soit l'état du template : les correctifs
             // template des rounds précédents traitaient un
             // maillon réel mais pas celui qui levait.
-            return UIElementAutomationPeer.CreatePeerForElement(boite)?.GetPattern(PatternInterface.Text) as ITextProvider;
+            try
+            {
+                return LierBoite(boite)?.GetPattern(PatternInterface.Text) as ITextProvider;
+            }
+            catch (Exception ex)
+            {
+                _erreurApplication = $"{ex.GetType().Name} : {ex.Message}";
+                return null;
+            }
         }
+    }
+
+    // Agrège une boîte interne sur ce peer : ses événements
+    // (TextChanged de l'adaptateur, focus) sont attribués à
+    // cet élément UIA, et ProviderFromPeer la remplace par ce
+    // peer (GetEnclosingElement d'une plage rend donc ce
+    // Document, pas le RichTextBox interne). Sans agrégation,
+    // l'arbre UIA montrait deux Documents imbriqués et le
+    // focus partait sur l'interne (audit UIA 2026-12-05,
+    // équipe C).
+    private AutomationPeer? LierBoite(Controls.RichTextBox? boite)
+    {
+        if (boite == null) return null;
+        try
+        {
+            AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(boite);
+            if (peer != null && !ReferenceEquals(peer.EventsSource, this))
+                peer.EventsSource = this;
+            return peer;
+        }
+        catch (Exception ex)
+        {
+            _erreurApplication = $"{ex.GetType().Name} : {ex.Message}";
+            return null;
+        }
+    }
+
+    // Lie les deux boîtes (appelée par le contrôle quand le
+    // peer existe déjà : fin d'OnApplyTemplate, levées
+    // d'événements UIA).
+    internal void LierBoites()
+    {
+        LierBoite(Controle.BoiteActiveUIA);
+        LierBoite(Controle.BoiteInactiveUIA);
     }
 
     // Adaptateur texte périmé après remplacement du Document
     // (audit 2026-12-05, maillon UIA-08 restant) : le setter
     // RichTextBox.Document de WPF remplace le TextContainer
-    // (InitializeTextContainer), mais le peer natif met en cache
-    // son TextAdaptor lié au conteneur de sa création et ne le
-    // recrée que s'il est null — après un remplacement de
-    // Document (pose externe de Text ou de Document, réapplication
-    // du template), l'adaptateur lit l'ancien conteneur et rend
-    // un texte périmé. Le RichTextBox de base a le même défaut ;
-    // la librairie remplace le Document plus souvent (chaque pose
-    // externe de Text différente), donc on force la recréation :
-    // quand le Document observé change, on remet le champ privé
+    // (RichTextBox.cs:415, InitializeTextContainer), mais le
+    // peer natif met en cache son TextAdaptor lié au
+    // conteneur de sa création et ne le recrée que s'il est
+    // null (RichTextBoxAutomationPeer.cs:18, :40-43) — après
+    // un remplacement de Document, l'adaptateur lit l'ancien
+    // conteneur et rend un texte périmé. Le RichTextBox de
+    // base a le même défaut ; la librairie remplace le
+    // Document plus souvent (chaque pose externe de Text
+    // différente, chaque rendu d'aperçu), donc on force la
+    // recréation quand le conteneur de l'adaptateur n'est
+    // plus celui de la boîte : on remet le champ privé
     // _textPattern du peer natif à null (GetPattern recrée
-    // l'adaptateur sur le conteneur courant). Réflexion gardée :
-    // si le champ est absent (autre version de WPF), on garde
-    // l'adaptateur périmé, parité avec le RichTextBox de base.
-    private FlowDocument? _documentVu;
-    private static FieldInfo? _champTextPattern;
-    private static bool _champTextPatternCherche;
-
-    private void RafraichirAdaptateurSiDocumentChange(RichTextBox boite)
+    // l'adaptateur sur le conteneur courant).
+    //
+    // Le contrôle appelle cette méthode après chaque pose de
+    // Document (éditeur et aperçu) : le correctif couvre
+    // donc aussi les clients qui interrogent directement le
+    // peer de la boîte (focus, navigation), pas seulement
+    // ceux qui passent par ce peer. La comparaison porte sur
+    // l'identité des conteneurs, pas sur un Document « vu » :
+    // la première observation après un remplacement ne peut
+    // plus laisser passer un adaptateur créé avant lui
+    // (défaut du suivi par Document, audit UIA 2026-12-05,
+    // équipe C). Réflexion gardée : si les champs sont
+    // absents (autre version de WPF), on garde l'adaptateur
+    // périmé, parité avec le RichTextBox de base.
+    internal static void RafraichirAdaptateurSiPerime(Controls.RichTextBox boite)
     {
-        FlowDocument document = boite.Document;
-        if (_documentVu == null)
-        {
-            _documentVu = document;
-            return;
-        }
-        if (ReferenceEquals(_documentVu, document))
-            return;
-        _documentVu = document;
         try
         {
-            AutomationPeer? peerInterne = UIElementAutomationPeer.CreatePeerForElement(boite);
-            if (peerInterne == null)
+            AutomationPeer? peer = UIElementAutomationPeer.FromElement(boite);
+            if (peer == null) return;
+            FieldInfo? champ = ChampTextPattern(peer.GetType());
+            if (champ == null) return;
+            object? adaptateur = champ.GetValue(peer);
+            if (adaptateur == null) return;
+            object? conteneurAdaptateur = ConteneurAdaptateur(adaptateur);
+            object? conteneurActuel = ConteneurBoite(boite);
+            if (conteneurAdaptateur != null && conteneurActuel != null
+                && ReferenceEquals(conteneurAdaptateur, conteneurActuel))
                 return;
-            if (!_champTextPatternCherche)
-            {
-                _champTextPatternCherche = true;
-                _champTextPattern = peerInterne.GetType().GetField(
-                    "_textPattern", BindingFlags.Instance | BindingFlags.NonPublic);
-            }
-            if (_champTextPattern == null)
-                return;
-            object? ancien = _champTextPattern.GetValue(peerInterne);
-            _champTextPattern.SetValue(peerInterne, null);
-            (ancien as IDisposable)?.Dispose();
+            champ.SetValue(peer, null);
+            DetacherAdaptateur(adaptateur);
+            (adaptateur as IDisposable)?.Dispose();
         }
         catch
         {
             // Repli : adaptateur périmé conservé (parité base).
+        }
+    }
+
+    // Vrai si l'adaptateur de la boîte lève déjà les
+    // événements texte/sélection pour le conteneur courant
+    // et les attribue au peer externe donné (EventsSource).
+    // Le contrôle s'en sert pour ne pas doubler les
+    // événements que le TextAdaptor natif lève déjà
+    // (TextAdaptor.cs:316, :324).
+    internal static bool AdaptateurCouvreEvenements(
+        Controls.RichTextBox? boite, AutomationPeer sourceAttendue)
+    {
+        if (boite == null) return false;
+        try
+        {
+            AutomationPeer? peer = UIElementAutomationPeer.FromElement(boite);
+            if (peer == null || !ReferenceEquals(peer.EventsSource, sourceAttendue))
+                return false;
+            FieldInfo? champ = ChampTextPattern(peer.GetType());
+            if (champ == null) return false;
+            object? adaptateur = champ.GetValue(peer);
+            if (adaptateur == null) return false;
+            object? conteneurAdaptateur = ConteneurAdaptateur(adaptateur);
+            object? conteneurActuel = ConteneurBoite(boite);
+            return conteneurAdaptateur != null && conteneurActuel != null
+                && ReferenceEquals(conteneurAdaptateur, conteneurActuel);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // Identité du conteneur actif : ITextContainer et
+    // ITextPointer sont internes à WPF, mais la sélection
+    // publique de la boîte change exactement quand le
+    // conteneur change (nouvel éditeur à chaque
+    // InitializeTextContainer) — elle sert donc de témoin
+    // d'identité du conteneur.
+    private static object? ConteneurBoite(Controls.RichTextBox boite) => boite.Selection;
+
+    private static object? ConteneurAdaptateur(object adaptateur)
+    {
+        // Sélection du conteneur de l'adaptateur (même témoin
+        // d'identité que ConteneurBoite).
+        try
+        {
+            object? conteneur = ChampConteneurAdaptateur(adaptateur.GetType())?.GetValue(adaptateur);
+            return conteneur == null ? null : ProprieteParNom(conteneur, "TextSelection");
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static object? ProprieteParNom(object cible, string nom)
+    {
+        foreach (PropertyInfo propriete in cible.GetType().GetProperties(
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+        {
+            if (propriete.Name == nom || propriete.Name.EndsWith("." + nom, StringComparison.Ordinal))
+                return propriete.GetValue(cible);
+        }
+        return null;
+    }
+
+    // TextAdaptor.Dispose ne désabonne que TextSelection.Changed
+    // (TextAdaptor.cs:54-61), pas TextContainer.Changed posé au
+    // constructeur (:47) : l'adaptateur disposé continuerait de
+    // lever TextChanged pour l'ancien conteneur et retiendrait
+    // le peer (donc la boîte et son arbre) tant qu'un
+    // consommateur garde l'ancien FlowDocument. On retire donc
+    // aussi l'abonnement Changed, par réflexion gardée.
+    private static void DetacherAdaptateur(object adaptateur)
+    {
+        try
+        {
+            object? conteneur = ChampConteneurAdaptateur(adaptateur.GetType())?.GetValue(adaptateur);
+            if (conteneur == null) return;
+            EventInfo? evenement = conteneur.GetType().GetEvent(
+                "Changed", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            MethodInfo? methode = adaptateur.GetType().GetMethod(
+                "OnTextContainerChanged", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (evenement == null || methode == null) return;
+            Delegate gestionnaire = Delegate.CreateDelegate(
+                evenement.EventHandlerType!, adaptateur, methode);
+            evenement.RemoveEventHandler(conteneur, gestionnaire);
+        }
+        catch
+        {
+            // Repli : le Dispose de l'adaptateur suit quand même.
+        }
+    }
+
+    private static readonly object _verrouChamps = new();
+    private static readonly Dictionary<Type, FieldInfo?> _champsTextPattern = new();
+    private static readonly Dictionary<Type, FieldInfo?> _champsConteneur = new();
+
+    private static FieldInfo? ChampTextPattern(Type typePeer) =>
+        ChampEnCache(_champsTextPattern, typePeer, "_textPattern");
+
+    private static FieldInfo? ChampConteneurAdaptateur(Type typeAdaptateur) =>
+        ChampEnCache(_champsConteneur, typeAdaptateur, "_textContainer");
+
+    private static FieldInfo? ChampEnCache(
+        Dictionary<Type, FieldInfo?> cache, Type type, string nom)
+    {
+        lock (_verrouChamps)
+        {
+            if (!cache.TryGetValue(type, out FieldInfo? champ))
+            {
+                // Remonter la hiérarchie : un champ privé de la
+                // classe de base (peer ou adaptateur dérivé par
+                // un consommateur) n'est pas rendu par GetField
+                // sur le type dérivé.
+                for (Type? courant = type; courant != null && champ == null; courant = courant.BaseType)
+                    champ = courant.GetField(nom, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                cache[type] = champ;
+            }
+            return champ;
         }
     }
 
@@ -7007,10 +9661,12 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
 
     private string DiagnosticFournisseur() =>
         "Le fournisseur texte du RichTextBoxCustom est indisponible "
-        + $"(Style local : {Controle.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue}, "
+        + $"(mode aperçu : {Controle.MarkdownPreview}, "
+        + $"Style local : {Controle.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue}, "
         + $"Template local : {Controle.ReadLocalValue(Control.TemplateProperty) != DependencyProperty.UnsetValue}, "
         + $"ApplyTemplate : {(_dernierApplyTemplate?.ToString() ?? "non appelé")}, "
         + $"boîte interne : {Controle.BoiteInterneUIA != null}, "
+        + $"boîte active : {BoiteActive != null}, "
         + $"erreur d'application : {_erreurApplication ?? "aucune"}, "
         + $"erreur style de thème : {_erreurStyleTheme ?? "aucune"}).";
 
@@ -7032,7 +9688,7 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         catch (Exception ex)
         {
             // Échec fermé mais jamais silencieux : l'erreur est
-            // conservée pour le diagnostic de DocumentRange.
+            // conservée pour le diagnostic des méthodes du motif.
             _erreurStyleTheme = $"{ex.GetType().Name} : {ex.Message}";
             return null;
         }
@@ -7044,28 +9700,214 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(RichTextBoxCustom);
 
+    // Enfants UIA : la barre d'outils et les parties visuelles
+    // (héritage UIElementAutomationPeer), moins les deux
+    // boîtes texte — agrégées sur ce peer — plus les enfants
+    // texte du document actif (liens Hyperlink, éléments
+    // embarqués), promus à la place de la boîte active comme
+    // le RichTextBox de base expose les siens
+    // (RichTextBoxAutomationPeer.cs:69-73). Sans cette
+    // promotion, l'arbre montrait un Document contenant un
+    // Document (et un second, caché) : le lecteur d'écran
+    // naviguait dans l'interne, le motif Text de l'externe
+    // décrivait un autre élément que celui focalisé.
+    // GetChildrenCore est appelé pendant le layout
+    // (ContextLayoutManager.fireAutomationEvents →
+    // UpdateSubtree, sans filet d'exception : LayoutManager.cs:670,
+    // AutomationPeer.cs:2022) : il ne doit jamais lever. En
+    // cas d'échec du balayage texte (peer d'élément embarqué
+    // hostile), on expose la structure visuelle sans les
+    // enfants texte plutôt que de faire échouer le layout.
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        var resultat = new List<AutomationPeer>();
+        try
+        {
+            AssurerBoiteActive();
+            // Marche visuelle gardée par peer (UiaHelper,
+            // audit UIA équipe D) : un OnCreateAutomationPeer
+            // d'hôte qui lève écarte sa branche au lieu de
+            // faire échouer tout GetChildrenCore.
+            List<AutomationPeer>? enfantsVisuels = null;
+            try
+            {
+                enfantsVisuels = UiaHelper.CollecterPeersVisuels(Controle);
+            }
+            catch (Exception ex)
+            {
+                _erreurApplication = $"{ex.GetType().Name} : {ex.Message}";
+            }
+            Controls.RichTextBox? boiteActive = BoiteActive;
+            Controls.RichTextBox? boiteInactive = Controle.BoiteInactiveUIA;
+            bool promotionFaite = false;
+            if (enfantsVisuels != null)
+            {
+                foreach (AutomationPeer enfant in enfantsVisuels)
+                {
+                    if (EstBoite(enfant, boiteActive))
+                    {
+                        enfant.EventsSource = this;
+                        PromouvoirEnfantsTexte(enfant, resultat);
+                        // Tentée (même en échec) : ne pas la
+                        // retenter par le repli ci-dessous.
+                        promotionFaite = true;
+                    }
+                    else if (EstBoite(enfant, boiteInactive))
+                    {
+                        // Agrégée mais invisible : ses enfants
+                        // texte ne sont pas promus (ils
+                        // décrivent l'autre document).
+                        enfant.EventsSource = this;
+                    }
+                    else
+                    {
+                        resultat.Add(enfant);
+                    }
+                }
+            }
+            if (!promotionFaite && boiteActive != null)
+            {
+                // Boîte absente de l'arbre visuel (template
+                // exotique) : promouvoir quand même ses
+                // enfants texte.
+                AutomationPeer? peerBoite = LierBoite(boiteActive);
+                if (peerBoite != null)
+                    PromouvoirEnfantsTexte(peerBoite, resultat);
+            }
+        }
+        catch
+        {
+            // Filet layout : structure vide plutôt qu'exception.
+            return new List<AutomationPeer>();
+        }
+        return resultat;
+    }
+
+    private bool PromouvoirEnfantsTexte(AutomationPeer peerBoite, List<AutomationPeer> resultat)
+    {
+        try
+        {
+            List<AutomationPeer>? enfantsTexte = peerBoite.GetChildren();
+            if (enfantsTexte != null)
+                resultat.AddRange(enfantsTexte);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _erreurApplication = $"{ex.GetType().Name} : {ex.Message}";
+            return false;
+        }
+    }
+
+    private static bool EstBoite(AutomationPeer peer, Controls.RichTextBox? boite) =>
+        boite != null
+        && peer is UIElementAutomationPeer peerElement
+        && ReferenceEquals(peerElement.Owner, boite);
+
     // GetPattern est le chemin des vrais clients UIA
     // (GetPatternProvider → GetWrappedPattern → GetPattern) :
     // sans cette surcharge, le GetPattern de base rend null
     // et le motif implémenté par ce peer est invisible aux
     // lecteurs d'écran (audit 2026-12-05 — les scénarios
     // testaient par cast direct, ce qui masquait le trou).
+    // Scroll est délégué à la boîte active comme le fait le
+    // peer natif (RichTextBoxAutomationPeer.cs:50-58), avec
+    // EventsSource repointé ici.
     /// <inheritdoc/>
-    public override object? GetPattern(PatternInterface patternInterface) =>
-        patternInterface == PatternInterface.Text ? this : base.GetPattern(patternInterface);
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.Text)
+            return this;
+        if (patternInterface == PatternInterface.Scroll)
+        {
+            try
+            {
+                if (!AssurerBoiteActive())
+                    return null;
+                Controls.RichTextBox boite = BoiteActive!;
+                RafraichirAdaptateurSiPerime(boite);
+                object? scroll = LierBoite(boite)?.GetPattern(PatternInterface.Scroll);
+                if (scroll is AutomationPeer peerScroll)
+                    peerScroll.EventsSource = this;
+                return scroll;
+            }
+            catch (Exception ex)
+            {
+                _erreurApplication = $"{ex.GetType().Name} : {ex.Message}";
+                return null;
+            }
+        }
+        return base.GetPattern(patternInterface);
+    }
+
+    // Le contrôle lui-même n'est pas focusable (Focusable =
+    // false, l'arrêt Tab est la boîte interne) : le focus UIA
+    // doit aller à la boîte active, sinon SetFocus lève
+    // « SetFocusFailed » sur un Document que le lecteur
+    // d'écran croit focalisable (audit UIA 2026-12-05,
+    // équipe C).
+    /// <inheritdoc/>
+    protected override void SetFocusCore()
+    {
+        AssurerBoiteActive();
+        UiaHelper.FocaliserCible(Controle, BoiteActive);
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsKeyboardFocusableCore()
+    {
+        try
+        {
+            AssurerBoiteActive();
+            return UiaHelper.EstFocusableClavier(BoiteActive);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore()
+    {
+        try
+        {
+            return BoiteActive?.IsKeyboardFocused == true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     // Un peer ne doit jamais lever sur un objet consommateur
     // hostile (TPL-05) : le GetNameCore de base passe par
     // LabeledBy (GetName du peer étiquette) et GetPlainText
     // (Content.ToString d'un ContentControl), le GetHelpTextCore
     // de base par le ToolTip FrameworkElement et son
-    // GetPlainText. Repli gardé : les valeurs posées par
-    // AutomationProperties, lues directement.
+    // GetPlainText. Comme TextAutomationPeer (sources WPF),
+    // le nom d'un Document ne vient jamais du texte du
+    // document : AutomationProperties.Name, sinon étiquette,
+    // sinon vide. Repli gardé sur AutomationProperties.
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        try { return base.GetNameCore(); }
-        catch { return AutomationProperties.GetName(Controle) ?? string.Empty; }
+        try
+        {
+            string nom = AutomationProperties.GetName(Controle);
+            if (string.IsNullOrEmpty(nom))
+            {
+                AutomationPeer? etiquette = GetLabeledByCore();
+                if (etiquette != null)
+                    nom = etiquette.GetName();
+            }
+            return nom ?? string.Empty;
+        }
+        catch
+        {
+            return AutomationProperties.GetName(Controle) ?? string.Empty;
+        }
     }
 
     /// <inheritdoc/>
@@ -7077,7 +9919,7 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
 
     /// <inheritdoc/>
     public ITextRangeProvider DocumentRange => FournisseurInterne?.DocumentRange
-        ?? throw new InvalidOperationException(DiagnosticFournisseur());
+        ?? throw new ElementNotAvailableException(DiagnosticFournisseur());
 
     /// <inheritdoc/>
     public SupportedTextSelection SupportedTextSelection =>
@@ -7092,12 +9934,73 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         FournisseurInterne?.GetVisibleRanges() ?? Array.Empty<ITextRangeProvider>();
 
     /// <inheritdoc/>
-    public ITextRangeProvider RangeFromChild(IRawElementProviderSimple childElement) =>
-        FournisseurInterne?.RangeFromChild(childElement)
-        ?? throw new InvalidOperationException(DiagnosticFournisseur());
+    public ITextRangeProvider RangeFromChild(IRawElementProviderSimple childElement)
+    {
+        ArgumentNullException.ThrowIfNull(childElement);
+        ITextProvider fournisseur = FournisseurInterne
+            ?? throw new ElementNotAvailableException(DiagnosticFournisseur());
+        VerifierEnfantDuConteneurActif(childElement);
+        return fournisseur.RangeFromChild(childElement);
+    }
 
     /// <inheritdoc/>
     public ITextRangeProvider RangeFromPoint(Point point) =>
         FournisseurInterne?.RangeFromPoint(point)
-        ?? throw new InvalidOperationException(DiagnosticFournisseur());
+        ?? throw new ElementNotAvailableException(DiagnosticFournisseur());
+
+    // Un enfant texte de l'autre boîte (lien de l'aperçu
+    // pendant l'édition, ou l'inverse) n'appartient pas au
+    // conteneur servi : l'adaptateur natif construirait une
+    // plage sur les pointeurs étrangers, puis Select /
+    // Compare lèveraient ArgumentException (ValidateAndThrow,
+    // TextRangeAdaptor.cs:505) au lieu de l'
+    // InvalidOperationException attendue pour un enfant
+    // invalide. On refuse donc tôt, avec le bon type. Les
+    // enfants UIElement étrangers restent tranchés par
+    // l'adaptateur natif (même InvalidOperationException
+    // après balayage, parité base).
+    private void VerifierEnfantDuConteneurActif(IRawElementProviderSimple childElement)
+    {
+        Controls.RichTextBox? boite = BoiteActive;
+        if (boite?.Document == null) return;
+        TextPointer? positionEnfant = null;
+        try
+        {
+            AutomationPeer? peer = PeerFromProvider(childElement);
+            object? proprietaire = peer switch
+            {
+                ContentElementAutomationPeer peerContenu => peerContenu.Owner,
+                UIElementAutomationPeer peerElement => peerElement.Owner,
+                _ => null
+            };
+            if (proprietaire is TextElement elementTexte)
+            {
+                positionEnfant = elementTexte.ElementStart;
+            }
+            else if (proprietaire is DependencyObject objet)
+            {
+                if (LogicalTreeHelper.GetParent(objet) is TextElement parentTexte)
+                    positionEnfant = parentTexte.ContentStart;
+            }
+        }
+        catch
+        {
+            // Vérification au mieux : en cas d'échec, laisser
+            // l'adaptateur natif décider.
+            return;
+        }
+        if (positionEnfant == null) return;
+        // Sonde publique d'appartenance : CompareTo lève
+        // ArgumentException entre deux arbres de texte
+        // (ValidationHelper.VerifyPosition, TextPointer.cs:454).
+        try
+        {
+            _ = boite.Document.ContentStart.CompareTo(positionEnfant);
+        }
+        catch (ArgumentException)
+        {
+            throw new InvalidOperationException(
+                "L'élément enfant n'appartient pas au document actif du RichTextBoxCustom.");
+        }
+    }
 }

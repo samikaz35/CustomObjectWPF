@@ -1,19 +1,19 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de MarkdownParser.cs:40 le 2026-12-05 — adaptations : verbatim (modèle public, v59).
-// Extrait de MarkdownParser.cs:81 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:116 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:141 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:171 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:197 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:216 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:243 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:277 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:291 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:308 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:326 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:343 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:364 le 2026-12-05 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:397 le 2026-12-05 — adaptations : verbatim sauf nom de classe (réplique Segmenter/AjouterInline, C24/C25/C3/C13 ; limites v59 : taille, blocs, profondeur, contrôles bruts refusés dans les URL).
+// Extrait de MarkdownParser.cs:84 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:119 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:144 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:174 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:200 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:219 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:246 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:280 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:294 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:311 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:329 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:346 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:367 le 2026-12-05 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:400 le 2026-12-05 — adaptations : verbatim sauf nom de classe (réplique Segmenter/AjouterInline, C24/C25/C3/C13 ; limites v59 : taille, blocs, profondeur, inlines, contrôles bruts refusés dans les URL).
 
 #nullable enable
 
@@ -30,6 +30,7 @@ public sealed class MarkdownOptions
     public int MaxInputLength { get; set; } = 1_000_000;
     public int MaxBlocks { get; set; } = 10_000;
     public int MaxInlineDepth { get; set; } = 16;
+    public int MaxInlines { get; set; } = 100_000;
 }
 public sealed class MarkdownDocument
 {
@@ -59,8 +60,11 @@ public sealed class MarkdownDocument
     /// Vrai si l'analyse a été tronquée par une limite de
     /// <see cref="MarkdownOptions"/> (MaxInputLength : seuls
     /// les premiers caractères ont été analysés ; MaxBlocks :
-    /// seuls les premiers blocs sont présents). Faux sinon, y
-    /// compris pour un document vide.
+    /// seuls les premiers blocs sont présents ; MaxInlines :
+    /// le formatage inline ou les éléments de liste au-delà
+    /// du budget sont abandonnés, le texte restant étant
+    /// émis en texte brut). Faux sinon, y compris pour un
+    /// document vide.
     /// </summary>
     public bool Truncated { get; }
 }
@@ -343,7 +347,11 @@ public static class MarkdownPublicExtrait
     /// Limites : au-delà de MaxInputLength, seuls les
     /// premiers caractères sont analysés ; au-delà de
     /// MaxBlocks, seuls les premiers blocs sont produits ;
-    /// dans les deux cas Truncated vaut vrai. La profondeur
+    /// au-delà de MaxInlines (budget global d'inlines et
+    /// d'éléments de liste), le formatage cesse et le texte
+    /// restant part en texte brut (les éléments de liste
+    /// excédentaires sont abandonnés) ; dans tous ces cas
+    /// Truncated vaut vrai. La profondeur
     /// gras/italique est bornée par MaxInlineDepth (valeur
     /// effective entre 1 et 64) : à la profondeur maximale,
     /// ** et * sont émis comme texte littéral et le balayage
@@ -370,6 +378,10 @@ public static class MarkdownPublicExtrait
         int maxLongueur = opts.MaxInputLength;
         if (maxLongueur > 0 && source.Length > maxLongueur)
         {
+            // Ne pas couper une paire de substitution UTF-16 en
+            // deux : un demi-caractère isolé en fin de préfixe
+            // se rendrait en glyphe de remplacement.
+            if (maxLongueur > 0 && char.IsHighSurrogate(source[maxLongueur - 1])) maxLongueur--;
             source = source.Substring(0, maxLongueur);
             tronque = true;
         }
@@ -389,18 +401,20 @@ public static class MarkdownPublicExtrait
             tronque = true;
         }
 
+        var budget = new BudgetInlines(opts.MaxInlines);
         List<MarkdownBlock> blocs = new List<MarkdownBlock>(nombre);
         for (int s = 0; s < nombre; s++)
         {
-            blocs.Add(Convertir(segments[s], profondeurMax));
+            blocs.Add(Convertir(segments[s], profondeurMax, budget));
         }
+        if (budget.Coupe) tronque = true;
         return new MarkdownDocument(blocs.AsReadOnly(), tronque);
     }
 
     // Convertit un segment en bloc du modèle : les blocs de
     // texte passent leur Texte (ou chaque élément de liste)
     // au scanner inline, le code reste littéral.
-    private static MarkdownBlock Convertir(Segment segment, int profondeurMax)
+    private static MarkdownBlock Convertir(Segment segment, int profondeurMax, BudgetInlines budget)
     {
         switch (segment.Genre)
         {
@@ -409,12 +423,12 @@ public static class MarkdownPublicExtrait
                     segment.Debut,
                     segment.Longueur,
                     segment.NiveauTitre,
-                    AnalyserInline(segment.Texte, 0, profondeurMax));
+                    AnalyserInline(segment.Texte, 0, profondeurMax, budget));
             case GenreBloc.Citation:
                 return new QuoteBlock(
                     segment.Debut,
                     segment.Longueur,
-                    AnalyserInline(segment.Texte, 0, profondeurMax));
+                    AnalyserInline(segment.Texte, 0, profondeurMax, budget));
             case GenreBloc.Regle:
                 return new RuleBlock(segment.Debut, segment.Longueur);
             case GenreBloc.BlocCode:
@@ -424,14 +438,69 @@ public static class MarkdownPublicExtrait
                     new List<IReadOnlyList<MarkdownInline>>(segment.Lignes.Count);
                 foreach (string element in segment.Lignes)
                 {
-                    elements.Add(AnalyserInline(element, 0, profondeurMax));
+                    // Chaque élément de liste consomme le budget
+                    // (un ListItem + un Paragraph au rendu) : sans
+                    // cela, un seul ListBlock porterait 250 000
+                    // éléments sous le plafond MaxBlocks. Le
+                    // premier élément est toujours produit (une
+                    // liste n'est jamais vide) ; les suivants sont
+                    // abandonnés quand le budget est épuisé.
+                    if (elements.Count > 0 && !budget.EssayerConsommer())
+                    {
+                        budget.Coupe = true;
+                        break;
+                    }
+                    if (elements.Count == 0) budget.Consommer();
+                    elements.Add(AnalyserInline(element, 0, profondeurMax, budget));
                 }
                 return new ListBlock(segment.Debut, segment.Longueur, segment.ListeNumerotee, elements.AsReadOnly());
             default:
                 return new ParagraphBlock(
                     segment.Debut,
                     segment.Longueur,
-                    AnalyserInline(segment.Texte, 0, profondeurMax));
+                    AnalyserInline(segment.Texte, 0, profondeurMax, budget));
+        }
+    }
+
+    // Budget global d'inlines (MaxInlines) : borne le nombre
+    // d'objets inline et d'éléments de liste produits par un
+    // Parse, donc le travail du rendu (un Span/Run/ListItem
+    // WPF par élément). MaxBlocks seul ne bornait pas ce
+    // total : un paragraphe ou une liste unique de 1M de
+    // caractères produisait ~300 000 inlines. Quand le budget
+    // est épuisé, le texte restant est émis en texte brut
+    // (aucun texte perdu dans les paragraphes, titres et
+    // citations) et les éléments de liste excédentaires sont
+    // abandonnés ; Coupe signale la troncature. Le dépassement
+    // possible est borné : au plus un TextInline de repli par
+    // bloc (et par niveau d'emphase déjà ouvert) après
+    // épuisement.
+    private sealed class BudgetInlines
+    {
+        private int _restant;
+        private readonly bool _illimite;
+
+        public BudgetInlines(int max)
+        {
+            _illimite = max <= 0;
+            _restant = max;
+        }
+
+        public bool Coupe;
+
+        public bool Epuise => !_illimite && _restant <= 0;
+
+        public void Consommer()
+        {
+            if (!_illimite && _restant > 0) _restant--;
+        }
+
+        public bool EssayerConsommer()
+        {
+            if (_illimite) return true;
+            if (_restant <= 0) return false;
+            _restant--;
+            return true;
         }
     }
 
@@ -750,16 +819,26 @@ public static class MarkdownPublicExtrait
     // (voir Parse) : à la profondeur maximale, ** et * partent
     // au tampon comme du texte littéral et le balayage
     // continue à la même profondeur.
-    private static IReadOnlyList<MarkdownInline> AnalyserInline(string texte, int profondeur, int profondeurMax)
+    private static IReadOnlyList<MarkdownInline> AnalyserInline(string texte, int profondeur, int profondeurMax, BudgetInlines budget)
     {
         List<MarkdownInline> inlines = new List<MarkdownInline>();
         if (texte.Length == 0) return inlines.AsReadOnly();
+
+        // Budget épuisé : le texte survit en brut, sans
+        // formatage (et sans récursion).
+        if (budget.Epuise)
+        {
+            if (ContientMarqueur(texte, 0)) budget.Coupe = true;
+            inlines.Add(new TextInline(texte));
+            return inlines.AsReadOnly();
+        }
 
         StringBuilder tampon = new StringBuilder();
         void ViderTexte()
         {
             if (tampon.Length == 0) return;
             inlines.Add(new TextInline(tampon.ToString()));
+            budget.Consommer();
             tampon.Length = 0;
         }
 
@@ -775,8 +854,26 @@ public static class MarkdownPublicExtrait
         // (les débuts de recherche ne reculent jamais).
         int prochainFermant = -2;
         int prochainParen = -2;
+        // Dernier couple (finTexte, finUrl) rejeté : les '['
+        // imbriqués partagent le même couple et la même URL, la
+        // revalider à chaque '[' coûtait un substring du
+        // libellé (O(n)) et un TryCreate par crochet —
+        // quadratique mesuré : 80 000 '[' + « a](javascript:…) »
+        // prenaient ~90 s. Le couple rejeté est mémorisé, la
+        // validation elle-même travaille sur un span (voir
+        // EssayerUriAutorisee) et le libellé n'est matérialisé
+        // qu'après acceptation.
+        int rejetTexte = -1;
+        int rejetUrl = -1;
         while (i < texte.Length)
         {
+            if (budget.Epuise)
+            {
+                if (ContientMarqueur(texte, i)) budget.Coupe = true;
+                tampon.Append(texte, i, texte.Length - i);
+                break;
+            }
+
             // Code `...` (littéral, pas de formatage dedans).
             if (texte[i] == '`')
             {
@@ -785,6 +882,7 @@ public static class MarkdownPublicExtrait
                 {
                     ViderTexte();
                     inlines.Add(new CodeInline(texte.Substring(i + 1, fin - (i + 1))));
+                    budget.Consommer();
                     i = fin + 1;
                     continue;
                 }
@@ -802,8 +900,9 @@ public static class MarkdownPublicExtrait
                     if (fin > i + 2)
                     {
                         ViderTexte();
+                        budget.Consommer();
                         inlines.Add(new BoldInline(
-                            AnalyserInline(texte.Substring(i + 2, fin - (i + 2)), profondeur + 1, profondeurMax)));
+                            AnalyserInline(texte.Substring(i + 2, fin - (i + 2)), profondeur + 1, profondeurMax, budget)));
                         i = fin + 2;
                         continue;
                     }
@@ -822,8 +921,9 @@ public static class MarkdownPublicExtrait
                     if (fin > i + 1)
                     {
                         ViderTexte();
+                        budget.Consommer();
                         inlines.Add(new ItalicInline(
-                            AnalyserInline(texte.Substring(i + 1, fin - (i + 1)), profondeur + 1, profondeurMax)));
+                            AnalyserInline(texte.Substring(i + 1, fin - (i + 1)), profondeur + 1, profondeurMax, budget)));
                         i = fin + 1;
                         continue;
                     }
@@ -858,24 +958,20 @@ public static class MarkdownPublicExtrait
                         finUrl = texte.IndexOf(')', finTexte + 2);
                         prochainParen = finUrl;
                     }
-                    if (finUrl > finTexte + 2)
+                    if (finUrl > finTexte + 2 && !(finTexte == rejetTexte && finUrl == rejetUrl))
                     {
-                        string libelle = texte.Substring(i + 1, finTexte - (i + 1));
-                        string url = texte.Substring(finTexte + 2, finUrl - (finTexte + 2));
-                        Uri? uri;
-                        // Caractères de contrôle bruts (v59, durcissement
-                        // public) : Uri.TryCreate les accepte et les
-                        // échappe dans AbsoluteUri, mais une URL Markdown
-                        // légitime n'en contient jamais — refusée avant
-                        // TryCreate, le texte reste littéral.
-                        if (UrlSansControle(url)
-                            && Uri.TryCreate(url, UriKind.Absolute, out uri) && uri != null && EstSchemaAutorise(uri))
+                        if (EssayerUriAutorisee(
+                                texte.AsSpan(finTexte + 2, finUrl - (finTexte + 2)), out Uri? uri)
+                            && uri != null)
                         {
                             ViderTexte();
-                            inlines.Add(new LinkInline(libelle, uri));
+                            budget.Consommer();
+                            inlines.Add(new LinkInline(texte.Substring(i + 1, finTexte - (i + 1)), uri));
                             i = finUrl + 1;
                             continue;
                         }
+                        rejetTexte = finTexte;
+                        rejetUrl = finUrl;
                     }
                 }
                 tampon.Append('[');
@@ -918,16 +1014,73 @@ public static class MarkdownPublicExtrait
     // schémas d'applications...) est refusé dès l'analyse :
     // le modèle ne contient jamais de lien hostile, et le
     // rendu revérifie au clic (défense en profondeur).
-    // Une URL sans caractère de contrôle brut (C0 ou DEL) : la
-    // contrebande par tabulation/contrôle (schéma ou chemin) est
-    // refusée avant même TryCreate (v59).
-    private static bool UrlSansControle(string url)
+    // Longueur maximale d'une URL de lien : au-delà, le lien
+    // reste du texte littéral. Borne le travail de TryCreate
+    // et la longueur de la chaîne passée à ShellExecute au
+    // clic ; les URL légitimes (même signées) tiennent très
+    // en dessous.
+    private const int LongueurUrlMax = 8192;
+
+    // Validation d'une URL de lien, sur span (aucune
+    // allocation avant l'acceptation presque certaine) :
+    // élagage des espaces de bord (Uri.TryCreate les élague
+    // aussi, comportement conservé), longueur bornée,
+    // préfixe de schéma autorisé, aucun caractère de contrôle
+    // brut (C0 ou DEL — TryCreate les échapperait, mais une
+    // URL Markdown légitime n'en contient jamais), paramètre
+    // mailto « attach » refusé (certains clients de courriel
+    // l'interprètent comme une pièce jointe locale à
+    // joindre au brouillon), puis TryCreate et revérification
+    // du schéma parsé (le contrôle autoritaire).
+    private static bool EssayerUriAutorisee(ReadOnlySpan<char> urlBrute, out Uri? uri)
     {
+        uri = null;
+        ReadOnlySpan<char> url = urlBrute.Trim();
+        if (url.Length == 0 || url.Length > LongueurUrlMax) return false;
+        bool mailto = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
+        if (!mailto
+            && !url.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
+            && !url.StartsWith("https:", StringComparison.OrdinalIgnoreCase)) return false;
         foreach (char c in url)
         {
             if (c < 0x20 || c == 0x7F) return false;
         }
-        return true;
+        if (mailto && ContientParametreAttach(url)) return false;
+        if (!Uri.TryCreate(url.ToString(), UriKind.Absolute, out uri) || uri == null) return false;
+        return EstSchemaAutorise(uri);
+    }
+
+    // Vrai si la requête mailto (après '?') contient un
+    // paramètre nommé « attach » (séparateurs '&' et ';',
+    // casse ignorée).
+    private static bool ContientParametreAttach(ReadOnlySpan<char> url)
+    {
+        int question = url.IndexOf('?');
+        if (question < 0) return false;
+        ReadOnlySpan<char> requete = url.Slice(question + 1);
+        while (true)
+        {
+            int separateur = requete.IndexOfAny('&', ';');
+            ReadOnlySpan<char> parametre = separateur < 0 ? requete : requete.Slice(0, separateur);
+            int egal = parametre.IndexOf('=');
+            ReadOnlySpan<char> nom = egal < 0 ? parametre : parametre.Slice(0, egal);
+            if (nom.Equals("attach", StringComparison.OrdinalIgnoreCase)) return true;
+            if (separateur < 0) return false;
+            requete = requete.Slice(separateur + 1);
+        }
+    }
+
+    // Vrai si le texte contient un marqueur inline à partir
+    // de depart (sert à signaler une coupe de budget quand du
+    // formatage a réellement été supprimé).
+    private static bool ContientMarqueur(string texte, int depart)
+    {
+        for (int i = depart; i < texte.Length; i++)
+        {
+            char c = texte[i];
+            if (c == '`' || c == '*' || c == '[') return true;
+        }
+        return false;
     }
 
     private static bool EstSchemaAutorise(Uri uri)

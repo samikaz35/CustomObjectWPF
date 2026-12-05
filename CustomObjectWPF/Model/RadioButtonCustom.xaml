@@ -64,6 +64,13 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="PART_OptionDot" Property="Opacity" Value="1"/>
                         </Trigger>
+                        <!-- Indéterminé (décision Samuel, 2026-12-05) :
+                             le RadioButton natif montre le point
+                             quand IsChecked est null (même visuel
+                             que coché, parité base). -->
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="PART_OptionDot" Property="Opacity" Value="1"/>
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="PART_RadioBorder" Property="BorderBrush"
                                     Value="{Binding BorderHover, RelativeSource={RelativeSource AncestorType={x:Type local:RadioButtonCustom}}}"/>

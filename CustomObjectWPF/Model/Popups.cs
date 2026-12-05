@@ -71,6 +71,14 @@ internal sealed class PopupFollowHelper
     private readonly Func<bool>? _suiviAutorise;
     private readonly bool _suivrePosition;
     private Point _dernierePosition;
+    // Taille du propriétaire capturée avec la position (audit
+    // v59, équipe A) : un changement de taille à position
+    // constante (hauteur du champ qui grandit pendant que la
+    // liste est ouverte) doit aussi repositionner le Popup —
+    // avant, seul le coin haut-gauche était surveillé et le
+    // Popup restait à l'ancienne hauteur, par-dessus le champ
+    // grandi.
+    private Size _derniereTaille;
     // Écart écran (px physiques) entre le contenu du Popup et le
     // propriétaire, capturé à l'ouverture : la position attendue
     // du Popup = position du propriétaire + cet écart. La
@@ -146,6 +154,7 @@ internal sealed class PopupFollowHelper
         }
         if (PresentationSource.FromVisual(_owner) == null) return;
         _dernierePosition = _owner.PointToScreen(new Point(0, 0));
+        _derniereTaille = new Size(_owner.ActualWidth, _owner.ActualHeight);
         _ecartCapture = false;
         Popup? popup = _getPopup?.Invoke();
         if (popup?.Child is FrameworkElement contenu
@@ -193,11 +202,23 @@ internal sealed class PopupFollowHelper
             Point attendu = positionProprietaire + _ecartPopup;
             Point reel = contenu.PointToScreen(new Point(0, 0));
             Vector erreur = attendu - reel;
+            // Gardes finies (audit v59, équipe A) : une erreur
+            // NaN (transform d'ancêtre hostile) empoisonnait
+            // HorizontalOffset/VerticalOffset en NaN pour
+            // toujours (chaque correction ajoutait du NaN, le
+            // Popup ne se repositionnait plus jamais).
+            if (!double.IsFinite(erreur.X) || !double.IsFinite(erreur.Y)) return;
             if (Math.Abs(erreur.X) < 0.5 && Math.Abs(erreur.Y) < 0.5) return;
-            double echelleX = source.CompositionTarget.TransformToDevice.M11;
-            double echelleY = source.CompositionTarget.TransformToDevice.M22;
-            if (echelleX <= 0) echelleX = 1;
-            if (echelleY <= 0) echelleY = 1;
+            // CompositionTarget peut être null sur une source en
+            // cours de déconnexion (fenêtre qui se ferme pendant
+            // un LayoutUpdated) : repli échelle 1 plutôt qu'une
+            // NullReferenceException dans le handler (audit
+            // profond 2026-12-05).
+            Matrix versAppareil = source.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
+            double echelleX = versAppareil.M11;
+            double echelleY = versAppareil.M22;
+            if (!double.IsFinite(echelleX) || echelleX <= 0) echelleX = 1;
+            if (!double.IsFinite(echelleY) || echelleY <= 0) echelleY = 1;
             popup.HorizontalOffset += erreur.X / echelleX;
             popup.VerticalOffset += erreur.Y / echelleY;
             return;
@@ -222,9 +243,43 @@ internal sealed class PopupFollowHelper
         if (PresentationSource.FromVisual(_owner) == null) return;
 
         Point position = _owner.PointToScreen(new Point(0, 0));
-        if (position != _dernierePosition)
+        Size taille = new Size(_owner.ActualWidth, _owner.ActualHeight);
+        bool tailleChangee = taille != _derniereTaille;
+        if (position != _dernierePosition || tailleChangee)
         {
             _dernierePosition = position;
+            _derniereTaille = taille;
+            if (tailleChangee)
+            {
+                // Taille changée (audit v59, équipe A) : l'écart
+                // capturé à l'ouverture ne vaut plus (un Popup
+                // Bottom suit le bas du champ, pas son haut).
+                // Le décalage +1/-1 force le Popup à recalculer
+                // son placement depuis les bornes actuelles du
+                // propriétaire ; l'écart est recapturé au cycle
+                // suivant (BeginInvoke ci-dessous), une fois le
+                // repositionnement appliqué.
+                double decalage = popup.HorizontalOffset;
+                popup.HorizontalOffset = decalage + 1;
+                popup.HorizontalOffset = decalage;
+                _owner.Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(() =>
+                    {
+                        Popup? p3 = _getPopup?.Invoke();
+                        if (p3 == null || !p3.IsOpen || !_suiviActif) return;
+                        if (PresentationSource.FromVisual(_owner) == null) return;
+                        if (p3.Child is FrameworkElement contenu3
+                            && PresentationSource.FromVisual(contenu3) != null)
+                        {
+                            _ecartPopup = contenu3.PointToScreen(new Point(0, 0))
+                                - _owner.PointToScreen(new Point(0, 0));
+                            _ecartCapture = true;
+                        }
+                        CorrigerPosition(p3, _owner.PointToScreen(new Point(0, 0)));
+                    }));
+                return;
+            }
             CorrigerPosition(popup, position);
             // Le repositionnement du Popup peut n'appliquer qu'une
             // partie du déplacement (L2A-05) et ne redéclenche pas

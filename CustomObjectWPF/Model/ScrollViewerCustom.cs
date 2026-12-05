@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -102,6 +103,29 @@ namespace CustomObjectWPF.Model;
 /// imposé : Background reste transparent par défaut (le fond vient
 /// du conteneur ou de Background), sinon une enveloppe sur une
 /// fenêtre sombre deviendrait un rectangle blanc.
+///
+/// Molette (audit v59 équipe 3) : deux chemins, un seul
+/// arbitre (WheelScrollHelper). Le tunnel
+/// (ScrollViewer_PreviewMouseWheel, handledEventsToo) arbitre
+/// entre ce viewer et les zones défilables imbriquées : la
+/// zone la plus proche qui peut défiler dans le sens voulu
+/// (Shift = horizontal) défile, sinon ce viewer, sinon
+/// l'ancêtre. La bulle (OnMouseWheel) remplace le natif de
+/// ScrollViewer, qui pose Handled inconditionnellement : au
+/// bout, ce viewer laisse l'événement libre et un ancêtre
+/// ScrollViewer WPF plain défile (relais). Delta = 0 est
+/// avalé sans défiler. Limite connue (préemption tunnel) :
+/// le tunnel descend des ancêtres vers la source, donc
+/// l'arbitrage de ce viewer roule AVANT les handlers
+/// PreviewMouseWheel des descendants. Un consommateur de
+/// molette non-défilant imbriqué (ex. : zoom sur Ctrl+molette
+/// dans le contenu) ne peut pas préempter ce viewer par un
+/// simple handler Preview sur lui-même : si ce viewer peut
+/// défiler dans le sens, il consomme. Le consommateur doit
+/// s'abonner en handledEventsToo sur un ancêtre du contenu
+/// ou poser Handled depuis un handler de classe ; aucune
+/// propriété d'opt-out n'est offerte pour l'instant
+/// (décision Samuel en attente, audit C10).
 ///
 /// Utilisation de base (XAML) :
 ///   &lt;custom:ScrollViewerCustom Height="150"&gt;
@@ -232,9 +256,11 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     /// <summary>
     /// Largeur de la barre verticale (et hauteur de la barre
-    /// horizontale), en px. Défaut : 12. Une valeur NaN, négative ou
-    /// sous 4 px est ramenée à 12 (une barre trop fine n'est plus
-    /// attrapable à la souris).
+    /// horizontale), en px. Défaut : 12. Bornée à [0, 200] par
+    /// coercition (une barre de 2 px reste permise, un usage
+    /// légitime ; au-delà de 200 px, la barre mangerait le
+    /// contenu) ; une valeur non finie (NaN, infinis) retombe
+    /// sur 12.
     /// </summary>
     public static readonly DependencyProperty ScrollBarWidthProperty =
         DependencyProperty.Register(
@@ -392,13 +418,16 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// </summary>
     private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
     {
-        // Largeur : NaN -> défaut, négative -> 0 (garde géométrique).
-        // Avant la v54, toute largeur sous 4 px était RESETÉE au
-        // défaut (12) : un minimum codé en dur qui empêchait une
-        // scrollbar fine de 2 px, un usage légitime. La propriété
-        // est maintenant respectée dès 0.
+        // Largeur : bornée à [0, 200], non finie -> défaut
+        // (garde géométrique ; plafond audit v59 équipe 3 C25 :
+        // une largeur finie énorme — 1e9 — passait et donnait
+        // une barre plus large que la fenêtre). Avant la v54,
+        // toute largeur sous 4 px était RESETÉE au défaut (12) :
+        // un minimum codé en dur qui empêchait une scrollbar
+        // fine de 2 px, un usage légitime. La propriété reste
+        // respectée dès 0.
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Max(0, v) : DefaultScrollBarWidth;
+        return double.IsFinite(v) ? Math.Clamp(v, 0.0, 200.0) : DefaultScrollBarWidth;
     }
 
     private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
@@ -570,6 +599,14 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
+        // Réapplication de template (audit v59 équipe 3 C23) :
+        // les offsets sont capturés AVANT base.OnApplyTemplate
+        // (le nouveau ScrollContentPresenter repart à 0 tant
+        // que le ScrollViewer n'a pas réappliqué sa position)
+        // et restaurés après le branchement des parties.
+        double offsetVerticalAvant = VerticalOffset;
+        double offsetHorizontalAvant = HorizontalOffset;
+
         base.OnApplyTemplate();
 
         // On se désabonne d'abord (sécurité si le template est
@@ -613,6 +650,31 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             if (_barreHorizontale.IsLoaded) ConfigureScrollBarTrack(_barreHorizontale);
             else _barreHorizontale.Loaded += ScrollBar_Loaded;
         }
+
+        // Restauration C23 : immédiate, puis une seconde fois au
+        // prochain tour Loaded si l'offset est retombé à 0 —
+        // avant la première passe de layout du nouveau
+        // template, ScrollableHeight vaut 0 et
+        // ScrollToVerticalOffset est borné à 0 par le nouveau
+        // présentateur ; la reprise Loaded (avant toute entrée
+        // utilisateur réaliste) repose la vraie position. On
+        // ne repose que si l'offset est encore 0 : un
+        // défilement déjà effectif n'est jamais écrasé.
+        if (offsetVerticalAvant > 0) ScrollToVerticalOffset(offsetVerticalAvant);
+        if (offsetHorizontalAvant > 0) ScrollToHorizontalOffset(offsetHorizontalAvant);
+        if ((offsetVerticalAvant > 0 && VerticalOffset == 0)
+            || (offsetHorizontalAvant > 0 && HorizontalOffset == 0))
+        {
+            Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Loaded,
+                new Action(() =>
+                {
+                    if (offsetVerticalAvant > 0 && VerticalOffset == 0)
+                        ScrollToVerticalOffset(offsetVerticalAvant);
+                    if (offsetHorizontalAvant > 0 && HorizontalOffset == 0)
+                        ScrollToHorizontalOffset(offsetHorizontalAvant);
+                }));
+        }
     }
 
     private void ScrollBar_Loaded(object sender, RoutedEventArgs e)
@@ -649,7 +711,36 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             _rootBorder.Clip = null;
             return;
         }
-        _rootBorder.Clip = ConstruireGeometrieArrondie(largeur, hauteur, rayons);
+        // Détourage inset par BorderThickness (audit v59
+        // équipe 3 C17) : le clip épouse le bord INTÉRIEUR du
+        // cadre — rectangle réduit de l'épaisseur de chaque
+        // côté, rayons réduits d'autant par coin (max des deux
+        // côtés du coin, borné à 0). Sans l'inset, le clip
+        // suivait le bord extérieur : le contenu défilant
+        // pouvait peindre sous la bordure semi-transparente
+        // aux coins et le rayon de clip dépassait le rayon
+        // intérieur dessiné par la Border.
+        Thickness epaisseur = BorderThickness;
+        double x = Math.Max(0, epaisseur.Left);
+        double y = Math.Max(0, epaisseur.Top);
+        double largeurInterieure = largeur - x - Math.Max(0, epaisseur.Right);
+        double hauteurInterieure = hauteur - y - Math.Max(0, epaisseur.Bottom);
+        if (largeurInterieure <= 0 || hauteurInterieure <= 0)
+        {
+            // Bordure plus épaisse que le cadre : rien à
+            // montrer, clip vide (pas null, qui laisserait le
+            // contenu dépasser).
+            var vide = new PathGeometry();
+            vide.Freeze();
+            _rootBorder.Clip = vide;
+            return;
+        }
+        var rayonsInterieurs = new CornerRadius(
+            Math.Max(0, rayons.TopLeft - Math.Max(x, y)),
+            Math.Max(0, rayons.TopRight - Math.Max(Math.Max(0, epaisseur.Right), y)),
+            Math.Max(0, rayons.BottomRight - Math.Max(Math.Max(0, epaisseur.Right), Math.Max(0, epaisseur.Bottom))),
+            Math.Max(0, rayons.BottomLeft - Math.Max(x, Math.Max(0, epaisseur.Bottom))));
+        _rootBorder.Clip = ConstruireGeometrieArrondie(x, y, largeurInterieure, hauteurInterieure, rayonsInterieurs);
     }
 
     /// <summary>
@@ -699,30 +790,32 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         return specifiquePosee || !cadrePose ? specifique : cadre;
     }
 
-    // Rectangle arrondi (0,0,largeur,hauteur) aux rayons bornés,
-    // parcouru dans le sens horaire : bord haut, coin
-    // haut-droite, bord droit, coin bas-droite, bord bas, coin
-    // bas-gauche, bord gauche, coin haut-gauche. Un rayon à 0
-    // devient un coin vif (une ligne jusqu'au coin, pas d'arc).
-    // Géométrie gelée : elle est reconstruite à chaque
-    // changement, jamais mutée.
-    private static Geometry ConstruireGeometrieArrondie(double largeur, double hauteur, CornerRadius rayons)
+    // Rectangle arrondi (x,y,largeur,hauteur) aux rayons bornés
+    // (x/y = inset BorderThickness, C17), parcouru dans le
+    // sens horaire : bord haut, coin haut-droite, bord droit,
+    // coin bas-droite, bord bas, coin bas-gauche, bord gauche,
+    // coin haut-gauche. Un rayon à 0 devient un coin vif (une
+    // ligne jusqu'au coin, pas d'arc). Géométrie gelée : elle
+    // est reconstruite à chaque changement, jamais mutée.
+    private static Geometry ConstruireGeometrieArrondie(double x, double y, double largeur, double hauteur, CornerRadius rayons)
     {
         var (hg, hd, bd, bg) = RayonsBornes(
             rayons.TopLeft, rayons.TopRight, rayons.BottomRight, rayons.BottomLeft,
             largeur, hauteur);
-        var figure = new PathFigure { StartPoint = new Point(hg, 0), IsClosed = true };
-        figure.Segments.Add(new LineSegment(new Point(largeur - hd, 0), true));
-        if (hd > 0) figure.Segments.Add(new ArcSegment(new Point(largeur, hd), new Size(hd, hd), 0, false, SweepDirection.Clockwise, true));
-        else figure.Segments.Add(new LineSegment(new Point(largeur, 0), true));
-        figure.Segments.Add(new LineSegment(new Point(largeur, hauteur - bd), true));
-        if (bd > 0) figure.Segments.Add(new ArcSegment(new Point(largeur - bd, hauteur), new Size(bd, bd), 0, false, SweepDirection.Clockwise, true));
-        else figure.Segments.Add(new LineSegment(new Point(largeur, hauteur), true));
-        figure.Segments.Add(new LineSegment(new Point(bg, hauteur), true));
-        if (bg > 0) figure.Segments.Add(new ArcSegment(new Point(0, hauteur - bg), new Size(bg, bg), 0, false, SweepDirection.Clockwise, true));
-        else figure.Segments.Add(new LineSegment(new Point(0, hauteur), true));
-        figure.Segments.Add(new LineSegment(new Point(0, hg), true));
-        if (hg > 0) figure.Segments.Add(new ArcSegment(new Point(hg, 0), new Size(hg, hg), 0, false, SweepDirection.Clockwise, true));
+        double droite = x + largeur;
+        double bas = y + hauteur;
+        var figure = new PathFigure { StartPoint = new Point(x + hg, y), IsClosed = true };
+        figure.Segments.Add(new LineSegment(new Point(droite - hd, y), true));
+        if (hd > 0) figure.Segments.Add(new ArcSegment(new Point(droite, y + hd), new Size(hd, hd), 0, false, SweepDirection.Clockwise, true));
+        else figure.Segments.Add(new LineSegment(new Point(droite, y), true));
+        figure.Segments.Add(new LineSegment(new Point(droite, bas - bd), true));
+        if (bd > 0) figure.Segments.Add(new ArcSegment(new Point(droite - bd, bas), new Size(bd, bd), 0, false, SweepDirection.Clockwise, true));
+        else figure.Segments.Add(new LineSegment(new Point(droite, bas), true));
+        figure.Segments.Add(new LineSegment(new Point(x + bg, bas), true));
+        if (bg > 0) figure.Segments.Add(new ArcSegment(new Point(x, bas - bg), new Size(bg, bg), 0, false, SweepDirection.Clockwise, true));
+        else figure.Segments.Add(new LineSegment(new Point(x, bas), true));
+        figure.Segments.Add(new LineSegment(new Point(x, y + hg), true));
+        if (hg > 0) figure.Segments.Add(new ArcSegment(new Point(x + hg, y), new Size(hg, hg), 0, false, SweepDirection.Clockwise, true));
         var geometrie = new PathGeometry();
         geometrie.Figures.Add(figure);
         geometrie.Freeze();
@@ -760,12 +853,17 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     //   revient à ce viewer (v58, lot B1 : avant, le retour
     //   systématique laissait le défilement natif en bulle s'en
     //   charger — même résultat, pas unifié).
-    // - RichTextBoxCustom : test de direction comme les listes
-    //   (v58, lot B1) — son handler molette (3 lignes par cran)
-    //   défile son éditeur s'il peut défiler dans le sens voulu ;
-    //   au bout, c'est ce viewer qui défile (et le Handled posé
-    //   ici saute le handler de l'éditeur, abonné sans
-    //   handledEventsToo : pas de relais en double).
+    // - RichTextBoxCustom : pas de branche spéciale (audit
+    //   v59 équipe 3 C6 — l'ancienne branche cherchait le
+    //   PREMIER ScrollViewer de l'arbre, l'éditeur, même quand
+    //   la souris était sur l'aperçu). L'éditeur et l'aperçu
+    //   sont des ScrollViewer (PART_ContentHost de leurs
+    //   RichTextBox internes) : la branche ScrollViewer
+    //   ci-dessous les arbitre sur le vrai chemin de la
+    //   source. Si l'éditeur/aperçu peut défiler, son handler
+    //   molette s'en charge ; au bout, ce viewer défile ici et
+    //   le Handled posé saute le handler de l'éditeur (abonné
+    //   sans handledEventsToo : pas de relais en double).
     // - ScrollViewer (custom ou WPF, ex. PART_ContentHost d'un
     //   TextBox / RichTextBox, ou ScrollViewerCustom imbriqué) :
     //   test de direction — s'il peut défiler dans le sens voulu,
@@ -789,11 +887,15 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // (handledEventsToo). Deux correctifs : propriétaire unique
     // (e.Handled respecté, ci-dessous) et pas en lignes (le
     // Delta brut ne touche plus jamais un offset logique).
-    // Shift + molette = on laisse passer (le défilement
-    // horizontal natif de WPF s'en occupe). Quand ce viewer est
-    // déjà en haut / en bas, on ne touche à rien : l'ancêtre
-    // peut défiler (ScrollInnerList ne pose Handled que si
-    // l'offset a vraiment bougé).
+    // Shift + molette = défilement horizontal arbitré comme
+    // le vertical (audit v59 équipe 3 C5 : le ScrollViewer
+    // natif de WPF ne gère pas Shift+molette — son
+    // OnMouseWheel ignore les modificateurs — l'ancien
+    // commentaire « le natif s'en occupe » était faux, la
+    // molette Shift ne défilait rien). Quand ce viewer est
+    // déjà au bout dans le sens voulu, on ne touche à rien :
+    // l'ancêtre peut défiler (ScrollInnerList ne consomme que
+    // si le viewer peut défiler dans ce sens).
     private void ScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         // Delta = 0 : avalé ici (Handled) pour que le OnMouseWheel
@@ -803,7 +905,9 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // Delta 0 défilait d'un cran vers le haut (VAL-34/VIE-06,
         // round 2). Un Delta 0 ne doit rien défiler, nulle part.
         if (e.Delta == 0) { e.Handled = true; return; }
-        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift) return;
+        // Shift n'est plus un laissez-passer (C5) : l'arbitrage
+        // ci-dessous et ScrollInnerList lisent Shift via
+        // PeutDefilerSens / la branche horizontale du helper.
 
         // Propriétaire unique (v58, lot B1) : un Handled déjà
         // posé dans ce tunnel veut dire qu'un handler plus
@@ -818,7 +922,15 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         if (e.Handled) return;
 
         DependencyObject? source = e.OriginalSource as DependencyObject;
-        while (source != null)
+        // C7 : ce viewer ne défile que si la remontée le
+        // rencontre. Une source hors de son arbre (popup d'un
+        // autre arbre, élément détaché, événement relevé avec
+        // une Source étrangère) ne doit pas faire défiler la
+        // page derrière. Plafond de remontée (C25) : 10 000
+        // pas bornent le coût sur un arbre hostile profond.
+        bool vuCeViewer = false;
+        int pasRemontee = 0;
+        while (source != null && ++pasRemontee <= 10_000)
         {
             if (source is NumericUpDownCustom numeric)
             {
@@ -829,40 +941,30 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             }
             if (source is ListBoxCustom liste)
             {
-                // La liste défile elle-même (son handler, 3 lignes
-                // par cran) SEULEMENT si elle peut défiler dans le
-                // sens voulu. Sinon — liste de navigation
-                // dimensionnée au contenu, ou déjà au bout — on
-                // continue vers ce viewer : avant, le retour
-                // systématique tuait le défilement de la
-                // navigation (il fallait tirer la barre).
+                // La liste défile elle-même (son handler, via
+                // WheelScrollHelper) SEULEMENT si elle peut
+                // défiler dans le sens voulu (Shift compris :
+                // PeutDefilerSens arbitre sur le bon axe, C5).
+                // Sinon — liste de navigation dimensionnée au
+                // contenu, ou déjà au bout — on continue vers ce
+                // viewer : avant, le retour systématique tuait
+                // le défilement de la navigation (il fallait
+                // tirer la barre).
                 ScrollViewer? interieur = WheelScrollHelper.FindInnerScrollViewer(liste);
-                if (interieur != null && WheelScrollHelper.PeutDefiler(interieur, e.Delta)) return;
+                if (interieur != null && WheelScrollHelper.PeutDefilerSens(interieur, e)) return;
             }
-            if (source is RichTextBoxCustom riche)
-            {
-                // Même test de direction que les listes (v58, lot
-                // B1) : avant, le retour systématique laissait le
-                // relais au seul ré-événement en bulle de
-                // l'éditeur. Si l'éditeur peut défiler, son
-                // handler s'en charge ; au bout, ce viewer défile
-                // ici et le Handled posé saute le handler de
-                // l'éditeur (pas de relais en double). Le
-                // ScrollViewer trouvé est le premier de l'arbre
-                // (l'éditeur) : si la souris est sur l'aperçu,
-                // c'est le relais en bulle de l'aperçu qui
-                // défile la page — un seul défilement dans les
-                // deux cas.
-                ScrollViewer? interieur = WheelScrollHelper.FindInnerScrollViewer(riche);
-                if (interieur != null && WheelScrollHelper.PeutDefiler(interieur, e.Delta)) return;
-            }
+            // RichTextBoxCustom : aucune branche spéciale (C6,
+            // voir le commentaire de région) — l'éditeur et
+            // l'aperçu sont arbitrés par la branche ScrollViewer
+            // ci-dessous, sur le chemin réel de la source.
             if (source is ScrollViewer scroll)
             {
                 // Ce viewer lui-même : c'est lui qui doit défiler.
-                if (scroll == this) break;
-                // Imbriqué : s'il peut défiler dans le sens voulu,
-                // on le laisse faire (son handler / le natif).
-                if (WheelScrollHelper.PeutDefiler(scroll, e.Delta)) return;
+                if (scroll == this) { vuCeViewer = true; break; }
+                // Imbriqué : s'il peut défiler dans le sens voulu
+                // (Shift compris), on le laisse faire (son
+                // handler / le natif).
+                if (WheelScrollHelper.PeutDefilerSens(scroll, e)) return;
                 // Déjà au bout dans ce sens : on remonte vers ce viewer.
             }
             // Remontée protégée : la source peut être un élément de
@@ -877,9 +979,38 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 : LogicalTreeHelper.GetParent(source);
         }
 
-        // Ce viewer défile : 3 lignes par cran, bornes et Handled
-        // seulement si l'offset a bougé (WheelScrollHelper,
-        // gardes v57 W1/W2 — v58, lot B1).
+        // C7 : la remontée n'a jamais rencontré ce viewer
+        // (source hors arbre, popup étrangère, plafond de
+        // remontée atteint) : on ne défile pas la page
+        // derrière, l'événement suit son chemin.
+        if (!vuCeViewer) return;
+
+        // Ce viewer défile : lignes par cran via LineUp/LineDown
+        // (WheelScrollHelper, gardes v57 W1/W2 ; pas réel de
+        // l'IScrollInfo, page si WheelScrollLines = -1,
+        // horizontal si Shift — audit v59 équipe 3).
+        WheelScrollHelper.ScrollInnerList(this, e);
+    }
+
+    /// <summary>
+    /// Bulle molette (audit v59 équipe 3 C2) : remplace le
+    /// OnMouseWheel natif de ScrollViewer, qui pose
+    /// e.Handled = true inconditionnellement (sources WPF) —
+    /// au bout, ce viewer avalait la molette et un ancêtre
+    /// ScrollViewer WPF plain ne défilait jamais. Ici,
+    /// ScrollInnerList ne consomme que si ce viewer peut
+    /// défiler dans le sens voulu (Shift = horizontal) : au
+    /// bout, l'événement reste libre et l'ancêtre plain
+    /// défile (relais). Delta = 0 : avalé sans défiler (le
+    /// natif ferait MouseWheelUp). Un Handled déjà posé (le
+    /// tunnel a déjà défilé, ou un viewer interne a consommé)
+    /// est respecté : pas de double défilement. Ne pas appeler
+    /// base.OnMouseWheel : c'est lui le comportement remplacé.
+    /// </summary>
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) { e.Handled = true; return; }
+        if (e.Handled) return;
         WheelScrollHelper.ScrollInnerList(this, e);
     }
 
@@ -977,47 +1108,87 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             }
             return;
         }
-        if (track.Thumb != null) return; // Déjà configuré (Loaded redéclenché).
-
         bool verticale = barre.Orientation == Controls.Orientation.Vertical;
 
-        // La pastille : un Thumb avec le template XAML partagé
-        // (les couleurs viennent des bindings AncestorType, donc
-        // il se met à jour tout seul quand les propriétés
-        // changent). Taille mini 20 px pour rester attrapable
-        // quand le contenu est très long (la pastille devient
-        // minuscule sinon).
-        Thumb pouce = new()
+        // Filet partiel (audit v59 équipe 3 C19) : chaque
+        // partie manquante est configurée indépendamment.
+        // Avant, un Track avec boutons de page mais sans Thumb
+        // recevait les trois parties (les boutons consommateur
+        // étaient écrasés), et un Track avec Thumb mais sans
+        // boutons ne recevait rien (retour immédiat). Les
+        // parties présentes ne sont jamais touchées.
+        if (track.Thumb == null)
         {
-            Focusable = false,
-            Template = ResoudreRessourceBarre(barre, "ScrollBarThumbTemplate") as ControlTemplate
-        };
-        if (verticale) pouce.MinHeight = 20.0;
-        else pouce.MinWidth = 20.0;
-        track.Thumb = pouce;
+            // La pastille : un Thumb avec le template XAML
+            // partagé (les couleurs viennent des bindings
+            // AncestorType, donc il se met à jour tout seul
+            // quand les propriétés changent). Pas de MinHeight/
+            // MinWidth forcés (C13) : le Track calcule lui-même
+            // la taille minimale de la pastille (viewport /
+            // extent), comme le template natif.
+            track.Thumb = new Thumb
+            {
+                Focusable = false,
+                Template = ResoudreRessourceBarre(barre, "ScrollBarThumbTemplate") as ControlTemplate
+            };
+        }
 
-        // Zones de page : des RepeatButtons transparents (style
-        // XAML partagé), commande = une page dans la direction.
-        Style? styleRepeat = ResoudreRessourceBarre(barre, "ScrollBarPageButtonStyle") as Style;
-        RepeatButton pageAvant = new()
+        // Zones de page manquantes : des RepeatButtons
+        // transparents (style XAML partagé), commande = une
+        // page dans la direction.
+        Style? styleRepeat = null;
+        if (track.DecreaseRepeatButton == null)
         {
-            Style = styleRepeat,
-            Focusable = false,
-            Command = verticale ? ScrollBar.PageUpCommand : ScrollBar.PageLeftCommand
-        };
-        RepeatButton pageApres = new()
+            styleRepeat ??= ResoudreRessourceBarre(barre, "ScrollBarPageButtonStyle") as Style;
+            track.DecreaseRepeatButton = new RepeatButton
+            {
+                Style = styleRepeat,
+                Focusable = false,
+                Command = verticale ? ScrollBar.PageUpCommand : ScrollBar.PageLeftCommand
+            };
+        }
+        if (track.IncreaseRepeatButton == null)
         {
-            Style = styleRepeat,
-            Focusable = false,
-            Command = verticale ? ScrollBar.PageDownCommand : ScrollBar.PageRightCommand
-        };
-        track.DecreaseRepeatButton = pageAvant;
-        track.IncreaseRepeatButton = pageApres;
+            styleRepeat ??= ResoudreRessourceBarre(barre, "ScrollBarPageButtonStyle") as Style;
+            track.IncreaseRepeatButton = new RepeatButton
+            {
+                Style = styleRepeat,
+                Focusable = false,
+                Command = verticale ? ScrollBar.PageDownCommand : ScrollBar.PageRightCommand
+            };
+        }
     }
 
     #endregion
 
 
+}
+
+/// <summary>
+/// Taille du glyphe des flèches de scrollbar (audit v59
+/// équipe 3 C14) : la moitié de ScrollBarWidth, bornée à
+/// [0, 100]. Avant, le Path des flèches faisait 8x8 fixe :
+/// sur une barre de 24 px le triangle restait minuscule, sur
+/// une barre de 6 px il débordait. Entrée illisible (pas un
+/// double fini) : 4 (la moitié d'une barre de 8, repli
+/// neutre). Public top-level pour être instanciable depuis
+/// le template XAML, comme ScrollBarCornerRadiusConverter.
+/// </summary>
+public sealed class ScrollBarGlyphSizeConverter : IValueConverter
+{
+    /// <summary>Convert(object, Type, object, CultureInfo).</summary>
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        return value is double largeur && double.IsFinite(largeur)
+            ? Math.Clamp(largeur * 0.5, 0.0, 100.0)
+            : 4.0;
+    }
+
+    /// <summary>ConvertBack(object, Type, object, CultureInfo).</summary>
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        throw new NotSupportedException();
+    }
 }
 
 /// <summary>
@@ -1087,10 +1258,12 @@ public sealed class ScrollBarCornerRadiusConverter : IMultiValueConverter
 /// valeurs posées par AutomationProperties, lues
 /// directement.
 /// </summary>
-public class ScrollViewerCustomAutomationPeer : ScrollViewerAutomationPeer
+public class ScrollViewerCustomAutomationPeer : ScrollViewerAutomationPeer, IScrollProvider
 {
     /// <summary>Crée le peer pour le contrôle donné.</summary>
     public ScrollViewerCustomAutomationPeer(ScrollViewerCustom owner) : base(owner) { }
+
+    private ScrollViewerCustom Controle => (ScrollViewerCustom)Owner;
 
     /// <inheritdoc/>
     protected override string GetNameCore()
@@ -1105,4 +1278,132 @@ public class ScrollViewerCustomAutomationPeer : ScrollViewerAutomationPeer
         try { return base.GetHelpTextCore(); }
         catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
     }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
+    }
+
+    // Motif Scroll ré-implémenté (audit UIA, équipe B) :
+    // ScrollViewerAutomationPeer.SetScrollPercent de base
+    // laisse passer NaN — ses bornes sont
+    // « scrollHorizontally && (p < 0) || (p > 100) » : NaN
+    // rend les deux comparaisons fausses, puis
+    // ScrollToHorizontalOffset(NaN) lève
+    // ArgumentOutOfRangeException("offset") depuis
+    // ValidateInputOffset au lieu du contrat du motif
+    // (« horizontalPercent », 0-100). Le chemin ScrollBar
+    // (RangeValue.SetValue → SetScrollPercent calculé par
+    // ScrollBarAutomationPeer) produit NaN quand
+    // Extent == Viewport. Ré-implémenter l'interface dans
+    // ce peer (et pas seulement envelopper GetPattern)
+    // couvre ce cast direct du peer ScrollBar de base
+    // (svAP as IScrollProvider). Logique miroir des sources
+    // WPF, validation des pourcentages en plus.
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface) =>
+        patternInterface == PatternInterface.Scroll ? this : base.GetPattern(patternInterface);
+
+    // ScrollInfo est interne à WPF : Extent vaut 0 sans
+    // ScrollContentPresenter, Extent > Viewport suffit
+    // (miroir du AutomationIsScrollable de base).
+    private bool DefilableHorizontal => Controle.ExtentWidth > Controle.ViewportWidth;
+
+    private bool DefilableVertical => Controle.ExtentHeight > Controle.ViewportHeight;
+
+    /// <inheritdoc/>
+    void IScrollProvider.Scroll(ScrollAmount horizontalAmount, ScrollAmount verticalAmount)
+    {
+        if (!IsEnabled()) throw new ElementNotEnabledException();
+
+        bool scrollHorizontally = horizontalAmount != ScrollAmount.NoAmount;
+        bool scrollVertically = verticalAmount != ScrollAmount.NoAmount;
+
+        if (scrollHorizontally && !DefilableHorizontal || scrollVertically && !DefilableVertical)
+            throw new InvalidOperationException("Scroll operation cannot be performed.");
+
+        switch (horizontalAmount)
+        {
+            case ScrollAmount.LargeDecrement: Controle.PageLeft(); break;
+            case ScrollAmount.SmallDecrement: Controle.LineLeft(); break;
+            case ScrollAmount.SmallIncrement: Controle.LineRight(); break;
+            case ScrollAmount.LargeIncrement: Controle.PageRight(); break;
+            case ScrollAmount.NoAmount: break;
+            default: throw new InvalidOperationException("Scroll operation cannot be performed.");
+        }
+
+        switch (verticalAmount)
+        {
+            case ScrollAmount.LargeDecrement: Controle.PageUp(); break;
+            case ScrollAmount.SmallDecrement: Controle.LineUp(); break;
+            case ScrollAmount.SmallIncrement: Controle.LineDown(); break;
+            case ScrollAmount.LargeIncrement: Controle.PageDown(); break;
+            case ScrollAmount.NoAmount: break;
+            default: throw new InvalidOperationException("Scroll operation cannot be performed.");
+        }
+    }
+
+    /// <inheritdoc/>
+    void IScrollProvider.SetScrollPercent(double horizontalPercent, double verticalPercent)
+    {
+        if (!IsEnabled()) throw new ElementNotEnabledException();
+
+        bool scrollHorizontally = horizontalPercent != ScrollPatternIdentifiers.NoScroll;
+        bool scrollVertically = verticalPercent != ScrollPatternIdentifiers.NoScroll;
+
+        if (scrollHorizontally && !DefilableHorizontal || scrollVertically && !DefilableVertical)
+            throw new InvalidOperationException("Scroll operation cannot be performed.");
+
+        FournisseurScrollGarde.ValiderPourcentage(horizontalPercent, nameof(horizontalPercent));
+        FournisseurScrollGarde.ValiderPourcentage(verticalPercent, nameof(verticalPercent));
+
+        if (scrollHorizontally)
+            Controle.ScrollToHorizontalOffset((Controle.ExtentWidth - Controle.ViewportWidth) * horizontalPercent * 0.01);
+        if (scrollVertically)
+            Controle.ScrollToVerticalOffset((Controle.ExtentHeight - Controle.ViewportHeight) * verticalPercent * 0.01);
+    }
+
+    /// <inheritdoc/>
+    double IScrollProvider.HorizontalScrollPercent => DefilableHorizontal
+        ? Controle.HorizontalOffset * 100.0 / (Controle.ExtentWidth - Controle.ViewportWidth)
+        : ScrollPatternIdentifiers.NoScroll;
+
+    /// <inheritdoc/>
+    double IScrollProvider.VerticalScrollPercent => DefilableVertical
+        ? Controle.VerticalOffset * 100.0 / (Controle.ExtentHeight - Controle.ViewportHeight)
+        : ScrollPatternIdentifiers.NoScroll;
+
+    /// <inheritdoc/>
+    double IScrollProvider.HorizontalViewSize =>
+        Controle.ExtentWidth == 0.0
+            ? 100.0
+            : Math.Min(100.0, Controle.ViewportWidth * 100.0 / Controle.ExtentWidth);
+
+    /// <inheritdoc/>
+    double IScrollProvider.VerticalViewSize =>
+        Controle.ExtentHeight == 0.0
+            ? 100.0
+            : Math.Min(100.0, Controle.ViewportHeight * 100.0 / Controle.ExtentHeight);
+
+    /// <inheritdoc/>
+    bool IScrollProvider.HorizontallyScrollable => DefilableHorizontal;
+
+    /// <inheritdoc/>
+    bool IScrollProvider.VerticallyScrollable => DefilableVertical;
 }

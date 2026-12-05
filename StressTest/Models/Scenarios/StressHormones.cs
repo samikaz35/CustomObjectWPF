@@ -546,6 +546,10 @@ public sealed class HormParcoursUia : ScenarioBase
         ctx.Verifier(peerBouton.GetPattern(PatternInterface.Invoke) is IInvokeProvider,
             "Button : pattern Invoke absent");
         ((IInvokeProvider)peerBouton.GetPattern(PatternInterface.Invoke)!).Invoke();
+        // Invoke de base est asynchrone (Dispatcher.BeginInvoke
+        // Input) : sans pompage, le Click n'est pas encore
+        // livré au moment du VerifierEgal (audit UIA, équipe B).
+        await ctx.PomperAsync();
         ctx.VerifierEgal(1, clics, "Click après Invoke() UIA");
 
         // Toast (round 5 + audit) : peer StatusBar, Name = Title,

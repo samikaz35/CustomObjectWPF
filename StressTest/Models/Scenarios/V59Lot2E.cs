@@ -671,3 +671,156 @@ public sealed class Sec26DepotXaml : ScenarioBase
             "Dépôt géant refusé : sélection source intacte (aucune perte)");
     }
 }
+
+// =====================================================================
+// SEC-27 — Repli natif, RTF hostile, RichTextBox imbriqué (audit B)
+// =====================================================================
+public sealed class Sec27RepliEtRtfHostile : ScenarioBase
+{
+    public override string Id => "SEC-27";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Repli natif contenu, RTF hostile refusé, imbriqué assaini";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Audit B (2026-12-05). A : AllowXamlPaste=true, XamlPackage invalide + Xaml géant refusé " +
+        "par plafond + texte — le repli natif de PasteContentData reviendrait à l'objet source et " +
+        "collerait le Xaml géant ; l'insertion manuelle assainie doit coller le texte seul. " +
+        "B : RTF INCLUDEPICTURE (image distante téléchargée au collage par WPF) refusé, repli texte, " +
+        "aucune image. C : RTF PNG 50000x50000 (en-tête seul) refusé, repli texte. " +
+        "D : collage XAML hostile dans un RichTextBox imbriqué d'un Document externe — politique " +
+        "complète, texte seul, aucun Button. " +
+        "E : RTF \\wmetafile placeable sous le plafond pixels (décision D2) — accepté, texte RTF " +
+        "et image collés. F : RTF \\object — refusé, repli texte.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    public override long SeuilLentMs => 60000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var sauvegarde = SecEAide.SauvegarderPressePapiers();
+        try
+        {
+            (RichTextBoxCustom rtb, Controls.RichTextBox interne) =
+                await SecEAide.CreerAsync(ctx, "DEBUT");
+
+            // A. Repli natif : paquet invalide retenu (borné),
+            // Xaml géant refusé, texte borné. Sans le correctif,
+            // l'échec du paquet ressuscitait le Xaml géant.
+            rtb.AllowXamlPaste = true;
+            string xamlGeant = SecEAide.XamlHostile.Replace(
+                "</Section>", "<!--" + new string('x', 20_000_001) + "--></Section>");
+            var repli = new DataObject();
+            repli.SetData(DataFormats.XamlPackage,
+                new MemoryStream(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }));
+            repli.SetData(DataFormats.Xaml, xamlGeant);
+            repli.SetData(DataFormats.UnicodeText, "repli-sûr");
+            await SecEAide.PoserPressePapiersAsync(ctx, repli);
+            interne.Paste();
+            await ctx.PomperAsync();
+            string apresRepli = SecEAide.TexteNormalise(rtb);
+            ctx.Journal($"Repli natif : texte [{apresRepli[..Math.Min(80, apresRepli.Length)]}...], longueur {apresRepli.Length}");
+            ctx.Verifier(apresRepli.Contains("repli-sûr"),
+                "Repli natif : le texte borné doit coller (insertion assainie).");
+            ctx.Verifier(!apresRepli.Contains("XAML-SECRET") && !SecEAide.ContientBoutonPwn(ctx),
+                "Repli natif : le Xaml géant refusé ne doit pas ressusciter.");
+            ctx.Verifier(apresRepli.Length < 1000,
+                "Repli natif : document borné.");
+            rtb.AllowXamlPaste = false;
+
+            // B. INCLUDEPICTURE : le RTF est refusé, repli texte,
+            // aucune image (donc aucun téléchargement).
+            var include = new DataObject();
+            include.SetData(DataFormats.Rtf,
+                "{\\rtf1\\ansi {\\field{\\*\\fldinst INCLUDEPICTURE \"http://127.0.0.1:9/x.png\"}" +
+                "{\\fldrslt {\\pict\\pngblip 89504E470D0A1A0A0000000D494844520000000100000001}}}} visible}");
+            include.SetData(DataFormats.UnicodeText, "repli-include");
+            await SecEAide.PoserPressePapiersAsync(ctx, include);
+            interne.Paste();
+            await ctx.PomperAsync();
+            string apresInclude = SecEAide.TexteNormalise(rtb);
+            ctx.Verifier(apresInclude.Contains("repli-include"),
+                "INCLUDEPICTURE : repli texte attendu.");
+            ctx.Verifier(!SecEAide.ContientImage(interne.Document),
+                "INCLUDEPICTURE : aucune image ne doit entrer (aucun téléchargement).");
+
+            // C. PNG bombe : en-tête 50000x50000, données tronquées.
+            var bombe = new DataObject();
+            bombe.SetData(DataFormats.Rtf,
+                "{\\rtf1\\ansi {\\pict\\pngblip 89504E470D0A1A0A0000000D494844520000C3500000C350}}");
+            bombe.SetData(DataFormats.UnicodeText, "repli-bombe");
+            await SecEAide.PoserPressePapiersAsync(ctx, bombe);
+            interne.Paste();
+            await ctx.PomperAsync();
+            string apresBombe = SecEAide.TexteNormalise(rtb);
+            ctx.Verifier(apresBombe.Contains("repli-bombe"),
+                "PNG bombe : repli texte attendu.");
+            ctx.Verifier(!SecEAide.ContientImage(interne.Document),
+                "PNG bombe : aucune image ne doit entrer.");
+
+            // D. RichTextBox imbriqué dans un Document externe :
+            // même politique complète que l'éditeur principal.
+            var imbrique = new Controls.RichTextBox { Width = 200, Height = 60 };
+            rtb.Document = new FlowDocument(new Paragraph(
+                new InlineUIContainer(imbrique)));
+            await ctx.PomperAsync();
+            var hostile = new DataObject();
+            hostile.SetData(DataFormats.Xaml, SecEAide.XamlHostile);
+            hostile.SetData(DataFormats.UnicodeText, "imbriqué-sûr");
+            await SecEAide.PoserPressePapiersAsync(ctx, hostile);
+            imbrique.Paste();
+            await ctx.PomperAsync();
+            string texteImbrique = TxtAide.TexteDocument(imbrique.Document);
+            ctx.Journal($"Imbriqué : texte [{texteImbrique.Trim()}]");
+            ctx.Verifier(texteImbrique.Contains("imbriqué-sûr"),
+                "Imbriqué : le texte sûr doit coller.");
+            ctx.Verifier(!texteImbrique.Contains("XAML-SECRET")
+                && !SecEAide.ContientBoutonPwn(ctx),
+                "Imbriqué : aucun XAML ne doit entrer dans le RichTextBox imbriqué.");
+
+            // E. \\wmetafile sous le plafond (décision D2,
+            // 2026-12-05) : en-tête placeable 1440x1440 à
+            // 1440/inch = 96x96 DIP, rectangle WMF minimal.
+            // Avant D2, la garde refusait tout \\wmetafile
+            // hors AllowXamlPaste et la copie d'image Word/WPF
+            // via RTF retombait en texte.
+            var metafile = new DataObject();
+            metafile.SetData(DataFormats.Rtf,
+                "{\\rtf1\\ansi avant {\\pict\\wmetafile8\\picwgoal1440\\pichgoal1440 " +
+                "D7CDC69A000000000000A005A005A00500000000B152" +
+                "010009000003130000000000070000000000" +
+                "070000001B046400640000000000030000000000} metafile-ok}");
+            metafile.SetData(DataFormats.UnicodeText, "repli-metafile");
+            await SecEAide.PoserPressePapiersAsync(ctx, metafile);
+            interne.Paste();
+            await ctx.PomperAsync();
+            string apresMetafile = SecEAide.TexteNormalise(rtb);
+            ctx.Journal($"Metafile : texte [{apresMetafile[..Math.Min(80, apresMetafile.Length)]}...], image {SecEAide.ContientImage(interne.Document)}");
+            ctx.Verifier(apresMetafile.Contains("metafile-ok"),
+                "\\wmetafile sous plafond : le texte RTF doit coller (pas le repli).");
+            ctx.Verifier(!apresMetafile.Contains("repli-metafile"),
+                "\\wmetafile sous plafond : le repli texte ne doit pas gagner.");
+            ctx.Verifier(SecEAide.ContientImage(interne.Document),
+                "\\wmetafile sous plafond : l'image doit entrer.");
+
+            // F. \\object : toujours refusé (objet OLE), repli
+            // texte, le texte du RTF ne colle pas.
+            var objet = new DataObject();
+            objet.SetData(DataFormats.Rtf,
+                "{\\rtf1\\ansi {\\object\\objemb\\objclass Excel.Sheet.12 " +
+                "{\\*\\objdata 0105000002000000}} objet-interdit}");
+            objet.SetData(DataFormats.UnicodeText, "repli-objet");
+            await SecEAide.PoserPressePapiersAsync(ctx, objet);
+            interne.Paste();
+            await ctx.PomperAsync();
+            string apresObjet = SecEAide.TexteNormalise(rtb);
+            ctx.Verifier(apresObjet.Contains("repli-objet"),
+                "\\object : repli texte attendu.");
+            ctx.Verifier(!apresObjet.Contains("objet-interdit"),
+                "\\object : le texte du RTF refusé ne doit pas coller.");
+        }
+        finally
+        {
+            SecEAide.RestaurerPressePapiers(sauvegarde);
+        }
+    }
+}

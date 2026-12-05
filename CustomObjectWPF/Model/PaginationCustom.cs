@@ -150,10 +150,21 @@ public class PaginationCustom : Control
     {
         if (d is PaginationCustom control)
         {
-            control.OnTotalPagesChangedInternal();
+            // Accessibilité (UIA, audit 2026-12-05) : le
+            // Maximum RangeValue effectif est
+            // max(1, TotalPages) (à TotalPages = 0, la page
+            // courante vaut 1 : [0,0] avec Value = 1
+            // cassait l'invariant de plage) — borne
+            // annoncée avant la re-coercition de la page,
+            // nom par défaut annoncé une fois après.
+            int anciennePage = control.CurrentPage;
             control.LeverEvenementBorneUia(
                 RangeValuePatternIdentifiers.MaximumProperty,
-                (double)(int)e.OldValue, (double)(int)e.NewValue);
+                Math.Max(1, (int)e.OldValue), Math.Max(1, (int)e.NewValue));
+            control._suspensionNomUia = true;
+            try { control.OnTotalPagesChangedInternal(); }
+            finally { control._suspensionNomUia = false; }
+            control.LeverChangementNomTotalUia(anciennePage, (int)e.OldValue, (int)e.NewValue);
         }
     }
 
@@ -198,7 +209,14 @@ public class PaginationCustom : Control
 
     private static void OnMaxVisiblePagesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is PaginationCustom control) control.OnMaxVisiblePagesChangedInternal();
+        if (d is PaginationCustom control)
+        {
+            // Accessibilité (UIA, audit 2026-12-05) :
+            // LargeChange RangeValue = MaxVisiblePages
+            // (au moins 1) — annoncer le nouveau pas.
+            control.LeverEvenementPasUia(Math.Max(1, (int)e.OldValue), Math.Max(1, (int)e.NewValue));
+            control.OnMaxVisiblePagesChangedInternal();
+        }
     }
 
     private static void OnDisplayChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -307,7 +325,7 @@ public class PaginationCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(PaginationCustom),
-            new PropertyMetadata(new CornerRadius(6)));
+            new PropertyMetadata(new CornerRadius(6), null, CoerceCornerRadius));
 
     /// <summary>
     /// Espacement horizontal entre deux boutons, en px. Défaut : 4.
@@ -412,7 +430,7 @@ public class PaginationCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(PaginationCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgeChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgeChanged, CoerceBadgeBorderThickness));
 
 
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -755,6 +773,34 @@ public class PaginationCustom : Control
         return Math.Clamp((int)baseValue, 0, 100);
     }
 
+    // Gardes géométriques (audit exhaustif 2026-12-05, même
+    // motif que SliderCustom, RA5.8) : rayon non fini -> 0 par
+    // coin ; épaisseur de bordure de pastille bornée par côté
+    // (non fini -> 0, sinon [0, 10000]).
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+    {
+        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+    }
+
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+
     private void OnCurrentPageChangedInternal(int oldValue, int newValue)
     {
         // La valeur reçue est déjà bornée par CoerceCurrentPage.
@@ -830,6 +876,12 @@ public class PaginationCustom : Control
     // ListenerExists : sans client UIA, aucun coût et aucun
     // peer créé. Les événements UIA se lèvent même sous
     // SilentUpdate (ils décrivent l'état, pas l'interaction).
+    // Suspension de l'événement Name pendant un
+    // changement de TotalPages (audit 2026-12-05) : le
+    // nom par défaut (« Page N sur M ») est alors
+    // annoncé une fois par OnTotalPagesChanged.
+    private bool _suspensionNomUia;
+
     private void LeverEvenementsPageUia(int oldValue, int newValue)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -840,7 +892,25 @@ public class PaginationCustom : Control
                 ValuePatternIdentifiers.ValueProperty,
                 oldValue.ToString(CultureInfo.InvariantCulture),
                 newValue.ToString(CultureInfo.InvariantCulture));
+            if (!_suspensionNomUia)
+                peer.LeverChangementNomParDefautUia(oldValue, TotalPages, newValue, TotalPages);
         }
+    }
+
+    private void LeverChangementNomTotalUia(int anciennePage, int ancienTotal, int nouveauTotal)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is PaginationCustomAutomationPeer peer)
+            peer.LeverChangementNomParDefautUia(anciennePage, ancienTotal, CurrentPage, nouveauTotal);
+    }
+
+    private void LeverEvenementPasUia(double ancienPas, double nouveauPas)
+    {
+        if (ancienPas.Equals(nouveauPas)) return;
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is PaginationCustomAutomationPeer peer)
+            peer.RaisePropertyChangedEvent(
+                RangeValuePatternIdentifiers.LargeChangeProperty, ancienPas, nouveauPas);
     }
 
     private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
@@ -916,6 +986,16 @@ public class PaginationCustom : Control
         if (e.Property == BorderBrushProperty || e.Property == BorderThicknessProperty
             || e.Property == BackgroundProperty || e.Property == ForegroundProperty)
             RebuildButtons();
+        if (e.Property == LanguageProperty)
+        {
+            // Libellés localisés (audit UIA 2026-12-05,
+            // équipe D) : boutons reconstruits dans la
+            // nouvelle langue, nom UIA par défaut ré-annoncé.
+            string ancienneEtiquette = (e.OldValue as System.Windows.Markup.XmlLanguage)?.IetfLanguageTag ?? string.Empty;
+            RebuildButtons();
+            (FrameworkElementAutomationPeer.FromElement(this) as PaginationCustomAutomationPeer)
+                ?.LeverChangementLangueUia(ancienneEtiquette);
+        }
     }
 
     private void RefreshNeon()
@@ -1164,6 +1244,18 @@ public class PaginationCustom : Control
         return pages;
     }
 
+    // Texte localisé des libellés (audit UIA 2026-12-05,
+    // équipe D) : langue héritée, repli anglais
+    // (StringTable, Langues.cs) — les libellés français
+    // codés en dur partaient tels quels chez un lecteur
+    // d'écran anglophone.
+    internal string TexteLanguePagination(string cle, string repliAnglais)
+        => StringTable.Get(cle, repliAnglais, null, Language.IetfLanguageTag);
+
+    internal string TextePageSurUIA(int page, int total)
+        => string.Format(CultureInfo.InvariantCulture,
+            TexteLanguePagination("Pagination_PageOf", "Page {0} of {1}"), page, total);
+
     // Reconstruit tous les boutons (navigation + numéros + « … »).
     // Appelée au OnApplyTemplate et à chaque changement de page,
     // de TotalPages, de visibilité des boutons ou de couleurs.
@@ -1173,6 +1265,21 @@ public class PaginationCustom : Control
         // pendant le parsing, RA6.1 / RA6.4) : rien à dessiner pour
         // l'instant, le OnApplyTemplate s'en occupera.
         if (_buttonsPanel == null) return;
+
+        // Focus clavier (audit exhaustif 2026-12-05) : les
+        // boutons sont détruits et recréés à chaque changement
+        // de page — si le focus était sur un bouton (clic, Tab,
+        // flèche), il devenait orphelin et les flèches suivantes
+        // ne faisaient plus rien (même famille que VAL-25). On
+        // note la cible du focus (Tag du bouton) et on la
+        // restaure après reconstruction.
+        int? tagFocalise = null;
+        if (Keyboard.FocusedElement is Controls.Button boutonFocalise
+            && boutonFocalise.Tag is int tagFocus
+            && _buttonsPanel.Children.Contains(boutonFocalise))
+        {
+            tagFocalise = tagFocus;
+        }
 
         // On se désabonne des anciens boutons avant de les jeter
         // (RA6.3 : même hygiène que NumericUpDownCustom — ici les
@@ -1213,11 +1320,11 @@ public class PaginationCustom : Control
 
         if (ShowFirstLastButtons)
         {
-            AddButton(CreateNavButton("«", "Première page", 1, isFirstPage));
+            AddButton(CreateNavButton("«", TexteLanguePagination("Pagination_FirstPage", "First page"), 1, isFirstPage));
         }
         if (ShowPreviousNextButtons)
         {
-            AddButton(CreateNavButton("‹", "Page précédente", CurrentPage - 1, isFirstPage));
+            AddButton(CreateNavButton("‹", TexteLanguePagination("Pagination_PreviousPage", "Previous page"), CurrentPage - 1, isFirstPage));
         }
 
         foreach (int? page in ComputeVisiblePages())
@@ -1234,17 +1341,40 @@ public class PaginationCustom : Control
 
         if (ShowPreviousNextButtons)
         {
-            AddButton(CreateNavButton("›", "Page suivante", CurrentPage + 1, isLastPage));
+            AddButton(CreateNavButton("›", TexteLanguePagination("Pagination_NextPage", "Next page"), CurrentPage + 1, isLastPage));
         }
         if (ShowFirstLastButtons)
         {
-            AddButton(CreateNavButton("»", "Dernière page", TotalPages, isLastPage));
+            AddButton(CreateNavButton("»", TexteLanguePagination("Pagination_LastPage", "Last page"), TotalPages, isLastPage));
         }
 
         // Pas d'espacement après le dernier bouton.
         if (lastIndex >= 0 && _buttonsPanel.Children[lastIndex] is FrameworkElement last)
         {
             last.Margin = new Thickness(0);
+        }
+
+        // Restauration du focus (audit exhaustif 2026-12-05) :
+        // même Tag si le bouton existe encore et est actif,
+        // sinon le bouton de la page courante, sinon le premier
+        // bouton actif. Sans focus préalable dans le panneau,
+        // on ne touche à rien.
+        if (tagFocalise.HasValue)
+        {
+            Controls.Button? cible = null;
+            Controls.Button? boutonPageCourante = null;
+            Controls.Button? premierActif = null;
+            foreach (UIElement child in _buttonsPanel.Children)
+            {
+                if (child is not Controls.Button bouton) continue;
+                if (premierActif == null && bouton.IsEnabled) premierActif = bouton;
+                if (bouton.Tag is int tag)
+                {
+                    if (tag == tagFocalise.Value && bouton.IsEnabled) cible = bouton;
+                    if (tag == CurrentPage) boutonPageCourante = bouton;
+                }
+            }
+            (cible ?? boutonPageCourante ?? premierActif)?.Focus();
         }
     }
 
@@ -1273,14 +1403,16 @@ public class PaginationCustom : Control
     private Controls.Button CreatePageButton(int page)
     {
         Controls.Button button = CreateBaseButton(page.ToString(CultureInfo.InvariantCulture));
-        button.ToolTip = "Page " + page.ToString(CultureInfo.InvariantCulture);
+        button.ToolTip = string.Format(CultureInfo.InvariantCulture,
+            TexteLanguePagination("Pagination_Page", "Page {0}"), page);
         // UIA (v59) : nom accessible explicite, page actuelle
         // signalée (le fond seul ne le dit pas à un lecteur
-        // d'écran).
+        // d'écran). Localisé (audit UIA 2026-12-05, équipe D).
         AutomationProperties.SetName(button,
-            "Page " + page.ToString(CultureInfo.InvariantCulture)
-            + " sur " + TotalPages.ToString(CultureInfo.InvariantCulture)
-            + (page == CurrentPage ? " (page actuelle)" : string.Empty));
+            TextePageSurUIA(page, TotalPages)
+            + (page == CurrentPage
+                ? TexteLanguePagination("Pagination_CurrentPageSuffix", " (current page)")
+                : string.Empty));
         button.Tag = page;
         bool selected = page == CurrentPage;
         button.Background = selected ? EffectiveSelectedBackground() : EffectivePageButtonBackground();
@@ -1295,7 +1427,12 @@ public class PaginationCustom : Control
     private Controls.Button CreateEllipsisButton()
     {
         Controls.Button button = CreateBaseButton("…");
-        button.ToolTip = "Pages masquées";
+        string libelle = TexteLanguePagination("Pagination_HiddenPages", "Hidden pages");
+        button.ToolTip = libelle;
+        // Nom UIA (audit UIA 2026-12-05, équipe D) : sans
+        // Name, le bouton désactivé s'annonçait « …, bouton,
+        // désactivé » — le marqueur visuel ne dit rien.
+        AutomationProperties.SetName(button, libelle);
         button.IsEnabled = false;
         button.Background = Media.Brushes.Transparent;
         button.BorderBrush = Media.Brushes.Transparent;
@@ -1317,8 +1454,11 @@ public class PaginationCustom : Control
         // Taille paramétrable (v38) : avant, 32 px fixes. Largeur =
         // MinWidth (un numéro à 3 chiffres s'élargit), hauteur fixe.
         // NaN = 32 ; largeur négative = 0, hauteur <= 0 = 32.
-        double width = double.IsNaN(PageButtonWidth) ? 32 : Math.Max(0, PageButtonWidth);
-        double height = double.IsNaN(PageButtonHeight) || PageButtonHeight <= 0 ? 32 : PageButtonHeight;
+        // Non fini -> 32 (audit exhaustif 2026-12-05) : +Infini
+        // passait le test NaN et donnait MinWidth/Height
+        // infinis (layout cassé).
+        double width = double.IsFinite(PageButtonWidth) ? Math.Max(0, PageButtonWidth) : 32;
+        double height = double.IsFinite(PageButtonHeight) && PageButtonHeight > 0 ? PageButtonHeight : 32;
         Controls.Button button = new()
         {
             Content = text,
@@ -1377,6 +1517,14 @@ public class PaginationCustom : Control
     private bool HandleNavigationKey(Key key)
     {
         if (!IsEnabled || TotalPages < 1) return false;
+
+        // RTL (audit exhaustif 2026-12-05) : Left = page
+        // suivante, Right = précédente (parité Slider natif).
+        if (FlowDirection == FlowDirection.RightToLeft)
+        {
+            if (key == Key.Left) key = Key.Right;
+            else if (key == Key.Right) key = Key.Left;
+        }
 
         switch (key)
         {
@@ -1437,9 +1585,11 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool ancienReadOnly = !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
-        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     /// <inheritdoc/>
@@ -1465,12 +1615,67 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
+        // Chaîne de nom de la base (audit 2026-12-05) :
+        // Name, puis étiquette LabeledBy gardée, puis
+        // repli « Page N sur M » documenté.
         string name = AutomationProperties.GetName(_owner);
-        return string.IsNullOrEmpty(name)
-            ? "Page " + _owner.CurrentPage.ToString(CultureInfo.InvariantCulture)
-                + " sur " + _owner.TotalPages.ToString(CultureInfo.InvariantCulture)
-            : name;
+        if (!string.IsNullOrEmpty(name)) return name;
+        string etiquette = NomEtiquette();
+        return string.IsNullOrEmpty(etiquette) ? TexteNom(_owner.CurrentPage, _owner.TotalPages) : etiquette;
     }
+
+    private string NomEtiquette()
+    {
+        try { return GetLabeledByCore()?.GetName() ?? string.Empty; }
+        catch { return string.Empty; }
+    }
+
+    private bool NomParDefautActif()
+        => string.IsNullOrEmpty(AutomationProperties.GetName(_owner))
+           && string.IsNullOrEmpty(NomEtiquette());
+
+    internal void LeverChangementNomParDefautUia(int anciennePage, int ancienTotal, int nouvellePage, int nouveauTotal)
+    {
+        if (!NomParDefautActif()) return;
+        string ancienNom = TexteNom(anciennePage, ancienTotal);
+        string nouveauNom = TexteNom(nouvellePage, nouveauTotal);
+        if (ancienNom == nouveauNom) return;
+        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+    }
+
+    private string TexteNom(int page, int total) => _owner.TextePageSurUIA(page, total);
+
+    internal void LeverChangementLangueUia(string ancienneEtiquette)
+    {
+        if (!NomParDefautActif()) return;
+        string ancienNom = string.Format(CultureInfo.InvariantCulture,
+            StringTable.Get("Pagination_PageOf", "Page {0} of {1}", null, ancienneEtiquette),
+            _owner.CurrentPage, _owner.TotalPages);
+        string nouveauNom = TexteNom(_owner.CurrentPage, _owner.TotalPages);
+        if (ancienNom == nouveauNom) return;
+        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetLocalizedControlTypeCore()
+        // Type Custom sans ceci = « custom » annoncé
+        // (audit 2026-12-05) ; libellé localisé (équipe D) :
+        // « pagination » FR/EN, « Seitennavigation » DE,
+        // « paginación » ES.
+        => _owner.TexteLanguePagination("Pagination_Type", "pagination");
+
+    /// <inheritdoc/>
+    protected override System.Windows.Point GetClickablePointCore()
+        // Pas de point cliquable : un clic au centre
+        // tomberait sur un bouton de page et changerait
+        // de page (effet de bord).
+        => new System.Windows.Point(double.NaN, double.NaN);
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore()
+        // Les boutons de page prennent le focus : le
+        // composite est focalisé quand un bouton l'est.
+        => _owner.IsKeyboardFocusWithin;
 
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)
@@ -1481,10 +1686,10 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
     }
 
     // IRangeValueProvider
-    /// <summary>Borne minimale de la plage (RangeValue).</summary>
-    public double Minimum => _owner.TotalPages >= 1 ? 1.0 : 0.0;
-    /// <summary>Borne maximale de la plage (RangeValue).</summary>
-    public double Maximum => _owner.TotalPages;
+    /// <summary>Borne minimale de la plage (RangeValue) : toujours 1.</summary>
+    public double Minimum => 1.0;
+    /// <summary>Borne maximale effective de la plage (RangeValue) : max(1, TotalPages).</summary>
+    public double Maximum => Math.Max(1, _owner.TotalPages);
     /// <summary>Valeur courante de la plage (RangeValue).</summary>
     public double Value => _owner.CurrentPage;
     /// <summary>Petit pas de la plage (RangeValue).</summary>
@@ -1497,7 +1702,7 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
     /// <summary>Règle la valeur par UIA (bornée par la coercition du contrôle).</summary>
     public void SetValue(double value)
     {
-        if (IsReadOnly) throw new InvalidOperationException("PaginationCustom is read-only.");
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
         if (!double.IsFinite(value)) throw new ArgumentException("Invalid page value.", nameof(value));
         _owner.SetCurrentValue(PaginationCustom.CurrentPageProperty, (int)Math.Round(value));
     }
@@ -1508,7 +1713,9 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
 
     void IValueProvider.SetValue(string value)
     {
-        if (IsReadOnly) throw new InvalidOperationException("PaginationCustom is read-only.");
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        if (value.Length > 256) throw new ArgumentException("Invalid page value.", nameof(value));
         if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
             throw new ArgumentException("Invalid page value.", nameof(value));
         _owner.SetCurrentValue(PaginationCustom.CurrentPageProperty, parsed);

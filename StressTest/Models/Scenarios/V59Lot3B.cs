@@ -41,6 +41,9 @@ namespace StressTest.Models.Scenarios;
 // prouvent le template, les parties, les états et les
 // durcissements nouveaux, avec des preuves de câblage minimales.
 //
+// VAL-52 (décisions audit 2e ronde, D18) : navigation
+// clavier des pastilles TagBox (roving tabindex).
+//
 // Le harnais ne s'exécute que sous Windows : prouvé ici par
 // compilation + relecture ; le run de Samuel est la preuve
 // d'exécution.
@@ -748,5 +751,249 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         racine.AppendChild(defilement);
 
         return new ControlTemplate(typeof(TagBoxCustom)) { VisualTree = racine };
+    }
+}
+
+// =====================================================================
+// VAL-52 — TagBoxCustom : navigation clavier des pastilles (roving)
+// =====================================================================
+public sealed class Val52TagBoxRoving : ScenarioBase
+{
+    public override string Id => "VAL-52";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "TagBox : roving tabindex des pastilles (flèches, Suppr, frappe, RTL)";
+    public override string Controle => "TagBoxCustom";
+    public override string Description =>
+        "D18 : pastilles focalisables avec une seule IsTabStop vraie (la dernière focalisée, sinon la " +
+        "première) et bordure de focus par trigger IsKeyboardFocused (TagPillStyle). Champ -> flèche " +
+        "gauche (curseur en début) -> dernière pastille -> flèche gauche -> précédente -> Suppr retire " +
+        "le tag et focalise la voisine ; flèche droite depuis la dernière revient au champ (curseur " +
+        "0) ; Backspace retire aussi ; frappe imprimable et virgule reviennent au champ en tapant ; " +
+        "F2/Entrée reviennent au champ ; RTL inverse gauche/droite ; le X souris et l'ajout Entrée " +
+        "restent intacts ; Suppr retire la pastille focalisée même en doublon (RemoveAt).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+
+        var tb = new TagBoxCustom
+        {
+            Width = 340,
+            Watermark = "Ajoute un tag",
+            FocusedBorderBrush = Brushes.Blue,
+            BorderBrush = Brushes.Gray,
+        };
+        panneau.Children.Add(tb);
+        await ctx.PomperAsync();
+        tb.UpdateLayout();
+
+        WrapPanel? panneauTags = ValAide.Partie<WrapPanel>(tb, "PART_TagsPanel");
+        TextBox? saisie = ValAide.Partie<TextBox>(tb, "PART_InputBox");
+        ctx.Verifier(panneauTags != null && saisie != null, "TagBox roving : parties PART_ introuvables");
+
+        List<Border> Pastilles() => panneauTags!.Children.OfType<Border>().ToList();
+        int IndexTabStop() => Pastilles().FindIndex(p => KeyboardNavigation.GetIsTabStop(p));
+        void VerifierTabstopUnique(int indexAttendu, string quoi)
+        {
+            List<Border> pastilles = Pastilles();
+            int nombre = pastilles.Count(p => KeyboardNavigation.GetIsTabStop(p));
+            ctx.VerifierEgal(pastilles.Count == 0 ? 0 : 1, nombre, $"{quoi} : nombre de pastilles IsTabStop");
+            if (pastilles.Count > 0)
+                ctx.VerifierEgal(indexAttendu, IndexTabStop(), $"{quoi} : index de la pastille IsTabStop");
+        }
+
+        ctx.Verifier(tb.TryAddTag("un"), "TagBox roving : TryAddTag un refusé");
+        ctx.Verifier(tb.TryAddTag("deux"), "TagBox roving : TryAddTag deux refusé");
+        ctx.Verifier(tb.TryAddTag("trois"), "TagBox roving : TryAddTag trois refusé");
+        await ctx.PomperAsync();
+        tb.UpdateLayout();
+
+        // --- Structure : focalisables, tabstop unique, style de focus ---
+        List<Border> pastilles = Pastilles();
+        ctx.VerifierEgal(3, pastilles.Count, "TagBox roving : 3 pastilles rendues");
+        ctx.Verifier(pastilles.All(p => p.Focusable), "TagBox roving : pastille non focalisable");
+        VerifierTabstopUnique(0, "TagBox roving initial");
+        bool triggerFocus = pastilles[0].Style?.Triggers.OfType<Trigger>()
+            .Any(tr => tr.Property == UIElement.IsKeyboardFocusedProperty) == true;
+        ctx.Verifier(triggerFocus, "TagBox roving : trigger IsKeyboardFocused absent du style des pastilles (TagPillStyle)");
+        ctx.VerifierEgal(new Thickness(1), pastilles[0].BorderThickness, "TagBox roving : bordure de focus non réservée (1 px)");
+        ctx.Journal("TagBox roving : structure (Focusable, tabstop unique, trigger focus) OK");
+
+        // --- Focus réel si la fenêtre l'accorde ; sinon preuves tabstop ---
+        saisie!.Focus();
+        await ctx.PomperAsync();
+        bool focusReel = saisie.IsKeyboardFocused;
+        ctx.Journal(focusReel
+            ? "TagBox roving : focus clavier réel accordé, assertions de focus actives"
+            : "TagBox roving : focus système non forcé, assertions limitées au tabstop et à la structure");
+        void ExigerFocus(bool condition, string quoi) { if (focusReel) ctx.Verifier(condition, quoi); }
+
+        // --- Champ -> flèche gauche -> dernière pastille ---
+        saisie.Text = "";
+        saisie.CaretIndex = 0;
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.Left, preview: true), "TagBox roving : flèche gauche non levée sur le champ");
+        await ctx.PomperAsync();
+        pastilles = Pastilles();
+        VerifierTabstopUnique(2, "TagBox roving champ->gauche");
+        ExigerFocus(pastilles[2].IsKeyboardFocused, "TagBox roving : pastille 3 non focalisée après flèche gauche");
+        if (focusReel)
+        {
+            ctx.VerifierEgal(Brushes.Blue, pastilles[2].BorderBrush, "TagBox roving : bordure de focus (FocusedBorderBrush) absente sur pastille focalisée");
+            ctx.Verifier(pastilles[0].BorderBrush is SolidColorBrush repos && repos.Color.A == 0,
+                "TagBox roving : bordure d'une pastille au repos non transparente");
+        }
+
+        // --- Flèche gauche -> pastille 2, flèche droite -> retour pastille 3 ---
+        ctx.Verifier(ValAide.LeverTouche(pastilles[2], Key.Left, preview: true), "TagBox roving : flèche gauche non levée sur pastille 3");
+        await ctx.PomperAsync();
+        VerifierTabstopUnique(1, "TagBox roving pastille3->gauche");
+        ExigerFocus(Pastilles()[1].IsKeyboardFocused, "TagBox roving : pastille 2 non focalisée");
+        ctx.Verifier(ValAide.LeverTouche(Pastilles()[1], Key.Right, preview: true), "TagBox roving : flèche droite non levée sur pastille 2");
+        await ctx.PomperAsync();
+        VerifierTabstopUnique(2, "TagBox roving pastille2->droite");
+        ExigerFocus(Pastilles()[2].IsKeyboardFocused, "TagBox roving : pastille 3 non refocalisée");
+        ctx.Verifier(ValAide.LeverTouche(Pastilles()[2], Key.Left, preview: true), "TagBox roving : flèche gauche (retour) non levée");
+        await ctx.PomperAsync();
+        VerifierTabstopUnique(1, "TagBox roving retour pastille 2");
+
+        // --- Suppr sur pastille 2 : tag retiré, focus voisine (trois) ---
+        ctx.Verifier(ValAide.LeverTouche(Pastilles()[1], Key.Delete, preview: true), "TagBox roving : Suppr non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, tb.Tags!.Count, "TagBox roving : Suppr n'a pas retiré le tag");
+        ctx.VerifierEgal("un", tb.Tags[0], "TagBox roving : premier tag après Suppr");
+        ctx.VerifierEgal("trois", tb.Tags[1], "TagBox roving : tag restant après Suppr");
+        VerifierTabstopUnique(1, "TagBox roving après Suppr");
+        ExigerFocus(Pastilles()[1].IsKeyboardFocused, "TagBox roving : voisine (trois) non focalisée après Suppr");
+
+        // --- Flèche droite depuis la dernière : retour au champ, curseur 0 ---
+        ctx.Verifier(ValAide.LeverTouche(Pastilles()[1], Key.Right, preview: true), "TagBox roving : flèche droite (dernière) non levée");
+        await ctx.PomperAsync();
+        ExigerFocus(saisie.IsKeyboardFocused, "TagBox roving : champ non refocalisé depuis la dernière pastille");
+        ctx.VerifierEgal(0, saisie.CaretIndex, "TagBox roving : curseur non ramené en début de champ");
+
+        // --- Backspace sur pastille : retire, focus précédente ---
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.Left, preview: true), "TagBox roving : flèche gauche (Backspace) non levée");
+        await ctx.PomperAsync();
+        VerifierTabstopUnique(1, "TagBox roving avant Backspace");
+        ctx.Verifier(ValAide.LeverTouche(Pastilles()[1], Key.Back, preview: true), "TagBox roving : Backspace non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, tb.Tags.Count, "TagBox roving : Backspace n'a pas retiré le tag");
+        ctx.VerifierEgal("un", tb.Tags[0], "TagBox roving : tag restant après Backspace");
+        VerifierTabstopUnique(0, "TagBox roving après Backspace");
+        ExigerFocus(Pastilles()[0].IsKeyboardFocused, "TagBox roving : précédente (un) non focalisée après Backspace");
+
+        // --- Frappe imprimable sur pastille : retour champ + caractère tapé ---
+        ctx.Verifier(LeverTexte(Pastilles()[0], "x"), "TagBox roving : frappe x non levée");
+        await ctx.PomperAsync();
+        ExigerFocus(saisie.IsKeyboardFocused, "TagBox roving : champ non focalisé après frappe sur pastille");
+        ctx.VerifierEgal("x", saisie.Text, "TagBox roving : caractère x non tapé dans le champ");
+        saisie.Text = "";
+
+        // --- F2 puis Entrée sur pastille : retour au champ ---
+        saisie.CaretIndex = 0;
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.Left, preview: true), "TagBox roving : flèche gauche (F2) non levée");
+        await ctx.PomperAsync();
+        ctx.Verifier(ValAide.LeverTouche(Pastilles()[0], Key.F2, preview: true), "TagBox roving : F2 non levée");
+        await ctx.PomperAsync();
+        ExigerFocus(saisie.IsKeyboardFocused, "TagBox roving : champ non focalisé après F2");
+        saisie.CaretIndex = 0;
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.Left, preview: true), "TagBox roving : flèche gauche (Entrée) non levée");
+        await ctx.PomperAsync();
+        ctx.Verifier(ValAide.LeverTouche(Pastilles()[0], Key.Return, preview: true), "TagBox roving : Entrée non levée sur pastille");
+        await ctx.PomperAsync();
+        ExigerFocus(saisie.IsKeyboardFocused, "TagBox roving : champ non focalisé après Entrée sur pastille");
+
+        // --- Virgule sur pastille : valide le texte du champ ---
+        saisie.Text = "abc";
+        saisie.CaretIndex = 0;
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.Left, preview: true), "TagBox roving : flèche gauche (virgule) non levée");
+        await ctx.PomperAsync();
+        ctx.Verifier(LeverTexte(Pastilles()[0], ","), "TagBox roving : virgule non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, tb.Tags.Count, "TagBox roving : virgule sur pastille n'a pas validé le tag");
+        ctx.VerifierEgal("abc", tb.Tags[1], "TagBox roving : tag validé par virgule sur pastille");
+        ctx.VerifierEgal("", saisie.Text, "TagBox roving : champ non vidé après virgule sur pastille");
+        VerifierTabstopUnique(0, "TagBox roving après virgule");
+
+        // --- RTL : gauche/droite inversées ---
+        tb.FlowDirection = FlowDirection.RightToLeft;
+        saisie.Focus();
+        await ctx.PomperAsync();
+        saisie.CaretIndex = 0;
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.Right, preview: true), "TagBox roving RTL : flèche droite non levée");
+        await ctx.PomperAsync();
+        VerifierTabstopUnique(1, "TagBox roving RTL champ->droite");
+        ExigerFocus(Pastilles()[1].IsKeyboardFocused, "TagBox roving RTL : dernière pastille non focalisée");
+        ctx.Verifier(ValAide.LeverTouche(Pastilles()[1], Key.Left, preview: true), "TagBox roving RTL : flèche gauche non levée");
+        await ctx.PomperAsync();
+        ExigerFocus(saisie.IsKeyboardFocused, "TagBox roving RTL : champ non refocalisé");
+        tb.FlowDirection = FlowDirection.LeftToRight;
+        await ctx.PomperAsync();
+
+        // --- X souris intact : retire et refocalise le champ ---
+        Button? boutonX = TrouverBouton(Pastilles()[0]);
+        ctx.Verifier(boutonX != null, "TagBox roving : bouton X introuvable");
+        boutonX!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, tb.Tags.Count, "TagBox roving : clic X n'a pas retiré le tag");
+        ctx.VerifierEgal("abc", tb.Tags[0], "TagBox roving : tag restant après clic X");
+        ExigerFocus(saisie.IsKeyboardFocused, "TagBox roving : champ non refocalisé après clic X");
+        VerifierTabstopUnique(0, "TagBox roving après clic X");
+
+        // --- Ajout Entrée intact ---
+        saisie.Text = "nouveau";
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.Return, preview: true), "TagBox roving : Entrée champ non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, tb.Tags.Count, "TagBox roving : Entrée n'ajoute plus le tag");
+        ctx.VerifierEgal("nouveau", tb.Tags[1], "TagBox roving : tag ajouté par Entrée");
+        VerifierTabstopUnique(0, "TagBox roving après ajout Entrée");
+
+        // --- Doublon : Suppr retire la pastille focalisée, pas la 1re occurrence ---
+        tb.AllowDuplicates = true;
+        ctx.Verifier(tb.TryAddTag("abc"), "TagBox roving : doublon abc refusé");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(3, tb.Tags.Count, "TagBox roving : doublon non ajouté");
+        saisie.CaretIndex = 0;
+        ctx.Verifier(ValAide.LeverTouche(saisie, Key.Left, preview: true), "TagBox roving : flèche gauche (doublon) non levée");
+        await ctx.PomperAsync();
+        VerifierTabstopUnique(2, "TagBox roving doublon focalisé");
+        ctx.Verifier(ValAide.LeverTouche(Pastilles()[2], Key.Delete, preview: true), "TagBox roving : Suppr doublon non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, tb.Tags.Count, "TagBox roving : Suppr doublon n'a pas retiré");
+        ctx.VerifierEgal("abc", tb.Tags[0], "TagBox roving : première occurrence retirée à tort (RemoveTag par valeur ?)");
+        ctx.VerifierEgal("nouveau", tb.Tags[1], "TagBox roving : ordre après Suppr doublon");
+        VerifierTabstopUnique(1, "TagBox roving après Suppr doublon");
+
+        ctx.Journal("VAL-52 : roving (flèches, Suppr/Backspace, frappe, F2/Entrée, virgule, RTL, X, doublon) vérifié.");
+    }
+
+    // Lève un PreviewTextInput avec le texte donné (frappe simulée).
+    private static bool LeverTexte(UIElement cible, string texte)
+    {
+        PresentationSource? source = PresentationSource.FromVisual(cible);
+        if (source == null) return false;
+        var composition = new TextComposition(InputManager.Current, cible, texte);
+        var args = new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition)
+        {
+            RoutedEvent = TextCompositionManager.PreviewTextInputEvent
+        };
+        cible.RaiseEvent(args);
+        return true;
+    }
+
+    private static Button? TrouverBouton(DependencyObject racine)
+    {
+        int n = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < n; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+            if (enfant is Button bouton) return bouton;
+            Button? trouve = TrouverBouton(enfant);
+            if (trouve != null) return trouve;
+        }
+        return null;
     }
 }

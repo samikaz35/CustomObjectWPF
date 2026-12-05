@@ -296,6 +296,17 @@ public static class ThemeManager
         if (!_themes.TryGetValue(name, out Theme? theme)) return false;
         if (ReferenceEquals(theme, Light) || ReferenceEquals(theme, Dark)
             || ReferenceEquals(theme, Green) || ReferenceEquals(theme, Sunset)) return false;
+        // Audit profond 2026-12-05 : la protection par référence
+        // seule était contournable — RegisterTheme("Light", autre)
+        // remplace l'instance, puis UnregisterTheme("Light")
+        // retirait la clé intégrée du registre. Les 4 noms
+        // intégrés sont protégés par nom (insensible à la casse) :
+        // la clé reste toujours présente (le thème enregistré
+        // sous ce nom peut être remplacé, jamais retiré).
+        if (string.Equals(name, "Light", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Dark", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Green", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Sunset", StringComparison.OrdinalIgnoreCase)) return false;
         bool etaitActif = ReferenceEquals(Current, theme)
             || string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
         if (!_themes.Remove(name)) return false;
@@ -405,7 +416,15 @@ public static class ThemeManager
         {
             object? actuel = ressources[cle];
             if (ReferenceEquals(actuel, pinceau)) return;
+            // Audit profond 2026-12-05 : l'égalité visuelle ne
+            // garde le pinceau actuel que s'il est GELÉ (immuable,
+            // donc interchangeable). Un pinceau actuel modifiable
+            // gardé casserait l'identité « ressource == pinceau du
+            // thème actif » : modifier ensuite le pinceau du
+            // nouveau thème en place ne mettrait pas l'UI à jour,
+            // et modifier l'ancien la changerait sans ApplyTheme.
             if (actuel is SolidColorBrush actuelUni && pinceau is SolidColorBrush nouveauUni
+                && actuelUni.IsFrozen
                 && actuelUni.Color == nouveauUni.Color
                 && actuelUni.Opacity == nouveauUni.Opacity
                 && SansTransformation(actuelUni.Transform) && SansTransformation(nouveauUni.Transform)

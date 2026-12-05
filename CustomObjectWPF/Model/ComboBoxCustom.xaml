@@ -195,7 +195,11 @@
                                      ListBox, pas par le Binding. Virtualisation
                                      explicite (v59) : posée ici, pas héritée du
                                      style ListBox de l'hôte. -->
-                                <ListBox x:Name="PART_ListBox" Background="Transparent" BorderThickness="0"
+                                <!-- ListeSuggestions (audit UIA 2026-12-05, équipe D) :
+                                     ListBox dont le peer garde la lecture des items
+                                     hostiles (hachage/ToString qui lèvent), comme
+                                     AutoCompleteBox/SearchBox. -->
+                                <local:ListeSuggestions x:Name="PART_ListBox" Background="Transparent" BorderThickness="0"
                                          Foreground="{TemplateBinding Foreground}"
                                          ItemTemplate="{StaticResource ComboBoxItemTextTemplate}"
                                          SelectedItem="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"

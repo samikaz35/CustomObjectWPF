@@ -30,7 +30,7 @@
 // Options minimales (les options d'affichage WPF — pinceaux, polices —
 // restent dans la librairie ; la console n'a pas WPF) :
 //   MarkdownOptions { int MaxInputLength = 1_000_000; int MaxBlocks = 10_000;
-//                     int MaxInlineDepth = 16 }  // propriétés settable
+//                     int MaxInlineDepth = 16; int MaxInlines = 100_000 }
 //
 // Point d'entrée :
 //   public static class MarkdownPublicExtrait
@@ -45,6 +45,9 @@
 //     et Truncated = vrai si l'entrée dépassait la limite ;
 //   - MaxBlocks <= 0 : illimité ; sinon au plus MaxBlocks blocs (les
 //     premiers), Truncated = vrai si des blocs ont été abandonnés ;
+//   - MaxInlines <= 0 : illimité ; sinon budget global d'inlines et
+//     d'éléments de liste (texte préservé en brut au-delà, éléments
+//     de liste excédentaires abandonnés, Truncated = vrai) ;
 //   - MaxInlineDepth borné [1, 64] : borne l'imbrication gras/italique
 //     (à la profondeur maximale, ** et * restent du texte littéral) ;
 //     le code et les liens, qui ne récursent pas, restent reconnus à
@@ -803,5 +806,71 @@ public static class TestsMarkdownPublic
         MarkdownDocument titreVide = P("#");
         Cadre.Verifier(titreVide.Blocks[0] is ParagraphBlock, "# seul : paragraphe (espace obligatoire)");
         Cadre.VerifierEgal("#", PlatBloc(titreVide.Blocks[0]), "# seul : texte « # »");
+    }
+
+    // -----------------------------------------------------------------
+    // 9. Budget d'inlines et liens durcis (audit v59, équipe A)
+    // -----------------------------------------------------------------
+
+    public static void Test_MarkdownPublic_BudgetInlinesEtLiensDurcis()
+    {
+        // Crochets imbriqués + URL rejetée : linéaire (avant
+        // correctif, le libellé était matérialisé à chaque '[' —
+        // 80 000 '[' prenaient ~90 s).
+        string crochetsRejetes = new string('[', 100000) + "a](javascript:alert(1))";
+        Cadre.ResultatTimeout rCrochets = Cadre.ExecuterAvecTimeout(() => P(crochetsRejetes), 15000);
+        Cadre.Verifier(rCrochets.Termine && rCrochets.Erreur == null && rCrochets.DureeMs < 5000,
+            $"100000 '[' + URL rejetée : {rCrochets.DureeMs} ms (attendu < 5000, linéaire), exception {rCrochets.Erreur?.Message}");
+        Cadre.VerifierEgal(crochetsRejetes, PlatBloc(((MarkdownDocument)rCrochets.Valeur!).Blocks[0]),
+            "100000 '[' + URL rejetée : texte intact");
+
+        // Budget d'inlines : 100 000 italiques bornés, texte préservé.
+        string italiques = string.Concat(Enumerable.Repeat("*a* ", 100000));
+        MarkdownDocument docIt = P(italiques);
+        Cadre.Verifier(docIt.Truncated, "Budget inlines : Truncated vrai");
+        Cadre.Verifier(TousInlines(docIt).Count() <= 100_000 + 1000,
+            $"Budget inlines : inlines bornés (obtenu {TousInlines(docIt).Count()})");
+        // Texte préservé : chaque « a » survit ; au-delà du
+        // budget, les marqueurs * restent visibles (texte brut,
+        // comme à la profondeur maximale d'emphase).
+        string platIt = PlatBloc(docIt.Blocks[0]);
+        Cadre.VerifierEgal(100000, platIt.Count(c => c == 'a'),
+            "Budget inlines : les 100000 « a » sont présents");
+        Cadre.Verifier(platIt.Length >= 200000 && platIt.Length <= 400000,
+            $"Budget inlines : longueur aplatie entre formaté et brut (obtenu {platIt.Length})");
+
+        // Budget d'inlines : une liste unique ne contourne plus
+        // MaxBlocks (250 000 éléments -> bornés par MaxInlines).
+        string liste = string.Concat(Enumerable.Repeat("- a\n", 250000));
+        MarkdownDocument docListe = P(liste);
+        Cadre.VerifierEgal(1, docListe.Blocks.Count, "Liste géante : un seul bloc");
+        Cadre.Verifier(((ListBlock)docListe.Blocks[0]).Items.Count <= 100_000,
+            $"Liste géante : éléments bornés (obtenu {((ListBlock)docListe.Blocks[0]).Items.Count})");
+        Cadre.Verifier(docListe.Truncated, "Liste géante : Truncated vrai");
+
+        // MaxInlines = 0 : illimité, comme les autres limites.
+        MarkdownDocument illimite = P(italiques, new MarkdownOptions { MaxInlines = 0 });
+        Cadre.Verifier(!illimite.Truncated, "MaxInlines=0 : pas de troncature");
+        Cadre.VerifierEgal(299999, TousInlines(illimite).Count(), "MaxInlines=0 : 299999 inlines");
+
+        // mailto « attach » : jamais un lien (pièce jointe locale).
+        Cadre.VerifierEgal(0, Compter<LinkInline>(InlinesPara("[x](mailto:a@b.ca?attach=C:\\secret.txt)")),
+            "mailto attach : aucun lien");
+        Cadre.VerifierEgal(0, Compter<LinkInline>(InlinesPara("[x](mailto:a@b.ca?subject=x&ATTACH=y)")),
+            "mailto ATTACH (casse) : aucun lien");
+        Cadre.VerifierEgal(1, Compter<LinkInline>(InlinesPara("[x](mailto:a@b.ca?subject=Salut)")),
+            "mailto subject : lien conservé");
+
+        // URL trop longue : littérale (borne TryCreate/ShellExecute).
+        Cadre.VerifierEgal(0, Compter<LinkInline>(InlinesPara("[x](https://exemple.com/" + new string('a', 9000) + ")")),
+            "URL > 8192 : aucun lien");
+        Cadre.VerifierEgal(1, Compter<LinkInline>(InlinesPara("[x](https://exemple.com/" + new string('a', 8000) + ")")),
+            "URL < 8192 : lien");
+
+        // Coupe MaxInputLength : une paire de substitution UTF-16
+        // n'est jamais coupée en deux.
+        MarkdownDocument coupeSurr = P("a\U0001F600b", new MarkdownOptions { MaxInputLength = 2 });
+        Cadre.VerifierEgal("a", PlatBloc(coupeSurr.Blocks[0]), "Coupe surrogates : « a » sans demi-caractère");
+        Cadre.Verifier(coupeSurr.Truncated, "Coupe surrogates : Truncated vrai");
     }
 }

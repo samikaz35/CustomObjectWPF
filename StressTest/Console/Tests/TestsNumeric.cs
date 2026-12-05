@@ -47,8 +47,13 @@ public static class TestsNumeric
             $"Commit fr-FR \"9,99\" : attendu 9.99, obtenu {(v1 == 0 ? "refusé" : N(v1))}");
         Cadre.Verifier(NumericExtrait.EssayerCommit("9.99", En, out double v2) && v2 == 9.99,
             "Commit en-US \"9.99\" : attendu 9.99");
-        Cadre.Verifier(!NumericExtrait.EssayerCommit("9.99", Fr, out _),
-            "Commit fr-FR \"9.99\" : attendu refusé (séparateur décimal = virgule)");
+        // D11 (audit 2e ronde, décision Samuel) : repli invariant
+        // après échec en culture courante — « 9.99 » en fr-FR vaut
+        // maintenant 9.99 (avant : refusé). La culture courante
+        // gagne toujours en premier (« 9,99 » ci-dessus = 9.99,
+        // pas 999).
+        Cadre.Verifier(NumericExtrait.EssayerCommit("9.99", Fr, out double v2Fr) && v2Fr == 9.99,
+            "Commit fr-FR \"9.99\" : attendu 9.99 (repli invariant D11)");
         // v57 (C17) : AllowThousands est ajouté au parse. En en-US,
         // la virgule est le séparateur de milliers : « 9,99 » se lit
         // donc 999 (conséquence assumée du correctif — avant, les

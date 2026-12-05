@@ -161,12 +161,13 @@ IDS_NOUVEAUX_V59 = IDS_NOUVEAUX_V58 | {
     "L5F-01", "L5F-02", "L5F-03", "L5F-04", "L5F-05", "MD-01",
     "MD-02", "MD-03", "MD-04", "MD-05", "SEC-18", "SEC-19",
     "SEC-20", "SEC-21", "SEC-22", "SEC-23", "SEC-24", "SEC-25",
-    "SEC-26", "SEC-27", "SEC-28", "SEC-29", "SEC-30", "SEC-31",
+    "SEC-26", "SEC-27", "SEC-28", "SEC-29", "SEC-30", "SEC-31", "SEC-34",
     "SEC-32", "SEC-33", "TPL-01", "TPL-02", "TPL-03", "TPL-04",
     "TPL-05", "TPL-06", "TPL-07", "TPL-08", "TPL-09", "TPL-10",
     "TPL-11", "TPL-12", "TPL-13", "TPL-14", "TPL-15", "TPL-16",
     "TPL-17", "TXT-19", "TXT-20", "UIA-01", "UIA-02", "UIA-03",
-    "UIA-04", "UIA-05", "UIA-06", "UIA-07", "UIA-08"
+    "UIA-04", "UIA-05", "UIA-06", "UIA-07", "UIA-08", "UIA-09",
+    "UIA-10", "UIA-11", "UIA-12", "UIA-13", "UIA-14"
     "TXT-21",
     "TXT-22",
     "THM-01",
@@ -178,7 +179,10 @@ IDS_NOUVEAUX_V59 = IDS_NOUVEAUX_V58 | {
 # Orange = à revoir en premier : confirmations W, retests C, VIE-02,
 # et les demandes de Samuel du 2026-12-04 (TXT-19 surligneur couleur
 # courante, TXT-20 bouton unique/bascules). Orange prime sur jaune.
-IDS_ORANGE_V59 = {"VIE-02", "TXT-19", "TXT-20", "TXT-21", "TXT-22", "THM-01", "HORM-17"}
+IDS_ORANGE_V59 = {"VIE-02", "TXT-19", "TXT-20", "TXT-21", "TXT-22", "THM-01", "HORM-17",
+                  "UIA-09", "UIA-10", "UIA-11", "UIA-12", "UIA-13", "UIA-14", "SEC-34",
+                  "VAL-45", "VAL-46", "VAL-47", "VIE-14", "VIE-15", "TXT-23", "TXT-24",
+                  "TXT-25", "TXT-26", "TXT-27", "PERSO-14", "PERSO-15", "PERSO-16"}
 
 
 def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5):
@@ -1239,7 +1243,7 @@ ATTENDUS.update({
     'SEC-24': 'AllowXamlPaste=true : fragment XAML gras collé avec sa mise en forme, XamlPackage réel collé ; retour à faux : le même fragment est de nouveau refusé.',
     'SEC-25': 'Texte de 10 000 001 caractères (plafond + 1) : refusé vite, document borné. RTF de 20 000 001 caractères + texte : repli texte brut. Texte de 1 000 000 caractères : accepté (borne exacte prouvée en console, TestsPastePolicy).',
     'SEC-26': 'Événements DragDrop routés réels : XAML seul refusé dès PreviewDragOver (Effects=None) ; XAML + texte déposé au point de dépôt en texte pur (aucun Button) ; RTF sans XAML déposé avec son gras (base) ; dépôt géant refusé en PreviewDrop sans perdre la sélection source.',
-    'SEC-27': "Pose code différente = 1 événement ; même valeur = 0 ; null après non-vide = 1 et champ vide ; frappe simulée par le champ interne = 1 par changement ; SilentUpdate supprime l'événement mais pas la synchronisation. Aucune valeur journalisée : compteurs et longueurs seulement.",
+    'SEC-27': "Repli natif contenu : RTF hostile refusé sans crash, contenu imbriqué assaini, aucun élément d'interface créé depuis le texte collé.",
     'SEC-28': 'SecurePassword retourne le mot de passe (égalité booléenne, jamais journalisée) ; modifier ou disposer la copie ne touche pas le contrôle ; deux lectures donnent deux instances ; Clear vide propriété, SecurePassword et champs internes, avec un seul PasswordChanged, et Clear sur vide ne lève rien.',
     'SEC-29': 'Password n\'est plus une DependencyProperty (réflexion : aucun champ PasswordProperty) : un XAML qui tente Password="{Binding ...}" est refusé au chargement comme sur le PasswordBox natif, sans crash du harnais et sans effet sur un contrôle existant ; un Binding posé sur une vraie DP (Watermark) continue de fonctionner.',
     'SEC-30': 'Révélé : le TextBox interne porte le clair (longueur et égalité booléenne). Remasqué : son texte est vide et CanUndo est faux (historique purgé), le mot de passe est intact. Clear pendant la révélation vide les deux champs. RevealOnHover suit le même chemin (masquage = purge).',
@@ -1293,7 +1297,14 @@ ATTENDUS.update({
     'UIA-05': 'IRangeValueProvider expose la page courante (1..TotalPages) ; SetValue change de page.',
     'UIA-06': "ISelectionProvider sur le contrôle ; les peers d'items offrent ISelectionItemProvider et Select() change la sélection.",
     'UIA-07': "Chaque peer ouvre/ferme son menu (Expand/Collapse) et pose sa valeur par SetValue (texte d'élément, hex, date, heure).",
-    'UIA-08': 'Value sur chemin et tags ; champs mot de passe IsPassword avec valeur toujours vide ; Expander Expand/Collapse ; RichTextBox Document avec motif Text.',
+    'UIA-08': 'Value sur chemin et tags ; champs mot de passe IsPassword avec valeur toujours vide ; Expander Expand/Collapse ; RichTextBox Document avec motif Text (enfants promus, RangeFromChild, attributs, sélection, Scroll, SetFocus, aperçu Markdown, événement TextChanged unique).',
+    'UIA-09': 'Chemin client : Button Invoke (désactivé et IsLoading refusent), CheckBox 3 états Toggle, RadioButton SelectionItem sans Toggle, ToggleSwitch 3 états ; nom sans marqueur d\'accès.',
+    'UIA-10': 'Chemin client : TextBox Value/Text/SetValue (null et lecture seule refusés), Scroll SetScrollPercent NaN rejeté avec ParamName, bouton X nommé et invocable ; SearchBox/AutoComplete ExpandCollapse.',
+    'UIA-11': 'Chemin client : ListBox Selection (positions, FindItemByProperty, Add/Remove multiple, item hostile gardé), TabControl IsSelectionRequired vrai et Select ; nom d\'item = libellé affiché.',
+    'UIA-12': 'Chemin client : Expander nommé par Header avec bouton d\'en-tête invocable, Card nommée par Title, Divider Text/Orientation, ScrollViewer SetScrollPercent borné, Toast fermé hors vue Control et X nommé, Segmented positions et peer périmé ElementNotAvailable.',
+    'UIA-13': 'Transverse : LabeledBy honoré dans le nom, SetFocus des façades composites, ComboBox fermée Selection + items par index (doublons distingués), enfants FilePicker/TagBox, RichTextBox sans double Document, Progress non focalisables.',
+    'UIA-14': 'Contrats fins valeur/range : exceptions désactivé/NaN/null du bon type, « 1,5 » fr-CA accepté, Progress indéterminé sans RangeValue, Pagination TotalPages=0 bornée [1,1], RangeSlider Maximum=UpperValue strict, événements Value/Name/IsReadOnly reçus par un vrai AutomationElement, TagBox un seul événement, Combo Binding préservé et SetValue insensible à la casse, Password Text/Scroll et SetFocus.',
+    'SEC-34': "Pose code différente = 1 événement ; même valeur = 0 ; null après non-vide = 1 et champ vide ; frappe simulée par le champ interne = 1 par changement ; SilentUpdate supprime l'événement mais pas la synchronisation. Aucune valeur journalisée : compteurs et longueurs seulement.",
 })
 ATTENDUS.update({
     "MAX-01": "1 000 contrôles (31 types) créés et mesurés sans crash ; bascule de thème complète ; total sous le seuil Lent de 30 s.",
@@ -1306,6 +1317,37 @@ ATTENDUS.update({
     "MAX-08": "Cultures fr-CA/en-US/de-DE : date dd/MM/yyyy et heure HH:mm invariantes, nombre suit CurrentCulture, aucun crash.",
     "MAX-09": "100 collages hostiles : XAML refusé 25/25, autres charges acceptées, chaque collage < 3 s.",
     "MAX-10": "200 redimensionnements : hamburger visible et dans les bornes à 300 px, replié à 1200 px, 31 contrôles survivants.",
+})
+
+# Audit exhaustif 2026-12-05, équipe 3 (affichage/conteneurs/défilement).
+ATTENDUS.update({
+    "VAL-45": "Progress/Circular : bornes ±1e308 et Minimum=+Infini relues finies, peer RangeValue fini, « 100 % » sur débordement (jamais -2147483648 %), Maximum==Minimum = pleine ; animation DoubleAnimation de Value retirée -> source et barre reviennent à la valeur de base ; swaps de template ×2 sans crash, clip indéterminé non vide après swap à taille égale.",
+    "VAL-46": "Magnitudes molette : un cran déplace ~48 px dans l'éditeur RichTextBox, dans un ScrollViewerCustom CanContentScroll+Grid et dans une ListBox ScrollUnit=Pixel ; en Item, exactement WheelScrollLines items ; Delta=0 sans effet.",
+    "VAL-47": "Relais molette : ScrollViewerCustom au bout relaie à l'ancêtre WPF plain (l'externe défile), sans toucher l'externe quand l'interne peut défiler ; Shift horizontal prouvé en console (Keyboard.Modifiers non simulable par RaiseEvent).",
+    "VIE-14": "Toast fermé : DesiredSize ~0 dans un StackPanel ; Margin consommateur 40 préservée après réapplication de template ; timer en pause pendant 1,5 s hors arbre puis reprise et fermeture ; toast Show fermé sous SilentUpdate retiré de l'arbre.",
+    "VIE-15": "ScrollViewer Height=80 rend 80 (plus de minimum 120 imposé) ; molette d'une source détachée ou d'un popup ComboBox au bout ne défile pas la page derrière.",
+    "TXT-23": "Splice cache texte : frappe « b » au milieu d'un item de puce de 500 « a » -> Text exact (marqueur préservé, aucun « a » perdu) ; document de 20 000 caractères : frappes milieu/fin et suppression -> égalité exacte.",
+    "TXT-24": "Lecture seule : IsReadOnly désactive la mise en forme de la barre (gras désactivé, Click forcé et bascule inertes, ClearFormatting inerte, Undo inchangé) ; retour en édition réactive.",
+    "TXT-25": "Append externe préserve la sélection (texte et décalage) ; FindNext repart du curseur (7->12, wrap 0, 3->6) et trouve les occurrences chevauchantes (« aa » dans « aaa » : 0, 1, précédent 0, wrap 1).",
+    "TXT-26": "Document partagé entre deux RichTextBoxCustom : aucun crash, le second affiche un clone distinct, le premier garde l'original ; retrait/repose du template -> sélection restaurée aux mêmes offsets symboles.",
+    "TXT-27": "Combo police dans le hamburger (largeur 420) : la liste s'ouvre sans fermer le débordement, le choix « Courier New » s'applique à la sélection. À valider visuellement.",
+    "PERSO-14": "Button : transform consommateur 1.2 survit au survol/clic (échelle 0.97 sur PART_RootGrid) ; chip SelectedForeground blanc lu sur le présentateur ; IsLoading -> IsEnabled faux et Invoke UIA lève ElementNotEnabled ; coercitions IconWidth/IconSpacing/CornerRadius.",
+    "PERSO-15": "Expander : bouton imbriqué dans Header ne bascule pas, clic en-tête bascule ; Expand/Collapse UIA préserve le Binding TwoWay ; HeaderStringFormat transmis, RecognizesAccessKey actif ; template sans PART_ArrowText fonctionnel ; swaps de Template ×2 avec badge sans crash.",
+    "PERSO-16": "Divider par défaut : Opacity 1 malgré IsEnabled faux ; Card sans titre : bandeau Collapsed hauteur 0, Title null coercé ; Padding 40 décale le contenu de 40+bordure ; template Divider sans PART_Line2 rend le trait avec Text+TextLineGap.",
+})
+
+ATTENDUS.update({
+    "VAL-60": "ListBox DisplayMemberPath gardé : item IDictionary hostile (énumérateur qui lève) affiché sans crash au Measure, items normaux résolus (« Alpha », « Beta ») ; ItemStringFormat « N° {0} » appliqué ; DisplayMemberPath+ItemTemplate, ItemTemplateSelector+DisplayMemberPath et ItemTemplate+ItemTemplateSelector lèvent InvalidOperationException (parité natif).",
+    "VAL-61": "TabControl DisplayMemberPath gardé : en-tête « OngletA » affiché malgré un item dictionnaire hostile, sélection fonctionnelle ; DisplayMemberPath+ItemTemplate lève InvalidOperationException.",
+    "VAL-53": "Slider : snap sur Ticks {0,25,50,75,100} (30->25, 37,5->50, TickFrequency ignoré), drag 30 % -> 25 ; IsDirectionReversed : marge pastille miroir (somme = travel) et drag inversé (+10 % -> 40, normal -> 60) ; bornes ±1e308 : marge et DesiredSize finis, pastille à 0 sur -1e308.",
+    "VAL-54": "Pagination : focus sur le bouton 7 restauré (Tag 7) après changement de page ; TotalPages réduit à 3 -> focus replié sur le bouton de la page courante (3), jamais orphelin.",
+    "VAL-55": "RadioButton : deux radios sous le même parent logique mais des hôtes visuels différents se décochent mutuellement, flèche droite déplace sélection et focus ; arbre de 1 200 Border imbriqués : flèche fonctionnelle sans débordement de pile.",
+    "VAL-56": "Segmented : item dont Equals lève — SelectedIndex=1 sélectionne l'instance, pose d'une autre instance hostile absorbée sans crash, flèche gauche 2->1, SelectionChanged levés.",
+    "VAL-57": "ComboBox : IList au Count croissant matérialisé en 3 items (Count lu une fois), ouverture sans gel ; SetValue UIA « Vert » met à jour la source TwoWay et le Binding survit (source « Bleu » pilote encore le contrôle).",
+    "VAL-58": "Badge : BadgeBorderThickness=NaN -> bordure pastille 0 finie, =1e308 -> 10000, DesiredSize fini ; ListBox : valeur relue bornée (NaN fini, 1e308 -> 10000).",
+    "VAL-59": "DatePicker : flèche droite laisse le calendrier ouvert, sélection synchronisée sans fermeture ; Click d'un jour ferme et confirme ; Échap ferme en restaurant la date d'ouverture.",
+    "MD-06": "Markdown : *a* ×100 000 -> Truncated vrai, inlines ≤ 100 000 ; MaxInlines=10 tronque avec texte brut rendu ; Heading1FontSize=1e9 rendu à 100 000, NaN fini ; URL > 8 192 et mailto attach= sans LinkInline, URL courte et mailto subject= avec lien.",
+    "SEC-36": "Mot de passe : pose 200 000 tronquée à 65 536 sans exception, IsValid faux (regex non lancé sur le préfixe) ; champ interne MaxLength 65 536 ; collage 100 000 tronqué à 65 536 ; reprise « aaa » valide ; PasswordReveal même plafond et même verdict.",
 })
 
 

@@ -251,7 +251,17 @@ public class DatePickerCustom : Control
             nameof(FirstDayOfWeek),
             typeof(DayOfWeek),
             typeof(DatePickerCustom),
-            new PropertyMetadata(DayOfWeek.Monday));
+            new PropertyMetadata(DayOfWeek.Monday),
+            IsValidFirstDayOfWeek);
+
+    // Même validation que Calendar.FirstDayOfWeek (sources
+    // WPF, Calendar.IsValidFirstDayOfWeek) : sans elle, un
+    // (DayOfWeek)99 posé en code était accepté ici puis
+    // rejeté en silence par la liaison du template vers le
+    // Calendar — la propriété relisait 99, le calendrier
+    // gardait l'ancien premier jour.
+    private static bool IsValidFirstDayOfWeek(object value)
+        => value is DayOfWeek jour && jour >= DayOfWeek.Sunday && jour <= DayOfWeek.Saturday;
 
     /// <summary>
     /// Le calendrier est-il ouvert ? (lecture/écriture en code/XAML).
@@ -261,7 +271,22 @@ public class DatePickerCustom : Control
             nameof(IsDropDownOpen),
             typeof(bool),
             typeof(DatePickerCustom),
-            new PropertyMetadata(false, OnIsDropDownOpenChanged));
+            new FrameworkPropertyMetadata(
+                false,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnIsDropDownOpenChanged,
+                CoerceIsDropDownOpen));
+
+    // Coercition désactivé (parité DatePicker de base,
+    // OnCoerceIsDropDownOpen) : un contrôle désactivé ne
+    // peut pas ouvrir son calendrier, et se désactiver
+    // calendrier ouvert le referme (re-coercition dans
+    // OnPropertyChanged).
+    private static object CoerceIsDropDownOpen(DependencyObject d, object baseValue)
+    {
+        if (baseValue is true && d is DatePickerCustom c && !c.IsEnabled) return false;
+        return baseValue;
+    }
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -355,6 +380,16 @@ public class DatePickerCustom : Control
     /// date (null = aucune) (nouveau v54).
     /// En XAML : SelectedDateChanged="MaDate_SelectedDateChanged".
     /// En code : maDate.SelectedDateChanged += (s, e) => { DateTime? n = e.NewValue; };
+    /// Réentrance (v59, D17) : un handler qui repose SelectedDate
+    /// (ou DisplayDate) pendant l'événement ne boucle pas et ne
+    /// reçoit aucun événement périmé : la repose est mise en
+    /// attente (la dernière valeur gagne) et annoncée après la
+    /// fin de la levée courante, avec un ancien cohérent (la
+    /// dernière valeur annoncée). Une repose identique à la
+    /// valeur finale ne lève aucun événement supplémentaire.
+    /// Borne de sécurité : au plus 10 levées enchaînées par
+    /// changement initial ; au-delà, la dernière valeur est
+    /// gardée sans événement (voir LeverEvenementsDatesEnAttente).
     /// </summary>
     public static readonly RoutedEvent SelectedDateChangedEvent =
         EventManager.RegisterRoutedEvent(
@@ -375,6 +410,9 @@ public class DatePickerCustom : Control
     /// calendrier, code ou Binding), avec l'ancien et le nouveau
     /// mois affiché (nouveau v54).
     /// En XAML : DisplayDateChanged="MaDate_DisplayDateChanged".
+    /// Même garde anti-réentrance que SelectedDateChanged
+    /// (v59, D17) : repose pendant la levée mise en attente,
+    /// dernière valeur gagnante, aucun événement périmé.
     /// </summary>
     public static readonly RoutedEvent DisplayDateChangedEvent =
         EventManager.RegisterRoutedEvent(
@@ -624,9 +662,21 @@ public class DatePickerCustom : Control
     // frappes ; _texteModifie dit si un commit a lieu d'être.
     private bool _texteModifie;
     private bool _synchronisationTexte;
+    // Dernier texte posé par SyncText : un texte revenu à
+    // l'identique (frappe puis effacement) n'est pas un
+    // choix — CommitText le compare au lieu de commiter
+    // (reste du bug VAL-11 : l'heure d'un SelectedDate
+    // posé en code survivait au passage sans frappe, mais
+    // pas à un aller-retour frappe/effacement).
+    private string _dernierTexteSynchronise = string.Empty;
     private Controls.Button? _calendarButton;
     private Popup? _calendarPopup;
     private bool _rendreFocusALaFermeture;
+    // Photo de SelectedDate à l'ouverture (parité
+    // DatePicker de base, _originalSelectedDate) : Échap
+    // dans le calendrier la restaure, car les flèches du
+    // Calendar changent la sélection en direct.
+    private DateTime? _dateOuverture;
 
     // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
     // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
@@ -639,6 +689,13 @@ public class DatePickerCustom : Control
     // Cadre de la Popup du calendrier : il porte le clip arrondi
     // qui rogne les coins carrés du Calendar (v58, item 2).
     private Border? _dropBorder;
+    // Cache du clip arrondi : RefreshDropBorderClip ne
+    // reconstruit la géométrie que si taille ou rayon ont
+    // changé (SizeChanged + callback CornerRadius).
+    private bool _clipPose;
+    private double _clipLargeur;
+    private double _clipHauteur;
+    private CornerRadius _clipRayon;
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
@@ -652,6 +709,44 @@ public class DatePickerCustom : Control
     // avec une pose explicite dans OnDisplayDateChanged.
     private bool _displayDateExplicite;
     private bool _displayDateSuitSelection;
+
+    // Garde anti-réentrance des événements de dates (v59, D17) :
+    // sans elle, un handler SelectedDateChanged qui repose
+    // SelectedDate relançait le callback DP en pleine levée :
+    // les handlers suivants recevaient un ancien -> nouveau
+    // déjà dépassé, et un handler qui repose toujours une autre
+    // date bouclait sans fin. Mécanisme (filet le moins
+    // intrusif, contrat inchangé) : pendant une levée
+    // (_leveEvenementsDates), un callback DP fait quand même
+    // sa synchronisation interne (alignement DisplayDate,
+    // champ, calendrier) mais ne lève rien : il marque sa
+    // propriété « en attente ». Le pilote
+    // (LeverEvenementsDatesEnAttente, déjà sur la pile) draine
+    // ensuite les attentes : chaque événement annonce
+    // dernière valeur notifiée -> valeur effective, donc la
+    // chaîne reste cohérente (l'ancien d'un événement est le
+    // nouveau du précédent), la dernière repose gagne (les
+    // valeurs intermédiaires reposées pendant la même levée
+    // ne sont jamais annoncées), et une repose revenue à la
+    // valeur notifiée ne lève rien. DisplayDate est drainée
+    // avant SelectedDate : l'alignement du mois précède
+    // l'annonce du choix, comme hors réentrance. Borne de
+    // sécurité : MaxLeveesDates levées par changement initial ;
+    // au-delà, les dernières valeurs sont gardées sans
+    // événement et les ancres resynchronisées en silence (le
+    // prochain changement annonce alors depuis la valeur
+    // gardée). Une exception de handler se propage comme
+    // avant ; l'ancre n'avance pas et l'attente reste marquée,
+    // donc le prochain changement rattrape en un seul
+    // événement cohérent au lieu de perdre le changement.
+    private bool _leveEvenementsDates;
+    private bool _selectedEnAttente;
+    private bool _displayEnAttente;
+    private DateTime? _selectedNotifiee;
+    private bool _selectedNotifieeInit;
+    private DateTime _displayNotifiee;
+    private bool _displayNotifieeInit;
+    private const int MaxLeveesDates = 10;
 
     #endregion
 
@@ -684,8 +779,28 @@ public class DatePickerCustom : Control
         // ferme proprement au déchargement (voir
         // PopupFollowHelper, mode fermeture seule).
         _suiviPopup = new PopupFollowHelper(this, () => _calendarPopup,
-            () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); }, suivrePosition: false);
+            () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
         _suiviPopup.Attacher();
+
+        // DisplayDate par instance (parité Calendar /
+        // DatePicker de base, qui posent DateTime.Today
+        // dans leur constructeur) : le défaut de métadonnée
+        // DateTime.Today est figé au premier chargement de
+        // la classe — une instance créée un autre jour
+        // ouvrirait sur un mois périmé. SetCurrentValue :
+        // un attribut XAML ou un Setter de Style posé
+        // ensuite gagne. La garde SuitSelection évite de
+        // marquer cette pose comme explicite.
+        _displayDateSuitSelection = true;
+        try
+        {
+            SetCurrentValue(DisplayDateProperty, DateTime.Today);
+        }
+        finally
+        {
+            _displayDateSuitSelection = false;
+        }
+        _displayDateExplicite = false;
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -708,12 +823,12 @@ public class DatePickerCustom : Control
             c.AlignDisplayDateWithSelectedDate();
             c.SyncText();
             c.RefreshCalendar();
-            c.LeverChangementValeurUIA(c.FormaterDateUIA((DateTime?)e.OldValue), c.FormaterDateUIA((DateTime?)e.NewValue));
-            if (!SilentUpdate.IsSilent)
-            {
-                c.RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime?>(
-                    (DateTime?)e.OldValue, (DateTime?)e.NewValue, SelectedDateChangedEvent));
-            }
+            // Levée via le pilote anti-réentrance (v59, D17) :
+            // l'événement UIA part avec l'événement routé, dans
+            // le pilote, avec le même ancien -> nouveau cohérent
+            // (avant, une repose pendant la levée UIA/routed
+            // pouvait annoncer les valeurs dans le désordre).
+            c.SignalerChangementSelectedDate((DateTime?)e.OldValue);
         }
     }
 
@@ -728,10 +843,153 @@ public class DatePickerCustom : Control
             // SelectedDate (P3 v53 conservé).
             if (!c._displayDateSuitSelection) c._displayDateExplicite = true;
             c.RefreshCalendar();
-            if (!SilentUpdate.IsSilent)
+            // Levée via le pilote anti-réentrance (v59, D17),
+            // comme SelectedDateChanged.
+            c.SignalerChangementDisplayDate((DateTime)e.OldValue);
+        }
+    }
+
+    // Signale un changement de SelectedDate au pilote
+    // anti-réentrance (v59, D17) : l'ancre (dernière valeur
+    // notifiée) est amorcée avec l'ancien du premier callback
+    // venu ; ensuite seuls les événements levés la font
+    // avancer, jamais les callbacks imbriqués.
+    private void SignalerChangementSelectedDate(DateTime? ancienne)
+    {
+        if (!_selectedNotifieeInit)
+        {
+            _selectedNotifiee = ancienne;
+            _selectedNotifieeInit = true;
+        }
+        _selectedEnAttente = true;
+        LeverEvenementsDatesEnAttente();
+    }
+
+    // Même signalement pour DisplayDate (v59, D17).
+    private void SignalerChangementDisplayDate(DateTime ancienne)
+    {
+        if (!_displayNotifieeInit)
+        {
+            _displayNotifiee = ancienne;
+            _displayNotifieeInit = true;
+        }
+        _displayEnAttente = true;
+        LeverEvenementsDatesEnAttente();
+    }
+
+    // Pilote des levées SelectedDateChanged / DisplayDateChanged
+    // (v59, D17 — voir les champs _leveEvenementsDates). Règle
+    // de drain : DisplayDate d'abord (l'alignement du mois
+    // précède l'annonce du choix, comme hors réentrance), puis
+    // SelectedDate, en boucle tant qu'une repose pendant une
+    // levée a laissé une attente dont la valeur effective
+    // diffère de l'ancre. Chaque levée annonce
+    // ancre -> valeur effective au moment de la levée : la
+    // dernière repose gagne, aucune valeur intermédiaire
+    // reposée pendant la même levée n'est annoncée, et une
+    // repose revenue à l'ancre ne lève rien. L'événement UIA
+    // de valeur part juste avant l'événement routé, avec le
+    // même couple ancien -> nouveau. Scope SilentUpdate :
+    // aucun événement routé (contrat inchangé), l'UIA part une
+    // fois si la valeur a changé, et les ancres sont
+    // resynchronisées pour que le prochain changement non
+    // silencieux annonce depuis la valeur silencieuse.
+    private void LeverEvenementsDatesEnAttente()
+    {
+        // Pilote déjà sur la pile (callback imbriqué pendant
+        // une levée) : il drainera l'attente en revenant.
+        if (_leveEvenementsDates) return;
+        int levees = 0;
+        while (true)
+        {
+            if (SilentUpdate.IsSilent)
             {
-                c.RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime>(
-                    (DateTime)e.OldValue, (DateTime)e.NewValue, DisplayDateChangedEvent));
+                if (_selectedNotifieeInit && _selectedNotifiee != SelectedDate)
+                    LeverChangementValeurUIA(FormaterDateUIA(_selectedNotifiee), FormaterDateUIA(SelectedDate));
+                _selectedNotifiee = SelectedDate;
+                _selectedNotifieeInit = true;
+                _displayNotifiee = DisplayDate;
+                _displayNotifieeInit = true;
+                _selectedEnAttente = false;
+                _displayEnAttente = false;
+                return;
+            }
+            bool displayDue = _displayEnAttente && _displayNotifieeInit
+                && _displayNotifiee != DisplayDate;
+            bool selectedDue = _selectedEnAttente && _selectedNotifieeInit
+                && _selectedNotifiee != SelectedDate;
+            if (!displayDue && !selectedDue)
+            {
+                _displayEnAttente = false;
+                _selectedEnAttente = false;
+                return;
+            }
+            if (levees >= MaxLeveesDates)
+            {
+                // Borne de sécurité (v59, D17) : un handler qui
+                // repose une autre date à chaque événement ne
+                // boucle plus sans fin. Les dernières valeurs
+                // sont gardées (champ et calendrier déjà
+                // synchronisés par les callbacks) sans événement
+                // supplémentaire ; les ancres resynchronisées
+                // font annoncer le prochain changement depuis
+                // la valeur gardée.
+                _selectedNotifiee = SelectedDate;
+                _displayNotifiee = DisplayDate;
+                _selectedEnAttente = false;
+                _displayEnAttente = false;
+                return;
+            }
+            levees++;
+            if (displayDue)
+            {
+                _displayEnAttente = false;
+                DateTime ancien = _displayNotifiee;
+                DateTime nouveau = DisplayDate;
+                _leveEvenementsDates = true;
+                try
+                {
+                    RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime>(
+                        ancien, nouveau, DisplayDateChangedEvent));
+                }
+                catch
+                {
+                    // Handler en exception : l'ancre n'avance
+                    // pas et l'attente reste marquée, le
+                    // prochain changement rattrape en un seul
+                    // événement cohérent (ancien = dernière
+                    // valeur notifiée).
+                    _displayEnAttente = true;
+                    throw;
+                }
+                finally
+                {
+                    _leveEvenementsDates = false;
+                }
+                _displayNotifiee = nouveau;
+            }
+            else
+            {
+                _selectedEnAttente = false;
+                DateTime? ancien = _selectedNotifiee;
+                DateTime? nouveau = SelectedDate;
+                LeverChangementValeurUIA(FormaterDateUIA(ancien), FormaterDateUIA(nouveau));
+                _leveEvenementsDates = true;
+                try
+                {
+                    RaiseEvent(new RoutedPropertyChangedEventArgs<DateTime?>(
+                        ancien, nouveau, SelectedDateChangedEvent));
+                }
+                catch
+                {
+                    _selectedEnAttente = true;
+                    throw;
+                }
+                finally
+                {
+                    _leveEvenementsDates = false;
+                }
+                _selectedNotifiee = nouveau;
             }
         }
     }
@@ -747,6 +1005,14 @@ public class DatePickerCustom : Control
             // un handler CalendarOpened lit l'état final.
             if ((bool)e.NewValue)
             {
+                // Commit avant ouverture (parité DatePicker
+                // de base, TogglePopUp -> SetSelectedDate) :
+                // une frappe non validée devient la date
+                // choisie avant la photo d'ouverture, sinon
+                // Échap restaurerait par-dessus le commit
+                // déclenché par la perte de focus.
+                c.CommitText();
+                c._dateOuverture = c.SelectedDate;
                 if (!c._displayDateExplicite) c.AlignDisplayDateWithSelectedDate();
                 c.RefreshCalendar();
             }
@@ -763,6 +1029,7 @@ public class DatePickerCustom : Control
                     (bool)e.NewValue ? CalendarOpenedEvent : CalendarClosedEvent, c));
             }
             c.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
+            c.InvaliderPeerUIA();
         }
     }
 
@@ -850,6 +1117,7 @@ public class DatePickerCustom : Control
         {
             _synchronisationTexte = false;
         }
+        _dernierTexteSynchronise = _dateTextBox.Text;
         _texteModifie = false;
         RefreshWatermark();
     }
@@ -862,9 +1130,24 @@ public class DatePickerCustom : Control
     private void RefreshCalendar()
     {
         if (_calendar == null) return;
+        // Garde anti-exception du Calendar de base (audit
+        // v59) : Calendar.OnSelectedDateChanged lève
+        // ArgumentOutOfRangeException si la date est
+        // bloquée (BlackoutDates) et
+        // InvalidOperationException si SelectionMode vaut
+        // None (sources WPF, Calendar.cs). Un template
+        // consommateur peut poser ces réglages sur
+        // PART_Calendar : on ne pousse alors pas la
+        // sélection (le Calendar garde la sienne) au lieu
+        // de laisser l'exception traverser notre callback
+        // — l'événement SelectedDateChanged part quand
+        // même, l'affichage du champ est déjà synchronisé.
+        bool selectionPoussable = !SelectedDate.HasValue
+            || (_calendar.SelectionMode != Controls.CalendarSelectionMode.None
+                && !_calendar.BlackoutDates.Contains(SelectedDate.Value));
         // SetCurrentValue (v56) : recaler le Calendar ne doit pas
         // détruire ses liaisons TwoWay vers SelectedDate/DisplayDate.
-        if (_calendar.SelectedDate != SelectedDate) _calendar.SetCurrentValue(Controls.Calendar.SelectedDateProperty, SelectedDate);
+        if (selectionPoussable && _calendar.SelectedDate != SelectedDate) _calendar.SetCurrentValue(Controls.Calendar.SelectedDateProperty, SelectedDate);
         if (_calendar.DisplayDate != DisplayDate) _calendar.SetCurrentValue(Controls.Calendar.DisplayDateProperty, DisplayDate);
     }
 
@@ -945,7 +1228,51 @@ public class DatePickerCustom : Control
         {
             // Format invalide : on essaie l'analyse libre, sans planter.
         }
-        return DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out date);
+        return DateTime.TryParse(text, FormatAnalyse(), DateTimeStyles.None, out date);
+    }
+
+    // Culture de l'analyse libre (parité DatePicker de
+    // base, DateTimeHelper.GetCulture) : la Language
+    // héritée quand elle est posée (xml:lang de la
+    // fenêtre), sinon la culture du thread. Le format
+    // exact, lui, reste invariant (le "/" de DateFormat
+    // ne doit pas devenir le séparateur de la culture).
+    private CultureInfo CultureAnalyse()
+    {
+        if (DependencyPropertyHelper.GetValueSource(this, LanguageProperty).BaseValueSource
+            == BaseValueSource.Default)
+            return CultureInfo.CurrentCulture;
+        try
+        {
+            return Language.GetSpecificCulture();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return CultureInfo.CurrentCulture;
+        }
+    }
+
+    // Format d'analyse libre : calendrier grégorien forcé
+    // (parité DateTimeHelper.GetDateFormat) — une culture
+    // à calendrier non grégorien (th-TH bouddhiste, ar-SA
+    // hégirien) analyse quand même les années comme le
+    // calendrier les affiche, avec ses noms de mois.
+    private IFormatProvider FormatAnalyse()
+    {
+        CultureInfo culture = CultureAnalyse();
+        if (culture.Calendar is GregorianCalendar) return culture;
+        CultureInfo clone = (CultureInfo)culture.Clone();
+        GregorianCalendar? gregorien = null;
+        foreach (System.Globalization.Calendar calendrier in culture.OptionalCalendars)
+        {
+            if (calendrier is GregorianCalendar g)
+            {
+                gregorien = g;
+                if (g.CalendarType == GregorianCalendarTypes.Localized) break;
+            }
+        }
+        clone.DateTimeFormat.Calendar = gregorien ?? new GregorianCalendar();
+        return clone.DateTimeFormat;
     }
 
     #endregion
@@ -1007,15 +1334,27 @@ public class DatePickerCustom : Control
 
     #region Template et événements
 
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == LanguageProperty) NommerBoutonCalendrierUIA();
+        // Se désactiver calendrier ouvert le referme
+        // (re-coercition, parité DatePicker de base).
+        if (e.Property == IsEnabledProperty) CoerceValue(IsDropDownOpenProperty);
+    }
+
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new DatePickerCustomAutomationPeer(this);
 
     // Accessibilité (UIA) : lève le changement de valeur pour les
     // clients d'accessibilité, seulement si un client écoute.
+    // FromElement (audit 2026-12-05) : ne pas créer le peer
+    // pour un contrôle qu'aucun client n'a encore visité.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
     }
 
@@ -1024,16 +1363,48 @@ public class DatePickerCustom : Control
     private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
             etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
             estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
+
+    // Accessibilité (UIA, audit 2026-12-05) : les enfants du
+    // peer changent à l'ouverture/fermeture et à la
+    // (ré)application du template — invalider le peer.
+    private void InvaliderPeerUIA()
+        => FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();
+
+    // Accessibilité (UIA) : parties exposées comme enfants
+    // du peer (champ, bouton calendrier, calendrier ouvert).
+    internal UIElement? PartieChampUIA => _dateTextBox;
+    internal UIElement? PartieBoutonUIA => _calendarButton;
+    internal UIElement? PartieCalendrierUIA => _calendar;
+
+    // Nom UIA du bouton calendrier (audit UIA 2026-12-05,
+    // équipe D) : bouton icône sans contenu texte — sans
+    // Name, le lecteur d'écran annonce « bouton » sans dire
+    // ce qu'il ouvre. Nom localisé, posé seulement s'il est
+    // vide ou une de nos variantes (changement de Language).
+    private void NommerBoutonCalendrierUIA()
+    {
+        if (_calendarButton == null) return;
+        string actuel = AutomationProperties.GetName(_calendarButton);
+        bool connu = false;
+        foreach (string table in new[] { "fr", "en", "de", "es" })
+            if (StringTable.Resolve(table, "DatePicker_CalendarButton", "Calendar") == actuel) connu = true;
+        if (!string.IsNullOrEmpty(actuel) && !connu) return;
+        AutomationProperties.SetName(_calendarButton,
+            StringTable.Get("DatePicker_CalendarButton", "Calendar", null, Language.IetfLanguageTag));
     }
 
     // Accessibilité (UIA) : date formatée comme le champ
     // (DateFormat, culture invariante, repli dd/MM/yyyy si le
     // format est invalide) ; vide sans date.
     internal string TexteValeurUIA() => FormaterDateUIA(SelectedDate);
+
+    // Accessibilité (UIA) : même analyse que la frappe (TryParseDate).
+    internal bool EssayerAnalyserDateUIA(string texte, out DateTime date) => TryParseDate(texte, out date);
 
     private string FormaterDateUIA(DateTime? date)
     {
@@ -1060,6 +1431,8 @@ public class DatePickerCustom : Control
         {
             _calendar.SelectedDatesChanged -= OnCalendarSelected;
             _calendar.KeyDown -= OnCalendarKeyDown;
+            _calendar.PreviewKeyDown -= OnCalendarPreviewKeyDown;
+            _calendar.RemoveHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnDayButtonClick));
         }
         if (_calendarPopup != null)
         {
@@ -1077,6 +1450,7 @@ public class DatePickerCustom : Control
         // Parties du template XAML (v59, lot 5A) : contrat
         // PART_ déclaré par les [TemplatePart] de la classe.
         _dateTextBox = GetTemplateChild("PART_DateTextBox") as Controls.TextBox;
+        UiaHelper.TransmettreNomUia(_dateTextBox);
         _calendarButton = GetTemplateChild("PART_CalendarButton") as Controls.Button;
         _calendarPopup = GetTemplateChild("PART_CalendarPopup") as Popup;
         _calendar = GetTemplateChild("PART_Calendar") as Controls.Calendar;
@@ -1086,10 +1460,16 @@ public class DatePickerCustom : Control
         Grid? fieldGrid = GetTemplateChild("PART_FieldGrid") as Grid;
 
         if (_calendarButton != null) _calendarButton.Click += OnButtonClick;
+        NommerBoutonCalendrierUIA();
         if (_calendar != null)
         {
             _calendar.SelectedDatesChanged += OnCalendarSelected;
             _calendar.KeyDown += OnCalendarKeyDown;
+            _calendar.PreviewKeyDown += OnCalendarPreviewKeyDown;
+            // handledEventsToo : le Click d'un jour doit
+            // fermer même si un handler consommateur l'a
+            // marqué traité plus bas dans la route.
+            _calendar.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnDayButtonClick), true);
         }
         if (_calendarPopup != null)
         {
@@ -1111,6 +1491,7 @@ public class DatePickerCustom : Control
         RefreshNeon();
         AttachBadge(fieldGrid);
         RefreshBadge();
+        InvaliderPeerUIA();
     }
 
     private void DropBorder_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -1138,8 +1519,11 @@ public class DatePickerCustom : Control
         if (largeur <= 0 || hauteur <= 0)
         {
             _dropBorder.Clip = null;
+            _clipPose = false;
             return;
         }
+        if (_clipPose && _clipLargeur == largeur && _clipHauteur == hauteur && _clipRayon == CornerRadius)
+            return;
 
         CornerRadius rayon = CornerRadius;
         double max = Math.Min(largeur, hauteur) / 2;
@@ -1167,6 +1551,10 @@ public class DatePickerCustom : Control
         }
         geometrie.Freeze();
         _dropBorder.Clip = geometrie;
+        _clipPose = true;
+        _clipLargeur = largeur;
+        _clipHauteur = hauteur;
+        _clipRayon = rayon;
     }
 
     private void OnButtonClick(object sender, RoutedEventArgs e)
@@ -1198,11 +1586,13 @@ public class DatePickerCustom : Control
     // calendrier qui le détenait.
     private void Popup_Opened(object? sender, EventArgs e)
     {
+        _suiviPopup.DemarrerSuivi();
         _calendar?.Focus();
     }
 
     private void Popup_Closed(object? sender, EventArgs e)
     {
+        _suiviPopup.ArreterSuivi();
         if (_rendreFocusALaFermeture)
         {
             _rendreFocusALaFermeture = false;
@@ -1218,32 +1608,100 @@ public class DatePickerCustom : Control
     private void OnCalendarKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
+        // Restauration (parité DatePicker de base) : les
+        // flèches du Calendar changent la sélection en
+        // direct (ProcessSelection, mode SingleDate) —
+        // Échap remet la date d'ouverture, sinon
+        // « Échap sans changement » serait faux dès la
+        // première flèche.
+        SetCurrentValue(SelectedDateProperty, _dateOuverture);
         SetCurrentValue(IsDropDownOpenProperty, false);
         e.Handled = true;
+    }
+
+    // Tab dans le calendrier : fermer et sortir du
+    // contrôle (parité ComboBox). Sans ce handler, Tab
+    // déplace le focus hors de la Popup mais la laisse
+    // ouverte, capture souris engagée (StaysOpen=false
+    // ne ferme qu'au clic extérieur). PreviewKeyDown :
+    // marquer Handled empêche la navigation par défaut,
+    // on déplace le focus nous-mêmes après fermeture.
+    private void OnCalendarPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Tab) return;
+        e.Handled = true;
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+        {
+            _dateTextBox?.Focus();
+            SetCurrentValue(IsDropDownOpenProperty, false);
+            _dateTextBox?.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
+        }
+        else
+        {
+            _calendarButton?.Focus();
+            SetCurrentValue(IsDropDownOpenProperty, false);
+            _calendarButton?.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        }
+    }
+
+    // Clic (souris, Entrée ou Espace) sur un jour du
+    // calendrier : fermer et rendre le focus au champ
+    // (parité DatePicker de base, DayButtonMouseUp +
+    // PreviewKeyDown Entrée/Espace). La fermeture ne
+    // peut pas vivre dans OnCalendarSelected : les
+    // flèches changent aussi la sélection (fermer à la
+    // première flèche rendrait la navigation clavier
+    // impossible), et re-cliquer le jour déjà choisi ne
+    // change pas la sélection (aucun
+    // SelectedDatesChanged, la Popup resterait ouverte).
+    // Le Click remonte après Cell_Clicked du CalendarItem
+    // (handler d'instance du bouton, plus bas dans la
+    // route) : la sélection est déjà appliquée.
+    private void OnDayButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (_calendar == null || _calendarPopup == null || !_calendarPopup.IsOpen) return;
+        if (!EstBoutonJour(e.OriginalSource)) return;
+        SetCurrentValue(SelectedDateProperty, _calendar.SelectedDate);
+        SetCurrentValue(IsDropDownOpenProperty, false);
+        _dateTextBox?.Focus();
+    }
+
+    // L'événement vient-il d'un CalendarDayButton du
+    // calendrier (pas des boutons d'en-tête mois/année ni
+    // des flèches de navigation) ?
+    private bool EstBoutonJour(object? source)
+    {
+        DependencyObject? courant = source as DependencyObject;
+        for (int i = 0; i < 16 && courant != null; i++)
+        {
+            if (courant is CalendarDayButton) return true;
+            if (ReferenceEquals(courant, _calendar)) return false;
+            courant = VisualTreeHelper.GetParent(courant);
+        }
+        return false;
     }
 
     private void OnCalendarSelected(object? sender, SelectionChangedEventArgs e)
     {
         if (_calendar == null || _calendarPopup == null) return;
         // Si le calendrier est fermé, le changement vient du code (la
-        // liaison a recopié SelectedDate) : rien à faire, surtout pas
-        // fermer un calendrier déjà fermé.
+        // liaison a recopié SelectedDate) : rien à faire.
         if (!_calendarPopup.IsOpen) return;
-        if (_calendar.SelectedDate == null) return;
-
-        DateTime choisie = _calendar.SelectedDate.Value;
+        // Synchronisation seulement, sans fermer (audit
+        // v59) : en mode SingleDate, les flèches du
+        // Calendar changent SelectedDates en direct
+        // (ProcessSelection) — fermer ici fermait la
+        // Popup à la première flèche et rendait la
+        // navigation clavier (flèches, PageUp/Down,
+        // Home/End) impossible. La fermeture vit dans
+        // OnDayButtonClick (clic, Entrée, Espace), comme
+        // le DatePicker de base. La liaison TwoWay recopie
+        // déjà la sélection ; cette pose couvre un
+        // template consommateur sans la liaison.
         // SetCurrentValue : le choix met à jour la source du
         // Binding TwoWay au lieu de le détruire (RA2.5).
-        SetCurrentValue(SelectedDateProperty, choisie);
-        // DisplayDate suit via OnSelectedDateChanged (v56, suivi
-        // centralisé) : un jour de bordure du mois voisin fait
-        // basculer le mois affiché sur le mois de la date choisie ;
-        // un jour du mois affiché ne déplace rien. Avant la v56,
-        // la pose DisplayDate=choisie vivait ici (et dans
-        // CommitText) : les poses en code ou par Binding ne la
-        // déclenchaient pas — c'est la friction MesFilms corrigée.
-        SetCurrentValue(IsDropDownOpenProperty, false);
-        _dateTextBox?.Focus();
+        // DisplayDate suit via OnSelectedDateChanged (v56).
+        SetCurrentValue(SelectedDateProperty, _calendar.SelectedDate);
     }
 
     // Valide le texte tapé dans le champ (Entrée ou perte de focus) :
@@ -1268,7 +1726,7 @@ public class DatePickerCustom : Control
         // SelectedDateChanged parasite. Un texte intact se
         // reformate, il ne se commite pas ; le contrat C15 (.Date)
         // ne s'applique qu'à une frappe réelle.
-        if (!_texteModifie)
+        if (!_texteModifie || _dateTextBox.Text == _dernierTexteSynchronise)
         {
             SyncText();
             return;
@@ -1301,6 +1759,16 @@ public class DatePickerCustom : Control
     // champ, voir CommitText).
     private void OnTextBoxKeyDown(object sender, KeyEventArgs e)
     {
+        // Alt+Bas : ouvrir/fermer le calendrier (parité
+        // DatePicker de base, TextBox_KeyDown). Alt+Bas
+        // arrive en Key.System / SystemKey=Down.
+        if (e.Key == Key.System && e.SystemKey == Key.Down
+            && (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt)
+        {
+            SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape && IsDropDownOpen)
         {
             SetCurrentValue(IsDropDownOpenProperty, false);
@@ -1352,7 +1820,19 @@ public class DatePickerCustom : Control
 public class DatePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider
 {
     /// <summary>Crée le peer pour le DatePicker donné.</summary>
-    public DatePickerCustomAutomationPeer(DatePickerCustom owner) : base(owner) { }
+    public DatePickerCustomAutomationPeer(DatePickerCustom owner) : base(owner)
+    {
+        owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool ancienReadOnly = !(bool)e.OldValue;
+        bool readOnly = IsReadOnly;
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+    }
 
     private DatePickerCustom Controle => (DatePickerCustom)Owner;
 
@@ -1398,7 +1878,42 @@ public class DatePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     }
 
     /// <inheritdoc/>
-    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // Enfants réels (audit 2026-12-05) : le champ de
+        // frappe et le bouton calendrier toujours, le
+        // calendrier quand il est ouvert (précédent
+        // DatePickerAutomationPeer.GetChildrenCore : son
+        // peer porte Grid/Selection et les jours sont
+        // navigables). Sans eux, le focus clavier
+        // atterrissait sur des peers orphelins sans étiquette
+        // et les jours du calendrier étaient inaccessibles.
+        var enfants = new List<AutomationPeer>();
+        AjouterEnfant(enfants, Controle.PartieChampUIA);
+        AjouterEnfant(enfants, Controle.PartieBoutonUIA);
+        if (Controle.IsDropDownOpen)
+            AjouterEnfant(enfants, Controle.PartieCalendrierUIA);
+        return enfants;
+    }
+
+    private static void AjouterEnfant(List<AutomationPeer> enfants, UIElement? element)
+    {
+        if (element != null
+            && UIElementAutomationPeer.CreatePeerForElement(element) is AutomationPeer peer)
+            enfants.Add(peer);
+    }
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => Controle.IsKeyboardFocusWithin;
+
+    /// <inheritdoc/>
+    protected override void SetFocusCore()
+    {
+        // Précédent DatePickerAutomationPeer.SetFocusCore :
+        // le focus va au champ de frappe.
+        FrameworkElement cible = Controle.PartieChampUIA is FrameworkElement champ ? champ : Controle;
+        UiaHelper.FocaliserCible(Controle, cible);
+    }
 
     /// <inheritdoc/>
     public ExpandCollapseState ExpandCollapseState => Controle.IsDropDownOpen
@@ -1409,14 +1924,16 @@ public class DatePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     public void Expand()
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.IsDropDownOpen = true;
+        // SetCurrentValue : un Binding sur IsDropDownOpen
+        // survit à l'ouverture UIA (RA2.5).
+        Controle.SetCurrentValue(DatePickerCustom.IsDropDownOpenProperty, true);
     }
 
     /// <inheritdoc/>
     public void Collapse()
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.IsDropDownOpen = false;
+        Controle.SetCurrentValue(DatePickerCustom.IsDropDownOpenProperty, false);
     }
 
     /// <inheritdoc/>
@@ -1429,22 +1946,28 @@ public class DatePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        // ArgumentNullException (audit 2026-12-05) : null
+        // suivait le chemin « vide » et effaçait la date en
+        // silence (parité TextBoxAutomationPeer.SetValue).
+        ArgumentNullException.ThrowIfNull(value);
         if (string.IsNullOrWhiteSpace(value))
         {
-            Controle.SelectedDate = null;
+            Controle.SetCurrentValue(DatePickerCustom.SelectedDateProperty, null);
             return;
         }
-        string format = string.IsNullOrEmpty(Controle.DateFormat) ? "dd/MM/yyyy" : Controle.DateFormat;
-        // Round 5 : TryParseExact leve FormatException si le DateFormat
-        // consommateur est invalide ; repli sur l'analyse libre (meme
-        // garde que TryParseDate, v57 C4) au lieu de laisser fuir.
-        bool analyse = false;
-        DateTime date = default;
-        try { analyse = DateTime.TryParseExact(value, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out date); }
-        catch (FormatException) { analyse = false; }
-        if (analyse || DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+        // Même analyse que la frappe (TryParseDate :
+        // format exact invariant gardé contre les formats
+        // invalides, puis analyse libre dans la culture
+        // de la Language) et même contrat .Date (C15) :
+        // avant, le peer analysait en invariant seul —
+        // une date que le champ accepte (« 18 novembre
+        // 2026 » en fr-CA) était refusée en UIA, et une
+        // heure analysée survivait au lieu d'être ramenée
+        // à minuit. SetCurrentValue : un Binding TwoWay
+        // sur SelectedDate survit à l'écriture UIA.
+        if (Controle.EssayerAnalyserDateUIA(value, out DateTime date))
         {
-            Controle.SelectedDate = date;
+            Controle.SetCurrentValue(DatePickerCustom.SelectedDateProperty, date.Date);
             return;
         }
         throw new ArgumentException("Date invalide.", nameof(value));

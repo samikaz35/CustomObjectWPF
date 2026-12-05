@@ -1,0 +1,1004 @@
+using System.Collections;
+using System.ComponentModel;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using CustomObjectWPF.Model;
+
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
+
+// =====================================================================
+// Scénarios v59 — renfort d'audit exhaustif (2026-12-05) : couverture
+// des correctifs appliqués par les équipes d'audit (DisplayMemberPath
+// gardé ListBox/TabControl, Slider Ticks/IsDirectionReversed/bornes
+// extrêmes, focus Pagination, groupe logique RadioButton, Equals
+// hostile Segmented, Count hostile et UIA ComboBox, badge NaN,
+// budget Markdown, plafond mot de passe 65 536, clavier calendrier).
+//
+// Le harnais ne s'exécute que sous Windows : ces scénarios sont
+// prouvés ici par compilation + relecture ; le run de Samuel est
+// la preuve d'exécution. Assertions déterministes : mécanismes
+// internes invoqués par réflexion ou par événements levés, jamais
+// de dépendance au curseur réel.
+// =====================================================================
+
+/// <summary>
+/// IDictionary hostile : énumération, Contains, indexeur, Keys et
+/// Values lèvent. Le mécanisme natif DisplayMemberPath énumère les
+/// items dictionnaires sans garde (L2A-02) ; la résolution gardée
+/// doit rendre un texte vide sans lever.
+/// </summary>
+internal sealed class DicoHostileAudit : IDictionary
+{
+    public object? this[object key]
+    {
+        get => throw new InvalidOperationException("indexeur hostile");
+        set => throw new InvalidOperationException("indexeur hostile");
+    }
+    public bool Contains(object key) => throw new InvalidOperationException("Contains hostile");
+    public ICollection Keys => throw new InvalidOperationException("Keys hostile");
+    public ICollection Values => throw new InvalidOperationException("Values hostile");
+    public bool IsReadOnly => true;
+    public bool IsFixedSize => true;
+    public int Count => 1;
+    public object SyncRoot => this;
+    public bool IsSynchronized => false;
+    public void Add(object key, object? value) => throw new InvalidOperationException("Add hostile");
+    public void Clear() => throw new InvalidOperationException("Clear hostile");
+    public void Remove(object key) => throw new InvalidOperationException("Remove hostile");
+    public IDictionaryEnumerator GetEnumerator() => throw new InvalidOperationException("énumérateur hostile");
+    IEnumerator IEnumerable.GetEnumerator() => throw new InvalidOperationException("énumérateur hostile");
+    public void CopyTo(Array array, int index) => throw new InvalidOperationException("CopyTo hostile");
+    public override string ToString() => "DicoHostile";
+}
+
+/// <summary>Sélecteur de template consommateur minimal (combinaisons interdites).</summary>
+internal sealed class SelecteurVideAudit : DataTemplateSelector
+{
+    public override DataTemplate? SelectTemplate(object item, DependencyObject container) => null;
+}
+
+// =====================================================================
+// VAL-60 — ListBoxCustom : DisplayMemberPath gardé (L2A-02)
+// =====================================================================
+public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
+{
+    public override string Id => "VAL-60";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "ListBox : dictionnaire hostile + DisplayMemberPath sans crash, ItemStringFormat, combinaisons interdites";
+    public override string Controle => "ListBoxCustom";
+    public override string Description =>
+        "Un item IDictionary dont l'énumérateur lève, avec DisplayMemberPath : le mécanisme natif " +
+        "crashait le Measure (L2A-02) ; la résolution gardée affiche les items normaux et un texte " +
+        "vide pour l'hostile. ItemStringFormat formate la valeur brute. DisplayMemberPath + " +
+        "ItemTemplate, DisplayMemberPath + ItemTemplateSelector et ItemTemplate + ItemTemplateSelector " +
+        "lèvent InvalidOperationException comme le natif.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var liste = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 200,
+            DisplayMemberPath = "Nom",
+            ItemsSource = new List<object>
+            {
+                new DicoHostileAudit(),
+                new ValCategorie { Id = 1, Nom = "Alpha" },
+                new ValCategorie { Id = 2, Nom = "Beta" },
+            },
+        };
+        ctx.Zone.Children.Add(liste);
+        await ctx.PomperAsync();
+        // Measure/Arrange forcés : c'est là que le mécanisme natif
+        // énumérait le dictionnaire hostile et crashait.
+        liste.Measure(new Size(300, 200));
+        liste.Arrange(new Rect(0, 0, 300, 200));
+        await ctx.PomperAsync();
+
+        ctx.Verifier(liste.ItemContainerGenerator.ContainerFromIndex(0) != null,
+            "ListBox : conteneur de l'item hostile non généré (layout incomplet)");
+        List<string> textes = ValAide.TrouverTous<TextBlock>(liste).Select(t => t.Text).ToList();
+        ctx.Journal($"Textes affichés : [{string.Join(" | ", textes)}]");
+        ctx.Verifier(textes.Contains("Alpha"), "ListBox : « Alpha » absent des textes affichés");
+        ctx.Verifier(textes.Contains("Beta"), "ListBox : « Beta » absent des textes affichés");
+
+        // ItemStringFormat appliqué à la valeur brute résolue.
+        var listeFormat = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            DisplayMemberPath = "Id",
+            ItemStringFormat = "N° {0}",
+            ItemsSource = new List<object> { new ValCategorie { Id = 7, Nom = "Sept" } },
+        };
+        ctx.Zone.Children.Add(listeFormat);
+        await ctx.PomperAsync();
+        listeFormat.Measure(new Size(300, 100));
+        listeFormat.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesFormat = ValAide.TrouverTous<TextBlock>(listeFormat).Select(t => t.Text).ToList();
+        ctx.Verifier(textesFormat.Contains("N° 7"),
+            $"ListBox ItemStringFormat : « N° 7 » absent, textes [{string.Join(" | ", textesFormat)}]");
+
+        // Combinaisons interdites (parité CheckTemplateSource natif).
+        var listeA = new ListBoxCustom { DisplayMemberPath = "Nom" };
+        ctx.Zone.Children.Add(listeA);
+        UiaAide.ExigerLeve<InvalidOperationException>(
+            () => listeA.ItemTemplate = new DataTemplate(),
+            "ListBox DisplayMemberPath + ItemTemplate");
+
+        var listeB = new ListBoxCustom { ItemTemplateSelector = new SelecteurVideAudit() };
+        ctx.Zone.Children.Add(listeB);
+        UiaAide.ExigerLeve<InvalidOperationException>(
+            () => listeB.DisplayMemberPath = "Nom",
+            "ListBox ItemTemplateSelector + DisplayMemberPath");
+
+        var listeC = new ListBoxCustom { ItemTemplate = new DataTemplate() };
+        ctx.Zone.Children.Add(listeC);
+        UiaAide.ExigerLeve<InvalidOperationException>(
+            () => listeC.ItemTemplateSelector = new SelecteurVideAudit(),
+            "ListBox ItemTemplate + ItemTemplateSelector");
+        await ctx.PomperAsync();
+    }
+}
+
+// =====================================================================
+// VAL-61 — TabControlCustom : DisplayMemberPath gardé (L2A-02)
+// =====================================================================
+public sealed class ValTabControlDisplayMemberPathGarde : ScenarioBase
+{
+    public override string Id => "VAL-61";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "TabControl : dictionnaire hostile en en-tête sans crash, combinaison interdite";
+    public override string Controle => "TabControlCustom";
+    public override string Description =>
+        "Le sélecteur natif couvre aussi les en-têtes d'onglets (HeaderTemplateSelector copié du " +
+        "ItemTemplateSelector) : un item IDictionary hostile + DisplayMemberPath crashait le Measure " +
+        "des onglets. La résolution gardée affiche l'en-tête normal et un en-tête vide pour l'hostile. " +
+        "DisplayMemberPath + ItemTemplate lève InvalidOperationException comme le natif.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var onglets = new TabControlCustom
+        {
+            Width = 400,
+            Height = 200,
+            DisplayMemberPath = "Nom",
+            ItemsSource = new List<object>
+            {
+                new DicoHostileAudit(),
+                new ValCategorie { Id = 1, Nom = "OngletA" },
+            },
+        };
+        ctx.Zone.Children.Add(onglets);
+        await ctx.PomperAsync();
+        onglets.Measure(new Size(400, 200));
+        onglets.Arrange(new Rect(0, 0, 400, 200));
+        await ctx.PomperAsync();
+
+        List<string> textes = ValAide.TrouverTous<TextBlock>(onglets).Select(t => t.Text).ToList();
+        ctx.Journal($"Textes TabControl : [{string.Join(" | ", textes)}]");
+        ctx.Verifier(textes.Contains("OngletA"), "TabControl : en-tête « OngletA » absent");
+
+        onglets.SelectedIndex = 1;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, onglets.SelectedIndex, "TabControl SelectedIndex après pose");
+        ctx.Verifier(onglets.SelectedItem is ValCategorie, "TabControl : SelectedItem n'est pas la catégorie");
+
+        UiaAide.ExigerLeve<InvalidOperationException>(
+            () => onglets.ItemTemplate = new DataTemplate(),
+            "TabControl DisplayMemberPath + ItemTemplate");
+    }
+}
+
+// =====================================================================
+// VAL-53 — SliderCustom : Ticks, IsDirectionReversed, bornes ±1e308
+// =====================================================================
+public sealed class ValSliderTicksInverseBornes : ScenarioBase
+{
+    public override string Id => "VAL-53";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "Slider : snap sur Ticks explicites, IsDirectionReversed (rendu + drag), bornes ±1e308 sans crash";
+    public override string Controle => "SliderCustom";
+    public override string Description =>
+        "Ticks {0,25,50,75,100} + IsSnapToTickEnabled : le snap suit les ticks explicites et ignore " +
+        "TickFrequency (parité Slider.SnapToTick), au drag comme au mécanisme ApplySnap. " +
+        "IsDirectionReversed inverse la position de la pastille et le sens du drag. " +
+        "Minimum=-1e308 / Maximum=1e308 : étendue +Infini, ratio NaN — le rendu ne lève plus " +
+        "(Thickness(NaN) crashait le layout).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var slider = new SliderCustom { Minimum = 0, Maximum = 100, Value = 0, Width = 300 };
+        ctx.Zone.Children.Add(slider);
+        await ctx.PomperAsync();
+
+        // --- Snap sur Ticks explicites (mécanisme, déterministe) ---
+        slider.Ticks = new DoubleCollection { 0, 25, 50, 75, 100 };
+        slider.TickFrequency = 10; // doit être ignoré quand Ticks est non vide
+        slider.IsSnapToTickEnabled = true;
+        MethodInfo applySnap = typeof(SliderCustom).GetMethod("ApplySnap",
+            BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new AnomalieException("ApplySnap introuvable par réflexion");
+        double Snap(double v) => (double)applySnap.Invoke(slider, new object[] { v })!;
+        ctx.VerifierEgal(25.0, Snap(30), "ApplySnap(30) sur Ticks");
+        ctx.VerifierEgal(50.0, Snap(37.5), "ApplySnap(37.5) égalité -> tick suivant");
+        ctx.VerifierEgal(50.0, Snap(62), "ApplySnap(62) sur Ticks");
+        ctx.VerifierEgal(75.0, Snap(63), "ApplySnap(63) sur Ticks");
+        ctx.VerifierEgal(100.0, Snap(100), "ApplySnap(100) sur Ticks");
+        ctx.VerifierEgal(0.0, Snap(-5), "ApplySnap(-5) borné au premier tick");
+
+        // --- Snap au drag réel (événement DragDelta levé) ---
+        Thumb? pastille = ValAide.Partie<Thumb>(slider, "PART_Thumb");
+        Border? piste = ValAide.Partie<Border>(slider, "PART_Track");
+        ctx.Verifier(pastille != null && piste != null, "Slider : PART_Thumb/PART_Track introuvables");
+        double travel = Math.Max(0, piste!.ActualWidth - slider.ThumbSize);
+        ctx.Verifier(travel > 0, $"Slider : travel nul (piste {piste.ActualWidth}, ThumbSize {slider.ThumbSize})");
+        slider.Value = 0;
+        await ctx.PomperAsync();
+        pastille!.RaiseEvent(new DragDeltaEventArgs(0.30 * travel, 0) { RoutedEvent = Thumb.DragDeltaEvent });
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(25.0, slider.Value, "Drag 30 % avec Ticks : Value snappée à 25 (pas 30)");
+
+        // --- IsDirectionReversed : rendu miroir ---
+        slider.IsSnapToTickEnabled = false;
+        slider.Ticks = null;
+        slider.Value = 25;
+        await ctx.PomperAsync();
+        double margeNormale = pastille.Margin.Left;
+        slider.IsDirectionReversed = true;
+        await ctx.PomperAsync();
+        double margeInversee = pastille.Margin.Left;
+        ctx.Journal($"Pastille Value=25 : marge normale {margeNormale:F1}, inversée {margeInversee:F1}, travel {travel:F1}");
+        ctx.Verifier(margeInversee > margeNormale,
+            $"IsDirectionReversed : marge {margeInversee:F1} devrait dépasser la normale {margeNormale:F1}");
+        ctx.Verifier(Math.Abs(margeNormale + margeInversee - travel) < 1.5,
+            $"IsDirectionReversed : marges {margeNormale:F1}+{margeInversee:F1} != travel {travel:F1}");
+
+        // --- IsDirectionReversed : drag inversé ---
+        slider.Value = 50;
+        await ctx.PomperAsync();
+        pastille.RaiseEvent(new DragDeltaEventArgs(0.10 * travel, 0) { RoutedEvent = Thumb.DragDeltaEvent });
+        await ctx.PomperAsync();
+        ctx.Verifier(ValAide.PresqueEgal(slider.Value, 40),
+            $"Drag inversé +10 % : Value {slider.Value}, attendu 40 (sens inversé)");
+        slider.IsDirectionReversed = false;
+        slider.Value = 50;
+        await ctx.PomperAsync();
+        pastille.RaiseEvent(new DragDeltaEventArgs(0.10 * travel, 0) { RoutedEvent = Thumb.DragDeltaEvent });
+        await ctx.PomperAsync();
+        ctx.Verifier(ValAide.PresqueEgal(slider.Value, 60),
+            $"Drag normal +10 % : Value {slider.Value}, attendu 60");
+
+        // --- Bornes ±1e308 : ratio NaN gardé, aucun crash layout ---
+        slider.Minimum = -1e308;
+        slider.Maximum = 1e308;
+        foreach (double v in new[] { 1e308, 0.0, -1e308 })
+        {
+            slider.Value = v;
+            await ctx.PomperAsync();
+            slider.Measure(new Size(300, 40));
+            slider.Arrange(new Rect(0, 0, 300, 40));
+            await ctx.PomperAsync();
+            ctx.Verifier(double.IsFinite(pastille.Margin.Left),
+                $"Bornes ±1e308, Value={v} : marge pastille {pastille.Margin.Left} non finie");
+            ctx.Verifier(double.IsFinite(slider.DesiredSize.Width) && double.IsFinite(slider.DesiredSize.Height),
+                $"Bornes ±1e308, Value={v} : DesiredSize non fini");
+        }
+        ctx.VerifierEgal(0.0, pastille.Margin.Left, "Value=-1e308 : pastille au départ");
+    }
+}
+
+// =====================================================================
+// VAL-54 — PaginationCustom : restauration du focus
+// =====================================================================
+public sealed class ValPaginationFocusRestaure : ScenarioBase
+{
+    public override string Id => "VAL-54";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "Pagination : le focus clavier survit à la reconstruction des boutons";
+    public override string Controle => "PaginationCustom";
+    public override string Description =>
+        "RebuildButtons détruit et recrée les boutons à chaque changement de page : le focus clavier " +
+        "devenait orphelin (famille VAL-25). Le Tag du bouton focalisé est restauré après " +
+        "reconstruction ; si le bouton a disparu (TotalPages réduit), le focus retombe sur le bouton " +
+        "de la page courante, jamais à null.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    private static Button? BoutonParTag(PaginationCustom pag, int tag)
+        => ValAide.TrouverTous<Button>(pag).FirstOrDefault(b => b.Tag is int t && t == tag && b.IsEnabled);
+
+    private static int? TagFocalise()
+        => Keyboard.FocusedElement is Button b && b.Tag is int t ? t : null;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var pag = new PaginationCustom { TotalPages = 10, CurrentPage = 5, MaxVisiblePages = 5, Width = 500 };
+        ctx.Zone.Children.Add(pag);
+        await ctx.PomperAsync();
+
+        Button? bouton7 = BoutonParTag(pag, 7);
+        ctx.Verifier(bouton7 != null, "Pagination : bouton page 7 introuvable");
+        bouton7!.Focus();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal<int?>(7, TagFocalise(), "Focus initial sur le bouton 7");
+
+        // Changement de page : reconstruction complète des boutons.
+        pag.CurrentPage = 8;
+        await ctx.PomperAsync();
+        ctx.Verifier(Keyboard.FocusedElement != null, "Pagination : focus orphelin après changement de page");
+        ctx.VerifierEgal<int?>(7, TagFocalise(), "Focus restauré sur le Tag 7 après reconstruction");
+
+        // Le bouton focalisé disparaît (TotalPages réduit) : repli
+        // sur le bouton de la page courante.
+        pag.TotalPages = 3;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(3, pag.CurrentPage, "CurrentPage bornée à TotalPages=3");
+        ctx.Verifier(Keyboard.FocusedElement != null, "Pagination : focus orphelin après réduction de TotalPages");
+        ctx.VerifierEgal<int?>(3, TagFocalise(), "Focus replié sur le bouton de la page courante (3)");
+    }
+}
+
+// =====================================================================
+// VAL-55 — RadioButtonCustom : groupe logique + arbre profond
+// =====================================================================
+public sealed class ValRadioGroupeLogique : ScenarioBase
+{
+    public override string Id => "VAL-55";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "RadioButton : groupe sans nom scopé au parent logique ; flèches sur arbre profond sans débordement";
+    public override string Controle => "RadioButtonCustom";
+    public override string Description =>
+        "Sans GroupName, le groupe natif est scopé au parent LOGIQUE : deux radios dans des panneaux " +
+        "visuels différents mais sous le même parent logique se décochent mutuellement et la flèche " +
+        "déplace sélection + focus de l'un à l'autre (SetCurrentValue, bindings préservés). La marche " +
+        "du groupe est itérative : 1 200 panneaux imbriqués ne débordent plus la pile.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Hôte logique pur : parent logique commun des deux radios
+    /// (AddLogicalChild est protégé sur FrameworkElement), sans
+    /// aucun enfant visuel. LogicalChildren énumère les radios
+    /// pour que le groupe natif les retrouve aussi.
+    /// </summary>
+    private sealed class HoteLogique : FrameworkElement
+    {
+        private readonly List<object> _logiques = new();
+        public void AjouterLogique(object enfant)
+        {
+            _logiques.Add(enfant);
+            AddLogicalChild(enfant);
+        }
+        protected override IEnumerator LogicalChildren => _logiques.GetEnumerator();
+    }
+
+    /// <summary>Hôte visuel pur : enfants visuels sans parenté logique.</summary>
+    private sealed class HoteVisuel : FrameworkElement
+    {
+        private readonly VisualCollection _visuels;
+        public HoteVisuel() => _visuels = new VisualCollection(this);
+        public void Ajouter(Visual v) => _visuels.Add(v);
+        protected override int VisualChildrenCount => _visuels.Count;
+        protected override Visual GetVisualChild(int index) => _visuels[index];
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            Size desire = new Size(0, 0);
+            foreach (Visual v in _visuels)
+                if (v is UIElement e)
+                {
+                    e.Measure(availableSize);
+                    desire = new Size(Math.Max(desire.Width, e.DesiredSize.Width),
+                                      Math.Max(desire.Height, e.DesiredSize.Height));
+                }
+            return desire;
+        }
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            foreach (Visual v in _visuels)
+                if (v is UIElement e) e.Arrange(new Rect(finalSize));
+            return finalSize;
+        }
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        // --- Même parent logique, panneaux visuels différents ---
+        var grille = new Grid();
+        grille.RowDefinitions.Add(new RowDefinition());
+        grille.RowDefinitions.Add(new RowDefinition());
+        var hote1 = new HoteVisuel();
+        var hote2 = new HoteVisuel();
+        Grid.SetRow(hote1, 0);
+        Grid.SetRow(hote2, 1);
+        grille.Children.Add(hote1);
+        grille.Children.Add(hote2);
+        var radioA = new RadioButtonCustom { Content = "A" };
+        var radioB = new RadioButtonCustom { Content = "B" };
+        hote1.Ajouter(radioA);
+        hote2.Ajouter(radioB);
+        var hoteLogique = new HoteLogique();
+        grille.Children.Add(hoteLogique);
+        hoteLogique.AjouterLogique(radioA);
+        hoteLogique.AjouterLogique(radioB);
+        ctx.Zone.Children.Add(grille);
+        await ctx.PomperAsync();
+
+        ctx.Verifier(ReferenceEquals(LogicalTreeHelper.GetParent(radioA), hoteLogique)
+                     && ReferenceEquals(LogicalTreeHelper.GetParent(radioB), hoteLogique),
+            "Montage : parent logique commun absent");
+        ctx.Verifier(!ReferenceEquals(VisualTreeHelper.GetParent(radioA), VisualTreeHelper.GetParent(radioB)),
+            "Montage : parents visuels identiques (le test ne prouverait rien)");
+
+        radioA.IsChecked = true;
+        await ctx.PomperAsync();
+        radioB.IsChecked = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(radioA.IsChecked == false && radioB.IsChecked == true,
+            $"Groupe logique : cocher B doit décocher A (A={radioA.IsChecked}, B={radioB.IsChecked})");
+
+        radioA.IsChecked = true;
+        radioA.Focus();
+        await ctx.PomperAsync();
+        ValAide.LeverTouche(radioA, Key.Right);
+        await ctx.PomperAsync();
+        ctx.Verifier(radioB.IsChecked == true && radioA.IsChecked == false,
+            $"Flèche droite : B coché/A décoché attendu (A={radioA.IsChecked}, B={radioB.IsChecked})");
+        ctx.Verifier(ReferenceEquals(Keyboard.FocusedElement, radioB),
+            "Flèche droite : le focus doit suivre sur B");
+
+        // --- Arbre profond : marche itérative, pas de StackOverflow ---
+        var pile = new StackPanel();
+        var profond1 = new RadioButtonCustom { Content = "P1" };
+        var profond2 = new RadioButtonCustom { Content = "P2" };
+        pile.Children.Add(profond1);
+        pile.Children.Add(profond2);
+        FrameworkElement courant = pile;
+        for (int i = 0; i < 1200; i++) courant = new Border { Child = courant };
+        ctx.Zone.Children.Add(courant);
+        await ctx.PomperAsync();
+
+        profond1.IsChecked = true;
+        profond1.Focus();
+        await ctx.PomperAsync();
+        ValAide.LeverTouche(profond1, Key.Right);
+        await ctx.PomperAsync();
+        ctx.Verifier(profond2.IsChecked == true && profond1.IsChecked == false,
+            $"Arbre profond (1200) : flèche doit cocher P2 (P1={profond1.IsChecked}, P2={profond2.IsChecked})");
+    }
+}
+
+// =====================================================================
+// VAL-56 — SegmentedControlCustom : Equals hostile
+// =====================================================================
+public sealed class ValSegmentedEqualsHostile : ScenarioBase
+{
+    public override string Id => "VAL-56";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "Segmented : item dont Equals lève — sélection sans crash";
+    public override string Controle => "SegmentedControlCustom";
+    public override string Description =>
+        "IndexOfItem et SetSelection comparaient par object.Equals non gardé : un item dont Equals " +
+        "lève plantait la sélection (famille TPL-05). BornesSecurite.EgalSur absorbe l'exception : " +
+        "la même instance se sélectionne (référence), une autre instance hostile ne lève pas et la " +
+        "sélection reste cohérente, les flèches continuent de fonctionner.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    private sealed class ItemEqualsHostile
+    {
+        public override bool Equals(object? obj) => throw new InvalidOperationException("Equals hostile");
+        public override int GetHashCode() => 7;
+        public override string ToString() => "Hostile";
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var hostile = new ItemEqualsHostile();
+        var seg = new SegmentedControlCustom
+        {
+            Width = 400,
+            ItemsSource = new List<object> { "Un", hostile, "Trois" },
+        };
+        int changements = 0;
+        seg.SelectionChanged += (s, e) => changements++;
+        ctx.Zone.Children.Add(seg);
+        await ctx.PomperAsync();
+
+        seg.SelectedIndex = 1;
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(seg.SelectedItem, hostile),
+            "Segmented : SelectedIndex=1 doit sélectionner l'instance hostile");
+
+        seg.SelectedItem = hostile; // même instance : référence, Equals jamais atteint
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, seg.SelectedIndex, "Segmented : SelectedItem=même instance -> index 1");
+
+        seg.SelectedItem = new ItemEqualsHostile(); // Equals lève : absorbé, pas de crash
+        await ctx.PomperAsync();
+        ctx.Verifier(seg.SelectedIndex >= 0 && seg.SelectedIndex <= 2,
+            $"Segmented : index {seg.SelectedIndex} incohérent après pose hostile étrangère");
+        ctx.Verifier(seg.SelectedItem != null, "Segmented : SelectedItem null après pose hostile étrangère");
+
+        seg.SelectedIndex = 2;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal<object?>("Trois", seg.SelectedItem, "Segmented : SelectedIndex=2 -> « Trois »");
+
+        seg.Focus();
+        await ctx.PomperAsync();
+        ValAide.LeverTouche(seg, Key.Left);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, seg.SelectedIndex, "Segmented : flèche gauche depuis 2 -> 1 (hostile, sans crash)");
+        ctx.Journal($"SelectionChanged levés : {changements}");
+        ctx.Verifier(changements > 0, "Segmented : aucun SelectionChanged levé");
+    }
+}
+
+// =====================================================================
+// VAL-57 — ComboBoxCustom : Count hostile + UIA SetValue / Binding
+// =====================================================================
+public sealed class ValComboCountHostileUia : ScenarioBase
+{
+    public override string Id => "VAL-57";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "ComboBox : Count croissant sans gel ; SetValue UIA préserve le Binding TwoWay";
+    public override string Controle => "ComboBoxCustom";
+    public override string Description =>
+        "MaterializeItems relisait list.Count à chaque tour : un Count hostile qui grandit à chaque " +
+        "lecture bouclait indéfiniment (gel UI). Count est lu une fois : l'ouverture matérialise les " +
+        "3 items du premier compte. La sélection UIA par texte posait SelectedItem par le wrapper " +
+        "CLR (SetValue détruit le Binding TwoWay) : SetCurrentValue garde la liaison vivante dans " +
+        "les deux sens.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    /// <summary>IList dont Count grandit à chaque lecture (3, 4, 5...).</summary>
+    private sealed class ListeCountCroissant : IList
+    {
+        private int _lectures;
+        public int Lectures => _lectures;
+        public int Count => 3 + _lectures++;
+        public object? this[int index]
+        {
+            get => index switch { 0 => "Alpha", 1 => "Beta", 2 => "Gamma", _ => "Extra" + index };
+            set => throw new NotSupportedException();
+        }
+        public bool IsReadOnly => true;
+        public bool IsFixedSize => true;
+        public object SyncRoot => this;
+        public bool IsSynchronized => false;
+        public int Add(object? value) => throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
+        public bool Contains(object? value) => IndexOf(value) >= 0;
+        public int IndexOf(object? value)
+        {
+            for (int i = 0; i < 3; i++) if (Equals(this[i], value)) return i;
+            return -1;
+        }
+        public void Insert(int index, object? value) => throw new NotSupportedException();
+        public void Remove(object? value) => throw new NotSupportedException();
+        public void RemoveAt(int index) => throw new NotSupportedException();
+        public void CopyTo(Array array, int index)
+        {
+            for (int i = 0; i < 3; i++) array.SetValue(this[i], index + i);
+        }
+        public IEnumerator GetEnumerator()
+        {
+            yield return "Alpha";
+            yield return "Beta";
+            yield return "Gamma";
+        }
+    }
+
+    private sealed class SourceCombo : INotifyPropertyChanged
+    {
+        private string? _choix;
+        public string? Choix
+        {
+            get => _choix;
+            set
+            {
+                if (_choix == value) return;
+                _choix = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Choix)));
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        // --- Count hostile : matérialisation bornée, ouverture sans gel ---
+        var listeHostile = new ListeCountCroissant();
+        var combo = new ComboBoxCustom { Width = 300, ItemsSource = listeHostile };
+        ctx.Zone.Children.Add(combo);
+        await ctx.PomperAsync();
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(120);
+        ctx.Verifier(combo.IsDropDownOpen, "ComboBox Count hostile : Popup non ouverte");
+        ListBox? liste = ValAide.Partie<ListBox>(combo, "PART_ListBox");
+        ctx.Verifier(liste != null, "ComboBox : PART_ListBox introuvable");
+        ctx.Journal($"Count hostile : lectures={listeHostile.Lectures}, items matérialisés={liste!.Items.Count}");
+        ctx.VerifierEgal(3, liste.Items.Count, "ComboBox Count hostile : items matérialisés (premier Count)");
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        // --- UIA SetValue : le Binding TwoWay survit ---
+        var source = new SourceCombo();
+        var comboLie = new ComboBoxCustom
+        {
+            Width = 300,
+            ItemsSource = new List<string> { "Rouge", "Vert", "Bleu" },
+        };
+        comboLie.SetBinding(ComboBoxCustom.SelectedItemProperty,
+            new Binding(nameof(SourceCombo.Choix)) { Source = source, Mode = BindingMode.TwoWay });
+        ctx.Zone.Children.Add(comboLie);
+        await ctx.PomperAsync();
+
+        AutomationPeer peer = UiaAide.PeerDe(comboLie);
+        var valeur = UiaAide.MotifClient<IValueProvider>(peer, PatternInterface.Value, "ComboBox");
+        valeur.SetValue("Vert");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal<object?>("Vert", comboLie.SelectedItem, "ComboBox UIA SetValue : SelectedItem");
+        ctx.VerifierEgal<string?>("Vert", source.Choix, "ComboBox UIA SetValue : source TwoWay mise à jour");
+        ctx.Verifier(BindingOperations.GetBinding(comboLie, ComboBoxCustom.SelectedItemProperty) != null,
+            "ComboBox UIA SetValue : Binding détruit (SetValue au lieu de SetCurrentValue)");
+
+        source.Choix = "Bleu";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal<object?>("Bleu", comboLie.SelectedItem,
+            "ComboBox : la source pilote encore le contrôle après SetValue UIA (Binding vivant)");
+    }
+}
+
+// =====================================================================
+// VAL-58 — Badge : épaisseur NaN / 1e308
+// =====================================================================
+public sealed class ValBadgeNaN : ScenarioBase
+{
+    public override string Id => "VAL-58";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "Badge : BadgeBorderThickness NaN et 1e308 sans crash, côtés bornés";
+    public override string Controle => "TextBoxCustom, ListBoxCustom";
+    public override string Description =>
+        "Math.Max(0, NaN) rend NaN : un BadgeBorderThickness=NaN (binding défaillant) posait une " +
+        "Thickness NaN sur la pastille et Border.IsThicknessValid levait ArgumentException dans le " +
+        "callback ; 1e308 donnait +Infini au layout (UIElement.Measure lève). Chaque côté est borné " +
+        "(non fini -> 0, [0, 10000]) et la pastille se rend sans lever.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    private static Border? Pastille(DependencyObject racine, string texte)
+        => ValAide.TrouverTous<Border>(racine)
+            .FirstOrDefault(b => b.Child is TextBlock t && t.Text == texte);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var champ = new TextBoxCustom { Width = 220, Text = "x", BadgeText = "3" };
+        ctx.Zone.Children.Add(champ);
+        await ctx.PomperAsync();
+        Border? pastille = Pastille(champ, "3");
+        ctx.Verifier(pastille != null, "Badge : pastille « 3 » introuvable");
+
+        champ.BadgeBorderThickness = new Thickness(double.NaN);
+        await ctx.PomperAsync();
+        champ.Measure(new Size(220, 60));
+        champ.Arrange(new Rect(0, 0, 220, 60));
+        await ctx.PomperAsync();
+        ctx.Verifier(double.IsFinite(champ.BadgeBorderThickness.Left),
+            $"Badge NaN : BadgeBorderThickness relu {champ.BadgeBorderThickness.Left} non fini");
+        ctx.Verifier(double.IsFinite(pastille!.BorderThickness.Left) && pastille.BorderThickness.Left == 0,
+            $"Badge NaN : bordure pastille {pastille.BorderThickness.Left}, attendu 0 fini");
+
+        champ.BadgeBorderThickness = new Thickness(1e308);
+        await ctx.PomperAsync();
+        champ.Measure(new Size(220, 60));
+        champ.Arrange(new Rect(0, 0, 220, 60));
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(10000.0, pastille.BorderThickness.Left, "Badge 1e308 : bordure pastille bornée à 10000");
+        ctx.Verifier(double.IsFinite(champ.DesiredSize.Width) && double.IsFinite(champ.DesiredSize.Height),
+            "Badge 1e308 : DesiredSize non fini (+Infini au layout)");
+
+        // ListBox : la coercition borne la valeur relisible elle-même.
+        var liste = new ListBoxCustom { Width = 200, Height = 80, BadgeText = "9" };
+        ctx.Zone.Children.Add(liste);
+        await ctx.PomperAsync();
+        liste.BadgeBorderThickness = new Thickness(double.NaN);
+        await ctx.PomperAsync();
+        ctx.Verifier(double.IsFinite(liste.BadgeBorderThickness.Left),
+            $"ListBox Badge NaN : relu {liste.BadgeBorderThickness.Left} non fini");
+        liste.BadgeBorderThickness = new Thickness(1e308);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(10000.0, liste.BadgeBorderThickness.Left, "ListBox Badge 1e308 : relu borné à 10000");
+    }
+}
+
+// =====================================================================
+// MD-06 — Markdown : budget MaxInlines, titre hostile, URL, mailto
+// =====================================================================
+public sealed class MdBudgetEtLiens : ScenarioBase
+{
+    public override string Id => "MD-06";
+    public override string Groupe => "Markdown public";
+    public override string Titre => "Markdown : MaxInlines tronque, Heading1FontSize=1e9 rendu, URL > 8192 et mailto attach= littéraux";
+    public override string Controle => "MarkdownParser, MarkdownRenderer";
+    public override string Description =>
+        "MaxBlocks ne bornait pas le contenu d'un bloc (*a* ×100 000 = 300 000 inlines, gel de " +
+        "layout) : le budget MaxInlines (100 000) tronque avec Truncated=true et le reste en texte " +
+        "brut. Heading1FontSize=1e9 levait au rendu (IsValidFontSize) : borné à 100 000. Une URL de " +
+        "plus de 8 192 caractères et un mailto avec attach= restent du texte littéral (aucun " +
+        "LinkInline) ; les formes légitimes restent des liens.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    private static int CompterInlines(IEnumerable<MarkdownInline> inlines)
+    {
+        int n = 0;
+        foreach (MarkdownInline inline in inlines)
+        {
+            n++;
+            if (inline is BoldInline gras) n += CompterInlines(gras.Inlines);
+            else if (inline is ItalicInline ital) n += CompterInlines(ital.Inlines);
+        }
+        return n;
+    }
+
+    private static int CompterLiens(IEnumerable<MarkdownInline> inlines)
+    {
+        int n = 0;
+        foreach (MarkdownInline inline in inlines)
+        {
+            if (inline is LinkInline) n++;
+            else if (inline is BoldInline gras) n += CompterLiens(gras.Inlines);
+            else if (inline is ItalicInline ital) n += CompterLiens(ital.Inlines);
+        }
+        return n;
+    }
+
+    private static (int inlines, int liens) CompterDoc(MarkdownDocument doc)
+    {
+        int inlines = 0, liens = 0;
+        foreach (MarkdownBlock bloc in doc.Blocks)
+        {
+            IEnumerable<MarkdownInline>? contenu = bloc switch
+            {
+                ParagraphBlock p => p.Inlines,
+                HeadingBlock h => h.Inlines,
+                QuoteBlock q => q.Inlines,
+                _ => null,
+            };
+            if (contenu != null)
+            {
+                inlines += CompterInlines(contenu);
+                liens += CompterLiens(contenu);
+            }
+            if (bloc is ListBlock liste)
+                foreach (IReadOnlyList<MarkdownInline> item in liste.Items)
+                {
+                    inlines += CompterInlines(item);
+                    liens += CompterLiens(item);
+                }
+        }
+        return (inlines, liens);
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        await Task.Yield();
+
+        // --- Budget MaxInlines (défaut 100 000) ---
+        string hostile = string.Concat(Enumerable.Repeat("*a* ", 100_000));
+        MarkdownDocument doc = MarkdownParser.Parse(hostile);
+        (int inlines, _) = CompterDoc(doc);
+        ctx.Journal($"MaxInlines défaut : Truncated={doc.Truncated}, inlines={inlines}");
+        ctx.Verifier(doc.Truncated, "Markdown *a* ×100 000 : Truncated devrait être vrai");
+        ctx.Verifier(inlines <= 100_005, $"Markdown : {inlines} inlines dépasse le budget 100 000");
+
+        // Budget réduit : le reste part en texte brut, le rendu survit.
+        var optionsReduites = new MarkdownOptions { MaxInlines = 10 };
+        MarkdownDocument docReduit = MarkdownParser.Parse(string.Concat(Enumerable.Repeat("*a* ", 100)), optionsReduites);
+        ctx.Verifier(docReduit.Truncated, "Markdown MaxInlines=10 : Truncated devrait être vrai");
+        FlowDocument renduReduit = MarkdownRenderer.Render(docReduit, optionsReduites);
+        ctx.Verifier(MdAide.TexteBloc(renduReduit.Blocks.FirstBlock!).Contains("a"),
+            "Markdown MaxInlines=10 : texte brut absent du rendu");
+
+        // --- Heading1FontSize hostile : rendu sans lever, borné ---
+        var optionsTitre = new MarkdownOptions { Heading1FontSize = 1e9 };
+        FlowDocument renduTitre = MarkdownRenderer.Render("# Titre", optionsTitre);
+        var paragraphe = renduTitre.Blocks.FirstBlock as Paragraph;
+        ctx.Verifier(paragraphe != null, "Markdown titre 1e9 : paragraphe absent");
+        ctx.VerifierEgal(100000.0, paragraphe!.FontSize, "Heading1FontSize=1e9 borné à 100 000");
+        FlowDocument renduNaN = MarkdownRenderer.Render("# Titre", new MarkdownOptions { Heading1FontSize = double.NaN });
+        ctx.Verifier(double.IsFinite((renduNaN.Blocks.FirstBlock as Paragraph)!.FontSize),
+            "Heading1FontSize=NaN : FontSize non fini");
+
+        // --- URL > 8192 : littéral ; URL courte : lien ---
+        string urlLongue = "[x](http://exemple.ca/" + new string('a', 9000) + ")";
+        MarkdownDocument docUrl = MarkdownParser.Parse(urlLongue);
+        ctx.VerifierEgal(0, CompterDoc(docUrl).liens, "URL > 8192 : aucun LinkInline attendu");
+        MarkdownDocument docUrlOk = MarkdownParser.Parse("[x](http://exemple.ca/court)");
+        ctx.VerifierEgal(1, CompterDoc(docUrlOk).liens, "URL courte : 1 LinkInline attendu");
+
+        // --- mailto attach= : littéral ; mailto subject : lien ---
+        MarkdownDocument docAttach = MarkdownParser.Parse("[x](mailto:a@b.ca?attach=C:\\secret.txt)");
+        ctx.VerifierEgal(0, CompterDoc(docAttach).liens, "mailto attach= : aucun LinkInline attendu");
+        MarkdownDocument docSubject = MarkdownParser.Parse("[x](mailto:a@b.ca?subject=Salut)");
+        ctx.VerifierEgal(1, CompterDoc(docSubject).liens, "mailto subject= : 1 LinkInline attendu");
+    }
+}
+
+// =====================================================================
+// SEC-36 — Mots de passe : plafond 65 536 (pose, collage, verdict)
+// =====================================================================
+public sealed class SecMotDePassePlafond : ScenarioBase
+{
+    public override string Id => "SEC-36";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Mot de passe : pose et collage > 65 536 tronqués sans exception, verdict invalide";
+    public override string Controle => "PasswordBoxCustom, PasswordRevealCustom";
+    public override string Description =>
+        "PasswordTextContainer.InsertText boucle SecureString.InsertAt, qui lève au-delà de 65 536 " +
+        "caractères : avec MaxLength=0 (illimité), coller 100 000 caractères levait dans Paste. Le " +
+        "champ interne est plafonné à 65 536 (MaxLengthCapConverter) : pose et collage tronquent " +
+        "sans exception. Une pose tronquée rend IsValid faux sans lancer le regex sur le préfixe " +
+        "(le préfixe de « a »×200 000 matcherait ^a+$ : faux prouve la garde).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var pwd = new PasswordBoxCustom { Width = 300, CustomRegex = "^a+$" };
+        ctx.Zone.Children.Add(pwd);
+        await ctx.PomperAsync();
+
+        // Pose programmatique géante : tronquée, aucun lever.
+        pwd.Password = new string('a', 200_000);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(65536, pwd.Password.Length, "Pose 200 000 : longueur stockée tronquée à 65 536");
+        ctx.Verifier(!pwd.IsValid, "Pose tronquée : IsValid devrait être faux (regex non lancé sur le préfixe)");
+        ctx.Verifier(pwd.IsRegexValid, "Pose tronquée : le regex reste valide (IsRegexValid vrai)");
+
+        // Le champ interne porte le plafond effectif.
+        PasswordBox? interne = ValAide.Partie<PasswordBox>(pwd, "PART_InnerPwd");
+        ctx.Verifier(interne != null, "PasswordBox : PART_InnerPwd introuvable");
+        ctx.VerifierEgal(65536, interne!.MaxLength, "Champ interne : MaxLength effectif plafonné à 65 536");
+
+        // Collage géant par le vrai chemin Paste : tronqué, aucun lever.
+        string? ancienPressePapiers = null;
+        try { if (Clipboard.ContainsText()) ancienPressePapiers = Clipboard.GetText(); } catch { /* occupé : on écrase quand même */ }
+        try
+        {
+            Clipboard.SetText(new string('b', 100_000));
+            interne.Focus();
+            await ctx.PomperAsync();
+            ApplicationCommands.Paste.Execute(null, interne);
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(65536, interne.Password.Length, "Collage 100 000 : tronqué à 65 536 sans exception");
+        }
+        finally
+        {
+            try
+            {
+                if (ancienPressePapiers != null) Clipboard.SetText(ancienPressePapiers);
+                else Clipboard.Clear();
+            }
+            catch { /* restauration best effort */ }
+        }
+
+        // Reprise normale après les poses géantes.
+        pwd.Password = "aaa";
+        await ctx.PomperAsync();
+        ctx.Verifier(pwd.IsValid, "Reprise : « aaa » devrait redevenir valide");
+
+        // PasswordReveal : même plafond, même verdict.
+        var reveal = new PasswordRevealCustom { Width = 300, CustomRegex = "^a+$" };
+        ctx.Zone.Children.Add(reveal);
+        await ctx.PomperAsync();
+        reveal.Password = new string('a', 200_000);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(65536, reveal.Password.Length, "Reveal pose 200 000 : tronquée à 65 536");
+        ctx.Verifier(!reveal.IsValid, "Reveal pose tronquée : IsValid devrait être faux");
+    }
+}
+
+// =====================================================================
+// VAL-59 — DatePickerCustom : navigation clavier du calendrier
+// =====================================================================
+public sealed class ValDatePickerClavierCalendrier : ScenarioBase
+{
+    public override string Id => "VAL-59";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "DatePicker : flèches sans fermeture, Entrée/clic ferme, Échap restaure la date d'ouverture";
+    public override string Controle => "DatePickerCustom";
+    public override string Description =>
+        "En SingleDate, les flèches du Calendar changent SelectedDates en direct : fermer dans " +
+        "SelectedDatesChanged fermait la Popup à la première flèche (navigation clavier impossible). " +
+        "La sélection se synchronise sans fermer ; le Click d'un jour (souris, Entrée, Espace) ferme ; " +
+        "Échap ferme en restaurant la date d'ouverture (parité DatePicker de base).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var dp = new DatePickerCustom { Width = 300, SelectedDate = new DateTime(2026, 12, 5) };
+        ctx.Zone.Children.Add(dp);
+        await ctx.PomperAsync();
+
+        dp.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(120);
+        var calendrier = ValAide.Partie<System.Windows.Controls.Calendar>(dp, "PART_Calendar");
+        var popup = ValAide.Partie<Popup>(dp, "PART_CalendarPopup");
+        ctx.Verifier(calendrier != null && popup != null, "DatePicker : PART_Calendar/PART_CalendarPopup introuvables");
+        ctx.Verifier(dp.IsDropDownOpen && popup!.IsOpen, "DatePicker : calendrier non ouvert");
+
+        // Flèche réelle sur le jour sélectionné : la Popup doit
+        // rester ouverte (avant le correctif, la première flèche
+        // fermait tout).
+        CalendarDayButton? jour = ValAide.TrouverTous<CalendarDayButton>(calendrier!)
+            .FirstOrDefault(b => b.IsSelected);
+        if (jour != null)
+        {
+            jour.Focus();
+            await ctx.PomperAsync();
+            ValAide.LeverTouche(jour, Key.Right);
+            await ctx.PomperAsync();
+            ctx.Journal($"Après flèche droite : SelectedDate={dp.SelectedDate}, ouvert={dp.IsDropDownOpen}");
+            ctx.Verifier(dp.IsDropDownOpen, "Flèche droite : la Popup s'est fermée (navigation clavier cassée)");
+        }
+        else
+        {
+            ctx.Journal("Jour sélectionné introuvable : preuve par pose de sélection seulement.");
+        }
+
+        // Ce que ProcessSelection fait sur flèche : la sélection
+        // change, la synchronisation suit, sans fermer.
+        calendrier!.SelectedDate = new DateTime(2026, 12, 8);
+        await ctx.PomperAsync();
+        ctx.Verifier(dp.IsDropDownOpen, "Sélection calendrier : Popup fermée à tort");
+        ctx.VerifierEgal<DateTime?>(new DateTime(2026, 12, 8), dp.SelectedDate,
+            "Sélection calendrier synchronisée sans fermeture");
+
+        // Click d'un jour (Entrée/Espace produisent le même Click) : ferme.
+        CalendarDayButton? jourChoisi = ValAide.TrouverTous<CalendarDayButton>(calendrier)
+            .FirstOrDefault(b => b.IsSelected)
+            ?? ValAide.TrouverTous<CalendarDayButton>(calendrier).FirstOrDefault();
+        ctx.Verifier(jourChoisi != null, "DatePicker : aucun CalendarDayButton trouvé");
+        jourChoisi!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, jourChoisi));
+        await ctx.PomperAsync();
+        ctx.Verifier(!dp.IsDropDownOpen, "Click jour : Popup toujours ouverte");
+        ctx.VerifierEgal<DateTime?>(new DateTime(2026, 12, 8), dp.SelectedDate, "Click jour : date confirmée");
+
+        // Échap : ferme et restaure la date d'ouverture.
+        dp.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(120);
+        DateTime? photo = dp.SelectedDate;
+        calendrier.SelectedDate = new DateTime(2026, 12, 13);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal<DateTime?>(new DateTime(2026, 12, 13), dp.SelectedDate,
+            "Avant Échap : sélection déplacée synchronisée");
+        ValAide.LeverTouche(calendrier, Key.Escape);
+        await ctx.PomperAsync();
+        ctx.Verifier(!dp.IsDropDownOpen, "Échap : Popup toujours ouverte");
+        ctx.VerifierEgal(photo, dp.SelectedDate, "Échap : date d'ouverture restaurée");
+    }
+}

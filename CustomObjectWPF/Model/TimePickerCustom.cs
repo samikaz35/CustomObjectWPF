@@ -343,14 +343,26 @@ public class TimePickerCustom : Control
             new FrameworkPropertyMetadata(
                 false,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnIsDropDownOpenChanged));
+                OnIsDropDownOpenChanged,
+                CoerceIsDropDownOpen));
+
+    // Coercition désactivé (parité ComboBox / DatePicker
+    // de base) : un contrôle désactivé ne peut pas ouvrir
+    // son sélecteur, et se désactiver sélecteur ouvert le
+    // referme (re-coercition dans OnPropertyChanged).
+    private static object CoerceIsDropDownOpen(DependencyObject d, object baseValue)
+    {
+        if (baseValue is true && d is TimePickerCustom c && !c.IsEnabled) return false;
+        return baseValue;
+    }
 
     /// <summary>
     /// Le pas des flèches des minutes, en minutes (1 = une minute à
     /// la fois, 15 = par quarts d'heure — pratique pour un
-    /// rendez-vous). Défaut : 1. Borné à 1..60 au moment de
-    /// l'utilisation (une valeur hors bornes est ramenée dans
-    /// l'intervalle, sans planter).
+    /// rendez-vous). Défaut : 1. Respecté tel quel (v54) :
+    /// 0 laisse les flèches immobiles, un pas négatif
+    /// inverse le sens, un pas de 90 avance d'1 h 30
+    /// (boucle sur la journée, voir StepMinute).
     /// </summary>
     public static readonly DependencyProperty MinuteStepProperty =
         DependencyProperty.Register(
@@ -362,7 +374,7 @@ public class TimePickerCustom : Control
     /// <summary>
     /// Le pas des flèches des millisecondes, en millisecondes
     /// (100 = un dixième de seconde à la fois). Défaut : 100.
-    /// Borné à 1..1000 au moment de l'utilisation. Ne sert que si
+    /// Respecté tel quel (v54), comme MinuteStep. Ne sert que si
     /// le format contient les millisecondes ("fff").
     /// </summary>
     public static readonly DependencyProperty MillisecondStepProperty =
@@ -770,6 +782,14 @@ public class TimePickerCustom : Control
     // affiché « 23:59 » revenait 23:59:00 sans frappe.
     private bool _texteModifie;
     private bool _synchronisationTexte;
+    // Dernier texte posé par SyncText : un texte revenu à
+    // l'identique (frappe puis effacement) n'est pas un
+    // choix — CommitText le compare au lieu de commiter
+    // (reste du bug VAL-11 : les secondes d'un
+    // SelectedTime posé en code survivaient au passage
+    // sans frappe, mais pas à un aller-retour
+    // frappe/effacement).
+    private string _dernierTexteSynchronise = string.Empty;
     private Controls.Button? _clockButton;
     private Popup? _timePopup;
     private Controls.TextBlock? _watermark;
@@ -870,12 +890,19 @@ public class TimePickerCustom : Control
     {
         if (d is TimePickerCustom c)
         {
+            // Commit avant ouverture : une frappe non
+            // validée devient l'heure choisie avant que le
+            // sélecteur ne parte d'elle (sinon le premier
+            // pas de flèche écrasait la frappe, et une
+            // ouverture en code la perdait sans commit).
+            if ((bool)e.NewValue) c.CommitText();
             if (!SilentUpdate.IsSilent)
             {
                 c.RaiseEvent(new RoutedEventArgs(
                     (bool)e.NewValue ? DropDownOpenedEvent : DropDownClosedEvent, c));
             }
             c.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
+            c.InvaliderPeerUIA();
         }
     }
 
@@ -973,6 +1000,7 @@ public class TimePickerCustom : Control
         {
             _synchronisationTexte = false;
         }
+        _dernierTexteSynchronise = _timeTextBox.Text;
         _texteModifie = false;
         RefreshWatermark();
     }
@@ -994,8 +1022,10 @@ public class TimePickerCustom : Control
 
     // Vrai si la durée est une heure du jour : [00:00, 24:00).
     // 24:00 pile est dehors (c'est 00:00 du lendemain).
+    private static readonly TimeSpan UnJour = TimeSpan.FromHours(24);
+
     private static bool EstDansJournee(TimeSpan valeur)
-        => valeur >= TimeSpan.Zero && valeur < TimeSpan.FromHours(24);
+        => valeur >= TimeSpan.Zero && valeur < UnJour;
 
     /// <summary>
     /// Recale le sélecteur (la Popup) sur l'heure choisie : les
@@ -1105,7 +1135,7 @@ public class TimePickerCustom : Control
             }
             return true;
         }
-        if (DateTime.TryParse(text, CultureInfo.CurrentCulture, DateTimeStyles.None, out DateTime libre))
+        if (DateTime.TryParse(text, FormatAnalyse(), DateTimeStyles.None, out DateTime libre))
         {
             time = libre.TimeOfDay;
             return true;
@@ -1153,6 +1183,48 @@ public class TimePickerCustom : Control
         if (heures > 23 || minutes > 59 || secondes > 59) return false;
         time = new TimeSpan(heures, minutes, secondes);
         return true;
+    }
+
+    // Culture de l'analyse libre (parité DatePicker de
+    // base, DateTimeHelper.GetCulture) : la Language
+    // héritée quand elle est posée (xml:lang de la
+    // fenêtre), sinon la culture du thread. Le format
+    // exact, lui, reste invariant (RA10.8).
+    private CultureInfo CultureAnalyse()
+    {
+        if (DependencyPropertyHelper.GetValueSource(this, LanguageProperty).BaseValueSource
+            == BaseValueSource.Default)
+            return CultureInfo.CurrentCulture;
+        try
+        {
+            return Language.GetSpecificCulture();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return CultureInfo.CurrentCulture;
+        }
+    }
+
+    // Format d'analyse libre : calendrier grégorien forcé
+    // (parité DateTimeHelper.GetDateFormat) — une culture
+    // à calendrier non grégorien analyse quand même
+    // l'heure comme elle s'affiche.
+    private IFormatProvider FormatAnalyse()
+    {
+        CultureInfo culture = CultureAnalyse();
+        if (culture.Calendar is GregorianCalendar) return culture;
+        CultureInfo clone = (CultureInfo)culture.Clone();
+        GregorianCalendar? gregorien = null;
+        foreach (System.Globalization.Calendar calendrier in culture.OptionalCalendars)
+        {
+            if (calendrier is GregorianCalendar g)
+            {
+                gregorien = g;
+                if (g.CalendarType == GregorianCalendarTypes.Localized) break;
+            }
+        }
+        clone.DateTimeFormat.Calendar = gregorien ?? new GregorianCalendar();
+        return clone.DateTimeFormat;
     }
 
     // Le pas des minutes est respecté tel quel (v54, lot G) :
@@ -1259,15 +1331,27 @@ public class TimePickerCustom : Control
 
     #region Template et événements
 
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == LanguageProperty) NommerBoutonsUIA();
+        // Se désactiver sélecteur ouvert le referme
+        // (re-coercition, parité ComboBox de base).
+        if (e.Property == IsEnabledProperty) CoerceValue(IsDropDownOpenProperty);
+    }
+
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new TimePickerCustomAutomationPeer(this);
 
     // Accessibilité (UIA) : lève le changement de valeur pour les
     // clients d'accessibilité, seulement si un client écoute.
+    // FromElement (audit 2026-12-05) : ne pas créer le peer
+    // pour un contrôle qu'aucun client n'a encore visité.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
     }
 
@@ -1276,10 +1360,67 @@ public class TimePickerCustom : Control
     private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
             etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
             estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
+    }
+
+    // Accessibilité (UIA, audit 2026-12-05) : les enfants du
+    // peer changent à l'ouverture/fermeture et à la
+    // (ré)application du template — invalider le peer.
+    private void InvaliderPeerUIA()
+        => FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();
+
+    // Accessibilité (UIA) : parties exposées comme enfants
+    // du peer (champ, bouton horloge, boutons pas du
+    // sélecteur ouvert).
+    internal UIElement? PartieChampUIA => _timeTextBox;
+    internal UIElement? PartieBoutonUIA => _clockButton;
+    internal UIElement?[] PartiesPasUIA => new UIElement?[]
+    {
+        _hourUpButton, _hourDownButton, _minuteUpButton, _minuteDownButton,
+        _secondUpButton, _secondDownButton, _millisecondUpButton, _millisecondDownButton
+    };
+
+    // Accessibilité (UIA, audit 2026-12-05) : les boutons
+    // pas et le bouton horloge sont des boutons icône sans
+    // contenu texte — sans Name, un lecteur d'écran annonce
+    // « bouton » sans dire ce qu'il fait. Nom posé seulement
+    // si le template consommateur n'en a pas posé un.
+    private void NommerBoutonsUIA()
+    {
+        // Noms localisés (audit UIA 2026-12-05, équipe D) :
+        // les libellés français codés en dur partaient tels
+        // quels chez un lecteur d'écran anglophone. Le nom
+        // est (re)posé seulement s'il est vide ou s'il est
+        // une de nos variantes (changement de Language) — un
+        // nom posé par le template consommateur gagne.
+        Nommer(_clockButton, "TimePicker_ClockButton", "Time picker");
+        Nommer(_hourUpButton, "TimePicker_HourUp", "Increase hour");
+        Nommer(_hourDownButton, "TimePicker_HourDown", "Decrease hour");
+        Nommer(_minuteUpButton, "TimePicker_MinuteUp", "Increase minutes");
+        Nommer(_minuteDownButton, "TimePicker_MinuteDown", "Decrease minutes");
+        Nommer(_secondUpButton, "TimePicker_SecondUp", "Increase seconds");
+        Nommer(_secondDownButton, "TimePicker_SecondDown", "Decrease seconds");
+        Nommer(_millisecondUpButton, "TimePicker_MillisecondUp", "Increase milliseconds");
+        Nommer(_millisecondDownButton, "TimePicker_MillisecondDown", "Decrease milliseconds");
+
+        void Nommer(Controls.Button? bouton, string cle, string repliAnglais)
+        {
+            if (bouton == null) return;
+            string actuel = AutomationProperties.GetName(bouton);
+            if (!string.IsNullOrEmpty(actuel) && !EstNomConnu(cle, repliAnglais, actuel)) return;
+            AutomationProperties.SetName(bouton,
+                StringTable.Get(cle, repliAnglais, null, Language.IetfLanguageTag));
+        }
+
+        static bool EstNomConnu(string cle, string repliAnglais, string nom)
+        {
+            foreach (string table in new[] { "fr", "en", "de", "es" })
+                if (StringTable.Resolve(table, cle, repliAnglais) == nom) return true;
+            return false;
+        }
     }
 
     // Accessibilité (UIA) : heure formatée comme le champ
@@ -1320,6 +1461,8 @@ public class TimePickerCustom : Control
         if (_secondDownButton != null) _secondDownButton.Click -= OnSecondDownClick;
         if (_millisecondUpButton != null) _millisecondUpButton.Click -= OnMillisecondUpClick;
         if (_millisecondDownButton != null) _millisecondDownButton.Click -= OnMillisecondDownClick;
+        if (_timePopup?.Child is UIElement ancienContenuPopup)
+            ancienContenuPopup.PreviewKeyDown -= OnPopupPreviewKeyDown;
         if (_timeTextBox != null)
         {
             _timeTextBox.LostFocus -= OnTextBoxLostFocus;
@@ -1334,6 +1477,7 @@ public class TimePickerCustom : Control
         // toujours (masquées par trigger selon TimeFormat) :
         // leurs parties sont donc toujours retrouvées.
         _timeTextBox = GetTemplateChild("PART_TimeTextBox") as Controls.TextBox;
+        UiaHelper.TransmettreNomUia(_timeTextBox);
         _clockButton = GetTemplateChild("PART_ClockButton") as Controls.Button;
         _timePopup = GetTemplateChild("PART_TimePopup") as Popup;
         _watermark = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
@@ -1385,6 +1529,8 @@ public class TimePickerCustom : Control
             _timePopup.Closed -= Popup_Closed;
             _timePopup.Opened += Popup_Opened;
             _timePopup.Closed += Popup_Closed;
+            if (_timePopup.Child is UIElement contenuPopup)
+                contenuPopup.PreviewKeyDown += OnPopupPreviewKeyDown;
         }
 
         AppliquerTemplateBoutonsIcone();
@@ -1406,6 +1552,8 @@ public class TimePickerCustom : Control
             rootGrid.Children.Add(_badge);
         }
         RefreshBadge();
+        NommerBoutonsUIA();
+        InvaliderPeerUIA();
     }
 
     private void OnButtonClick(object sender, RoutedEventArgs e)
@@ -1430,6 +1578,13 @@ public class TimePickerCustom : Control
     private void Popup_Opened(object? sender, EventArgs e)
     {
         _suiviPopup.DemarrerSuivi();
+        // Focus dans le sélecteur à toute ouverture
+        // (bouton, code, Binding, UIA) : avant, seule
+        // l'ouverture au bouton horloge focalisait la
+        // première flèche — une ouverture en code laissait
+        // le focus hors de la Popup, flèches et Échap
+        // inaccessibles au clavier.
+        _hourUpButton?.Focus();
     }
 
     private void Popup_Closed(object? sender, EventArgs e)
@@ -1442,7 +1597,50 @@ public class TimePickerCustom : Control
         // impossible sans clic. On rend le focus au contrôle
         // dans ce seul cas.
         if (Keyboard.FocusedElement == null && IsEnabled)
-            Focus();
+        {
+            // Le champ d'abord : la frappe et les flèches
+            // haut/bas y travaillent tout de suite (le
+            // contrôle seul ne reçoit ni l'une ni les
+            // autres).
+            if (_timeTextBox != null) _timeTextBox.Focus();
+            else Focus();
+        }
+    }
+
+    // Échap et Tab dans le sélecteur (audit v59) : les
+    // touches dans un Popup ne remontent pas jusqu'au
+    // contrôle (fenêtre séparée), on écoute en
+    // PreviewKeyDown sur le contenu. Échap ferme et rend
+    // le focus au champ (avant : Échap ne faisait rien,
+    // le clavier seul ne pouvait pas refermer). Tab
+    // ferme et sort du contrôle (parité ComboBox) :
+    // sans lui, Tab déplace le focus hors de la Popup
+    // mais la laisse ouverte, capture souris engagée.
+    private void OnPopupPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            _timeTextBox?.Focus();
+            SetCurrentValue(IsDropDownOpenProperty, false);
+            _timeTextBox?.Focus();
+        }
+        else if (e.Key == Key.Tab)
+        {
+            e.Handled = true;
+            if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+            {
+                _timeTextBox?.Focus();
+                SetCurrentValue(IsDropDownOpenProperty, false);
+                _timeTextBox?.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
+            }
+            else
+            {
+                _clockButton?.Focus();
+                SetCurrentValue(IsDropDownOpenProperty, false);
+                _clockButton?.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+            }
+        }
     }
 
     private void OnHourUpClick(object sender, RoutedEventArgs e)
@@ -1501,7 +1699,7 @@ public class TimePickerCustom : Control
         // Texte non modifié : aucun commit (v59 round 4, RA5.8
         // avec DatePickerCustom VAL-11) — le texte intact se
         // reformate, il ne réécrit pas SelectedTime.
-        if (!_texteModifie)
+        if (!_texteModifie || _timeTextBox.Text == _dernierTexteSynchronise)
         {
             SyncText();
             return;
@@ -1533,7 +1731,16 @@ public class TimePickerCustom : Control
     private void OnTextBoxKeyDown(object sender, KeyEventArgs e)
     {
         if (_timeTextBox == null) return;
-        if (e.Key == Key.Enter)
+        // Alt+Bas : ouvrir/fermer le sélecteur (parité
+        // ComboBox / DatePicker de base). Alt+Bas arrive
+        // en Key.System / SystemKey=Down.
+        if (e.Key == Key.System && e.SystemKey == Key.Down
+            && (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt)
+        {
+            SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
         {
             CommitText();
             e.Handled = true;
@@ -1723,7 +1930,19 @@ public sealed class TimeFormatContainsConverter : IValueConverter
 public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider
 {
     /// <summary>Crée le peer pour le TimePicker donné.</summary>
-    public TimePickerCustomAutomationPeer(TimePickerCustom owner) : base(owner) { }
+    public TimePickerCustomAutomationPeer(TimePickerCustom owner) : base(owner)
+    {
+        owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool ancienReadOnly = !(bool)e.OldValue;
+        bool readOnly = IsReadOnly;
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+    }
 
     private TimePickerCustom Controle => (TimePickerCustom)Owner;
 
@@ -1769,7 +1988,40 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     }
 
     /// <inheritdoc/>
-    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // Enfants réels (audit 2026-12-05) : le champ de
+        // frappe et le bouton horloge toujours, les boutons
+        // pas visibles quand le sélecteur est ouvert (leurs
+        // peers portent Invoke et leur Name dit l'action).
+        // Sans eux, le focus clavier atterrissait sur des
+        // peers orphelins sans étiquette.
+        var enfants = new List<AutomationPeer>();
+        AjouterEnfant(enfants, Controle.PartieChampUIA);
+        AjouterEnfant(enfants, Controle.PartieBoutonUIA);
+        if (Controle.IsDropDownOpen)
+            foreach (UIElement? pas in Controle.PartiesPasUIA)
+                if (pas is FrameworkElement visible && visible.Visibility == Visibility.Visible)
+                    AjouterEnfant(enfants, pas);
+        return enfants;
+    }
+
+    private static void AjouterEnfant(List<AutomationPeer> enfants, UIElement? element)
+    {
+        if (element != null
+            && UIElementAutomationPeer.CreatePeerForElement(element) is AutomationPeer peer)
+            enfants.Add(peer);
+    }
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => Controle.IsKeyboardFocusWithin;
+
+    /// <inheritdoc/>
+    protected override void SetFocusCore()
+    {
+        FrameworkElement cible = Controle.PartieChampUIA is FrameworkElement champ ? champ : Controle;
+        UiaHelper.FocaliserCible(Controle, cible);
+    }
 
     /// <inheritdoc/>
     public ExpandCollapseState ExpandCollapseState => Controle.IsDropDownOpen
@@ -1780,14 +2032,16 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     public void Expand()
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.IsDropDownOpen = true;
+        // SetCurrentValue : un Binding sur IsDropDownOpen
+        // survit à l'ouverture UIA (RA2.5).
+        Controle.SetCurrentValue(TimePickerCustom.IsDropDownOpenProperty, true);
     }
 
     /// <inheritdoc/>
     public void Collapse()
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.IsDropDownOpen = false;
+        Controle.SetCurrentValue(TimePickerCustom.IsDropDownOpenProperty, false);
     }
 
     /// <inheritdoc/>
@@ -1800,14 +2054,20 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
+        // ArgumentNullException (audit 2026-12-05) : null
+        // suivait le chemin « vide » et effaçait l'heure en
+        // silence (parité TextBoxAutomationPeer.SetValue).
+        ArgumentNullException.ThrowIfNull(value);
         if (string.IsNullOrWhiteSpace(value))
         {
-            Controle.SelectedTime = null;
+            Controle.SetCurrentValue(TimePickerCustom.SelectedTimeProperty, null);
             return;
         }
         if (Controle.EssayerAnalyserHeureUIA(value, out TimeSpan heure))
         {
-            Controle.SelectedTime = heure;
+            // SetCurrentValue : un Binding TwoWay sur
+            // SelectedTime survit à l'écriture UIA.
+            Controle.SetCurrentValue(TimePickerCustom.SelectedTimeProperty, heure);
             return;
         }
         throw new ArgumentException("Heure invalide.", nameof(value));

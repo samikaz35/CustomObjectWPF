@@ -69,10 +69,17 @@ public class RadioButtonCustom : Controls.RadioButton
     {
         base.OnKeyDown(e);
         if (e.Handled) return;
+        // RTL (audit exhaustif 2026-12-05) : en droite-à-gauche,
+        // le voisin visuel de droite est le PRÉCÉDENT du groupe
+        // (l'ordre visuel est miroir) — Left avance, Right
+        // recule, comme la navigation directionnelle native.
+        bool rtl = FlowDirection == FlowDirection.RightToLeft;
         int pas = e.Key switch
         {
-            Key.Down or Key.Right => 1,
-            Key.Up or Key.Left => -1,
+            Key.Down => 1,
+            Key.Up => -1,
+            Key.Right => rtl ? -1 : 1,
+            Key.Left => rtl ? 1 : -1,
             _ => 0,
         };
         if (pas == 0) return;
@@ -82,33 +89,50 @@ public class RadioButtonCustom : Controls.RadioButton
         int cible = ((index + pas) % groupe.Count + groupe.Count) % groupe.Count;
         Controls.RadioButton suivant = groupe[cible];
         suivant.Focus();
-        suivant.IsChecked = true;
+        // SetCurrentValue (audit exhaustif 2026-12-05) : le
+        // wrapper CLR pose en SetValue et DÉTRUISAIT un Binding
+        // TwoWay sur IsChecked du radio suivant ; le natif pose
+        // en SetCurrentValueInternal (RadioButton.OnToggle,
+        // sources WPF).
+        suivant.SetCurrentValue(IsCheckedProperty, true);
         e.Handled = true;
     }
 
     // Radios du même groupe, dans l'ordre de l'arbre visuel :
     // même GroupName dans la même fenêtre (sans GroupName, même
-    // parent direct, comme le natif). Seuls les radios visibles
-    // et actifs participent à la navigation.
+    // parent LOGIQUE direct — le natif groupe par parent
+    // logique, RadioButton.UpdateRadioButtonGroup, sources
+    // WPF ; le parent visuel différait pour des radios
+    // générés par un ItemsControl ou enveloppés différemment,
+    // audit exhaustif 2026-12-05). Seuls les radios visibles,
+    // actifs et focusables participent (la navigation
+    // directionnelle native saute les non-focusables : cocher
+    // un radio qui ne peut pas prendre le focus déplaçait la
+    // sélection sans déplacer le focus).
+    // Marche ITÉRATIVE (pile explicite) : la récursion sur
+    // l'arbre entier débordait la pile sur un arbre visuel
+    // très profond (StackOverflowException non rattrapable).
     private List<Controls.RadioButton> RadiosDuGroupe()
     {
         var groupe = new List<Controls.RadioButton>();
         DependencyObject? racine = this;
         while (VisualTreeHelper.GetParent(racine) is DependencyObject parent) racine = parent;
-        DependencyObject? parentDirect = VisualTreeHelper.GetParent(this);
-        void Visiter(DependencyObject noeud)
+        DependencyObject? parentLogique = LogicalTreeHelper.GetParent(this);
+        var pile = new Stack<DependencyObject>();
+        pile.Push(racine);
+        while (pile.Count > 0)
         {
-            if (noeud is Controls.RadioButton radio && radio.IsEnabled && radio.IsVisible)
+            DependencyObject noeud = pile.Pop();
+            if (noeud is Controls.RadioButton radio && radio.IsEnabled && radio.IsVisible && radio.Focusable)
             {
                 bool memeGroupe = string.IsNullOrEmpty(GroupName)
-                    ? VisualTreeHelper.GetParent(radio) == parentDirect && string.IsNullOrEmpty(radio.GroupName)
+                    ? LogicalTreeHelper.GetParent(radio) == parentLogique && string.IsNullOrEmpty(radio.GroupName)
                     : radio.GroupName == GroupName;
                 if (memeGroupe) groupe.Add(radio);
             }
             int enfants = VisualTreeHelper.GetChildrenCount(noeud);
-            for (int i = 0; i < enfants; i++) Visiter(VisualTreeHelper.GetChild(noeud, i));
+            for (int i = enfants - 1; i >= 0; i--) pile.Push(VisualTreeHelper.GetChild(noeud, i));
         }
-        Visiter(racine);
         return groupe;
     }
 
@@ -258,7 +282,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
 
 
     /// <summary>
@@ -472,6 +496,22 @@ public class RadioButtonCustom : Controls.RadioButton
         }
     }
 
+    // Garde géométrique (audit exhaustif 2026-12-05, même garde
+    // que ListBoxCustom, RA5.8) : Border.BorderThickness refuse
+    // les composantes négatives, NaN et infinies ; la valeur
+    // effective est bornée par côté (non fini -> 0, sinon
+    // [0, 10000]) au lieu de laisser un NaN relisible par l'app.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+
     private static void OnBoxSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is RadioButtonCustom c) c.RefreshDotSize();
@@ -616,5 +656,33 @@ public class RadioButtonCustomAutomationPeer : RadioButtonAutomationPeer
     {
         try { return base.GetHelpTextCore(); }
         catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // La marche visuelle de base
+        // (UIElementAutomationPeer.iterate) crée le peer de
+        // chaque enfant visuel sans garde : un enfant du
+        // contenu consommateur dont OnCreateAutomationPeer
+        // lève faisait échouer GetChildrenCore, donc
+        // UpdateSubtree à chaque layout. Repli gardé enfant
+        // par enfant (audit UIA, équipe B).
+        try { return base.GetChildrenCore(); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

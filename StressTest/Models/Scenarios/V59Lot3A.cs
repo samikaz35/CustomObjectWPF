@@ -13,7 +13,7 @@ namespace StressTest.Models.Scenarios;
 
 // =====================================================================
 // Scénarios v59 lot 3A — alignement mot de passe (plan point 6).
-// SEC-27 : PasswordChanged (code, frappe interne, même valeur,
+// SEC-34 : PasswordChanged (code, frappe interne, même valeur,
 //          null, SilentUpdate).
 // SEC-28 : SecurePassword aller-retour + copie défensive, Clear.
 // SEC-29 : tentative de Binding sans effet (pas de PasswordProperty,
@@ -56,11 +56,11 @@ internal static class Sec3Aide
 }
 
 // =====================================================================
-// SEC-27 — PasswordChanged : chaque changement pertinent, rien d'autre
+// SEC-34 — PasswordChanged : chaque changement pertinent, rien d'autre
 // =====================================================================
-public sealed class Sec27PasswordChanged : ScenarioBase
+public sealed class Sec34PasswordChanged : ScenarioBase
 {
-    public override string Id => "SEC-27";
+    public override string Id => "SEC-34";
     public override string Groupe => "Sécurité";
     public override string Titre => "PasswordChanged : code, frappe, même valeur, null, SilentUpdate";
     public override string Controle => "PasswordBoxCustom + PasswordRevealCustom";
@@ -131,7 +131,7 @@ public sealed class Sec27PasswordChanged : ScenarioBase
         }
         Exiger(evenementsReveal == 2, $"Reveal code + frappe claire : {evenementsReveal} événements, attendu 2");
         Exiger(reveal.Password.Length == 10, $"Reveal frappe claire adoptée : {reveal.Password.Length} car., attendu 10");
-        ctx.Journal($"SEC-27 : Box {evenements} événements, Reveal {evenementsReveal} (valeurs jamais journalisées).");
+        ctx.Journal($"SEC-34 : Box {evenements} événements, Reveal {evenementsReveal} (valeurs jamais journalisées).");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

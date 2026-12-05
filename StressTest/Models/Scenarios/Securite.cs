@@ -679,8 +679,9 @@ public sealed class Sec08FilePickerFilterEtFichiers : ScenarioBase
     public override string Controle => "FilePickerCustom";
     public override string Description =>
         "Fichier temp sélectionné puis supprimé, dossier existant comme « fichier », Filter malformés " +
-        "(« ||| », « *.txt| », « a|b|c ») : segments impairs coercés à null à la pose (correctif SEC-08), " +
-        "formes acceptées par le dialogue conservées, aucun ArgumentException à la pose sur OpenFileDialog.Filter. " +
+        "(« ||| », « *.txt| », « a|b|c ») : segments impairs OU vides coercés à null à la pose (correctif SEC-08, " +
+        "segments vides audit v59 : FileDialog lève à la confirmation, pas au setter), " +
+        "formes saines conservées, aucun ArgumentException à la pose sur OpenFileDialog.Filter. " +
         "Mode Save vers un dossier inexistant (propriétés seulement, aucun dialogue confirmé).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -717,12 +718,18 @@ public sealed class Sec08FilePickerFilterEtFichiers : ScenarioBase
         ctx.Verifier(!File.Exists(picker.SelectedFilePath), "Aucun fichier ne doit être créé sans confirmation de dialogue.");
         picker.Mode = FilePickerMode.Open;
 
-        // Filter malformés (correctif SEC-08, v59) : la
-        // librairie valide Filter à la pose (coercition) — un
-        // nombre impair de segments « | » (« a|b|c ») est
-        // ramené à null, donc au filtre localisé à l'ouverture ;
-        // les formes acceptées par FileDialog.Filter (segments
-        // en nombre pair, même vides) sont conservées telles
+        // Filter malformés (correctif SEC-08, v59 ; segments
+        // vides : audit v59) : la librairie valide Filter à la
+        // pose (coercition) — un nombre impair de segments
+        // « | » (« a|b|c ») OU un segment vide (« |*.txt »,
+        // « Texte| », « ||| ») est ramené à null, donc au
+        // filtre localisé à l'ouverture. Les segments vides
+        // passent le setter de FileDialog mais lèvent
+        // InvalidOperationException dans ProcessFileNames à la
+        // confirmation (GetFilterExtensions découpe avec
+        // RemoveEmptyEntries) : les conserver perdait le
+        // fichier choisi en silence. Seules les formes à
+        // segments pairs et non vides sont conservées telles
         // quelles. Second filet à l'ouverture :
         // BrowseButton_Click garde la pose de dialog.Filter
         // (try/catch, repli localisé, v57 W12) et ShowDialog
@@ -736,9 +743,10 @@ public sealed class Sec08FilePickerFilterEtFichiers : ScenarioBase
             await ctx.PomperAsync();
             string? relu = picker.Filter;
             ctx.Journal($"Filter posé « {filtre} » : relu « {relu ?? "null"} ».");
-            bool segmentsPairs = filtre.Split('|').Length % 2 == 0;
-            ctx.Verifier(segmentsPairs ? relu == filtre : relu == null,
-                $"Filter « {filtre} » : relu « {relu ?? "null"} », attendu {(segmentsPairs ? "conservé tel quel (segments pairs)" : "null (coercition SEC-08)")}.");
+            string[] segments = filtre.Split('|');
+            bool sain = segments.Length % 2 == 0 && segments.All(s => s.Length > 0);
+            ctx.Verifier(sain ? relu == filtre : relu == null,
+                $"Filter « {filtre} » : relu « {relu ?? "null"} », attendu {(sain ? "conservé tel quel (segments pairs non vides)" : "null (coercition SEC-08)")}.");
             try
             {
                 var dialog = new Microsoft.Win32.OpenFileDialog { Filter = relu };
@@ -761,7 +769,7 @@ public sealed class Sec08FilePickerFilterEtFichiers : ScenarioBase
         picker.Filter = null;
         ctx.Verifier(explosions.Count == 0,
             "Filter malformé non assaini par la librairie : OpenFileDialog.Filter lève pour " +
-            string.Join(", ", explosions) + ". Attendu (correctif SEC-08) : coercition à la pose (segments impairs → null) + repli gardé à l'ouverture.");
+            string.Join(", ", explosions) + ". Attendu (correctif SEC-08) : coercition à la pose (segments impairs ou vides → null) + repli gardé à l'ouverture.");
     }
 }
 
@@ -1626,5 +1634,107 @@ public sealed class Sec17DataHelperEchappement : ScenarioBase
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
         return Task.CompletedTask;
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-35 — NonBacktracking et repli (D15) : backreference, ReDoS
+// ---------------------------------------------------------------------
+public sealed class Sec35NonBacktrackingEtRepli : ScenarioBase
+{
+    public override string Id => "SEC-35";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Regex NonBacktracking (D15) : repli backreference/lookahead, ReDoS borné";
+    public override string Controle => "TextBoxCustom, PasswordBoxCustom, PasswordRevealCustom";
+    public override string Description =>
+        "Décision D15 (audit 2e ronde) : les 3 validations regex essaient RegexOptions.NonBacktracking " +
+        "(temps linéaire, .NET 7+) avec le même ancrage \\A...\\z ; NonBacktracking actif = pas de " +
+        "timeout (la garantie linéaire remplace le timeout : mesuré, 100 000 caractères à froid " +
+        "dépasse 100 ms et rendrait invalides des textes légitimes) ; motif incompatible " +
+        "(backreference, lookahead : NotSupportedException à la construction) ou runtime net6 " +
+        "(membre résolu par Enum.TryParse, absent) -> repli moteur classique borné par le timeout de 100 ms. " +
+        "(a) Motifs à backreference et à lookahead : validation correcte sur les 3 contrôles (le repli " +
+        "fonctionne, IsRegexValid reste vrai). (b) Motif ReDoS classique (a+)+$ contre 40 « a » + « ! » : " +
+        "chaque évaluation termine sous 1000 ms (NonBacktracking linéaire sur net8/10, timeout 100 ms " +
+        "sur net6) avec verdict invalide. Le scénario passe sur les 3 cibles.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        ctx.Journal($"Runtime : {Environment.Version} (NonBacktracking présent dès .NET 7 ; net6 = repli timeout)");
+        var tb = new TextBoxCustom { Width = 320 };
+        var pwd = new PasswordBoxCustom { Width = 320 };
+        var reveal = new PasswordRevealCustom { Width = 320 };
+        var panneau = new StackPanel();
+        panneau.Children.Add(tb);
+        panneau.Children.Add(pwd);
+        panneau.Children.Add(reveal);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        // (a) Backreference : incompatible NonBacktracking, le
+        // repli classique doit valider correctement.
+        tb.InputMask = "(a)\\1";
+        tb.Text = "aa";
+        await ctx.PomperAsync();
+        ctx.Verifier(tb.IsValid, "TextBox backreference (a)\\1 : « aa » devrait être valide (repli fonctionnel)");
+        tb.Text = "ab";
+        await ctx.PomperAsync();
+        ctx.Verifier(!tb.IsValid, "TextBox backreference (a)\\1 : « ab » devrait être invalide");
+        tb.Text = "aaa";
+        await ctx.PomperAsync();
+        ctx.Verifier(!tb.IsValid, "TextBox backreference (a)\\1 : « aaa » devrait être invalide (ancrage complet)");
+
+        pwd.CustomRegex = "(a)\\1";
+        pwd.Password = "aa";
+        ctx.Verifier(pwd.IsValid && pwd.IsRegexValid,
+            $"PasswordBox backreference : « aa » IsValid={pwd.IsValid}, IsRegexValid={pwd.IsRegexValid}, attendu True/True (repli, regex bien formé)");
+        pwd.Password = "ab";
+        ctx.Verifier(!pwd.IsValid && pwd.IsRegexValid,
+            $"PasswordBox backreference : « ab » IsValid={pwd.IsValid}, IsRegexValid={pwd.IsRegexValid}, attendu False/True");
+
+        reveal.CustomRegex = "(a)\\1";
+        reveal.Password = "aa";
+        ctx.Verifier(reveal.IsValid && reveal.IsRegexValid,
+            $"PasswordReveal backreference : « aa » IsValid={reveal.IsValid}, IsRegexValid={reveal.IsRegexValid}, attendu True/True");
+
+        // (a2) Lookahead (motif mot de passe typique) : même repli.
+        pwd.CustomRegex = "(?=.*[0-9])[a-z0-9]+";
+        pwd.Password = "abc1";
+        ctx.Verifier(pwd.IsValid && pwd.IsRegexValid,
+            $"PasswordBox lookahead : « abc1 » IsValid={pwd.IsValid}, IsRegexValid={pwd.IsRegexValid}, attendu True/True");
+        pwd.Password = "abc";
+        ctx.Verifier(!pwd.IsValid && pwd.IsRegexValid,
+            $"PasswordBox lookahead : « abc » IsValid={pwd.IsValid}, IsRegexValid={pwd.IsRegexValid}, attendu False/True");
+
+        // Motif compatible NonBacktracking : validation normale.
+        tb.InputMask = "[0-9]+";
+        tb.Text = "123";
+        await ctx.PomperAsync();
+        ctx.Verifier(tb.IsValid, "TextBox [0-9]+ : « 123 » devrait être valide");
+        tb.Text = "12a";
+        await ctx.PomperAsync();
+        ctx.Verifier(!tb.IsValid, "TextBox [0-9]+ : « 12a » devrait être invalide");
+
+        // (b) ReDoS classique : doit terminer vite sur les 3
+        // contrôles, verdict invalide.
+        string hostile = new string('a', 40) + "!";
+        tb.InputMask = "(a+)+$";
+        long msTb = ctx.Chronometrer("TextBox (a+)+$ vs 40 a + ! (D15)", () => tb.Text = hostile);
+        ctx.Verifier(!tb.IsValid, "TextBox ReDoS : l'entrée hostile ne doit pas matcher");
+
+        pwd.CustomRegex = "(a+)+$";
+        long msPwd = ctx.Chronometrer("PasswordBox (a+)+$ vs 40 a + ! (D15)", () => pwd.Password = hostile);
+        ctx.Verifier(!pwd.IsValid && pwd.IsRegexValid,
+            $"PasswordBox ReDoS : IsValid={pwd.IsValid}, IsRegexValid={pwd.IsRegexValid}, attendu False/True");
+
+        reveal.CustomRegex = "(a+)+$";
+        long msReveal = ctx.Chronometrer("PasswordReveal (a+)+$ vs 40 a + ! (D15)", () => reveal.Password = hostile);
+        ctx.Verifier(!reveal.IsValid && reveal.IsRegexValid,
+            $"PasswordReveal ReDoS : IsValid={reveal.IsValid}, IsRegexValid={reveal.IsRegexValid}, attendu False/True");
+
+        long pire = Math.Max(msTb, Math.Max(msPwd, msReveal));
+        ctx.Journal($"ReDoS D15 : TextBox {msTb} ms, PasswordBox {msPwd} ms, PasswordReveal {msReveal} ms");
+        ctx.Verifier(pire <= 1000,
+            $"Gel regex D15 : pire évaluation {pire} ms (> 1000 ms) — attendu NonBacktracking linéaire (net8/10) ou timeout 100 ms (net6), sans gel.");
     }
 }

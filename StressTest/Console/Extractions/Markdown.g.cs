@@ -1,6 +1,6 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RichTextBoxCustom.cs:2495 le 2026-12-05 — adaptations : verbatim sauf visibilité (séparateurs v57 W11 : espace, tabulation, retours, U+00A0, U+202F).
-// Extrait de RichTextBoxCustom.cs:1804 le 2026-12-05 — adaptations : verbatim sauf visibilité (comparaison à retours près de la pose externe identique, v57 W10).
+// Extrait de RichTextBoxCustom.cs:3061 le 2026-12-05 — adaptations : verbatim sauf visibilité (séparateurs v57 W11 : espace, tabulation, retours, U+00A0, U+202F).
+// Extrait de RichTextBoxCustom.cs:2030 le 2026-12-05 — adaptations : verbatim sauf visibilité (comparaison à retours près de la pose externe identique, v57 W10).
 
 #nullable enable
 
@@ -16,7 +16,7 @@ public static class MarkdownExtrait
         bool dansMot = false;
         foreach (char ch in texte)
         {
-            bool separateur = ch is ' ' or '\t' or '\r' or '\n' or '\u00A0' or '\u202F';
+            bool separateur = char.IsWhiteSpace(ch);
             if (!separateur && !dansMot)
             {
                 mots++;

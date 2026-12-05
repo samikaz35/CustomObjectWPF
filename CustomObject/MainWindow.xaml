@@ -996,6 +996,15 @@
                             <TextBlock x:Name="txtSliderDrag" Text="Glisse la pastille puis relâche-la." FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="IsMoveToPointEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ce que fait un clic sur la piste. Faux (défaut, comme le Slider de WPF) : la valeur avance d'un pas de LargeChange (10 ici) vers le point cliqué. Vrai : elle saute directement au point cliqué. Coche la case et clique loin sur la piste pour comparer. Le glissement de la pastille et les flèches du clavier ne changent pas." Style="{StaticResource Description}" />
+                            <SliderCustom x:Name="sliderMoveToPoint" Value="40" LargeChange="10" Width="320" Height="42" />
+                            <TextBlock FontSize="13" Foreground="{DynamicResource ThemeForeground}" Margin="0,6,0,0" Text="{Binding Value, ElementName=sliderMoveToPoint, StringFormat='{}{0}'}" />
+                            <CheckBoxCustom Content="Sauter au point cliqué (IsMoveToPointEnabled)" Margin="0,8,0,0" IsChecked="{Binding IsMoveToPointEnabled, ElementName=sliderMoveToPoint, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
@@ -1758,6 +1767,15 @@
                                     </x:Array>
                                 </SearchBoxCustom.ItemsSource>
                             </SearchBoxCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="DropDownOpened / DropDownClosed (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La liste des suggestions s'ouvre et se ferme : DropDownOpened part à l'ouverture, DropDownClosed à la fermeture (choix, Échap, clic ailleurs, perte de focus). Branche-toi sur DropDownClosed pour valider le texte à la fermeture. Ici, les compteurs suivent les ouvertures et fermetures. Tape « rap » pour ouvrir la liste, ou clique le bouton." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchJournalDemo" Watermark="Rechercher un document..." CornerRadius="10" Width="320" Height="42" FontSize="16" DropDownOpened="SearchJournalDemo_DropDownOpened" DropDownClosed="SearchJournalDemo_DropDownClosed" />
+                            <Button Content="Ouvrir la liste" Tag="searchJournalDemo" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock x:Name="txtSearchJournal" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">

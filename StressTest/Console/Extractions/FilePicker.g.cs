@@ -1,5 +1,5 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de FilePickerCustom.cs:1381 le 2026-12-05 — adaptations : verbatim sauf visibilité (filtre/titre/extension/nom/dossiers bornés avant pose sur le dialogue, v59 Lot 3C).
+// Extrait de FilePickerCustom.cs:1614 le 2026-12-05 — adaptations : verbatim sauf visibilité (filtre/titre/extension/nom/dossiers bornés avant pose sur le dialogue, v59 Lot 3C).
 
 #nullable enable
 
@@ -75,10 +75,13 @@ public static class FilePickerDialogue
     /// pas poser. Dernier segment du chemin (extraction
     /// manuelle) ; refusé si vide, plus long que la limite NTFS
     /// d'un segment, à caractères interdits (dont le « : » d'un
-    /// flux alternatif NTFS, « fichier.txt:hidden »), ou égal à
-    /// « . » / « .. ». Un nom réservé (CON, NUL...) reste
-    /// proposé : c'est le dialogue Windows qui le refuse à la
-    /// confirmation (ValidateNames, défaut intact).
+    /// flux alternatif NTFS, « fichier.txt:hidden »), égal à
+    /// « . » / « .. », terminé par un point ou un espace
+    /// (Windows les rogne : le nom confirmé différerait du nom
+    /// proposé, audit v59), ou nom réservé Windows (CON, PRN,
+    /// AUX, NUL, COM1-9, LPT1-9, avec ou sans extension — le
+    /// dialogue le refuserait à la confirmation ; ne pas le
+    /// proposer évite un aller-retour d'erreur).
     /// </summary>
     public static string? NomFichierPropose(string? chemin)
     {
@@ -91,6 +94,9 @@ public static class FilePickerDialogue
         {
             if (EstInterditNomFichier(c)) return null;
         }
+        if (nom.EndsWith(".", StringComparison.Ordinal)
+            || nom.EndsWith(" ", StringComparison.Ordinal)) return null;
+        if (EstNomReserve(nom)) return null;
         return nom;
     }
 
@@ -99,11 +105,17 @@ public static class FilePickerDialogue
     /// laisser Windows choisir. Extraction manuelle du dossier
     /// (tout avant le dernier séparateur ; un chemin qui est
     /// déjà un dossier avec séparateur final donne ce dossier).
-    /// Aucune sonde disque ou réseau : le dossier local est posé
-    /// tel quel, Windows retombe sur son défaut s'il n'existe
-    /// plus. Un dossier réseau (UNC) dérivé des données n'est
+    /// La librairie ne sonde rien elle-même : le dossier local
+    /// est posé tel quel et sa résolution par le shell
+    /// (SHCreateItemFromParsingName dans PrepareDialog) rend
+    /// un item null si le dossier n'existe plus — Windows
+    /// retombe alors sur son défaut. Un dossier réseau (UNC,
+    /// séparateurs mixtes compris) dérivé des données n'est
     /// jamais posé : la librairie ne doit pas initier de
     /// connexion SMB (gel, fuite d'authentification possible).
+    /// Un dossier à caractères interdits dans un chemin
+    /// Windows n'est pas posé non plus (audit v59 : le shell
+    /// peut lever dessus au lieu de rendre un item null).
     /// </summary>
     public static string? DossierDerive(string? chemin)
     {
@@ -116,21 +128,106 @@ public static class FilePickerDialogue
         // (« C:\a\ » -> « C:\a »).
         if (dossier.Length > 3) dossier = dossier.TrimEnd(Separateurs);
         if (dossier.Length == 0) return null;
+        // Racine lecteur après rognage (« C:\\f.txt » ->
+        // « C: ») : restaurer le séparateur, sinon « C: »
+        // désigne le dossier courant du lecteur C: (relatif
+        // lecteur), pas sa racine (audit v59).
+        if (dossier.Length == 2 && dossier[1] == ':') dossier += "\\";
         if (BornesExtrait.EstCheminReseau(dossier)) return null;
+        if (!DossierPosable(dossier)) return null;
         return dossier;
     }
 
     /// <summary>
     /// Dossier initial explicite à poser, ou null = ne pas poser
-    /// (vide/blanc, ou plus long que la limite des chemins longs
-    /// Windows). Un dossier réseau explicite reste honoré tel
-    /// quel : c'est le choix de l'app hôte, pas une sonde de la
+    /// (vide/blanc, plus long que la limite des chemins longs
+    /// Windows, ou à caractères interdits dans un chemin
+    /// Windows — audit v59 : PrepareDialog laisse remonter
+    /// les refus du shell autres que « introuvable », un
+    /// dossier absurde rendait le bouton muet ; le repli sans
+    /// dossier de BrowseButton_Click reste en second filet).
+    /// Un dossier réseau explicite reste honoré tel quel :
+    /// c'est le choix de l'app hôte, pas une sonde de la
     /// librairie (décision du lot 2, conservée).
     /// </summary>
     public static string? DossierExpliciteAPoser(string? dossier)
-        => !string.IsNullOrWhiteSpace(dossier) && dossier.Length <= MaxLongueurChemin
+        => !string.IsNullOrWhiteSpace(dossier) && dossier.Length <= MaxLongueurChemin && DossierPosable(dossier)
             ? dossier
             : null;
+
+    // Un dossier est-il posable sur le dialogue ? Refuse les
+    // caractères interdits dans un chemin Windows (contrôles
+    // 0-31, < > " | ? *) : SHCreateItemFromParsingName peut
+    // lever dessus (HRESULT autre que FILE_NOT_FOUND /
+    // PATH_NOT_FOUND, que PrepareDialog laisse remonter).
+    // Le « ? » du préfixe de chemin long \\?\ reste permis,
+    // et le « : » n'est pas refusé (lettre de lecteur,
+    // « shell:Downloads », GUID shell « ::{...} » légitimes).
+    private static bool DossierPosable(string dossier)
+    {
+        int debut = 0;
+        if (dossier.Length >= 4
+            && (dossier[0] == '\\' || dossier[0] == '/')
+            && (dossier[1] == '\\' || dossier[1] == '/')
+            && dossier[2] == '?'
+            && (dossier[3] == '\\' || dossier[3] == '/'))
+        {
+            debut = 4;
+        }
+        for (int i = debut; i < dossier.Length; i++)
+        {
+            char c = dossier[i];
+            if (c < 32 || c == '<' || c == '>' || c == '"' || c == '|' || c == '?' || c == '*')
+                return false;
+        }
+        return true;
+    }
+
+    // Nom de fichier réservé Windows (CON, PRN, AUX, NUL,
+    // COM1-9, LPT1-9 et variantes en exposant ¹²³ que Windows
+    // réserve aussi) : la réservation porte sur le nom de
+    // base, avant le premier point (« CON.txt » est réservé),
+    // insensible à la casse, points et espaces finaux du nom
+    // de base rognés comme Windows le fait.
+    private static bool EstNomReserve(string nom)
+    {
+        int point = nom.IndexOf('.');
+        string baseNom = (point >= 0 ? nom.Substring(0, point) : nom).TrimEnd('.', ' ');
+        switch (baseNom.ToUpperInvariant())
+        {
+            case "CON":
+            case "PRN":
+            case "AUX":
+            case "NUL":
+            case "COM1":
+            case "COM2":
+            case "COM3":
+            case "COM4":
+            case "COM5":
+            case "COM6":
+            case "COM7":
+            case "COM8":
+            case "COM9":
+            case "COM\u00B9":
+            case "COM\u00B2":
+            case "COM\u00B3":
+            case "LPT1":
+            case "LPT2":
+            case "LPT3":
+            case "LPT4":
+            case "LPT5":
+            case "LPT6":
+            case "LPT7":
+            case "LPT8":
+            case "LPT9":
+            case "LPT\u00B9":
+            case "LPT\u00B2":
+            case "LPT\u00B3":
+                return true;
+            default:
+                return false;
+        }
+    }
 
     // Caractères interdits dans un segment de nom de fichier
     // Windows : contrôles (0-31) + < > : " / \ | ? *. Jeu

@@ -1339,3 +1339,216 @@ public sealed class VieSpinnerRetrait : ScenarioBase
             "Bouton IsLoading retiré encore vivant après deux collectes : l'horloge du spinner retient l'instance");
     }
 }
+
+// =====================================================================
+// VIE-14 — Toast : fermé sans espace, retrait SilentUpdate, timer pause (audit 2026-12-05)
+// =====================================================================
+public sealed class VieToastCycle : ScenarioBase
+{
+    public override string Id => "VIE-14";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "Toast : espace fermé nul, retrait sous SilentUpdate, minuteur en pause";
+    public override string Controle => "ToastCustom";
+    public override string Description =>
+        "Audit profond 2026-12-05 : un toast fermé dans un StackPanel ne réserve plus 240x64 ; un toast Show fermé " +
+        "sous SilentUpdate est retiré de l'arbre (avant : retenu pour la vie du panneau) ; un toast retiré de l'arbre " +
+        "puis ré-ajouté reprend son compte à rebours sans le redémarrer et finit par se fermer ; la Margin posée par " +
+        "le consommateur survit à l'application du template.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var pile = new StackPanel { Width = 400 };
+        var toast = new ToastCustom { Title = "Titre", Message = "Message", Duration = 0 };
+        pile.Children.Add(toast);
+        ctx.Zone.Children.Add(pile);
+        await ctx.PomperAsync();
+        ctx.Journal($"Toast fermé dans StackPanel : taille désirée {toast.DesiredSize.Width}x{toast.DesiredSize.Height}");
+        Exiger(toast.DesiredSize.Width <= 1 && toast.DesiredSize.Height <= 1,
+            $"Toast fermé réserve {toast.DesiredSize.Width}x{toast.DesiredSize.Height}, attendu ~0");
+
+        // Margin consommateur préservée après réapplication.
+        toast.Margin = new Thickness(40, 40, 40, 40);
+        toast.IsOpen = true;
+        await ctx.PomperAsync();
+        toast.Style = new Style(typeof(ToastCustom));
+        await ctx.PomperAsync();
+        toast.Style = null;
+        await ctx.PomperAsync();
+        ctx.Journal($"Margin après réapplication : {toast.Margin}");
+        Exiger(toast.Margin.Left >= 40 && toast.Margin.Top >= 40,
+            $"Margin consommateur écrasée : {toast.Margin}, attendu >= 40");
+
+        // Pause/reprise du minuteur.
+        toast.Duration = 1.2;
+        toast.IsOpen = false;
+        await ctx.PomperAsync();
+        toast.IsOpen = true;
+        await ctx.AttendreAsync(400);
+        pile.Children.Remove(toast);
+        await ctx.AttendreAsync(1500);
+        pile.Children.Add(toast);
+        await ctx.PomperAsync();
+        bool encoreOuvert = toast.IsOpen;
+        ctx.Journal($"Après retrait 1,5 s + ré-ajout : IsOpen = {encoreOuvert} (pause attendue)");
+        Exiger(encoreOuvert, "Le minuteur a expiré pendant le retrait (pause au Unloaded absente)");
+        await ctx.AttendreAsync(1200);
+        Exiger(!toast.IsOpen, "Le toast ne s'est pas fermé après reprise du minuteur");
+
+        // Retrait sous SilentUpdate.
+        int enfantsAvant = pile.Children.Count;
+        ToastCustom.Show(pile, "Silencieux", "fermé sans Closed", ToastType.Info, 0);
+        await ctx.PomperAsync();
+        var toastShow = pile.Children.OfType<ToastCustom>().FirstOrDefault(x => !ReferenceEquals(x, toast));
+        Exiger(toastShow != null, "Toast Show introuvable dans le panneau");
+        if (toastShow != null)
+        {
+            using (SilentUpdate.Begin())
+            {
+                toastShow.IsOpen = false;
+            }
+            await ctx.PomperAsync();
+            bool retire = !pile.Children.Contains(toastShow);
+            ctx.Journal($"Fermeture SilentUpdate : retiré de l'arbre = {retire}");
+            Exiger(retire, "Toast Show fermé sous SilentUpdate encore dans l'arbre");
+        }
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VIE-15 — ScrollViewerCustom : taille rendue, source hors arbre, popup (audit v59 équipe 3, C4/C7)
+// =====================================================================
+public sealed class VieScrollViewerTailleEtPopup : ScenarioBase
+{
+    public override string Id => "VIE-15";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "ScrollViewerCustom : Height=80 rend 80 ; molette hors arbre et popup ne défilent pas la page";
+    public override string Controle => "ScrollViewerCustom, ListBoxCustom, ComboBoxCustom";
+    public override string Description =>
+        "Audit v59 équipe 3 C4/C7 : les Setter MinWidth/MinHeight du style par défaut étaient actifs " +
+        "au runtime (Height=80 rendait 120, viewers internes des listes héritiers) — retirés, la " +
+        "taille au dépôt vient de l'assembly Design. Le walk molette ne défile ce viewer que si la " +
+        "remontée le rencontre : une source hors de son arbre (détachée, autre popup) ne fait plus " +
+        "défiler la page derrière. Une molette sur la liste déroulée d'un ComboBoxCustom au bout " +
+        "laisse l'offset de la page inchangé.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var appareil = Mouse.PrimaryDevice;
+        if (appareil == null)
+        {
+            ctx.Journal("⚠ Aucun MouseDevice primaire : molette synthétique impossible, scénario sauté sans anomalie.");
+            return;
+        }
+
+        void Molette(UIElement cible, int delta, DependencyObject? sourceForcee = null)
+        {
+            var apercu = new MouseWheelEventArgs(appareil, Environment.TickCount, delta)
+            {
+                RoutedEvent = UIElement.PreviewMouseWheelEvent,
+                Source = sourceForcee ?? cible
+            };
+            cible.RaiseEvent(apercu);
+            if (!apercu.Handled)
+            {
+                var bulle = new MouseWheelEventArgs(appareil, Environment.TickCount, delta)
+                {
+                    RoutedEvent = UIElement.MouseWheelEvent,
+                    Source = sourceForcee ?? cible
+                };
+                cible.RaiseEvent(bulle);
+            }
+        }
+
+        // --- C4 : Height=80 rend 80 (viewer direct et liste héritière).
+        var contenu = new StackPanel();
+        for (int i = 0; i < 40; i++)
+            contenu.Children.Add(new TextBlock { Text = $"Ligne {i}", Height = 24 });
+        var viewer = new ScrollViewerCustom { Width = 240, Height = 80, Content = contenu };
+        ctx.Zone.Children.Add(viewer);
+        await ctx.PomperAsync();
+        viewer.UpdateLayout();
+        ctx.Journal($"Viewer Height=80 -> ActualHeight {viewer.ActualHeight:0.0}");
+        Exiger(Math.Abs(viewer.ActualHeight - 80) < 0.5,
+            $"Viewer : ActualHeight {viewer.ActualHeight:0.0}, attendu 80 (ancien MinHeight du style : 120)");
+
+        var items = new List<string>();
+        for (int i = 0; i < 100; i++) items.Add($"Item {i}");
+        var liste = new ListBoxCustom { ItemsSource = items, Width = 240, Height = 80 };
+        ctx.Zone.Children.Add(liste);
+        await ctx.PomperAsync();
+        liste.UpdateLayout();
+        ctx.Journal($"ListBox Height=80 -> ActualHeight {liste.ActualHeight:0.0}");
+        Exiger(Math.Abs(liste.ActualHeight - 80) < 0.5,
+            $"ListBox : ActualHeight {liste.ActualHeight:0.0}, attendu 80 (viewer interne héritier de l'ancien minimum)");
+
+        // --- C7 : source hors arbre -> ce viewer ne défile pas.
+        Exiger(viewer.ScrollableHeight > 0, $"Préparation C7 : ScrollableHeight {viewer.ScrollableHeight}, attendu > 0");
+        var detache = new Border { Width = 10, Height = 10 };
+        var argsDetache = new MouseWheelEventArgs(appareil, Environment.TickCount, -120)
+        {
+            RoutedEvent = UIElement.PreviewMouseWheelEvent,
+            Source = detache
+        };
+        viewer.RaiseEvent(argsDetache);
+        await ctx.PomperAsync();
+        ctx.Journal($"Source détachée : offset {viewer.VerticalOffset:0.0}, Handled {argsDetache.Handled}");
+        Exiger(viewer.VerticalOffset == 0,
+            $"C7 : offset {viewer.VerticalOffset:0.0}, attendu 0 (source hors arbre, page défilée à tort)");
+        Exiger(!argsDetache.Handled, "C7 : événement consommé pour une source hors arbre");
+
+        Molette(viewer, -120);
+        await ctx.PomperAsync();
+        await ctx.PomperAsync();
+        ctx.Journal($"Molette normale : offset {viewer.VerticalOffset:0.0}");
+        Exiger(viewer.VerticalOffset > 0, $"Contrôle : offset {viewer.VerticalOffset:0.0}, attendu > 0 (molette normale toujours active)");
+
+        // --- Popup ComboBoxCustom au bout : la page ne défile pas.
+        var combo = new ComboBoxCustom { Width = 240, ItemsSource = items };
+        var panneauPage = new StackPanel();
+        panneauPage.Children.Add(combo);
+        for (int i = 0; i < 40; i++)
+            panneauPage.Children.Add(new TextBlock { Text = $"Page {i}", Height = 24 });
+        var page = new ScrollViewerCustom { Width = 420, Height = 300, Content = panneauPage };
+        ctx.Zone.Children.Add(page);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        Exiger(page.ScrollableHeight > 0, $"Préparation popup : page ScrollableHeight {page.ScrollableHeight}, attendu > 0");
+
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.PomperAsync();
+        var popup = ValAide.Partie<System.Windows.Controls.Primitives.Popup>(combo, "PART_Popup");
+        ctx.Verifier(popup?.Child != null, "Popup PART_Popup du ComboBoxCustom introuvable ou sans enfant");
+        ScrollViewer? svListe = ValAide.Trouver<ScrollViewer>(popup!.Child!);
+        ctx.Verifier(svListe != null, "ScrollViewer de la liste déroulée introuvable");
+        ctx.Journal($"Liste déroulée : ScrollableHeight {svListe!.ScrollableHeight:0.0}");
+        Exiger(svListe.ScrollableHeight > 0, $"Liste déroulée : ScrollableHeight {svListe.ScrollableHeight}, attendu > 0 (100 items)");
+
+        svListe.ScrollToEnd();
+        await ctx.PomperAsync();
+        double pageAvant = page.VerticalOffset;
+        double listeAuBout = svListe.VerticalOffset;
+        var cibleListe = ValAide.Trouver<System.Windows.Controls.ListBox>(popup.Child!) as UIElement ?? svListe;
+        Molette(cibleListe, -120);
+        await ctx.PomperAsync();
+        await ctx.PomperAsync();
+        ctx.Journal($"Molette popup au bout : page {page.VerticalOffset:0.0} (avant {pageAvant:0.0}), liste {svListe.VerticalOffset:0.0} (bout {listeAuBout:0.0})");
+        Exiger(Math.Abs(page.VerticalOffset - pageAvant) < 0.5,
+            $"Popup : page {page.VerticalOffset:0.0}, attendu inchangée {pageAvant:0.0} (la page derrière a défilé)");
+        Exiger(Math.Abs(svListe.VerticalOffset - listeAuBout) < 0.5,
+            $"Popup : liste {svListe.VerticalOffset:0.0}, attendu au bout {listeAuBout:0.0}");
+
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}

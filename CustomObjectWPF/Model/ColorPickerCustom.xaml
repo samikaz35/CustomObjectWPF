@@ -330,6 +330,14 @@
                                         <Binding Path="CornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
                                     </MultiBinding>
                                 </Border.CornerRadius>
+                                <!-- Bornes de la Popup : 512 pastilles (ou de
+                                     grandes pastilles) dépassaient l'écran sans
+                                     moyen d'atteindre le bas — le contenu défile,
+                                     borné à 800x600. Focusable faux : pas d'arrêt
+                                     Tab supplémentaire, le focus sur une pastille
+                                     la fait défiler en vue. -->
+                                <ScrollViewer MaxWidth="800" MaxHeight="600" Focusable="False"
+                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
                                 <StackPanel Margin="10">
                                     <!-- Palette prédéfinie : 8 pastilles par rangée,
                                          remplies en code (RefreshPresets). -->
@@ -441,6 +449,7 @@
                                                 FontSize="{TemplateBinding FontSize}"/>
                                     </Grid>
                                 </StackPanel>
+                                </ScrollViewer>
                             </Border>
                         </Popup>
                     </Grid>

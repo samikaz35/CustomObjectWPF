@@ -58,7 +58,21 @@ public class CardCustom : ContentControl
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(CardCustom),
-            new PropertyMetadata(new CornerRadius(0)));
+            new PropertyMetadata(new CornerRadius(0), null, CoerceCornerRadius));
+
+    // Garde géométrique des rayons (X3, audit 2026-12-05 —
+    // même garde que DividerCustom.CoerceCornerRadius, RA5.8) :
+    // chaque coin non fini ou négatif devient 0.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon) =>
+        double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
 
     /// <summary>
     /// Lueur autour de la carte. Défaut : false (pas de lueur).
@@ -282,15 +296,28 @@ public class CardCustom : ContentControl
             nameof(Title),
             typeof(string),
             typeof(CardCustom),
-            new PropertyMetadata(string.Empty));
+            new PropertyMetadata(string.Empty, null, CoerceTitle));
 
-    /// <summary>Identifie la propriété de dépendance TitleForeground.</summary>
+    // C4 (audit 2026-12-05) : Title null devient chaîne
+    // vide — le trigger « titre vide » du template (qui
+    // replie le bandeau) ne voit qu'un seul état « pas de
+    // titre », et le wrapper string ne rend jamais null.
+    private static object CoerceTitle(DependencyObject d, object baseValue) =>
+        baseValue as string ?? string.Empty;
+
+    /// <summary>
+    /// Couleur du titre. null (défaut, C5 audit 2026-12-05)
+    /// = Foreground de la carte (le titre suit le thème) ;
+    /// avant, le défaut noir codé en dur restait noir sur
+    /// carte sombre. Posée, elle prime (MultiBinding
+    /// FirstNonNullBrush dans le template).
+    /// </summary>
     public static readonly DependencyProperty TitleForegroundProperty =
         DependencyProperty.Register(
             nameof(TitleForeground),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(null));
 
     /// <summary>Identifie la propriété de dépendance TitleFontSize.</summary>
     public static readonly DependencyProperty TitleFontSizeProperty =
@@ -331,11 +358,12 @@ public class CardCustom : ContentControl
         set => SetValue(TitleProperty, value);
     }
 
-    /// <summary>TitleForeground.</summary>
+    /// <summary>Couleur du titre. null (défaut) = Foreground de la carte.</summary>
     [Category("Apparence")]
-    public Brush TitleForeground
+    [Description("Couleur du titre. null (défaut) = Foreground de la carte.")]
+    public Brush? TitleForeground
     {
-        get => (Brush)GetValue(TitleForegroundProperty);
+        get => (Brush?)GetValue(TitleForegroundProperty);
         set => SetValue(TitleForegroundProperty, value);
     }
 
@@ -360,16 +388,33 @@ public class CardCustom : ContentControl
 
     #region Constructeur
 
+    // Foreground suit le thème, avec retombée lisible sans
+    // thème (X2, audit 2026-12-05 : ThemeForegroundFallback,
+    // Common.cs — même patron que CheckBoxCustom). Remplace
+    // l'ancien SetValue(Foreground, Black) local : le texte
+    // de la carte suit la fenêtre, claire ou sombre. Un
+    // Foreground posé par le consommateur reprend le dessus.
+    private readonly ThemeForegroundFallback _themeForeground;
+
+    // X4 (audit 2026-12-05) : pinceau de bordure par défaut
+    // partagé et gelé — une seule instance pour toutes les
+    // cartes, au lieu d'un PinceauHelper.Gele par instance.
+    private static readonly Brush BordureParDefaut = PinceauHelper.Gele("#FFABADB3");
+
     /// <summary>CardCustom().</summary>
     public CardCustom()
     {
-        // Fond blanc + texte noir par défaut : sans ça, la carte était
-        // transparente (elle prenait la couleur du fond derrière) et son
-        // contenu héritait la couleur claire de la fenêtre — illisible
-        // sur fond blanc. Posés avec SetCurrentValue : un Style ou une
-        // valeur en XAML reprend le dessus normalement.
+        // Fond blanc par défaut : sans ça, la carte était
+        // transparente (elle prenait la couleur du fond
+        // derrière). Posé avec SetCurrentValue : un Style ou
+        // une valeur en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        SetValue(ForegroundProperty, Media.Brushes.Black);
+        _themeForeground = new ThemeForegroundFallback(this);
+        // C1 (audit 2026-12-05) : une carte est un conteneur,
+        // pas un arrêt Tab (même patron qu'ExpanderCustom et
+        // DividerCustom) — sans ça, Tab s'arrêtait sur la
+        // carte entière sans rien à y faire au clavier.
+        Focusable = false;
         // Bordure par défaut (audit Bordure v58) : gris #FFABADB3,
         // épaisseur 1 (RA5.7, comme les autres contrôles). Avant,
         // aucun défaut n'était posé (BorderBrush null, épaisseur
@@ -377,7 +422,7 @@ public class CardCustom : ContentControl
         // l'application n'en posait pas un. Posés en
         // SetCurrentValue (RA5.3) : un Style ou un attribut XAML
         // reprend le dessus (BorderThickness="0" retire le contour).
-        SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
+        SetCurrentValue(BorderBrushProperty, BordureParDefaut);
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -390,6 +435,9 @@ public class CardCustom : ContentControl
     // contrôle entier : le titre et le contenu restent nets (sinon ClearType
     // désactivé + flou).
     private Border? _glowBorder;
+    // C7 : vrai quand le fallback pré-template a posé
+    // l'effet Néon sur le contrôle lui-même.
+    private bool _effectFallbackPose;
 
     // Accessibilité (v59 round 4, HORM-05) : ContentControl ne
     // fournit aucun peer (UIElement.OnCreateAutomationPeer rend
@@ -404,6 +452,7 @@ public class CardCustom : ContentControl
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        _themeForeground.Refresh();
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         RefreshNeon();
         AttachBadge(GetTemplateChild("PART_RootGrid") as Controls.Grid);
@@ -414,12 +463,22 @@ public class CardCustom : ContentControl
         if (_glowBorder != null)
         {
             NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
-            Effect = null; // pas de double lueur : elle est sur la couche interne
+            // C7 (audit 2026-12-05) : on ne retire l'effet du
+            // contrôle que si le fallback l'y a posé — avant,
+            // Effect = null effaçait aussi un Effect posé par
+            // le consommateur. ClearValue restaure la valeur
+            // de Style/défaut.
+            if (_effectFallbackPose)
+            {
+                ClearValue(EffectProperty);
+                _effectFallbackPose = false;
+            }
         }
         else
         {
             // Template pas encore appliqué (constructeur) : fallback temporaire
             NeonHelper.ApplyEffect(this, Neon, NeonColor, NeonRadius);
+            _effectFallbackPose = Neon;
         }
     }
 
@@ -485,22 +544,30 @@ public class CardCustomAutomationPeer : FrameworkElementAutomationPeer
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(CardCustom);
 
-    // Un peer ne doit jamais lever sur un objet consommateur
-    // hostile (TPL-05) : le GetNameCore de base passe par
-    // GetPlainText, qui appelle Content.ToString() sans garde
-    // (CardCustom est un ContentControl : un Content hostile
-    // levait dans fireAutomationEvents). Repli gardé : Title.
+    // Nom : AutomationProperties.Name, sinon l'étiquette
+    // LabeledBy (gardée), sinon Title. L'ordre précédent
+    // essayait d'abord le GetNameCore de base : pour un
+    // ContentControl, GetPlainText rend Content.ToString()
+    // — la carte était nommée par son contenu (le style par
+    // défaut pose même Content="Card") et Title était
+    // ignoré dès que le contenu rendait un texte (audit
+    // UIA, équipe B). Un groupe se nomme par son titre,
+    // comme GroupBox de base nomme par son Header.
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
+        string nom = AutomationProperties.GetName(Controle);
+        if (!string.IsNullOrEmpty(nom)) return nom;
         try
         {
-            string nom = base.GetNameCore();
-            if (!string.IsNullOrEmpty(nom)) return nom;
+            AutomationPeer? etiquette = AutomationProperties.GetLabeledBy(Controle) is { } elementEtiquette
+                ? UIElementAutomationPeer.CreatePeerForElement(elementEtiquette) : null;
+            string nomEtiquette = etiquette?.GetName() ?? string.Empty;
+            if (!string.IsNullOrEmpty(nomEtiquette)) return nomEtiquette;
         }
         catch
         {
-            // Repli Title ci-dessous.
+            // Étiquette hostile : repli Title ci-dessous.
         }
         return Controle.Title ?? string.Empty;
     }
@@ -510,5 +577,26 @@ public class CardCustomAutomationPeer : FrameworkElementAutomationPeer
     {
         try { return base.GetHelpTextCore(); }
         catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch { return UiaHelper.CollecterPeersVisuels(Controle); }
     }
 }

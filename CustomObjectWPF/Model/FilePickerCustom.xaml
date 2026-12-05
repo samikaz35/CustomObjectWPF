@@ -26,14 +26,19 @@
            PART_PathTextBox : TextBox du chemin (texte lié TwoWay
                               à SelectedFilePath, mise à jour à
                               chaque lettre ; lecture seule posée
-                              en code selon IsEditable)
+                              en code selon IsEditable ; MaxLength
+                              32767 = limite des chemins longs
+                              Windows, audit v59)
            PART_Watermark   : TextBlock du texte d'aide (texte
                               posé en code selon la langue ;
                               visible par trigger quand aucun
                               fichier n'est choisi)
            PART_BrowseButton: Button « Parcourir… » (contenu posé
                               en code selon la langue ; avant-plan
-                              par MultiBinding ci-dessous)
+                              par MultiBinding ci-dessous ;
+                              focusable au clavier, bordure de
+                              focus par trigger du sous-template,
+                              audit v59)
 
          Sous-template du bouton (ressource ci-dessous, patron
          Expander lot 2) : bordure PART_BrowseButtonBorder +
@@ -89,6 +94,20 @@
                                         </Setter.Value>
                                     </Setter>
                                 </Trigger>
+                                <!-- Focus clavier du bouton (audit v59 : le bouton est
+                                     focusable, le dialogue doit être atteignable au
+                                     clavier seul) : bordure de focus visible. -->
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="PART_BrowseButtonBorder" Property="BorderThickness" Value="1"/>
+                                    <Setter TargetName="PART_BrowseButtonBorder" Property="BorderBrush">
+                                        <Setter.Value>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:FilePickerCustom}}"/>
+                                                <Binding Path="BorderBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:FilePickerCustom}}"/>
+                                            </MultiBinding>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
                                 <!-- Bouton seul (ShowTextBox faux) : les 4 coins du champ. -->
                                 <MultiDataTrigger>
                                     <MultiDataTrigger.Conditions>
@@ -119,6 +138,7 @@
                             <TextBox x:Name="PART_PathTextBox" Grid.Column="0"
                                      VerticalAlignment="Center"
                                      BorderThickness="0" Background="Transparent" Padding="0"
+                                     MaxLength="32767"
                                      Foreground="{TemplateBinding Foreground}"
                                      FontSize="{TemplateBinding FontSize}"
                                      Text="{Binding SelectedFilePath, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
@@ -128,7 +148,7 @@
                                        Foreground="{TemplateBinding WatermarkColor}"
                                        FontSize="{TemplateBinding FontSize}"/>
                             <Button x:Name="PART_BrowseButton" Grid.Column="1"
-                                    Focusable="False" MinWidth="90"
+                                    MinWidth="90"
                                     VerticalAlignment="Stretch" Margin="8,0,0,0" Cursor="Hand"
                                     Template="{StaticResource FilePickerBrowseButtonTemplate}">
                                 <Button.Foreground>

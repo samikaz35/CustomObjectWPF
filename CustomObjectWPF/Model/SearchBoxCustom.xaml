@@ -222,7 +222,12 @@
                                      défilement. Template de liste et
                                      style des lignes : posés en code
                                      (voir l'en-tête). -->
-                                <ListBox x:Name="PART_SuggestionListBox" Background="Transparent"
+                                <!-- ListeSuggestions (audit v59, équipe A) : ListBox
+                                     interne au peer UIA gardé — les peers de base
+                                     appelaient item.ToString()/GetHashCode sans
+                                     garde et un item hostile plantait le lecteur
+                                     d'écran à l'ouverture des suggestions. -->
+                                <local:ListeSuggestions x:Name="PART_SuggestionListBox" Background="Transparent"
                                          BorderThickness="0"
                                          Foreground="{TemplateBinding Foreground}"
                                          FontSize="{TemplateBinding FontSize}"

@@ -188,7 +188,16 @@ public class DividerCustom : Separator
             nameof(Thickness),
             typeof(double),
             typeof(DividerCustom),
-            new PropertyMetadata(1.0, OnVisualPropertyChanged));
+            new PropertyMetadata(1.0, OnVisualPropertyChanged, CoerceThickness));
+
+    // D5 (audit 2026-12-05) : Thickness non fini retombe
+    // sur 1, fini borné à [0, 10000] — la coercition
+    // remplace les gardes refaites à chaque RefreshVisual.
+    private static object CoerceThickness(DependencyObject d, object baseValue)
+    {
+        double v = baseValue is double valeur ? valeur : 1.0;
+        return double.IsFinite(v) ? Math.Clamp(v, 0, 10000) : 1.0;
+    }
 
     /// <summary>L'épaisseur du trait, en px.</summary>
     [Category("Disposition")]
@@ -262,7 +271,23 @@ public class DividerCustom : Separator
             nameof(LinePattern),
             typeof(string),
             typeof(DividerCustom),
-            new PropertyMetadata(null, OnVisualPropertyChanged));
+            new PropertyMetadata(null, OnLinePatternChanged));
+
+    // D3 (audit 2026-12-05) : le motif est parsé seulement
+    // quand LinePattern change et gardé en cache — avant,
+    // RefreshVisual (chaque SizeChanged, chaque callback)
+    // re-parsait la chaîne et allouait un tableau de
+    // segments à chaque appel.
+    private DoubleCollection? _motifPerso;
+
+    private static void OnLinePatternChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is DividerCustom control)
+        {
+            control._motifPerso = TryParseLinePattern(control.LinePattern);
+            control.RefreshVisual();
+        }
+    }
 
     /// <summary>Motif de ligne personnalisé, en texte (ex. « 4,2 »).</summary>
     [Category("Comportement")]
@@ -331,7 +356,18 @@ public class DividerCustom : Separator
             nameof(TextSpacing),
             typeof(double),
             typeof(DividerCustom),
-            new PropertyMetadata(double.NaN, OnVisualPropertyChanged));
+            new PropertyMetadata(double.NaN, OnVisualPropertyChanged, CoerceTextSpacing));
+
+    // D5 (audit 2026-12-05) : TextSpacing — NaN reste la
+    // sentinelle « automatique », ±infini devient NaN
+    // (automatique aussi, pas un Padding infini), négatif
+    // devient 0.
+    private static object CoerceTextSpacing(DependencyObject d, object baseValue)
+    {
+        double v = baseValue is double valeur ? valeur : double.NaN;
+        if (double.IsNaN(v) || double.IsInfinity(v)) return double.NaN;
+        return Math.Max(0, v);
+    }
 
     /// <summary>Espacement entre le texte et les bouts du trait, en px, dans le sens du trait.</summary>
     [Category("Disposition")]
@@ -454,7 +490,15 @@ public class DividerCustom : Separator
             nameof(TextLineGap),
             typeof(double),
             typeof(DividerCustom),
-            new PropertyMetadata(0.0, OnVisualPropertyChanged));
+            new PropertyMetadata(0.0, OnVisualPropertyChanged, CoerceTextLineGap));
+
+    // D5 (audit 2026-12-05) : TextLineGap non fini retombe
+    // sur 0, fini borné à [0, 10000].
+    private static object CoerceTextLineGap(DependencyObject d, object baseValue)
+    {
+        double v = baseValue is double valeur ? valeur : 0.0;
+        return double.IsFinite(v) ? Math.Clamp(v, 0, 10000) : 0.0;
+    }
 
     /// <summary>Espace vide (en px) entre le fond de la pastille de texte et le trait, de chaque côté.</summary>
     [Category("Comportement")]
@@ -501,6 +545,16 @@ public class DividerCustom : Separator
     // BadgeForeground, BadgeBorderBrush, BadgeBorderThickness) et le
     // rendu (EnsureBadge / RefreshBadge) ont été retirés.
 
+    // Foreground suit le thème, avec retombée lisible sans
+    // thème (X2, audit 2026-12-05 : ThemeForegroundFallback,
+    // Common.cs — même patron que CheckBoxCustom). Remplace
+    // l'ancien SetValue(Foreground, Black) local : le texte
+    // de la pastille (TextForeground null = Foreground) suit
+    // la fenêtre. Sur fond sombre, pose Background /
+    // TextBackground avec la couleur du panneau (la pastille
+    // reste blanche par défaut, voir la doc de la classe).
+    private readonly ThemeForegroundFallback _themeForeground;
+
     /// <summary>DividerCustom().</summary>
     public DividerCustom()
     {
@@ -511,15 +565,14 @@ public class DividerCustom : Separator
         // SetCurrentValue marche ici (RA5.3).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
 
-        // Foreground noir posé à la création (RA5.4, SetValue, pas
-        // SetCurrentValue) : c'est la couleur du texte par défaut
-        // (TextForeground null = Foreground), et SetCurrentValue
-        // perdrait contre l'héritage — un Foreground clair hérité
-        // de la fenêtre laisserait le « ou » clair sur la pastille
-        // blanche. Conséquence (à dire franchement, RA5.4) : un
-        // attribut en XAML reprend le dessus, mais un Setter de
-        // Style ne peut pas l'écraser.
-        SetValue(ForegroundProperty, Media.Brushes.Black);
+        // Foreground suit le thème (X2) : le helper pose une
+        // référence DynamicResource au niveau local (elle bat
+        // les Setters de Style comme l'ancien SetValue noir,
+        // compromis RA5.4 inchangé) et, sans thème, un
+        // Binding sur l'ancêtre Control (la valeur héritée
+        // effective, repli noir sans ancêtre). Un attribut
+        // Foreground en XAML reprend le dessus.
+        _themeForeground = new ThemeForegroundFallback(this);
 
         // Non focusable, posé explicitement (RA5.5 : c'est un
         // comportement, aucun Style n'est censé le définir) : un
@@ -561,6 +614,7 @@ public class DividerCustom : Separator
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        _themeForeground.Refresh();
 
         // On se désabonne d'abord (sécurité si le template est
         // réappliqué — RA6.3, même pattern que NumericUpDownCustom
@@ -633,169 +687,211 @@ public class DividerCustom : Separator
     // ne touche à rien dans ce cas.
     private void RefreshVisual()
     {
-        if (_rootGrid == null || _linePart == null || _linePart2 == null || _textBorder == null || _textPart == null)
-            return;
-
         bool horizontal = Orientation == Controls.Orientation.Horizontal;
 
-        // Marge autour du séparateur (Spacing) : sur la grille
-        // racine, pour que le Margin du contrôle reste libre pour
-        // l'utilisateur. Une composante non finie (NaN / infini,
-        // v58 W8) retombe sur 8, le défaut : une marge NaN casse
-        // la mesure. Les marges négatives finies restent permises,
-        // comme en WPF.
-        _rootGrid.Margin = new WPF.Thickness(
-            ComposanteMarge(Spacing.Left), ComposanteMarge(Spacing.Top),
-            ComposanteMarge(Spacing.Right), ComposanteMarge(Spacing.Bottom));
+        // D2 (audit 2026-12-05) : gardes par partie — un
+        // template consommateur sans PART_Line2 (ou sans
+        // pastille) rend quand même le trait, au lieu de
+        // laisser le contrôle inerte. Avant, une seule
+        // partie manquante faisait sortir RefreshVisual
+        // avant tout rendu.
 
-        // Épaisseur du trait (v58, audit Bordure + W8) : Thickness
-        // quand elle est posée (XAML, Style ou Binding — source
-        // non par défaut), sinon BorderThickness côté trait
-        // (Top en horizontal, Left en vertical) quand elle est
-        // posée, sinon 1. Non fini -> 1, négatif -> 0 (trait
-        // invisible, pas de crash) : avant, +infini passait
-        // Math.Max et donnait un StrokeThickness infini.
+        // Marge autour du séparateur (Spacing) : sur la grille
+        // racine, pour que le Margin du contrôle reste libre
+        // pour l'utilisateur. Une composante non finie (NaN /
+        // infini, v58 W8) retombe sur 8, le défaut : une marge
+        // NaN casse la mesure. Les marges négatives finies
+        // restent permises, comme en WPF.
+        if (_rootGrid != null)
+        {
+            _rootGrid.Margin = new WPF.Thickness(
+                ComposanteMarge(Spacing.Left), ComposanteMarge(Spacing.Top),
+                ComposanteMarge(Spacing.Right), ComposanteMarge(Spacing.Bottom));
+        }
+
+        // Épaisseur du trait (v58, audit Bordure + D4/D5
+        // audit 2026-12-05) : Thickness quand elle est posée
+        // (source non par défaut ; coercée [0, 10000], non
+        // fini = 1), sinon BorderThickness côté trait quand
+        // elle est posée — y compris 0 explicite, qui donne
+        // un trait invisible (avant, 0 retombait sur 1) —,
+        // sinon 1.
         double epaisseur;
         if (DependencyPropertyHelper.GetValueSource(this, ThicknessProperty).BaseValueSource
             != BaseValueSource.Default)
         {
-            epaisseur = double.IsFinite(Thickness) ? Math.Max(0, Thickness) : 1.0;
+            epaisseur = Thickness;
+        }
+        else if (DependencyPropertyHelper.GetValueSource(this, BorderThicknessProperty).BaseValueSource
+            != BaseValueSource.Default)
+        {
+            double bordure = horizontal ? BorderThickness.Top : BorderThickness.Left;
+            epaisseur = double.IsFinite(bordure) ? Math.Max(0, bordure) : 1.0;
         }
         else
         {
-            double bordure = horizontal ? BorderThickness.Top : BorderThickness.Left;
-            epaisseur = double.IsFinite(bordure) && bordure > 0 ? bordure : 1.0;
+            epaisseur = 1.0;
         }
 
-        // --- Le trait ---
-        // Coordonnées posées en code, sans Stretch : la Line est
-        // dessinée en px écran, donc le motif de tirets /
-        // pointillés ne s'étire pas avec le contrôle. Le trait est
-        // centré sur la ligne médiane de la grille (ActualHeight /
-        // 2 en horizontal, ActualWidth / 2 en vertical) : c'est
-        // cette ligne qui passe derrière le texte.
-        // Les deux segments portent le même trait (couleur,
-        // épaisseur, tirets) : on les pose d'un coup.
-        // Motif personnalisé (LinePattern, v53, P19) : quand il est
-        // renseigné et lisible, il prime sur LineStyle ; sinon,
-        // c'est LineStyle qui s'applique (Solid / Dashed / Dotted).
-        DoubleCollection? motifPerso = TryParseLinePattern(LinePattern);
-        foreach (Line seg in new[] { _linePart, _linePart2 })
+        // Style du trait sur chaque segment présent (D3 :
+        // motif parsé en cache, plus d'allocation new[]
+        // par appel).
+        AppliquerStyleTrait(_linePart, epaisseur);
+        AppliquerStyleTrait(_linePart2, epaisseur);
+
+        // Jour entre la pastille et le trait (TextLineGap,
+        // coercé [0, 10000]) : 0 = trait d'un seul tenant.
+        double gap = TextLineGap;
+        bool hasText = !string.IsNullOrEmpty(Text);
+        // Deux segments seulement si le 2e segment et la
+        // pastille existent (D2) ; sinon trait plein largeur.
+        bool deuxSegments = hasText && gap > 0 && _linePart2 != null && _textBorder != null;
+
+        if (_rootGrid != null && _linePart != null)
         {
-            // Couleur du trait (v58, audit Bordure) : LineBrush,
-            // sinon BorderBrush héritée, sinon le gris standard.
-            seg.Stroke = LineBrush ?? BorderBrush ?? DefaultLineBrush;
-            seg.StrokeThickness = epaisseur;
-            if (motifPerso != null)
+            if (horizontal)
             {
-                seg.StrokeDashArray = motifPerso;
-                seg.StrokeDashCap = PenLineCap.Flat;
+                double y = _rootGrid.ActualHeight / 2;
+                if (!deuxSegments)
+                {
+                    _linePart.X1 = 0;
+                    _linePart.Y1 = y;
+                    _linePart.X2 = _rootGrid.ActualWidth;
+                    _linePart.Y2 = y;
+                    if (_linePart2 != null) _linePart2.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    // D8 : bords mesurés de la pastille
+                    // (TranslatePoint gardé), pas l'hypothèse
+                    // « pastille centrée » — un template qui
+                    // décentre la pastille recalait mal les
+                    // segments.
+                    Point coin = MesurerCoinPastille();
+                    double left = coin.X;
+                    double right = coin.X + _textBorder!.ActualWidth;
+                    _linePart.X1 = 0;
+                    _linePart.Y1 = y;
+                    _linePart.X2 = Math.Max(0, left - gap);
+                    _linePart.Y2 = y;
+                    _linePart2!.X1 = Math.Min(_rootGrid.ActualWidth, right + gap);
+                    _linePart2.Y1 = y;
+                    _linePart2.X2 = _rootGrid.ActualWidth;
+                    _linePart2.Y2 = y;
+                    _linePart2.Visibility = Visibility.Visible;
+                }
             }
             else
             {
-                switch (LineStyle)
+                double x = _rootGrid.ActualWidth / 2;
+                if (!deuxSegments)
                 {
-                    case DividerLineStyle.Dashed:
-                        seg.StrokeDashArray = DashedPattern;
-                        seg.StrokeDashCap = PenLineCap.Flat;
-                        break;
-                    case DividerLineStyle.Dotted:
-                        seg.StrokeDashArray = DottedPattern;
-                        // Capuchon rond + tiret de longueur 0 = des points
-                        // (diamètre = l'épaisseur du trait).
-                        seg.StrokeDashCap = PenLineCap.Round;
-                        break;
-                    default: // Solid
-                        seg.StrokeDashArray = null;
-                        seg.StrokeDashCap = PenLineCap.Flat;
-                        break;
+                    _linePart.X1 = x;
+                    _linePart.Y1 = 0;
+                    _linePart.X2 = x;
+                    _linePart.Y2 = _rootGrid.ActualHeight;
+                    if (_linePart2 != null) _linePart2.Visibility = Visibility.Collapsed;
+                }
+                else
+                {
+                    Point coin = MesurerCoinPastille();
+                    double top = coin.Y;
+                    double bottom = coin.Y + _textBorder!.ActualHeight;
+                    _linePart.X1 = x;
+                    _linePart.Y1 = 0;
+                    _linePart.X2 = x;
+                    _linePart.Y2 = Math.Max(0, top - gap);
+                    _linePart2!.X1 = x;
+                    _linePart2.Y1 = Math.Min(_rootGrid.ActualHeight, bottom + gap);
+                    _linePart2.X2 = x;
+                    _linePart2.Y2 = _rootGrid.ActualHeight;
+                    _linePart2.Visibility = Visibility.Visible;
                 }
             }
         }
 
-        // Jour entre la pastille et le trait (TextLineGap) : 0 par
-        // défaut (trait d'un seul tenant, comme avant), négatif = 0.
-        double gap = double.IsFinite(TextLineGap) ? Math.Max(0, TextLineGap) : 0;
-        bool hasText = !string.IsNullOrEmpty(Text);
-
-        if (horizontal)
+        // --- Le texte (pastille qui coupe le trait) ---
+        // Quand il n'y a pas de texte, on masque la pastille
+        // entière (bordure + texte), pas juste le texte.
+        if (_textBorder != null)
         {
-            double y = _rootGrid.ActualHeight / 2;
-            if (!hasText || gap <= 0)
+            _textBorder.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+            if (hasText)
             {
-                // Un seul tenant (pas de texte, ou pas de jour).
-                _linePart.X1 = 0;
-                _linePart.Y1 = y;
-                _linePart.X2 = _rootGrid.ActualWidth;
-                _linePart.Y2 = y;
-                _linePart2.Visibility = Visibility.Collapsed;
+                // TextBackground null = Background du contrôle
+                // (blanc par défaut). null + null = transparent.
+                _textBorder.Background = TextBackground ?? Background;
+                _textBorder.CornerRadius = EffectiveTextCornerRadius();
+                _textBorder.Padding = EffectiveTextPadding(horizontal);
             }
-            else
-            {
-                // Deux segments : la pastille est centrée, ses bords
-                // sont à (largeur - largeurPastille) / 2 et symétrique.
-                double pastilleW = _textBorder.ActualWidth;
-                double left = (_rootGrid.ActualWidth - pastilleW) / 2;
-                double right = left + pastilleW;
-                _linePart.X1 = 0;
-                _linePart.Y1 = y;
-                _linePart.X2 = Math.Max(0, left - gap);
-                _linePart.Y2 = y;
-                _linePart2.X1 = Math.Min(_rootGrid.ActualWidth, right + gap);
-                _linePart2.Y1 = y;
-                _linePart2.X2 = _rootGrid.ActualWidth;
-                _linePart2.Y2 = y;
-                _linePart2.Visibility = Visibility.Visible;
-            }
+        }
+        if (_textPart != null && hasText)
+        {
+            _textPart.Text = Text ?? string.Empty;
+            // TextForeground null = Foreground (suit le thème, X2).
+            _textPart.Foreground = TextForeground ?? Foreground;
+        }
+    }
+
+    // Couleur, épaisseur et motif d'un segment du trait
+    // (D2/D3) : segment absent = rien à poser.
+    private void AppliquerStyleTrait(Line? seg, double epaisseur)
+    {
+        if (seg == null) return;
+        // Couleur du trait (v58, audit Bordure) : LineBrush,
+        // sinon BorderBrush héritée, sinon le gris standard.
+        seg.Stroke = LineBrush ?? BorderBrush ?? DefaultLineBrush;
+        seg.StrokeThickness = epaisseur;
+        if (_motifPerso != null)
+        {
+            seg.StrokeDashArray = _motifPerso;
+            seg.StrokeDashCap = PenLineCap.Flat;
         }
         else
         {
-            double x = _rootGrid.ActualWidth / 2;
-            if (!hasText || gap <= 0)
+            switch (LineStyle)
             {
-                _linePart.X1 = x;
-                _linePart.Y1 = 0;
-                _linePart.X2 = x;
-                _linePart.Y2 = _rootGrid.ActualHeight;
-                _linePart2.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                double pastilleH = _textBorder.ActualHeight;
-                double top = (_rootGrid.ActualHeight - pastilleH) / 2;
-                double bottom = top + pastilleH;
-                _linePart.X1 = x;
-                _linePart.Y1 = 0;
-                _linePart.X2 = x;
-                _linePart.Y2 = Math.Max(0, top - gap);
-                _linePart2.X1 = x;
-                _linePart2.Y1 = Math.Min(_rootGrid.ActualHeight, bottom + gap);
-                _linePart2.X2 = x;
-                _linePart2.Y2 = _rootGrid.ActualHeight;
-                _linePart2.Visibility = Visibility.Visible;
+                case DividerLineStyle.Dashed:
+                    seg.StrokeDashArray = DashedPattern;
+                    seg.StrokeDashCap = PenLineCap.Flat;
+                    break;
+                case DividerLineStyle.Dotted:
+                    seg.StrokeDashArray = DottedPattern;
+                    // Capuchon rond + tiret de longueur 0 = des points
+                    // (diamètre = l'épaisseur du trait).
+                    seg.StrokeDashCap = PenLineCap.Round;
+                    break;
+                default: // Solid
+                    seg.StrokeDashArray = null;
+                    seg.StrokeDashCap = PenLineCap.Flat;
+                    break;
             }
         }
+    }
 
-        // --- Le texte (pastille qui coupe le trait) ---
-        // La pastille, c'est le Border textBorder autour du
-        // TextBlock (v38) : c'est lui qui porte le fond, les coins
-        // et la marge intérieure — un TextBlock n'a pas de
-        // CornerRadius. Quand il n'y a pas de texte, on masque la
-        // pastille entière (bordure + texte), pas juste le texte.
-        // (hasText est déjà défini plus haut, pour les segments.)
-        _textBorder.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
-        if (hasText)
+    // Coin haut-gauche mesuré de la pastille dans la grille
+    // racine (D8) : TranslatePoint quand les deux parties
+    // sont dans le même arbre et la mesure est finie, repli
+    // sur l'hypothèse centrée sinon (avant le premier
+    // layout, ActualWidth vaut 0 et TranslatePoint peut
+    // lever si l'arbre est transitoire).
+    private Point MesurerCoinPastille()
+    {
+        double largeur = _rootGrid!.ActualWidth;
+        double hauteur = _rootGrid.ActualHeight;
+        double pastilleW = _textBorder!.ActualWidth;
+        double pastilleH = _textBorder.ActualHeight;
+        Point repli = new((largeur - pastilleW) / 2, (hauteur - pastilleH) / 2);
+        try
         {
-            _textPart.Text = Text ?? string.Empty;
-            // TextForeground null = Foreground (noir par défaut).
-            _textPart.Foreground = TextForeground ?? Foreground;
-            // TextBackground null = Background du contrôle (blanc
-            // par défaut, posé dans le constructeur). null + null
-            // = transparent : le trait passerait derrière le texte.
-            _textBorder.Background = TextBackground ?? Background;
-            _textBorder.CornerRadius = EffectiveTextCornerRadius();
-            _textBorder.Padding = EffectiveTextPadding(horizontal);
+            Point mesure = _textBorder.TranslatePoint(new Point(0, 0), _rootGrid);
+            if (double.IsFinite(mesure.X) && double.IsFinite(mesure.Y)) return mesure;
         }
+        catch (InvalidOperationException)
+        {
+            // Arbre transitoire : repli centré ci-dessous.
+        }
+        return repli;
     }
 
     // Composante de marge assainie (v58, W8) : non finie -> 8,
@@ -852,7 +948,12 @@ public class DividerCustom : Separator
     private static DoubleCollection? TryParseLinePattern(string? pattern)
     {
         if (string.IsNullOrWhiteSpace(pattern)) return null;
-        string[] morceaux = pattern.Split(
+        // D3 (audit 2026-12-05) : entrée bornée — au plus
+        // 4096 caractères lus et 64 valeurs gardées, chacune
+        // bornée à [0, 10000]. Un motif hostile (« 1,1,1,... »
+        // sur 1 Mo) ne peut plus allouer un DashArray géant.
+        string source = pattern.Length > 4096 ? pattern[..4096] : pattern;
+        string[] morceaux = source.Split(
             new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries);
         DoubleCollection motif = new();
         foreach (string morceau in morceaux)
@@ -860,7 +961,8 @@ public class DividerCustom : Separator
             if (double.TryParse(morceau, NumberStyles.Float, CultureInfo.InvariantCulture, out double valeur)
                 && double.IsFinite(valeur))
             {
-                motif.Add(Math.Max(0, valeur));
+                motif.Add(Math.Clamp(valeur, 0, 10000));
+                if (motif.Count >= 64) break;
             }
         }
         return motif.Count > 0 ? motif : null;
@@ -890,8 +992,18 @@ public class DividerCustomAutomationPeer : SeparatorAutomationPeer
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        try { return base.GetNameCore(); }
-        catch { return AutomationProperties.GetName(Owner) ?? string.Empty; }
+        string nom;
+        try { nom = base.GetNameCore(); }
+        catch { nom = AutomationProperties.GetName(Owner) ?? string.Empty; }
+        // Texte du séparateur (audit UIA, équipe B) : un
+        // Divider Text="OU" entre deux boutons s'annonçait
+        // « séparateur » sans le OU — le TextBlock du
+        // template est hors vue Control (TextBlock de
+        // template). Le texte devient le nom quand aucun nom
+        // ni étiquette n'est posé.
+        if (string.IsNullOrEmpty(nom) && Owner is DividerCustom diviseur)
+            return diviseur.Text ?? string.Empty;
+        return nom;
     }
 
     /// <inheritdoc/>
@@ -899,5 +1011,36 @@ public class DividerCustomAutomationPeer : SeparatorAutomationPeer
     {
         try { return base.GetHelpTextCore(); }
         catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
+
+    // Orientation (audit UIA, équipe B) : le peer de base
+    // rend None (le Separator de base n'a pas
+    // d'orientation) — un Divider vertical était
+    // indiscernable d'un horizontal pour les clients UIA.
+    /// <inheritdoc/>
+    protected override AutomationOrientation GetOrientationCore() =>
+        Owner is DividerCustom diviseur && diviseur.Orientation == Controls.Orientation.Vertical
+            ? AutomationOrientation.Vertical
+            : AutomationOrientation.Horizontal;
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

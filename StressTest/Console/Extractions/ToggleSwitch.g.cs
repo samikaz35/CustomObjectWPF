@@ -1,6 +1,6 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ToggleSwitchCustom.cs:590 le 2026-12-05 — adaptations : verbatim sauf visibilité (ON = coché, null = OFF).
-// Extrait de ToggleSwitchCustom.cs:597 le 2026-12-05 — adaptations : verbatim sauf visibilité (rotation 180 : le bord ON change de côté, v58).
+// Extrait de ToggleSwitchCustom.cs:606 le 2026-12-05 — adaptations : verbatim sauf visibilité (ON = coché, null = OFF).
+// Extrait de ToggleSwitchCustom.cs:613 le 2026-12-05 — adaptations : verbatim sauf visibilité (rotation 180 : le bord ON change de côté, v58).
 
 #nullable enable
 

@@ -290,16 +290,215 @@ public static class TestsPastePolicy
 
     public static void Test_TailleInconnueEchecFerme()
     {
-        // Unicode présent mais illisible (-1), Text lisible : la
-        // taille effective (Unicode prime) est inconnue, le texte
-        // entier est refusé plutôt qu'accepté à l'aveugle.
+        // Audit B (2026-12-05) : chaque format texte est jugé
+        // sur sa propre taille. Unicode illisible (-1) mais
+        // Text lisible et borné : le Text survit seul (le
+        // TextEditor retombe sur Text quand Unicode rend null).
         PasteDecision d = Decider(Entree(unicode: -1, texte: 5));
-        Cadre.VerifierEgal(PasteAction.Reject, d.Action,
-            "Unicode illisible : texte refusé (échec fermé)");
-        Cadre.Verifier(d.TextRefusedTooLarge, "Unicode illisible : raison plafond/inconnu");
+        Cadre.VerifierEgal(PasteAction.PasteSanitized, d.Action,
+            "Unicode illisible + Text borné : assaini sur Text");
+        Cadre.Verifier(!d.KeepUnicodeText && d.KeepText && d.TextRefusedTooLarge,
+            "Unicode illisible : Unicode écarté, Text retenu, raison plafond/inconnu");
+        Cadre.VerifierEgal("Text", PastePolicy.PreferredFormat(d),
+            "Unicode illisible : format appliqué = Text");
+
+        PasteDecision seul = Decider(Entree(unicode: -1));
+        Cadre.VerifierEgal(PasteAction.Reject, seul.Action,
+            "Unicode illisible seul : refusé (échec fermé)");
 
         PasteDecision x = Decider(Entree(xaml: -1, unicode: 5), autorise: true);
         Cadre.Verifier(!x.KeepXaml && x.KeepUnicodeText,
             "XAML illisible (autorisé) : écarté, texte retenu");
+    }
+
+    public static void Test_TextesDivergents()
+    {
+        // Audit B : Unicode petit + Text géant divergents — le
+        // Text géant ne doit pas être retenu derrière Unicode.
+        PasteDecision d = Decider(Entree(
+            unicode: 5, texte: PastePolicy.MaxTextChars + 1L));
+        Cadre.Verifier(d.KeepUnicodeText && !d.KeepText && d.TextRefusedTooLarge,
+            "Unicode petit + Text géant : Text écarté");
+        Cadre.VerifierEgal(PasteAction.PasteSanitized, d.Action,
+            "Textes divergents : assaini");
+        Cadre.VerifierEgal("UnicodeText", PastePolicy.PreferredFormat(d),
+            "Textes divergents : Unicode appliqué");
+
+        // Inverse : Unicode géant + Text petit — le Text petit
+        // survit (avant l'audit B, tout le texte était refusé).
+        PasteDecision r = Decider(Entree(
+            unicode: PastePolicy.MaxTextChars + 1L, texte: 5));
+        Cadre.Verifier(!r.KeepUnicodeText && r.KeepText,
+            "Unicode géant + Text petit : Text retenu");
+        Cadre.VerifierEgal("Text", PastePolicy.PreferredFormat(r),
+            "Unicode géant : repli Text");
+    }
+
+    public static void Test_RepliRisque()
+    {
+        // PasteContentData revient à l'objet source quand le
+        // format appliqué échoue : un format refusé après le
+        // format préféré dans la chaîne XamlPackage > Xaml >
+        // RTF > Unicode > Text peut ressusciter.
+        PasteInput rtfEtTexteGeant = Entree(
+            rtf: 1000, unicode: PastePolicy.MaxTextChars + 1L);
+        Cadre.Verifier(
+            PastePolicy.RepliRisque(rtfEtTexteGeant, Decider(rtfEtTexteGeant)),
+            "RTF retenu + texte géant refusé : repli risqué");
+
+        PasteInput rtfEtTexte = Entree(rtf: 1000, unicode: 5);
+        Cadre.Verifier(
+            !PastePolicy.RepliRisque(rtfEtTexte, Decider(rtfEtTexte)),
+            "RTF + texte bornés : repli sûr (formats retenus)");
+
+        PasteInput xamlEtRtfGeant = Entree(
+            xaml: 120, rtf: PastePolicy.MaxRtfChars + 1L, unicode: 5);
+        Cadre.Verifier(
+            PastePolicy.RepliRisque(xamlEtRtfGeant, Decider(xamlEtRtfGeant, true)),
+            "Xaml retenu + RTF géant refusé (autorisé) : repli risqué");
+
+        PasteInput paquetEtXamlGeant = Entree(
+            paquet: 4096, xaml: PastePolicy.MaxXamlChars + 1L, unicode: 5);
+        Cadre.Verifier(
+            PastePolicy.RepliRisque(paquetEtXamlGeant, Decider(paquetEtXamlGeant, true)),
+            "Paquet retenu + Xaml géant refusé (autorisé) : repli risqué");
+
+        PasteInput texteSeul = Entree(unicode: 5, xaml: 120);
+        Cadre.Verifier(
+            !PastePolicy.RepliRisque(texteSeul, Decider(texteSeul)),
+            "Texte appliqué : aucun repli au-delà de Text");
+
+        PasteInput rtfGeantTexte = Entree(
+            rtf: PastePolicy.MaxRtfChars + 1L, unicode: 5);
+        Cadre.Verifier(
+            !PastePolicy.RepliRisque(rtfGeantTexte, Decider(rtfGeantTexte)),
+            "RTF géant écarté, texte appliqué : repli sûr");
+    }
+
+    public static void Test_RtfIncludePicture()
+    {
+        Cadre.Verifier(PastePolicy.RtfContientIncludePicture(
+            @"{\rtf1 {\field{\*\fldinst INCLUDEPICTURE ""http://exemple.invalid/x.png""}{\fldrslt {\pict\pngblip 89504E47}}}}"),
+            "INCLUDEPICTURE clair : détecté");
+        Cadre.Verifier(PastePolicy.RtfContientIncludePicture(
+            @"{\rtf1 {\field{\*\fldinst \'49NCLUDEPICTURE ""http://exemple.invalid/x.png""}}}"),
+            "INCLUDEPICTURE avec \'49 : détecté après décodage");
+        Cadre.Verifier(PastePolicy.RtfContientIncludePicture(
+            @"{\rtf1 {\field{\*\fldinst \uc0\u73NCLUDEPICTURE ""http://exemple.invalid/x.png""}}}"),
+            "INCLUDEPICTURE avec \\uc0\\u73 : détecté après décodage");
+        Cadre.Verifier(PastePolicy.RtfContientIncludePicture(
+            @"{\rtf1 {\field{\*\fldinst INCL{\b UDE}PICTURE ""http://exemple.invalid/x.png""}}}"),
+            "INCLUDEPICTURE coupé par un groupe : détecté après normalisation");
+        Cadre.Verifier(!PastePolicy.RtfContientIncludePicture(
+            @"{\rtf1 {\field{\*\fldinst HYPERLINK ""http://exemple.invalid/""}{\fldrslt lien}}}"),
+            "HYPERLINK seul : non détecté");
+        Cadre.Verifier(!PastePolicy.RtfContientIncludePicture(
+            @"{\rtf1 texte ordinaire}"),
+            "RTF ordinaire : non détecté");
+    }
+
+    private static string RtfPict(string format, string hex)
+        => @"{\rtf1 {\pict\" + format + " " + hex + "}}";
+
+    private static string HexPng(int largeur, int hauteur)
+    {
+        var octets = new System.Collections.Generic.List<byte>
+        {
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R'
+        };
+        foreach (int v in new[] { largeur, hauteur })
+        {
+            octets.Add((byte)(v >> 24));
+            octets.Add((byte)(v >> 16));
+            octets.Add((byte)(v >> 8));
+            octets.Add((byte)v);
+        }
+        return Convert.ToHexString(octets.ToArray());
+    }
+
+    public static void Test_RtfImagesPlafond()
+    {
+        Cadre.Verifier(PastePolicy.RtfImagesDansPlafond(RtfPict("pngblip", HexPng(100, 100))),
+            "PNG 100x100 : dans le plafond");
+        Cadre.Verifier(!PastePolicy.RtfImagesDansPlafond(RtfPict("pngblip", HexPng(50000, 50000))),
+            "PNG 50000x50000 (bombe) : refusé");
+        Cadre.Verifier(!PastePolicy.RtfImagesDansPlafond(RtfPict("pngblip", "00112233")),
+            "PNG en-tête illisible : refusé (échec fermé)");
+
+        // JPEG minimal : SOI + SOF0 4000x4000 = plafond exact.
+        string jpeg = "FFD8FFC00011080FA00FA003012200021101031101";
+        Cadre.Verifier(PastePolicy.RtfImagesDansPlafond(RtfPict("jpegblip", jpeg)),
+            "JPEG 4000x4000 : dans le plafond");
+        string jpegGeant = "FFD8FFC00011081388138803012200021101031101";
+        Cadre.Verifier(!PastePolicy.RtfImagesDansPlafond(RtfPict("jpegblip", jpegGeant)),
+            "JPEG 5000x5000 : refusé");
+
+        // WMF placeable 100x100 twips à 1440/inch ≈ 7x7 DIP.
+        string wmf = "D7CDC69A00000000000064006400A0050000000000000000";
+        Cadre.Verifier(PastePolicy.RtfImagesDansPlafond(RtfPict("wmetafile8", wmf)),
+            "WMF placeable petit : dans le plafond");
+        Cadre.Verifier(!PastePolicy.RtfImagesDansPlafond(RtfPict("wmetafile8", "0100090000030000")),
+            "WMF non placeable : refusé (échec fermé)");
+
+        // Cumul : deux PNG 4000x4000 dépassent le plafond.
+        string deux = @"{\rtf1 {\pict\pngblip " + HexPng(4000, 4000)
+            + @"}{\pict\pngblip " + HexPng(4000, 4000) + "}}";
+        Cadre.Verifier(!PastePolicy.RtfImagesDansPlafond(deux),
+            "Deux PNG au plafond : cumul refusé");
+
+        // shppict (redondant Word) filtré par le convertisseur :
+        // son image géante ne compte pas, le nonshppict petit oui.
+        string word = @"{\rtf1 {\*\shppict{\pict\pngblip " + HexPng(50000, 50000)
+            + @"}}{\nonshppict{\pict\pngblip " + HexPng(10, 10) + "}}}";
+        Cadre.Verifier(PastePolicy.RtfImagesDansPlafond(word),
+            "shppict géant filtré + nonshppict petit : accepté");
+
+        // DIB (décision D2, 2026-12-05) : BITMAPINFOHEADER
+        // 100x100 accepté, 5000x5000 refusé.
+        string dib = "2800000064000000640000000100";
+        Cadre.Verifier(PastePolicy.RtfImagesDansPlafond(RtfPict("dibitmap0", dib)),
+            "DIB 100x100 : dans le plafond");
+        string dibGeant = "2800000088130000881300000100";
+        Cadre.Verifier(!PastePolicy.RtfImagesDansPlafond(RtfPict("dibitmap0", dibGeant)),
+            "DIB 5000x5000 : refusé");
+
+        // EMF : rclFrame 10000x10000 (0,01 mm) = 100 mm
+        // ≈ 378 DIP de côté, accepté ; cadre géant refusé.
+        string emf = "010000005800000000000000000000006400000064000000"
+            + "00000000000000001027000010270000";
+        Cadre.Verifier(PastePolicy.RtfImagesDansPlafond(RtfPict("emfblip", emf)),
+            "EMF 100 mm : dans le plafond");
+        string emfGeant = "010000005800000000000000000000006400000064000000"
+            + "000000000000000040420F0040420F00";
+        Cadre.Verifier(!PastePolicy.RtfImagesDansPlafond(RtfPict("emfblip", emfGeant)),
+            "EMF géant : refusé");
+
+        // \pict sans format explicite : métafichier par
+        // défaut RTF — placeable petit accepté, non
+        // placeable refusé (échec fermé, aucun contournement).
+        Cadre.Verifier(PastePolicy.RtfImagesDansPlafond(RtfPict("", wmf)),
+            "pict sans format, WMF placeable : dans le plafond");
+        Cadre.Verifier(!PastePolicy.RtfImagesDansPlafond(RtfPict("", "0100090000030000")),
+            "pict sans format, non placeable : refusé (échec fermé)");
+
+        Cadre.Verifier(PastePolicy.RtfImagesDansPlafond(@"{\rtf1 sans image}"),
+            "RTF sans image : accepté");
+    }
+
+    public static void Test_RtfClampDimensions()
+    {
+        string clamp = PastePolicy.ClamperDimensionsRtf(
+            @"{\rtf1 {\pict\pngblip\picwgoal999999\pichgoal1200\picscalex500\picscaley100 89504E47}}");
+        Cadre.Verifier(clamp.Contains(@"\picwgoal60000"), "picwgoal borné à 60000 twips");
+        Cadre.Verifier(clamp.Contains(@"\pichgoal1200"), "pichgoal borné laissé tel quel");
+        Cadre.Verifier(clamp.Contains(@"\picscalex100"), "picscalex borné à 100");
+        Cadre.Verifier(clamp.Contains("89504E47"), "Données image intactes");
+
+        // \bin : les octets binaires ne sont jamais réécrits.
+        string bin = PastePolicy.ClamperDimensionsRtf(
+            "{\\rtf1 {\\pict\\pngblip\\bin4 \\picwgoal999999}}");
+        Cadre.Verifier(bin.Contains("\\picwgoal999999"),
+            "Octets \\bin recopiés tels quels");
     }
 }

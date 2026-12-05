@@ -70,7 +70,13 @@ public static class TestsFilePicker
         Cadre.VerifierEgal("fichier avec espaces et émoji 🎉.txt",
             FilePickerDialogue.NomFichierPropose(@"C:\dossier\fichier avec espaces et émoji 🎉.txt"), "espaces et unicode");
         // Nom réservé : proposé, le dialogue Windows refuse à la confirmation.
-        Cadre.VerifierEgal("CON", FilePickerDialogue.NomFichierPropose(@"C:\dossier\CON"), "nom réservé proposé");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.NomFichierPropose(@"C:\dossier\CON"), "nom réservé CON -> non proposé (audit v59)");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.NomFichierPropose(@"C:\dossier\con.txt"), "nom réservé CON.txt (casse) -> non proposé (audit v59)");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.NomFichierPropose(@"C:\dossier\COM1"), "nom réservé COM1 -> non proposé (audit v59)");
+        Cadre.VerifierEgal("CONSOLE.txt", FilePickerDialogue.NomFichierPropose(@"C:\dossier\CONSOLE.txt"), "CONSOLE.txt n'est pas réservé");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.NomFichierPropose(@"C:\dossier\fichier.txt."), "point final -> non proposé (audit v59)");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.NomFichierPropose(@"C:\dossier\fichier.txt "), "espace final -> non proposé (audit v59)");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.NomFichierPropose(@"C:\dossier\..."), "points seuls -> non proposé (audit v59)");
         Cadre.VerifierEgal<string?>(null, FilePickerDialogue.NomFichierPropose(null), "null -> non proposé");
         Cadre.VerifierEgal<string?>(null, FilePickerDialogue.NomFichierPropose(""), "vide -> non proposé");
         Cadre.VerifierEgal<string?>(null, FilePickerDialogue.NomFichierPropose(@"C:\dossier\"), "dossier seul -> non proposé");
@@ -101,6 +107,10 @@ public static class TestsFilePicker
         Cadre.VerifierEgal<string?>(null, FilePickerDialogue.DossierDerive(@"\\serveur\partage\f.txt"), "UNC -> non posé");
         Cadre.VerifierEgal<string?>(null, FilePickerDialogue.DossierDerive("//serveur/partage/f.txt"), "UNC / -> non posé");
         Cadre.VerifierEgal<string?>(null, FilePickerDialogue.DossierDerive(@"\\?\C:\dossier\f.txt"), @"préfixe \\?\ -> non posé (prudence)");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.DossierDerive(@"\/serveur\partage\f.txt"), @"UNC séparateurs mixtes \/ -> non posé (audit v59)");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.DossierDerive(@"/\serveur/partage/f.txt"), @"UNC séparateurs mixtes /\ -> non posé (audit v59)");
+        Cadre.VerifierEgal(@"C:\", FilePickerDialogue.DossierDerive(@"C:\\fichier.txt"), "séparateurs doublés à la racine -> C:\\ (audit v59)");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.DossierDerive(@"C:\dossier<interdit>\f.txt"), "dossier à caractères interdits -> non posé (audit v59)");
         Cadre.VerifierEgal<string?>(null,
             FilePickerDialogue.DossierDerive(@"C:\" + new string('a', FilePickerDialogue.MaxLongueurChemin) + @"\f.txt"),
             "chemin géant -> non posé");
@@ -111,6 +121,9 @@ public static class TestsFilePicker
         Cadre.VerifierEgal(@"C:\dossier", FilePickerDialogue.DossierExpliciteAPoser(@"C:\dossier"), "explicite local");
         // Réseau explicite : honoré (choix de l'app hôte, décision lot 2).
         Cadre.VerifierEgal(@"\\serveur\partage", FilePickerDialogue.DossierExpliciteAPoser(@"\\serveur\partage"), "explicite UNC honoré");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.DossierExpliciteAPoser(@"C:\dossier<interdit>"), "explicite à caractères interdits -> non posé (audit v59)");
+        Cadre.VerifierEgal<string?>(null, FilePickerDialogue.DossierExpliciteAPoser("C:\\dossier\u0007"), "explicite à contrôle -> non posé (audit v59)");
+        Cadre.VerifierEgal(@"\\?\C:\dossier", FilePickerDialogue.DossierExpliciteAPoser(@"\\?\C:\dossier"), @"préfixe \\?\ explicite honoré (audit v59)");
         Cadre.VerifierEgal<string?>(null, FilePickerDialogue.DossierExpliciteAPoser(null), "null -> non posé");
         Cadre.VerifierEgal<string?>(null, FilePickerDialogue.DossierExpliciteAPoser("   "), "blanc -> non posé (dérivation ensuite)");
         Cadre.VerifierEgal<string?>(null,

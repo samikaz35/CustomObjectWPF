@@ -149,7 +149,7 @@ namespace Vitrine
             Ajouter("TextBoxCustom", "Watermark", "WatermarkColor", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowClearButton", "ClearIconColor", "ClearIconHoverBackground", "ClearIcon", "ClearIconHoverColor", "InputMask", "IsValid", "ErrorMessage", "ErrorBorderBrush", "ErrorBorderThickness", "ErrorForeground", "ShowErrorMessage", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("PasswordBoxCustom", "Watermark", "WatermarkColor", "PasswordChar", "MaxLength", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "CustomRegex", "IsValid", "IsRegexValid", "RegexError");
             Ajouter("PasswordRevealCustom", "IsPasswordRevealed", "RevealOnHover", "Watermark", "WatermarkColor", "PasswordChar", "EyeColor", "EyeHoverColor", "EyeWidth", "RevealImage", "HideImage", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "MaxLength", "ShowPasswordStrength", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "MinimumStrength", "IsStrongEnough", "CustomRegex", "IsValid", "IsRegexValid", "RegexError");
-            Ajouter("SearchBoxCustom", "Watermark", "WatermarkColor", "IconColor", "ClearIconColor", "IconHoverColor", "ClearIconHoverColor", "SearchIconHoverBackground", "ClearIconHoverBackground", "SearchIcon", "ClearIcon", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SearchIconClicked", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "MaxDropDownHeight", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "SuggestionChosen", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
+            Ajouter("SearchBoxCustom", "Watermark", "WatermarkColor", "IconColor", "ClearIconColor", "IconHoverColor", "ClearIconHoverColor", "SearchIconHoverBackground", "ClearIconHoverBackground", "SearchIcon", "ClearIcon", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SearchIconClicked", "ItemsSource", "DisplayMemberPath", "FilterMode", "MaxSuggestions", "IsDropDownOpen", "MaxDropDownHeight", "SuggestionBackground", "SuggestionForeground", "SelectedSuggestionBackground", "SelectedSuggestionForeground", "DropDownOpened", "DropDownClosed", "SuggestionChosen", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "DropdownBackground", "DropdownBorderBrush", "DropdownBorderThickness", "DropdownCornerRadius", "SuggestionHoverBackground", "SuggestionHoverForeground", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground");
             Ajouter("NumericUpDownCustom", "Value", "Minimum", "Maximum", "Increment", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "Format", "Symbols", "ShowUpDownButtons", "IsMouseWheelEnabled", "ShowButtonsOnHover", "Prefix", "Suffix", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("ComboBoxCustom", "Text", "SelectedIndex", "SelectedValue", "SelectedValuePath", "ItemsSource", "IsDropDownOpen", "IsEditable", "Placeholder", "PlaceholderColor", "DisplayMemberPath", "MaxDropDownHeight", "CornerRadius", "FocusedBorderBrush", "Neon", "NeonColor", "NeonRadius", "SelectedItem", "SelectedItemBackground", "SelectedItemForeground", "SelectedItemBorderBrush", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
             Ajouter("RadioButtonCustom", "GroupName", "CheckColor", "BoxSize", "BoxSpacing", "Neon", "BorderHover", "HoverBackground", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground");
@@ -222,6 +222,9 @@ namespace Vitrine
         private int _autoJournalOuvertures;
         private int _autoJournalFermetures;
         private string _autoJournalDernier = string.Empty;
+        private int _searchJournalOuvertures;
+        private int _searchJournalFermetures;
+        private string _searchJournalDernier = string.Empty;
         private int _timeJournalOuvertures;
         private int _timeJournalFermetures;
         private string _timeJournalDernier = string.Empty;
@@ -403,7 +406,7 @@ namespace Vitrine
                      TrackCornerRadius=""1000"" ThumbCornerRadius=""1000"" CornerRadius=""6""
                      ValueTooltip=""True"" ValueTooltipFormat=""0.##"" ValueTooltipBackground=""#FF333333"" ValueTooltipForeground=""White""
                      BadgeText=""3"" BadgePosition=""TopRight"" BadgeBackground=""#FFE53935"" BadgeForeground=""White""
-                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" DragCompleted=""MonSlider_DragCompleted"" />";
+                     Neon=""True"" NeonColor=""Cyan"" NeonRadius=""20"" IsMoveToPointEnabled=""True"" DragCompleted=""MonSlider_DragCompleted"" />";
                     codeCS_SliderCustom.Text = "var curseur = new SliderCustom();\ncurseur.Minimum = 0;\ncurseur.Maximum = 100;\ncurseur.Value = 30;\ncurseur.ValueChanged += (s, e) => AfficherValeur(e.NewValue); curseur.DragCompleted += (s, e) => Sauvegarder(curseur.Value); // une fois, au relâchement (e.Canceled = annulé)\nslider.CornerRadius = new CornerRadius(6); // piste + pastille (v58) ; null = réglages fins\n";
                     break;
                 case "ListBoxCustom":
@@ -439,8 +442,8 @@ champ.TextChanged += (s, e) => VerifierChamp(champ.IsValid);";
                     codeCS_PasswordRevealCustom.Text = "var mdp = new PasswordRevealCustom();\nmdp.Password = \"secret\";\nmdp.IsPasswordRevealed = false;\nmdp.ShowPasswordStrength = true;\nPasswordStrength force = mdp.Strength; // Weak, Fair, Good ou Strong\n// La force est lisible même si la barre est cachée (ShowPasswordStrength = faux) :\nif (mdp.Strength >= PasswordStrength.Strong) { /* mot de passe accepté */ }\nmdp.MinimumStrength = PasswordStrength.Good;\nbool assezFort = mdp.IsStrongEnough; // la force atteint le niveau exigé ?\nmdp.CustomRegex = \"(?=.*[A-Z])(?=.*\\\\d).{10,}\";\nbool valide = mdp.IsValid; // le mot de passe matche ton regex ?\nbool regexOk = mdp.IsRegexValid; // ton regex est légit ?\nstring? erreur = mdp.RegexError; // pourquoi il ne l'est pas\nmdp.PasswordChanged += (s, e) => VerifierMotDePasse(mdp.Password);\nusing var securise = mdp.SecurePassword; // copie défensive, à toi de la disposer\nmdp.Clear(); // vide les deux champs internes";
                     break;
                 case "SearchBoxCustom":
-                    code_SearchBoxCustom.Text = "<SearchBoxCustom Text=\"\" Watermark=\"Rechercher...\" WatermarkColor=\"#FF808080\"\n                        IconColor=\"Black\" IconHoverColor=\"DarkBlue\" ClearIconColor=\"Red\"\n                        ClearIconHoverColor=\"DarkRed\" SearchIconHoverBackground=\"LightBlue\"\n                        ClearIconHoverBackground=\"LightCoral\" SearchIcon=\"Images/loupe.png\"\n                        ClearIcon=\"Images/x.png\" CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                        Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                        ItemsSource=\"{Binding Documents}\" DisplayMemberPath=\"Nom\" FilterMode=\"Contains\"\n                        MaxSuggestions=\"5\" MaxDropDownHeight=\"200\" IsDropDownOpen=\"False\"\n                        SuggestionBackground=\"White\" SuggestionForeground=\"Black\"\n                        SelectedSuggestionBackground=\"#FF00D1FF\" SelectedSuggestionForeground=\"Black\"\n                        DropdownBackground=\"LightYellow\" DropdownBorderBrush=\"Red\"\n                        DropdownBorderThickness=\"3\" DropdownCornerRadius=\"0\"\n                        SuggestionHoverBackground=\"Orange\" SuggestionHoverForeground=\"DarkRed\"\n                        ScrollBarThumbBrush=\"#FFC8C8C8\" ScrollBarTrackBrush=\"#FFF0F0F0\" ScrollBarHoverBrush=\"#FFA8A8A8\" ScrollBarPressedBrush=\"#FF808080\"\n                        ScrollBarWidth=\"12\" ScrollBarCornerRadius=\"6\" ScrollBarOpacity=\"1\" ShowArrowButtons=\"False\"\n                        ScrollBarTrackCornerRadius=\"6\" ScrollBarArrowBackground=\"Transparent\" ScrollBarArrowHoverBackground=\"#FFA8A8A8\" ScrollBarArrowForeground=\"#FFC8C8C8\"\n                        BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                        Search=\"Recherche_Search\" SearchIconClicked=\"Recherche_SearchIconClicked\"\n                        SuggestionChosen=\"Recherche_SuggestionChosen\" />";
-                    codeCS_SearchBoxCustom.Text = "var recherche = new SearchBoxCustom();\nrecherche.Watermark = \"Rechercher...\";\nrecherche.ItemsSource = new[] { \"Rapport.docx\", \"Budget.xlsx\" };\nrecherche.Search += (s, e) => LancerRecherche(recherche.Text);\nrecherche.SearchIconClicked += (s, e) => LancerRecherche(recherche.Text);\nrecherche.SuggestionChosen += (s, e) => LancerRecherche(e.Suggestion?.ToString() ?? \"\");";
+                    code_SearchBoxCustom.Text = "<SearchBoxCustom Text=\"\" Watermark=\"Rechercher...\" WatermarkColor=\"#FF808080\"\n                        IconColor=\"Black\" IconHoverColor=\"DarkBlue\" ClearIconColor=\"Red\"\n                        ClearIconHoverColor=\"DarkRed\" SearchIconHoverBackground=\"LightBlue\"\n                        ClearIconHoverBackground=\"LightCoral\" SearchIcon=\"Images/loupe.png\"\n                        ClearIcon=\"Images/x.png\" CornerRadius=\"10\" FocusedBorderBrush=\"DarkBlue\"\n                        Neon=\"True\" NeonColor=\"Cyan\" NeonRadius=\"20\"\n                        ItemsSource=\"{Binding Documents}\" DisplayMemberPath=\"Nom\" FilterMode=\"Contains\"\n                        MaxSuggestions=\"5\" MaxDropDownHeight=\"200\" IsDropDownOpen=\"False\"\n                        SuggestionBackground=\"White\" SuggestionForeground=\"Black\"\n                        SelectedSuggestionBackground=\"#FF00D1FF\" SelectedSuggestionForeground=\"Black\"\n                        DropdownBackground=\"LightYellow\" DropdownBorderBrush=\"Red\"\n                        DropdownBorderThickness=\"3\" DropdownCornerRadius=\"0\"\n                        SuggestionHoverBackground=\"Orange\" SuggestionHoverForeground=\"DarkRed\"\n                        ScrollBarThumbBrush=\"#FFC8C8C8\" ScrollBarTrackBrush=\"#FFF0F0F0\" ScrollBarHoverBrush=\"#FFA8A8A8\" ScrollBarPressedBrush=\"#FF808080\"\n                        ScrollBarWidth=\"12\" ScrollBarCornerRadius=\"6\" ScrollBarOpacity=\"1\" ShowArrowButtons=\"False\"\n                        ScrollBarTrackCornerRadius=\"6\" ScrollBarArrowBackground=\"Transparent\" ScrollBarArrowHoverBackground=\"#FFA8A8A8\" ScrollBarArrowForeground=\"#FFC8C8C8\"\n                        BadgeText=\"3\" BadgePosition=\"TopRight\" BadgeBackground=\"#FFE53935\" BadgeForeground=\"White\"\n                        Search=\"Recherche_Search\" SearchIconClicked=\"Recherche_SearchIconClicked\"\n                        SuggestionChosen=\"Recherche_SuggestionChosen\" DropDownOpened=\"Recherche_DropDownOpened\" DropDownClosed=\"Recherche_DropDownClosed\" />";
+                    codeCS_SearchBoxCustom.Text = "var recherche = new SearchBoxCustom();\nrecherche.Watermark = \"Rechercher...\";\nrecherche.ItemsSource = new[] { \"Rapport.docx\", \"Budget.xlsx\" };\nrecherche.Search += (s, e) => LancerRecherche(recherche.Text);\nrecherche.SearchIconClicked += (s, e) => LancerRecherche(recherche.Text);\nrecherche.SuggestionChosen += (s, e) => LancerRecherche(e.Suggestion?.ToString() ?? \"\");\nrecherche.DropDownOpened += (s, e) => Journal(\"\"); // liste ouverte (v59)\nrecherche.DropDownClosed += (s, e) => ValiderRecherche(recherche.Text); // valider à la fermeture (v59)";
                     break;
                 case "NumericUpDownCustom":
                     code_NumericUpDownCustom.Text = @"<NumericUpDownCustom Value=""{Binding Quantite}"" Minimum=""0"" Maximum=""100"" Increment=""1"" Format=""C2""
@@ -898,6 +901,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             searchAutoDemo.ItemsSource = _documents;
             searchAutoFiltreDemo.ItemsSource = _documents;
             searchAutoChoixDemo.ItemsSource = _documents;
+            searchJournalDemo.ItemsSource = _documents;
             lstResultatsAuto.ItemsSource = _documents;
         }
 
@@ -3706,6 +3710,26 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             txtAutoJournal.Text = string.Format("Ouvertures : {0} · Fermetures : {1} — dernier : {2}", _autoJournalOuvertures, _autoJournalFermetures, _autoJournalDernier);
         }
 
+        private void SearchJournalDemo_DropDownOpened(object sender, RoutedEventArgs e)
+        {
+            _searchJournalOuvertures++;
+            _searchJournalDernier = "DropDownOpened";
+            ActualiserSearchJournal();
+        }
+
+        private void SearchJournalDemo_DropDownClosed(object sender, RoutedEventArgs e)
+        {
+            _searchJournalFermetures++;
+            _searchJournalDernier = "DropDownClosed";
+            ActualiserSearchJournal();
+        }
+
+        private void ActualiserSearchJournal()
+        {
+            if (txtSearchJournal == null || _searchJournalOuvertures + _searchJournalFermetures == 0) return;
+            txtSearchJournal.Text = string.Format("Ouvertures : {0} · Fermetures : {1} — dernier : {2}", _searchJournalOuvertures, _searchJournalFermetures, _searchJournalDernier);
+        }
+
         private void TimeJournalDemo_DropDownOpened(object sender, RoutedEventArgs e)
         {
             _timeJournalOuvertures++;
@@ -4044,8 +4068,8 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
         // Les listes ne sont plus ouvertes par défaut
         // dans la vitrine (c'était chiant), on les ouvre à la demande.
         // Le Tag du bouton = le nom du contrôle à ouvrir (ComboBox,
-        // AutoCompleteBox, TimePicker ou ColorPicker : tous ont
-        // IsDropDownOpen).
+        // AutoCompleteBox, SearchBox, TimePicker ou ColorPicker :
+        // tous ont IsDropDownOpen).
         private void OuvrirListe_Click(object sender, RoutedEventArgs e)
         {
             if (sender is not Button bouton || bouton.Tag is not string nom) return;
@@ -4053,6 +4077,7 @@ using (SilentUpdate.Begin()) { monTexte.Text = ""Chargé sans événement.""; } 
             {
                 case ComboBoxCustom combo: combo.IsDropDownOpen = true; break;
                 case AutoCompleteBoxCustom auto: auto.IsDropDownOpen = true; break;
+                case SearchBoxCustom recherche: recherche.IsDropDownOpen = true; break;
                 case TimePickerCustom heure: heure.IsDropDownOpen = true; break;
                 case ColorPickerCustom couleurs: couleurs.IsDropDownOpen = true; break;
             }

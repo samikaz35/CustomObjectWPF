@@ -67,12 +67,26 @@
                          (échec designer XDG0066). -->
                     <ControlTemplate.Resources>
                         <ControlTemplate x:Key="RangeSliderThumbTemplate" TargetType="Thumb">
-                            <Border Background="{Binding ThumbBrush, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
-                                    BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
-                                    BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
-                                    CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
-                                    Width="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
-                                    Height="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"/>
+                            <Grid>
+                                <!-- Halo de focus clavier (décision Samuel, 2026-12-05) :
+                                     anneau FillBrush autour de la pastille focalisée,
+                                     visible seulement IsKeyboardFocused. -->
+                                <Border x:Name="FocusHalo" Margin="-3" BorderThickness="2"
+                                        BorderBrush="{Binding FillBrush, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                        CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                        Visibility="Collapsed" IsHitTestVisible="False"/>
+                                <Border Background="{Binding ThumbBrush, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                        BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                        BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                        CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                        Width="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
+                                        Height="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"/>
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="FocusHalo" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
                         </ControlTemplate>
                     </ControlTemplate.Resources>
                     <Grid x:Name="PART_RangeGrid" Background="Transparent"
@@ -99,10 +113,10 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{TemplateBinding CornerRadius}"/>
-                        <Thumb x:Name="PART_LowerThumb" Template="{StaticResource RangeSliderThumbTemplate}" Focusable="False"
+                        <Thumb x:Name="PART_LowerThumb" Template="{StaticResource RangeSliderThumbTemplate}" Focusable="True" IsTabStop="True"
                                Width="{TemplateBinding ThumbSize}" Height="{TemplateBinding ThumbSize}"
                                HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                        <Thumb x:Name="PART_UpperThumb" Template="{StaticResource RangeSliderThumbTemplate}" Focusable="False"
+                        <Thumb x:Name="PART_UpperThumb" Template="{StaticResource RangeSliderThumbTemplate}" Focusable="True" IsTabStop="True"
                                Width="{TemplateBinding ThumbSize}" Height="{TemplateBinding ThumbSize}"
                                HorizontalAlignment="Left" VerticalAlignment="Center"/>
                         <!-- Label des valeurs (v53) : sous le slider, centré, caché

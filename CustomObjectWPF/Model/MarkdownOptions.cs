@@ -47,6 +47,21 @@ public sealed class MarkdownOptions
     public int MaxBlocks { get; set; } = 10_000;
 
     /// <summary>
+    /// Nombre maximal d'éléments inline (textes, codes, gras,
+    /// italiques, liens) et d'éléments de liste produits dans
+    /// tout le document. MaxBlocks borne les blocs, pas leur
+    /// contenu : sans ce budget, un paragraphe ou une liste
+    /// unique produirait des centaines de milliers d'inlines
+    /// (autant d'objets WPF au rendu). Au-delà du budget, le
+    /// texte restant est émis en texte brut sans formatage,
+    /// les éléments de liste excédentaires sont abandonnés,
+    /// et <see cref="MarkdownDocument.Truncated"/> vaut vrai.
+    /// Zéro ou négatif = illimité (à réserver aux entrées de
+    /// confiance). Défaut : 100 000.
+    /// </summary>
+    public int MaxInlines { get; set; } = 100_000;
+
+    /// <summary>
     /// Profondeur maximale d'imbrication gras/italique : 1
     /// autorise un niveau d'emphase, 2 autorise par exemple un
     /// italique dans un gras. À la profondeur maximale, les

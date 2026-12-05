@@ -1,23 +1,23 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de TagBoxCustom.cs:1092 le 2026-12-05 — adaptations : plafonds de sécurité (v59, lot 2C : tag 1024, lot 1000 ajouts / 10000 morceaux, total 5000 ; lot 3B : refusés 100000), verbatim.
-// Extrait de TagBoxCustom.cs:1122 le 2026-12-05 — adaptations : verbatim (miroir de présence O(1), v59 lot 2C).
-// Extrait de TagBoxCustom.cs:1135 le 2026-12-05 — adaptations : verbatim.
-// Extrait de TagBoxCustom.cs:1142 le 2026-12-05 — adaptations : verbatim.
-// Extrait de TagBoxCustom.cs:1154 le 2026-12-05 — adaptations : verbatim (présence O(1) + filet de resynchronisation).
-// Extrait de TagBoxCustom.cs:1170 le 2026-12-05 — adaptations : verbatim sauf visibilité (rognage par indices + longueur max, v59 lots 2C/3B : aucun candidat géant matérialisé).
-// Extrait de TagBoxCustom.cs:1186 le 2026-12-05 — adaptations : verbatim sauf visibilité (MaxTags borné au plafond total).
-// Extrait de TagBoxCustom.cs:1195 le 2026-12-05 — adaptations : verbatim sauf visibilité (plages des morceaux sans matérialisation, v59 lot 3B : bornage avant allocation).
-// Extrait de TagBoxCustom.cs:1222 le 2026-12-05 — adaptations : verbatim sauf visibilité (découpage paresseux borné, v59 lot 2C : même résultat que Split, sans le tableau complet ; réimplémenté sur DecouperEnPlages au lot 3B).
-// Extrait de TagBoxCustom.cs:1330 le 2026-12-05 — adaptations : verbatim sauf visibilité (texte de pastille plafonné).
-// Extrait de TagBoxCustom.cs:1235 le 2026-12-05 — adaptations : verbatim sauf visibilité (séparateur du candidat de collage virtuel, v59 lot 3B).
-// Extrait de TagBoxCustom.cs:1259 le 2026-12-05 — adaptations : verbatim sauf visibilité (morceaux du collage bornés avant allocation, v59 lot 3B : candidat jamais matérialisé).
-// Extrait de TagBoxCustom.cs:1534 le 2026-12-05 — adaptations : verbatim + MiroirAjouter(tag) et RebuildTags() après l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged met le miroir à jour puis RebuildTags, suspendu pendant un lot v58).
-// Extrait de TagBoxCustom.cs:1574 le 2026-12-05 — adaptations : verbatim (v58 : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages).
-// Extrait de TagBoxCustom.cs:1614 le 2026-12-05 — adaptations : verbatim + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
-// Extrait de TagBoxCustom.cs:335 le 2026-12-05 — adaptations : verbatim sauf visibilité (NaN/infini/négatif -> 0, v58).
-// Extrait de TagBoxCustom.cs:2196 le 2026-12-05 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
-// Extrait de TagBoxCustom.cs:229 le 2026-12-05 — adaptations : plafond du texte d'aide (v59, lot 3B : 256 caractères), verbatim sauf visibilité.
-// Extrait de TagBoxCustom.cs:234 le 2026-12-05 — adaptations : verbatim sauf visibilité (watermark plafonné, v59 lot 3B).
+// Extrait de TagBoxCustom.cs:1142 le 2026-12-05 — adaptations : plafonds de sécurité (v59, lot 2C : tag 1024, lot 1000 ajouts / 10000 morceaux, total 5000 ; lot 3B : refusés 100000), verbatim.
+// Extrait de TagBoxCustom.cs:1172 le 2026-12-05 — adaptations : verbatim (miroir de présence O(1), v59 lot 2C).
+// Extrait de TagBoxCustom.cs:1185 le 2026-12-05 — adaptations : verbatim.
+// Extrait de TagBoxCustom.cs:1192 le 2026-12-05 — adaptations : verbatim.
+// Extrait de TagBoxCustom.cs:1204 le 2026-12-05 — adaptations : verbatim (présence O(1) + filet de resynchronisation).
+// Extrait de TagBoxCustom.cs:1230 le 2026-12-05 — adaptations : verbatim sauf visibilité (rognage par indices + longueur max, v59 lots 2C/3B : aucun candidat géant matérialisé).
+// Extrait de TagBoxCustom.cs:1264 le 2026-12-05 — adaptations : verbatim sauf visibilité (MaxTags borné au plafond total).
+// Extrait de TagBoxCustom.cs:1273 le 2026-12-05 — adaptations : verbatim sauf visibilité (plages des morceaux sans matérialisation, v59 lot 3B : bornage avant allocation).
+// Extrait de TagBoxCustom.cs:1300 le 2026-12-05 — adaptations : verbatim sauf visibilité (découpage paresseux borné, v59 lot 2C : même résultat que Split, sans le tableau complet ; réimplémenté sur DecouperEnPlages au lot 3B).
+// Extrait de TagBoxCustom.cs:1416 le 2026-12-05 — adaptations : verbatim sauf visibilité (texte de pastille plafonné).
+// Extrait de TagBoxCustom.cs:1313 le 2026-12-05 — adaptations : verbatim sauf visibilité (séparateur du candidat de collage virtuel, v59 lot 3B).
+// Extrait de TagBoxCustom.cs:1337 le 2026-12-05 — adaptations : verbatim sauf visibilité (morceaux du collage bornés avant allocation, v59 lot 3B : candidat jamais matérialisé).
+// Extrait de TagBoxCustom.cs:1764 le 2026-12-05 — adaptations : verbatim + MiroirAjouter(tag) et RebuildTags() après l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged met le miroir à jour puis RebuildTags, suspendu pendant un lot v58).
+// Extrait de TagBoxCustom.cs:1804 le 2026-12-05 — adaptations : verbatim (v58 : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages).
+// Extrait de TagBoxCustom.cs:1908 le 2026-12-05 — adaptations : verbatim + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
+// Extrait de TagBoxCustom.cs:364 le 2026-12-05 — adaptations : verbatim sauf visibilité (NaN/infini/négatif -> 0, v58).
+// Extrait de TagBoxCustom.cs:3039 le 2026-12-05 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
+// Extrait de TagBoxCustom.cs:247 le 2026-12-05 — adaptations : plafond du texte d'aide (v59, lot 3B : 256 caractères), verbatim sauf visibilité.
+// Extrait de TagBoxCustom.cs:253 le 2026-12-05 — adaptations : verbatim sauf visibilité (watermark plafonné, v59 lot 3B).
 
 #nullable enable
 
@@ -95,6 +95,24 @@ public sealed class TagBoxSim
         while (fin > debut && char.IsWhiteSpace(texte[fin - 1])) fin--;
         int longueur = fin - debut;
         if (longueur == 0 || longueur > LongueurMaxTag) return null;
+        for (int i = debut; i < fin; i++)
+        {
+            char c = texte[i];
+            if (c == ',' || c == ';' || c < 32
+                || (c >= '\u007F' && c <= '\u009F')
+                || (c >= '\u202A' && c <= '\u202E')
+                || (c >= '\u2066' && c <= '\u2069'))
+                return null;
+            if (char.IsHighSurrogate(c))
+            {
+                if (i + 1 >= fin || !char.IsLowSurrogate(texte[i + 1])) return null;
+                i++;
+            }
+            else if (char.IsLowSurrogate(c))
+            {
+                return null;
+            }
+        }
         return texte.Substring(debut, longueur);
     }
     public static int LimiteEffectiveTags(int maxTags) =>
@@ -121,10 +139,41 @@ public sealed class TagBoxSim
         foreach ((int debut, int longueur) in DecouperEnPlages(texte, maxMorceaux))
             yield return texte.Substring(debut, longueur);
     }
-    public static string TextePastille(string? tag) =>
-        tag == null ? string.Empty
-        : tag.Length <= LongueurMaxTag ? tag
-        : tag.Substring(0, LongueurMaxTag) + "…";
+    public static string TextePastille(string? tag)
+    {
+        if (tag == null) return string.Empty;
+        int longueur = Math.Min(tag.Length, LongueurMaxTag);
+        bool tronque = tag.Length > LongueurMaxTag;
+        if (tronque && longueur > 0 && char.IsHighSurrogate(tag[longueur - 1])) longueur--;
+        StringBuilder? propre = null;
+        for (int i = 0; i < longueur; i++)
+        {
+            char c = tag[i];
+            bool paireValide = char.IsHighSurrogate(c)
+                && i + 1 < longueur && char.IsLowSurrogate(tag[i + 1]);
+            bool hostile = c < 32
+                || (c >= '\u007F' && c <= '\u009F')
+                || (c >= '\u202A' && c <= '\u202E')
+                || (c >= '\u2066' && c <= '\u2069')
+                || (char.IsSurrogate(c) && !paireValide);
+            if (hostile)
+            {
+                propre ??= new StringBuilder(longueur + 1).Append(tag, 0, i);
+                propre.Append('\uFFFD');
+            }
+            else
+            {
+                propre?.Append(c);
+                if (paireValide)
+                {
+                    propre?.Append(tag[i + 1]);
+                    i++;
+                }
+            }
+        }
+        string affiche = propre?.ToString() ?? tag.Substring(0, longueur);
+        return tronque ? affiche + "…" : affiche;
+    }
     public static bool ContientSeparateurCollage(string actuel, string colle, int debut, int longueurSelection)
     {
         if (actuel.IndexOfAny(SeparateursTags, 0, debut) >= 0) return true;
@@ -246,7 +295,7 @@ public sealed class TagBoxSim
     }
     public static double AssainirEspacement(double valeur)
     {
-        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : valeur;
+        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : Math.Min(valeur, 10000);
     }
     public static double CalculerLargeurSaisie(double largeurPanneau, double ligneOccupee)
     {
@@ -262,5 +311,7 @@ public sealed class TagBoxSim
     public static string? PlafonnerWatermark(string? texte) =>
         texte == null || texte.Length <= LongueurMaxWatermark
             ? texte
-            : texte.Substring(0, LongueurMaxWatermark);
+            : texte.Substring(0, char.IsHighSurrogate(texte[LongueurMaxWatermark - 1])
+                ? LongueurMaxWatermark - 1
+                : LongueurMaxWatermark);
 }

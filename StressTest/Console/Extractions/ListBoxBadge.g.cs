@@ -1,10 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ListBoxCustom.cs:980 le 2026-12-05 — adaptations : verbatim sauf visibilité (résolution de chemin sur l'item : pointés, indexeurs, getters gardés, v58).
-// Extrait de ListBoxCustom.cs:1022 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de ListBoxCustom.cs:1033 le 2026-12-05 — adaptations : verbatim sauf visibilité (propriété publique, repli dictionnaire, getter qui lève -> refusé).
-// Extrait de ListBoxCustom.cs:1061 le 2026-12-05 — adaptations : verbatim sauf visibilité (IList, IDictionary, indexeur Item).
-// Extrait de ListBoxCustom.cs:1105 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de ListBoxCustom.cs:1150 le 2026-12-05 — adaptations : verbatim sauf visibilité (valeur -> texte, ToString gardé).
+// Extrait de ListBoxCustom.cs:1062 le 2026-12-05 — adaptations : verbatim sauf visibilité (résolution de chemin sur l'item : pointés, indexeurs, getters gardés, v58).
+// Extrait de ListBoxCustom.cs:1111 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de ListBoxCustom.cs:1163 le 2026-12-05 — adaptations : verbatim sauf visibilité (recherche PropertyInfo, repli masquage new -> plus dérivée, audit 2026-12-05).
+// Extrait de ListBoxCustom.cs:1129 le 2026-12-05 — adaptations : verbatim sauf visibilité (propriété publique cachée par (type, nom), repli dictionnaire, getter qui lève -> refusé).
+// Extrait de ListBoxCustom.cs:1191 le 2026-12-05 — adaptations : verbatim sauf visibilité (IList, IDictionary, indexeur Item).
+// Extrait de ListBoxCustom.cs:1235 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de ListBoxCustom.cs:1280 le 2026-12-05 — adaptations : verbatim sauf visibilité (valeur -> texte, ToString gardé).
 
 #nullable enable
 
@@ -35,6 +36,13 @@ public static class ListBoxBadgeExtrait
             if (courant == null) return false;
             if (p[i] == '.')
             {
+                // '.' final ou doublé (audit exhaustif
+                // 2026-12-05) : le Binding WPF refuse ces chemins
+                // — la résolution directe ne doit pas réussir là
+                // où le Binding échoue, sinon la pastille
+                // s'affiche par le filet mais ne suit jamais
+                // INPC. Après un '.', il faut un nom ou '['.
+                if (i + 1 >= p.Length || p[i + 1] == '.') return false;
                 i++;
                 continue;
             }
@@ -68,13 +76,47 @@ public static class ListBoxBadgeExtrait
         if (int.TryParse(cle, out int nombre)) return nombre;
         return cle;
     }
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(System.Type Type, string Nom), System.Reflection.PropertyInfo?> _cacheProprietesBadge = new();
+    public static PropertyInfo? ChercherProprieteBadge(Type type, string nom)
+    {
+        try
+        {
+            PropertyInfo? prop = type.GetProperty(nom, BindingFlags.Public | BindingFlags.Instance);
+            return prop != null && prop.CanRead && prop.GetIndexParameters().Length == 0 ? prop : null;
+        }
+        catch (AmbiguousMatchException)
+        {
+            // Masquage (new) : GetProperty lève. Repli (audit
+            // exhaustif 2026-12-05, parité ComboBoxCustom) : la
+            // propriété lisible non-indexeur du type le plus
+            // dérivé, au lieu de refuser la résolution.
+            PropertyInfo? meilleure = null;
+            foreach (PropertyInfo candidate in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (candidate.Name != nom || !candidate.CanRead || candidate.GetIndexParameters().Length != 0) continue;
+                if (meilleure == null
+                    || (candidate.DeclaringType != null && meilleure.DeclaringType != null
+                        && meilleure.DeclaringType.IsAssignableFrom(candidate.DeclaringType)))
+                {
+                    meilleure = candidate;
+                }
+            }
+            return meilleure;
+        }
+    }
     public static object? ResoudreProprieteBadge(object courant, string nom, out bool ok)
     {
         ok = false;
         try
         {
-            PropertyInfo? prop = courant.GetType().GetProperty(nom, BindingFlags.Public | BindingFlags.Instance);
-            if (prop != null && prop.CanRead && prop.GetIndexParameters().Length == 0)
+            Type type = courant.GetType();
+            if (!_cacheProprietesBadge.TryGetValue((type, nom), out PropertyInfo? prop))
+            {
+                prop = ChercherProprieteBadge(type, nom);
+                BornesExtrait.PurgerSiPlein(_cacheProprietesBadge, BornesExtrait.SeuilPurgeCacheChemin);
+                _cacheProprietesBadge[(type, nom)] = prop;
+            }
+            if (prop != null)
             {
                 ok = true;
                 return prop.GetValue(courant);
@@ -89,8 +131,8 @@ public static class ListBoxBadgeExtrait
         }
         catch
         {
-            // Getter qui lève, propriété ambiguë (masquage)... :
-            // résolution refusée, pastille cachée, pas de crash.
+            // Getter qui lève : résolution refusée, pastille
+            // cachée, pas de crash.
             ok = false;
             return null;
         }

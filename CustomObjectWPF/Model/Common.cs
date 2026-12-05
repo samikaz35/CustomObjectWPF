@@ -35,6 +35,16 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public static class NeonHelper
 {
+    // Audit profond 2026-12-05 : l'effet posé par le Néon est
+    // mémorisé par cible. Avant, ApplyEffect(cible, false)
+    // posait Effect = null sans condition : un Effect posé par
+    // le consommateur sur le contrôle (les appelants passent
+    // « this » avant l'application du template) était effacé au
+    // premier RefreshNeon, et un Effect consommateur posé après
+    // le néon était effacé au retrait. On ne retire que l'effet
+    // que la librairie a elle-même posé.
+    private static readonly ConditionalWeakTable<UIElement, DropShadowEffect> EffetsPoses = new();
+
     /// <summary>ApplyEffect(UIElement, bool, Color, double).</summary>
     public static void ApplyEffect(UIElement target, bool neon, Color color, double radius)
     {
@@ -42,7 +52,12 @@ public static class NeonHelper
 
         if (!neon)
         {
-            target.Effect = null;
+            if (EffetsPoses.TryGetValue(target, out DropShadowEffect? pose)
+                && ReferenceEquals(target.Effect, pose))
+            {
+                target.Effect = null;
+            }
+            EffetsPoses.Remove(target);
             return;
         }
 
@@ -55,20 +70,30 @@ public static class NeonHelper
         // seul endroit où les 31 contrôles passent (RA5.8).
         double rayon = double.IsFinite(radius) ? Math.Min(256.0, Math.Max(0, radius)) : 20.0;
 
-        target.Effect = new DropShadowEffect
+        DropShadowEffect effet = new()
         {
             BlurRadius = rayon,
             ShadowDepth = 0,
             Opacity = 1,
             Color = color
         };
+        EffetsPoses.Remove(target);
+        EffetsPoses.Add(target, effet);
+        target.Effect = effet;
     }
 }
 /// <summary>
 /// Molette partagée (nouveau v53) : fait défiler le ScrollViewer
 /// interne d'une liste (ListBoxCustom, ComboBoxCustom) ou un
-/// ScrollViewerCustom lui-même, de 3 lignes par cran (le pas
-/// standard de WPF, WheelScrollLines), sans dépasser les bouts.
+/// ScrollViewerCustom lui-même, ligne par ligne via
+/// LineUp/LineDown (le pas réel de chaque IScrollInfo : item en
+/// logique, 16 px en physique SCP, ligne de texte en
+/// TextBoxView/FlowDocumentView), 3 lignes par cran par défaut
+/// (WheelScrollLines ; -1 = une page par cran), Shift+molette
+/// en horizontal, molettes haute résolution accumulées par
+/// cran de 120, sans dépasser les bouts (audit v59 équipe 3 :
+/// l'ancien pas déduit de CanContentScroll — 1 ou 16 — donnait
+/// 3 px/cran dans le RichTextBox et les VSP en mode Pixel).
 /// Factorisé ici (v53, audit architecture A1) : le même code
 /// existait en deux copies identiques, une dans ListBoxCustom
 /// (v38) et une dans ComboBoxCustom (v38). Les contrôles qui
@@ -125,18 +150,26 @@ public static class WheelScrollHelper
     /// Lignes à défiler pour un Delta de molette (fonction pure,
     /// extraite pour les tests console — v58, lot B1) : un cran
     /// vaut 120, une molette haute résolution (Delta sous 120)
-    /// vaut un cran minimum, et un réglage Windows lignesParCran
-    /// &lt;= 0 (réglage « une page à la fois », -1) retombe sur 3
-    /// lignes — même règle que RichTextBoxCustom.LignesPourMolette
-    /// (RA5.8). Delta = 0 : 0 ligne (les appelants retournent
-    /// avant ; la fonction reste honnête). Delta = int.MinValue :
-    /// même garde que v57 W1 (Math.Abs lèverait
-    /// OverflowException). Calcul en long : aucun débordement,
-    /// même avec un Delta ou un réglage Windows extrêmes.
+    /// vaut un cran minimum, le réglage Windows « une page à la
+    /// fois » (lignesParCran = -1) rend -1 (sentinelle page :
+    /// l'appelant fait PageUp/PageDown par cran, audit v59
+    /// équipe 3 C8 — avant, -1 retombait sur 3 lignes, le
+    /// réglage page de l'utilisateur était ignoré), et tout
+    /// autre réglage &lt;= 0 retombe sur 3 lignes. Delta = 0 :
+    /// 0 ligne (les appelants retournent avant ; la fonction
+    /// reste honnête). Delta = int.MinValue : même garde que
+    /// v57 W1 (Math.Abs lèverait OverflowException). Calcul en
+    /// long : aucun débordement, même avec un Delta ou un
+    /// réglage Windows extrêmes. En production, le Delta passe
+    /// d'abord par l'accumulateur haute résolution
+    /// (AccumulerDelta) : la fonction reçoit alors des
+    /// multiples de 120 et le « cran minimum » ne sert qu'aux
+    /// appels directs (console).
     /// </summary>
     internal static long LignesPourDelta(int delta, int lignesParCran)
     {
         if (delta == 0) return 0;
+        if (lignesParCran == -1) return -1; // une page par cran (C8)
         int abs = delta == int.MinValue ? int.MaxValue : Math.Abs(delta);
         long crans = abs / 120;
         if (crans == 0) crans = 1; // molette haute résolution : un cran minimum
@@ -175,21 +208,102 @@ public static class WheelScrollHelper
     }
 
     /// <summary>
+    /// Test d'arbitrage horizontal (Shift+molette, fonction
+    /// pure extraite pour les tests console — audit v59 équipe
+    /// 3 C5) : en LTR, la molette vers le bas (Delta &lt; 0)
+    /// avance vers la droite (offset croissant, il faut
+    /// offset &lt; scrollableWidth) et vers le haut recule vers
+    /// la gauche ; en RTL (droiteVersGauche), le sens « avant »
+    /// est visuellement vers la gauche — molette bas =
+    /// LineLeft, comme l'inversion du défilement natif en RTL.
+    /// Delta = 0 ou bornes non finies : faux (relais ouvert).
+    /// </summary>
+    internal static bool PeutDefilerHorizontal(double offset, double scrollableWidth, int delta, bool droiteVersGauche)
+    {
+        if (delta == 0) return false;
+        if (!double.IsFinite(offset) || !double.IsFinite(scrollableWidth)) return false;
+        bool versFin = (delta < 0) != droiteVersGauche;
+        return versFin ? offset < scrollableWidth : offset > 0;
+    }
+
+    /// <summary>
+    /// Même test que PeutDefilerHorizontal(double, double, int,
+    /// bool), lu sur un ScrollViewer vivant (le sens RTL vient
+    /// de son FlowDirection). scroll null : faux.
+    /// </summary>
+    internal static bool PeutDefilerHorizontal(ScrollViewer scroll, int delta)
+    {
+        if (scroll == null) return false;
+        return PeutDefilerHorizontal(
+            scroll.HorizontalOffset, scroll.ScrollableWidth, delta,
+            scroll.FlowDirection == FlowDirection.RightToLeft);
+    }
+
+    /// <summary>
+    /// Arbitrage complet d'un événement molette sur un viewer
+    /// vivant : Shift enfoncé arbitre sur l'axe horizontal,
+    /// sinon sur l'axe vertical (audit v59 équipe 3 C5). C'est
+    /// le test que le walk de ScrollViewerCustom applique aux
+    /// viewers imbriqués avant de déférer ou de défiler
+    /// lui-même. scroll ou e null : faux.
+    /// </summary>
+    internal static bool PeutDefilerSens(ScrollViewer scroll, MouseWheelEventArgs e)
+    {
+        if (scroll == null || e == null) return false;
+        return (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift
+            ? PeutDefilerHorizontal(scroll, e.Delta)
+            : PeutDefiler(scroll, e.Delta);
+    }
+
+    /// <summary>
+    /// Accumulateur haute résolution (fonction pure, extraite
+    /// pour les tests console — audit v59 équipe 3 C9) : les
+    /// Delta sous le cran (trackpads, molettes fines) sont
+    /// additionnés dans reste ; dès que le total atteint un
+    /// cran complet (120), le multiple de 120 accumulé est
+    /// rendu comme Delta effectif et le reste garde le surplus.
+    /// Un changement de sens jette le reste (on ne « rembourse »
+    /// pas un cran à moitié accumulé dans l'autre sens : le
+    /// premier Delta du nouveau sens repart de lui-même).
+    /// Delta = 0 : rien, reste inchangé. Calcul en long :
+    /// Delta = int.MinValue reste sûr.
+    /// </summary>
+    internal static long AccumulerDelta(long reste, int delta, out long resteApres)
+    {
+        if (delta == 0) { resteApres = reste; return 0; }
+        long total = reste != 0 && Math.Sign(reste) != Math.Sign(delta)
+            ? delta
+            : reste + delta;
+        long effectif = total / 120 * 120;
+        resteApres = total - effectif;
+        return effectif;
+    }
+
+    /// <summary>
     /// Offset cible après un cran de molette défilé par lignes
     /// (fonction pure, extraite pour les tests console — v58,
-    /// lot B1) : le modèle exact de la boucle LineUp/LineDown de
-    /// ScrollInnerList. pasLigne = déplacement d'une ligne (1 en
-    /// défilement logique par item ; en physique, le pas de
-    /// ligne que WPF applique dans LineDown). L'offset de départ
-    /// et la cible sont bornés à [0, scrollableHeight] ; des
-    /// entrées non finies retombent sur des bornes sûres (offset
-    /// illisible -> 0, hauteur illisible ou négative -> 0, pas
-    /// illisible ou &lt;= 0 -> 1). Quand PeutDefiler répond
-    /// faux (au bout, Delta = 0, bornes illisibles), la cible
-    /// est l'offset de départ borné, sans déplacement.
-    /// La production roule la boucle LineUp/LineDown
-    /// (WPF définit le pas réel, IScrollInfo compris) ; cette
-    /// fonction prouve l'arbitrage et les magnitudes en console.
+    /// lot B1) : le modèle de la boucle LineUp/LineDown de
+    /// ScrollInnerList, avec pasLigne = déplacement d'une ligne
+    /// (1 en logique ; en physique, le pas que l'IScrollInfo
+    /// applique — 16 pour le ScrollContentPresenter, une ligne
+    /// de texte pour TextBoxView/FlowDocumentView). L'offset de
+    /// départ et la cible sont bornés à [0, scrollableHeight] ;
+    /// des entrées non finies retombent sur des bornes sûres
+    /// (offset illisible -> 0, hauteur illisible ou négative
+    /// -> 0, pas illisible ou &lt;= 0 -> 1). Quand PeutDefiler
+    /// répond faux (au bout, Delta = 0, bornes illisibles), la
+    /// cible est l'offset de départ borné, sans déplacement.
+    /// Réglage page (lignesParCran = -1, C8) : sans viewport
+    /// connu, le modèle borne au bout dans le sens ; le modèle
+    /// fin avec viewport est OffsetCiblePage, et la production
+    /// fait PageUp/PageDown. La production ne calcule plus de
+    /// cible directe (audit v59 équipe 3 C1 : le pas déduit de
+    /// CanContentScroll était faux pour les VSP en mode Pixel
+    /// et les vues texte) : elle boucle LineUp/LineDown sans
+    /// relire l'offset entre les pas (l'IScrollInfo enfile les
+    /// pas, l'offset ne se met à jour qu'au layout). Cette
+    /// fonction prouve l'arbitrage et les magnitudes en
+    /// console.
     /// </summary>
     internal static double OffsetCible(double offset, double scrollableHeight, int delta, int lignesParCran, double pasLigne)
     {
@@ -200,55 +314,181 @@ public static class WheelScrollHelper
         // Delta 0, bornes illisibles), la cible est le départ
         // borné — aucun déplacement fantôme.
         if (!PeutDefiler(offset, scrollableHeight, delta)) return depart;
+        long lignes = LignesPourDelta(delta, lignesParCran);
+        if (lignes < 0) return delta < 0 ? max : 0; // page sans viewport : bout (voir résumé)
         double pas = double.IsFinite(pasLigne) && pasLigne > 0 ? pasLigne : 1;
-        double deplacement = LignesPourDelta(delta, lignesParCran) * pas;
+        double deplacement = lignes * pas;
         double cible = delta < 0 ? depart + deplacement : depart - deplacement;
         return Math.Clamp(cible, 0, max);
     }
 
     /// <summary>
-    /// Fait défiler scroll de 3 lignes par cran de molette (le pas
-    /// standard de WPF, WheelScrollLines), sans dépasser les bouts.
-    /// Met e.Handled = true seulement quand le défilement a
-    /// vraiment bougé : au bout, l'événement reste libre pour le
-    /// ScrollViewer ancêtre (relais). Delta = 0 ou scroll déjà en
-    /// haut / en bas : ne fait rien (la page derrière peut
-    /// défiler). Molette haute résolution : un cran minimum.
-    /// Gardes v57 (W1/W2) : Delta = int.MinValue ne lève plus
-    /// OverflowException (même garde que RichTextBoxCustom,
-    /// RA5.8), et la boucle s'arrête dès que l'offset ne bouge
-    /// plus — un Delta énorme ne lance plus des centaines de
-    /// milliers de LineDown() à vide. v58 (lot B1) : le calcul
-    /// des lignes et le test de direction vivent dans les
-    /// fonctions pures LignesPourDelta / PeutDefiler ci-dessus
-    /// (même comportement, prouvé en console) ; scroll ou e null
-    /// : ne fait rien.
+    /// Offset cible en mode « une page à la fois » (fonction
+    /// pure, extraite pour les tests console — audit v59
+    /// équipe 3 C8) : crans pages de viewport chacune, borné à
+    /// [0, scrollableHeight], même garde d'arbitrage que
+    /// OffsetCible. Viewport illisible ou &lt;= 0 : aucun
+    /// déplacement (départ borné) — la production laisse alors
+    /// PageUp/PageDown décider, ce modèle ne prouve que les
+    /// bornes. Crans &lt;= 0 : aucun déplacement.
+    /// </summary>
+    internal static double OffsetCiblePage(double offset, double scrollableHeight, int delta, double viewport, long crans)
+    {
+        double max = double.IsFinite(scrollableHeight) ? Math.Max(0, scrollableHeight) : 0;
+        double depart = double.IsFinite(offset) ? Math.Clamp(offset, 0, max) : 0;
+        if (!PeutDefiler(offset, scrollableHeight, delta)) return depart;
+        double page = double.IsFinite(viewport) && viewport > 0 ? viewport : 0;
+        if (page == 0 || crans <= 0) return depart;
+        double cible = delta < 0 ? depart + crans * page : depart - crans * page;
+        return Math.Clamp(cible, 0, max);
+    }
+
+    // Accumulateurs haute résolution par viewer (C9) : le
+    // helper est statique, l'état vit dans une table faible —
+    // un viewer retiré de l'arbre n'est pas retenu par son
+    // reste de Delta. Un reste par axe : Shift+molette
+    // n'écrase pas l'accumulation verticale en cours.
+    private sealed class AccumulateurMolette
+    {
+        public long Vertical;
+        public long Horizontal;
+    }
+
+    private static readonly ConditionalWeakTable<ScrollViewer, AccumulateurMolette> Accumulateurs = new();
+
+    private static long Accumuler(ScrollViewer scroll, int delta, bool horizontal)
+    {
+        AccumulateurMolette acc = Accumulateurs.GetValue(scroll, _ => new AccumulateurMolette());
+        long effectif = AccumulerDelta(horizontal ? acc.Horizontal : acc.Vertical, delta, out long reste);
+        if (horizontal) acc.Horizontal = reste;
+        else acc.Vertical = reste;
+        return effectif;
+    }
+
+    // Bornes d'itération (v57 W2, conservées) : au-delà, un
+    // seul saut au bout remplace la boucle — le résultat est
+    // le même (les lignes demandées couvrent largement la
+    // distance restante) sans enfiler des milliers de pas.
+    private const long PlafondIterations = 4096;
+    private const long PlafondPages = 64;
+
+    /// <summary>
+    /// Fait défiler scroll à la molette (le pas standard de
+    /// WPF : WheelScrollLines lignes par cran, -1 = une page
+    /// par cran), sans dépasser les bouts. Shift+molette
+    /// défile en horizontal (C5 ; inversion RTL : molette bas
+    /// = gauche). Delta = 0 : avalé (Handled) — le OnMouseWheel
+    /// natif de ScrollViewer ferait MouseWheelUp en bulle pour
+    /// un Delta non négatif. Un e.Handled déjà posé est
+    /// respecté (propriétaire unique : un handler plus profond
+    /// a déjà défilé pour cet événement, on ne double pas).
+    /// Quand le viewer ne peut pas défiler dans le sens voulu
+    /// (déjà au bout, bornes illisibles), on ne touche à rien :
+    /// l'événement reste libre pour le ScrollViewer ancêtre
+    /// (relais). Quand il peut défiler, l'événement est
+    /// consommé (Handled) même si l'accumulateur haute
+    /// résolution n'a pas encore atteint un cran complet : le
+    /// pas partira au cran accumulé, et l'ancêtre ne doit pas
+    /// voler les Delta fins entre-temps. scroll ou e null :
+    /// ne fait rien.
+    /// Pas (audit v59 équipe 3 C1) : boucle LineUp/LineDown
+    /// (ou PageUp/PageDown en mode page) SANS relire l'offset
+    /// entre les pas — l'IScrollInfo enfile les pas et définit
+    /// lui-même la taille d'une ligne (item, 16 px SCP, ligne
+    /// de texte). L'ancienne cible directe déduisait le pas de
+    /// CanContentScroll (1 ou 16) : faux pour les VSP en mode
+    /// Pixel (3 px/cran) et les vues texte du RichTextBox
+    /// (3 px/cran au lieu de ~48). Gardes v57 (W1/W2) :
+    /// Delta = int.MinValue ne lève plus OverflowException
+    /// (calcul en long), et les lignes/pages demandées sont
+    /// bornées — au-delà du plafond (ou quand elles couvrent
+    /// tout le restant logique), un seul
+    /// ScrollToVerticalOffset/ScrollToHorizontalOffset au bout
+    /// remplace la boucle.
     /// </summary>
     public static void ScrollInnerList(ScrollViewer scroll, MouseWheelEventArgs e)
     {
         if (scroll == null || e == null) return;
-        if (!PeutDefiler(scroll.VerticalOffset, scroll.ScrollableHeight, e.Delta)) return;
+        if (e.Delta == 0) { e.Handled = true; return; }
+        if (e.Handled) return;
+        bool horizontal = (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
+        DefilerAxe(scroll, e, horizontal);
+    }
 
-        // Cible directe (2026-12-04, VAL-34) : l'ancienne boucle
-        // LineUp/LineDown lisait VerticalOffset après chaque pas
-        // pour détecter le bout — en défilement physique,
-        // VerticalOffset ne reflète le pas qu'à la passe de
-        // layout suivante : la boucle cassait après un pas
-        // (16 px au lieu des lignes du cran) ou n'en voyait
-        // aucun. OffsetCible calcule la cible bornée en une
-        // fois : logique = 1 item par ligne ; physique = 16 px
-        // par ligne (le pas de LineDown du ScrollContentPresenter
-        // de WPF). Un Delta extrême reste borné par
-        // ScrollableHeight (v57, W2), sans itération.
-        double pasLigne = scroll.CanContentScroll ? 1.0 : 16.0;
-        double cible = OffsetCible(
-            scroll.VerticalOffset, scroll.ScrollableHeight, e.Delta,
-            SystemParameters.WheelScrollLines, pasLigne);
-        if (cible == scroll.VerticalOffset) return;
-        scroll.ScrollToVerticalOffset(cible);
-        // Handled seulement si on a vraiment défilé : sinon le
-        // relais vers la page reste ouvert.
+    private static void DefilerAxe(ScrollViewer scroll, MouseWheelEventArgs e, bool horizontal)
+    {
+        bool rtl = horizontal && scroll.FlowDirection == FlowDirection.RightToLeft;
+        bool peut = horizontal
+            ? PeutDefilerHorizontal(scroll.HorizontalOffset, scroll.ScrollableWidth, e.Delta, rtl)
+            : PeutDefiler(scroll.VerticalOffset, scroll.ScrollableHeight, e.Delta);
+        if (!peut) return;
+
+        long effectif = Accumuler(scroll, e.Delta, horizontal);
+        // Consommé dès que le viewer peut défiler dans ce sens :
+        // même sans cran complet accumulé, l'ancêtre ne doit pas
+        // prendre les Delta fins (le pas partira au cran).
         e.Handled = true;
+        if (effectif == 0) return;
+
+        bool versFin = horizontal ? (e.Delta < 0) != rtl : e.Delta < 0;
+        int lignesParCran = SystemParameters.WheelScrollLines;
+
+        if (lignesParCran == -1)
+        {
+            long crans = Math.Abs(effectif) / 120;
+            if (crans > PlafondPages) { AllerAuBout(scroll, horizontal, versFin); return; }
+            for (long i = 0; i < crans; i++) Page(scroll, horizontal, versFin);
+            return;
+        }
+
+        int deltaEffectif = (int)Math.Clamp(effectif, int.MinValue, int.MaxValue);
+        long lignes = LignesPourDelta(deltaEffectif, lignesParCran);
+        if (lignes <= 0) return;
+
+        double restant = horizontal
+            ? (versFin ? scroll.ScrollableWidth - scroll.HorizontalOffset : scroll.HorizontalOffset)
+            : (versFin ? scroll.ScrollableHeight - scroll.VerticalOffset : scroll.VerticalOffset);
+        // Logique : le restant est en items — si les lignes
+        // demandées le couvrent, le bout est atteint de toute
+        // façon, un seul saut suffit. Physique : le plafond
+        // d'itérations borne la boucle (un Delta extrême ne
+        // lance plus des centaines de milliers de pas à vide).
+        if ((scroll.CanContentScroll && lignes >= restant) || lignes > PlafondIterations)
+        {
+            AllerAuBout(scroll, horizontal, versFin);
+            return;
+        }
+        for (long i = 0; i < lignes; i++) Ligne(scroll, horizontal, versFin);
+    }
+
+    private static void Ligne(ScrollViewer scroll, bool horizontal, bool versFin)
+    {
+        if (horizontal)
+        {
+            if (versFin) scroll.LineRight(); else scroll.LineLeft();
+        }
+        else
+        {
+            if (versFin) scroll.LineDown(); else scroll.LineUp();
+        }
+    }
+
+    private static void Page(ScrollViewer scroll, bool horizontal, bool versFin)
+    {
+        if (horizontal)
+        {
+            if (versFin) scroll.PageRight(); else scroll.PageLeft();
+        }
+        else
+        {
+            if (versFin) scroll.PageDown(); else scroll.PageUp();
+        }
+    }
+
+    private static void AllerAuBout(ScrollViewer scroll, bool horizontal, bool versFin)
+    {
+        if (horizontal) scroll.ScrollToHorizontalOffset(versFin ? scroll.ScrollableWidth : 0);
+        else scroll.ScrollToVerticalOffset(versFin ? scroll.ScrollableHeight : 0);
     }
 }
 /// <summary>
@@ -316,6 +556,12 @@ public enum BadgePosition
 /// </summary>
 public static class BadgeHelper
 {
+    // Rouge par défaut de la pastille, gelé une fois (audit
+    // 2026-12-05 : PinceauHelper.Gele allouait un pinceau à
+    // chaque UpdateBadge).
+    private static readonly SolidColorBrush RougeBadge =
+        PinceauHelper.Gele(Color.FromRgb(0xE5, 0x39, 0x35));
+
     // Pastille standard en mode texte : environ 20 px de haut
     // (MinWidth / MinHeight 20, comme le template de l'ancien contrôle de badge).
     private const double TextModeMinSize = 20.0;
@@ -351,7 +597,7 @@ public static class BadgeHelper
             Child = textBlock,
             CornerRadius = new CornerRadius(1000),
             Padding = new Thickness(6, 2, 6, 2),
-            Background = PinceauHelper.Gele(Color.FromRgb(0xE5, 0x39, 0x35)),
+            Background = RougeBadge,
             BorderBrush = Media.Brushes.White,
             BorderThickness = new Thickness(2),
             MinWidth = TextModeMinSize,
@@ -389,15 +635,23 @@ public static class BadgeHelper
         }
 
         badge.Visibility = Visibility.Visible;
-        badge.Background = background ?? PinceauHelper.Gele(Color.FromRgb(0xE5, 0x39, 0x35));
+        badge.Background = background ?? RougeBadge;
         badge.BorderBrush = borderBrush ?? Media.Brushes.White;
-        // Garde géométrique (audit v54, lot G) : Border.BorderThickness
-        // refuse les composantes négatives (ArgumentException) — une
-        // épaisseur négative posée sur BadgeBorderThickness planterait
-        // ici, dans le callback du DP. Chaque côté négatif devient 0.
+        // Garde géométrique (audit v54, lot G ; audit profond
+        // 2026-12-05) : Border.BorderThickness refuse les
+        // composantes négatives, NaN et infinies (ValidateValueCallback
+        // IsThicknessValid -> Thickness.IsValid(false,false,false,false),
+        // sources WPF Border.cs) — Math.Max(0, NaN) rend NaN, donc
+        // l'ancien garde laissait passer NaN et la pose levait
+        // ArgumentException dans le callback du DP. Une valeur finie
+        // énorme (1e308) passe IsValid mais additionnée des deux
+        // côtés donne +Infini au layout, que UIElement.Measure
+        // rejette (InvalidOperationException, UIElement.cs:671).
+        // Chaque côté : NaN/infini -> 0, sinon borné à [0, 10000]
+        // (une bordure de pastille légitime fait quelques px).
         badge.BorderThickness = new Thickness(
-            Math.Max(0, borderThickness.Left), Math.Max(0, borderThickness.Top),
-            Math.Max(0, borderThickness.Right), Math.Max(0, borderThickness.Bottom));
+            CoteBordureSur(borderThickness.Left), CoteBordureSur(borderThickness.Top),
+            CoteBordureSur(borderThickness.Right), CoteBordureSur(borderThickness.Bottom));
 
         // Le TextBlock est l'enfant posé par CreateBadge. S'il a
         // disparu (pastille reconstruite à la main), on le recrée
@@ -447,6 +701,11 @@ public static class BadgeHelper
             badge.Padding = new Thickness(6, 2, 6, 2);
         }
     }
+
+    // Côté de bordure sûr pour Border.BorderThickness : fini
+    // borné à [0, 10000], non fini -> 0 (voir UpdateBadge).
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
 
     /// <summary>
     /// Place la pastille juste après le contenu (dans le flux),
@@ -641,6 +900,21 @@ internal sealed class ThemeForegroundFallback
     /// un Foreground d'utilisateur y est détecté et respecté).
     /// </summary>
     public void Refresh()
+    {
+        // Défense en profondeur (audit profond 2026-12-05) :
+        // Refresh roule depuis OnLoaded et depuis l'événement
+        // statique ThemeChanged — une exception ici (ressource
+        // consommateur qui lève à la résolution, état d'arbre
+        // transitoire) remonterait dans le chargement de la
+        // fenêtre ou dans ApplyTheme et planterait l'hôte pour
+        // un simple repli de couleur de texte. En cas d'échec,
+        // on garde la source actuelle : le prochain Refresh
+        // (Loaded ou changement de thème) réessaiera.
+        try { RefreshInterne(); }
+        catch (Exception) { /* repli de couleur : jamais planter l'hôte */ }
+    }
+
+    private void RefreshInterne()
     {
         if (!_managed) return;
 

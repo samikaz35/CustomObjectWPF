@@ -166,10 +166,21 @@ public class RatingCustom : Control
     {
         if (d is RatingCustom control)
         {
-            control.OnMaximumChangedInternal();
+            // Accessibilité (UIA, audit 2026-12-05) : borne
+            // annoncée avant la re-coercition de Value
+            // (précédent RangeBase), et nom par défaut
+            // (« valeur / Maximum ») annoncé une fois avec
+            // l'ancien Maximum — la suspension évite le
+            // doublon avec l'événement Name du changement
+            // de valeur déclenché par la re-coercition.
+            double ancienneValeur = control.Value;
             control.LeverEvenementBorneUia(
                 RangeValuePatternIdentifiers.MaximumProperty,
                 (double)(int)e.OldValue, (double)(int)e.NewValue);
+            control._suspensionNomUia = true;
+            try { control.OnMaximumChangedInternal(); }
+            finally { control._suspensionNomUia = false; }
+            control.LeverChangementNomMaximumUia(ancienneValeur, (int)e.OldValue, (int)e.NewValue);
         }
     }
 
@@ -304,6 +315,11 @@ public class RatingCustom : Control
     {
         if (d is RatingCustom control)
         {
+            // Accessibilité (UIA, audit 2026-12-05) : le pas
+            // RangeValue (SmallChange) suit AllowHalfIcons —
+            // annoncer le nouveau pas.
+            if (e.Property == AllowHalfIconsProperty)
+                control.LeverEvenementPasUia((bool)e.OldValue ? 0.5 : 1.0, (bool)e.NewValue ? 0.5 : 1.0);
             // AllowHalfIcons a changé : le pas d'arrondi change, la
             // valeur effective se re-borne (ex. : 3,5 sans demi-icônes
             // devient 4 — l'affichage montrait déjà 4, la propriété
@@ -428,7 +444,7 @@ public class RatingCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(RatingCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
 
 
     /// <summary>
@@ -451,6 +467,22 @@ public class RatingCustom : Control
     {
         if (d is RatingCustom control) control.RefreshBadge();
     }
+
+    // Garde géométrique (audit exhaustif 2026-12-05, même garde
+    // que ListBoxCustom, RA5.8) : Border.BorderThickness refuse
+    // les composantes négatives, NaN et infinies ; la valeur
+    // effective est bornée par côté (non fini -> 0, sinon
+    // [0, 10000]) au lieu de laisser un NaN relisible par l'app.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
 
     #endregion
 
@@ -812,6 +844,13 @@ public class RatingCustom : Control
     // ListenerExists : sans client UIA, aucun coût et aucun
     // peer créé. Les événements UIA se lèvent même sous
     // SilentUpdate (ils décrivent l'état, pas l'interaction).
+    // Suspension de l'événement Name pendant un
+    // changement de Maximum (audit 2026-12-05) : le nom
+    // par défaut (« valeur / Maximum ») est alors annoncé
+    // une fois par OnMaximumChanged, avec l'ancien
+    // Maximum, au lieu d'un nom intermédiaire faux.
+    private bool _suspensionNomUia;
+
     private void LeverEvenementsValeurUia(double oldValue, double newValue)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -822,7 +861,25 @@ public class RatingCustom : Control
                 ValuePatternIdentifiers.ValueProperty,
                 oldValue.ToString(CultureInfo.InvariantCulture),
                 newValue.ToString(CultureInfo.InvariantCulture));
+            if (!_suspensionNomUia)
+                peer.LeverChangementNomParDefautUia(oldValue, Maximum, newValue, Maximum);
         }
+    }
+
+    private void LeverChangementNomMaximumUia(double ancienneValeur, int ancienMaximum, int nouveauMaximum)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
+            peer.LeverChangementNomParDefautUia(ancienneValeur, ancienMaximum, Value, nouveauMaximum);
+    }
+
+    private void LeverEvenementPasUia(double ancienPas, double nouveauPas)
+    {
+        if (ancienPas.Equals(nouveauPas)) return;
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
+            peer.RaisePropertyChangedEvent(
+                RangeValuePatternIdentifiers.SmallChangeProperty, ancienPas, nouveauPas);
     }
 
     private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
@@ -1427,12 +1484,22 @@ public class RatingCustom : Control
         double spacing = Math.Max(0.0, IconSpacing);
         double cell = size + spacing;
 
-        if (position.X <= 0) return 0;
+        // RTL (audit exhaustif 2026-12-05) : le StackPanel
+        // horizontal miroir les cellules (la première étoile
+        // est à droite) mais GetPosition rend un X physique
+        // depuis la gauche — sans conversion, cliquer
+        // l'étoile visuellement première donnait Maximum. On
+        // convertit en distance depuis le bord de départ.
+        double x = position.X;
+        if (FlowDirection == FlowDirection.RightToLeft && _starsPanel != null)
+            x = _starsPanel.ActualWidth - x;
 
-        int index = (int)Math.Floor(position.X / cell);
+        if (x <= 0) return 0;
+
+        int index = (int)Math.Floor(x / cell);
         if (index >= Maximum) return Maximum;
 
-        double localX = position.X - index * cell;
+        double localX = x - index * cell;
         if (localX >= size) return index + 1;
         if (AllowHalfIcons) return index + (localX < size / 2.0 ? 0.5 : 1.0);
         return index + 1.0;
@@ -1504,7 +1571,15 @@ public class RatingCustom : Control
         }
 
         double step = AllowHalfIcons ? 0.5 : 1.0;
-        switch (e.Key)
+        // RTL (audit exhaustif 2026-12-05) : Left augmente,
+        // Right diminue (parité Slider natif).
+        Key touche = e.Key;
+        if (FlowDirection == FlowDirection.RightToLeft)
+        {
+            if (touche == Key.Left) touche = Key.Right;
+            else if (touche == Key.Right) touche = Key.Left;
+        }
+        switch (touche)
         {
             // SetCurrentValue partout (v54, lot H) : le clavier met
             // à jour la source d'un Binding TwoWay sans le détruire.
@@ -1565,9 +1640,17 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        // Ancienne valeur réelle (audit 2026-12-05) :
+        // IsReadOnly dépend aussi du IsReadOnly propre du
+        // contrôle — l'ancien « !readOnly » fabriquait une
+        // transition fausse quand le contrôle était déjà
+        // en lecture seule (événement parasite, ancien
+        // faux). On recompose l'ancien état.
+        bool ancienReadOnly = _owner.IsReadOnly || !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
-        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     /// <inheritdoc/>
@@ -1593,11 +1676,56 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
+        // Chaîne de nom de la base (audit 2026-12-05) :
+        // Name, puis étiquette LabeledBy gardée, puis
+        // repli « valeur / Maximum » documenté.
         string name = AutomationProperties.GetName(_owner);
-        return string.IsNullOrEmpty(name)
-            ? TexteValeur(_owner.Value) + " / " + _owner.Maximum.ToString(CultureInfo.InvariantCulture)
-            : name;
+        if (!string.IsNullOrEmpty(name)) return name;
+        string etiquette = NomEtiquette();
+        return string.IsNullOrEmpty(etiquette) ? TexteNom(_owner.Value, _owner.Maximum) : etiquette;
     }
+
+    private string NomEtiquette()
+    {
+        try { return GetLabeledByCore()?.GetName() ?? string.Empty; }
+        catch { return string.Empty; }
+    }
+
+    private bool NomParDefautActif()
+        => string.IsNullOrEmpty(AutomationProperties.GetName(_owner))
+           && string.IsNullOrEmpty(NomEtiquette());
+
+    internal void LeverChangementNomParDefautUia(double ancienneValeur, int ancienMaximum, double nouvelleValeur, int nouveauMaximum)
+    {
+        if (!NomParDefautActif()) return;
+        string ancienNom = TexteNom(ancienneValeur, ancienMaximum);
+        string nouveauNom = TexteNom(nouvelleValeur, nouveauMaximum);
+        if (ancienNom == nouveauNom) return;
+        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+    }
+
+    private static string TexteNom(double valeur, int maximum)
+        => TexteValeur(valeur) + " / " + maximum.ToString(CultureInfo.InvariantCulture);
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+        // Les étoiles sont décoratives (la valeur voyage
+        // par RangeValue) : sans cette surcharge, la
+        // marche visuelle de la base expose chaque
+        // cellule et chaque Path comme éléments Custom
+        // (audit 2026-12-05 — jusqu'à ~300 peers de bruit
+        // à Maximum = 100 dans l'arbre UIA).
+        => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    protected override System.Windows.Point GetClickablePointCore()
+        // Comme SliderAutomationPeer de base : pas de
+        // point cliquable — un clic au centre choisirait
+        // une étoile du milieu (effet de bord).
+        => new System.Windows.Point(double.NaN, double.NaN);
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => _owner.IsKeyboardFocusWithin;
 
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)
@@ -1624,7 +1752,15 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
     /// <summary>Règle la valeur par UIA (bornée par la coercition du contrôle).</summary>
     public void SetValue(double value)
     {
-        if (IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
+        // Désactivé = ElementNotEnabledException (peers
+        // de base), lecture seule propre =
+        // InvalidOperationException, non fini =
+        // ArgumentException (audit 2026-12-05). Hors
+        // bornes fini : coercition + arrondi, choix
+        // documenté du contrôle.
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
+        if (_owner.IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
+        if (!double.IsFinite(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
         _owner.SetCurrentValue(RatingCustom.ValueProperty, value);
     }
 
@@ -1634,8 +1770,16 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
 
     void IValueProvider.SetValue(string value)
     {
-        if (IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
-        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
+        if (_owner.IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        if (value.Length > 256) throw new ArgumentException("Invalid numeric value.", nameof(value));
+        // Invariant d'abord (aller-retour du getter),
+        // culture courante en secours (« 3,5 » fr-CA),
+        // non finis refusés (audit 2026-12-05).
+        if ((!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
+             && !double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out parsed))
+            || !double.IsFinite(parsed))
             throw new ArgumentException("Invalid numeric value.", nameof(value));
         _owner.SetCurrentValue(RatingCustom.ValueProperty, parsed);
     }

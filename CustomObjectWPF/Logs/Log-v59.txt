@@ -692,3 +692,248 @@ edition de bloc refocalisee pendant la fenetre d'etablissement ; focus restaure 
 popups ColorPicker/TimePicker/recherche/hamburger.
 Preuves : solution 0 erreur, console 288/288, verifier VERT, rapports regeneres (230 scenarios).
 
+================================================================================
+ADDENDUM — AUDIT EXHAUSTIF LIGNE PAR LIGNE (2026-12-05), EQUIPE 3 :
+AFFICHAGE, CONTENEURS & DEFILEMENT
+================================================================================
+Perimetre : Button, Card, Expander, Divider, ProgressBar, CircularProgressBar,
+Toast, ScrollViewer (+ WheelScrollHelper), RichTextBox hors Markdown/edition
+par bloc. Chaque ligne relue, remontee dans les sources WPF (dotnet/wpf) :
+ScrollViewer.OnMouseWheel (Handled inconditionnel, Delta<0?Down:Up),
+ScrollContentPresenter/VirtualizingStackPanel (unites de ligne),
+Track/Thumb/RepeatButton, ContentPresenter (RecognizesAccessKey, expansion),
+ButtonBase (funnel OnClick), RangeBase (validation finie), VisualCollection
+(Add leve si deja parente), DependencyObject (coercition sur valeur animee),
+TextRangeBase.GetTextInternal (marqueurs de liste/tableaux), Popup
+(subcapture ParentPopupRoot), TextEditorCopyPaste.PasteContentData (repli
+sur l'objet original non assaini).
+
+CRITIQUES corriges :
+- CircularProgressBar AttachBadge : Children.Add sur pastille deja parentee
+  levait a la reapplication de template (le commentaire affirmait l'inverse).
+  Retrait explicite avant Add (miroir ProgressBar).
+- Expander AttachBadge : meme crash (pastille reutilisee sans detachement).
+  Patron Button/Card : recreation si Parent != grille.
+- Button : le survol detruisait le RenderTransform du consommateur
+  (RenderTransform = null au MouseLeave). Echelle 0.97 deplacee sur
+  PART_RootGrid, transform anterieur restaure, ResetPressed factorise.
+- RichTextBox splice cache texte : le comptage symboles->caracteres ignorait
+  marqueurs de liste, elements embarques, bords Table/AnchoredBlock/
+  BlockUIContainer/AccessText -> Text (TwoWay) corrompu en silence.
+  Carte des bords verifiee + repli lecture complete sur tout element non
+  trivial ; splice en fin de document repare (avance -= 2) ; marches O(n)
+  supprimees (O(log n) par la carte).
+
+MAJEURS corriges (selection) :
+- ProgressBar/Circular : persistance VAL-24 gardee par IsAnimated (une
+  DoubleAnimation de Value n'est plus gelee au dernier tick) ; bornes
+  toujours finies (Minimum=+Infini ne donne plus Value infinie ni peer
+  invalide) ; ratio anti-debordement (fini le « -2147483648 % ») ;
+  Maximum==Minimum = pleine (parite base) ; clip indeterminate repare
+  apres swap de template a taille egale ; spin/indeterminate pauses hors
+  vue ; Focusable=false ; tailles min du style retirees (petites barres
+  possibles) ; RingThickness/BarHeight coercées.
+- Toast : timer en pause au Unloaded (horloge monotone Stopwatch, reprise
+  sans redemarrer) ; Margin/alignements/RenderTransform du consommateur
+  respectes ; toast Show ferme sous SilentUpdate retire de l'arbre ;
+  toast ferme reserve 0 px (avant 240x64) ; Show inter-thread en
+  BeginInvoke ; panneau Grid prefere, Canvas positionne ; peer offscreen
+  ferme + annonces LiveRegionChanged ; hote descendant rejete, suivi par
+  TransformToAncestor (transforms d'ancetres honores).
+- Button : SelectedForeground sur le presentateur (le noir local du
+  constructeur battait le trigger) ; IsLoading coerce IsEnabled (focus,
+  presse et Invoke UIA coherents) ; spinner arrete avant reapplication ;
+  RecognizesAccessKey ; Grid d'alignements (Horizontal/VerticalContent-
+  Alignment honores, wrap reel) ; IconWidth/IconSpacing coercées ;
+  marges Padding+BorderThickness ; Effect du consommateur preserve.
+- Card : Focusable=false (plus d'arret Tab fantome) ; Padding honore
+  (Grid *, plus de mesure infinie) ; bandeau masque sans titre ;
+  TitleForeground replie sur Foreground.
+- Expander : clic sur contenu interactif d'en-tete ne bascule plus ;
+  gardes par partie (template sans PART_ArrowText fonctionne) ; ordre
+  UIA avant evenement route ; marges derivees de Padding ; focus
+  restaure (repli avec focus dans le contenu, reapplication) ;
+  AJOUT API : HeaderTemplate/HeaderTemplateSelector/HeaderStringFormat
+  (+3 proprietes, 770 au total).
+- Divider : pleine opacite par defaut (le trigger IsEnabled dimmait en
+  permanence, Separator force IsEnabled=false) ; gardes par partie ;
+  LinePattern parse au changement seulement, plafonds 64 valeurs ;
+  BorderThickness=0 explicite honore ; coercions Thickness/TextLineGap/
+  TextSpacing ; minima par orientation ; pastille mesuree (TranslatePoint).
+- ScrollViewer/molette : pas de ligne par le contrat IScrollInfo
+  (boucle LineUp/LineDown sans relire l'offset : RichTextBox et listes
+  Pixel passent de 3 px a ~48 px par cran) ; OnMouseWheel remplace le
+  natif (relais vers ancetre WPF plain) ; Shift+molette horizontal
+  (RTL inverse) ; WheelScrollLines=-1 = page ; accumulateur haute
+  resolution par viewer ; walk borne (10 000) et flag vuCeViewer
+  (popup/detache ne defile plus la page) ; MinWidth/MinHeight du style
+  retires (viewer 80 px rend 80) ; Thumb sans min force ; glyphes
+  proportionnels (ScrollBarGlyphSizeConverter, nouveau type public) ;
+  etats desactives attenues ; coin suit ScrollBarOpacity ; clip inset
+  BorderThickness ; parites template natif (ContentTemplateSelector,
+  StringFormat, SnapsToDevicePixels, AutomationId, Minimum=0) ;
+  offsets restaures a la reapplication ; ScrollBarWidth plafonnee 200.
+- RichTextBox : lecture seule inerte partout (barre + API) ; Document
+  partage clone au lieu de lever (cache alimente apres assignation) ;
+  append externe preserve caret/selection (InsertTextInRun) ; carte de
+  recherche alignee GetTextInternal (tableaux, floaters, LineBreak,
+  embarques trouves) et cle par instance Document ; FindNext suit le
+  curseur + chevauchements ; BornesEcran en DIP (bascule chevron DPI) ;
+  Echap/Deactivated ferment les popups couleur ; Unloaded ferme les
+  popups autonomes ; groupe Undo couleur (une session = une unite,
+  garde meme-valeur) ; debordement differentiel (focus preserve) ;
+  combo hamburger sans fermeture du debordement (a valider visuel) ;
+  collage : repli PasteContentData ferme (mesure du texte insere, Undo
+  si plafond depasse), \object/\wmetafile refuses hors mode de
+  confiance, sonde de depot legere au survol ; selection restauree a la
+  reapplication de template (Undo perdu, documente).
+- Transversal : ThemeForegroundFallback sur Button/Card/Expander/Divider
+  (le Foreground suit le theme) ; coercion CornerRadius harmonisee ;
+  pinceaux de bordure statiques partages.
+
+Changements de comportement a valider : IsLoading desactive vraiment le
+bouton ; Foreground suit le theme sur 4 controles ; alignements de
+contenu Button/Card honores ; PART_ContentPanel Button devient Grid
+(contrat de template) ; bouton/carte crees en code sans Content = vides
+(le designer pose toujours un contenu) ; Card sans titre sans bandeau ;
+curseur d'en-tete Expander = Cursor du controle ; Divider pleine
+opacite, BorderThickness=0 = invisible ; pas molette RichText/Pixel
+~48 px, Shift horizontal, page honoree, accumulation haute resolution ;
+viewer 80 px reel ; Maximum==Minimum = pleine ; arrondi % AwayFromZero ;
+bornes non finies assainies ; toast ferme sans espace, Margin/transform
+respectes, timer monotone en pause hors arbre ; groupe Undo couleur ;
+FindNext depuis le curseur ; Document partage clone ; lecture seule
+inerte ; combo police debordement ouvert pendant le choix.
+
+Scenarios ajoutes : VAL-45/46/47, VIE-14/15, TXT-23..27, PERSO-14/15/16
+(250 scenarios au total avec les autres equipes). MesFilms : HeaderTemplate
+sur les filtres avances (usage normal) ; rapport MesFilms regenere
+(142 lignes). Console : extractions Progress/Toast/molette regenerees,
+tests realignes (bornes finies, ratio anti-debordement) — zones equipe 3
+vertes ; bilan console global 298 OK au verifier.
+Preuves : solution 0 erreur, verifier etapes 1/2/4/7/8/9 OK ; etapes 3/5
+rouges sur des points des autres equipes (TemplatePart ListeSuggestions,
+doublon SEC-27) — integration par le parent. Aucun push par cette equipe.
+
+================================================================
+ADDENDUM 2026-12-05 — Audit exhaustif (équipes expertes, demande
+de Samuel : chaque ligne relue, remontée dans les sources WPF)
+================================================================
+
+Équipe 6 — Accessibilité UIA transverse (4 sous-équipes : peers
+valeur/range, peers structurels/items, RichTextBox/TextAdaptor,
+mécanismes de base transverses). Chaque peer relu en entier,
+chaque mécanisme WPF de base sollicité relu dans les sources
+dotnet/wpf (AutomationPeer, SelectorAutomationPeer,
+TextAdaptor, KeyboardDevice, fireAutomationEvents...).
+
+Constats critiques corrigés :
+- Poses UIA en SetValue CLR : un lecteur d'écran détruisait les
+  Bindings TwoWay (IsDropDownOpen, SelectedDate/Time/Color,
+  SelectedFilePath, Tags). SetCurrentValue partout (RA2.5).
+- Enfants UIA masqués : les champs internes recevaient le focus
+  sans étiquette (peer orphelin) et les actions internes
+  (calendrier, curseurs RGB, Parcourir, pastilles) n'avaient
+  aucun chemin UIA. Enfants réels exposés par peer, nom du
+  composite transmis aux champs.
+- RichTextBox : le peer servait l'éditeur caché en mode aperçu
+  (lecteur d'écran lisait la source Markdown), adaptateur
+  périmé après remplacement du Document (texte figé, zombie
+  retenant le peer), double Document dans l'arbre, événements
+  TextChanged doublés, motif Scroll absent. Peer agrégé sur la
+  boîte active, adaptateur rafraîchi par identité de
+  conteneur, enfants promus (liens), un seul événement.
+- Document déjà hébergé : ArgumentException pendant le layout
+  -> clone borné (20 Mo) affiché à la place.
+- Famille peer-hostile fermée partout : GetNameCore de base
+  (Content.ToString), GetHelpTextCore (ToolTip), GetAccessKeyCore
+  (exécutait un handler consommateur pendant une lecture UIA),
+  peers d'items (ToString + hachage par item),
+  RaiseSelectionEvents interne (FindOrCreateItemAutomationPeer
+  gardé), SelectionItem Begin sans try/finally (probe avant
+  Begin), FindItemByProperty hors try. Résiduel documenté :
+  Selector.RaiseIsSelectedChangedAutomationEvent (indexeur
+  direct, non surchargeable, parité base).
+- SetFocusCore de base levait après un transfert de focus réussi
+  (façades composites) : helper FocaliserCible (désactivé =
+  ElementNotEnabledException, succès si cible focalisée ou
+  IsKeyboardFocusWithin).
+- ComboBox : motif Selection ajouté (items virtuels par index,
+  doublons distingués ; liste ouverte : items réels de la
+  ListeSuggestions, GetSelection aligné sur l'arbre).
+- Bouton IsLoading : Invoke UIA rapportait un succès sans effet
+  -> IsEnabled UIA faux pendant le chargement.
+- Barre d'outils RichTextBox : marqueur de clic partagé ->
+  compteur par bouton (double application en rafale).
+
+Contrats fins corrigés (changements de comportement à valider) :
+- SetValue : désactivé = ElementNotEnabledException, non fini =
+  ArgumentException, null = ArgumentNullException (parité base).
+- Parsing UIA : invariant puis culture courante (« 1,5 » fr-CA
+  accepté comme au clavier) ; Date tronquée à .Date.
+- Nom par défaut : chaîne Name -> LabeledBy gardé -> valeur,
+  événement Name levé quand le nom dynamique change.
+- RangeSlider : RangeValue.Maximum = UpperValue, SetValue
+  strict, paire inversée refusée.
+- Pagination : bornes [1, max(1, TotalPages)] (TotalPages=0 ne
+  casse plus l'invariant), type localisé « pagination »,
+  boutons et « … » nommés localisés.
+- Progress/Circular : RangeValue retiré en indéterminé, pas =
+  NaN (parité base), Focusable=false (plus d'arrêt Tab vide).
+- Card/Expander nommés par Title/Header (avant : Content,
+  souvent le nom du type) ; Toast fermé hors vue Control,
+  X nommé localisé, LiveSetting=Off respecté, annonce live
+  avec anciennes valeurs réelles + événement Notification.
+- Item UIA nommé par le libellé affiché (avant : nom du type).
+- SetScrollPercent(NaN) : ArgumentOutOfRangeException avec le
+  ParamName du motif (le peer de base lève le mauvais type).
+- Ordre borne/valeur des événements aligné sur RangeBase ;
+  événements Small/LargeChange et IsReadOnly levés.
+- Rating/RangeSlider/Pagination : GetClickablePoint = (NaN,NaN)
+  (un clic UIA au centre ne pose plus de note/page).
+- Noms UIA localisés FR/EN/DE/ES (62 clés StringTable) :
+  Pagination, boutons TimePicker/DatePicker, pastilles TagBox,
+  X Toast/TextBox/SearchBox, barre d'outils RichTextBox.
+- Segmented : peer d'item périmé = ElementNotAvailableException
+  (avant : sélectionnait le mauvais segment), enfants =
+  segments seulement, focus virtuel (SetFocus sélectionne).
+- Password : motifs Text/Scroll délégués, EventsSource agrégé ;
+  Reveal : Text absent quand révélé (le clair ne devient pas
+  lisible par UIA parce que l'œil est cliqué).
+- TagBox : un seul événement Value par remplacement UIA.
+- Chemin de badge « Nom..Length » refusé (parité Binding WPF).
+- Expander : HeaderTemplate/HeaderTemplateSelector/
+  HeaderStringFormat ajoutés (+3 propriétés, 770 au total) —
+  décision en attente tranchée par l'audit, à valider.
+- CircularProgressBar : spinner indéterminé restauré (arc en
+  rotation, arrêté au déchargement/masquage).
+
+Intégration : doublons de clés StringTable (Toast_Close,
+TagBox_RemoveTag) retirés — l'initialiseur de type levait ;
+Ids de scénarios dédoublonnés (SEC-27 -> SEC-34, VAL-52/51 ->
+VAL-61/60) ; TemplatePart PART_ListBox/PART_SuggestionListBox
+déclarés ListeSuggestions ; extractions console réparées
+(cache badge, bloc peer retiré de SyncSelection) ; PageFilms
+(MesFilms) restauré à a49a665 — son usage de HeaderTemplate
+attend le package final (décision Samuel 2026-12-05).
+
+Filets : UIA-01..05 convertis au chemin client (MotifClient),
+UIA-09..14 nouveaux (boutons/bascules, champs texte, listes/
+onglets, structurels, transverses, contrats fins). Console
+298/298, harnais 268 scénarios (29 dangereux), vérificateur
+VERT. Restent sans filet (recommandés) : enfants ouverts
+ColorPicker/TimePicker, événement Notification Toast reçu par
+un vrai client (vérification manuelle Narrator/NVDA ~10 min),
+sémantique de titres Markdown (chantier séparé recommandé :
+StyleName par plages enveloppées + marqueur Paragraph.Tag).
+
+Décisions pour Samuel : rôle UIA ToggleSwitch (CheckBox parité
+ou Button+Toggle typé ; null 2 états -> Off ou Indeterminate),
+nom du conteneur Segmented (segment sélectionné ou nom de
+groupe stable), badge UIA (peer Raw-only ou ItemStatus),
+résiduel RaiseIsSelectedChanged (parité acceptée ou
+remplacement complet GetChildrenCore), Contents par défaut
+des styles ("Button"/"Card" en anglais), Toast.Show
+BeginInvoke, chantier titres Markdown, HeaderTemplate
+Expander (ajouté), FilePicker SetValue avec IsEditable=false
+(contrat conservé).

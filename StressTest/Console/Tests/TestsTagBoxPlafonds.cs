@@ -25,6 +25,17 @@ public static class TestsTagBoxPlafonds
         Cadre.VerifierEgal("WPF", TagBoxSim.NormaliserTag("  WPF  "), "NormaliserTag rogne");
         Cadre.VerifierEgal(null, TagBoxSim.NormaliserTag(new string('a', 5000)),
             "NormaliserTag(5000 caractères) -> null");
+        // Audit v59 : séparateurs et caractères hostiles refusés.
+        Cadre.VerifierEgal(null, TagBoxSim.NormaliserTag("a,b"), "NormaliserTag(virgule embarquée) -> null (audit v59)");
+        Cadre.VerifierEgal(null, TagBoxSim.NormaliserTag("a;b"), "NormaliserTag(point-virgule embarqué) -> null (audit v59)");
+        Cadre.VerifierEgal(null, TagBoxSim.NormaliserTag("a\u0007b"), "NormaliserTag(contrôle C0) -> null (audit v59)");
+        Cadre.VerifierEgal(null, TagBoxSim.NormaliserTag("a\u0085b"), "NormaliserTag(contrôle C1) -> null (audit v59)");
+        Cadre.VerifierEgal(null, TagBoxSim.NormaliserTag("a\u202Eb"), "NormaliserTag(bidi U+202E) -> null (audit v59)");
+        Cadre.VerifierEgal(null, TagBoxSim.NormaliserTag("a\u2066b"), "NormaliserTag(bidi U+2066) -> null (audit v59)");
+        Cadre.VerifierEgal(null, TagBoxSim.NormaliserTag("a\uD800b"), "NormaliserTag(substitution orpheline haute) -> null (audit v59)");
+        Cadre.VerifierEgal(null, TagBoxSim.NormaliserTag("a\uDC00b"), "NormaliserTag(substitution orpheline basse) -> null (audit v59)");
+        Cadre.VerifierEgal("a\uD83C\uDF89b", TagBoxSim.NormaliserTag("a\uD83C\uDF89b"), "NormaliserTag(paire valide) -> inchangé (audit v59)");
+        Cadre.VerifierEgal("a b", TagBoxSim.NormaliserTag("a b"), "NormaliserTag(espace intérieur) -> inchangé");
     }
 
     public static void Test_TagBox_PlafondParLot()
@@ -148,6 +159,12 @@ public static class TestsTagBoxPlafonds
         Cadre.VerifierEgal("abc", TagBoxSim.TextePastille("abc"), "Tag court inchangé");
         string max = new string('x', 1024);
         Cadre.VerifierEgal(max, TagBoxSim.TextePastille(max), "1024 caractères inchangés");
+        Cadre.VerifierEgal("a\uFFFDb", TagBoxSim.TextePastille("a\u202Eb"), "TextePastille bidi -> � (audit v59)");
+        Cadre.VerifierEgal("a\uFFFDb", TagBoxSim.TextePastille("a\u0007b"), "TextePastille contrôle -> � (audit v59)");
+        Cadre.VerifierEgal("a\uFFFDb", TagBoxSim.TextePastille("a\uD800b"), "TextePastille substitution orpheline -> � (audit v59)");
+        string paireBord = new string('x', 1023) + "\uD83C\uDF89";
+        Cadre.VerifierEgal(1024, TagBoxSim.TextePastille(paireBord).Length,
+            "TextePastille coupe sans casser la paire (1023 + …) (audit v59)");
         string affiche = TagBoxSim.TextePastille(new string('x', 1025));
         Cadre.VerifierEgal(1025, affiche.Length, "1025 caractères : affichés 1024 + « … »");
         Cadre.Verifier(affiche.EndsWith("…"), "Le texte tronqué finit par « … »");

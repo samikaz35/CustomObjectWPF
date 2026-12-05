@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de AutoCompleteBoxCustom.cs:28 le 2026-12-05 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:1221 le 2026-12-05 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1241 le 2026-12-05 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1258 le 2026-12-05 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1320 le 2026-12-05 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
-// Extrait de HelpersInternes.cs:81 le 2026-12-05 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
+// Extrait de AutoCompleteBoxCustom.cs:29 le 2026-12-05 — adaptations : verbatim (énumération du mode de filtrage).
+// Extrait de AutoCompleteBoxCustom.cs:1302 le 2026-12-05 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de AutoCompleteBoxCustom.cs:1322 le 2026-12-05 — adaptations : verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1339 le 2026-12-05 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1401 le 2026-12-05 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de HelpersInternes.cs:83 le 2026-12-05 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
 
 #nullable enable
 
@@ -241,6 +241,21 @@ public sealed class SuggestionFilterHelper
     /// </summary>
     public const int PlafondDefaut = 1000;
 
+    /// <summary>
+    /// Plafond de matérialisation de la source (audit v59,
+    /// équipe A) : au-delà, les éléments supplémentaires sont
+    /// ignorés. Sans plafond, un énumérateur infini (ou une
+    /// source de dizaines de millions d'éléments venue de
+    /// données) gelait le thread UI pour toujours dans
+    /// MaterialiserSourceSure, et le premier filtrage
+    /// calculait le texte de chaque élément. 100 000 est très
+    /// au-dessus de toute liste de suggestions réelle ; le
+    /// plafond ne mord que sur des sources hostiles ou
+    /// absurdes, dont les éléments au-delà ne sont simplement
+    /// jamais proposés.
+    /// </summary>
+    internal const int MaxItemsMaterialises = 100_000;
+
     private System.Collections.IEnumerable? _source;
     private System.Collections.Specialized.INotifyCollectionChanged? _observable;
     // Matérialisation cachée (null = à (re)faire).
@@ -268,10 +283,30 @@ public sealed class SuggestionFilterHelper
     /// </summary>
     public void DefinirSource(System.Collections.IEnumerable? source)
     {
-        if (_observable != null) _observable.CollectionChanged -= Source_CollectionChanged;
+        // Gardes INotifyCollectionChanged (audit v59, équipe
+        // A) : les accesseurs add/remove d'un événement
+        // CollectionChanged consommateur peuvent lever (type
+        // hostile venu de données). Sans garde, l'exception
+        // traversait le callback d'ItemsSource et plantait la
+        // pose de la propriété. Un désabonnement qui lève est
+        // ignoré (l'ancienne source peut garder notre handler :
+        // Source_CollectionChanged invalide des caches déjà
+        // remplacés, sans effet visible) ; un abonnement qui
+        // lève retombe sur une source non observable
+        // (matérialisée une fois par pose, comme les sources
+        // non observables).
+        if (_observable != null)
+        {
+            try { _observable.CollectionChanged -= Source_CollectionChanged; }
+            catch { /* désabonnement hostile ignoré, voir ci-dessus */ }
+        }
         _source = source;
         _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
-        if (_observable != null) _observable.CollectionChanged += Source_CollectionChanged;
+        if (_observable != null)
+        {
+            try { _observable.CollectionChanged += Source_CollectionChanged; }
+            catch { _observable = null; }
+        }
         InvaliderTout();
     }
 
@@ -299,9 +334,16 @@ public sealed class SuggestionFilterHelper
         InvaliderTextes();
     }
 
-    /// <summary>Limite affichée effective : MaxSuggestions si positif, sinon PlafondDefaut.</summary>
+    /// <summary>
+    /// Limite affichée effective : MaxSuggestions si positif,
+    /// sinon PlafondDefaut, jamais au-delà de
+    /// MaxItemsMaterialises (audit v59, équipe A : un
+    /// MaxSuggestions géant venu d'un binding ne peut pas
+    /// afficher plus d'éléments qu'il n'en existe dans la
+    /// matérialisation bornée).
+    /// </summary>
     public static int LimiteEffective(int maxSuggestions)
-        => maxSuggestions > 0 ? maxSuggestions : PlafondDefaut;
+        => maxSuggestions > 0 ? Math.Min(maxSuggestions, MaxItemsMaterialises) : PlafondDefaut;
 
     /// <summary>
     /// Le texte correspond-il au filtre ? (Contains/StartsWith,
@@ -337,7 +379,14 @@ public sealed class SuggestionFilterHelper
         if (source == null) return items;
         try
         {
-            foreach (object? item in source) items.Add(item);
+            foreach (object? item in source)
+            {
+                // Plafond de matérialisation (audit v59, équipe
+                // A) : un énumérateur infini termine ici au lieu
+                // de geler le thread UI pour toujours.
+                if (items.Count >= MaxItemsMaterialises) break;
+                items.Add(item);
+            }
         }
         catch
         {

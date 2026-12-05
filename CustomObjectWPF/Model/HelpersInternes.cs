@@ -11,6 +11,8 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -88,6 +90,21 @@ internal sealed class SuggestionFilterHelper
     /// </summary>
     internal const int PlafondDefaut = 1000;
 
+    /// <summary>
+    /// Plafond de matérialisation de la source (audit v59,
+    /// équipe A) : au-delà, les éléments supplémentaires sont
+    /// ignorés. Sans plafond, un énumérateur infini (ou une
+    /// source de dizaines de millions d'éléments venue de
+    /// données) gelait le thread UI pour toujours dans
+    /// MaterialiserSourceSure, et le premier filtrage
+    /// calculait le texte de chaque élément. 100 000 est très
+    /// au-dessus de toute liste de suggestions réelle ; le
+    /// plafond ne mord que sur des sources hostiles ou
+    /// absurdes, dont les éléments au-delà ne sont simplement
+    /// jamais proposés.
+    /// </summary>
+    internal const int MaxItemsMaterialises = 100_000;
+
     private System.Collections.IEnumerable? _source;
     private System.Collections.Specialized.INotifyCollectionChanged? _observable;
     // Matérialisation cachée (null = à (re)faire).
@@ -115,10 +132,30 @@ internal sealed class SuggestionFilterHelper
     /// </summary>
     internal void DefinirSource(System.Collections.IEnumerable? source)
     {
-        if (_observable != null) _observable.CollectionChanged -= Source_CollectionChanged;
+        // Gardes INotifyCollectionChanged (audit v59, équipe
+        // A) : les accesseurs add/remove d'un événement
+        // CollectionChanged consommateur peuvent lever (type
+        // hostile venu de données). Sans garde, l'exception
+        // traversait le callback d'ItemsSource et plantait la
+        // pose de la propriété. Un désabonnement qui lève est
+        // ignoré (l'ancienne source peut garder notre handler :
+        // Source_CollectionChanged invalide des caches déjà
+        // remplacés, sans effet visible) ; un abonnement qui
+        // lève retombe sur une source non observable
+        // (matérialisée une fois par pose, comme les sources
+        // non observables).
+        if (_observable != null)
+        {
+            try { _observable.CollectionChanged -= Source_CollectionChanged; }
+            catch { /* désabonnement hostile ignoré, voir ci-dessus */ }
+        }
         _source = source;
         _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
-        if (_observable != null) _observable.CollectionChanged += Source_CollectionChanged;
+        if (_observable != null)
+        {
+            try { _observable.CollectionChanged += Source_CollectionChanged; }
+            catch { _observable = null; }
+        }
         InvaliderTout();
     }
 
@@ -146,9 +183,16 @@ internal sealed class SuggestionFilterHelper
         InvaliderTextes();
     }
 
-    /// <summary>Limite affichée effective : MaxSuggestions si positif, sinon PlafondDefaut.</summary>
+    /// <summary>
+    /// Limite affichée effective : MaxSuggestions si positif,
+    /// sinon PlafondDefaut, jamais au-delà de
+    /// MaxItemsMaterialises (audit v59, équipe A : un
+    /// MaxSuggestions géant venu d'un binding ne peut pas
+    /// afficher plus d'éléments qu'il n'en existe dans la
+    /// matérialisation bornée).
+    /// </summary>
     internal static int LimiteEffective(int maxSuggestions)
-        => maxSuggestions > 0 ? maxSuggestions : PlafondDefaut;
+        => maxSuggestions > 0 ? Math.Min(maxSuggestions, MaxItemsMaterialises) : PlafondDefaut;
 
     /// <summary>
     /// Le texte correspond-il au filtre ? (Contains/StartsWith,
@@ -184,7 +228,14 @@ internal sealed class SuggestionFilterHelper
         if (source == null) return items;
         try
         {
-            foreach (object? item in source) items.Add(item);
+            foreach (object? item in source)
+            {
+                // Plafond de matérialisation (audit v59, équipe
+                // A) : un énumérateur infini termine ici au lieu
+                // de geler le thread UI pour toujours.
+                if (items.Count >= MaxItemsMaterialises) break;
+                items.Add(item);
+            }
         }
         catch
         {
@@ -531,13 +582,16 @@ internal sealed class FournisseurSelectionGarde : ISelectionProvider
 {
     private readonly Func<IRawElementProviderSimple[]> _selection;
     private readonly Func<bool> _selectionMultiple;
+    private readonly Func<bool> _selectionRequise;
 
     internal FournisseurSelectionGarde(
         Func<IRawElementProviderSimple[]> selection,
-        Func<bool> selectionMultiple)
+        Func<bool> selectionMultiple,
+        Func<bool> selectionRequise)
     {
         _selection = selection;
         _selectionMultiple = selectionMultiple;
+        _selectionRequise = selectionRequise;
     }
 
     /// <inheritdoc/>
@@ -546,6 +600,924 @@ internal sealed class FournisseurSelectionGarde : ISelectionProvider
     /// <inheritdoc/>
     public bool CanSelectMultiple => _selectionMultiple();
 
+    // Audit UIA (équipe B) : IsSelectionRequired était codé
+    // « false » en dur — vrai pour ListBox (Selector de base),
+    // faux pour TabControl : TabControlAutomationPeer de base
+    // rend true (un onglet reste toujours sélectionné) et les
+    // lecteurs d'écran s'en servent pour annoncer qu'on ne
+    // peut pas tout désélectionner. Le peer décide.
     /// <inheritdoc/>
-    public bool IsSelectionRequired => false;
+    public bool IsSelectionRequired => _selectionRequise();
+}
+
+/// <summary>
+/// Fournisseur SelectionItem (+ VirtualizedItem) gardé des
+/// peers d'items Selector de la librairie (audit UIA, équipe
+/// B). L'implémentation de base (SelectorItemAutomationPeer,
+/// explicite et non remplaçable) lit et écrit la sélection
+/// par le stockage interne du Selector : IsSelected fait
+/// _selectedItems.Contains(NewItemInfo(Item)), Select/Add/
+/// Remove construisent NewItemInfo(Item) — ItemInfo.Refresh
+/// et le stockage hachent/comparent l'item. Un item hostile
+/// (GetHashCode/Equals qui lève) faisait donc lever
+/// IsSelected et Select vers le client UIA, alors même que
+/// GetSelection et GetChildrenCore étaient déjà gardés.
+/// Realize (ItemAutomationPeer.RealizeCore) passe par
+/// OnBringItemIntoView → ContainerFromItem (Equals linéaire)
+/// : même trou. Ce fournisseur enveloppe le peer de base :
+/// les exceptions UIA légitimes (ElementNotEnabled,
+/// ElementNotAvailable, InvalidOperation des Add/Remove de
+/// base) passent telles quelles ; toute autre exception
+/// (hostile) devient ElementNotAvailable — le client
+/// re-interroge l'arbre au lieu de recevoir l'exception de
+/// l'objet consommateur. IsSelected en repli lit le DP
+/// IsSelected du conteneur réalisé (balayage par index,
+/// aucune comparaison d'item).
+/// </summary>
+internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IVirtualizedItemProvider
+{
+    private readonly SelectorItemAutomationPeer _peer;
+    private readonly Func<object?> _item;
+    private readonly Func<bool> _estSelectionneSecours;
+    private readonly Func<IRawElementProviderSimple> _conteneur;
+
+    internal FournisseurSelectionItemGarde(
+        SelectorItemAutomationPeer peer,
+        Func<object?> item,
+        Func<bool> estSelectionneSecours,
+        Func<IRawElementProviderSimple> conteneur)
+    {
+        _peer = peer;
+        _item = item;
+        _estSelectionneSecours = estSelectionneSecours;
+        _conteneur = conteneur;
+    }
+
+    private ISelectionItemProvider Base => _peer;
+
+    /// <inheritdoc/>
+    public bool IsSelected
+    {
+        get
+        {
+            try { return Base.IsSelected; }
+            catch (ElementNotAvailableException) { throw; }
+            catch { return _estSelectionneSecours(); }
+        }
+    }
+
+    /// <inheritdoc/>
+    public IRawElementProviderSimple SelectionContainer
+    {
+        get
+        {
+            try { return Base.SelectionContainer; }
+            catch { return _conteneur(); }
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Select()
+    {
+        SondeItem();
+        ExecuterGarde(() => Base.Select());
+    }
+
+    /// <inheritdoc/>
+    public void AddToSelection()
+    {
+        SondeItem();
+        ExecuterGarde(() => Base.AddToSelection());
+    }
+
+    /// <inheritdoc/>
+    public void RemoveFromSelection()
+    {
+        SondeItem();
+        ExecuterGarde(() => Base.RemoveFromSelection());
+    }
+
+    // Sonde préalable (audit UIA, équipe B) : Add/Remove de
+    // base font SelectionChange.Begin() PUIS
+    // NewItemInfo(Item) — si la construction ou le stockage
+    // lève sur l'item hostile (GetHashCode/Equals), End()
+    // n'est jamais appelé et le SelectionChanger reste
+    // actif (les changements suivants sont différés). La
+    // sonde détecte l'item hostile AVANT Begin : elle
+    // exerce GetHashCode et Equals (soi + objet neutre)
+    // sous garde, et rend ElementNotAvailable sans toucher
+    // l'état de sélection.
+    private void SondeItem()
+    {
+        object? item = _item();
+        if (item == null) throw new ElementNotAvailableException();
+        try
+        {
+            _ = item.GetHashCode();
+            _ = item.Equals(item);
+            _ = item.Equals(new object());
+        }
+        catch
+        {
+            throw new ElementNotAvailableException();
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Realize() => ExecuterGarde(() => ((IVirtualizedItemProvider)_peer).Realize());
+
+    private static void ExecuterGarde(Action action)
+    {
+        try { action(); }
+        catch (ElementNotEnabledException) { throw; }
+        catch (ElementNotAvailableException) { throw; }
+        catch (InvalidOperationException) { throw; }
+        catch { throw new ElementNotAvailableException(); }
+    }
+}
+
+/// <summary>
+/// Fournisseur ItemContainer gardé (audit UIA, équipe B) :
+/// FindItemByProperty de base
+/// (ItemsControlAutomationPeer) appelle
+/// FindOrCreateItemAutomationPeer HORS de son try (le try ne
+/// couvre que GetSupportedPropertyValue, et une exception
+/// non-ElementNotAvailable y retombe sur la valeur périmée
+/// de l'item précédent), puis items.IndexOf(items[i]) à
+/// chaque candidat — GetHashCode/Equals hostile = exception
+/// vers le client, ou pire, mauvais item rendu. La
+/// recherche gardée (UiaHelper.ChercherItem) refait la boucle
+/// par index, item par item, sans jamais comparer un item
+/// hostile.
+/// </summary>
+internal sealed class FournisseurItemContainerGarde : IItemContainerProvider
+{
+    private readonly Func<IRawElementProviderSimple?, int, object?, IRawElementProviderSimple?> _recherche;
+
+    internal FournisseurItemContainerGarde(
+        Func<IRawElementProviderSimple?, int, object?, IRawElementProviderSimple?> recherche)
+        => _recherche = recherche;
+
+    /// <inheritdoc/>
+    public IRawElementProviderSimple? FindItemByProperty(
+        IRawElementProviderSimple? startAfter, int propertyId, object? value)
+        => _recherche(startAfter, propertyId, value);
+}
+
+/// <summary>
+/// Fournisseur Scroll gardé (audit UIA, équipe B) :
+/// ScrollViewerAutomationPeer.SetScrollPercent de base laisse
+/// passer NaN — ses bornes sont
+/// « scrollHorizontally &amp;&amp; (p &lt; 0) || (p &gt; 100) » :
+/// NaN rend les deux comparaisons fausses, puis
+/// ScrollToHorizontalOffset(NaN) lève
+/// ArgumentOutOfRangeException("offset") depuis
+/// ValidateInputOffset au lieu du contrat du motif
+/// (« horizontalPercent », 0-100). Le chemin ScrollBar
+/// (RangeValue.SetValue → SetScrollPercent calculé) produit
+/// NaN quand Extent == Viewport (division par zéro). Ce
+/// fournisseur valide les pourcentages (fini ou NoScroll)
+/// avant de déléguer ; le reste délègue tel quel (la base
+/// lève déjà ElementNotEnabled / InvalidOperation comme il
+/// faut). Sert aux peers TextBox (motif Scroll du
+/// ScrollViewer interne, rendu tel quel par le peer de
+/// base) ; ScrollViewerCustom ré-implémente le motif dans
+/// son peer pour couvrir aussi le cast direct du peer
+/// ScrollBar de base.
+/// </summary>
+internal sealed class FournisseurScrollGarde : IScrollProvider
+{
+    private readonly IScrollProvider _interne;
+
+    internal FournisseurScrollGarde(IScrollProvider interne) => _interne = interne;
+
+    /// <inheritdoc/>
+    public void Scroll(ScrollAmount horizontalAmount, ScrollAmount verticalAmount)
+        => _interne.Scroll(horizontalAmount, verticalAmount);
+
+    /// <inheritdoc/>
+    public void SetScrollPercent(double horizontalPercent, double verticalPercent)
+    {
+        ValiderPourcentage(horizontalPercent, nameof(horizontalPercent));
+        ValiderPourcentage(verticalPercent, nameof(verticalPercent));
+        _interne.SetScrollPercent(horizontalPercent, verticalPercent);
+    }
+
+    internal static void ValiderPourcentage(double pourcentage, string parametre)
+    {
+        if (pourcentage == ScrollPatternIdentifiers.NoScroll) return;
+        if (double.IsNaN(pourcentage) || pourcentage < 0.0 || pourcentage > 100.0)
+            throw new ArgumentOutOfRangeException(parametre, pourcentage,
+                "Pourcentage de défilement hors bornes (0-100, ou NoScroll).");
+    }
+
+    /// <inheritdoc/>
+    public double HorizontalScrollPercent => _interne.HorizontalScrollPercent;
+
+    /// <inheritdoc/>
+    public double VerticalScrollPercent => _interne.VerticalScrollPercent;
+
+    /// <inheritdoc/>
+    public double HorizontalViewSize => _interne.HorizontalViewSize;
+
+    /// <inheritdoc/>
+    public double VerticalViewSize => _interne.VerticalViewSize;
+
+    /// <inheritdoc/>
+    public bool HorizontallyScrollable => _interne.HorizontallyScrollable;
+
+    /// <inheritdoc/>
+    public bool VerticallyScrollable => _interne.VerticallyScrollable;
+}
+
+/// <summary>
+/// ListBox interne des suggestions (audit v59, équipe A) :
+/// même ListBox que le template posait en XAML, mais son peer
+/// d'accessibilité est gardé comme celui de ListBoxCustom
+/// (TPL-05). Avant, la liste de suggestions utilisait les
+/// peers WPF de base : ItemAutomationPeer.GetNameCore
+/// appelle item.ToString() sans garde et le stockage des
+/// peers d'items hache les items (GetHashCode/Equals) — un
+/// item hostile (ToString/GetHashCode qui lève, venu de
+/// données) plantait la lecture du client UIA (lecteur
+/// d'écran) à l'ouverture des suggestions, alors même que
+/// le filtrage et l'affichage, eux, étaient gardés
+/// (ResoudreTexteAffiche). CheminAffichage est posé par le
+/// contrôle hôte (SearchBoxCustom / AutoCompleteBoxCustom)
+/// pour le repli de nom du peer d'item.
+/// </summary>
+internal sealed class ListeSuggestions : Controls.ListBox
+{
+    /// <summary>DisplayMemberPath de l'hôte, pour le repli de nom UIA des items.</summary>
+    internal string? CheminAffichage;
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() =>
+        new ListeSuggestionsAutomationPeer(this);
+}
+
+/// <summary>
+/// Peer gardé de <see cref="ListeSuggestions"/> : même
+/// patron que ListBoxCustomAutomationPeer (nom/aide
+/// gardés, enfants un par un en repli, sélection gardée
+/// par FournisseurSelectionGarde).
+/// </summary>
+internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
+{
+    internal ListeSuggestionsAutomationPeer(ListeSuggestions owner) : base(owner) { }
+
+    private ListeSuggestions Liste => (ListeSuggestions)Owner;
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Liste) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Liste) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override ItemAutomationPeer CreateItemAutomationPeer(object item) =>
+        new ItemListeSuggestionsAutomationPeer(item, this);
+
+    // FindOrCreateItemAutomationPeer gardé (audit UIA, équipe
+    // B) : la base lit ItemPeers[item] — le stockage hache ou
+    // compare l'item (GetHashCode/Equals hostile = exception).
+    // RaiseSelectionEvents de base (appelé par
+    // ListBox.OnSelectionChanged dès qu'un client UIA écoute)
+    // passe par FindOrCreateItemAutomationPeer pour chaque
+    // item ajouté/retiré/sélectionné et tolère null
+    // (peer?.Raise…) : rendre null écarte l'item hostile au
+    // lieu de faire lever le changement de sélection de
+    // l'application. Même garde sur ListBoxCustom et
+    // TabControlCustom.
+    /// <inheritdoc/>
+    protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
+    {
+        try { return base.FindOrCreateItemAutomationPeer(item); }
+        catch { return null!; }
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch
+        {
+            // Repli dégradé (même patron que ListBoxCustom) :
+            // l'item hostile est écarté, les autres restent
+            // exposés au client UIA. Dédupliqué par référence
+            // (deux items égaux rendaient deux fois le même
+            // peer, et EnsureChildren écrase _index du peer
+            // dupliqué) ; virtualisé = conteneurs réalisés
+            // seulement, comme la branche virtualisée de base
+            // (itérer tous les Items créait un peer par item
+            // non réalisé, que UpdateSubtree relisait ensuite
+            // un par un — préparation de conteneurs en chaîne).
+            var enfants = new List<AutomationPeer>();
+            var vus = new HashSet<AutomationPeer>();
+            int compte;
+            try { compte = Liste.Items.Count; }
+            catch { return enfants; }
+            bool virtualise = VirtualizingPanel.GetIsVirtualizing(Liste);
+            for (int i = 0; i < compte; i++)
+            {
+                try
+                {
+                    if (virtualise && Liste.ItemContainerGenerator.ContainerFromIndex(i) == null)
+                        continue;
+                    AutomationPeer? peer = FindOrCreateItemAutomationPeer(Liste.Items[i]);
+                    if (peer != null && vus.Add(peer)) enfants.Add(peer);
+                }
+                catch
+                {
+                    // Item hostile écarté.
+                }
+            }
+            return enfants;
+        }
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.Selection)
+            return new FournisseurSelectionGarde(SelectionGardee, () => Liste.SelectionMode != SelectionMode.Single, () => false);
+        if (patternInterface == PatternInterface.ItemContainer)
+            return new FournisseurItemContainerGarde(ChercherItemGarde);
+        return base.GetPattern(patternInterface);
+    }
+
+    private IRawElementProviderSimple? ChercherItemGarde(
+        IRawElementProviderSimple? startAfter, int propertyId, object? value)
+        => UiaHelper.ChercherItem(Liste, FindOrCreateItemAutomationPeer, ProviderFromPeer,
+            fournisseur => PeerFromProvider(fournisseur), startAfter, propertyId, value);
+
+    private IRawElementProviderSimple[] SelectionGardee()
+    {
+        var fournisseurs = new List<IRawElementProviderSimple>();
+        try
+        {
+            foreach (object item in Liste.SelectedItems)
+            {
+                try
+                {
+                    AutomationPeer? peer = FindOrCreateItemAutomationPeer(item);
+                    if (peer != null) fournisseurs.Add(ProviderFromPeer(peer));
+                }
+                catch
+                {
+                    // Item hostile écarté.
+                }
+            }
+        }
+        catch
+        {
+            // Énumération hostile : sélection vide plutôt
+            // qu'une exception vers le client UIA.
+        }
+        return fournisseurs.ToArray();
+    }
+}
+
+/// <summary>
+/// Peer gardé d'un item de <see cref="ListeSuggestions"/> :
+/// nom gardé, repli sur le texte affiché résolu par la
+/// résolution gardée du ComboBox (getter/ToString hostiles
+/// → chaîne vide), comme ListBoxItemCustomAutomationPeer.
+/// </summary>
+internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomationPeer
+{
+    private readonly ListeSuggestions _liste;
+
+    internal ItemListeSuggestionsAutomationPeer(object item, ListeSuggestionsAutomationPeer peerListe)
+        : base(item, peerListe)
+    {
+        _liste = (ListeSuggestions)peerListe.Owner;
+    }
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        string nomBase;
+        try { nomBase = base.GetNameCore(); }
+        catch { return ComboBoxCustom.ResoudreTexteAffiche(Item, _liste.CheminAffichage); }
+        // Chemin d'affichage posé : le nom de base vient de
+        // GetPlainText (Content.ToString de l'item), pas du
+        // texte affiché — un item objet s'annonçait par son
+        // nom de type alors que la suggestion montre le
+        // chemin. Le texte résolu gagne quand le nom de base
+        // n'est que le ToString brut (même patron que
+        // ListBoxItemCustomAutomationPeer).
+        if (!string.IsNullOrEmpty(_liste.CheminAffichage))
+        {
+            string resolu = ComboBoxCustom.ResoudreTexteAffiche(Item, _liste.CheminAffichage);
+            if (!string.IsNullOrEmpty(resolu)
+                && (string.IsNullOrEmpty(nomBase)
+                    || nomBase == ComboBoxCustom.ResoudreTexteAffiche(Item, null)))
+                return resolu;
+        }
+        return nomBase;
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return UiaHelper.AideConteneurGardee(_liste, Item); }
+    }
+
+    // GetAutomationIdCore de base passe par le conteneur
+    // recyclable quand l'item est virtualisé :
+    // PrepareItemContainer exécute le sélecteur de template
+    // et les convertisseurs du consommateur — hostile =
+    // exception vers le client. Repli : l'AutomationId posé
+    // sur le conteneur réalisé, sinon vide.
+    /// <inheritdoc/>
+    protected override string GetAutomationIdCore()
+    {
+        try { return base.GetAutomationIdCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.AutomationIdConteneurGarde(_liste, Item); }
+    }
+
+    // GetPositionInSetCore de base finit sur
+    // Items.IndexOf(item) (Equals) : hostile = exception
+    // quand le lecteur d'écran annonce « 3 sur 10 ». Repli :
+    // balayage par index/référence, sans comparaison d'item.
+    /// <inheritdoc/>
+    protected override int GetPositionInSetCore()
+    {
+        try { return base.GetPositionInSetCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.PositionItemReference(_liste, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override int GetSizeOfSetCore()
+    {
+        try { return base.GetSizeOfSetCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.TailleEnsembleGardee(_liste); }
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.SelectionItem)
+            return FournisseurItemGarde();
+        if (patternInterface == PatternInterface.VirtualizedItem)
+            return base.GetPattern(patternInterface) != null ? FournisseurItemGarde() : null;
+        return base.GetPattern(patternInterface);
+    }
+
+    private FournisseurSelectionItemGarde FournisseurItemGarde() =>
+        new(this,
+            () => Item,
+            () => UiaHelper.EstSelectionneConteneur(_liste, Item),
+            () => ProviderFromPeer(ItemsControlAutomationPeer));
+
+    // Même garde AccessKey que les peers de contrôle
+    // (AccessKeyPressed lève le handler du consommateur
+    // pendant la lecture UIA) ; item virtualisé hors
+    // arbre = ElementNotAvailable, comme les autres Cores.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch
+        {
+            // La marche visuelle de base lève si un enfant du
+            // template d'item a un OnCreateAutomationPeer qui
+            // lève : repli gardé enfant par enfant.
+            return UiaHelper.EnfantsConteneurGardes(_liste, Item);
+        }
+    }
+}
+
+/// <summary>
+/// Mécanismes UIA transverses partagés par les peers de la
+/// librairie (audit UIA 2026-12-05, équipe D : mécanismes WPF
+/// de base transverses). Un seul endroit pour : la marche
+/// visuelle des enfants (miroir de
+/// UIElementAutomationPeer.GetChildrenCore des sources WPF),
+/// le focus tolérant des contrôles composites (le SetFocusCore
+/// de base lève dès que UIElement.Focus() rend faux — or
+/// Focus() rend faux quand un handler GotFocus transfère le
+/// focus au champ interne, UIElement.Focus des sources WPF :
+/// Keyboard.Focus(this) == this), et la transmission du nom
+/// UIA du contrôle composite à son champ interne focalisé.
+/// </summary>
+internal static class UiaHelper
+{
+    /// <summary>
+    /// Peers des enfants visuels de <paramref name="racine"/> :
+    /// même marche que UIElementAutomationPeer.iterate (sources
+    /// WPF) — on descend l'arbre visuel et on s'arrête au
+    /// premier peer de chaque branche. Chaque création de peer
+    /// est gardée : un OnCreateAutomationPeer d'hôte qui lève
+    /// ne doit pas faire échouer GetChildrenCore (TPL-05).
+    /// </summary>
+    internal static List<AutomationPeer> CollecterPeersVisuels(DependencyObject racine)
+    {
+        var peers = new List<AutomationPeer>();
+        Collecter(racine, peers);
+        return peers;
+    }
+
+    private static void Collecter(DependencyObject parent, List<AutomationPeer> peers)
+    {
+        int nombre;
+        try { nombre = VisualTreeHelper.GetChildrenCount(parent); }
+        catch { return; }
+        for (int i = 0; i < nombre; i++)
+        {
+            DependencyObject enfant;
+            try { enfant = VisualTreeHelper.GetChild(parent, i); }
+            catch { continue; }
+            AutomationPeer? peer = null;
+            if (enfant is UIElement element)
+            {
+                try { peer = UIElementAutomationPeer.CreatePeerForElement(element); }
+                catch { peer = null; }
+            }
+            if (peer != null) peers.Add(peer);
+            else Collecter(enfant, peers);
+        }
+    }
+
+    /// <summary>
+    /// Vrai si l'élément peut recevoir le focus clavier :
+    /// réplique publique de Keyboard.IsFocusable (interne aux
+    /// sources WPF : visible + activé + Focusable ; les
+    /// exceptions « focus scope » et « racine de
+    /// PresentationSource » ne concernent pas les champs et
+    /// boutons internes de la librairie).
+    /// </summary>
+    internal static bool EstFocusableClavier(FrameworkElement? element)
+        => element != null && element.Focusable && element.IsEnabled && element.IsVisible;
+
+    /// <summary>
+    /// SetFocus d'un contrôle composite : donne le focus
+    /// clavier à <paramref name="cible"/> (le champ interne
+    /// qui porte la frappe) et ne lève que si le focus n'a
+    /// réellement pas abouti. Le SetFocusCore de base
+    /// (UIElementAutomationPeer, sources WPF) lève dès que
+    /// Focus() rend faux ; or Focus() rend faux quand le
+    /// focus est transféré au champ interne pendant
+    /// GotFocus/GotKeyboardFocus — le focus a réussi, le
+    /// client UIA recevait quand même « SetFocusFailed ».
+    /// Désactivé = ElementNotEnabledException (contrat des
+    /// peers de base pour les motifs d'action).
+    /// </summary>
+    internal static void FocaliserCible(FrameworkElement proprietaire, FrameworkElement? cible)
+    {
+        if (!proprietaire.IsEnabled) throw new ElementNotEnabledException();
+        if (cible == null) throw new InvalidOperationException("SetFocus failed.");
+        cible.Focus();
+        if (!cible.IsKeyboardFocused && !proprietaire.IsKeyboardFocusWithin)
+            throw new InvalidOperationException("SetFocus failed.");
+    }
+
+    // ----- Items Selector gardés (audit UIA, équipe B) -----
+    // Balayages par index et par référence : aucun
+    // GetHashCode/Equals d'item n'est jamais appelé sans
+    // garde, donc un item hostile (TPL-05) ne peut pas
+    // faire lever ces replis. ContainerFromIndex et
+    // ItemFromContainer ne comparent pas les items
+    // (ItemContainerGenerator : accès par index, lecture du
+    // DP ItemForItemContainer).
+
+    /// <summary>
+    /// Conteneur réalisé de l'item, trouvé par balayage
+    /// d'index (référence d'abord, Equals gardé ensuite) —
+    /// jamais ContainerFromItem, qui compare les items en
+    /// linéaire sans garde.
+    /// </summary>
+    internal static DependencyObject? ConteneurParBalayage(ItemsControl controle, object? item)
+    {
+        if (item == null) return null;
+        int index = IndexReferenceItem(controle, item);
+        if (index < 0) return null;
+        try { return controle.ItemContainerGenerator.ContainerFromIndex(index); }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Index de l'item par balayage : ReferenceEquals
+    /// d'abord sur tout le balayage, puis Equals gardé item
+    /// par item (un Equals hostile écarte cet item, pas tout
+    /// le balayage). -1 si introuvable.
+    /// </summary>
+    internal static int IndexReferenceItem(ItemsControl controle, object? item)
+    {
+        if (item == null) return -1;
+        int compte;
+        try { compte = controle.Items.Count; }
+        catch { return -1; }
+        for (int i = 0; i < compte; i++)
+        {
+            object? candidat;
+            try { candidat = controle.Items[i]; }
+            catch { continue; }
+            if (ReferenceEquals(candidat, item)) return i;
+        }
+        for (int i = 0; i < compte; i++)
+        {
+            object? candidat;
+            try { candidat = controle.Items[i]; }
+            catch { continue; }
+            try
+            {
+                if (candidat != null && candidat.Equals(item)) return i;
+            }
+            catch
+            {
+                // Equals hostile : item écarté du balayage.
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// Position (1-based) de l'item pour PositionInSet,
+    /// repli gardé du IndexOf de base. -1 si introuvable
+    /// (valeur « inconnu » du contrat UIA).
+    /// </summary>
+    internal static int PositionItemReference(ItemsControl controle, object? item)
+    {
+        int index = IndexReferenceItem(controle, item);
+        return index >= 0 ? index + 1 : -1;
+    }
+
+    /// <summary>Taille de l'ensemble pour SizeOfSet, repli gardé.</summary>
+    internal static int TailleEnsembleGardee(ItemsControl controle)
+    {
+        try { return controle.Items.Count; }
+        catch { return -1; }
+    }
+
+    /// <summary>
+    /// HelpText de repli d'un item : celui posé sur son
+    /// conteneur réalisé, sinon vide. (Le repli précédent
+    /// rendait le HelpText du contrôle conteneur : chaque
+    /// item annonçait l'aide de la liste entière.)
+    /// </summary>
+    internal static string AideConteneurGardee(ItemsControl controle, object? item)
+    {
+        try
+        {
+            if (ConteneurParBalayage(controle, item) is UIElement conteneur)
+                return AutomationProperties.GetHelpText(conteneur) ?? string.Empty;
+        }
+        catch
+        {
+            // Repli vide ci-dessous.
+        }
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// AutomationId de repli d'un item : celui posé sur son
+    /// conteneur réalisé, sinon vide.
+    /// </summary>
+    internal static string AutomationIdConteneurGarde(ItemsControl controle, object? item)
+    {
+        try
+        {
+            if (ConteneurParBalayage(controle, item) is UIElement conteneur)
+                return AutomationProperties.GetAutomationId(conteneur) ?? string.Empty;
+        }
+        catch
+        {
+            // Repli vide ci-dessous.
+        }
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// IsSelected de repli : le DP IsSelected du conteneur
+    /// réalisé (Selector.GetIsSelected), sans passer par le
+    /// stockage de sélection qui compare les items. Faux si
+    /// le conteneur n'est pas réalisé.
+    /// </summary>
+    internal static bool EstSelectionneConteneur(ItemsControl controle, object? item)
+    {
+        try
+        {
+            DependencyObject? conteneur = ConteneurParBalayage(controle, item);
+            return conteneur != null && Selector.GetIsSelected(conteneur);
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Enfants UIA de repli d'un item : marche visuelle
+    /// gardée de son conteneur réalisé ; liste vide si le
+    /// conteneur n'est pas réalisé.
+    /// </summary>
+    internal static List<AutomationPeer> EnfantsConteneurGardes(ItemsControl controle, object? item)
+    {
+        try
+        {
+            if (ConteneurParBalayage(controle, item) is DependencyObject conteneur)
+                return CollecterPeersVisuels(conteneur);
+        }
+        catch
+        {
+            // Repli vide ci-dessous.
+        }
+        return new List<AutomationPeer>();
+    }
+
+    /// <summary>
+    /// FindItemByProperty gardé (miroir de
+    /// ItemsControlAutomationPeer.FindItemByProperty des
+    /// sources WPF, boucle refaite par index) : mêmes
+    /// propriétés prises en charge (Name, AutomationId,
+    /// ControlType, IsSelected via le motif SelectionItem),
+    /// mêmes sémantiques (propertyId 0 = premier item après
+    /// startAfter, doublons égaux sautés comme la base),
+    /// mais chaque lecture est gardée item par item — la
+    /// base appelle FindOrCreateItemAutomationPeer et
+    /// items.IndexOf hors garde, et retombe sur la valeur
+    /// périmée de l'item précédent quand
+    /// GetSupportedPropertyValue lève autre chose que
+    /// ElementNotAvailable.
+    /// </summary>
+    internal static IRawElementProviderSimple? ChercherItem(
+        ItemsControl controle,
+        Func<object, ItemAutomationPeer?> trouverPeer,
+        Func<AutomationPeer, IRawElementProviderSimple> fournisseur,
+        Func<IRawElementProviderSimple?, AutomationPeer?> peerDeFournisseur,
+        IRawElementProviderSimple? startAfter, int propertyId, object? value)
+    {
+        if (propertyId != 0
+            && propertyId != AutomationElementIdentifiers.NameProperty.Id
+            && propertyId != AutomationElementIdentifiers.AutomationIdProperty.Id
+            && propertyId != AutomationElementIdentifiers.ControlTypeProperty.Id
+            && propertyId != SelectionItemPatternIdentifiers.IsSelectedProperty.Id)
+            throw new ArgumentException(
+                "Propriété non prise en charge par FindItemByProperty.", nameof(propertyId));
+
+        int compte;
+        try { compte = controle.Items.Count; }
+        catch { return null; }
+        if (compte == 0) return null;
+
+        int startIndex = 0;
+        if (startAfter != null)
+        {
+            if (peerDeFournisseur(startAfter) is not ItemAutomationPeer startAfterItem)
+                return null;
+            if (startAfterItem.Item == null)
+                throw new InvalidOperationException("startAfter ne désigne aucun item.");
+            startIndex = IndexReferenceItem(controle, startAfterItem.Item) + 1;
+            if (startIndex == 0 || startIndex == compte) return null;
+        }
+
+        for (int i = startIndex; i < compte; i++)
+        {
+            object? item;
+            try { item = controle.Items[i]; }
+            catch { continue; }
+            if (item == null) continue;
+            // Doublons égaux : seule la première occurrence est
+            // rendue, comme la base (items.IndexOf(items[i])
+            // == i) — ici par balayage gardé.
+            if (IndexReferenceItem(controle, item) != i) continue;
+
+            ItemAutomationPeer? peer;
+            try { peer = trouverPeer(item); }
+            catch { continue; }
+            if (peer == null) continue;
+
+            if (propertyId == 0) return fournisseur(peer);
+
+            object? valeurActuelle;
+            try
+            {
+                valeurActuelle =
+                    propertyId == AutomationElementIdentifiers.NameProperty.Id ? peer.GetName()
+                    : propertyId == AutomationElementIdentifiers.AutomationIdProperty.Id ? peer.GetAutomationId()
+                    : propertyId == AutomationElementIdentifiers.ControlTypeProperty.Id ? (int)peer.GetAutomationControlType()
+                    : (peer.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider)?.IsSelected;
+            }
+            catch
+            {
+                // Item illisible (hostile ou non disponible) :
+                // écarté, la recherche continue — jamais la
+                // valeur de l'item précédent.
+                continue;
+            }
+
+            if (value == null || valeurActuelle == null)
+            {
+                if (value == null && valeurActuelle == null) return fournisseur(peer);
+                continue;
+            }
+
+            bool egal;
+            try { egal = value.Equals(valeurActuelle); }
+            catch { egal = false; }
+            if (egal) return fournisseur(peer);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Premier texte visible d'un arbre visuel (marche
+    /// gardée, profondeur bornée) : repli de nom pour les
+    /// items dont le nom de base n'est que le ToString brut
+    /// (template d'item ou Header FrameworkElement — le
+    /// lecteur d'écran annonçait le nom de type de l'objet
+    /// au lieu du libellé visible). Premier TextBlock non
+    /// vide en ordre visuel : la pastille de badge, ajoutée
+    /// en dernier dans le conteneur, ne pollue pas le nom.
+    /// </summary>
+    internal static string TexteVisuelGarde(DependencyObject racine)
+    {
+        string? texte = PremierTexte(racine, 0);
+        return texte ?? string.Empty;
+    }
+
+    private static string? PremierTexte(DependencyObject noeud, int profondeur)
+    {
+        if (profondeur > 12) return null;
+        if (noeud is TextBlock bloc)
+        {
+            try
+            {
+                string texte = bloc.Text;
+                if (!string.IsNullOrWhiteSpace(texte)) return texte.Trim();
+            }
+            catch
+            {
+                // TextBlock illisible : on continue la marche.
+            }
+        }
+        int nombre;
+        try { nombre = VisualTreeHelper.GetChildrenCount(noeud); }
+        catch { return null; }
+        for (int i = 0; i < nombre; i++)
+        {
+            DependencyObject enfant;
+            try { enfant = VisualTreeHelper.GetChild(noeud, i); }
+            catch { continue; }
+            string? texte = PremierTexte(enfant, profondeur + 1);
+            if (texte != null) return texte;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Transmet le nom UIA du contrôle composite à son champ
+    /// interne (Name / HelpText / LabeledBy posés par l'app
+    /// sur le contrôle) : quand le champ interne reçoit le
+    /// focus clavier, l'événement AutomationFocusChanged
+    /// part de SON peer — sans cette transmission, le
+    /// lecteur d'écran annonce un champ sans nom. Bindings
+    /// sur le TemplatedParent (même patron que
+    /// NumericUpDownCustom / PasswordBoxCustom) : un nom
+    /// posé après coup suit.
+    /// </summary>
+    internal static void TransmettreNomUia(FrameworkElement? champ)
+    {
+        if (champ == null) return;
+        var parent = new RelativeSource(RelativeSourceMode.TemplatedParent);
+        champ.SetBinding(AutomationProperties.NameProperty,
+            new Binding { Path = new PropertyPath("(AutomationProperties.Name)"), RelativeSource = parent });
+        champ.SetBinding(AutomationProperties.HelpTextProperty,
+            new Binding { Path = new PropertyPath("(AutomationProperties.HelpText)"), RelativeSource = parent });
+        champ.SetBinding(AutomationProperties.LabeledByProperty,
+            new Binding { Path = new PropertyPath("(AutomationProperties.LabeledBy)"), RelativeSource = parent });
+    }
 }

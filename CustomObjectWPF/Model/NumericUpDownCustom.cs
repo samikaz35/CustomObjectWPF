@@ -84,6 +84,20 @@ public class NumericUpDownCustom : Control
 
     #region Dependency Properties
 
+    // Validation des propriétés numériques (audit 2e ronde, D13) :
+    // parité RangeBase.IsValidDoubleValue — seuls les doubles
+    // finis sont acceptés pour Value, Minimum et Maximum. Le
+    // moteur DP lève ArgumentException quand ce callback rend
+    // faux, et la valeur précédente est gardée (pose en code,
+    // SetCurrentValue, XAML). Un Binding qui pousse NaN/±Infini
+    // échoue comme avec un Slider de base : la valeur effective
+    // reste la précédente. Les coercitions (CoerceValue,
+    // CoerceMinimum, CoerceMaximum) restent le filet pour
+    // l'ordre des bornes finies ; leurs branches NaN/infini
+    // deviennent inatteignables par les poses normales.
+    private static bool EstNombreFini(object value) =>
+        value is double d && double.IsFinite(d);
+
     /// <summary>
     /// Valeur courante. Bornée entre Minimum et Maximum, bindable
     /// dans les deux sens par défaut (nouveau v56 : avant, il
@@ -92,6 +106,9 @@ public class NumericUpDownCustom : Control
     /// défaut que Rating.Value, harmonisé RA5.8). Le bornage est
     /// fait par coercition : un Binding TwoWay survit aux
     /// dépassements (les poses internes utilisent SetCurrentValue).
+    /// NaN et ±Infini sont refusés (validation DP, parité
+    /// RangeBase, audit 2e ronde D13) : ArgumentException, la
+    /// valeur précédente est gardée.
     /// En XAML : Value="{Binding Quantite}".
     /// En code : monNombre.Value = 42; double n = monNombre.Value;
     /// </summary>
@@ -104,35 +121,40 @@ public class NumericUpDownCustom : Control
                 0.0,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
                 OnValueChanged,
-                CoerceValue));
+                CoerceValue),
+            EstNombreFini);
 
     /// <summary>
-    /// Valeur minimale. Défaut : 0. NaN : ramené à 0 en valeur
-    /// effective ; +infini : borné à Maximum (v58, W4, même
-    /// patron que RangeSliderCustom v57 C6) ; -infini reste tel
-    /// quel (borne ouverte). Un Minimum fini au-dessus de Maximum
-    /// remonte Maximum à Minimum (voir Maximum).
+    /// Valeur minimale. Défaut : 0. NaN et ±Infini sont refusés
+    /// (validation DP, parité RangeBase, audit 2e ronde D13) :
+    /// ArgumentException, la valeur précédente est gardée — il
+    /// n'y a plus de borne ouverte ±Infini. Un Minimum fini
+    /// au-dessus de Maximum remonte Maximum à Minimum (voir
+    /// Maximum).
     /// </summary>
     public static readonly DependencyProperty MinimumProperty =
         DependencyProperty.Register(
             nameof(Minimum),
             typeof(double),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(0.0, OnRangeChanged, CoerceMinimum));
+            new PropertyMetadata(0.0, OnRangeChanged, CoerceMinimum),
+            EstNombreFini);
 
     /// <summary>
-    /// Valeur maximale. Défaut : 100. NaN : ramené à 100 en valeur
-    /// effective ; sous un Minimum fini : remonté à Minimum
-    /// (v58, W4 — avant, des bornes inversées faisaient renoncer
-    /// le bornage et Value passait telle quelle) ; +infini reste
-    /// tel quel (borne ouverte).
+    /// Valeur maximale. Défaut : 100. NaN et ±Infini sont refusés
+    /// (validation DP, parité RangeBase, audit 2e ronde D13) :
+    /// ArgumentException, la valeur précédente est gardée. Sous
+    /// Minimum : remonté à Minimum (v58, W4 — avant, des bornes
+    /// inversées faisaient renoncer le bornage et Value passait
+    /// telle quelle).
     /// </summary>
     public static readonly DependencyProperty MaximumProperty =
         DependencyProperty.Register(
             nameof(Maximum),
             typeof(double),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(100.0, OnRangeChanged, CoerceMaximum));
+            new PropertyMetadata(100.0, OnRangeChanged, CoerceMaximum),
+            EstNombreFini);
 
     /// <summary>
     /// Pas des boutons + / −, de la molette et des flèches. Défaut : 1.
@@ -147,7 +169,7 @@ public class NumericUpDownCustom : Control
             nameof(Increment),
             typeof(double),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(1.0, null, CoerceIncrement));
+            new PropertyMetadata(1.0, OnIncrementChanged, CoerceIncrement));
 
     /// <summary>
     /// Format d'affichage de la valeur (ex. « 0.00 »). : "0.00" pour 2 décimales,
@@ -275,7 +297,8 @@ public class NumericUpDownCustom : Control
             nameof(Symbols),
             typeof(StepSymbols),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(StepSymbols.Triangles, OnSymbolsChanged));
+            new PropertyMetadata(StepSymbols.Triangles, OnSymbolsChanged),
+            value => value is StepSymbols symboles && Enum.IsDefined(symboles));
 
     /// <summary>Symboles des boutons +/− (dessinés, 10 x 10 — voir StepSymbols).</summary>
     [Category("Comportement")]
@@ -375,8 +398,11 @@ public class NumericUpDownCustom : Control
 
     /// <summary>
     /// Les boutons + / − n'apparaissent que quand la souris survole le
-    /// champ (et disparaissent quand elle part). Faux par défaut (les
-    /// boutons sont toujours visibles si ShowUpDownButtons est vrai).
+    /// champ ou quand le champ a le focus clavier (et disparaissent
+    /// sinon). Faux par défaut (les boutons sont toujours visibles
+    /// si ShowUpDownButtons est vrai). Masqués, ils sont Hidden, pas
+    /// Collapsed (audit 2e ronde, D12) : leur place reste réservée,
+    /// le champ ne bouge pas quand ils apparaissent.
     /// </summary>
     public static readonly DependencyProperty ShowButtonsOnHoverProperty =
         DependencyProperty.Register(
@@ -385,7 +411,7 @@ public class NumericUpDownCustom : Control
             typeof(NumericUpDownCustom),
             new PropertyMetadata(false, OnStepButtonsChanged));
 
-    /// <summary>Les boutons + / − n'apparaissent que quand la souris survole le champ (et disparaissent quand elle part).</summary>
+    /// <summary>Les boutons + / − n'apparaissent qu'au survol ou au focus clavier (masqués en Hidden : place gardée).</summary>
     [Category("Comportement")]
     [Description("Les boutons + / − n'apparaissent que quand la souris survole le champ (et disparaissent quand elle part).")]
     public bool ShowButtonsOnHover
@@ -439,7 +465,8 @@ public class NumericUpDownCustom : Control
             nameof(BadgePosition),
             typeof(BadgePosition),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
+            new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged),
+            value => value is BadgePosition position && Enum.IsDefined(position));
 
     /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
@@ -703,6 +730,15 @@ public class NumericUpDownCustom : Control
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+
+        // Boutons au survol (D12) : le focus clavier les montre
+        // aussi — RefreshStepButtons lit IsKeyboardFocusWithin,
+        // il faut donc le relancer quand le focus entre ou sort
+        // (le survol, lui, passe par MouseEnter/MouseLeave dans
+        // OnApplyTemplate). Abonné une fois ici : aucun doublon
+        // à la réapplication du template, et RefreshStepButtons
+        // ne fait rien tant que les boutons n'existent pas.
+        IsKeyboardFocusWithinChanged += (_, _) => RefreshStepButtons();
     }
 
     #endregion
@@ -769,28 +805,33 @@ public class NumericUpDownCustom : Control
         {
             // Minimum / Maximum ont bougé (v58, W4, même chaîne que
             // RangeSliderCustom) : Maximum se re-borne d'abord (il
-            // remonte à un Minimum fini), puis Minimum (un +infini
-            // se borne au nouveau Maximum), puis Value. CoerceValue
+            // remonte à Minimum), puis Minimum, puis Value. CoerceValue
             // ne touche pas aux Bindings ; si une valeur effective
             // change, son callback suit.
             c.CoerceValue(MaximumProperty);
             c.CoerceValue(MinimumProperty);
-            c.CoerceValue(ValueProperty);
+            // Accessibilité (UIA, audit 2026-12-05) : la borne
+            // est annoncée AVANT la re-coercition de Value
+            // (précédent RangeBase.OnMinimumChanged, sources
+            // WPF) — sinon un client reçoit la nouvelle
+            // valeur bornée par l'ancienne borne encore
+            // annoncée et peut la juger hors plage.
             c.LeverEvenementBorneUia(
                 e.Property == MinimumProperty
                     ? RangeValuePatternIdentifiers.MinimumProperty
                     : RangeValuePatternIdentifiers.MaximumProperty,
                 (double)e.OldValue, (double)e.NewValue);
+            c.CoerceValue(ValueProperty);
         }
     }
 
-    // Minimum NaN (Binding erroné) : ramené au défaut 0, sinon
-    // toutes les comparaisons tombent à faux et plus rien n'est
-    // borné. Minimum +infini : borné à Maximum (v58, W4, miroir
-    // de RangeSliderCustom.CoerceMinimum v57 C6). Un Minimum fini
-    // au-dessus de Maximum ne change pas : Maximum remonte à
-    // Minimum (CoerceMaximum). Minimum -infini reste tel quel
-    // (borne ouverte, l'invariant Minimum <= Maximum tient).
+    // Filet de coercition (v58, W4). Depuis D13, la validation
+    // DP (EstNombreFini) refuse NaN/±Infini avant la coercition :
+    // les branches NaN -> 0 et +infini -> Maximum sont
+    // inatteignables par les poses normales, gardées en défense
+    // en profondeur (même rôle que les gardes de Clamp). Un
+    // Minimum fini au-dessus de Maximum ne change pas : Maximum
+    // remonte à Minimum (CoerceMaximum).
     private static object CoerceMinimum(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
@@ -800,12 +841,11 @@ public class NumericUpDownCustom : Control
         return v;
     }
 
-    // Maximum NaN : ramené au défaut 100. Maximum sous un Minimum
-    // fini : remonté à Minimum, en valeur effective (la source
-    // d'un Binding garde sa valeur). Un Minimum +infini ne
-    // remonte pas Maximum à l'infini (garde IsFinite) : c'est
-    // Minimum qui est borné à Maximum (CoerceMinimum), et
-    // OnRangeChanged re-borne Minimum quand Maximum bouge.
+    // Maximum sous Minimum : remonté à Minimum, en valeur
+    // effective (la source d'un Binding garde sa valeur). La
+    // branche NaN -> 100 et la garde IsFinite sont le filet
+    // inatteignable depuis D13 (validation DP en amont), gardées
+    // en défense en profondeur comme CoerceMinimum.
     private static object CoerceMaximum(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
@@ -823,6 +863,18 @@ public class NumericUpDownCustom : Control
     {
         double v = (double)baseValue;
         return double.IsFinite(v) ? v : 1.0;
+    }
+
+    // Accessibilité (UIA, audit 2026-12-05) : le pas effectif
+    // exposé par RangeValue (SmallChange / LargeChange) suit
+    // Increment — son changement lève les événements de pas,
+    // sinon un client qui a lu SmallChange garde l'ancien pas.
+    private static void OnIncrementChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is NumericUpDownCustom c)
+            c.LeverEvenementsPasUia(
+                NumericUpDownCustomAutomationPeer.PasEffectifPour((double)e.OldValue),
+                NumericUpDownCustomAutomationPeer.PasEffectifPour((double)e.NewValue));
     }
 
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -846,16 +898,16 @@ public class NumericUpDownCustom : Control
     #region Synchronisation
 
     // Borne une valeur entre les bornes EFFECTIVES (v58, W4).
-    // CoerceMinimum / CoerceMaximum garantissent déjà
-    // Minimum <= Maximum (NaN -> défauts, Maximum remonté,
-    // Minimum +infini borné) ; les gardes ci-dessous sont le
-    // filet qui tient même si une borne non finie arrivait
-    // jusqu'ici avant sa re-coercition (même rôle que
-    // RangeSliderCustom.EffectiveMinimum) : NaN retombe sur le
-    // défaut de la borne, une inversion est ramenée à Maximum.
-    // Les négatifs restent possibles dès que Minimum < 0 : rien
-    // ici ne connaît le 0 (audit v54, lot G). Les bornes
-    // ouvertes -infini / +infini restent ouvertes.
+    // Les bornes effectives sont finies et ordonnées : la
+    // validation DP refuse les non finis (D13) et
+    // CoerceMaximum remonte Maximum à Minimum. Les gardes
+    // ci-dessous sont le filet qui tient même si une borne non
+    // finie arrivait jusqu'ici avant sa re-coercition (même
+    // rôle que RangeSliderCustom.EffectiveMinimum) : NaN
+    // retombe sur le défaut de la borne, une inversion est
+    // ramenée à Maximum. Les négatifs restent possibles dès
+    // que Minimum < 0 : rien ici ne connaît le 0 (audit v54,
+    // lot G).
     private double Clamp(double value)
     {
         double min = double.IsNaN(Minimum) ? 0.0 : Minimum;
@@ -890,9 +942,25 @@ public class NumericUpDownCustom : Control
         return guillemet == '\0';
     }
 
-    private void SyncTextFromValue()
+    // Dernier texte posé par SyncTextFromValue : distingue une
+    // frappe en cours (texte différent) d'un affichage à jour.
+    private string _texteSynchronise = string.Empty;
+
+    private void SyncTextFromValue() => SyncTextFromValue(force: false);
+
+    private void SyncTextFromValue(bool force)
     {
         if (_valueBox == null) return;
+        // Frappe en cours (audit 2026-12-05) : un changement de
+        // Value externe (Binding, code) pendant que l'utilisateur
+        // tape un nombre non validé écrasait sa saisie et
+        // repositionnait le caret. Tant que le champ a le focus
+        // et que son texte diffère du dernier texte synchronisé,
+        // la synchronisation est différée au commit
+        // (CommitText force). Même garde que le reformatage de
+        // culture (OnPropertyChanged).
+        if (!force && _valueBox.IsKeyboardFocusWithin && _valueBox.Text != _texteSynchronise)
+            return;
         // Format invalide (ex. : Format="x" en XAML) : repli sur le
         // nombre brut au lieu de planter au premier affichage
         // (v57, C5 — même garde que TimePickerCustom, RA5.8).
@@ -911,6 +979,7 @@ public class NumericUpDownCustom : Control
         // 2026-12-04, MAX-06) : en rafale de bindings, la même
         // valeur formatée re-posée invalidait la mise en page
         // du champ interne sans rien changer à l'écran.
+        _texteSynchronise = texte;
         if (_valueBox.Text != texte) _valueBox.Text = texte;
     }
 
@@ -953,7 +1022,10 @@ public class NumericUpDownCustom : Control
     /// = retour à la dernière valeur. Les séparateurs de milliers
     /// de la culture sont acceptés (« 1,000 » en-US, « 1 000 »
     /// fr-FR, v57 C17) : on tape le nombre brut, mais groupé si on
-    /// veut.
+    /// veut. Si la culture courante échoue, repli InvariantCulture
+    /// (audit 2e ronde, D11) : en fr-CA, « 1.5 » collé d'un fichier
+    /// vaut 1,5 ; la culture courante gagne toujours en premier
+    /// (en fr-CA, « 1,000 » vaut 1,0, pas 1000).
     /// </summary>
     private void CommitText()
     {
@@ -968,11 +1040,21 @@ public class NumericUpDownCustom : Control
         // en silence.
         if (_valueBox.Text.Length > LongueurMaxSaisie)
         {
-            SyncTextFromValue();
+            SyncTextFromValue(force: true);
             return;
         }
-        if (double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed)
-            && double.IsFinite(parsed))
+        // Repli invariant (audit 2e ronde, D11) : la culture
+        // courante gagne toujours en premier (ambiguïté
+        // « 1,000 » : 1,0 en fr-CA, 1000 en invariant) ; si elle
+        // échoue, on réessaie en InvariantCulture (en fr-CA,
+        // « 1.5 » au point vaut 1,5 au lieu d'être rejeté). Un
+        // parse réussi mais non fini (« 1e999 ») ne déclenche
+        // pas le repli : non fini aussi en invariant, le garde
+        // IsFinite le refuse.
+        bool analyse = double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed);
+        if (!analyse)
+            analyse = double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out parsed);
+        if (analyse && double.IsFinite(parsed))
         {
             // SetCurrentValue : la saisie met à jour la source d'un
             // Binding TwoWay au lieu de le détruire (SetValue le
@@ -980,7 +1062,32 @@ public class NumericUpDownCustom : Control
             // fait par CoerceValue.
             SetCurrentValue(ValueProperty, parsed);
         }
-        SyncTextFromValue();
+        SyncTextFromValue(force: true);
+    }
+
+    // Pas des boutons, des flèches et de la molette (audit
+    // 2026-12-05) : valider d'abord le texte tapé, sinon un
+    // nombre tapé mais non validé (« 50 » avec Value encore à
+    // 10) était silencieusement jeté et le pas partait de
+    // l'ancienne valeur. Un texte invalide restaure la valeur,
+    // puis le pas s'applique à la valeur restaurée.
+    private void Pas(double delta)
+    {
+        CommitText();
+        // Cible bornée AVANT la pose (audit 2e ronde, D13) : la
+        // validation DP refuse maintenant NaN/±Infini, et un pas
+        // peut déborder (PageUp = Increment × 10 : Increment
+        // 1e308 donne un delta +infini, Value + delta aussi).
+        // Sans ce bornage, la flèche lèverait ArgumentException
+        // au lieu de s'arrêter à la borne. CoerceValue reste le
+        // filet (la cible est déjà dans [Minimum, Maximum]
+        // finis). delta NaN est inatteignable (Increment est
+        // coercé fini), le garde NaN couvre le calcul lui-même.
+        double cible = Value + delta;
+        if (double.IsNaN(cible)) cible = Value;
+        else if (cible > Maximum) cible = Maximum;
+        else if (cible < Minimum) cible = Minimum;
+        SetCurrentValue(ValueProperty, cible);
     }
 
     #endregion
@@ -1062,6 +1169,26 @@ public class NumericUpDownCustom : Control
                 ValuePatternIdentifiers.ValueProperty,
                 oldValue.ToString(CultureInfo.InvariantCulture),
                 newValue.ToString(CultureInfo.InvariantCulture));
+            // Accessibilité (UIA, audit 2026-12-05) : sans
+            // nom posé par l'app (Name / LabeledBy), le nom
+            // par défaut du peer EST la valeur — il change
+            // donc avec elle et doit être annoncé, sinon un
+            // client qui a mis le nom en cache garde
+            // l'ancienne valeur comme nom.
+            peer.LeverChangementNomParDefautUia(oldValue, newValue);
+        }
+    }
+
+    private void LeverEvenementsPasUia(double ancienPas, double nouveauPas)
+    {
+        if (ancienPas.Equals(nouveauPas)) return;
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is NumericUpDownCustomAutomationPeer peer)
+        {
+            peer.RaisePropertyChangedEvent(
+                RangeValuePatternIdentifiers.SmallChangeProperty, ancienPas, nouveauPas);
+            peer.RaisePropertyChangedEvent(
+                RangeValuePatternIdentifiers.LargeChangeProperty, ancienPas * 10, nouveauPas * 10);
         }
     }
 
@@ -1109,6 +1236,17 @@ public class NumericUpDownCustom : Control
             // traités ; le déplacement de curseur d'un champ
             // monoligne est sans effet visible.
             _valueBox.AddHandler(Keyboard.KeyDownEvent, new KeyEventHandler(ValueBox_KeyDown), true);
+            // Accessibilité (audit 2026-12-05) : le focus clavier
+            // vit sur le champ interne, donc le lecteur d'écran
+            // annonce SON peer — sans relais, le nom posé sur le
+            // wrapper (AutomationProperties.Name / LabeledBy)
+            // n'était jamais annoncé.
+            _valueBox.SetBinding(AutomationProperties.NameProperty,
+                new Binding { Path = new PropertyPath("(AutomationProperties.Name)"), RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
+            _valueBox.SetBinding(AutomationProperties.HelpTextProperty,
+                new Binding { Path = new PropertyPath("(AutomationProperties.HelpText)"), RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
+            _valueBox.SetBinding(AutomationProperties.LabeledByProperty,
+                new Binding { Path = new PropertyPath("(AutomationProperties.LabeledBy)"), RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
         }
         if (_upButton != null) _upButton.Click += UpButton_Click;
         if (_downButton != null) _downButton.Click += DownButton_Click;
@@ -1158,16 +1296,25 @@ public class NumericUpDownCustom : Control
     }
 
     // Visibilité des boutons + / − selon les 3 propriétés :
-    // - ShowUpDownButtons faux = toujours cachés ;
-    // - ShowButtonsOnHover vrai = visibles seulement quand la souris
-    //   survole le champ (IsMouseOver) ;
+    // - ShowUpDownButtons faux = toujours cachés (Collapsed :
+    //   les boutons sont retirés, pas seulement masqués) ;
+    // - ShowButtonsOnHover vrai = visibles au survol
+    //   (IsMouseOver) ou au focus clavier
+    //   (IsKeyboardFocusWithin), masqués en Hidden sinon
+    //   (audit 2e ronde, D12 : la place reste réservée, le
+    //   champ ne bouge pas quand les boutons apparaissent ;
+    //   avant, Collapsed — pixels identiques au repos ici,
+    //   la colonne des boutons fait 28 px fixes, mais Hidden
+    //   garde aussi la place si un template consommateur
+    //   dimensionne la colonne en Auto) ;
     // - sinon (défaut) = toujours visibles.
     private void RefreshStepButtons()
     {
         if (_upButton == null || _downButton == null) return;
         Visibility vis;
         if (!ShowUpDownButtons) vis = Visibility.Collapsed;
-        else if (ShowButtonsOnHover) vis = IsMouseOver ? Visibility.Visible : Visibility.Collapsed;
+        else if (ShowButtonsOnHover)
+            vis = IsMouseOver || IsKeyboardFocusWithin ? Visibility.Visible : Visibility.Hidden;
         else vis = Visibility.Visible;
         _upButton.Visibility = vis;
         _downButton.Visibility = vis;
@@ -1185,15 +1332,16 @@ public class NumericUpDownCustom : Control
 
     private void UpButton_Click(object sender, RoutedEventArgs e)
     {
-        // SetCurrentValue : le bouton met à jour la source d'un
-        // Binding TwoWay au lieu de le détruire ; CoerceValue borne.
-        SetCurrentValue(ValueProperty, Value + Increment);
+        // Pas valide d'abord le texte tapé (voir Pas) ;
+        // SetCurrentValue met à jour la source d'un Binding
+        // TwoWay au lieu de le détruire ; CoerceValue borne.
+        Pas(Increment);
         FocusValueBox();
     }
 
     private void DownButton_Click(object sender, RoutedEventArgs e)
     {
-        SetCurrentValue(ValueProperty, Value - Increment);
+        Pas(-Increment);
         FocusValueBox();
     }
 
@@ -1208,15 +1356,44 @@ public class NumericUpDownCustom : Control
         {
             CommitText();
             e.Handled = true;
+            return;
         }
-        else if (e.Key == Key.Up)
+        // Flèches et pages sans modificateur seulement (audit
+        // 2026-12-05) : Shift+Haut/Bas étend la sélection et
+        // Ctrl+Haut/Bas déplace le caret dans le champ — les
+        // avaler cassait la sélection au clavier. Alt arrive en
+        // Key.System, déjà hors de ces branches.
+        bool sansModificateur =
+            (Keyboard.Modifiers & (ModifierKeys.Shift | ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) == 0;
+        if (!sansModificateur) return;
+        if (e.Key == Key.Up)
         {
-            SetCurrentValue(ValueProperty, Value + Increment);
+            Pas(Increment);
             e.Handled = true;
         }
         else if (e.Key == Key.Down)
         {
-            SetCurrentValue(ValueProperty, Value - Increment);
+            Pas(-Increment);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.PageUp)
+        {
+            // Grand pas = 10 x Increment, comme le LargeChange
+            // annoncé par le peer UIA (audit 2026-12-05 : il
+            // n'était atteignable par aucun geste).
+            Pas(Increment * 10);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.PageDown)
+        {
+            Pas(-Increment * 10);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            // Échap annule la saisie en cours : retour au texte
+            // de la valeur, sans commit.
+            SyncTextFromValue(force: true);
             e.Handled = true;
         }
     }
@@ -1234,7 +1411,7 @@ public class NumericUpDownCustom : Control
         // sur Delta=0, et la pose ci-dessous décrémenterait
         // (constat round 2, famille VAL-34/VIE-06).
         if (e.Delta == 0) { e.Handled = true; return; }
-        SetCurrentValue(ValueProperty, Value + (e.Delta > 0 ? Increment : -Increment));
+        Pas(e.Delta > 0 ? Increment : -Increment);
         e.Handled = true;
     }
 
@@ -1247,6 +1424,10 @@ public class NumericUpDownCustom : Control
         // transfère au champ pour pouvoir taper tout de suite.
         FocusValueBox();
     }
+
+    // Champ interne pour le peer UIA (SetFocus, audit UIA
+    // 2026-12-05 équipe D).
+    internal Controls.TextBox? ChampValeurUIA => _valueBox;
 
     private void FocusValueBox()
     {
@@ -1301,8 +1482,10 @@ public class NumericUpDownCustom : Control
 /// la valeur effective sans détruire un Binding TwoWay (même
 /// choix que le reste du contrôle). IsReadOnly suit IsEnabled
 /// (le contrôle n'a pas de propriété IsReadOnly propre).
-/// SmallChange = |Increment| (repli 1 si nul/non fini),
-/// LargeChange = SmallChange × 10 (le contrôle n'a pas de
+/// SmallChange = |Increment| (0 respecté : flèches
+/// immobiles, pas UIA nul aussi ; repli 1 si non fini,
+/// inatteignable après coercition), LargeChange =
+/// SmallChange × 10 (le contrôle n'a pas de
 /// propriété LargeChange). Nom par défaut : la valeur
 /// invariant (un AutomationProperties.Name posé par l'app
 /// a toujours priorité).
@@ -1321,9 +1504,17 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        // Ancienne valeur réelle (audit 2026-12-05) : la
+        // déduire de la nouvelle (!readOnly) suppose que
+        // IsReadOnly ne dépend que de IsEnabled — vrai ici,
+        // mais le même patron fabriquait un faux « avant »
+        // sur RatingCustom (IsReadOnly propre). On lit
+        // l'ancien IsEnabled dans l'événement.
+        bool ancienReadOnly = !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
-        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, !readOnly, readOnly);
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     /// <inheritdoc/>
@@ -1349,9 +1540,60 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
+        // Chaîne de nom de la base (audit 2026-12-05) :
+        // AutomationProperties.Name, puis l'étiquette
+        // LabeledBy (le mécanisme d'étiquetage standard de
+        // WPF, Label.Target) — l'ancienne forme ne lisait
+        // que Name et annonçait la valeur comme nom même
+        // quand l'app avait posé une étiquette. Le
+        // GetName de l'étiquette est gardé (objet
+        // consommateur hostile, TPL-05) ; sans nom ni
+        // étiquette, repli sur la valeur (choix documenté
+        // du peer). GetPlainText de la base n'est pas
+        // repris : il lirait le texte du champ interne.
         string name = AutomationProperties.GetName(_owner);
-        return string.IsNullOrEmpty(name) ? TexteValeur(_owner.Value) : name;
+        if (!string.IsNullOrEmpty(name)) return name;
+        string etiquette = NomEtiquette();
+        return string.IsNullOrEmpty(etiquette) ? TexteValeur(_owner.Value) : etiquette;
     }
+
+    private string NomEtiquette()
+    {
+        try { return GetLabeledByCore()?.GetName() ?? string.Empty; }
+        catch { return string.Empty; }
+    }
+
+    // Vrai quand le nom annoncé est le repli « valeur »
+    // (ni Name ni étiquette) : seul ce nom change avec la
+    // valeur et doit lever l'événement Name.
+    private bool NomParDefautActif()
+        => string.IsNullOrEmpty(AutomationProperties.GetName(_owner))
+           && string.IsNullOrEmpty(NomEtiquette());
+
+    internal void LeverChangementNomParDefautUia(double oldValue, double newValue)
+    {
+        if (!NomParDefautActif()) return;
+        string ancienNom = TexteValeur(oldValue);
+        string nouveauNom = TexteValeur(newValue);
+        if (ancienNom == nouveauNom) return;
+        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+    }
+
+    // Focus composite (audit UIA 2026-12-05, équipe D) :
+    // OnGotFocus transfère le focus au champ interne, donc
+    // UIElement.Focus() rend faux et le SetFocusCore de base
+    // levait « SetFocusFailed » après un focus réussi. Le
+    // focus UIA va directement au champ de valeur.
+    /// <inheritdoc/>
+    protected override void SetFocusCore() => UiaHelper.FocaliserCible(_owner, _owner.ChampValeurUIA);
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore()
+        // Le focus clavier vit dans le champ interne
+        // (OnGotFocus y transfère le focus) : IsKeyboardFocused
+        // du wrapper vaut faux pendant la frappe, UIA doit
+        // rapporter le focus du composite (audit 2026-12-05).
+        => _owner.IsKeyboardFocusWithin;
 
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)
@@ -1371,14 +1613,34 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
     /// <summary>Petit pas de la plage (RangeValue).</summary>
     public double SmallChange => PasEffectif();
     /// <summary>Grand pas de la plage (RangeValue).</summary>
-    public double LargeChange => PasEffectif() * 10;
+    public double LargeChange
+    {
+        get
+        {
+            // Plafond fini (audit 2026-12-05) : PasEffectif() * 10
+            // débordait en +infini pour un Increment énorme.
+            double pas = PasEffectif();
+            return pas > double.MaxValue / 10 ? double.MaxValue : pas * 10;
+        }
+    }
     /// <summary>Vrai si la valeur ne peut pas être réglée par UIA (RangeValue / Value).</summary>
     public bool IsReadOnly => !_owner.IsEnabled;
 
     /// <summary>Règle la valeur par UIA (bornée par la coercition du contrôle).</summary>
     public void SetValue(double value)
     {
-        if (IsReadOnly) throw new InvalidOperationException("NumericUpDownCustom is read-only.");
+        // Contrat des peers de base (audit 2026-12-05) :
+        // désactivé = ElementNotEnabledException
+        // (RangeBaseAutomationPeer.SetValue), valeur non
+        // finie = ArgumentException. Depuis D13, la
+        // validation du DP refuse aussi NaN/±Infini ; le
+        // garde explicite garde l'ArgumentException du
+        // contrat UIA (avec le nom du paramètre) au lieu de
+        // celle du moteur DP.
+        // Hors bornes fini : coercition, choix documenté
+        // du contrôle (la base lève ArgumentOutOfRange).
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
+        if (!double.IsFinite(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
         _owner.SetCurrentValue(NumericUpDownCustom.ValueProperty, value);
     }
 
@@ -1388,16 +1650,38 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
 
     void IValueProvider.SetValue(string value)
     {
-        if (IsReadOnly) throw new InvalidOperationException("NumericUpDownCustom is read-only.");
-        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        // Plafond d'analyse (audit 2026-12-05, même borne
+        // que la saisie du champ) : un texte géant venu
+        // d'un client UIA ne lance pas un parse coûteux.
+        if (value.Length > 256) throw new ArgumentException("Invalid numeric value.", nameof(value));
+        // Invariant d'abord (aller-retour avec le getter
+        // invariant), puis culture courante comme la
+        // frappe du champ (CommitText : « 1,5 » en fr-CA
+        // doit marcher par UIA comme au clavier).
+        // « NaN » / « Infinity » se parsent mais sont
+        // refusés : non finis.
+        if ((!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
+             && !double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out parsed))
+            || !double.IsFinite(parsed))
             throw new ArgumentException("Invalid numeric value.", nameof(value));
         _owner.SetCurrentValue(NumericUpDownCustom.ValueProperty, parsed);
     }
 
-    private double PasEffectif()
+    private double PasEffectif() => PasEffectifPour(_owner.Increment);
+
+    // Pas UIA effectif : |Increment| (le pas UIA est une
+    // amplitude, toujours positive — RangeBase refuse un
+    // pas négatif) ; 0 respecté (flèches immobiles =
+    // pas UIA nul, audit 2026-12-05 : l'ancien repli à 1
+    // inventait un pas que le clavier n'a pas) ; non
+    // fini = repli 1 (inatteignable : CoerceIncrement
+    // ramène déjà les non finis à 1).
+    internal static double PasEffectifPour(double increment)
     {
-        double pas = Math.Abs(_owner.Increment);
-        return double.IsFinite(pas) && pas > 0 ? pas : 1.0;
+        double pas = Math.Abs(increment);
+        return double.IsFinite(pas) ? pas : 1.0;
     }
 
     private static string TexteValeur(double value) => value.ToString(CultureInfo.InvariantCulture);

@@ -1,6 +1,8 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using CustomObjectWPF.Model;
@@ -26,6 +28,10 @@ namespace StressTest.Models.Scenarios;
 //          clavier haut/bas, saisie française, template des
 //          boutons gardé en code (coins ButtonCornerRadius),
 //          PopupForeground / PopupBackground, badge, Néon.
+// VAL-51 (décisions audit 2e ronde, D17) : garde
+// anti-réentrance SelectedDateChanged / DisplayDateChanged —
+// repose pendant la levée mise en attente, dernière valeur
+// gagnante, aucun événement périmé, borne de 10 levées.
 // Le harnais ne s'exécute que sous Windows : prouvé ici par
 // compilation + relecture ; le run de Samuel est la preuve
 // d'exécution. La logique pure (parse, pas, bornes 256) est
@@ -504,6 +510,241 @@ public sealed class Tpl12TimePickerTemplate : ScenarioBase
             "Badge retiré : pastille masquée attendue");
 
         ctx.Journal("TPL-12 : sections par triggers sans reconstruction, steppers, clavier et saisie vérifiés.");
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// VAL-51 — DatePicker : garde anti-réentrance des événements de dates
+// =====================================================================
+public sealed class Val51DatePickerReentrance : ScenarioBase
+{
+    public override string Id => "VAL-51";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "DatePicker : repose dans SelectedDateChanged sans boucle ni événement périmé";
+    public override string Controle => "DatePickerCustom";
+    public override string Description =>
+        "D17 : un handler qui repose SelectedDate (ou DisplayDate) pendant SelectedDateChanged / " +
+        "DisplayDateChanged ne boucle pas et ne reçoit aucun ancien -> nouveau périmé : la repose est " +
+        "annoncée après la levée courante (chaîne cohérente, Display avant Selected), la dernière " +
+        "valeur gagne (intermédiaires jamais annoncées, aller-retour sans événement), une repose " +
+        "identique ne lève rien, un handler qui incrémente à chaque événement s'arrête à la borne " +
+        "de 10 levées (dernière valeur gardée), le Binding TwoWay survit à une repose via la source, " +
+        "et SilentUpdate resynchronise l'ancre sans événement.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    // Source Binding TwoWay du pas 8.
+    private sealed class SourceDate : INotifyPropertyChanged
+    {
+        private DateTime? _date;
+        public DateTime? Date
+        {
+            get => _date;
+            set
+            {
+                if (_date == value) return;
+                _date = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Date)));
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        StackPanel panneau = L5AAide.Panneau(ctx);
+        var dp = new DatePickerCustom { Width = 280 };
+        panneau.Children.Add(dp);
+        await ctx.PomperAsync();
+
+        Controls.TextBox? boite = L5AAide.Partie<Controls.TextBox>(dp, "PART_DateTextBox");
+        Exiger(boite != null, "PART_DateTextBox introuvable.");
+        if (boite == null) { ctx.Verifier(false, string.Join(" | ", fautes)); return; }
+
+        var ordre = new List<string>();
+        static string F(DateTime? d) => d?.ToString("yyyy-MM-dd") ?? "null";
+        dp.SelectedDateChanged += (_, e) => ordre.Add($"S:{F(e.OldValue)}->{F(e.NewValue)}");
+        dp.DisplayDateChanged += (_, e) => ordre.Add($"D:{F(e.OldValue)}->{F(e.NewValue)}");
+        string Chaine() => string.Join(";", ordre);
+        int NombreS() => ordre.Count(o => o.StartsWith("S:"));
+
+        DateTime a = new(2026, 1, 10), b = new(2026, 2, 15), c = new(2026, 3, 20);
+        dp.SelectedDate = a;
+        await ctx.PomperAsync();
+        ordre.Clear();
+
+        // --- 1) Repose simple : B posé, handler repose C une fois ---
+        bool repose = false;
+        RoutedPropertyChangedEventHandler<DateTime?> handlerRepose = (_, e) =>
+        {
+            if (!repose && e.NewValue == b) { repose = true; dp.SelectedDate = c; }
+        };
+        dp.SelectedDateChanged += handlerRepose;
+        dp.SelectedDate = b;
+        await ctx.PomperAsync();
+        Exiger(dp.SelectedDate == c, $"Repose simple : SelectedDate {F(dp.SelectedDate)}, attendu {F(c)}");
+        Exiger(Chaine() == $"D:{F(a)}->{F(b)};S:{F(a)}->{F(b)};D:{F(b)}->{F(c)};S:{F(b)}->{F(c)}",
+            $"Repose simple : chaîne « {Chaine()} », attendu D/S cohérents a->b puis b->c");
+        Exiger(boite.Text == "20/03/2026", $"Repose simple : champ « {boite.Text} », attendu « 20/03/2026 »");
+        Exiger(dp.DisplayDate == c, $"Repose simple : DisplayDate {F(dp.DisplayDate)}, attendu {F(c)} (aligné)");
+        dp.SelectedDateChanged -= handlerRepose;
+        ordre.Clear();
+
+        // --- 2) Repose identique : aucun événement en double ---
+        RoutedPropertyChangedEventHandler<DateTime?> handlerMeme = (_, e) => { dp.SelectedDate = e.NewValue; };
+        dp.SelectedDateChanged += handlerMeme;
+        DateTime d = new(2026, 4, 5);
+        dp.SelectedDate = d;
+        await ctx.PomperAsync();
+        Exiger(NombreS() == 1, $"Repose identique : {NombreS()} événements S, attendu 1");
+        Exiger(dp.SelectedDate == d, $"Repose identique : SelectedDate {F(dp.SelectedDate)}, attendu {F(d)}");
+        dp.SelectedDateChanged -= handlerMeme;
+        ordre.Clear();
+
+        // --- 3) Dernière gagne : X puis Y pendant la même levée ---
+        DateTime x = new(2026, 5, 1), y = new(2026, 6, 2), e0 = new(2026, 7, 3);
+        bool fait = false;
+        RoutedPropertyChangedEventHandler<DateTime?> handlerDouble = (_, e) =>
+        {
+            if (!fait && e.NewValue == e0) { fait = true; dp.SelectedDate = x; dp.SelectedDate = y; }
+        };
+        dp.SelectedDateChanged += handlerDouble;
+        dp.SelectedDate = e0;
+        await ctx.PomperAsync();
+        Exiger(dp.SelectedDate == y, $"Dernière gagne : SelectedDate {F(dp.SelectedDate)}, attendu {F(y)}");
+        Exiger(!ordre.Any(o => o.Contains(F(x))), $"Dernière gagne : intermédiaire {F(x)} annoncé dans « {Chaine()} »");
+        Exiger(ordre.Contains($"S:{F(e0)}->{F(y)}") && ordre.Contains($"D:{F(e0)}->{F(y)}"),
+            $"Dernière gagne : S/D {F(e0)}->{F(y)} absents de « {Chaine()} »");
+        dp.SelectedDateChanged -= handlerDouble;
+        ordre.Clear();
+
+        // --- 4) Aller-retour : X puis retour à la valeur annoncée ---
+        DateTime f0 = new(2026, 8, 4), x2 = new(2026, 9, 9);
+        bool fait2 = false;
+        RoutedPropertyChangedEventHandler<DateTime?> handlerRetour = (_, e) =>
+        {
+            if (!fait2 && e.NewValue == f0) { fait2 = true; dp.SelectedDate = x2; dp.SelectedDate = f0; }
+        };
+        dp.SelectedDateChanged += handlerRetour;
+        dp.SelectedDate = f0;
+        await ctx.PomperAsync();
+        Exiger(dp.SelectedDate == f0, $"Aller-retour : SelectedDate {F(dp.SelectedDate)}, attendu {F(f0)}");
+        Exiger(NombreS() == 1, $"Aller-retour : {NombreS()} événements S, attendu 1 (aucun supplémentaire)");
+        Exiger(dp.DisplayDate == f0, $"Aller-retour : DisplayDate {F(dp.DisplayDate)}, attendu {F(f0)}");
+        dp.SelectedDateChanged -= handlerRetour;
+        ordre.Clear();
+
+        // --- 5) Borne : handler qui incrémente de 1 jour à chaque événement ---
+        // Pré-positionné en janvier 2027 : aucun alignement DisplayDate
+        // pendant la boucle, la borne compte 10 levées Selected.
+        dp.SelectedDate = new DateTime(2027, 1, 1);
+        await ctx.PomperAsync();
+        ordre.Clear();
+        int repos = 0;
+        RoutedPropertyChangedEventHandler<DateTime?> handlerBoucle = (_, e) =>
+        {
+            if (repos < 50 && e.NewValue.HasValue) { repos++; dp.SelectedDate = e.NewValue.Value.AddDays(1); }
+        };
+        dp.SelectedDateChanged += handlerBoucle;
+        dp.SelectedDate = new DateTime(2027, 1, 2);
+        await ctx.PomperAsync();
+        Exiger(NombreS() == 10, $"Borne : {NombreS()} événements S, attendu 10");
+        Exiger(repos == 10, $"Borne : {repos} reposes du handler, attendu 10");
+        Exiger(dp.SelectedDate == new DateTime(2027, 1, 12),
+            $"Borne : SelectedDate {F(dp.SelectedDate)}, attendu 2027-01-12 (dernière gardée sans événement)");
+        var attendus = Enumerable.Range(1, 10)
+            .Select(k => $"S:2027-01-{k:00}->2027-01-{k + 1:00}").ToList();
+        Exiger(ordre.Where(o => o.StartsWith("S:")).SequenceEqual(attendus),
+            $"Borne : chaîne S incohérente « {Chaine()} »");
+        dp.SelectedDateChanged -= handlerBoucle;
+        ordre.Clear();
+        DateTime apres = new(2027, 2, 2);
+        dp.SelectedDate = apres;
+        await ctx.PomperAsync();
+        Exiger(ordre.Contains($"S:2027-01-12->{F(apres)}"),
+            $"Après borne : annonce depuis la valeur gardée absente de « {Chaine()} »");
+        ordre.Clear();
+
+        // --- 6) DisplayDate : handler qui repose DisplayDate une fois ---
+        bool reposeD = false;
+        DateTime d1 = new(2028, 5, 1), d2 = new(2028, 9, 1);
+        RoutedPropertyChangedEventHandler<DateTime> handlerD = (_, e) =>
+        {
+            if (!reposeD && e.NewValue == d1) { reposeD = true; dp.DisplayDate = d2; }
+        };
+        dp.DisplayDateChanged += handlerD;
+        DateTime dAvant = dp.DisplayDate;
+        dp.DisplayDate = d1;
+        await ctx.PomperAsync();
+        Exiger(dp.DisplayDate == d2, $"Display repose : DisplayDate {F(dp.DisplayDate)}, attendu {F(d2)}");
+        Exiger(ordre.Contains($"D:{F(dAvant)}->{F(d1)}") && ordre.Contains($"D:{F(d1)}->{F(d2)}"),
+            $"Display repose : chaîne D absente de « {Chaine()} »");
+        dp.DisplayDateChanged -= handlerD;
+        ordre.Clear();
+
+        // --- 7) Croisé : handler Selected pose un DisplayDate explicite ---
+        DateTime explicite = new(2029, 6, 15), g = new(2029, 1, 20);
+        bool fait3 = false;
+        RoutedPropertyChangedEventHandler<DateTime?> handlerCroise = (_, e) =>
+        {
+            if (!fait3 && e.NewValue == g) { fait3 = true; dp.DisplayDate = explicite; }
+        };
+        dp.SelectedDateChanged += handlerCroise;
+        dp.SelectedDate = g;
+        await ctx.PomperAsync();
+        Exiger(dp.DisplayDate == explicite, $"Croisé : DisplayDate {F(dp.DisplayDate)}, attendu explicite {F(explicite)}");
+        int idxS = ordre.FindIndex(o => o == $"S:{F(apres)}->{F(g)}");
+        int idxD = ordre.FindIndex(o => o.EndsWith($"->{F(explicite)}"));
+        Exiger(idxS >= 0 && idxD > idxS, $"Croisé : Display explicite annoncé avant/après Selected incorrect dans « {Chaine()} »");
+        dp.SelectedDateChanged -= handlerCroise;
+        dp.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        Exiger(dp.DisplayDate == explicite, $"Croisé ouverture : DisplayDate {F(dp.DisplayDate)}, attendu explicite {F(explicite)} (P3)");
+        dp.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ordre.Clear();
+
+        // --- 8) Binding TwoWay : repose via la source pendant la levée ---
+        var source = new SourceDate { Date = new DateTime(2030, 1, 1) };
+        dp.SetBinding(DatePickerCustom.SelectedDateProperty,
+            new Binding(nameof(SourceDate.Date)) { Source = source, Mode = BindingMode.TwoWay });
+        await ctx.PomperAsync();
+        ordre.Clear();
+        bool fait4 = false;
+        DateTime h = new(2030, 3, 3), i2 = new(2030, 4, 4);
+        RoutedPropertyChangedEventHandler<DateTime?> handlerBinding = (_, e) =>
+        {
+            if (!fait4 && e.NewValue == h) { fait4 = true; source.Date = i2; }
+        };
+        dp.SelectedDateChanged += handlerBinding;
+        source.Date = h;
+        await ctx.PomperAsync();
+        Exiger(dp.SelectedDate == i2 && source.Date == i2,
+            $"Binding : dp {F(dp.SelectedDate)} / source {F(source.Date)}, attendu {F(i2)} des deux côtés");
+        Exiger(BindingOperations.GetBindingExpression(dp, DatePickerCustom.SelectedDateProperty) != null,
+            "Binding : expression détruite par la repose via la source");
+        Exiger(ordre.Contains($"S:{F(h)}->{F(i2)}"), $"Binding : S {F(h)}->{F(i2)} absent de « {Chaine()} »");
+        dp.SelectedDateChanged -= handlerBinding;
+        BindingOperations.ClearBinding(dp, DatePickerCustom.SelectedDateProperty);
+        await ctx.PomperAsync();
+        ordre.Clear();
+
+        // --- 9) SilentUpdate : aucun événement, ancre resynchronisée ---
+        DateTime sil = new(2031, 1, 1), apresSil = new(2031, 2, 2);
+        using (SilentUpdate.Begin()) { dp.SelectedDate = sil; }
+        await ctx.PomperAsync();
+        Exiger(ordre.Count == 0, $"SilentUpdate : événements levés « {Chaine()} », attendu aucun");
+        dp.SelectedDate = apresSil;
+        await ctx.PomperAsync();
+        Exiger(ordre.Contains($"S:{F(sil)}->{F(apresSil)}"),
+            $"Après silence : S {F(sil)}->{F(apresSil)} absent de « {Chaine()} » (ancre non resynchronisée)");
+        Exiger(boite.Text == "02/02/2031", $"Après silence : champ « {boite.Text} », attendu « 02/02/2031 »");
+
+        ctx.Journal("VAL-51 : repose simple/identique/double/aller-retour, borne 10, Display, croisé, Binding et silence vérifiés.");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }

@@ -161,6 +161,15 @@ public class TabControlCustom : Controls.TabControl
 
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new TabControlCustomAutomationPeer(this);
+
+    // Hôte du contenu sélectionné (UIA, audit équipe B) : le
+    // repli gardé de TabItemCustomAutomationPeer.GetChildrenCore
+    // s'en sert pour exposer le contenu de l'onglet actif
+    // quand la marche de base lève — même rôle que
+    // TabControl.SelectedContentPresenter (interne) pour le
+    // peer de base.
+    internal ContentPresenter? SelectedContentHostUIA =>
+        GetTemplateChild("PART_SelectedContentHost") as ContentPresenter;
     // v59 : le template vit en XAML (Model/TabControlCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur TabControlCustom pour que WPF trouve le style par défaut
@@ -171,6 +180,54 @@ public class TabControlCustom : Controls.TabControl
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(TabControlCustom),
             new FrameworkPropertyMetadata(typeof(TabControlCustom)));
+
+        // DisplayMemberPath gardé (audit exhaustif 2026-12-05) :
+        // même mécanisme que ListBoxCustom — le sélecteur natif
+        // de WPF lie le texte des en-têtes par un Binding
+        // PropertyPath qui énumère les items IDictionary sans
+        // protection (L2A-02). Le sélecteur gardé couvre aussi
+        // les en-têtes : PrepareHeaderedContentControl copie
+        // ItemTemplateSelector vers HeaderTemplateSelector du
+        // TabItem généré (sources WPF). Voir TexteAfficheGarde
+        // (ListBoxCustom.cs).
+        DisplayMemberPathProperty.OverrideMetadata(
+            typeof(TabControlCustom),
+            new FrameworkPropertyMetadata(null, OnDisplayMemberPathChangedGarde));
+        ItemStringFormatProperty.OverrideMetadata(
+            typeof(TabControlCustom),
+            new FrameworkPropertyMetadata(null, OnItemStringFormatChangedGarde));
+    }
+
+    private static void OnDisplayMemberPathChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TabControlCustom tabs)
+        {
+            tabs.OnDisplayMemberPathChanged((string)e.OldValue, (string)e.NewValue);
+            TexteAfficheGarde.MettreAJourSelecteur(tabs);
+        }
+    }
+
+    private static void OnItemStringFormatChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TabControlCustom tabs)
+        {
+            tabs.OnItemStringFormatChanged((string)e.OldValue, (string)e.NewValue);
+            TexteAfficheGarde.MettreAJourSelecteur(tabs);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnItemTemplateChanged(DataTemplate oldItemTemplate, DataTemplate newItemTemplate)
+    {
+        TexteAfficheGarde.VerifierSourceTemplate(this);
+        Items.Refresh();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnItemTemplateSelectorChanged(DataTemplateSelector oldItemTemplateSelector, DataTemplateSelector newItemTemplateSelector)
+    {
+        TexteAfficheGarde.VerifierSourceTemplate(this);
+        if (ItemTemplate == null) Items.Refresh();
     }
 
     #region Dependency Properties
@@ -326,7 +383,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(TabFontSize),
             typeof(double),
             typeof(TabControlCustom),
-            new PropertyMetadata(14.0));
+            new PropertyMetadata(14.0, null, CoerceTabFontSize));
 
     /// <summary>
     /// Hauteur des boutons d'onglet, en px. Défaut : 32 (texte 14 +
@@ -340,7 +397,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(TabHeight),
             typeof(double),
             typeof(TabControlCustom),
-            new PropertyMetadata(32.0));
+            new PropertyMetadata(32.0, null, CoerceTabHeight));
 
     /// <summary>
     /// Fond de la barre d'onglets (la TabPanel). Null par défaut =
@@ -381,7 +438,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(TabSpacing),
             typeof(double),
             typeof(TabControlCustom),
-            new PropertyMetadata(4.0));
+            new PropertyMetadata(4.0, null, CoerceTabSpacing));
 
     /// <summary>
     /// Position de la barre d'onglets : Top (défaut), Bottom, Left ou
@@ -620,6 +677,32 @@ public class TabControlCustom : Controls.TabControl
         if (d is TabControlCustom tabs) tabs.RefreshTabPosition();
     }
 
+    // Gardes géométriques (audit exhaustif 2026-12-05, même
+    // motif que CheckBoxCustom.CoerceBoxSize, RA5.8) :
+    // TabFontSize non fini ou <= 0 faisait échouer le binding
+    // FontSize de l'onglet en silence ; TabHeight non fini
+    // donnait un MinHeight illisible ; TabSpacing NaN donnait
+    // une marge NaN (Thickness refuse NaN). Non fini -> défaut,
+    // négatif -> 0 (TabFontSize : <= 0 -> défaut 14, une taille
+    // de texte nulle n'a pas de sens).
+    private static object CoerceTabFontSize(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) && v > 0 ? v : 14.0;
+    }
+
+    private static object CoerceTabHeight(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 32.0;
+    }
+
+    private static object CoerceTabSpacing(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : 4.0;
+    }
+
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TabControlCustom tabs) tabs.RefreshNeon();
@@ -686,6 +769,8 @@ public class TabControlCustom : Controls.TabControl
         // badge sur ce contrôle, elle ne sert que de support
         // structurel (l'ancien code la cherchait sans l'utiliser).
         _tabPanel = GetTemplateChild("PART_TabPanel") as TabPanel;
+        // (SelectedContentHostUIA ci-dessous relit la partie par
+        // GetTemplateChild : aucun champ à synchroniser.)
         _contentBorder = GetTemplateChild("PART_ContentBorder") as Border;
         RefreshNeon();
         RefreshTabPosition();
@@ -709,13 +794,18 @@ public class TabControlCustom : Controls.TabControl
     //    quand on passe de Top à Left en cours de route.
     private void RefreshTabPosition()
     {
-        TabStripPlacement = TabPosition switch
+        // SetCurrentValue (audit exhaustif 2026-12-05) : le
+        // wrapper posait en SetValue et détruisait un Binding
+        // consommateur sur TabStripPlacement. Le contrat reste
+        // TabPosition (elle pilote), mais le Binding survit et
+        // reçoit la valeur synchronisée.
+        SetCurrentValue(TabStripPlacementProperty, TabPosition switch
         {
             TabPosition.Bottom => Dock.Bottom,
             TabPosition.Left => Dock.Left,
             TabPosition.Right => Dock.Right,
             _ => Dock.Top
-        };
+        });
 
         if (_tabPanel == null) return;
 
@@ -824,7 +914,9 @@ public sealed class TabSpacingMarginConverter : IMultiValueConverter
     {
         double d = values.Length > 0 && values[0] is double v ? v : 0;
         TabPosition pos = values.Length > 1 && values[1] is TabPosition tp ? tp : TabPosition.Top;
-        double m = d / 2;
+        // Garde (audit exhaustif 2026-12-05) : Thickness(NaN)
+        // fait échouer le binding de marge en silence.
+        double m = double.IsFinite(d) ? Math.Max(0, d) / 2 : 0;
         return pos is TabPosition.Left or TabPosition.Right
             ? new Thickness(0, m, 0, m)
             : new Thickness(m, 0, m, 0);
@@ -1023,6 +1115,37 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
     protected override ItemAutomationPeer CreateItemAutomationPeer(object item) =>
         new TabItemCustomAutomationPeer(item, this);
 
+    // FindOrCreateItemAutomationPeer gardé (audit UIA, équipe
+    // B) : la base lit ItemPeers[item] — le stockage hache ou
+    // compare l'item (GetHashCode/Equals hostile = exception).
+    // RaiseSelectionEvents de base (appelé par
+    // TabControl.OnSelectionChanged dès qu'un client UIA
+    // écoute) passe par FindOrCreateItemAutomationPeer pour
+    // chaque item ajouté/retiré/sélectionné et tolère null
+    // (peer?.Raise…) : rendre null écarte l'item hostile au
+    // lieu de faire lever le changement d'onglet de
+    // l'application.
+    /// <inheritdoc/>
+    protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
+    {
+        try { return base.FindOrCreateItemAutomationPeer(item); }
+        catch { return null!; }
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
@@ -1032,10 +1155,14 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
             // Repli dégradé : onglets un par un, l'item hostile
             // (GetHashCode/Equals qui lève dans le stockage de
             // WPF) est écarté, les autres restent exposés. Le
-            // contenu sélectionné que la base ajoute aux enfants
-            // est perdu dans ce repli — il ne se déclenche que
-            // si la base lève.
+            // contenu sélectionné reste exposé par le peer de
+            // l'onglet actif (TabItemAutomationPeer ajoute les
+            // enfants du contenu sous l'onglet, pas ici).
+            // Dédupliqué par référence (deux items égaux
+            // rendaient deux fois le même peer, et
+            // EnsureChildren écrase _index du peer dupliqué).
             var enfants = new List<AutomationPeer>();
+            var vus = new HashSet<AutomationPeer>();
             int compte;
             try { compte = Controle.Items.Count; }
             catch { return enfants; }
@@ -1044,7 +1171,7 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
                 try
                 {
                     AutomationPeer? peer = FindOrCreateItemAutomationPeer(Controle.Items[i]);
-                    if (peer != null) enfants.Add(peer);
+                    if (peer != null && vus.Add(peer)) enfants.Add(peer);
                 }
                 catch
                 {
@@ -1062,11 +1189,22 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         // (SelectorAutomationPeer, explicite et non
         // remplaçable) appelle FindOrCreateItemAutomationPeer
         // par item sélectionné — un GetHashCode hostile y
-        // levait à la lecture du client UIA.
+        // levait à la lecture du client UIA. IsSelectionRequired
+        // vrai, comme TabControlAutomationPeer de base (un
+        // onglet reste toujours sélectionné).
         if (patternInterface == PatternInterface.Selection)
-            return new FournisseurSelectionGarde(SelectionGardee, () => false);
+            return new FournisseurSelectionGarde(SelectionGardee, () => false, () => true);
+        // ItemContainer gardé : FindItemByProperty de base
+        // compare les items hors garde (audit UIA, équipe B).
+        if (patternInterface == PatternInterface.ItemContainer)
+            return new FournisseurItemContainerGarde(ChercherItemGarde);
         return base.GetPattern(patternInterface);
     }
+
+    private IRawElementProviderSimple? ChercherItemGarde(
+        IRawElementProviderSimple? startAfter, int propertyId, object? value)
+        => UiaHelper.ChercherItem(Controle, FindOrCreateItemAutomationPeer, ProviderFromPeer,
+            fournisseur => PeerFromProvider(fournisseur), startAfter, propertyId, value);
 
     private IRawElementProviderSimple[] SelectionGardee()
     {
@@ -1116,7 +1254,8 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        try { return base.GetNameCore(); }
+        string nomBase;
+        try { nomBase = base.GetNameCore(); }
         catch
         {
             if (Item is Controls.TabItem onglet)
@@ -1127,38 +1266,171 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
                     ? RetirerMarqueursAcces(texte)
                     : ComboBoxCustom.ResoudreTexteAffiche(header, null);
             }
-            return ComboBoxCustom.ResoudreTexteAffiche(Item, null);
+            return ComboBoxCustom.ResoudreTexteAffiche(Item, _controle.DisplayMemberPath);
         }
+        // ItemsSource d'objets + DisplayMemberPath : le nom de
+        // base vient de GetPlainText (Header.ToString), pas du
+        // texte affiché — l'onglet s'annonçait par le nom de
+        // type de l'objet. Le texte résolu gagne quand le nom
+        // de base n'est que le ToString brut (même patron que
+        // ListBoxItemCustomAutomationPeer) ; les onglets XAML
+        // (Item = TabItem, Header explicite) ne sont pas
+        // touchés.
+        if (Item is not Controls.TabItem && !string.IsNullOrEmpty(_controle.DisplayMemberPath))
+        {
+            string resolu = ComboBoxCustom.ResoudreTexteAffiche(Item, _controle.DisplayMemberPath);
+            if (!string.IsNullOrEmpty(resolu)
+                && (string.IsNullOrEmpty(nomBase)
+                    || nomBase == ComboBoxCustom.ResoudreTexteAffiche(Item, null)))
+                return resolu;
+        }
+        // Header FrameworkElement (ou ItemTemplate d'en-tête)
+        // : le nom de base n'est que le ToString brut (nom de
+        // type de l'élément ou de l'objet) alors que l'écran
+        // montre le libellé de l'en-tête. Repli : premier
+        // texte visible de l'en-tête (le conteneur TabItem ne
+        // contient que l'en-tête, le contenu vit dans
+        // SelectedContentHost).
+        if (Item is not string
+            && (string.IsNullOrEmpty(nomBase)
+                || nomBase == ComboBoxCustom.ResoudreTexteAffiche(Item, null)))
+        {
+            DependencyObject? source = null;
+            if (Item is Controls.TabItem onglet && onglet.Header is DependencyObject headerVisuel)
+                source = headerVisuel;
+            else if (UiaHelper.ConteneurParBalayage(_controle, Item) is { } conteneur)
+                source = conteneur;
+            if (source != null)
+            {
+                string visuel = UiaHelper.TexteVisuelGarde(source);
+                if (!string.IsNullOrEmpty(visuel)) return visuel;
+            }
+        }
+        return nomBase;
     }
 
     /// <inheritdoc/>
     protected override string GetHelpTextCore()
     {
         try { return base.GetHelpTextCore(); }
-        catch { return AutomationProperties.GetHelpText(_controle) ?? string.Empty; }
+        catch { return UiaHelper.AideConteneurGardee(_controle, Item); }
+    }
+
+    // GetAutomationIdCore de base passe par le conteneur
+    // recyclable quand l'item n'a pas de conteneur réalisé :
+    // PrepareItemContainer exécute le sélecteur de template
+    // et les convertisseurs du consommateur — hostile =
+    // exception vers le client. Repli : l'AutomationId posé
+    // sur le conteneur réalisé, sinon vide.
+    /// <inheritdoc/>
+    protected override string GetAutomationIdCore()
+    {
+        try { return base.GetAutomationIdCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.AutomationIdConteneurGarde(_controle, Item); }
+    }
+
+    // GetPositionInSetCore de base finit sur
+    // Items.IndexOf(item) (Equals) : hostile = exception
+    // quand le lecteur d'écran annonce « onglet 2 sur 4 ».
+    // Repli : balayage par index/référence.
+    /// <inheritdoc/>
+    protected override int GetPositionInSetCore()
+    {
+        try { return base.GetPositionInSetCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.PositionItemReference(_controle, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override int GetSizeOfSetCore()
+    {
+        try { return base.GetSizeOfSetCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.TailleEnsembleGardee(_controle); }
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.SelectionItem)
+            return FournisseurItemGarde();
+        if (patternInterface == PatternInterface.VirtualizedItem)
+            return base.GetPattern(patternInterface) != null ? FournisseurItemGarde() : null;
+        return base.GetPattern(patternInterface);
+    }
+
+    private FournisseurSelectionItemGarde FournisseurItemGarde() =>
+        new(this,
+            () => Item,
+            () => UiaHelper.EstSelectionneConteneur(_controle, Item),
+            () => ProviderFromPeer(ItemsControlAutomationPeer));
+
+    // Même garde AccessKey que les peers de contrôle
+    // (AccessKeyPressed lève le handler du consommateur
+    // pendant la lecture UIA) ; item virtualisé hors
+    // arbre = ElementNotAvailable, comme les autres Cores.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch
+        {
+            // Repli gardé : enfants d'en-tête par marche
+            // visuelle gardée + enfants du contenu si l'onglet
+            // est actif (miroir de
+            // TabItemAutomationPeer.GetChildrenCore de base,
+            // qui lève si un enfant du template a un
+            // OnCreateAutomationPeer qui lève).
+            var enfants = UiaHelper.EnfantsConteneurGardes(_controle, Item);
+            try
+            {
+                if (UiaHelper.ConteneurParBalayage(_controle, Item) is Controls.TabItem onglet
+                    && onglet.IsSelected
+                    && _controle.SelectedContentHostUIA is { } hote)
+                    enfants.AddRange(UiaHelper.CollecterPeersVisuels(hote));
+            }
+            catch
+            {
+                // Contenu écarté, en-tête conservée.
+            }
+            return enfants;
+        }
     }
 
     // Équivalent gardé de AccessText.RemoveAccessKeyMarker
-    // (interne à WPF) : un « _ » simple est un marqueur
-    // d'accès retiré, « __ » devient un « _ » littéral —
-    // même règle que le peer TabItem de base.
+    // (interne à WPF, sources relues) : seul le PREMIER
+    // marqueur d'accès simple est retiré (un « _ » suivi
+    // d'un caractère autre que « _ », jamais en dernière
+    // position), puis « __ » devient un « _ » littéral. La
+    // version précédente retirait tous les « _ » simples :
+    // « a_b_c » devenait « abc » au lieu de « ab_c ».
     private static string RetirerMarqueursAcces(string texte)
     {
-        var resultat = new System.Text.StringBuilder(texte.Length);
-        for (int i = 0; i < texte.Length; i++)
+        int index = TrouverMarqueurAcces(texte);
+        if (index >= 0 && index < texte.Length - 1)
+            texte = texte.Remove(index, 1);
+        return texte.Replace("__", "_");
+    }
+
+    private static int TrouverMarqueurAcces(string texte)
+    {
+        int debut = 0;
+        while (debut < texte.Length)
         {
-            char c = texte[i];
-            if (c == '_')
-            {
-                if (i + 1 < texte.Length && texte[i + 1] == '_')
-                {
-                    resultat.Append('_');
-                    i++;
-                }
-                continue;
-            }
-            resultat.Append(c);
+            int index = texte.IndexOf('_', debut);
+            if (index == -1) return -1;
+            if (index + 1 < texte.Length && texte[index + 1] != '_') return index;
+            debut = index + 2;
         }
-        return resultat.ToString();
+        return -1;
     }
 }

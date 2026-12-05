@@ -1,11 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de Langues.cs:162 le 2026-12-05 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
-// Extrait de Langues.cs:203 le 2026-12-05 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
-// Extrait de Langues.cs:244 le 2026-12-05 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
-// Extrait de Langues.cs:285 le 2026-12-05 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
-// Extrait de Langues.cs:331 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Langues.cs:349 le 2026-12-05 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
-// Extrait de Langues.cs:359 le 2026-12-05 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
+// Extrait de Langues.cs:229 le 2026-12-05 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
+// Extrait de Langues.cs:296 le 2026-12-05 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
+// Extrait de Langues.cs:363 le 2026-12-05 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
+// Extrait de Langues.cs:435 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Langues.cs:453 le 2026-12-05 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
+// Extrait de Langues.cs:463 le 2026-12-05 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
 // Extrait de Securite.cs:45 le 2026-12-05 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:48 le 2026-12-05 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:51 le 2026-12-05 — adaptations : verbatim sauf visibilité.
@@ -17,10 +17,10 @@
 // Extrait de Securite.cs:90 le 2026-12-05 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:109 le 2026-12-05 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:123 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:137 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:150 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:161 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:180 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:143 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:159 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:170 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:189 le 2026-12-05 — adaptations : verbatim sauf visibilité.
 
 #nullable enable
 
@@ -60,6 +60,7 @@ public static class StringTableExtrait
         { "RichTextBox_Search_Previous", "Précédent" },
         { "RichTextBox_Search_NotFound", "Introuvable" },
         { "RichTextBox_StatusBar", "{0} mots · {1} caractères" },
+        { "RichTextBox_PreviewTruncated", "aperçu tronqué" },
         { "RichTextBox_BlockEdit_Tooltip", "Source Markdown — Échap annule, Ctrl+Entrée confirme" },
         { "ColorPicker_NoColor", "Aucune couleur" },
         { "ColorPicker_Copy", "Copier" },
@@ -71,6 +72,31 @@ public static class StringTableExtrait
         { "FilePicker_Dialog_Title", "Choisir un fichier" },
         { "FilePicker_Dialog_FilterAllFiles", "Tous les fichiers" },
         { "FilePicker_Watermark_NoFile", "Aucun fichier choisi" },
+        { "TextBox_Clear", "Effacer le texte" },
+        { "SearchBox_Search", "Rechercher" },
+        { "Toast_Close", "Fermer" },
+        { "TagBox_RemoveTag", "Retirer « {0} »" },
+        { "TimePicker_ClockButton", "Sélecteur d'heure" },
+        { "TimePicker_HourUp", "Augmenter l'heure" },
+        { "TimePicker_HourDown", "Diminuer l'heure" },
+        { "TimePicker_MinuteUp", "Augmenter les minutes" },
+        { "TimePicker_MinuteDown", "Diminuer les minutes" },
+        { "TimePicker_SecondUp", "Augmenter les secondes" },
+        { "TimePicker_SecondDown", "Diminuer les secondes" },
+        { "TimePicker_MillisecondUp", "Augmenter les millisecondes" },
+        { "TimePicker_MillisecondDown", "Diminuer les millisecondes" },
+        { "DatePicker_CalendarButton", "Calendrier" },
+                { "Pagination_Type", "pagination" },
+        { "Pagination_FirstPage", "Première page" },
+        { "Pagination_PreviousPage", "Page précédente" },
+        { "Pagination_NextPage", "Page suivante" },
+        { "Pagination_LastPage", "Dernière page" },
+        { "Pagination_PageOf", "Page {0} sur {1}" },
+        { "Pagination_Page", "Page {0}" },
+        { "Pagination_CurrentPageSuffix", " (page actuelle)" },
+        { "Pagination_HiddenPages", "Pages masquées" },
+        { "Segmented_Type", "contrôle segmenté" },
+        { "Progress_Indeterminate", "Indéterminé" },
     };
     public static readonly Dictionary<string, string> En = new()
     {
@@ -100,6 +126,7 @@ public static class StringTableExtrait
         { "RichTextBox_Search_Previous", "Previous" },
         { "RichTextBox_Search_NotFound", "Not found" },
         { "RichTextBox_StatusBar", "{0} words · {1} characters" },
+        { "RichTextBox_PreviewTruncated", "preview truncated" },
         { "RichTextBox_BlockEdit_Tooltip", "Markdown source — Esc cancels, Ctrl+Enter confirms" },
         { "ColorPicker_NoColor", "No color" },
         { "ColorPicker_Copy", "Copy" },
@@ -111,6 +138,31 @@ public static class StringTableExtrait
         { "FilePicker_Dialog_Title", "Choose a file" },
         { "FilePicker_Dialog_FilterAllFiles", "All files" },
         { "FilePicker_Watermark_NoFile", "No file selected" },
+        { "TextBox_Clear", "Clear text" },
+        { "SearchBox_Search", "Search" },
+        { "Toast_Close", "Close" },
+        { "TagBox_RemoveTag", "Remove \u201c{0}\u201d" },
+        { "TimePicker_ClockButton", "Time picker" },
+        { "TimePicker_HourUp", "Increase hour" },
+        { "TimePicker_HourDown", "Decrease hour" },
+        { "TimePicker_MinuteUp", "Increase minutes" },
+        { "TimePicker_MinuteDown", "Decrease minutes" },
+        { "TimePicker_SecondUp", "Increase seconds" },
+        { "TimePicker_SecondDown", "Decrease seconds" },
+        { "TimePicker_MillisecondUp", "Increase milliseconds" },
+        { "TimePicker_MillisecondDown", "Decrease milliseconds" },
+        { "DatePicker_CalendarButton", "Calendar" },
+                { "Pagination_Type", "pagination" },
+        { "Pagination_FirstPage", "First page" },
+        { "Pagination_PreviousPage", "Previous page" },
+        { "Pagination_NextPage", "Next page" },
+        { "Pagination_LastPage", "Last page" },
+        { "Pagination_PageOf", "Page {0} of {1}" },
+        { "Pagination_Page", "Page {0}" },
+        { "Pagination_CurrentPageSuffix", " (current page)" },
+        { "Pagination_HiddenPages", "Hidden pages" },
+        { "Segmented_Type", "segmented control" },
+        { "Progress_Indeterminate", "Indeterminate" },
     };
     public static readonly Dictionary<string, string> De = new()
     {
@@ -140,6 +192,7 @@ public static class StringTableExtrait
         { "RichTextBox_Search_Previous", "Zurück" },
         { "RichTextBox_Search_NotFound", "Nicht gefunden" },
         { "RichTextBox_StatusBar", "{0} Wörter · {1} Zeichen" },
+        { "RichTextBox_PreviewTruncated", "Vorschau abgeschnitten" },
         { "RichTextBox_BlockEdit_Tooltip", "Markdown-Quelle — Esc bricht ab, Strg+Eingabe bestätigt" },
         { "ColorPicker_NoColor", "Keine Farbe" },
         { "ColorPicker_Copy", "Kopieren" },
@@ -151,6 +204,31 @@ public static class StringTableExtrait
         { "FilePicker_Dialog_Title", "Datei auswählen" },
         { "FilePicker_Dialog_FilterAllFiles", "Alle Dateien" },
         { "FilePicker_Watermark_NoFile", "Keine Datei ausgewählt" },
+        { "TextBox_Clear", "Text löschen" },
+        { "SearchBox_Search", "Suchen" },
+        { "Toast_Close", "Schließen" },
+        { "TagBox_RemoveTag", "\u201e{0}\u201c entfernen" },
+        { "TimePicker_ClockButton", "Zeitauswahl" },
+        { "TimePicker_HourUp", "Stunde erhöhen" },
+        { "TimePicker_HourDown", "Stunde verringern" },
+        { "TimePicker_MinuteUp", "Minuten erhöhen" },
+        { "TimePicker_MinuteDown", "Minuten verringern" },
+        { "TimePicker_SecondUp", "Sekunden erhöhen" },
+        { "TimePicker_SecondDown", "Sekunden verringern" },
+        { "TimePicker_MillisecondUp", "Millisekunden erhöhen" },
+        { "TimePicker_MillisecondDown", "Millisekunden verringern" },
+        { "DatePicker_CalendarButton", "Kalender" },
+                { "Pagination_Type", "Seitennavigation" },
+        { "Pagination_FirstPage", "Erste Seite" },
+        { "Pagination_PreviousPage", "Vorherige Seite" },
+        { "Pagination_NextPage", "Nächste Seite" },
+        { "Pagination_LastPage", "Letzte Seite" },
+        { "Pagination_PageOf", "Seite {0} von {1}" },
+        { "Pagination_Page", "Seite {0}" },
+        { "Pagination_CurrentPageSuffix", " (aktuelle Seite)" },
+        { "Pagination_HiddenPages", "Ausgeblendete Seiten" },
+        { "Segmented_Type", "segmentierte Steuerung" },
+        { "Progress_Indeterminate", "Unbestimmt" },
     };
     public static readonly Dictionary<string, string> Es = new()
     {
@@ -180,6 +258,7 @@ public static class StringTableExtrait
         { "RichTextBox_Search_Previous", "Anterior" },
         { "RichTextBox_Search_NotFound", "No encontrado" },
         { "RichTextBox_StatusBar", "{0} palabras · {1} caracteres" },
+        { "RichTextBox_PreviewTruncated", "vista previa truncada" },
         { "RichTextBox_BlockEdit_Tooltip", "Fuente Markdown — Esc cancela, Ctrl+Enter confirma" },
         { "ColorPicker_NoColor", "Sin color" },
         { "ColorPicker_Copy", "Copiar" },
@@ -191,6 +270,31 @@ public static class StringTableExtrait
         { "FilePicker_Dialog_Title", "Elegir un archivo" },
         { "FilePicker_Dialog_FilterAllFiles", "Todos los archivos" },
         { "FilePicker_Watermark_NoFile", "Ningún archivo seleccionado" },
+        { "TextBox_Clear", "Borrar texto" },
+        { "SearchBox_Search", "Buscar" },
+        { "Toast_Close", "Cerrar" },
+        { "TagBox_RemoveTag", "Quitar «{0}»" },
+        { "TimePicker_ClockButton", "Selector de hora" },
+        { "TimePicker_HourUp", "Aumentar la hora" },
+        { "TimePicker_HourDown", "Disminuir la hora" },
+        { "TimePicker_MinuteUp", "Aumentar los minutos" },
+        { "TimePicker_MinuteDown", "Disminuir los minutos" },
+        { "TimePicker_SecondUp", "Aumentar los segundos" },
+        { "TimePicker_SecondDown", "Disminuir los segundos" },
+        { "TimePicker_MillisecondUp", "Aumentar los milisegundos" },
+        { "TimePicker_MillisecondDown", "Disminuir los milisegundos" },
+        { "DatePicker_CalendarButton", "Calendario" },
+                { "Pagination_Type", "paginación" },
+        { "Pagination_FirstPage", "Primera página" },
+        { "Pagination_PreviousPage", "Página anterior" },
+        { "Pagination_NextPage", "Página siguiente" },
+        { "Pagination_LastPage", "Última página" },
+        { "Pagination_PageOf", "Página {0} de {1}" },
+        { "Pagination_Page", "Página {0}" },
+        { "Pagination_CurrentPageSuffix", " (página actual)" },
+        { "Pagination_HiddenPages", "Páginas ocultas" },
+        { "Segmented_Type", "control segmentado" },
+        { "Progress_Indeterminate", "Indeterminado" },
     };
     public static IReadOnlyDictionary<string, string> Table(string tableKey)
     {
@@ -247,8 +351,14 @@ public static class BornesExtrait
     {
         if (string.IsNullOrWhiteSpace(chemin)) return false;
         string c = chemin.TrimStart();
-        return c.StartsWith("\\\\", StringComparison.Ordinal)
-            || c.StartsWith("//", StringComparison.Ordinal);
+        // Séparateurs mixtes compris (audit v59) : Windows
+        // normalise « / » en « \ », un préfixe de deux
+        // séparateurs quelconques (« \/serveur », « /\serveur »)
+        // est un UNC — ne tester que « \\ » et « // » le
+        // laissait passer.
+        return c.Length >= 2
+            && (c[0] == '\\' || c[0] == '/')
+            && (c[1] == '\\' || c[1] == '/');
     }
     public static int NombreAExpulser(int compte, int plafond)
     {
@@ -257,7 +367,7 @@ public static class BornesExtrait
     }
     public static double MargeFinie(double valeur)
     {
-        return double.IsFinite(valeur) ? valeur : 0.0;
+        return double.IsFinite(valeur) ? Math.Clamp(valeur, -1000000.0, 1000000.0) : 0.0;
     }
     public static bool EgalSur(object? a, object? b)
     {

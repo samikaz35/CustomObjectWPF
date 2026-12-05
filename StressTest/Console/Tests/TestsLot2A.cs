@@ -74,16 +74,17 @@ public static class TestsLot2A
     public static void Test_StringTable_PariteDesTables()
     {
         // Les 4 tables fusionnées portent exactement les mêmes
-        // clés (37 : 27 RichTextBox + 6 ColorPicker + 4 FilePicker),
-        // aucun texte vide.
+        // clés (63 depuis la mention aperçu tronqué D8 2026-12-05 ; 62 depuis l'audit UIA 2026-12-05 : noms UIA
+        // localisés Pagination/TimePicker/DatePicker/TagBox/
+        // Toast/TextBox/SearchBox/Progress), aucun texte vide.
         var fr = StringTableExtrait.Table("fr");
         var en = StringTableExtrait.Table("en");
         var de = StringTableExtrait.Table("de");
         var es = StringTableExtrait.Table("es");
-        Cadre.VerifierEgal(37, fr.Count, "Table FR : 37 clés");
-        Cadre.VerifierEgal(37, en.Count, "Table EN : 37 clés");
-        Cadre.VerifierEgal(37, de.Count, "Table DE : 37 clés");
-        Cadre.VerifierEgal(37, es.Count, "Table ES : 37 clés");
+        Cadre.VerifierEgal(63, fr.Count, "Table FR : 63 clés");
+        Cadre.VerifierEgal(63, en.Count, "Table EN : 63 clés");
+        Cadre.VerifierEgal(63, de.Count, "Table DE : 63 clés");
+        Cadre.VerifierEgal(63, es.Count, "Table ES : 63 clés");
         foreach (string cle in fr.Keys)
         {
             Cadre.Verifier(en.ContainsKey(cle) && de.ContainsKey(cle) && es.ContainsKey(cle),
@@ -161,6 +162,10 @@ public static class TestsLot2A
         Cadre.Verifier(!BornesExtrait.EstCheminReseau(null), "Null : pas réseau");
         Cadre.Verifier(!BornesExtrait.EstCheminReseau(""), "Vide : pas réseau");
         Cadre.Verifier(!BornesExtrait.EstCheminReseau(@"\"), "Un seul antislash : pas réseau");
+        // Audit profond 2026-12-05 : séparateurs mixtes = UNC aussi (Win32 normalise).
+        Cadre.Verifier(BornesExtrait.EstCheminReseau(@"/\serveur\partage"), "UNC mixte slash-antislash : réseau");
+        Cadre.Verifier(BornesExtrait.EstCheminReseau(@"\/serveur/partage"), "UNC mixte antislash-slash : réseau");
+        Cadre.Verifier(!BornesExtrait.EstCheminReseau("/"), "Un seul slash : pas réseau");
     }
 
     public static void Test_Bornes_PileToastEtMarges()
@@ -171,6 +176,9 @@ public static class TestsLot2A
         Cadre.VerifierEgal(90, BornesExtrait.NombreAExpulser(100, 10), "100 toasts : 90 expulsions");
         Cadre.VerifierEgal(0, BornesExtrait.NombreAExpulser(100, -1), "Plafond négatif : aucun plafond");
         Cadre.VerifierPresque(12.0, BornesExtrait.MargeFinie(12.0), 0, "Marge finie inchangée");
+        // Audit profond 2026-12-05 : borne ±1 000 000 (1e308 + taille enfant = +Infini au layout).
+        Cadre.VerifierPresque(1000000.0, BornesExtrait.MargeFinie(1e308), 0, "Marge extrême bornée à 1e6");
+        Cadre.VerifierPresque(-1000000.0, BornesExtrait.MargeFinie(-1e308), 0, "Marge extrême négative bornée à -1e6");
         Cadre.VerifierPresque(-4.0, BornesExtrait.MargeFinie(-4.0), 0, "Marge négative légitime inchangée");
         Cadre.VerifierPresque(0.0, BornesExtrait.MargeFinie(double.NaN), 0, "NaN -> 0 (Thickness(NaN) levait)");
         Cadre.VerifierPresque(0.0, BornesExtrait.MargeFinie(double.PositiveInfinity), 0, "+Infini -> 0");

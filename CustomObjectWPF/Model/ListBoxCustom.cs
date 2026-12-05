@@ -57,6 +57,65 @@ public class ListBoxCustom : Controls.ListBox
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ListBoxCustom),
             new FrameworkPropertyMetadata(typeof(ListBoxCustom)));
+
+        // DisplayMemberPath gardé (audit exhaustif 2026-12-05) :
+        // le mécanisme natif (ItemsControl.UpdateDisplayMember-
+        // TemplateSelector, sources WPF) pose un sélecteur qui
+        // génère un Binding PropertyPath sur le chemin — le
+        // moteur de binding énumère les items IDictionary sans
+        // protection et un dictionnaire hostile crashe le
+        // Measure (L2A-02, corrigé pour ComboBoxCustom mais
+        // pas pour les contrôles qui héritent d'ItemsControl).
+        // On remplace les callbacks natifs par les nôtres :
+        // même contrat (sélecteur posé/retiré, mêmes erreurs de
+        // combinaison), mais le template résout le texte par
+        // la résolution gardée du ComboBox. Voir
+        // TexteAfficheGarde en fin de fichier.
+        DisplayMemberPathProperty.OverrideMetadata(
+            typeof(ListBoxCustom),
+            new FrameworkPropertyMetadata(null, OnDisplayMemberPathChangedGarde));
+        ItemStringFormatProperty.OverrideMetadata(
+            typeof(ListBoxCustom),
+            new FrameworkPropertyMetadata(null, OnItemStringFormatChangedGarde));
+    }
+
+    private static void OnDisplayMemberPathChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListBoxCustom liste)
+        {
+            liste.OnDisplayMemberPathChanged((string)e.OldValue, (string)e.NewValue);
+            TexteAfficheGarde.MettreAJourSelecteur(liste);
+        }
+    }
+
+    private static void OnItemStringFormatChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListBoxCustom liste)
+        {
+            liste.OnItemStringFormatChanged((string)e.OldValue, (string)e.NewValue);
+            TexteAfficheGarde.MettreAJourSelecteur(liste);
+        }
+    }
+
+    // Mêmes vérifications que la base (CheckTemplateSource,
+    // sources WPF) mais avec NOTRE sélecteur gardé : la base
+    // vérifierait le type interne DisplayMemberTemplateSelector
+    // et lèverait sur le nôtre. Le rafraîchissement du
+    // générateur suit la base : ItemContainerGenerator.Refresh
+    // est interne à WPF, Items.Refresh() est l'équivalent
+    // public (régénère les conteneurs avec le template courant).
+    /// <inheritdoc/>
+    protected override void OnItemTemplateChanged(DataTemplate oldItemTemplate, DataTemplate newItemTemplate)
+    {
+        TexteAfficheGarde.VerifierSourceTemplate(this);
+        Items.Refresh();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnItemTemplateSelectorChanged(DataTemplateSelector oldItemTemplateSelector, DataTemplateSelector newItemTemplateSelector)
+    {
+        TexteAfficheGarde.VerifierSourceTemplate(this);
+        if (ItemTemplate == null) Items.Refresh();
     }
 
     #region Dependency Properties
@@ -69,7 +128,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(ListBoxCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), null, CoerceCornerRadius));
 
     /// <summary>
     /// Coins arrondis de chaque item (la carte de fond de la ligne).
@@ -80,7 +139,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ItemCornerRadius),
             typeof(CornerRadius),
             typeof(ListBoxCustom),
-            new PropertyMetadata(new CornerRadius(8)));
+            new PropertyMetadata(new CornerRadius(8), null, CoerceCornerRadius));
 
     /// <summary>
     /// Fond de l'item sélectionné.
@@ -372,9 +431,32 @@ public class ListBoxCustom : Controls.ListBox
     private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
     {
         Thickness t = (Thickness)baseValue;
+        // IsFinite (audit exhaustif 2026-12-05) : Math.Max(0, NaN)
+        // rend NaN — la valeur effective gardait un NaN relisible
+        // par l'app (BadgeHelper gardait le rendu, pas la valeur).
+        // Non fini -> 0, sinon [0, 10000], comme BadgeHelper.
         return new Thickness(
-            Math.Max(0, t.Left), Math.Max(0, t.Top),
-            Math.Max(0, t.Right), Math.Max(0, t.Bottom));
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+
+    // Garde géométrique des rayons (audit exhaustif 2026-12-05,
+    // même garde que SliderCustom.CoerceCornerRadius, RA5.8) :
+    // chaque coin non fini ou négatif devient 0.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+    {
+        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
     }
 
     /// <summary>
@@ -995,6 +1077,13 @@ public class ListBoxCustom : Controls.ListBox
             if (courant == null) return false;
             if (p[i] == '.')
             {
+                // '.' final ou doublé (audit exhaustif
+                // 2026-12-05) : le Binding WPF refuse ces chemins
+                // — la résolution directe ne doit pas réussir là
+                // où le Binding échoue, sinon la pastille
+                // s'affiche par le filet mais ne suit jamais
+                // INPC. Après un '.', il faut un nom ou '['.
+                if (i + 1 >= p.Length || p[i + 1] == '.') return false;
                 i++;
                 continue;
             }
@@ -1030,13 +1119,26 @@ public class ListBoxCustom : Controls.ListBox
         return cle;
     }
 
+    // Cache des propriétés de badge par (type, nom) (audit
+    // exhaustif 2026-12-05) : GetProperty à chaque résolution
+    // coûtait une recherche par réflexion par pastille et par
+    // rafraîchissement. Absences cachées aussi (null). Purge
+    // au seuil partagé (BornesSecurite.PurgerSiPlein).
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesBadge = new();
+
     private static object? ResoudreProprieteBadge(object courant, string nom, out bool ok)
     {
         ok = false;
         try
         {
-            PropertyInfo? prop = courant.GetType().GetProperty(nom, BindingFlags.Public | BindingFlags.Instance);
-            if (prop != null && prop.CanRead && prop.GetIndexParameters().Length == 0)
+            Type type = courant.GetType();
+            if (!_cacheProprietesBadge.TryGetValue((type, nom), out PropertyInfo? prop))
+            {
+                prop = ChercherProprieteBadge(type, nom);
+                BornesSecurite.PurgerSiPlein(_cacheProprietesBadge, BornesSecurite.SeuilPurgeCacheChemin);
+                _cacheProprietesBadge[(type, nom)] = prop;
+            }
+            if (prop != null)
             {
                 ok = true;
                 return prop.GetValue(courant);
@@ -1051,10 +1153,38 @@ public class ListBoxCustom : Controls.ListBox
         }
         catch
         {
-            // Getter qui lève, propriété ambiguë (masquage)... :
-            // résolution refusée, pastille cachée, pas de crash.
+            // Getter qui lève : résolution refusée, pastille
+            // cachée, pas de crash.
             ok = false;
             return null;
+        }
+    }
+
+    private static PropertyInfo? ChercherProprieteBadge(Type type, string nom)
+    {
+        try
+        {
+            PropertyInfo? prop = type.GetProperty(nom, BindingFlags.Public | BindingFlags.Instance);
+            return prop != null && prop.CanRead && prop.GetIndexParameters().Length == 0 ? prop : null;
+        }
+        catch (AmbiguousMatchException)
+        {
+            // Masquage (new) : GetProperty lève. Repli (audit
+            // exhaustif 2026-12-05, parité ComboBoxCustom) : la
+            // propriété lisible non-indexeur du type le plus
+            // dérivé, au lieu de refuser la résolution.
+            PropertyInfo? meilleure = null;
+            foreach (PropertyInfo candidate in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (candidate.Name != nom || !candidate.CanRead || candidate.GetIndexParameters().Length != 0) continue;
+                if (meilleure == null
+                    || (candidate.DeclaringType != null && meilleure.DeclaringType != null
+                        && meilleure.DeclaringType.IsAssignableFrom(candidate.DeclaringType)))
+                {
+                    meilleure = candidate;
+                }
+            }
+            return meilleure;
         }
     }
 
@@ -1328,11 +1458,48 @@ public class ListBoxCustom : Controls.ListBox
     // (désabonnement propre par ClearBinding dans LierBadgeItem).
     // Sinon, on réapplique seulement pinceaux et position
     // (BadgeBackground / BadgePosition & co ont changé).
+    // Conteneurs réalisés (dans le panneau hôte), groupes
+    // compris : marche bornée au sous-arbre du panneau.
+    private IEnumerable<ListBoxItem> ConteneursRealises()
+    {
+        Panel? panneau = TrouverPanneauHote(this);
+        if (panneau == null) yield break;
+        var pile = new Stack<DependencyObject>();
+        pile.Push(panneau);
+        while (pile.Count > 0)
+        {
+            DependencyObject noeud = pile.Pop();
+            if (noeud is ListBoxItem conteneur) yield return conteneur;
+            int enfants = VisualTreeHelper.GetChildrenCount(noeud);
+            for (int i = enfants - 1; i >= 0; i--) pile.Push(VisualTreeHelper.GetChild(noeud, i));
+        }
+    }
+
+    private static Panel? TrouverPanneauHote(DependencyObject depart)
+    {
+        var pile = new Stack<DependencyObject>();
+        pile.Push(depart);
+        while (pile.Count > 0)
+        {
+            DependencyObject noeud = pile.Pop();
+            if (noeud is Panel panneau && panneau.IsItemsHost) return panneau;
+            int enfants = VisualTreeHelper.GetChildrenCount(noeud);
+            for (int i = enfants - 1; i >= 0; i--) pile.Push(VisualTreeHelper.GetChild(noeud, i));
+        }
+        return null;
+    }
+
     private void RefreshItemBadges(bool relier)
     {
-        for (int i = 0; i < Items.Count; i++)
+        // Conteneurs RÉALISÉS seulement (audit exhaustif
+        // 2026-12-05) : boucler 0..Items.Count avec
+        // ContainerFromIndex coûtait O(Items.Count) à chaque
+        // StatusChanged=ContainersGenerated — répété pendant le
+        // défilement, 100 000 items donnaient ~100 000
+        // recherches par passe de génération. On marche le
+        // panneau hôte (borné par les conteneurs réalisés).
+        foreach (ListBoxItem conteneur in ConteneursRealises())
         {
-            if (ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem conteneur) continue;
             Border? badge = TrouverBadgeItem(conteneur, creer: CheminBadgeNormalise() != null);
             if (badge == null) continue;
             // Auto-guérison (v58) : une pastille sans Binding
@@ -1609,8 +1776,27 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        try { return base.GetNameCore(); }
-        catch { return AutomationProperties.GetName(Controle) ?? string.Empty; }
+        string nom;
+        try { nom = base.GetNameCore(); }
+        catch { nom = AutomationProperties.GetName(Controle) ?? string.Empty; }
+        // Liste vide sans nom posé : PART_EmptyText est un
+        // TextBlock de template (hors vue Control) et
+        // GetChildrenCore ne rend que les items — la liste
+        // vide était muette pour le lecteur d'écran. Repli :
+        // le texte « aucun élément » affiché à l'écran.
+        if (string.IsNullOrEmpty(nom))
+        {
+            try
+            {
+                if (Controle.Items.Count == 0 && !string.IsNullOrEmpty(Controle.EmptyText))
+                    return Controle.EmptyText;
+            }
+            catch
+            {
+                // Compte illisible : nom vide conservé.
+            }
+        }
+        return nom;
     }
 
     /// <inheritdoc/>
@@ -1624,6 +1810,37 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     protected override ItemAutomationPeer CreateItemAutomationPeer(object item) =>
         new ListBoxItemCustomAutomationPeer(item, this);
 
+    // FindOrCreateItemAutomationPeer gardé (audit UIA, équipe
+    // B) : la base lit ItemPeers[item] — le stockage hache ou
+    // compare l'item (GetHashCode/Equals hostile = exception).
+    // RaiseSelectionEvents de base (appelé par
+    // ListBox.OnSelectionChanged dès qu'un client UIA écoute)
+    // passe par FindOrCreateItemAutomationPeer pour chaque
+    // item ajouté/retiré/sélectionné et tolère null
+    // (peer?.Raise…) : rendre null écarte l'item hostile au
+    // lieu de faire lever le changement de sélection de
+    // l'application.
+    /// <inheritdoc/>
+    protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
+    {
+        try { return base.FindOrCreateItemAutomationPeer(item); }
+        catch { return null!; }
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
@@ -1635,16 +1852,29 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             // WPF) est écarté, les autres restent exposés. Le
             // groupement de la base est perdu dans ce repli —
             // il ne se déclenche que si la base lève.
+            // Dédupliqué par référence (deux items égaux
+            // rendaient deux fois le même peer, et
+            // EnsureChildren écrase _index du peer dupliqué) ;
+            // virtualisé = conteneurs réalisés seulement, comme
+            // la branche virtualisée de base (itérer tous les
+            // Items créait un peer par item non réalisé, que
+            // UpdateSubtree relisait ensuite un par un —
+            // préparation de conteneurs en chaîne à chaque
+            // layout).
             var enfants = new List<AutomationPeer>();
+            var vus = new HashSet<AutomationPeer>();
             int compte;
             try { compte = Controle.Items.Count; }
             catch { return enfants; }
+            bool virtualise = VirtualizingPanel.GetIsVirtualizing(Controle);
             for (int i = 0; i < compte; i++)
             {
                 try
                 {
+                    if (virtualise && Controle.ItemContainerGenerator.ContainerFromIndex(i) == null)
+                        continue;
                     AutomationPeer? peer = FindOrCreateItemAutomationPeer(Controle.Items[i]);
-                    if (peer != null) enfants.Add(peer);
+                    if (peer != null && vus.Add(peer)) enfants.Add(peer);
                 }
                 catch
                 {
@@ -1664,9 +1894,18 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         // par item sélectionné — un GetHashCode hostile y
         // levait à la lecture du client UIA.
         if (patternInterface == PatternInterface.Selection)
-            return new FournisseurSelectionGarde(SelectionGardee, () => Controle.SelectionMode != SelectionMode.Single);
+            return new FournisseurSelectionGarde(SelectionGardee, () => Controle.SelectionMode != SelectionMode.Single, () => false);
+        // ItemContainer gardé : FindItemByProperty de base
+        // compare les items hors garde (audit UIA, équipe B).
+        if (patternInterface == PatternInterface.ItemContainer)
+            return new FournisseurItemContainerGarde(ChercherItemGarde);
         return base.GetPattern(patternInterface);
     }
+
+    private IRawElementProviderSimple? ChercherItemGarde(
+        IRawElementProviderSimple? startAfter, int propertyId, object? value)
+        => UiaHelper.ChercherItem(Controle, FindOrCreateItemAutomationPeer, ProviderFromPeer,
+            fournisseur => PeerFromProvider(fournisseur), startAfter, propertyId, value);
 
     private IRawElementProviderSimple[] SelectionGardee()
     {
@@ -1719,14 +1958,279 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        try { return base.GetNameCore(); }
+        string nomBase;
+        try { nomBase = base.GetNameCore(); }
         catch { return ComboBoxCustom.ResoudreTexteAffiche(Item, _liste.DisplayMemberPath); }
+        // DisplayMemberPath posé : le nom de base vient de
+        // GetPlainText (Content.ToString de l'item), pas du
+        // texte affiché — un item objet s'annonçait par son
+        // nom de type alors que la liste montre le chemin.
+        // Le texte résolu gagne quand le nom de base n'est
+        // que le ToString brut ; un Name ou un LabeledBy posé
+        // par l'app (nom de base différent du ToString)
+        // garde priorité.
+        if (!string.IsNullOrEmpty(_liste.DisplayMemberPath))
+        {
+            string resolu = ComboBoxCustom.ResoudreTexteAffiche(Item, _liste.DisplayMemberPath);
+            if (!string.IsNullOrEmpty(resolu)
+                && (string.IsNullOrEmpty(nomBase)
+                    || nomBase == ComboBoxCustom.ResoudreTexteAffiche(Item, null)))
+                return resolu;
+        }
+        // ItemTemplate sans DisplayMemberPath : le nom de
+        // base n'est que le ToString brut (nom de type) alors
+        // que l'écran montre le libellé du template. Repli :
+        // premier texte visible du conteneur réalisé.
+        if (Item is not string
+            && (string.IsNullOrEmpty(nomBase)
+                || nomBase == ComboBoxCustom.ResoudreTexteAffiche(Item, null))
+            && UiaHelper.ConteneurParBalayage(_liste, Item) is { } conteneur)
+        {
+            string visuel = UiaHelper.TexteVisuelGarde(conteneur);
+            if (!string.IsNullOrEmpty(visuel)) return visuel;
+        }
+        return nomBase;
     }
 
     /// <inheritdoc/>
     protected override string GetHelpTextCore()
     {
         try { return base.GetHelpTextCore(); }
-        catch { return AutomationProperties.GetHelpText(_liste) ?? string.Empty; }
+        catch { return UiaHelper.AideConteneurGardee(_liste, Item); }
     }
+
+    // GetAutomationIdCore de base passe par le conteneur
+    // recyclable quand l'item est virtualisé :
+    // PrepareItemContainer exécute le sélecteur de template
+    // et les convertisseurs du consommateur — hostile =
+    // exception vers le client. Repli : l'AutomationId posé
+    // sur le conteneur réalisé, sinon vide.
+    /// <inheritdoc/>
+    protected override string GetAutomationIdCore()
+    {
+        try { return base.GetAutomationIdCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.AutomationIdConteneurGarde(_liste, Item); }
+    }
+
+    // GetPositionInSetCore de base finit sur
+    // Items.IndexOf(item) (Equals) : hostile = exception
+    // quand le lecteur d'écran annonce « 3 sur 10 ». Repli :
+    // balayage par index/référence, sans comparaison d'item.
+    /// <inheritdoc/>
+    protected override int GetPositionInSetCore()
+    {
+        try { return base.GetPositionInSetCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.PositionItemReference(_liste, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override int GetSizeOfSetCore()
+    {
+        try { return base.GetSizeOfSetCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.TailleEnsembleGardee(_liste); }
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.SelectionItem)
+            return FournisseurItemGarde();
+        if (patternInterface == PatternInterface.VirtualizedItem)
+            return base.GetPattern(patternInterface) != null ? FournisseurItemGarde() : null;
+        return base.GetPattern(patternInterface);
+    }
+
+    private FournisseurSelectionItemGarde FournisseurItemGarde() =>
+        new(this,
+            () => Item,
+            () => UiaHelper.EstSelectionneConteneur(_liste, Item),
+            () => ProviderFromPeer(ItemsControlAutomationPeer));
+
+    // Même garde AccessKey que les peers de contrôle
+    // (AccessKeyPressed lève le handler du consommateur
+    // pendant la lecture UIA) ; item virtualisé hors
+    // arbre = ElementNotAvailable, comme les autres Cores.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch
+        {
+            // La marche visuelle de base lève si un enfant du
+            // template d'item a un OnCreateAutomationPeer qui
+            // lève : repli gardé enfant par enfant.
+            return UiaHelper.EnfantsConteneurGardes(_liste, Item);
+        }
+    }
+}
+
+// ========================================================================
+// Texte d'affichage gardé (DisplayMemberPath / ItemStringFormat)
+// — audit exhaustif 2026-12-05, partagé par ListBoxCustom et
+// TabControlCustom (les deux héritent d'ItemsControl).
+//
+// Le mécanisme natif de WPF (ItemsControl.UpdateDisplayMember-
+// TemplateSelector + DisplayMemberTemplateSelector, sources
+// dotnet/wpf) génère un DataTemplate dont le TextBlock lie
+// Text par un Binding PropertyPath sur DisplayMemberPath. Le
+// moteur de binding (PropertyPathWorker) énumère les items
+// IDictionary sans protection : un dictionnaire hostile
+// (GetEnumerator qui lève) crashe le Measure de la liste —
+// c'est L2A-02, corrigé pour ComboBoxCustom par
+// ComboBoxDisplayTextConverter. ListBoxCustom et
+// TabControlCustom héritaient du mécanisme natif sans
+// protection.
+//
+// Ici : même contrat que le natif (un sélecteur posé quand
+// DisplayMemberPath ou ItemStringFormat est actif, retiré
+// sinon, mêmes InvalidOperationException sur les
+// combinaisons interdites), mais le template résout le texte
+// par ComboBoxCustom.ResoudreValeurAffiche (chemins pointés,
+// indexeurs, garde dictionnaire, bornes, getter/ToString
+// hostiles absorbés), puis applique ItemStringFormat à la
+// valeur brute comme le Binding natif.
+// ========================================================================
+internal static class TexteAfficheGarde
+{
+    private static readonly SelecteurTexteAfficheGarde Selecteur = new();
+
+    // Équivalent gardé de ItemsControl.UpdateDisplayMember-
+    // TemplateSelector (sources WPF, même logique).
+    internal static void MettreAJourSelecteur(ItemsControl controle)
+    {
+        if (!string.IsNullOrEmpty(controle.DisplayMemberPath)
+            || !string.IsNullOrEmpty(controle.ItemStringFormat))
+        {
+            DataTemplateSelector? selecteur = controle.ItemTemplateSelector;
+            if (selecteur != null && selecteur is not SelecteurTexteAfficheGarde)
+            {
+                // Sélecteur consommateur : le natif lève, sauf si
+                // le sélecteur vient d'un Style et que
+                // DisplayMemberPath est local (même condition).
+                if (controle.ReadLocalValue(ItemsControl.ItemTemplateSelectorProperty) != DependencyProperty.UnsetValue
+                    || controle.ReadLocalValue(ItemsControl.DisplayMemberPathProperty) == DependencyProperty.UnsetValue)
+                {
+                    throw new InvalidOperationException(
+                        "DisplayMemberPath et ItemTemplateSelector ne peuvent pas être définis en même temps.");
+                }
+            }
+            controle.ItemTemplateSelector = Selecteur;
+        }
+        else if (controle.ItemTemplateSelector is SelecteurTexteAfficheGarde)
+        {
+            controle.ClearValue(ItemsControl.ItemTemplateSelectorProperty);
+        }
+    }
+
+    // Équivalent gardé de ItemsControl.CheckTemplateSource
+    // (sources WPF, même logique, notre type de sélecteur).
+    internal static void VerifierSourceTemplate(ItemsControl controle)
+    {
+        if (string.IsNullOrEmpty(controle.DisplayMemberPath))
+        {
+            if (controle.ItemTemplate != null && controle.ItemTemplateSelector != null)
+            {
+                throw new InvalidOperationException(
+                    "ItemTemplate et ItemTemplateSelector ne peuvent pas être définis en même temps.");
+            }
+        }
+        else
+        {
+            if (controle.ItemTemplateSelector is not SelecteurTexteAfficheGarde)
+            {
+                throw new InvalidOperationException(
+                    "ItemTemplateSelector ne peut pas être défini quand DisplayMemberPath est défini.");
+            }
+            ValueSource source = DependencyPropertyHelper.GetValueSource(
+                controle, ItemsControl.ItemTemplateProperty);
+            if (source.BaseValueSource != BaseValueSource.Default)
+            {
+                throw new InvalidOperationException(
+                    "DisplayMemberPath et ItemTemplate ne peuvent pas être définis en même temps.");
+            }
+        }
+    }
+}
+
+// Sélecteur du template de texte gardé : retourne toujours le
+// même template (le chemin et le format sont lus par binding
+// sur l'ItemsControl ancêtre, donc un changement de
+// DisplayMemberPath met les textes à jour sans reconstruire
+// les conteneurs).
+internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
+{
+    private static readonly DataTemplate Template = CreerTemplate();
+
+    public override DataTemplate SelectTemplate(object item, DependencyObject container) => Template;
+
+    private static DataTemplate CreerTemplate()
+    {
+        var texte = new FrameworkElementFactory(typeof(TextBlock));
+        var liaison = new MultiBinding { Converter = new TexteAfficheGardeConverter() };
+        liaison.Bindings.Add(new Binding());
+        liaison.Bindings.Add(new Binding("DisplayMemberPath")
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ItemsControl), 1)
+        });
+        liaison.Bindings.Add(new Binding("ItemStringFormat")
+        {
+            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ItemsControl), 1)
+        });
+        texte.SetBinding(TextBlock.TextProperty, liaison);
+        var template = new DataTemplate { VisualTree = texte };
+        template.Seal();
+        return template;
+    }
+}
+
+// Convertisseur du template gardé : [0] item, [1]
+// DisplayMemberPath, [2] ItemStringFormat. Résout la valeur
+// brute par la résolution gardée du ComboBox, puis applique
+// le format à la valeur (comme le Binding natif) avec la
+// culture du binding ; format invalide -> texte brut.
+internal sealed class TexteAfficheGardeConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        object? item = values.Length > 0 ? values[0] : null;
+        string? chemin = values.Length > 1 ? values[1] as string : null;
+        string? format = values.Length > 2 ? values[2] as string : null;
+        object? valeur = ComboBoxCustom.ResoudreValeurAffiche(item, chemin);
+        if (valeur == null) return string.Empty;
+        if (!string.IsNullOrEmpty(format))
+        {
+            try
+            {
+                return string.Format(culture, format, valeur);
+            }
+            catch (FormatException)
+            {
+                // Format invalide : texte brut, comme un Binding
+                // dont le StringFormat échoue retombe sur la
+                // valeur convertie.
+            }
+        }
+        try
+        {
+            return valeur.ToString() ?? string.Empty;
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

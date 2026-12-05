@@ -124,8 +124,14 @@ internal static class BornesSecurite
     {
         if (string.IsNullOrWhiteSpace(chemin)) return false;
         string c = chemin.TrimStart();
-        return c.StartsWith("\\\\", StringComparison.Ordinal)
-            || c.StartsWith("//", StringComparison.Ordinal);
+        // Séparateurs mixtes compris (audit v59) : Windows
+        // normalise « / » en « \ », un préfixe de deux
+        // séparateurs quelconques (« \/serveur », « /\serveur »)
+        // est un UNC — ne tester que « \\ » et « // » le
+        // laissait passer.
+        return c.Length >= 2
+            && (c[0] == '\\' || c[0] == '/')
+            && (c[1] == '\\' || c[1] == '/');
     }
 
     /// <summary>
@@ -142,14 +148,17 @@ internal static class BornesSecurite
 
     /// <summary>
     /// Marge finie pour les convertisseurs Thickness : NaN et
-    /// infinis -> 0 (new Thickness(NaN) lève ; le moteur de
-    /// binding absorbait, l'API publique ne doit pas lever).
-    /// Les valeurs finies, négatives comprises (marges négatives
-    /// légitimes en WPF), passent inchangées.
+    /// infinis -> 0 ; les valeurs finies sont bornées à
+    /// ±1 000 000 (audit profond 2026-12-05 : une marge finie
+    /// extrême, ex. 1e308, additionnée à la taille de l'enfant
+    /// donne +Infini au layout, que UIElement.Measure rejette
+    /// par InvalidOperationException — sources WPF
+    /// UIElement.cs:671). Les marges légitimes, négatives
+    /// comprises, sont très loin sous cette borne.
     /// </summary>
     internal static double MargeFinie(double valeur)
     {
-        return double.IsFinite(valeur) ? valeur : 0.0;
+        return double.IsFinite(valeur) ? Math.Clamp(valeur, -1000000.0, 1000000.0) : 0.0;
     }
 
     /// <summary>
@@ -222,25 +231,35 @@ internal static class SecurePasswordHelper
     // Égalité de deux SecureString sans créer de chaîne : les
     // tampons BSTR sont comparés caractère par caractère puis
     // effacés (ZeroFreeBSTR). Logique pure, extraite en console.
+    // Audit 2026-12-05 : comparaison à temps constant à longueur
+    // égale (accumulation XOR sans sortie anticipée : l'ancien
+    // retour au premier caractère différent fuyait la longueur
+    // du préfixe commun par le temps de réponse) et tampons
+    // imbriqués (si le second SecureStringToBSTR levait, le
+    // premier tampon en clair n'était jamais effacé).
     internal static bool SecureStringsEgaux(SecureString a, SecureString b)
     {
         if (a.Length != b.Length) return false;
         if (a.Length == 0) return true;
         IntPtr tamponA = Marshal.SecureStringToBSTR(a);
-        IntPtr tamponB = Marshal.SecureStringToBSTR(b);
         try
         {
-            for (int i = 0; i < a.Length; i++)
+            IntPtr tamponB = Marshal.SecureStringToBSTR(b);
+            try
             {
-                if (Marshal.ReadInt16(tamponA, i * 2) != Marshal.ReadInt16(tamponB, i * 2))
-                    return false;
+                int difference = 0;
+                for (int i = 0; i < a.Length; i++)
+                    difference |= Marshal.ReadInt16(tamponA, i * 2) ^ Marshal.ReadInt16(tamponB, i * 2);
+                return difference == 0;
             }
-            return true;
+            finally
+            {
+                Marshal.ZeroFreeBSTR(tamponB);
+            }
         }
         finally
         {
             Marshal.ZeroFreeBSTR(tamponA);
-            Marshal.ZeroFreeBSTR(tamponB);
         }
     }
 

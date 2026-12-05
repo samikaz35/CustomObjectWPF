@@ -1,20 +1,49 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ProgressBarCustom.cs:179 le 2026-12-05 — adaptations : callback de coercition DP -> fonction pure (v57, W3) : le cast du contrôle est retiré, Minimum/Maximum deviennent des paramètres ; corps inchangé (lo = NaN ? 0 : Minimum, hi = NaN ? lo : Maximum, hi < lo -> hi = lo, NaN ou sous lo -> lo, au-dessus de hi -> hi).
-// Extrait de CircularProgressBarCustom.cs:189 le 2026-12-05 — adaptations : même coercition côté anneau (RA5.8 : un même défaut partout) ; les tests vérifient que barre et anneau donnent le même résultat.
+// Extrait de ProgressBarCustom.cs:223 le 2026-12-05 — adaptations : bornes effectives (audit 2026-12-05) : toujours finies (NaN et ±Infini assainis : lo non fini -> 0, hi non fini -> lo, hi < lo -> hi = lo).
+// Extrait de ProgressBarCustom.cs:240 le 2026-12-05 — adaptations : ratio anti-débordement (audit 2026-12-05) : normalisation par la plus grande magnitude ; plage nulle -> 1.0 (parité base).
+// Extrait de ProgressBarCustom.cs:258 le 2026-12-05 — adaptations : texte % UIA : même ratio que l'affichage, AwayFromZero.
+// Extrait de ProgressBarCustom.cs:276 le 2026-12-05 — adaptations : callback de coercition DP -> fonction pure (v57, W3 ; bornes finies audit 2026-12-05) : le cast du contrôle est retiré, Minimum/Maximum deviennent des paramètres ; le corps délègue à BornesEffectivesBarre puis borne (NaN ou sous lo -> lo, au-dessus de hi -> hi).
+// Extrait de CircularProgressBarCustom.cs:226 le 2026-12-05 — adaptations : mêmes bornes effectives côté anneau (RA5.8).
+// Extrait de CircularProgressBarCustom.cs:240 le 2026-12-05 — adaptations : même ratio côté anneau (RA5.8).
+// Extrait de CircularProgressBarCustom.cs:274 le 2026-12-05 — adaptations : même coercition côté anneau (RA5.8 : un même défaut partout) ; les tests vérifient que barre et anneau donnent le même résultat.
 
 #nullable enable
 
 using System;
+using System.Globalization;
 
 namespace StressConsole.Extractions;
 
 public static class ProgressBarExtrait
 {
+    public static (double Lo, double Hi) BornesEffectivesBarre(double minimum, double maximum)
+    {
+        // Audit 2026-12-05 : bornes toujours finies (NaN et
+        // ±Infini assainis) — un Minimum=+Infini donnait une
+        // Value infinie et un peer RangeValue invalide.
+        double lo = double.IsFinite(minimum) ? minimum : 0.0;
+        double hi = double.IsFinite(maximum) ? maximum : lo;
+        if (hi < lo) hi = lo;
+        return (lo, hi);
+    }
+    public static double RatioProgressionBarre(double valeur, double lo, double hi)
+    {
+        if (hi <= lo) return 1.0;
+        double m = Math.Max(Math.Abs(lo), Math.Max(Math.Abs(hi), Math.Abs(valeur)));
+        if (m <= 0 || !double.IsFinite(m)) return 0.0;
+        double ratio = (valeur / m - lo / m) / (hi / m - lo / m);
+        if (!double.IsFinite(ratio)) return 0.0;
+        return Math.Max(0, Math.Min(1, ratio));
+    }
+    public static string TextePourcentageBarre(double valeur, double lo, double hi)
+    {
+        double pourcentage = RatioProgressionBarre(valeur, lo, hi) * 100.0;
+        return Math.Round(pourcentage, MidpointRounding.AwayFromZero)
+            .ToString("0", CultureInfo.InvariantCulture) + "%";
+    }
     public static double CoerceBarre(double baseValue, double minimum, double maximum)
     {
-                double lo = double.IsNaN(minimum) ? 0.0 : minimum;
-        double hi = double.IsNaN(maximum) ? lo : maximum;
-        if (hi < lo) hi = lo;
+                (double lo, double hi) = BornesEffectivesBarre(minimum, maximum);
         double v = baseValue;
         double coerced = double.IsNaN(v) || v < lo ? lo : v > hi ? hi : v;
         // Correction différée (round 2, VAL-24) : quand la
@@ -30,11 +59,28 @@ public static class ProgressBarExtrait
         // correction en attente à la fois.
                 return coerced;
     }
+    public static (double Lo, double Hi) BornesEffectivesAnneau(double minimum, double maximum)
+    {
+        // Audit 2026-12-05 : bornes toujours finies (NaN et
+        // ±Infini assainis) — un Minimum=+Infini donnait une
+        // Value infinie et un peer RangeValue invalide.
+        double lo = double.IsFinite(minimum) ? minimum : 0.0;
+        double hi = double.IsFinite(maximum) ? maximum : lo;
+        if (hi < lo) hi = lo;
+        return (lo, hi);
+    }
+    public static double RatioProgressionAnneau(double valeur, double lo, double hi)
+    {
+        if (hi <= lo) return 1.0;
+        double m = Math.Max(Math.Abs(lo), Math.Max(Math.Abs(hi), Math.Abs(valeur)));
+        if (m <= 0 || !double.IsFinite(m)) return 0.0;
+        double ratio = (valeur / m - lo / m) / (hi / m - lo / m);
+        if (!double.IsFinite(ratio)) return 0.0;
+        return Math.Max(0, Math.Min(1, ratio));
+    }
     public static double CoerceAnneau(double baseValue, double minimum, double maximum)
     {
-                double lo = double.IsNaN(minimum) ? 0.0 : minimum;
-        double hi = double.IsNaN(maximum) ? lo : maximum;
-        if (hi < lo) hi = lo;
+                (double lo, double hi) = BornesEffectivesAnneau(minimum, maximum);
         double v = baseValue;
         double coerced = double.IsNaN(v) || v < lo ? lo : v > hi ? hi : v;
         // Correction différée (round 2, VAL-24) : quand la

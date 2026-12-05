@@ -138,7 +138,10 @@ public class FilePickerCustom : Control
     /// TwoWay : tu peux le lire, le modifier en code, ou le binder
     /// (ex. : SelectedFilePath="{Binding CheminRapport}").
     /// null est ramené à "" (coercition) : la propriété n'est jamais null.
-    /// SÉCURITÉ : c'est une chaîne brute, NON validée (ni extension,
+    /// Un chemin de plus de 32767 caractères (limite des chemins
+    /// longs Windows) est ramené à "" (coercition, audit v59) :
+    /// il ne peut désigner aucun fichier et sa mesure gèlerait
+    /// le champ. SÉCURITÉ : c'est une chaîne brute, NON validée (ni extension,
     /// ni existence, ni canonisation) : un chemin tapé (IsEditable)
     /// ou posé par binding peut être une traversée (..\..\),
     /// un UNC (\\serveur\partage), un flux alternatif NTFS
@@ -174,37 +177,65 @@ public class FilePickerCustom : Control
 
     private static object CoerceSelectedFilePath(DependencyObject d, object baseValue)
     {
-        return (string?)baseValue ?? string.Empty;
+        string chemin = (string?)baseValue ?? string.Empty;
+        // Borne anti-abus (audit v59) : au-delà de la limite des
+        // chemins longs Windows, la chaîne ne peut désigner
+        // aucun fichier ; ramenée à "" (échec fermé, jamais
+        // tronquée : un chemin tronqué pointerait ailleurs).
+        return chemin.Length <= FilePickerDialogue.MaxLongueurChemin ? chemin : string.Empty;
     }
 
-    // Coercition du Filter (correctif SEC-08, v59) : FileDialog
-    // valide son Filter au setter et lève ArgumentException
-    // quand le nombre de segments séparés par « | » est impair
-    // (« a|b|c », « *.txt » seul...) — avant ce correctif, la
-    // valeur mal formée restait stockée telle quelle et seul
-    // le catch de BrowseButton_Click évitait le plantage du
-    // clic « Parcourir ». Ici, un filtre non vide à segments
+    // Coercition du Filter (correctif SEC-08, v59 ; segments
+    // vides : audit v59) : FileDialog valide son Filter au
+    // setter et lève ArgumentException quand le nombre de
+    // segments séparés par « | » est impair (« a|b|c », « *.txt »
+    // seul...) — avant ce correctif, la valeur mal formée
+    // restait stockée telle quelle et seul le catch de
+    // BrowseButton_Click évitait le plantage du clic
+    // « Parcourir ». Ici, un filtre non vide à segments
     // impairs est ramené à null dès la pose : la valeur relue
     // est null, donc le filtre localisé « tous les fichiers »
     // à l'ouverture (sémantique v56 du null), et aucune pose
     // ultérieure de dialog.Filter ne peut lever pour cette
-    // valeur. null et "" passent inchangés ("" = posé tel
-    // quel, repli au setter gardé par le catch, contrat
-    // console TestsFilePicker) ; tout filtre à segments pairs
-    // — y compris à segments vides (« ||| », « *.txt| »),
-    // acceptés par le dialogue — est conservé au caractère
-    // près, quelle que soit sa longueur (le repli de longueur
-    // reste à l'ouverture, FilePickerDialogue.FiltreAPoser).
-    // Un Binding n'est pas détruit : seule la valeur
-    // effective est assainie, comme les autres coercitions.
+    // valeur. Même verdict pour un segment VIDE (« |*.txt »,
+    // « Images| », « ||| », « A|*.txt|B| » — audit v59) : le
+    // setter de FileDialog les accepte (segments pairs), mais
+    // FileDialog.GetFilterExtensions découpe le filtre avec
+    // RemoveEmptyEntries et lève InvalidOperationException
+    // (FileDialogInvalidFilterIndex) dans ProcessFileNames
+    // quand l'utilisateur confirme — l'exception remonte de
+    // HandleItemOk jusqu'à ShowDialog, notre catch la
+    // traitait en annulation silencieuse : le fichier choisi
+    // était perdu sans aucun signal. Un segment vide n'est
+    // jamais un filtre légitime (chaque paire exige un libellé
+    // ET un motif) : ramené à null dès la pose. null et ""
+    // passent inchangés ("" = posé tel quel, repli au setter
+    // gardé par le catch, contrat console TestsFilePicker) ;
+    // tout filtre à segments pairs et non vides est conservé
+    // au caractère près, quelle que soit sa longueur (le
+    // repli de longueur reste à l'ouverture,
+    // FilePickerDialogue.FiltreAPoser). Un Binding n'est pas
+    // détruit : seule la valeur effective est assainie, comme
+    // les autres coercitions.
     private static object CoerceFilter(DependencyObject d, object baseValue)
     {
         if (baseValue is not string filtre || filtre.Length == 0) return baseValue;
         int segments = 1;
+        int longueurSegment = 0;
         foreach (char c in filtre)
         {
-            if (c == '|') segments++;
+            if (c == '|')
+            {
+                if (longueurSegment == 0) return null!;
+                segments++;
+                longueurSegment = 0;
+            }
+            else
+            {
+                longueurSegment++;
+            }
         }
+        if (longueurSegment == 0) return null!;
         return segments % 2 == 0 ? filtre : null!;
     }
 
@@ -220,11 +251,13 @@ public class FilePickerCustom : Control
     /// localisé « tous les fichiers » au lieu de lever
     /// ArgumentException comme un OpenFileDialog classique.
     /// Correctif SEC-08 (v59) : un filtre non vide au nombre
-    /// impair de segments « | » (« a|b|c », « *.txt » seul) est
-    /// de plus ramené à null dès la pose (coercition, voir
-    /// CoerceFilter) — la valeur relue est null et le dialogue
-    /// s'ouvre sur le filtre localisé ; la protection à
-    /// l'ouverture reste en place en second filet.
+    /// impair de segments « | » (« a|b|c », « *.txt » seul) ou
+    /// à segment vide (« |*.txt », « Images| », « ||| » —
+    /// audit v59 : FileDialog lève à la confirmation, pas au
+    /// setter) est de plus ramené à null dès la pose
+    /// (coercition, voir CoerceFilter) — la valeur relue est
+    /// null et le dialogue s'ouvre sur le filtre localisé ; la
+    /// protection à l'ouverture reste en place en second filet.
     /// Un filtre de plus de 4096 caractères retombe aussi sur le
     /// filtre localisé (v59 : borne anti-abus, aucun filtre
     /// légitime n'approche cette longueur). Le filtre guide le
@@ -307,7 +340,7 @@ public class FilePickerCustom : Control
             nameof(UiLanguage),
             typeof(string),
             typeof(FilePickerCustom),
-            new PropertyMetadata("", OnUiLanguageChanged));
+            new PropertyMetadata("", OnUiLanguageChanged, CoerceUiLanguage));
 
     /// <summary>
     /// Vrai = l'utilisateur peut aussi taper / coller un chemin à la
@@ -331,6 +364,21 @@ public class FilePickerCustom : Control
             typeof(FilePickerCustom),
             new PropertyMetadata(false, OnIsEditableChanged));
 
+    // Coins sains (audit v59, harmonisation TagBoxCustom) :
+    // chaque composante non finie ou négative devient 0,
+    // plafond 10000 (un rayon fini énorme ne change plus
+    // rien visuellement mais coûte une géométrie démesurée).
+    private static double CoinSain(double valeur) =>
+        Math.Min(10000, Math.Max(0, BornesSecurite.MargeFinie(valeur)));
+
+    private static object CoerceCoins(DependencyObject d, object baseValue)
+    {
+        CornerRadius coins = (CornerRadius)baseValue;
+        return new CornerRadius(
+            CoinSain(coins.TopLeft), CoinSain(coins.TopRight),
+            CoinSain(coins.BottomRight), CoinSain(coins.BottomLeft));
+    }
+
     private static void OnIsEditableChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is FilePickerCustom picker) picker.RefreshReadOnly();
@@ -345,7 +393,7 @@ public class FilePickerCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(FilePickerCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), null, CoerceCoins));
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -364,14 +412,17 @@ public class FilePickerCustom : Control
     /// "Aucun fichier choisi", EN "No file selected", DE "Keine
     /// Datei ausgewählt", ES "Ningún archivo seleccionado") ;
     /// une valeur explicite gagne toujours. Vide = pas de texte
-    /// d'aide.
+    /// d'aide. Plafond de sécurité (audit v59) : la valeur
+    /// effective est tronquée à 256 caractères (comme
+    /// TagBoxCustom) ; un texte d'aide légitime tient en
+    /// quelques dizaines de caractères.
     /// </summary>
     public static readonly DependencyProperty WatermarkProperty =
         DependencyProperty.Register(
             nameof(Watermark),
             typeof(string),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null, OnWatermarkChanged));
+            new PropertyMetadata(null, OnWatermarkChanged, CoerceWatermark));
 
     /// <summary>
     /// Couleur du texte d'aide. Défaut : gris #FF808080.
@@ -515,7 +566,7 @@ public class FilePickerCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(FilePickerCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
 
 
     /// <summary>
@@ -897,6 +948,16 @@ public class FilePickerCustom : Control
         // un Setter de Style, non (valeur locale).
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
+        // Navigation clavier (audit v59) : le contrôle n'est
+        // pas un arrêt Tab (IsTabStop faux) — Tab va droit au
+        // champ du chemin puis au bouton « Parcourir… » (rendu
+        // focusable, il ne l'était pas : le dialogue était
+        // inatteignable au clavier seul). Focusable reste vrai
+        // (défaut Control) : un Focus() programmatique sur le
+        // contrôle est redirigé vers le champ ou le bouton
+        // (OnGotKeyboardFocus), comme TagBoxCustom.
+        IsTabStop = false;
+
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
 
         // Langue (v56) : le texte du bouton et le texte d'aide
@@ -920,6 +981,18 @@ public class FilePickerCustom : Control
         }
     }
 
+    // Épaisseur de bordure de pastille saine (audit v59) :
+    // chaque côté non fini ou négatif devient 0 (plafond
+    // 10000) — BadgeHelper bornait déjà les négatifs, mais
+    // une épaisseur infinie traversait jusqu'à la mesure.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness epaisseur = (Thickness)baseValue;
+        return new Thickness(
+            CoinSain(epaisseur.Left), CoinSain(epaisseur.Top),
+            CoinSain(epaisseur.Right), CoinSain(epaisseur.Bottom));
+    }
+
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is FilePickerCustom picker)
@@ -933,6 +1006,20 @@ public class FilePickerCustom : Control
         if (d is FilePickerCustom picker) picker.RefreshLangueUi();
     }
 
+    // Étiquette de langue saine (audit v59) : null -> ""
+    // (sémantique « suit la Language héritée »), plafond 128
+    // caractères — une étiquette BCP 47 légitime tient en
+    // quelques dizaines de caractères et seule la
+    // sous-étiquette principale (avant le premier « - »)
+    // décide de la table : la troncature ne change aucune
+    // résolution, elle borne le coût des Trim/Replace de
+    // LanguageResolver sur une valeur venue de données.
+    private static object CoerceUiLanguage(DependencyObject d, object baseValue)
+    {
+        string langue = (string?)baseValue ?? string.Empty;
+        return langue.Length <= 128 ? langue : langue.Substring(0, 128);
+    }
+
     private static void OnButtonContentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is FilePickerCustom picker) picker.RefreshButtonContent();
@@ -941,6 +1028,15 @@ public class FilePickerCustom : Control
     private static void OnWatermarkChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is FilePickerCustom picker) picker.RefreshWatermarkText();
+    }
+
+    // Plafond du texte d'aide (audit v59) : 256 caractères,
+    // coupe sans casser une paire de substitution. null reste
+    // null (sémantique « texte localisé »).
+    private static object CoerceWatermark(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not string texte || texte.Length <= 256) return baseValue;
+        return texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
     }
 
     #endregion
@@ -1083,7 +1179,17 @@ public class FilePickerCustom : Control
     private void RefreshButtonContent()
     {
         if (_browseButton == null) return;
-        _browseButton.Content = ButtonContent ?? TexteLangue("FilePicker_Button_Browse", "Browse…");
+        object contenu = ButtonContent ?? TexteLangue("FilePicker_Button_Browse", "Browse…");
+        // Plafond d'affichage (audit v59) : un contenu texte
+        // géant venu de données coûterait une mesure démesurée
+        // du bouton ; seul l'affichage est borné à 256
+        // caractères (coupe sans casser une paire de
+        // substitution), la valeur de ButtonContent n'est
+        // jamais touchée. Un contenu non texte (Image...)
+        // passe tel quel.
+        if (contenu is string texte && texte.Length > 256)
+            contenu = texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
+        _browseButton.Content = contenu;
     }
 
     // Texte d'aide effectif : Watermark explicite (vide = pas
@@ -1144,17 +1250,61 @@ public class FilePickerCustom : Control
 
     // Accessibilité (UIA) : lève le changement de valeur pour les
     // clients d'accessibilité, seulement si un client écoute.
+    // FromElement (audit 2026-12-05) : ne pas créer le peer
+    // pour un contrôle qu'aucun client n'a encore visité.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        UIElementAutomationPeer.CreatePeerForElement(this)?.RaisePropertyChangedEvent(
+        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
+    }
+
+    // Accessibilité (UIA, audit 2026-12-05) : les enfants du
+    // peer changent à la (ré)application du template —
+    // invalider le peer.
+    private void InvaliderPeerUIA()
+        => FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();
+
+
+    // Focus clavier sur le contrôle (Focus() programmatique,
+    // UIA SetFocus) : il va au champ du chemin (ou au bouton
+    // en mode bouton seul), pour taper ou confirmer tout de
+    // suite — même patron que TagBoxCustom. Si le focus est
+    // déjà sur le champ ou le bouton (Tab entre les deux),
+    // on ne touche à rien.
+    /// <summary>OnGotKeyboardFocus(KeyboardFocusChangedEventArgs).</summary>
+    protected override void OnGotKeyboardFocus(KeyboardFocusChangedEventArgs e)
+    {
+        base.OnGotKeyboardFocus(e);
+        if (_pathTextBox?.IsKeyboardFocused == true || _browseButton?.IsKeyboardFocused == true) return;
+        FocuserCibleClavier();
+    }
+
+    // Cible du focus clavier pour le peer UIA (SetFocus,
+    // audit UIA 2026-12-05 équipe D) : le champ du chemin,
+    // ou le bouton en mode bouton seul.
+    internal FrameworkElement? CibleFocusUIA =>
+        ShowTextBox && _pathTextBox != null ? _pathTextBox : _browseButton;
+
+    private void FocuserCibleClavier()
+    {
+        if (ShowTextBox && _pathTextBox != null) _pathTextBox.Focus();
+        else _browseButton?.Focus();
     }
 
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+
+        // Restauration de focus (audit v59) : si le champ, le
+        // bouton ou le contrôle avait le focus clavier, la
+        // réapplication du template (changement de Style en
+        // cours d'édition) ne doit pas le perdre — les
+        // anciennes instances partent avec l'ancien arbre.
+        bool focusChemin = _pathTextBox?.IsKeyboardFocused == true;
+        bool focusBouton = _browseButton?.IsKeyboardFocused == true;
+        bool focusControle = IsKeyboardFocused;
 
         // RA6.3 : on se désabonne d'abord (sécurité si le template
         // est réappliqué).
@@ -1165,6 +1315,9 @@ public class FilePickerCustom : Control
 
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         _pathTextBox = GetTemplateChild("PART_PathTextBox") as Controls.TextBox;
+        // Nom UIA du composite transmis au champ focalisé
+        // (audit UIA 2026-12-05, équipe D).
+        UiaHelper.TransmettreNomUia(_pathTextBox);
         _watermarkText = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
         _browseButton = GetTemplateChild("PART_BrowseButton") as Controls.Button;
         Grid? fieldGrid = GetTemplateChild("PART_FieldGrid") as Grid;
@@ -1183,6 +1336,11 @@ public class FilePickerCustom : Control
         RefreshNeon();
         AttachBadge(fieldGrid);
         RefreshBadge();
+        InvaliderPeerUIA();
+
+        if (focusChemin && _pathTextBox != null) _pathTextBox.Focus();
+        else if (focusBouton && _browseButton != null) _browseButton.Focus();
+        else if (focusControle) FocuserCibleClavier();
     }
 
     // Zone de texte visible ou juste le bouton (ShowTextBox). Quand
@@ -1204,8 +1362,13 @@ public class FilePickerCustom : Control
         }
         else
         {
+            // Focus orphelin (audit v59) : masquer le champ qui
+            // a le focus clavier le perdrait — le bouton prend
+            // le relais (mode bouton seul).
+            bool focusChemin = _pathTextBox.IsKeyboardFocused;
             _pathTextBox.Visibility = Visibility.Collapsed;
             if (_glowBorder != null) _glowBorder.Visibility = Visibility.Collapsed;
+            if (focusChemin) _browseButton.Focus();
             _browseButton.SetValue(Controls.Grid.ColumnProperty, 0);
             _browseButton.SetValue(Controls.Grid.ColumnSpanProperty, 2);
             _browseButton.HorizontalAlignment = WPF.HorizontalAlignment.Stretch;
@@ -1221,112 +1384,182 @@ public class FilePickerCustom : Control
     // guard ici (RA6.1 — le clic n'arrive qu'une fois le contrôle
     // chargé). Le clic est ignoré si IsEnabled est faux (RA7.3 :
     // le bouton interne hérite IsEnabled, le Click n'arrive pas ;
-    // le test reste là en sécurité).
+    // le test reste là en sécurité). Garde de réentrance (audit
+    // v59) : ShowDialog est modal pour sa fenêtre propriétaire,
+    // mais un Click levé par code ou par UIA pendant la boucle
+    // modale (pompage de messages) ouvrirait un second dialogue
+    // imbriqué — un seul dialogue à la fois.
+    private bool _dialogueEnCours;
+
     private void BrowseButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!IsEnabled) return;
+        if (!IsEnabled || _dialogueEnCours) return;
+        _dialogueEnCours = true;
+        try
+        {
+            OuvrirDialogue();
+        }
+        finally
+        {
+            _dialogueEnCours = false;
+        }
+    }
+
+    private void OuvrirDialogue()
+    {
+        string filtreLocalise = TexteLangue("FilePicker_Dialog_FilterAllFiles", "All files") + "|*.*";
+        // Dossier de départ : InitialDirectory explicite s'il est
+        // posable, sinon le dossier du fichier déjà choisi (pour
+        // rester à côté). Aucune sonde disque ou réseau PAR LA
+        // LIBRAIRIE (v59, lot 3 ; le lot 2 avait déjà retiré la
+        // sonde UNC) — mais la résolution du dossier posé est
+        // faite par le shell dans PrepareDialog
+        // (SHCreateItemFromParsingName, synchrone, sur le thread
+        // d'interface) : un dossier local inexistant y rend un
+        // item null et Windows retombe sur son défaut, un
+        // dossier réseau dérivé des données n'est jamais posé
+        // (connexion SMB initiée par la librairie), un
+        // InitialDirectory réseau explicite reste honoré (choix
+        // de l'app hôte). Résidu documenté (audit v59) : un
+        // dossier dérivé sur un lecteur réseau MAPPÉ déconnecté
+        // bloque cette résolution shell jusqu'au délai SMB —
+        // indétectable sans sonder, donc sans causer le mal.
+        string? dossierInitial = FilePickerDialogue.DossierExpliciteAPoser(InitialDirectory)
+            ?? FilePickerDialogue.DossierDerive(SelectedFilePath);
+        // Nom proposé : celui du fichier déjà choisi (utile en
+        // Save : « Enregistrer sous... » propose le même nom).
+        // Nom borné et assaini (v59) : un segment trop long, à
+        // caractères interdits (dont le « : » d'un flux
+        // alternatif NTFS), réservé ou terminé par point/espace
+        // n'est pas proposé, le dialogue s'ouvre sans nom.
+        string? nomPropose = FilePickerDialogue.NomFichierPropose(SelectedFilePath);
 
         // Mode hors énumération (cast venu de données) : seul Save
         // donne le dialogue d'enregistrement, tout le reste retombe
         // sur Open (échec fermé, comportement établi).
-        FileDialog dialog = Mode == FilePickerMode.Save
-            ? new SaveFileDialog()
-            : new OpenFileDialog();
         // Résolution à l'usage (v56) + bornes (v59, lot 3) : les
         // valeurs posées sur le dialogue passent par
         // FilePickerDialogue (logique pure bornée, fin de fichier),
         // et chaque pose reste gardée (RA5.8) : une valeur venue de
         // données hostiles ne doit ni empêcher l'ouverture ni
         // planter le handler de clic.
-        string filtreLocalise = TexteLangue("FilePicker_Dialog_FilterAllFiles", "All files") + "|*.*";
-        try
+        FileDialog CreerDialogue(bool poserDossierEtNom)
         {
-            dialog.Filter = FilePickerDialogue.FiltreAPoser(Filter, filtreLocalise);
-        }
-        catch (Exception)
-        {
-            // Second filet (v57, W12) : la coercition SEC-08 a
-            // déjà ramené tout filtre mal formé à null, mais si
-            // le setter de Filter lève malgré tout, on retombe
-            // sur le filtre localisé « tous les fichiers » au
-            // lieu de planter l'ouverture.
-            try { dialog.Filter = filtreLocalise; } catch (Exception) { }
-        }
-        try
-        {
-            string? titre = FilePickerDialogue.TitreAPoser(TitreEffectif());
-            if (titre != null) dialog.Title = titre;
-        }
-        catch (Exception) { }
-        // Extension par défaut (Save surtout) : si l'utilisateur tape
-        // un nom sans extension, Windows ajoute celle-ci (si
-        // AddExtension est vrai). Extension assainie (v59) : une
-        // extension absurde (trop longue, caractères interdits)
-        // n'est pas posée, le dialogue garde son défaut.
-        try
-        {
-            string? ext = FilePickerDialogue.ExtensionSure(DefaultExt);
-            if (ext != null) dialog.DefaultExt = ext;
-            dialog.AddExtension = AddExtension;
-        }
-        catch (Exception) { }
-
-        // Dossier de départ : InitialDirectory explicite s'il est
-        // posable, sinon le dossier du fichier déjà choisi (pour
-        // rester à côté). Aucune sonde disque ou réseau (v59,
-        // lot 3 ; le lot 2 avait déjà retiré la sonde UNC) : le
-        // dossier local dérivé est posé tel quel et Windows
-        // retombe sur son dossier par défaut s'il n'existe plus —
-        // un Directory.Exists synchrone pouvait aussi bloquer sur
-        // un lecteur réseau mappé. Un dossier réseau dérivé des
-        // données n'est jamais posé (connexion SMB initiée par la
-        // librairie) ; un InitialDirectory réseau explicite reste
-        // honoré (choix de l'app hôte, pas une sonde).
-        string? dossierInitial = FilePickerDialogue.DossierExpliciteAPoser(InitialDirectory)
-            ?? FilePickerDialogue.DossierDerive(SelectedFilePath);
-        try
-        {
-            if (dossierInitial != null)
+            FileDialog dialog = Mode == FilePickerMode.Save
+                ? new SaveFileDialog()
+                : new OpenFileDialog();
+            try
             {
-                dialog.InitialDirectory = dossierInitial;
+                dialog.Filter = FilePickerDialogue.FiltreAPoser(Filter, filtreLocalise);
             }
-        }
-        catch (Exception) { }
-
-        // Nom proposé : celui du fichier déjà choisi (utile en Save :
-        // « Enregistrer sous... » propose le même nom). Nom borné
-        // et assaini (v59) : un segment trop long ou à caractères
-        // interdits (dont le « : » d'un flux alternatif NTFS)
-        // n'est pas proposé, le dialogue s'ouvre sans nom.
-        try
-        {
-            string? nom = FilePickerDialogue.NomFichierPropose(SelectedFilePath);
-            if (nom != null)
+            catch (Exception)
             {
-                dialog.FileName = nom;
+                // Second filet (v57, W12) : la coercition SEC-08 a
+                // déjà ramené tout filtre mal formé à null, mais si
+                // le setter de Filter lève malgré tout, on retombe
+                // sur le filtre localisé « tous les fichiers » au
+                // lieu de planter l'ouverture.
+                try { dialog.Filter = filtreLocalise; } catch (Exception) { }
             }
+            try
+            {
+                string? titre = FilePickerDialogue.TitreAPoser(TitreEffectif());
+                if (titre != null) dialog.Title = titre;
+            }
+            catch (Exception) { }
+            // Extension par défaut (Save surtout) : si l'utilisateur
+            // tape un nom sans extension, Windows ajoute celle-ci
+            // (si AddExtension est vrai). Extension assainie (v59) :
+            // une extension absurde (trop longue, caractères
+            // interdits) n'est pas posée, le dialogue garde son défaut.
+            try
+            {
+                string? ext = FilePickerDialogue.ExtensionSure(DefaultExt);
+                if (ext != null) dialog.DefaultExt = ext;
+                dialog.AddExtension = AddExtension;
+            }
+            catch (Exception) { }
+            if (poserDossierEtNom)
+            {
+                try
+                {
+                    if (dossierInitial != null)
+                    {
+                        dialog.InitialDirectory = dossierInitial;
+                    }
+                }
+                catch (Exception) { }
+                try
+                {
+                    if (nomPropose != null)
+                    {
+                        dialog.FileName = nomPropose;
+                    }
+                }
+                catch (Exception) { }
+            }
+            return dialog;
         }
-        catch (Exception) { }
 
+        // Propriétaire explicite (audit v59) : ShowDialog() sans
+        // argument prend la fenêtre ACTIVE du thread, qui peut
+        // être une autre fenêtre de l'app (dialogues modeless) —
+        // le dialogue serait modal pour la mauvaise fenêtre et
+        // celle-ci resterait cliquable. On passe la fenêtre du
+        // contrôle quand elle a un handle ; sinon repli sur
+        // ShowDialog() (fenêtre de parking WPF).
+        bool? Afficher(FileDialog dialog)
+        {
+            Window? fenetre = Window.GetWindow(this);
+            if (fenetre != null
+                && new System.Windows.Interop.WindowInteropHelper(fenetre).Handle != IntPtr.Zero)
+            {
+                return dialog.ShowDialog(fenetre);
+            }
+            return dialog.ShowDialog();
+        }
+
+        FileDialog dialogue = CreerDialogue(true);
         bool? resultat;
         try
         {
-            resultat = dialog.ShowDialog();
+            resultat = Afficher(dialogue);
         }
         catch (Exception)
         {
-            // Dialogue impossible à ouvrir (état refusé par
-            // Windows) : traité comme une annulation — rien ne
-            // change, aucun événement, pas de crash dans le
-            // handler de clic (v59).
-            return;
+            // Repli sans dossier ni nom (audit v59) :
+            // PrepareDialog résout InitialDirectory par
+            // SHCreateItemFromParsingName et laisse remonter
+            // tout HRESULT autre que FILE_NOT_FOUND /
+            // PATH_NOT_FOUND (dossier réseau injoignable,
+            // chemin refusé par le shell...) — sans ce repli,
+            // un dossier hostile ou simplement débranché
+            // rendait le bouton « Parcourir » muet (exception
+            // traitée en annulation, dialogue jamais ouvert).
+            // Un seul réessai, sans les valeurs suspectes : le
+            // dialogue s'ouvre sur le dossier par défaut de
+            // Windows. Si rien de suspect n'était posé, ou si
+            // le réessai lève aussi (thread non interactif,
+            // état refusé par Windows), traité comme une
+            // annulation — rien ne change, aucun événement,
+            // pas de crash dans le handler de clic (v59).
+            if (dossierInitial == null && nomPropose == null) return;
+            dialogue = CreerDialogue(false);
+            try
+            {
+                resultat = Afficher(dialogue);
+            }
+            catch (Exception)
+            {
+                return;
+            }
         }
-        if (resultat == true && !string.IsNullOrEmpty(dialog.FileName))
+        if (resultat == true && !string.IsNullOrEmpty(dialogue.FileName))
         {
             // SetCurrentValue : le choix met à jour la source du
             // Binding TwoWay au lieu de le détruire (RA2.5).
-            SetCurrentValue(SelectedFilePathProperty, dialog.FileName);
-            RaiseEvent(new FilePickedEventArgs(FilePickedEvent, this, dialog.FileName));
+            SetCurrentValue(SelectedFilePathProperty, dialogue.FileName);
+            RaiseEvent(new FilePickedEventArgs(FilePickedEvent, this, dialogue.FileName));
         }
         // Annulé (resultat != true) : rien ne change, pas d'événement.
     }
@@ -1447,10 +1680,13 @@ internal static class FilePickerDialogue
     /// pas poser. Dernier segment du chemin (extraction
     /// manuelle) ; refusé si vide, plus long que la limite NTFS
     /// d'un segment, à caractères interdits (dont le « : » d'un
-    /// flux alternatif NTFS, « fichier.txt:hidden »), ou égal à
-    /// « . » / « .. ». Un nom réservé (CON, NUL...) reste
-    /// proposé : c'est le dialogue Windows qui le refuse à la
-    /// confirmation (ValidateNames, défaut intact).
+    /// flux alternatif NTFS, « fichier.txt:hidden »), égal à
+    /// « . » / « .. », terminé par un point ou un espace
+    /// (Windows les rogne : le nom confirmé différerait du nom
+    /// proposé, audit v59), ou nom réservé Windows (CON, PRN,
+    /// AUX, NUL, COM1-9, LPT1-9, avec ou sans extension — le
+    /// dialogue le refuserait à la confirmation ; ne pas le
+    /// proposer évite un aller-retour d'erreur).
     /// </summary>
     internal static string? NomFichierPropose(string? chemin)
     {
@@ -1463,6 +1699,9 @@ internal static class FilePickerDialogue
         {
             if (EstInterditNomFichier(c)) return null;
         }
+        if (nom.EndsWith(".", StringComparison.Ordinal)
+            || nom.EndsWith(" ", StringComparison.Ordinal)) return null;
+        if (EstNomReserve(nom)) return null;
         return nom;
     }
 
@@ -1471,11 +1710,17 @@ internal static class FilePickerDialogue
     /// laisser Windows choisir. Extraction manuelle du dossier
     /// (tout avant le dernier séparateur ; un chemin qui est
     /// déjà un dossier avec séparateur final donne ce dossier).
-    /// Aucune sonde disque ou réseau : le dossier local est posé
-    /// tel quel, Windows retombe sur son défaut s'il n'existe
-    /// plus. Un dossier réseau (UNC) dérivé des données n'est
+    /// La librairie ne sonde rien elle-même : le dossier local
+    /// est posé tel quel et sa résolution par le shell
+    /// (SHCreateItemFromParsingName dans PrepareDialog) rend
+    /// un item null si le dossier n'existe plus — Windows
+    /// retombe alors sur son défaut. Un dossier réseau (UNC,
+    /// séparateurs mixtes compris) dérivé des données n'est
     /// jamais posé : la librairie ne doit pas initier de
     /// connexion SMB (gel, fuite d'authentification possible).
+    /// Un dossier à caractères interdits dans un chemin
+    /// Windows n'est pas posé non plus (audit v59 : le shell
+    /// peut lever dessus au lieu de rendre un item null).
     /// </summary>
     internal static string? DossierDerive(string? chemin)
     {
@@ -1488,21 +1733,106 @@ internal static class FilePickerDialogue
         // (« C:\a\ » -> « C:\a »).
         if (dossier.Length > 3) dossier = dossier.TrimEnd(Separateurs);
         if (dossier.Length == 0) return null;
+        // Racine lecteur après rognage (« C:\\f.txt » ->
+        // « C: ») : restaurer le séparateur, sinon « C: »
+        // désigne le dossier courant du lecteur C: (relatif
+        // lecteur), pas sa racine (audit v59).
+        if (dossier.Length == 2 && dossier[1] == ':') dossier += "\\";
         if (BornesSecurite.EstCheminReseau(dossier)) return null;
+        if (!DossierPosable(dossier)) return null;
         return dossier;
     }
 
     /// <summary>
     /// Dossier initial explicite à poser, ou null = ne pas poser
-    /// (vide/blanc, ou plus long que la limite des chemins longs
-    /// Windows). Un dossier réseau explicite reste honoré tel
-    /// quel : c'est le choix de l'app hôte, pas une sonde de la
+    /// (vide/blanc, plus long que la limite des chemins longs
+    /// Windows, ou à caractères interdits dans un chemin
+    /// Windows — audit v59 : PrepareDialog laisse remonter
+    /// les refus du shell autres que « introuvable », un
+    /// dossier absurde rendait le bouton muet ; le repli sans
+    /// dossier de BrowseButton_Click reste en second filet).
+    /// Un dossier réseau explicite reste honoré tel quel :
+    /// c'est le choix de l'app hôte, pas une sonde de la
     /// librairie (décision du lot 2, conservée).
     /// </summary>
     internal static string? DossierExpliciteAPoser(string? dossier)
-        => !string.IsNullOrWhiteSpace(dossier) && dossier.Length <= MaxLongueurChemin
+        => !string.IsNullOrWhiteSpace(dossier) && dossier.Length <= MaxLongueurChemin && DossierPosable(dossier)
             ? dossier
             : null;
+
+    // Un dossier est-il posable sur le dialogue ? Refuse les
+    // caractères interdits dans un chemin Windows (contrôles
+    // 0-31, < > " | ? *) : SHCreateItemFromParsingName peut
+    // lever dessus (HRESULT autre que FILE_NOT_FOUND /
+    // PATH_NOT_FOUND, que PrepareDialog laisse remonter).
+    // Le « ? » du préfixe de chemin long \\?\ reste permis,
+    // et le « : » n'est pas refusé (lettre de lecteur,
+    // « shell:Downloads », GUID shell « ::{...} » légitimes).
+    private static bool DossierPosable(string dossier)
+    {
+        int debut = 0;
+        if (dossier.Length >= 4
+            && (dossier[0] == '\\' || dossier[0] == '/')
+            && (dossier[1] == '\\' || dossier[1] == '/')
+            && dossier[2] == '?'
+            && (dossier[3] == '\\' || dossier[3] == '/'))
+        {
+            debut = 4;
+        }
+        for (int i = debut; i < dossier.Length; i++)
+        {
+            char c = dossier[i];
+            if (c < 32 || c == '<' || c == '>' || c == '"' || c == '|' || c == '?' || c == '*')
+                return false;
+        }
+        return true;
+    }
+
+    // Nom de fichier réservé Windows (CON, PRN, AUX, NUL,
+    // COM1-9, LPT1-9 et variantes en exposant ¹²³ que Windows
+    // réserve aussi) : la réservation porte sur le nom de
+    // base, avant le premier point (« CON.txt » est réservé),
+    // insensible à la casse, points et espaces finaux du nom
+    // de base rognés comme Windows le fait.
+    private static bool EstNomReserve(string nom)
+    {
+        int point = nom.IndexOf('.');
+        string baseNom = (point >= 0 ? nom.Substring(0, point) : nom).TrimEnd('.', ' ');
+        switch (baseNom.ToUpperInvariant())
+        {
+            case "CON":
+            case "PRN":
+            case "AUX":
+            case "NUL":
+            case "COM1":
+            case "COM2":
+            case "COM3":
+            case "COM4":
+            case "COM5":
+            case "COM6":
+            case "COM7":
+            case "COM8":
+            case "COM9":
+            case "COM\u00B9":
+            case "COM\u00B2":
+            case "COM\u00B3":
+            case "LPT1":
+            case "LPT2":
+            case "LPT3":
+            case "LPT4":
+            case "LPT5":
+            case "LPT6":
+            case "LPT7":
+            case "LPT8":
+            case "LPT9":
+            case "LPT\u00B9":
+            case "LPT\u00B2":
+            case "LPT\u00B3":
+                return true;
+            default:
+                return false;
+        }
+    }
 
     // Caractères interdits dans un segment de nom de fichier
     // Windows : contrôles (0-31) + < > : " / \ | ? *. Jeu
@@ -1522,7 +1852,19 @@ internal static class FilePickerDialogue
 public class FilePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IValueProvider
 {
     /// <summary>Crée le peer pour le FilePicker donné.</summary>
-    public FilePickerCustomAutomationPeer(FilePickerCustom owner) : base(owner) { }
+    public FilePickerCustomAutomationPeer(FilePickerCustom owner) : base(owner)
+    {
+        owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+        bool ancienReadOnly = !(bool)e.OldValue;
+        bool readOnly = IsReadOnly;
+        if (ancienReadOnly == readOnly) return;
+        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+    }
 
     private FilePickerCustom Controle => (FilePickerCustom)Owner;
 
@@ -1563,8 +1905,27 @@ public class FilePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IV
         catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
     }
 
+    // Enfants visuels (audit UIA 2026-12-05, équipe D) : le
+    // champ du chemin (Edit + Text) et le bouton
+    // « Parcourir… » (Invoke ouvre le dialogue) doivent être
+    // atteignables au lecteur d'écran — avec GetChildrenCore
+    // vide, l'action principale du contrôle n'avait aucun
+    // chemin UIA.
     /// <inheritdoc/>
-    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+    protected override List<AutomationPeer> GetChildrenCore()
+        => UiaHelper.CollecterPeersVisuels(Controle);
+
+    // Focus composite : OnGotKeyboardFocus redirige le focus
+    // vers le champ ou le bouton, donc UIElement.Focus()
+    // rend faux et le SetFocusCore de base levait
+    // « SetFocusFailed » après un focus réussi. Le focus UIA
+    // va directement à la cible clavier ; HasKeyboardFocus
+    // rapporte le focus du composite.
+    /// <inheritdoc/>
+    protected override void SetFocusCore() => UiaHelper.FocaliserCible(Controle, Controle.CibleFocusUIA);
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => Controle.IsKeyboardFocusWithin;
 
     /// <inheritdoc/>
     public bool IsReadOnly => !Controle.IsEnabled;
@@ -1576,6 +1937,13 @@ public class FilePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IV
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        Controle.SelectedFilePath = value ?? string.Empty;
+        // ArgumentNullException (audit 2026-12-05) : null
+        // vidait le chemin en silence (parité
+        // TextBoxAutomationPeer.SetValue). SetCurrentValue :
+        // un Binding TwoWay sur SelectedFilePath survit à
+        // l'écriture UIA (RA2.5). Contrat documenté inchangé :
+        // pose directe même si IsEditable est faux (UIA-08).
+        ArgumentNullException.ThrowIfNull(value);
+        Controle.SetCurrentValue(FilePickerCustom.SelectedFilePathProperty, value);
     }
 }

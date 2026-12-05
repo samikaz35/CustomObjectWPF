@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RichTextBoxCustom.cs:2409 le 2026-12-05 — adaptations : verbatim sauf visibilité ; CompterMots (fenêtres) -> MarkdownExtrait.CompterMots (même fonction verbatim, extraite dans Markdown.g.cs). Compte par delta de fenêtre autour de l'édition, -1 = repli comptage complet (v58, lag à la frappe).
-// Extrait de RichTextBoxCustom.cs:2541 le 2026-12-05 — adaptations : verbatim sauf visibilité ; CompterMots -> MarkdownExtrait.CompterMots. Compteurs d'édition de bloc par delta (base capturée au début d'édition, v58).
-// Extrait de RichTextBoxCustom.cs:2521 le 2026-12-05 — adaptations : verbatim sauf visibilité. Référence brute-force (splice complet) : la librairie ne l'appelle plus par frappe depuis v58, les tests la gardent comme oracle du delta CompteursEditionBloc.
-// Extrait de RichTextBoxCustom.cs:2574 le 2026-12-05 — adaptations : verbatim sauf visibilité. Retours du champ d'édition (CRLF) ramenés au style de la source (v58 : un bloc confirmé sans changement ne paraît plus modifié).
+// Extrait de RichTextBoxCustom.cs:2926 le 2026-12-05 — adaptations : verbatim sauf visibilité ; CompterMots (fenêtres) -> MarkdownExtrait.CompterMots (même fonction verbatim, extraite dans Markdown.g.cs). Compte par delta de fenêtre autour de l'édition, -1 = repli comptage complet (v58, lag à la frappe).
+// Extrait de RichTextBoxCustom.cs:3107 le 2026-12-05 — adaptations : verbatim sauf visibilité ; CompterMots -> MarkdownExtrait.CompterMots. Compteurs d'édition de bloc par delta (base capturée au début d'édition, v58).
+// Extrait de RichTextBoxCustom.cs:3087 le 2026-12-05 — adaptations : verbatim sauf visibilité. Référence brute-force (splice complet) : la librairie ne l'appelle plus par frappe depuis v58, les tests la gardent comme oracle du delta CompteursEditionBloc.
+// Extrait de RichTextBoxCustom.cs:3140 le 2026-12-05 — adaptations : verbatim sauf visibilité. Retours du champ d'édition (CRLF) ramenés au style de la source (v58 : un bloc confirmé sans changement ne paraît plus modifié).
 
 #nullable enable
 
@@ -21,14 +21,24 @@ public static class CompteursExtrait
         if (offset + supprimes > ancien.Length) return -1;
         if (offset + ajoutes > nouveau.Length) return -1;
         if (ancien.Length - supprimes + ajoutes != nouveau.Length) return -1;
-        // Préfixe et suffixe inchangés (comparaisons ordinales sans
-        // allocation) : prouve que les offsets parlent bien des
-        // mêmes caractères dans les deux textes.
-        if (string.Compare(ancien, 0, nouveau, 0, offset, StringComparison.Ordinal) != 0)
+        // Préfixe et suffixe inchangés, vérifiés par fenêtres
+        // bornées autour du changement (audit 2026-12-05,
+        // équipe 3) : les offsets viennent du splice vérifié
+        // (fenêtres arbre/cache de 64 caractères) et l'équation
+        // de longueurs ci-dessus est exacte ; comparer tout le
+        // préfixe/suffixe coûtait O(n) par frappe. 64 caractères
+        // de chaque côté épinglent l'alignement pour le delta de
+        // mots ; en cas de divergence, repli comptage complet.
+        int prefixeDebut = Math.Max(0, offset - 64);
+        if (string.Compare(ancien, prefixeDebut, nouveau, prefixeDebut,
+                offset - prefixeDebut, StringComparison.Ordinal) != 0)
             return -1;
-        int suffixe = ancien.Length - (offset + supprimes);
+        int suffixeAncien = ancien.Length - (offset + supprimes);
+        int suffixeNouveau = nouveau.Length - (offset + ajoutes);
+        if (suffixeAncien != suffixeNouveau) return -1;
+        int suffixeFenetre = Math.Min(64, suffixeAncien);
         if (string.Compare(ancien, offset + supprimes, nouveau, offset + ajoutes,
-                suffixe, StringComparison.Ordinal) != 0)
+                suffixeFenetre, StringComparison.Ordinal) != 0)
             return -1;
         int gauche = offset > 0 ? offset - 1 : offset;
         int ancienneFin = offset + supprimes;
