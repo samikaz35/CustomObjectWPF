@@ -3021,14 +3021,41 @@ public class RichTextBoxCustom : Control
         LeverEvenementUiaSiNonCouvert(AutomationEvents.TextPatternOnTextSelectionChanged);
     }
 
+    // Coalescence des levées UIA texte (UIA-08, round 5) :
+    // une pose de Text remplace le Document de l'éditeur et
+    // re-rend l'aperçu ; chaque affectation lève TextChanged
+    // sur la boîte interne, donc LeverTextChanged — et
+    // l'adaptateur, nul après RafraichirAdaptateurSiPerime,
+    // ne couvre pas : chaque appel levait son événement
+    // (7 mesurés pour une pose). RaiseAutomationEvent n'est
+    // pas virtuel (sources WPF) : la coalescence se fait
+    // ici, par cycle Dispatcher — la première levée non
+    // couverte planifie l'événement à priorité Background,
+    // les suivantes du même cycle sont absorbées. Quand
+    // l'adaptateur couvre (frappe), le natif lève seul,
+    // inchangé.
+    private bool _uiaTextePlanifie;
+    private bool _uiaSelectionPlanifiee;
+
     private void LeverEvenementUiaSiNonCouvert(AutomationEvents evenement)
     {
         if (!AutomationPeer.ListenerExists(evenement)) return;
         if (UIElementAutomationPeer.CreatePeerForElement(this)
             is not RichTextBoxCustomAutomationPeer peer) return;
         peer.LierBoites();
-        if (!RichTextBoxCustomAutomationPeer.AdaptateurCouvreEvenements(BoiteActiveUIA, peer))
-            peer.RaiseAutomationEvent(evenement);
+        if (RichTextBoxCustomAutomationPeer.AdaptateurCouvreEvenements(BoiteActiveUIA, peer))
+            return;
+        bool texte = evenement == AutomationEvents.TextPatternOnTextChanged;
+        if (texte ? _uiaTextePlanifie : _uiaSelectionPlanifiee) return;
+        if (texte) _uiaTextePlanifie = true; else _uiaSelectionPlanifiee = true;
+        Dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background,
+            new Action(() =>
+            {
+                if (texte) _uiaTextePlanifie = false; else _uiaSelectionPlanifiee = false;
+                if (AutomationPeer.ListenerExists(evenement))
+                    peer.RaiseAutomationEvent(evenement);
+            }));
     }
 
     /// <summary>
@@ -4908,12 +4935,27 @@ public class RichTextBoxCustom : Control
         RefreshStatusBar();
     }
 
+    // Bascule de popup différée hors passage de layout
+    // (gel L5F-04) : ouvrir/fermer une Popup crée/détruit un
+    // HWND et envoie des messages synchrones ; déclenché
+    // pendant un layout (DisableProcessing), chaque message
+    // livré lève « Dispatcher processing has been
+    // suspended ». Différé à priorité Input, l'état est relu
+    // à l'exécution (sémantique de bascule préservée).
+    private void DiffererBasculePopup(Action bascule)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, bascule);
+    }
+
     private void HamburgerBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_overflowPopup != null)
+        DiffererBasculePopup(() =>
         {
-            _overflowPopup.IsOpen = !_overflowPopup.IsOpen;
-        }
+            if (_overflowPopup != null)
+            {
+                _overflowPopup.IsOpen = !_overflowPopup.IsOpen;
+            }
+        });
     }
 
     /// <summary>
@@ -6990,9 +7032,30 @@ public class RichTextBoxCustom : Control
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(RefreshDebordement));
     }
 
+    private bool _refreshDebordementPlanifie;
+
+    // Le SizeChanged part pendant l'Arrange : déplacer des
+    // enfants entre panneaux à ce moment invalide le layout
+    // en cours, LayoutManager reboucle (153 itérations puis
+    // requeue Background) et les messages livrés pendant le
+    // DisableProcessing lèvent « Dispatcher processing has
+    // been suspended » en boucle (gel L5F-04, round 5). Le
+    // placement est donc différé hors passage de layout,
+    // coalescé : un seul RefreshDebordement par cycle.
+    private void PlanifierRefreshDebordement()
+    {
+        if (_refreshDebordementPlanifie) return;
+        _refreshDebordementPlanifie = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            _refreshDebordementPlanifie = false;
+            RefreshDebordement();
+        }));
+    }
+
     private void PanneauBarre_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        RefreshDebordement();
+        PlanifierRefreshDebordement();
     }
 
     // Décâble les parties du template précédent avant de les
@@ -7738,6 +7801,11 @@ public class RichTextBoxCustom : Control
 
     private void BasculerPopupCouleurTexte()
     {
+        DiffererBasculePopup(BasculerPopupCouleurTexteInterne);
+    }
+
+    private void BasculerPopupCouleurTexteInterne()
+    {
         if (_popupCouleurTexte == null) return;
         bool ouverture = !_popupCouleurTexte.IsOpen;
         // Le menu hamburger (StaysOpen=false) capte la souris : on
@@ -7775,6 +7843,11 @@ public class RichTextBoxCustom : Control
     }
 
     private void BasculerPopupSurligneur()
+    {
+        DiffererBasculePopup(BasculerPopupSurligneurInterne);
+    }
+
+    private void BasculerPopupSurligneurInterne()
     {
         if (_popupSurligneur == null) return;
         bool ouverture = !_popupSurligneur.IsOpen;
@@ -8473,7 +8546,7 @@ public class RichTextBoxCustom : Control
         if (_hamburgerBtn != null) _hamburgerBtn.IsEnabled = true;
         // La bascule vient d'apparaître (première activation de
         // l'aperçu) : la remesurer épinglée dans la barre.
-        if (!basculeVisibleAvant && _basculeMarkdownVisible) RefreshDebordement();
+        if (!basculeVisibleAvant && _basculeMarkdownVisible) PlanifierRefreshDebordement();
     }
 
     /// <summary>
@@ -8898,6 +8971,11 @@ public class RichTextBoxCustom : Control
     }
 
     private void BasculerPopupRecherche()
+    {
+        DiffererBasculePopup(BasculerPopupRechercheInterne);
+    }
+
+    private void BasculerPopupRechercheInterne()
     {
         if (_popupRecherche == null) return;
         if (!_popupRecherche.IsOpen)

@@ -440,6 +440,19 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
+        // Filet gel round 5 : toute exception Dispatcher non
+        // gérée pendant le scénario (boucle layout/popup,
+        // « Dispatcher processing has been suspended ») est
+        // comptée et marquée gérée pour que le scénario
+        // échoue proprement au lieu de geler le run.
+        int exceptionsDispatcher = 0;
+        void CompterException(object? s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+        {
+            exceptionsDispatcher++;
+            e.Handled = true;
+        }
+        ctx.Zone.Dispatcher.UnhandledException += CompterException;
+
         var rtb = new RichTextBoxCustom
         {
             Width = 900, Height = 300, ShowToolbar = true, UiLanguage = "fr",
@@ -540,6 +553,10 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         Exiger(!popupCouleur.IsOpen, "Couleur : popup encore ouverte après 2e invocation chevron (bascule)");
         Exiger(interne.Selection.IsEmpty,
             "Couleur fermée : sélection non réduite (la couleur appliquée doit se voir sans le bleu de sélection)");
+
+        ctx.Zone.Dispatcher.UnhandledException -= CompterException;
+        Exiger(exceptionsDispatcher == 0,
+            $"Exceptions Dispatcher pendant le scénario : {exceptionsDispatcher}, attendu 0 (boucle layout/popup).");
 
         ctx.Journal("L5F-04 : popups recherche/couleur ancrées et fonctionnelles vérifiées.");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));

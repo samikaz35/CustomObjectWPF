@@ -2152,7 +2152,14 @@ internal static class TexteAfficheGarde
             || !string.IsNullOrEmpty(controle.ItemStringFormat))
         {
             DataTemplateSelector? selecteur = controle.ItemTemplateSelector;
-            if (selecteur != null && selecteur is not SelecteurTexteAfficheGarde)
+            // Le sélecteur natif (DisplayMemberTemplateSelector,
+            // type interne WPF) est posé par le callback natif
+            // d'ItemsControl AVANT le nôtre (PropertyMetadata.
+            // Merge chaîne les callbacks, base d'abord) : il est
+            // remplacé par le nôtre sans lever, comme le natif
+            // le remplace par le sien.
+            if (selecteur != null && selecteur is not SelecteurTexteAfficheGarde
+                && !EstSelecteurNatif(selecteur))
             {
                 // Sélecteur consommateur : le natif lève, sauf si
                 // le sélecteur vient d'un Style et que
@@ -2172,8 +2179,25 @@ internal static class TexteAfficheGarde
         }
     }
 
+    // Helper.IsTemplateDefined natif : défini = source de
+    // valeur autre que le défaut de la propriété.
+    private static bool EstDefini(ItemsControl controle, DependencyProperty propriete)
+        => DependencyPropertyHelper.GetValueSource(controle, propriete).BaseValueSource
+            != BaseValueSource.Default;
+
+    // Le sélecteur natif d'ItemsControl (type interne
+    // DisplayMemberTemplateSelector) : posé par le callback
+    // natif de DisplayMemberPath avant le nôtre. Exempté
+    // partout où le natif s'exempte lui-même, puis remplacé
+    // par notre sélecteur gardé dans MettreAJourSelecteur.
+    internal static bool EstSelecteurNatif(DataTemplateSelector? selecteur)
+        => selecteur != null
+            && selecteur.GetType().Name == "DisplayMemberTemplateSelector"
+            && selecteur.GetType().Assembly == typeof(ItemsControl).Assembly;
+
     // Équivalent gardé de ItemsControl.CheckTemplateSource
-    // (sources WPF, même logique, notre type de sélecteur).
+    // (sources WPF, même logique, notre type de sélecteur
+    // exempté comme le sélecteur natif).
     internal static void VerifierSourceTemplate(ItemsControl controle)
     {
         // Au design-time, ne jamais lever : le designer a son
@@ -2183,7 +2207,11 @@ internal static class TexteAfficheGarde
             return;
         if (string.IsNullOrEmpty(controle.DisplayMemberPath))
         {
-            if (controle.ItemTemplate != null && controle.ItemTemplateSelector != null)
+            // Helper.CheckTemplateAndTemplateSelector natif :
+            // lève seulement si les DEUX sont définis (source
+            // de valeur autre que le défaut).
+            if (EstDefini(controle, ItemsControl.ItemTemplateProperty)
+                && EstDefini(controle, ItemsControl.ItemTemplateSelectorProperty))
             {
                 throw new InvalidOperationException(
                     "ItemTemplate et ItemTemplateSelector ne peuvent pas être définis en même temps.");
@@ -2192,7 +2220,8 @@ internal static class TexteAfficheGarde
         else
         {
             if (controle.ItemTemplateSelector != null
-                && controle.ItemTemplateSelector is not SelecteurTexteAfficheGarde)
+                && controle.ItemTemplateSelector is not SelecteurTexteAfficheGarde
+                && !EstSelecteurNatif(controle.ItemTemplateSelector))
             {
                 throw new InvalidOperationException(
                     "ItemTemplateSelector ne peut pas être défini quand DisplayMemberPath est défini.");
