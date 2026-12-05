@@ -994,3 +994,73 @@ Run Windows partiel : 65 scénarios, 53 OK, gelé à L5F-04
 Preuves : build solution 0 erreur, console 298/298,
 vérificateur VERT (268 scénarios). Pré-NuGet NON régénéré
 (décision Samuel 2026-12-05).
+
+================================================================
+ADDENDUM 2026-12-05 (gel L5F-04, rounds 1-3 + harnais)
+================================================================
+Run round 5 partiel de Samuel sur 3bf8c97 gelé à L5F-04
+(5 721 exceptions Dispatcher « traitement interrompu »).
+Trois mécanismes empilés, corrigés en trois rounds :
+
+Round 1 (53d1c85) : PanneauBarre_SizeChanged pendant
+l'Arrange appelait RefreshDebordement synchrone (déplacement
+d'enfants pendant la mesure) -> LayoutManager reboucle
+(plafond 153 itérations) sous DisableProcessing -> tout
+message livré lève. Correctifs : débordement différé
+Background coalescé, bascules popup différées Input,
+L5F-04 compte les exceptions Dispatcher (exige 0).
+Bonus : EstSelecteurNatif cherchait le FullName
+System.Windows.Controls.DisplayMemberTemplateSelector alors
+que le type natif vit dans MS.Internal.Data (crashs
+UIA-11/L4D-02) ; RaiseAutomationEvent n'est pas virtuel
+(override CS0506 masqué en build incrémental).
+
+Round 2 (68635c7) : le différé ne suffisait pas —
+MesurerLargeurBarre basculait la visibilité des séparateurs
+et mesurait les 26 éléments sous contrainte infinie AVANT
+le test de signature, re-salissant le layout à chaque
+refresh même sans changement ; SizeChanged re-planifiait
+sur la hauteur aussi. Correctifs : cache de largeurs
+naturelles (mesure unique, vidé template/langue/police),
+sortie anticipée sans mesure, SizeChanged largeur
+seulement, garde anti-boucle dure (6 placements/2 s à
+largeur constante -> gelé jusqu'à vrai redimensionnement),
+filet L5F-04 compteurs layout/taille/exceptions +
+assertion stabilité 2 s.
+
+Harnais (18b2a96) : journaliser chaque exception (pile +
+fichier + vue 268 scénarios) pendant DisableProcessing
+nourrissait la boucle. Exceptions coalescées (1re en
+entier, répétitions comptées), Refresh vue coalescé,
+défilement journal différé Background.
+
+Round 3 (c74fe1e + dd4f2de) : le filet instrumenté a
+localisé le gel restant à l'ouverture de la popup couleur.
+Cause prouvée par source : TextContainer.BeginChange
+(niveau 0) appelle Dispatcher.DisableProcessing() tenu
+jusqu'à EndChange ; le groupe Undo couleur tenait
+BeginChange ouvert pendant toute la session du picker ->
+Dispatcher suspendu en permanence -> toute livraison de
+message lève. Correctif : blocs courts par tick +
+effondrement à la fermeture (annulation des unités de
+session puis application finale unique ; Échap = original
+sans unité). Garde anti-boucle PopupFollowHelper
+(6 actions/2 s à géométrie quasi constante -> suivi gelé)
++ écritures d'offsets idempotentes. Balayage de la classe
+BeginChange : toutes les autres occurrences sont des
+blocs courts try/finally (classe fermée).
+
+Leçons : ne jamais tenir un BeginChange ouvert pendant
+une interaction utilisateur ; les effets de bord d'une
+mesure (visibilité, Measure(Infinity)) salissent le layout
+même quand le résultat est « déjà conforme » — tester la
+signature AVANT de mesurer, ou cacher les mesures ; un
+harnais qui journalise une exception en déclenchant du
+layout peut entretenir le gel qu'il observe ; vérifier les
+affirmations d'équipe sur les sources framework quand
+deux équipes se contredisent.
+
+Preuves : build solution 0 erreur, vérificateur VERT,
+console 298/298. Rapports StressTest/MesFilms régénérés
+(268 scénarios, 29 dangereux). Pré-NuGet NON régénéré
+(décision Samuel 2026-12-05).
