@@ -396,7 +396,12 @@ public sealed class ValRadioGroupeLogique : ScenarioBase
         "Sans GroupName, le groupe natif est scopé au parent LOGIQUE : deux radios dans des panneaux " +
         "visuels différents mais sous le même parent logique se décochent mutuellement et la flèche " +
         "déplace sélection + focus de l'un à l'autre (SetCurrentValue, bindings préservés). La marche " +
-        "du groupe est itérative : 1 200 panneaux imbriqués ne débordent plus la pile.";
+        "du groupe est itérative (pile explicite) : 400 panneaux imbriqués ne débordent pas la pile. " +
+        "Profondeur bornée par WPF lui-même : l'attache, le layout et le rendu récursionnent par niveau " +
+        "visuel sans garde (OnIsVisibleChanged -> InvalidateForceInheritPropertyOnChildren -> " +
+        "UpdateIsVisibleCache, sources dotnet/wpf) ; débordement observé vers 940 niveaux en Release " +
+        "(2026-12-05), RadioButton natif identique — les frames du cycle sont Border/UIElement, notre " +
+        "template n'ajoute aucun niveau au-dessus du radio. 400 niveaux = marge > 2x sous la limite WPF.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -492,13 +497,22 @@ public sealed class ValRadioGroupeLogique : ScenarioBase
             "Flèche droite : le focus doit suivre sur B");
 
         // --- Arbre profond : marche itérative, pas de StackOverflow ---
+        // Profondeur 400, pas 1200 : à 1200 Border imbriqués, WPF
+        // déborde SA pile dès l'attache (cascade IsVisible récursive
+        // par niveau, ~940 répétitions du cycle observées en Release
+        // le 2026-12-05 ; layout et rendu récursionnent aussi). Le
+        // RadioButton natif déborde à l'identique : le cycle ne
+        // contient que des frames Border/UIElement. Notre marche de
+        // groupe est itérative par construction (pile explicite,
+        // RadioButtonCustom.RadiosDuGroupe) ; 400 niveaux prouvent
+        // les flèches sur arbre profond sans tester la limite WPF.
         var pile = new StackPanel();
         var profond1 = new RadioButtonCustom { Content = "P1" };
         var profond2 = new RadioButtonCustom { Content = "P2" };
         pile.Children.Add(profond1);
         pile.Children.Add(profond2);
         FrameworkElement courant = pile;
-        for (int i = 0; i < 1200; i++) courant = new Border { Child = courant };
+        for (int i = 0; i < 400; i++) courant = new Border { Child = courant };
         ctx.Zone.Children.Add(courant);
         await ctx.PomperAsync();
 
@@ -508,7 +522,7 @@ public sealed class ValRadioGroupeLogique : ScenarioBase
         ValAide.LeverTouche(profond1, Key.Right);
         await ctx.PomperAsync();
         ctx.Verifier(profond2.IsChecked == true && profond1.IsChecked == false,
-            $"Arbre profond (1200) : flèche doit cocher P2 (P1={profond1.IsChecked}, P2={profond2.IsChecked})");
+            $"Arbre profond (400) : flèche doit cocher P2 (P1={profond1.IsChecked}, P2={profond2.IsChecked})");
     }
 }
 
