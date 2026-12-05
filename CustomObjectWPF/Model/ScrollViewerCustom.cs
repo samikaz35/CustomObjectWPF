@@ -1413,14 +1413,20 @@ public class ScrollViewerCustomAutomationPeer : ScrollViewerAutomationPeer, IScr
     {
         if (!IsEnabled()) throw new ElementNotEnabledException();
 
+        // Ordre natif (ScrollViewerAutomationPeer) : les
+        // pourcentages sont validés AVANT le test défilable —
+        // NaN/150 lèvent ArgumentOutOfRange (ParamName du
+        // motif) même sur un axe non défilable ; l'ancien
+        // ordre levait InvalidOperation pour NaN (NaN !=
+        // NoScroll rendait l'axe « à défiler »).
+        FournisseurScrollGarde.ValiderPourcentage(horizontalPercent, nameof(horizontalPercent));
+        FournisseurScrollGarde.ValiderPourcentage(verticalPercent, nameof(verticalPercent));
+
         bool scrollHorizontally = horizontalPercent != ScrollPatternIdentifiers.NoScroll;
         bool scrollVertically = verticalPercent != ScrollPatternIdentifiers.NoScroll;
 
         if (scrollHorizontally && !DefilableHorizontal || scrollVertically && !DefilableVertical)
             throw new InvalidOperationException("Scroll operation cannot be performed.");
-
-        FournisseurScrollGarde.ValiderPourcentage(horizontalPercent, nameof(horizontalPercent));
-        FournisseurScrollGarde.ValiderPourcentage(verticalPercent, nameof(verticalPercent));
 
         if (scrollHorizontally)
             Controle.ScrollToHorizontalOffset((Controle.ExtentWidth - Controle.ViewportWidth) * horizontalPercent * 0.01);

@@ -489,7 +489,8 @@ public sealed class HormParcoursUia : ScenarioBase
             controles.Add(c);
             panneau.Children.Add(c);
         }
-        ctx.Zone.Children.Add(new ScrollViewerCustom { Height = 430, Content = panneau });
+        var defileurHorm = new ScrollViewerCustom { Height = 430, Content = panneau };
+        ctx.Zone.Children.Add(defileurHorm);
         await ctx.PomperAsync();
 
         // Chaque contrôle expose un peer.
@@ -502,7 +503,12 @@ public sealed class HormParcoursUia : ScenarioBase
         // Parcours complet borné.
         int peersVisites = 0;
         var pile = new Stack<(AutomationPeer Peer, int Profondeur)>();
-        pile.Push((UIElementAutomationPeer.CreatePeerForElement(panneau)!, 0));
+        // Racine = peer du ScrollViewerCustom : un StackPanel n'a
+        // aucun AutomationPeer (CreatePeerForElement rend null,
+        // NRE au premier GetChildren — crash HORM-05 round 5).
+        AutomationPeer? peerRacine = UIElementAutomationPeer.CreatePeerForElement(defileurHorm);
+        ctx.Verifier(peerRacine != null, "ScrollViewerCustom : aucun AutomationPeer (racine du parcours)");
+        pile.Push((peerRacine!, 0));
         while (pile.Count > 0)
         {
             var (peer, profondeur) = pile.Pop();

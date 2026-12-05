@@ -1254,7 +1254,11 @@ public sealed class Perso14ButtonTransformChipLoading : ScenarioBase
         ctx.Verifier(!bouton.IsPressedHeld, "Button : IsPressedHeld devrait retomber après PreviewMouseLeftButtonUp");
         ctx.Verifier(ReferenceEquals(transformConsommateur, bouton.RenderTransform),
             "Button : le RenderTransform consommateur a été détruit au relâché (B1)");
-        ctx.Verifier(racine.RenderTransform == null,
+        // Le défaut WPF de RenderTransform est Transform.Identity
+        // (pas null) : ResetPressed restaure le transform d'avant
+        // le clic, donc Identity ici — l'échelle 0.97 doit avoir
+        // disparu, pas le transform être null.
+        ctx.Verifier(racine.RenderTransform == null || racine.RenderTransform == Transform.Identity,
             "Button : l'échelle du clic devrait être retirée de PART_RootGrid au relâché (B1)");
 
         bouton.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
@@ -1361,7 +1365,7 @@ public sealed class Perso15ExpanderHeaderUiaTemplate : ScenarioBase
         string xaml =
             "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
             "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +
-            "xmlns:local=\"clr-namespace:CustomObjectWPF.Model\" TargetType=\"{x:Type local:ExpanderCustom}\">" +
+            "xmlns:local=\"clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF\" TargetType=\"{x:Type local:ExpanderCustom}\">" +
             "<Grid x:Name=\"PART_RootGrid\">" +
             "<Grid.RowDefinitions><RowDefinition Height=\"Auto\"/><RowDefinition Height=\"Auto\"/></Grid.RowDefinitions>" +
             "<Border x:Name=\"PART_GlowBorder\" Grid.RowSpan=\"2\" Background=\"{TemplateBinding Background}\"/>" +
@@ -1567,7 +1571,7 @@ public sealed class Perso16DividerCard : ScenarioBase
         string xaml =
             "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
             "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +
-            "xmlns:local=\"clr-namespace:CustomObjectWPF.Model\" TargetType=\"{x:Type local:DividerCustom}\">" +
+            "xmlns:local=\"clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF\" TargetType=\"{x:Type local:DividerCustom}\">" +
             "<Grid x:Name=\"PART_RootGrid\">" +
             "<Line x:Name=\"PART_Line\" X1=\"0\" Y1=\"0\" X2=\"0\" Y2=\"0\" Stretch=\"None\"/>" +
             "<Border x:Name=\"PART_TextBorder\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\">" +
