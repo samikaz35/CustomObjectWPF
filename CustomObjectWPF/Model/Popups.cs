@@ -101,6 +101,27 @@ internal sealed class PopupFollowHelper
     // une ; sous layout répété, la file grossissait sans
     // borne alors que la revérification relit l'état courant).
     private bool _reverificationPlanifiee;
+    // Garde anti-boucle dure (gel L5F-04 round 3) : le suivi
+    // écrit des offsets depuis LayoutUpdated, qui part après
+    // CHAQUE passe de layout du Dispatcher (UIElement.cs:344,
+    // abonnement global). Si la géométrie du propriétaire
+    // oscille d'un pixel entre passes (arrondis DIP/appareil
+    // des deux fenêtres popup emboîtées), chaque passe
+    // réécrit un offset, le Popup se repositionne, le layout
+    // repart : boucle auto-entretenue à 153 itérations par
+    // passe. La garde borne les écritures : plus de 6
+    // actions (nudge ou correction) en 2 s à géométrie quasi
+    // constante (déviation <= 4 px) gèlent le suivi jusqu'à
+    // un vrai déplacement/redimensionnement (> 4 px) ou la
+    // réouverture. Un défilement réel dévie vite de plus de
+    // 4 px et ne gèle jamais.
+    private int _actionsFenetre;
+    private long _fenetreDebutMs;
+    private Point _positionFenetre;
+    private Size _tailleFenetre;
+    private bool _suiviGele;
+    private Point _positionGel;
+    private Size _tailleGel;
     private bool _suiviActif;
     private bool _attache;
 
@@ -170,6 +191,9 @@ internal sealed class PopupFollowHelper
         _derniereTaille = new Size(_owner.ActualWidth, _owner.ActualHeight);
         _ecartCapture = false;
         _correctionPosee = false;
+        _actionsFenetre = 0;
+        _fenetreDebutMs = 0;
+        _suiviGele = false;
         Popup? popup = _getPopup?.Invoke();
         if (popup?.Child is FrameworkElement contenu
             && PresentationSource.FromVisual(contenu) != null)
@@ -193,6 +217,7 @@ internal sealed class PopupFollowHelper
         if (!_suiviActif) return false;
         _suiviActif = false;
         _correctionPosee = false;
+        _suiviGele = false;
         _owner.LayoutUpdated -= SuivreCible;
         return true;
     }
@@ -209,6 +234,49 @@ internal sealed class PopupFollowHelper
     // l'échelle du Popup. Sans écart capturé (contenu pas encore
     // présenté à l'ouverture), repli sur le décalage +1/-1
     // historique qui force le repositionnement.
+    // Garde anti-boucle dure : vrai si une écriture d'offset
+    // est permise maintenant. Compte les actions dans une
+    // fenêtre de 2 s ancrée sur la géométrie du propriétaire ;
+    // une déviation de plus de 4 px (position ou taille)
+    // réarme la fenêtre, donc un suivi légitime (défilement,
+    // redimensionnement) n'est jamais gelé.
+    private bool ActionAutorisee(Point position, Size taille)
+    {
+        static bool Devie(Point a, Size ta, Point b, Size tb)
+            => Math.Abs(a.X - b.X) > 4 || Math.Abs(a.Y - b.Y) > 4
+               || Math.Abs(ta.Width - tb.Width) > 4
+               || Math.Abs(ta.Height - tb.Height) > 4;
+        if (_suiviGele)
+        {
+            if (!Devie(position, taille, _positionGel, _tailleGel))
+                return false;
+            _suiviGele = false;
+            _actionsFenetre = 0;
+            _fenetreDebutMs = 0;
+        }
+        long maintenant = Environment.TickCount64;
+        if (_fenetreDebutMs == 0 || maintenant - _fenetreDebutMs > 2000
+            || Devie(position, taille, _positionFenetre, _tailleFenetre))
+        {
+            _fenetreDebutMs = maintenant;
+            _positionFenetre = position;
+            _tailleFenetre = taille;
+            _actionsFenetre = 0;
+        }
+        _actionsFenetre++;
+        if (_actionsFenetre > 6)
+        {
+            _suiviGele = true;
+            _positionGel = position;
+            _tailleGel = taille;
+            Trace.TraceWarning(
+                "PopupFollowHelper : suivi gelé (boucle layout/popup suspectée, "
+                + "plus de 6 corrections en 2 s à géométrie quasi constante).");
+            return false;
+        }
+        return true;
+    }
+
     private void CorrigerPosition(Popup popup, Point positionProprietaire)
     {
         if (_ecartCapture && popup.Child is FrameworkElement contenu
@@ -246,13 +314,23 @@ internal sealed class PopupFollowHelper
             double echelleY = versAppareil.M22;
             if (!double.IsFinite(echelleX) || echelleX <= 0) echelleX = 1;
             if (!double.IsFinite(echelleY) || echelleY <= 0) echelleY = 1;
-            popup.HorizontalOffset += erreur.X / echelleX;
-            popup.VerticalOffset += erreur.Y / echelleY;
+            if (!ActionAutorisee(positionProprietaire,
+                    new Size(_owner.ActualWidth, _owner.ActualHeight)))
+                return;
+            double nouvelX = popup.HorizontalOffset + erreur.X / echelleX;
+            double nouvelY = popup.VerticalOffset + erreur.Y / echelleY;
+            if (Math.Abs(nouvelX - popup.HorizontalOffset) > 1e-9)
+                popup.HorizontalOffset = nouvelX;
+            if (Math.Abs(nouvelY - popup.VerticalOffset) > 1e-9)
+                popup.VerticalOffset = nouvelY;
             _dernierAttendu = attendu;
             _dernierReel = reel;
             _correctionPosee = true;
             return;
         }
+        if (!ActionAutorisee(positionProprietaire,
+                new Size(_owner.ActualWidth, _owner.ActualHeight)))
+            return;
         double decalage = popup.HorizontalOffset;
         popup.HorizontalOffset = decalage + 1;
         popup.HorizontalOffset = decalage;
@@ -289,6 +367,7 @@ internal sealed class PopupFollowHelper
                 // propriétaire ; l'écart est recapturé au cycle
                 // suivant (BeginInvoke ci-dessous), une fois le
                 // repositionnement appliqué.
+                if (!ActionAutorisee(position, taille)) return;
                 double decalage = popup.HorizontalOffset;
                 popup.HorizontalOffset = decalage + 1;
                 popup.HorizontalOffset = decalage;

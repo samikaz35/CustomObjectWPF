@@ -567,17 +567,23 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         await ctx.PomperAsync();
         InvoquerChevron(btnCouleur);
         await ctx.AttendreAsync(60);
-        // Étape journalisée (gel L5F-04 round 3) : le gel
-        // démarrait ici — BeginChange tenu ouvert pendant
-        // la session suspendait le Dispatcher. Les
-        // compteurs disent si l'ouverture seule boucle.
+        // Étapes journalisées + stabilités (gel L5F-04
+        // round 3) : le gel démarrait dans ce chemin (61 ms
+        // après « recherche 320 px fermée », exceptions
+        // Dispatcher en boucle, run arrêté proprement mais
+        // boucle persistante). Les compteurs par étape et
+        // les stabilités de 2 s popup ouverte disent si
+        // l'ouverture seule boucle, si l'application boucle,
+        // ou si le layout est au repos dans les deux cas.
         Etape("couleur ouverte");
         Exiger(popupCouleur.IsOpen, "Couleur : popup fermée après invocation de PART_BtnCouleurTexte");
         Exiger(ReferenceEquals(popupCouleur.PlacementTarget, btnCouleur),
             "Couleur : PlacementTarget différent de PART_BtnCouleurTexte");
+        await VerifierStabilite("stabilité couleur ouverte");
         picker.SelectedColor = Colors.Red;
         await ctx.PomperAsync();
         Etape("couleur appliquée");
+        await VerifierStabilite("stabilité couleur appliquée");
         object avantPlan = interne.Selection.GetPropertyValue(TextElement.ForegroundProperty);
         Exiger(avantPlan is SolidColorBrush pinceau && pinceau.Color == Colors.Red,
             $"Couleur appliquée : avant-plan relu {avantPlan}, attendu rouge");
