@@ -88,6 +88,19 @@ internal sealed class PopupFollowHelper
     // déplaçait que partiellement, L2A-05 : +30/+20 pour +60/+40).
     private Vector _ecartPopup;
     private bool _ecartCapture;
+    // Anti-dérive (gel L5F-04, angle popup) : dernière
+    // correction posée (attendu/réel). Un Popup coincé par le
+    // nudge d'écran ne bouge pas malgré la correction :
+    // sans cette garde, chaque LayoutUpdated ré-ajoutait la
+    // même erreur aux offsets, qui dérivaient sans borne.
+    private Point _dernierAttendu;
+    private Point _dernierReel;
+    private bool _correctionPosee;
+    // Coalescence des revérifications Background : une seule
+    // en attente à la fois (chaque LayoutUpdated en fileait
+    // une ; sous layout répété, la file grossissait sans
+    // borne alors que la revérification relit l'état courant).
+    private bool _reverificationPlanifiee;
     private bool _suiviActif;
     private bool _attache;
 
@@ -156,6 +169,7 @@ internal sealed class PopupFollowHelper
         _dernierePosition = _owner.PointToScreen(new Point(0, 0));
         _derniereTaille = new Size(_owner.ActualWidth, _owner.ActualHeight);
         _ecartCapture = false;
+        _correctionPosee = false;
         Popup? popup = _getPopup?.Invoke();
         if (popup?.Child is FrameworkElement contenu
             && PresentationSource.FromVisual(contenu) != null)
@@ -178,6 +192,7 @@ internal sealed class PopupFollowHelper
     {
         if (!_suiviActif) return false;
         _suiviActif = false;
+        _correctionPosee = false;
         _owner.LayoutUpdated -= SuivreCible;
         return true;
     }
@@ -208,7 +223,19 @@ internal sealed class PopupFollowHelper
             // toujours (chaque correction ajoutait du NaN, le
             // Popup ne se repositionnait plus jamais).
             if (!double.IsFinite(erreur.X) || !double.IsFinite(erreur.Y)) return;
-            if (Math.Abs(erreur.X) < 0.5 && Math.Abs(erreur.Y) < 0.5) return;
+            if (Math.Abs(erreur.X) < 0.5 && Math.Abs(erreur.Y) < 0.5)
+            {
+                _correctionPosee = false;
+                return;
+            }
+            // Même attendu et même réel qu'à la correction
+            // précédente : le Popup n'a pas bougé (coincé par
+            // le nudge d'écran ou le placement) — ré-ajouter
+            // l'erreur ferait dériver les offsets sans borne.
+            // On attend que le propriétaire ou le Popup bouge.
+            if (_correctionPosee
+                && attendu == _dernierAttendu && reel == _dernierReel)
+                return;
             // CompositionTarget peut être null sur une source en
             // cours de déconnexion (fenêtre qui se ferme pendant
             // un LayoutUpdated) : repli échelle 1 plutôt qu'une
@@ -221,6 +248,9 @@ internal sealed class PopupFollowHelper
             if (!double.IsFinite(echelleY) || echelleY <= 0) echelleY = 1;
             popup.HorizontalOffset += erreur.X / echelleX;
             popup.VerticalOffset += erreur.Y / echelleY;
+            _dernierAttendu = attendu;
+            _dernierReel = reel;
+            _correctionPosee = true;
             return;
         }
         double decalage = popup.HorizontalOffset;
@@ -262,10 +292,13 @@ internal sealed class PopupFollowHelper
                 double decalage = popup.HorizontalOffset;
                 popup.HorizontalOffset = decalage + 1;
                 popup.HorizontalOffset = decalage;
+                if (_reverificationPlanifiee) return;
+                _reverificationPlanifiee = true;
                 _owner.Dispatcher.BeginInvoke(
                     System.Windows.Threading.DispatcherPriority.Background,
                     new Action(() =>
                     {
+                        _reverificationPlanifiee = false;
                         Popup? p3 = _getPopup?.Invoke();
                         if (p3 == null || !p3.IsOpen || !_suiviActif) return;
                         if (PresentationSource.FromVisual(_owner) == null) return;
@@ -285,10 +318,15 @@ internal sealed class PopupFollowHelper
             // partie du déplacement (L2A-05) et ne redéclenche pas
             // LayoutUpdated chez le propriétaire : on revérifie
             // l'écart au cycle suivant et on corrige le résidu.
+            // Coalescé : la revérification relit l'état courant,
+            // une seule en attente suffit.
+            if (_reverificationPlanifiee) return;
+            _reverificationPlanifiee = true;
             _owner.Dispatcher.BeginInvoke(
                 System.Windows.Threading.DispatcherPriority.Background,
                 new Action(() =>
                 {
+                    _reverificationPlanifiee = false;
                     Popup? p2 = _getPopup?.Invoke();
                     if (p2 == null || !p2.IsOpen || !_suiviActif) return;
                     if (PresentationSource.FromVisual(_owner) == null) return;
