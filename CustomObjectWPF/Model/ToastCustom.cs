@@ -237,7 +237,8 @@ public class ToastCustom : Control
             typeof(bool),
             typeof(ToastCustom),
             new FrameworkPropertyMetadata(false,
-                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault
+                    | FrameworkPropertyMetadataOptions.AffectsMeasure,
                 OnIsOpenChanged));
 
     private static void OnIsOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1216,6 +1217,11 @@ public class ToastCustom : Control
     // pour les non-Visual.
     private static Panel? TrouverPanneau(FrameworkElement host)
     {
+        // L'hôte EST le panneau (VIE-14, round 5) : le toast
+        // va dans ce panneau, pas dans un Grid ancêtre —
+        // Show(hostPanel) doit placer le toast dans le panneau
+        // nommé par l'appelant.
+        if (host is Panel panneauHote) return panneauHote;
         // Audit 2026-12-05 (T10) : préférer le premier Grid
         // ancêtre (vrai effet « par-dessus ») ; repli premier
         // Panel (Canvas positionné par ApplyPosition, StackPanel
@@ -1419,6 +1425,16 @@ public class ToastCustom : Control
             ? (System.Diagnostics.Stopwatch.GetTimestamp() - _ouvertureTimestamp)
                 / (double)System.Diagnostics.Stopwatch.Frequency
             : 0);
+
+    // Fermé = aucune place (VIE-14, round 5) : le contrat ne
+    // dépend plus du template (un template consommateur sans
+    // le trigger IsOpen réservait la taille du contenu).
+    // MeasureCore coerce ensuite par MinWidth/MinHeight et
+    // Width/Height explicites du consommateur, comme le
+    // natif : un MinWidth explicite continue de gouverner.
+    /// <inheritdoc/>
+    protected override Size MeasureOverride(Size availableSize)
+        => IsOpen ? base.MeasureOverride(availableSize) : new Size(0, 0);
 
     private void OnIsOpenChangedInternal(bool oldValue, bool newValue)
     {
@@ -1740,7 +1756,14 @@ public class ToastCustom : Control
         // suffit (au Unloaded, le helper arrête le suivi avant
         // d'appeler cette méthode).
         if (ReferenceEquals(RenderTransform, _hoteTransform))
-            RenderTransform = _transformPrecedent;
+            // L2A-05 (round 5) : le défaut Identity restauré
+            // tel quel laissait un RenderTransform non null
+            // (« suivi orphelin ») ; rendre la translation =
+            // aucune translation : null quand le consommateur
+            // n'avait rien posé, sa valeur sinon.
+            RenderTransform = ReferenceEquals(_transformPrecedent, Transform.Identity)
+                ? null
+                : _transformPrecedent;
         _transformPrecedent = null;
         _cacheSuiviHote = null;
     }

@@ -1416,6 +1416,14 @@ public sealed class UiaStructurels : ScenarioBase
         expansion.Expand();
         await ctx.PomperAsync();
         ctx.Verifier(expander.IsExpanded, "Expander : IsExpanded faux après Expand UIA");
+        // La source vaut déjà false : la reposer à false ne
+        // lève aucun PropertyChanged, donc aucun push — le
+        // scénario d'origine exigeait l'impossible (round 5,
+        // UIA-12 ; la librairie pose en SetCurrentValue, le
+        // Binding est intact). On bascule la source pour
+        // prouver que le Binding pilote toujours.
+        source.Ouvert = true;
+        await ctx.PomperAsync();
         source.Ouvert = false;
         await ctx.PomperAsync();
         ctx.Verifier(!expander.IsExpanded,

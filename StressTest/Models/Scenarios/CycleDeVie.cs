@@ -101,7 +101,11 @@ public sealed class VieNavigation50 : ScenarioBase
             // vivants pour trancher au prochain run.
             Keyboard.ClearFocus();
             Mouse.Capture(null);
-            Keyboard.Focus(ctx.Zone);
+            // Round 5 (VIE-01) : Keyboard.Focus(Zone) échouait
+            // en silence (Panel non focusable) — le focus
+            // restait où il était. On focalise la fenêtre
+            // (focusable, hors pages) pour vider le scope.
+            Window.GetWindow(ctx.Zone)?.Focus();
             await ctx.PomperAsync();
             await ctx.AttendreAsync(200);
             // Diagnostic d'index (2026-12-04, round 3) : les
@@ -165,6 +169,27 @@ public sealed class VieNavigation50 : ScenarioBase
                 ctx.Zone.IsHitTestVisible = true;
                 await ctx.PomperAsync();
                 await ctx.AttendreAsync(300);
+                // Diagnostics de racine (round 5) : nommer
+                // l'élément focalisé et l'élément survolé APRÈS
+                // libération, et dire s'ils appartiennent à une
+                // page survivante — la racine transitoire se
+                // nomme elle-même au prochain run.
+                IInputElement? focalise = Keyboard.FocusedElement;
+                IInputElement? survole = Mouse.PrimaryDevice.DirectlyOver;
+                bool DansPageSurvivante(IInputElement? element)
+                {
+                    if (element is not DependencyObject d) return false;
+                    foreach (WeakReference<FrameworkElement> r in references)
+                        if (r.TryGetTarget(out FrameworkElement? cible)
+                            && (ReferenceEquals(cible, d)
+                                || (d is Visual v && cible.IsAncestorOf(v))))
+                            return true;
+                    return false;
+                }
+                ctx.Journal($"Diagnostic racine : FocusedElement = {focalise?.GetType().Name ?? "null"}"
+                    + $" (dans page survivante : {DansPageSurvivante(focalise)}) ; "
+                    + $"DirectlyOver = {survole?.GetType().Name ?? "null"}"
+                    + $" (dans page survivante : {DansPageSurvivante(survole)})");
                 apres = ctx.MemoireApresCollecte();
                 vivantes = FabriqueStress.CompterVivantes(references);
                 ctx.Journal($"Seconde collecte : {vivantes} instance(s) encore vivante(s)");

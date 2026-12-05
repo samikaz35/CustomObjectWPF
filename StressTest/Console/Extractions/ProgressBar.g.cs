@@ -1,11 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ProgressBarCustom.cs:223 le 2026-12-05 — adaptations : bornes effectives (audit 2026-12-05) : toujours finies (NaN et ±Infini assainis : lo non fini -> 0, hi non fini -> lo, hi < lo -> hi = lo).
-// Extrait de ProgressBarCustom.cs:240 le 2026-12-05 — adaptations : ratio anti-débordement (audit 2026-12-05) : normalisation par la plus grande magnitude ; plage nulle -> 1.0 (parité base).
-// Extrait de ProgressBarCustom.cs:258 le 2026-12-05 — adaptations : texte % UIA : même ratio que l'affichage, AwayFromZero.
-// Extrait de ProgressBarCustom.cs:276 le 2026-12-05 — adaptations : callback de coercition DP -> fonction pure (v57, W3 ; bornes finies audit 2026-12-05) : le cast du contrôle est retiré, Minimum/Maximum deviennent des paramètres ; le corps délègue à BornesEffectivesBarre puis borne (NaN ou sous lo -> lo, au-dessus de hi -> hi).
-// Extrait de CircularProgressBarCustom.cs:226 le 2026-12-05 — adaptations : mêmes bornes effectives côté anneau (RA5.8).
-// Extrait de CircularProgressBarCustom.cs:240 le 2026-12-05 — adaptations : même ratio côté anneau (RA5.8).
-// Extrait de CircularProgressBarCustom.cs:274 le 2026-12-05 — adaptations : même coercition côté anneau (RA5.8 : un même défaut partout) ; les tests vérifient que barre et anneau donnent le même résultat.
+// Extrait de ProgressBarCustom.cs:214 le 2026-12-05 — adaptations : bornes effectives (audit 2026-12-05) : toujours finies (NaN et ±Infini assainis : lo non fini -> 0, hi non fini -> lo, hi < lo -> hi = lo).
+// Extrait de ProgressBarCustom.cs:231 le 2026-12-05 — adaptations : ratio anti-débordement (audit 2026-12-05) : normalisation par la plus grande magnitude ; plage nulle -> 1.0 (parité base).
+// Extrait de ProgressBarCustom.cs:249 le 2026-12-05 — adaptations : texte % UIA : même ratio que l'affichage, AwayFromZero.
+// Extrait de ProgressBarCustom.cs:267 le 2026-12-05 — adaptations : callback de coercition DP -> fonction pure (v57, W3 ; bornes finies audit 2026-12-05) : le cast du contrôle est retiré, Minimum/Maximum deviennent des paramètres ; le corps délègue à BornesEffectivesBarre puis borne (NaN ou sous lo -> lo, au-dessus de hi -> hi).
+// Extrait de CircularProgressBarCustom.cs:217 le 2026-12-05 — adaptations : mêmes bornes effectives côté anneau (RA5.8).
+// Extrait de CircularProgressBarCustom.cs:231 le 2026-12-05 — adaptations : même ratio côté anneau (RA5.8).
+// Extrait de CircularProgressBarCustom.cs:265 le 2026-12-05 — adaptations : même coercition côté anneau (RA5.8 : un même défaut partout) ; les tests vérifient que barre et anneau donnent le même résultat.
 
 #nullable enable
 

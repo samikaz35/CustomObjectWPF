@@ -196,8 +196,19 @@ public sealed class Tpl11DatePickerTemplate : ScenarioBase
         await ctx.PomperAsync();
 
         // --- Sélection dans le Calendar : pose + fermeture ---
+        // Clic réel sur le jour (round 5, TPL-11) : poser
+        // calendrier.SelectedDate par programme synchronise
+        // SelectedDate mais ne ferme pas — parité native, la
+        // fermeture suit le Click d'un CalendarDayButton (la
+        // navigation clavier aux flèches ne doit pas fermer).
         DateTime cible = new(2026, 12, 15);
-        calendrier.SelectedDate = cible;
+        calendrier.DisplayDate = cible;
+        calendrier.UpdateLayout();
+        CalendarDayButton? boutonJour = ValAide.TrouverTous<CalendarDayButton>(calendrier)
+            .FirstOrDefault(b => b.DataContext is DateTime jour && jour.Date == cible.Date);
+        Exiger(boutonJour != null, "Sélection calendrier : bouton du jour cible introuvable");
+        boutonJour?.RaiseEvent(new RoutedEventArgs(
+            System.Windows.Controls.Primitives.ButtonBase.ClickEvent, boutonJour));
         await ctx.PomperAsync();
         await ctx.AttendreAsync(80);
         Exiger(dp.SelectedDate == cible,

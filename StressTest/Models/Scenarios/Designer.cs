@@ -14,11 +14,14 @@ namespace StressTest.Models.Scenarios;
 //
 // Chaque contrôle est instancié tel quel (aucune taille posée),
 // ajouté à la zone, puis mesuré à 800x600 : DesiredSize doit
-// être strictement positive dans les deux dimensions. Les
-// minimums viennent des setters MinWidth/MinHeight des styles
-// par défaut et des SetCurrentValue des constructeurs (RA5.7) ;
-// l'assembly design-time pose en plus Width/Height explicites
-// au dépôt (hors harnais : c'est Visual Studio qui l'appelle).
+// être strictement positive dans les deux dimensions. Depuis
+// le round 5 (VIE-15), les styles ne posent plus de
+// MinWidth/MinHeight (ils écrasaient un Width/Height
+// explicite du consommateur) : la taille intrinsèque vient
+// du template et des SetCurrentValue des constructeurs
+// (RA5.7) ; l'assembly design-time pose en plus Width/Height
+// explicites au dépôt (hors harnais : c'est Visual Studio
+// qui l'appelle).
 // =====================================================================
 public sealed class DsgTaillesDepot : ScenarioBase
 {
@@ -28,7 +31,8 @@ public sealed class DsgTaillesDepot : ScenarioBase
     public override string Controle => "Tous (31 contrôles)";
     public override string Description =>
         "Chaque contrôle instancié sans taille posée mesure une DesiredSize strictement positive (800x600) ; " +
-        "Button/CheckBox/RadioButton/Card portent leur contenu par défaut.";
+        "CheckBox/RadioButton/Card portent leur contenu par défaut de style ; Button arrive vide au runtime " +
+        "(parité Button natif — le contenu d'exemple est posé par l'initializer design-time au dépôt VS).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -95,7 +99,17 @@ public sealed class DsgTaillesDepot : ScenarioBase
             ctx.Zone.Children.Remove(controle);
             return contenu;
         }
-        ctx.VerifierEgal<object?>("Button", await ContenuConnecte(new ButtonCustom()), "ButtonCustom Content par défaut");
+        // Button : contrat round 5 (DSG-01) — le setter de
+        // style Content="Button" a été retiré (audit équipe 3 :
+        // c'est le designer qui pose le contenu). Au runtime,
+        // un ButtonCustom neuf a un Content vide, comme le
+        // Button natif ; au dépôt VS, l'initializer design-time
+        // pose le contenu d'exemple + Width/Height explicites
+        // (non testable ici : Visual Studio appelle
+        // l'initializer, pas le harnais).
+        object? contenuBouton = await ContenuConnecte(new ButtonCustom());
+        ctx.Verifier(contenuBouton == null || contenuBouton is string { Length: 0 },
+            $"ButtonCustom Content par défaut : attendu vide (contrat design-time), obtenu [{contenuBouton}]");
         ctx.VerifierEgal<object?>("CheckBox", await ContenuConnecte(new CheckBoxCustom()), "CheckBoxCustom Content par défaut");
         ctx.VerifierEgal<object?>("RadioButton", await ContenuConnecte(new RadioButtonCustom()), "RadioButtonCustom Content par défaut");
         ctx.VerifierEgal<object?>("Card", await ContenuConnecte(new CardCustom()), "CardCustom Content par défaut");

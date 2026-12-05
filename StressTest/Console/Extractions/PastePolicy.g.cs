@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RichTextBoxCustom.cs:4993 le 2026-12-05 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
-// Extrait de RichTextBoxCustom.cs:5010 le 2026-12-05 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
-// Extrait de RichTextBoxCustom.cs:5054 le 2026-12-05 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
-// Extrait de RichTextBoxCustom.cs:5106 le 2026-12-05 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
+// Extrait de RichTextBoxCustom.cs:5035 le 2026-12-05 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
+// Extrait de RichTextBoxCustom.cs:5052 le 2026-12-05 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
+// Extrait de RichTextBoxCustom.cs:5096 le 2026-12-05 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
+// Extrait de RichTextBoxCustom.cs:5148 le 2026-12-05 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
 
 #nullable enable
 

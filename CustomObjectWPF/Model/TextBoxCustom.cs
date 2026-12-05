@@ -871,16 +871,6 @@ public class TextBoxCustom : Controls.TextBox
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        // Nom UIA du bouton X (audit UIA, équipe B) : contenu
-        // Image seule, le peer de base rendait un nom vide —
-        // bouton sans libellé au balayage et au Tab. Nom
-        // localisé par la table de chaînes (patron TagBox),
-        // sauf si le template pose déjà un nom.
-        if (_clearButton != null && string.IsNullOrEmpty(AutomationProperties.GetName(_clearButton)))
-        {
-            AutomationProperties.SetName(_clearButton,
-                StringTable.Get("TextBox_Clear", "Clear text", null, Language.IetfLanguageTag));
-        }
         if (_clearButton != null)
         {
             _clearButton.Click -= ClearButton_Click;
@@ -909,6 +899,19 @@ public class TextBoxCustom : Controls.TextBox
             _clearButton.Click += ClearButton_Click;
             _clearButton.MouseEnter += ClearButton_MouseEnter;
             _clearButton.MouseLeave += ClearButton_MouseLeave;
+            // Nom UIA du bouton X (audit UIA, équipe B ; déplacé
+            // après GetTemplateChild au round 5, UIA-10 : posé
+            // avant la réassignation, il visait l'ancien bouton
+            // — null à la première application — et le bouton
+            // réel restait sans nom). Contenu Image seule : le
+            // peer de base rendait un nom vide. Nom localisé
+            // par la table de chaînes, sauf si le template pose
+            // déjà un nom.
+            if (string.IsNullOrEmpty(AutomationProperties.GetName(_clearButton)))
+            {
+                AutomationProperties.SetName(_clearButton,
+                    StringTable.Get("TextBox_Clear", "Clear text", null, Language.IetfLanguageTag));
+            }
         }
         TextChanged += TextBox_TextChanged;
         CompileMask();

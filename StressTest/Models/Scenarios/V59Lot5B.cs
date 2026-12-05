@@ -332,7 +332,13 @@ public sealed class Tpl14RangeSliderTemplate : ScenarioBase
         Exiger(lower.Width == slider.ThumbSize && lower.Height == slider.ThumbSize,
             $"Pastille basse taille explicite : {lower.Width}×{lower.Height}, attendu {slider.ThumbSize}×{slider.ThumbSize}");
         lower.ApplyTemplate();
-        Border? bordurePastille = ValAide.TrouverTous<Border>(lower).FirstOrDefault();
+        // La première bordure du sous-template est le halo de
+        // focus (FocusHalo, fond non posé) depuis la
+        // restructuration clavier (round 5, TPL-14) : la
+        // bordure principale est celle dont le fond est lié à
+        // ThumbBrush.
+        Border? bordurePastille = ValAide.TrouverTous<Border>(lower)
+            .FirstOrDefault(b => b.Background == slider.ThumbBrush);
         Exiger(bordurePastille != null && bordurePastille.CornerRadius == slider.CornerRadius
             && bordurePastille.Background == slider.ThumbBrush,
             "Pastille basse : bordure du sous-template absente ou coins/fond non liés au contrôle.");

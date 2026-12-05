@@ -150,6 +150,33 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         UiaAide.ExigerLeve<InvalidOperationException>(
             () => listeC.ItemTemplateSelector = new SelecteurVideAudit(),
             "ListBox ItemTemplate + ItemTemplateSelector");
+
+        // Sélecteur venu d'un Style + DisplayMemberPath local :
+        // permis par le natif (UpdateDisplayMemberTemplateSelector
+        // remplace le sélecteur de style par le sien) — filet
+        // round 5 (UIA-11/L4D-02 : notre vérificateur levait
+        // sur le sélecteur natif posé par le callback de base).
+        var listeD = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            Style = new Style(typeof(ListBoxCustom))
+            {
+                BasedOn = (Style)liste.FindResource(typeof(ListBoxCustom)),
+                Setters = { new Setter(ItemsControl.ItemTemplateSelectorProperty, new SelecteurVideAudit()) },
+            },
+            ItemsSource = new List<object> { new ValCategorie { Id = 3, Nom = "Gamma" } },
+        };
+        ctx.Zone.Children.Add(listeD);
+        await ctx.PomperAsync();
+        listeD.DisplayMemberPath = "Nom"; // ne doit pas lever
+        await ctx.PomperAsync();
+        listeD.Measure(new Size(300, 100));
+        listeD.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesD = ValAide.TrouverTous<TextBlock>(listeD).Select(t => t.Text).ToList();
+        ctx.Verifier(textesD.Contains("Gamma"),
+            $"ListBox Style-sélecteur + DisplayMemberPath local : « Gamma » absent, textes [{string.Join(" | ", textesD)}]");
         await ctx.PomperAsync();
     }
 }

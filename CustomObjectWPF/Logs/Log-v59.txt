@@ -937,3 +937,60 @@ des styles ("Button"/"Card" en anglais), Toast.Show
 BeginInvoke, chantier titres Markdown, HeaderTemplate
 Expander (ajouté), FilePicker SetValue avec IsEditable=false
 (contrat conservé).
+
+=====================================================================
+ADDENDUM — Round 5 partiel (2026-12-05, build 3bf8c97)
+=====================================================================
+
+Run Windows partiel : 65 scénarios, 53 OK, gelé à L5F-04
+(équipe dédiée). 12 non-OK traités :
+
+1. UIA-11 + L4D-02 CRASH — VerifierSourceTemplate levait sur
+   le sélecteur natif DisplayMemberTemplateSelector posé par
+   le callback natif d'ItemsControl (PropertyMetadata.Merge
+   chaîne les callbacks, base d'abord). Sélecteur natif
+   exempté et remplacé par le sélecteur gardé ; branche sans
+   DisplayMemberPath alignée sur Helper.IsTemplateDefined.
+   Filet : VAL-60 + cas Style-sélecteur/DisplayMemberPath
+   local permis.
+2. UIA-08 — TextChanged UIA levé 7 fois par pose de Text :
+   levées non couvertes coalescées par cycle Dispatcher
+   (RaiseAutomationEvent n'est pas virtuel ; la coalescence
+   vit dans LeverEvenementUiaSiNonCouvert). Frappe inchangée
+   (adaptateur couvre, natif lève seul).
+3. UIA-10 — nom UIA du bouton X TextBox posé sur l'ancien
+   _clearButton (avant réassignation) : déplacé après
+   GetTemplateChild.
+4. UIA-12 — scénario fautif (source déjà false, aucun push) :
+   bascule true->false. Librairie prouvée correcte
+   (SetCurrentValue partout dans le chemin Expand).
+5. UIA-13 — GetPositionInSetCore/GetSizeOfSetCore sur le
+   peer d'item ComboBox (position parmi les items visibles).
+6. VIE-14 — TrouverPanneau rend l'hôte s'il est un Panel ;
+   Toast fermé mesure 0 par MeasureOverride + AffectsMeasure
+   sur IsOpen (contrat indépendant du template).
+7. VIE-15 — MinWidth/MinHeight de style retirés de 14
+   contrôles (ListBox Height=80 rendu 100) ; taille au dépôt
+   par les initializers design-time. Frontière Popup/PopupRoot
+   dans le relais molette (tunnel + bulle OnMouseWheel) : la
+   page derrière ne défile plus.
+8. DSG-01 — contrat : Button vide au runtime (parité natif),
+   contenu d'exemple posé par l'initializer design-time.
+   Scénario aligné.
+9. L2A-05 — restauration RenderTransform : Identity -> null
+   (translation rendue = aucune translation).
+10. TPL-11 — scénario : clic réel CalendarDayButton (la pose
+    programmatique SelectedDate ne ferme pas, parité native).
+11. TPL-14 — scénario : bordure principale choisie par fond
+    ThumbBrush (FocusHalo est la première). TPL-16 : minima
+    20 px des pastilles scrollbar restaurés (XAML + filet
+    ConfigureScrollBarTrack si source Default).
+12. VIE-01 — 33 vivantes = dernière page ; racines souris/
+    focus/abonnement statique éliminées par lecture des
+    sources ; Keyboard.Focus(Zone) échouait en silence
+    (Panel non focusable) : focus fenêtre + diagnostics
+    FocusedElement/DirectlyOver dans-page au prochain run.
+
+Preuves : build solution 0 erreur, console 298/298,
+vérificateur VERT (268 scénarios). Pré-NuGet NON régénéré
+(décision Samuel 2026-12-05).

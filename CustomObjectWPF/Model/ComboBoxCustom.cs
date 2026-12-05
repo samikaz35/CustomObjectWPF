@@ -3747,6 +3747,30 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
         return index < 0 ? string.Empty : _owner.TexteItemUIA(index);
     }
 
+    // Position/taille dans l'ensemble (UIA-13, round 5) :
+    // AutomationPeer rend -1 par défaut ; le peer virtuel
+    // connaît son index — position parmi les items visibles
+    // (même énumération que GetChildrenCore du parent),
+    // -1 si l'item a disparu ou est filtré.
+    /// <inheritdoc/>
+    protected override int GetPositionInSetCore()
+    {
+        int index = Index;
+        if (index < 0) return -1;
+        List<int> visibles = _owner.IndicesVisiblesUIA();
+        int position = visibles.IndexOf(index);
+        return position < 0 ? -1 : position + 1;
+    }
+
+    /// <inheritdoc/>
+    protected override int GetSizeOfSetCore()
+    {
+        int index = Index;
+        if (index < 0) return -1;
+        List<int> visibles = _owner.IndicesVisiblesUIA();
+        return visibles.Contains(index) ? visibles.Count : -1;
+    }
+
     /// <inheritdoc/>
     protected override string GetHelpTextCore() => string.Empty;
 

@@ -333,11 +333,11 @@
                                                       Command="{x:Static ScrollBar.PageDownCommand}"/>
                                     </Track.IncreaseRepeatButton>
                                     <Track.Thumb>
-                                        <!-- Pas de MinHeight forcé (audit v59 équipe 3
-                                             C13) : le Track calcule la taille minimale
-                                             de la pastille (viewport/extent), comme le
-                                             template natif. -->
-                                        <Thumb Template="{StaticResource ScrollBarThumbTemplate}" Focusable="False"/>
+                                        <!-- Pastille minimale saisissable 20 px
+                                             (TPL-16 ; restaurée round 5 : sans
+                                             minimum, un très long contenu rendait
+                                             la pastille quasi invisible). -->
+                                        <Thumb Template="{StaticResource ScrollBarThumbTemplate}" Focusable="False" MinHeight="20"/>
                                     </Track.Thumb>
                                 </Track>
                                 <RepeatButton Grid.Row="0" Style="{StaticResource ScrollBarArrowButtonStyle}" Focusable="False"
@@ -411,7 +411,7 @@
                                                       Command="{x:Static ScrollBar.PageRightCommand}"/>
                                     </Track.IncreaseRepeatButton>
                                     <Track.Thumb>
-                                        <Thumb Template="{StaticResource ScrollBarThumbTemplate}" Focusable="False"/>
+                                        <Thumb Template="{StaticResource ScrollBarThumbTemplate}" Focusable="False" MinWidth="20"/>
                                     </Track.Thumb>
                                 </Track>
                                 <RepeatButton Grid.Column="0" Style="{StaticResource ScrollBarArrowButtonStyle}" Focusable="False"

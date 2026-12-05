@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de TextBoxCustom.cs:1197 le 2026-12-05 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de TextBoxCustom.cs:1247 le 2026-12-05 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
-// Extrait de TextBoxCustom.cs:1219 le 2026-12-05 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
-// Extrait de TextBoxCustom.cs:1271 le 2026-12-05 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
-// Extrait de TextBoxCustom.cs:1329 le 2026-12-05 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
-// Extrait de TextBoxCustom.cs:1387 le 2026-12-05 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
+// Extrait de TextBoxCustom.cs:1200 le 2026-12-05 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de TextBoxCustom.cs:1250 le 2026-12-05 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
+// Extrait de TextBoxCustom.cs:1222 le 2026-12-05 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
+// Extrait de TextBoxCustom.cs:1274 le 2026-12-05 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
+// Extrait de TextBoxCustom.cs:1332 le 2026-12-05 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
+// Extrait de TextBoxCustom.cs:1390 le 2026-12-05 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
 // Extrait de PasswordBoxCustom.cs:728 le 2026-12-05 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
 // Extrait de PasswordBoxCustom.cs:780 le 2026-12-05 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
 // Extrait de PasswordBoxCustom.cs:750 le 2026-12-05 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.

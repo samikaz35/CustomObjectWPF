@@ -4,7 +4,7 @@
 // Extrait de AutoCompleteBoxCustom.cs:2341 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe AutoComplete, v58).
 // Extrait de NumericUpDownCustom.cs:1467 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe NumericUpDown, v58).
 // Extrait de ComboBoxCustom.cs:3297 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe ComboBox, v58).
-// Extrait de TextBoxCustom.cs:1004 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe TextBox, v58).
+// Extrait de TextBoxCustom.cs:1007 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe TextBox, v58).
 // Extrait de ToggleSwitchCustom.cs:635 le 2026-12-05 — adaptations : verbatim sauf visibilité (marge droite de la pastille, bordure de piste comprise, v58).
 
 #nullable enable

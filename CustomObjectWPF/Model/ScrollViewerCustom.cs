@@ -932,6 +932,16 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         int pasRemontee = 0;
         while (source != null && ++pasRemontee <= 10_000)
         {
+            // Frontière Popup (VIE-15, round 5) : la remontée
+            // visuelle depuis un contenu de popup s'arrête à
+            // PopupRoot (parent visuel null) ; on casse
+            // explicitement sur Popup/PopupRoot pour ne jamais
+            // relayer la molette d'une popup au bout vers la
+            // page derrière (parité native : le ScrollViewer
+            // natif consomme dans la popup).
+            if (source is System.Windows.Controls.Primitives.Popup
+                || source.GetType().Name == "PopupRoot")
+                break;
             if (source is NumericUpDownCustom numeric)
             {
                 // Molette activée : elle change la valeur (bulle),
@@ -1011,7 +1021,35 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     {
         if (e.Delta == 0) { e.Handled = true; return; }
         if (e.Handled) return;
+        // Frontière Popup (VIE-15, round 5) : la bulle depuis
+        // un contenu de popup traverse le Popup (route
+        // logique) et atteignait ce viewer, qui défilait la
+        // page derrière quand la liste de la popup était au
+        // bout. Le natif consomme dans la popup. On ne défile
+        // que si la remontée visuelle depuis la source atteint
+        // ce viewer avant toute frontière Popup/PopupRoot.
+        if (!RemonteeAtteintCeViewer(e.OriginalSource as DependencyObject)) return;
         WheelScrollHelper.ScrollInnerList(this, e);
+    }
+
+    // Remontée bornée depuis la source : vrai si ce viewer
+    // est rencontré avant une frontière Popup/PopupRoot.
+    // Même remontée protégée que le tunnel (non-Visual par
+    // l'arbre logique).
+    private bool RemonteeAtteintCeViewer(DependencyObject? source)
+    {
+        int pas = 0;
+        while (source != null && ++pas <= 10_000)
+        {
+            if (source == this) return true;
+            if (source is System.Windows.Controls.Primitives.Popup
+                || source.GetType().Name == "PopupRoot")
+                return false;
+            source = source is Visual || source is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
+        }
+        return false;
     }
 
     #endregion
@@ -1122,15 +1160,26 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             // La pastille : un Thumb avec le template XAML
             // partagé (les couleurs viennent des bindings
             // AncestorType, donc il se met à jour tout seul
-            // quand les propriétés changent). Pas de MinHeight/
-            // MinWidth forcés (C13) : le Track calcule lui-même
-            // la taille minimale de la pastille (viewport /
-            // extent), comme le template natif.
+            // quand les propriétés changent).
             track.Thumb = new Thumb
             {
                 Focusable = false,
                 Template = ResoudreRessourceBarre(barre, "ScrollBarThumbTemplate") as ControlTemplate
             };
+        }
+
+        // Pastille minimale saisissable 20 px (TPL-16,
+        // restaurée round 5) : posée seulement si le
+        // consommateur n'a rien posé (source Default) — un
+        // MinHeight/MinWidth de style ou local est respecté.
+        DependencyProperty proprieteMin = verticale
+            ? FrameworkElement.MinHeightProperty
+            : FrameworkElement.MinWidthProperty;
+        if (track.Thumb != null
+            && DependencyPropertyHelper.GetValueSource(track.Thumb, proprieteMin).BaseValueSource
+                == BaseValueSource.Default)
+        {
+            track.Thumb.SetValue(proprieteMin, 20.0);
         }
 
         // Zones de page manquantes : des RepeatButtons
