@@ -2105,18 +2105,49 @@ internal static class TexteAfficheGarde
 {
     private static readonly SelecteurTexteAfficheGarde Selecteur = new();
 
+    // Au design-time, ne pas poser notre sélecteur : le
+    // designer VS signale XDG0010 dès que DisplayMemberPath
+    // et un ItemTemplateSelector non natif coexistent, même
+    // posé par la librairie (il n'exempte que le type natif
+    // DisplayMemberTemplateSelector). Le rendu design-time
+    // passe par le chemin DisplayMemberPath natif ; le
+    // runtime garde le mécanisme gardé. Deux signaux : le
+    // mode design de l'élément (peut être faux pendant le
+    // chargement XAML, avant l'entrée dans l'arbre) et le
+    // UsageMode du processus designer ; plus un nettoyage
+    // au Loaded si le sélecteur a été posé avant que le
+    // mode design soit connu.
+    internal static bool EstDesign(DependencyObject objet)
+    {
+        return System.ComponentModel.DesignerProperties.GetIsInDesignMode(objet)
+            || System.ComponentModel.LicenseManager.UsageMode
+                == System.ComponentModel.LicenseUsageMode.Designtime;
+    }
+
+    private static void NettoyerSelecteurSiDesign(object sender, RoutedEventArgs e)
+    {
+        if (sender is ItemsControl controle)
+        {
+            controle.Loaded -= NettoyerSelecteurSiDesign;
+            if (EstDesign(controle)
+                && controle.ItemTemplateSelector is SelecteurTexteAfficheGarde)
+            {
+                controle.ClearValue(ItemsControl.ItemTemplateSelectorProperty);
+            }
+        }
+    }
+
     // Équivalent gardé de ItemsControl.UpdateDisplayMember-
     // TemplateSelector (sources WPF, même logique).
     internal static void MettreAJourSelecteur(ItemsControl controle)
     {
-        // Au design-time, ne pas poser notre sélecteur : le
-        // designer VS signale XDG0010 dès que DisplayMemberPath
-        // et un ItemTemplateSelector non natif coexistent, même
-        // posé par la librairie. Le rendu design-time passe par
-        // le chemin DisplayMemberPath natif ; le runtime garde
-        // le mécanisme gardé.
-        if (System.ComponentModel.DesignerProperties.GetIsInDesignMode(controle))
+        if (EstDesign(controle))
             return;
+        if (!controle.IsLoaded)
+        {
+            controle.Loaded -= NettoyerSelecteurSiDesign;
+            controle.Loaded += NettoyerSelecteurSiDesign;
+        }
         if (!string.IsNullOrEmpty(controle.DisplayMemberPath)
             || !string.IsNullOrEmpty(controle.ItemStringFormat))
         {
@@ -2145,6 +2176,11 @@ internal static class TexteAfficheGarde
     // (sources WPF, même logique, notre type de sélecteur).
     internal static void VerifierSourceTemplate(ItemsControl controle)
     {
+        // Au design-time, ne jamais lever : le designer a son
+        // propre diagnostic (XDG0010) et une exception ici
+        // casserait la surface de design.
+        if (EstDesign(controle))
+            return;
         if (string.IsNullOrEmpty(controle.DisplayMemberPath))
         {
             if (controle.ItemTemplate != null && controle.ItemTemplateSelector != null)
