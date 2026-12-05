@@ -6446,7 +6446,34 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
                         Controle.TryFindResource(typeof(RichTextBoxCustom)) as Style
                         ?? StyleThemeLibrairie();
                     if (styleImplicite != null)
+                    {
                         Controle.Style = styleImplicite;
+                        // Filet déterministe (UIA-08, round 4 encore
+                        // en crash) : si le cache de style n'a pas
+                        // alimenté TemplateInternal au moment de
+                        // l'appel, ApplyTemplate reste un no-op.
+                        // On pose alors le Template du style
+                        // directement (valeur du setter Template) :
+                        // TemplateInternal devient non-null à coup
+                        // sûr et ApplyTemplate construit l'arbre.
+                        // Le Style posé ci-dessus continue de
+                        // fournir les autres setters.
+                        if (Controle.BoiteInterneUIA == null
+                            && Controle.ReadLocalValue(Control.TemplateProperty)
+                                == DependencyProperty.UnsetValue)
+                        {
+                            foreach (SetterBase sb in styleImplicite.Setters)
+                            {
+                                if (sb is Setter setter
+                                    && setter.Property == Control.TemplateProperty
+                                    && setter.Value is ControlTemplate modele)
+                                {
+                                    Controle.Template = modele;
+                                    break;
+                                }
+                            }
+                        }
+                    }
                 }
                 Controle.ApplyTemplate();
             }
@@ -6490,7 +6517,11 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
 
     /// <inheritdoc/>
     public ITextRangeProvider DocumentRange => FournisseurInterne?.DocumentRange
-        ?? throw new InvalidOperationException("Le template du RichTextBoxCustom n'est pas encore appliqué.");
+        ?? throw new InvalidOperationException(
+            "Le template du RichTextBoxCustom n'est pas encore appliqué "
+            + $"(Style local : {Controle.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue}, "
+            + $"Template local : {Controle.ReadLocalValue(Control.TemplateProperty) != DependencyProperty.UnsetValue}, "
+            + $"boîte interne : {Controle.BoiteInterneUIA != null}).");
 
     /// <inheritdoc/>
     public SupportedTextSelection SupportedTextSelection =>
