@@ -261,13 +261,27 @@ public sealed class Tpl06CardContentTemplate : ScenarioBase
             // fonctionnelle 42 -> 0042 du scénario). On pose donc
             // la DP du parent portant le même nom quand elle
             // existe.
-            DependencyProperty proprieteParent = propriete;
-            if (parent.GetType().GetField(propriete.Name + "Property",
-                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
-                is { } champ && champ.GetValue(null) is DependencyProperty dpParente)
-            {
-                proprieteParent = dpParente;
-            }
+            // Résolution par DependencyProperty.FromName (round 3,
+            // TPL-06/07) : FromName parcourt la hiérarchie du type
+            // comme le fait TemplateBinding lui-même. Le GetField
+            // du round 2 rendait null pour ContentStringFormat :
+            // sans BindingFlags.FlattenHierarchy, GetField ne voit
+            // pas les champs statiques publics hérités (prouvé par
+            // test de réflexion) — la sentinelle était posée sur
+            // la DP du présentateur, que le TemplateBinding
+            // (source ContentControl, prouvé au BAML : attr
+            // propriétaire ContentControl) n'écoute pas.
+            // Résolution de la DP parente par réflexion avec
+            // FlattenHierarchy (DependencyProperty.FromName
+            // n'existe pas en public) : le champ statique
+            // hérité ContentStringFormatProperty de
+            // ContentControl est trouvé depuis le type dérivé.
+            var champParent = parent.GetType().GetField(propriete.Name + "Property",
+                System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.Static
+                | System.Reflection.BindingFlags.FlattenHierarchy);
+            DependencyProperty proprieteParent =
+                champParent?.GetValue(null) as DependencyProperty ?? propriete;
             object? ancien = parent.GetValue(proprieteParent);
             object sentinelle = propriete.Name switch
             {

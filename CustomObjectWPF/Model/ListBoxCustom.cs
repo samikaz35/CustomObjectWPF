@@ -1185,6 +1185,21 @@ public class ListBoxCustom : Controls.ListBox
     // du template de ligne (quelques niveaux).
     private static Grid? TrouverItemRoot(DependencyObject racine)
     {
+        // v59 round 4 (L4D-02/VAL-38) : le template de ligne est
+        // construit par FrameworkElementFactory — son Name ne pose
+        // que le nom de namescope (_childName, machinery des
+        // child-index), jamais la propriété Name de l'élément
+        // instancié (sources WPF : InstantiateTree ne pose pas
+        // NameProperty). La marche par Name ci-dessous ne trouvait
+        // donc jamais itemRoot et les pastilles d'item n'étaient
+        // jamais créées. FindName (namescope du template) est le
+        // chemin fiable ; la marche reste en repli pour un
+        // template consommateur qui nommerait sa racine en XAML.
+        if (racine is Controls.ListBoxItem conteneur
+            && conteneur.Template?.FindName("itemRoot", conteneur) is Grid nommee)
+        {
+            return nommee;
+        }
         if (racine is not Visual visuel) return null;
         int enfants = VisualTreeHelper.GetChildrenCount(visuel);
         for (int i = 0; i < enfants; i++)
@@ -1429,6 +1444,11 @@ public class ListBoxCustom : Controls.ListBox
 
         FrameworkElementFactory itemBorder = new(typeof(Controls.Border));
         itemBorder.Name = "itemBorder";
+        // v59 round 4 : Factory.Name ne pose pas NameProperty sur
+        // l'élément créé (voir TrouverItemRoot) — on pose les deux,
+        // comme le fait BAML pour un x:Name, pour que les marches
+        // par Name (consommateurs, diagnostics) voient la racine.
+        itemBorder.SetValue(FrameworkElement.NameProperty, "itemBorder");
         itemBorder.SetBinding(
             Controls.Border.BackgroundProperty,
             new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
@@ -1471,6 +1491,7 @@ public class ListBoxCustom : Controls.ListBox
         // déborder du coin de la ligne, comme celle du contrôle.
         FrameworkElementFactory itemRoot = new(typeof(Controls.Grid));
         itemRoot.Name = "itemRoot";
+        itemRoot.SetValue(FrameworkElement.NameProperty, "itemRoot");
         itemRoot.AppendChild(itemBorder);
         itemTemplate.VisualTree = itemRoot;
 

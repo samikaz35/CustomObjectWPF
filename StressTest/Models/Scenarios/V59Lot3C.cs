@@ -95,10 +95,24 @@ public sealed class Tpl08FilePickerTemplateXaml : ScenarioBase
             && pathTextBox != null && watermark != null && browseButton != null,
             "FilePicker : une partie PART_ est introuvable");
 
-        ctx.Verifier(glowBorder!.ReadLocalValue(Border.BackgroundProperty) is TemplateBindingExpression,
-            "FilePicker : PART_GlowBorder.Background n'est pas un TemplateBinding");
-        ctx.Verifier(glowBorder.ReadLocalValue(Border.CornerRadiusProperty) is TemplateBindingExpression,
-            "FilePicker : PART_GlowBorder.CornerRadius n'est pas un TemplateBinding");
+        // Preuve par sentinelle (round 3, TPL-08) : sur template
+        // compilé BAML, ReadLocalValue ne rend pas
+        // TemplateBindingExpression (même constat que TPL-06) —
+        // on prouve la transmission par la valeur : poser
+        // Background/CornerRadius sur le contrôle doit se
+        // refléter sur PART_GlowBorder (TemplateBinding).
+        var fondSentinelle = new SolidColorBrush(Color.FromRgb(0x12, 0x34, 0x56));
+        picker.Background = fondSentinelle;
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(fondSentinelle, glowBorder!.Background),
+            "FilePicker : PART_GlowBorder.Background ne suit pas Background du contrôle (TemplateBinding)");
+        picker.CornerRadius = new CornerRadius(13);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(new CornerRadius(13), glowBorder.CornerRadius,
+            "FilePicker : PART_GlowBorder.CornerRadius ne suit pas CornerRadius du contrôle (TemplateBinding)");
+        picker.ClearValue(Control.BackgroundProperty);
+        picker.ClearValue(FilePickerCustom.CornerRadiusProperty);
+        await ctx.PomperAsync();
         Binding? liaisonTexte = BindingOperations.GetBinding(pathTextBox!, TextBox.TextProperty);
         ctx.Verifier(liaisonTexte != null && liaisonTexte.Mode == BindingMode.TwoWay
             && liaisonTexte.UpdateSourceTrigger == UpdateSourceTrigger.PropertyChanged

@@ -474,7 +474,9 @@ public class ColorPickerCustom : Control
 
     private static void OnPresetSwatchChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ColorPickerCustom picker) picker.RefreshPresets();
+        // Taille/espacement/bordure/coins/survol : mise à
+        // jour en place, pas reconstruction (2026-12-04).
+        if (d is ColorPickerCustom picker) picker.MajPastillesEnPlace();
     }
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
@@ -919,6 +921,18 @@ public class ColorPickerCustom : Control
     private Controls.Button? _fieldButton;
     private Popup? _popup;
     private UniformGrid? _presetGrid;
+    // Signature des pastilles affichées (2026-12-04,
+    // round 3) : RefreshPresets ne reconstruit plus les
+    // boutons si l'état affiché est déjà celui demandé.
+    // _sigCompte = -1 : rien de construit.
+    private int _sigCompte = -1;
+    private int _sigHash;
+    private double _sigTaille;
+    private double _sigEspacement;
+    private Brush? _sigBordure;
+    private CornerRadius _sigCoin;
+    private Brush? _sigSurvol;
+    private Controls.ControlTemplate? _sigTemplate;
     // Sous-template XAML des pastilles, résolu une fois par
     // instance (PresetButtonTemplate, v59 lot 5B).
     private Controls.ControlTemplate? _presetButtonTemplate;
@@ -1306,6 +1320,46 @@ public class ColorPickerCustom : Control
     private void RefreshPresets()
     {
         if (_presetGrid == null) return;
+        double taille = BornesSecurite.TaillePastille(PresetSwatchSize);
+        double espacement = BornesSecurite.EspacementPastille(PresetSwatchSpacing);
+        // Signature de l'état affiché (2026-12-04, round 3) :
+        // rouvrir la palette ou réappliquer le template ne
+        // reconstruit plus les pastilles si rien n'a changé
+        // (512 boutons recréés coûtaient ~1 s au round 3,
+        // L2A-01). Le hash couvre les couleurs affichées
+        // (plafond 512), dans l'ordre.
+        int compte = 0;
+        int hash = 17;
+        if (PresetColors != null)
+        {
+            foreach (Media.Color couleur in PresetColors)
+            {
+                if (compte >= BornesSecurite.MaxPastillesAffichees) break;
+                compte++;
+                hash = hash * 31 + couleur.GetHashCode();
+            }
+        }
+        Controls.ControlTemplate templatePastille = PresetButtonTemplate();
+        Brush bordure = PresetSwatchBorderBrush ?? DefaultPresetSwatchBorderBrush;
+        Brush survol = PresetSwatchHoverBorderBrush ?? Media.Brushes.Black;
+        if (_presetGrid.Children.Count == compte
+            && _sigCompte == compte && _sigHash == hash
+            && _sigTaille == taille && _sigEspacement == espacement
+            && ReferenceEquals(_sigBordure, bordure)
+            && _sigCoin == PresetSwatchCornerRadius
+            && ReferenceEquals(_sigSurvol, survol)
+            && ReferenceEquals(_sigTemplate, templatePastille))
+        {
+            return;
+        }
+        _sigCompte = compte;
+        _sigHash = hash;
+        _sigTaille = taille;
+        _sigEspacement = espacement;
+        _sigBordure = bordure;
+        _sigCoin = PresetSwatchCornerRadius;
+        _sigSurvol = survol;
+        _sigTemplate = templatePastille;
         _presetGrid.Children.Clear();
         if (PresetColors == null) return;
         // Taille / espacement pilotés par les propriétés (nouveau
@@ -1315,8 +1369,6 @@ public class ColorPickerCustom : Control
         // Bornes finies (v59, Lot 2A) : avant, +Infini traversait
         // Math.Max jusqu'à Width = +Infini et levait ici ; taille
         // bornée à [8, 256], espacement à [0, 64], non fini -> défaut.
-        double taille = BornesSecurite.TaillePastille(PresetSwatchSize);
-        double espacement = BornesSecurite.EspacementPastille(PresetSwatchSpacing);
         // Template partagé + affichage plafonné (v59, Lot 2A) : un
         // seul ControlTemplate pour toutes les pastilles (coins et
         // bordure de survol sont constants pendant la reconstruction ;
@@ -1335,9 +1387,7 @@ public class ColorPickerCustom : Control
         // remonte jusqu'à la grille). Posés avant l'ajout des
         // pastilles ; DynamicResource les suit aussi à chaud.
         _presetGrid.Resources["ColorPickerPresetCornerRadius"] = PresetSwatchCornerRadius;
-        _presetGrid.Resources["ColorPickerPresetHoverBrush"] =
-            PresetSwatchHoverBorderBrush ?? Media.Brushes.Black;
-        Controls.ControlTemplate templatePastille = PresetButtonTemplate();
+        _presetGrid.Resources["ColorPickerPresetHoverBrush"] = survol;
         int affichees = 0;
         foreach (Media.Color couleur in PresetColors)
         {
@@ -1352,13 +1402,55 @@ public class ColorPickerCustom : Control
                 SnapsToDevicePixels = true, // v45 : bords nets
                 FocusVisualStyle = null,
                 Background = PinceauHelper.Gele(couleur),
-                BorderBrush = PresetSwatchBorderBrush ?? DefaultPresetSwatchBorderBrush,
+                BorderBrush = bordure,
                 BorderThickness = new Thickness(1),
                 Template = templatePastille
             };
             pastille.Click += PresetButton_Click;
             _presetGrid.Children.Add(pastille);
         }
+    }
+
+    // Mise à jour en place des pastilles (2026-12-04,
+    // round 3) : taille, espacement, bordure, coins et
+    // survol ne changent que des propriétés des boutons
+    // existants — les recréer (RefreshPresets) coûtait
+    // ~350 ms par pose sur 512 pastilles (L2A-01). Les
+    // coins et le survol passent par les ressources de la
+    // grille (DynamicResource du sous-template) ; taille,
+    // espacement et bordure sont posés sur chaque bouton.
+    // La signature suit, pour que RefreshPresets reste
+    // cohérent. Rien de construit : reconstruction.
+    private void MajPastillesEnPlace()
+    {
+        if (_presetGrid == null) return;
+        if (_presetGrid.Children.Count == 0 || _sigCompte < 0)
+        {
+            RefreshPresets();
+            return;
+        }
+        double taille = BornesSecurite.TaillePastille(PresetSwatchSize);
+        double espacement = BornesSecurite.EspacementPastille(PresetSwatchSpacing);
+        Brush bordure = PresetSwatchBorderBrush ?? DefaultPresetSwatchBorderBrush;
+        Brush survol = PresetSwatchHoverBorderBrush ?? Media.Brushes.Black;
+        _presetGrid.Resources["ColorPickerPresetCornerRadius"] = PresetSwatchCornerRadius;
+        _presetGrid.Resources["ColorPickerPresetHoverBrush"] = survol;
+        var marge = new Thickness(espacement);
+        foreach (UIElement enfant in _presetGrid.Children)
+        {
+            if (enfant is Controls.Button pastille)
+            {
+                pastille.Width = taille;
+                pastille.Height = taille;
+                pastille.Margin = marge;
+                pastille.BorderBrush = bordure;
+            }
+        }
+        _sigTaille = taille;
+        _sigEspacement = espacement;
+        _sigBordure = bordure;
+        _sigCoin = PresetSwatchCornerRadius;
+        _sigSurvol = survol;
     }
 
     // Bouton « Aucune couleur » (nouveau v56, visible seulement

@@ -330,10 +330,23 @@ public sealed class Tpl09NumericTemplate : ScenarioBase
         n2.Neon = true;
         await ctx.PomperAsync();
         ctx.Verifier(bordure2!.Effect != null, "Numeric restylé : Néon sur la nouvelle bordure");
+        // Badge sur la nouvelle racine (round 4) : la pastille est
+        // attachée dès OnApplyTemplate (AttachBadge), masquée tant
+        // que BadgeText est null — le compte d'enfants ne grandit
+        // donc pas à la pose du texte (l'ancienne assertion
+        // enfants+1 contredisait ce contrat). On prouve présence,
+        // masquage initial, puis affichage avec le texte, sans
+        // doublon.
+        Border? badge2 = racine2.Children.OfType<Border>()
+            .FirstOrDefault(b => b.Child is TextBlock && !ReferenceEquals(b, bordure2));
+        ctx.Verifier(badge2 != null, "Numeric restylé : badge absent de la nouvelle racine");
+        ctx.VerifierEgal(Visibility.Collapsed, badge2!.Visibility, "Numeric restylé : badge visible avant BadgeText");
         int enfants2 = racine2.Children.Count;
         n2.BadgeText = "9";
         await ctx.PomperAsync();
-        ctx.Verifier(racine2.Children.Count == enfants2 + 1, "Numeric restylé : badge attaché à la nouvelle racine");
+        ctx.VerifierEgal(Visibility.Visible, badge2.Visibility, "Numeric restylé : badge attaché à la nouvelle racine");
+        ctx.VerifierEgal("9", (badge2.Child as TextBlock)?.Text ?? "", "Numeric restylé : texte du badge");
+        ctx.VerifierEgal(enfants2, racine2.Children.Count, "Numeric restylé : badge en double sur la racine");
         ctx.Journal("Numeric restylé sans BasedOn : défaut remplacé, code pilote le nouveau template (standard WPF)");
 
         // =============================================================
@@ -643,10 +656,20 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         ctx.Verifier(ValAide.LeverTouche(saisie2, Key.Return, preview: true), "TagBox restylé : Entrée non levée");
         await ctx.PomperAsync();
         ctx.VerifierEgal(2, tb2.Tags!.Count, "TagBox restylé : clavier piloté par le nouveau PART_InputBox");
+        // Badge sur la nouvelle racine (round 4) : même contrat
+        // que Numeric (attaché dès OnApplyTemplate, masqué sans
+        // texte) — présence + affichage prouvés, pas un compte
+        // d'enfants qui grandit.
+        Border? badge2 = racine2.Children.OfType<Border>()
+            .FirstOrDefault(b => b.Child is TextBlock);
+        ctx.Verifier(badge2 != null, "TagBox restylé : badge absent de la nouvelle racine");
+        ctx.VerifierEgal(Visibility.Collapsed, badge2!.Visibility, "TagBox restylé : badge visible avant BadgeText");
         int enfants2 = racine2.Children.Count;
         tb2.BadgeText = "5";
         await ctx.PomperAsync();
-        ctx.Verifier(racine2.Children.Count == enfants2 + 1, "TagBox restylé : badge attaché à la nouvelle racine");
+        ctx.VerifierEgal(Visibility.Visible, badge2.Visibility, "TagBox restylé : badge attaché à la nouvelle racine");
+        ctx.VerifierEgal("5", (badge2.Child as TextBlock)?.Text ?? "", "TagBox restylé : texte du badge");
+        ctx.VerifierEgal(enfants2, racine2.Children.Count, "TagBox restylé : badge en double sur la racine");
         ctx.Journal("TagBox restylé sans BasedOn : défaut remplacé, code pilote le nouveau template (standard WPF)");
 
         // =============================================================

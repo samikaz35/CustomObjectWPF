@@ -32,6 +32,13 @@ public sealed class MainViewModel : ViewModelBase
     private ScenarioBase? _scenarioSelectionne;
     private string _texteScenarioActuel = "Zone de test — choisis un scénario puis « Lancer le sélectionné »";
     private string _texteStatut = "Prêt.";
+    private string _titreFenetre = "StressTest — CustomObjectWPF poussé à bout";
+    private readonly DispatcherTimer _minuterieTitre = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly Stopwatch _chronoScenario = new();
+    private readonly Stopwatch _chronoRun = new();
+    private string _progressionScenario = "";
+    private int _faitsRun;
+    private int _totalRun;
     private double _progressionValeur;
     private double _progressionMaximum = 100;
     private bool _inclureDangereux;
@@ -66,7 +73,14 @@ public sealed class MainViewModel : ViewModelBase
 
         _runner.ScenarioDemarre += SurScenarioDemarre;
         _runner.Progression += SurProgression;
-        _runner.ExecutionTerminee += bilan => TexteStatut = $"Terminé — {bilan}";
+        _runner.ProgressionScenario += SurProgressionScenario;
+        _runner.ExecutionTerminee += bilan =>
+        {
+            TexteStatut = $"Terminé — {bilan}";
+            _minuterieTitre.Stop();
+            TitreFenetre = $"StressTest — terminé ({_chronoRun.Elapsed:mm\\:ss}) — {bilan}";
+        };
+        _minuterieTitre.Tick += (_, _) => RafraichirTitre();
 
         _journal.LigneAjoutee += SurLigneJournal;
 
@@ -151,6 +165,18 @@ public sealed class MainViewModel : ViewModelBase
     {
         get => _texteStatut;
         private set => SetProperty(ref _texteStatut, value);
+    }
+
+    /// <summary>
+    /// Titre de la fenêtre : pendant un run, il montre l'avancement
+    /// (faits/total, scénario en cours, temps écoulé, progression du
+    /// scénario) pour qu'un long scénario ne ressemble pas à un gel
+    /// (demande de Samuel, 2026-12-04).
+    /// </summary>
+    public string TitreFenetre
+    {
+        get => _titreFenetre;
+        private set => SetProperty(ref _titreFenetre, value);
     }
 
     public double ProgressionValeur
@@ -259,6 +285,12 @@ public sealed class MainViewModel : ViewModelBase
         ExecutionEnCours = true;
         ProgressionMaximum = Math.Max(1, liste.Count);
         ProgressionValeur = 0;
+        _faitsRun = 0;
+        _totalRun = liste.Count;
+        _progressionScenario = "";
+        _chronoRun.Restart();
+        _minuterieTitre.Start();
+        RafraichirTitre();
         try
         {
             await _runner.ExecuterListeAsync(liste);
@@ -273,13 +305,39 @@ public sealed class MainViewModel : ViewModelBase
     {
         ScenarioSelectionne = s;
         TexteScenarioActuel = $"{s.Id} — {s.Titre}  [{s.Controle}]";
+        _progressionScenario = "";
+        _chronoScenario.Restart();
+        RafraichirTitre();
         DemandeDefilementScenario?.Invoke(s);
     }
 
     private void SurProgression(int faits, int total, ScenarioBase s)
     {
         ProgressionValeur = faits;
+        _faitsRun = faits;
+        _totalRun = total;
         TexteStatut = $"{faits}/{total} — {s.Id} : {s.StatutTexte}";
+        RafraichirTitre();
+    }
+
+    private void SurProgressionScenario(ScenarioBase s, string message)
+    {
+        _progressionScenario = message;
+        TexteStatut = $"{_faitsRun}/{_totalRun} — {s.Id} : {message}";
+        RafraichirTitre();
+    }
+
+    // Titre vivant : faits/total · scénario · temps du scénario ·
+    // progression signalée par le scénario. Rafraîchi par la
+    // minuterie (500 ms) et à chaque événement du runner ; le
+    // temps qui avance prouve que le harnais vit même quand le
+    // scénario ne signale rien.
+    private void RafraichirTitre()
+    {
+        if (!ExecutionEnCours) return;
+        string id = ScenarioSelectionne?.Id ?? "…";
+        string prog = _progressionScenario.Length > 0 ? $" · {_progressionScenario}" : "";
+        TitreFenetre = $"StressTest — {_faitsRun}/{_totalRun} · {id} · {_chronoScenario.Elapsed:mm\\:ss}{prog}";
     }
 
     // ----- Mode automatique -----

@@ -36,6 +36,14 @@ public sealed class ScenarioRunner
     /// <summary>Levé après chaque scénario : (faits, total, scénario terminé).</summary>
     public event Action<int, int, ScenarioBase>? Progression;
 
+    /// <summary>
+    /// Levé quand le scénario en cours signale une progression
+    /// (ContexteScenario.Progression) : (scénario, message). Sert au
+    /// titre de fenêtre vivant — un long scénario montre qu'il
+    /// travaille au lieu d'avoir l'air gelé.
+    /// </summary>
+    public event Action<ScenarioBase, string>? ProgressionScenario;
+
     /// <summary>Levé à la fin d'une liste, avec le bilan (« OK : 90 · Crash : 2 »).</summary>
     public event Action<string>? ExecutionTerminee;
 
@@ -130,7 +138,8 @@ public sealed class ScenarioRunner
         await PomperAsync();
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(annulationGlobale);
-        var ctx = new ContexteScenario(zone, _journal.Journaliser, cts.Token);
+        var ctx = new ContexteScenario(zone, _journal.Journaliser, cts.Token,
+            message => ProgressionScenario?.Invoke(s, message));
         long memoireAvant = ctx.Memoire();
         var sw = Stopwatch.StartNew();
         string detail = "";

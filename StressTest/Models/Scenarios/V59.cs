@@ -1510,7 +1510,7 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         "remplace la reconstruction en code v56), fond du bandeau au survol, direction Up. Rating : 5 icônes " +
         "générées dans PART_StarsPanel, Value 3, Maximum=1000000 plafonné à 100 (v59), clic -> valeur. " +
         "Pagination : boutons générés dans PART_ButtonsPanel, clic page 3, MaxVisiblePages/TotalPages géants " +
-        "bornés (<= 102 boutons, v59). Segmented : 3 segments générés, clic sélectionne, ItemsSource qui lève " +
+        "bornés (100 numéros + « … » + navigation, v59). Segmented : 3 segments générés, clic sélectionne, ItemsSource qui lève " +
         "absorbé (v59), plafond 100 items, ImageSize=+Infini sans crash, DisplayMemberPath sur getter qui lève " +
         "absorbé. Restylage : Style consommateur SANS BasedOn sur Rating remplace tout le défaut (comportement " +
         "WPF standard, lot 1 §8.1) : le panneau hôte du nouveau template reçoit les icônes ; style sans parties " +
@@ -1686,8 +1686,22 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         pages.MaxVisiblePages = int.MaxValue;
         await ctx.PomperAsync();
         ctx.VerifierEgal(100, pages.MaxVisiblePages, "Pagination MaxVisiblePages géant : plafonné à 100 (v59)");
-        ctx.Verifier(boutons.Children.Count <= 104,
-            $"Pagination géante : {boutons.Children.Count} boutons, attendu <= 104 (100 numéros + navigation)");
+        // Compte structurel (round 4) : MaxVisiblePages borne les
+        // NUMÉROS (100), les « … » ne comptent pas (contrat
+        // documenté sur la propriété) et sont des boutons
+        // désactivés en plus — 105 boutons observés au round 3 =
+        // 100 numéros + 1 « … » + 4 navigation, conforme. On
+        // compte chaque famille : numéros == 100, « … » <= 2,
+        // total <= 106.
+        int numeros = boutons.Children.OfType<Button>()
+            .Count(b => int.TryParse(b.Content as string, out _));
+        int ellipses = boutons.Children.OfType<Button>()
+            .Count(b => (b.Content as string) == "…");
+        ctx.VerifierEgal(100, numeros, "Pagination géante : numéros affichés (plafond MaxVisiblePages)");
+        ctx.Verifier(ellipses <= 2,
+            $"Pagination géante : {ellipses} boutons « … », attendu <= 2");
+        ctx.Verifier(boutons.Children.Count <= 106,
+            $"Pagination géante : {boutons.Children.Count} boutons, attendu <= 106 (100 numéros + 2 « … » + 4 navigation)");
         pages.TotalPages = 10;
         pages.MaxVisiblePages = 5;
         ctx.Journal("Pagination : parité template XAML OK (panneau hôte, clic, plafonds).");

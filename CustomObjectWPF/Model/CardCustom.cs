@@ -5,6 +5,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -389,6 +391,15 @@ public class CardCustom : ContentControl
     // désactivé + flou).
     private Border? _glowBorder;
 
+    // Accessibilité (v59 round 4, HORM-05) : ContentControl ne
+    // fournit aucun peer (UIElement.OnCreateAutomationPeer rend
+    // null, FrameworkElement ne le surcharge pas) — sans ce
+    // surcharge, la carte est invisible pour un lecteur d'écran
+    // (ses enfants restent atteignables, mais le regroupement et
+    // le titre sont perdus). Même patron que ExpanderCustom.
+    /// <summary>OnCreateAutomationPeer().</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new CardCustomAutomationPeer(this);
+
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
@@ -452,4 +463,33 @@ public class CardCustom : ContentControl
 
     #endregion
 
+}
+
+/// <summary>
+/// Peer UIA de CardCustom (v59 round 4, HORM-05) : la carte est
+/// un groupe nommé par son Title quand il est posé — un lecteur
+/// d'écran annonce « Options, groupe » au lieu de traverser la
+/// carte sans la voir. Les enfants ne sont pas filtrés
+/// (FrameworkElementAutomationPeer les expose tels quels).
+/// </summary>
+public class CardCustomAutomationPeer : FrameworkElementAutomationPeer
+{
+    /// <summary>Crée le peer pour la carte donnée.</summary>
+    public CardCustomAutomationPeer(CardCustom owner) : base(owner) { }
+
+    private CardCustom Controle => (CardCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(CardCustom);
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        string nom = base.GetNameCore();
+        if (!string.IsNullOrEmpty(nom)) return nom;
+        return Controle.Title ?? string.Empty;
+    }
 }

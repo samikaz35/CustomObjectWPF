@@ -803,6 +803,23 @@ public sealed class PerfRedimensionnement : ScenarioBase
             ctx.Verifier(fenetre.IsVisible, "La fenêtre de test ne s'est pas affichée");
             ctx.Journal($"Taille initiale réelle : {fenetre.ActualWidth:0}×{fenetre.ActualHeight:0}");
 
+            // Référence auto-calibrée (2026-12-04, round 3) :
+            // la taille réelle obtenue pour 1600×1200 dépend
+            // du plafond que Windows applique (round 3 :
+            // 1100 réels alors que WorkArea donnait 992 — la
+            // formule WorkArea ne prédit pas le plafond
+            // réel). On mesure donc le plafond une fois, avant
+            // la tempête : la même demande doit redonner la
+            // même taille réelle à la fin, ce qui prouve que
+            // le dernier layout a suivi, sans prédire l'OS.
+            fenetre.Width = 1600;
+            fenetre.Height = 1200;
+            await ctx.PomperAsync();
+            fenetre.UpdateLayout();
+            double largeurReference = fenetre.ActualWidth;
+            double hauteurReference = fenetre.ActualHeight;
+            ctx.Journal($"Plafond OS mesuré pour 1600×1200 : {largeurReference:0}×{hauteurReference:0}");
+
             await ctx.ChronometrerAsync("200 redimensionnements", async () =>
             {
                 for (int i = 0; i < 200; i++)
@@ -820,17 +837,13 @@ public sealed class PerfRedimensionnement : ScenarioBase
                 fenetre.UpdateLayout();
             });
 
-            // Hauteur atteignable : Windows plafonne une fenêtre à la
-            // zone de travail (Top=40 + 1200 dépasse l'écran de
-            // Samuel : 1100 obtenus au round 2). Le scénario prouve
-            // que le layout suit la taille réelle, pas le plafond OS.
-            double hauteurAtteignable = Math.Min(1200,
-                SystemParameters.WorkArea.Height - (fenetre.Top - SystemParameters.WorkArea.Top));
-            ctx.Journal($"Taille finale réelle : {fenetre.ActualWidth:0}×{fenetre.ActualHeight:0} (demandé 1600×1200, hauteur atteignable {hauteurAtteignable:0})");
-            ctx.Verifier(Math.Abs(fenetre.ActualWidth - 1600) <= 8,
-                $"ActualWidth final {fenetre.ActualWidth:0} ≠ 1600 (±8) : le dernier layout n'a pas suivi");
-            ctx.Verifier(Math.Abs(fenetre.ActualHeight - hauteurAtteignable) <= 8,
-                $"ActualHeight final {fenetre.ActualHeight:0} ≠ hauteur atteignable {hauteurAtteignable:0} (±8) : le dernier layout n'a pas suivi");
+            ctx.Journal($"Taille finale réelle : {fenetre.ActualWidth:0}×{fenetre.ActualHeight:0} (demandé 1600×1200, plafond OS mesuré {largeurReference:0}×{hauteurReference:0})");
+            ctx.Verifier(Math.Abs(fenetre.ActualWidth - largeurReference) <= 8,
+                $"ActualWidth final {fenetre.ActualWidth:0} ≠ plafond mesuré {largeurReference:0} (±8) : le dernier layout n'a pas suivi");
+            ctx.Verifier(Math.Abs(fenetre.ActualHeight - hauteurReference) <= 8,
+                $"ActualHeight final {fenetre.ActualHeight:0} ≠ plafond mesuré {hauteurReference:0} (±8) : le dernier layout n'a pas suivi");
+            ctx.Verifier(fenetre.ActualHeight > 600,
+                $"ActualHeight final {fenetre.ActualHeight:0} : la fenêtre est restée sur la petite taille (150) au lieu de la grande");
             ctx.VerifierEgal(100, panneau.Children.Count, "Contrôles survivants après la tempête");
         }
         finally

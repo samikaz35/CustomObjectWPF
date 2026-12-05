@@ -618,6 +618,12 @@ public class DatePickerCustom : Control
     #region Champs
 
     private Controls.TextBox? _dateTextBox;
+    // Garde anti-commit fantôme (v59 round 4, VAL-11) : le texte
+    // n'est commité que s'il a été modifié par l'utilisateur.
+    // _synchronisationTexte distingue les poses de SyncText des
+    // frappes ; _texteModifie dit si un commit a lieu d'être.
+    private bool _texteModifie;
+    private bool _synchronisationTexte;
     private Controls.Button? _calendarButton;
     private Popup? _calendarPopup;
     private bool _rendreFocusALaFermeture;
@@ -821,21 +827,30 @@ public class DatePickerCustom : Control
     {
         if (_dateTextBox == null) return;
         string format = string.IsNullOrEmpty(DateFormat) ? "dd/MM/yyyy" : DateFormat;
-        if (!SelectedDate.HasValue)
+        _synchronisationTexte = true;
+        try
         {
-            _dateTextBox.Text = string.Empty;
+            if (!SelectedDate.HasValue)
+            {
+                _dateTextBox.Text = string.Empty;
+            }
+            else
+            {
+                try
+                {
+                    _dateTextBox.Text = SelectedDate.Value.ToString(format, CultureInfo.InvariantCulture);
+                }
+                catch (FormatException)
+                {
+                    _dateTextBox.Text = SelectedDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+                }
+            }
         }
-        else
+        finally
         {
-            try
-            {
-                _dateTextBox.Text = SelectedDate.Value.ToString(format, CultureInfo.InvariantCulture);
-            }
-            catch (FormatException)
-            {
-                _dateTextBox.Text = SelectedDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-            }
+            _synchronisationTexte = false;
         }
+        _texteModifie = false;
         RefreshWatermark();
     }
 
@@ -1244,6 +1259,20 @@ public class DatePickerCustom : Control
     private void CommitText()
     {
         if (_dateTextBox == null) return;
+        // Texte non modifié : aucun commit (v59 round 4, VAL-11).
+        // Ouvrir le calendrier déplace le focus dans le calendrier
+        // (PERSO-09) ; le LostFocus du champ commitait alors le
+        // texte affiché, relu à minuit (.Date) : un SelectedDate
+        // posé avec une heure (DateTime.MaxValue) perdait son
+        // heure sans aucun choix de l'utilisateur, avec un
+        // SelectedDateChanged parasite. Un texte intact se
+        // reformate, il ne se commite pas ; le contrat C15 (.Date)
+        // ne s'applique qu'à une frappe réelle.
+        if (!_texteModifie)
+        {
+            SyncText();
+            return;
+        }
         // DisplayDate suit via OnSelectedDateChanged (v56, suivi
         // centralisé) : taper une date d'un autre mois déplace le
         // mois affiché ; un simple passage dans le champ sans
@@ -1288,6 +1317,7 @@ public class DatePickerCustom : Control
     // dès qu'on efface tout, sans attendre de quitter le champ).
     private void OnTextBoxTextChanged(object sender, TextChangedEventArgs e)
     {
+        if (!_synchronisationTexte) _texteModifie = true;
         RefreshWatermark();
     }
 

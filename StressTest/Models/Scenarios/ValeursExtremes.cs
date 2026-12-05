@@ -247,10 +247,28 @@ public sealed class ValSliderBornes : ScenarioBase
         ctx.Journal($"LargeChange relu : {slider.LargeChange}");
         PoseRejetable("TickFrequency=-1", () => slider.TickFrequency = -1);
         ctx.Journal($"TickFrequency relu : {slider.TickFrequency}");
-        Exiger(slider.SmallChange > 0 && ValAide.Fini(slider.SmallChange),
-            $"SmallChange relu {slider.SmallChange} : doit rester fini > 0");
-        Exiger(slider.LargeChange > 0 && ValAide.Fini(slider.LargeChange),
-            $"LargeChange relu {slider.LargeChange} : doit rester fini > 0");
+        // Contrat de base (round 4, parité RangeBase prouvée au
+        // journal round 3) : SmallChange/LargeChange = 0 sont
+        // ACCEPTÉS (flèches inertes), les négatifs sont rejetés
+        // (ArgumentException, voir PoseRejetable ci-dessus). La
+        // librairie n'a jamais promis une coercition > 0 ; on
+        // exige fini >= 0, puis on prouve le comportement : pas
+        // 0 = flèche inerte, pas restauré = flèche active.
+        Exiger(slider.SmallChange >= 0 && ValAide.Fini(slider.SmallChange),
+            $"SmallChange relu {slider.SmallChange} : doit rester fini >= 0 (0 accepté, base WPF)");
+        Exiger(slider.LargeChange >= 0 && ValAide.Fini(slider.LargeChange),
+            $"LargeChange relu {slider.LargeChange} : doit rester fini >= 0 (0 accepté, base WPF)");
+        slider.Value = 0;
+        ValAide.LeverTouche(slider, Key.Right);
+        await ctx.PomperAsync();
+        Exiger(slider.Value == 0,
+            $"SmallChange=0 : flèche droite a bougé Value à {slider.Value}, attendu inerte (0)");
+        slider.SmallChange = 5;
+        slider.LargeChange = 10;
+        ValAide.LeverTouche(slider, Key.Right);
+        await ctx.PomperAsync();
+        Exiger(slider.Value == 5,
+            $"SmallChange=5 restauré : flèche droite → Value {slider.Value}, attendu 5");
 
         // Snap avec TickFrequency 0 et Ticks contenant NaN.
         slider.TickFrequency = 0;
@@ -2696,6 +2714,20 @@ public sealed class ValColorPickerCycles : ScenarioBase
         "sans ColorConfirmed) ou fermeture (confirmation avec anciennes/nouvelles " +
         "valeurs), IsEmpty coercé sans AllowEmpty, pose de couleur pendant l'état " +
         "vide, Échap après IsEmpty, événements ouverts/fermés comptés.";
+
+    // Seuil recalibré (2026-12-04, round 3) : mesuré
+    // 6 286 ms en Release. Le scénario compte 20 cycles ×
+    // 3 pompes (ouverture, pose, Échap/fermeture) + les
+    // sections AllowEmpty/alpha, soit ~75 étapes pompées.
+    // Au round 3, chaque ligne de journal coûtait ~180 ms
+    // (re-pose complète du journal de 200 Ko, artefact du
+    // harnais retiré par l'ajout incrémental librairie) :
+    // ~3 200 ms du total. Estimation post-correctif :
+    // ~2 400 ms (60 pompes + layouts de popup). Seuil
+    // 3 500 ms ; un vrai ralentissement des cycles
+    // (reconstruction de pastilles par ouverture, par
+    // exemple) le dépasserait encore.
+    public override long SeuilLentMs => 3500;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {

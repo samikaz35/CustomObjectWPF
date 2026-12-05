@@ -952,6 +952,15 @@ public class RatingCustom : Control
     // porte aussi l'effet néon de son icône (RA8.1, voir
     // RefreshNeon) : _cells les garde pour le réappliquer.
     private readonly List<Grid> _cells = new();
+    // Dernière fraction posée par icône (optimisation
+    // 2026-12-04, MAX-06/HORM-11) : à contexte égal, une icône
+    // dont la fraction ne change pas ne reçoit aucune pose —
+    // avant, chaque icône de la plage recevait 7 poses DP
+    // (Fill×2, Clip, Stroke×2, StrokeThickness×2) par cycle,
+    // soit ~230 poses/cycle à Maximum=100 pour ~34 fractions
+    // réellement changées.
+    private double[]? _fractionsIcones;
+
     // Dernier contexte de RefreshIcons (optimisation incrémentale).
     private (Brush Rempli, Brush Vide, Brush Survol, Brush? Contour, double Epaisseur, double Taille, bool Apercu, double Affiche, int Nombre)? _dernierContexteIcones;
 
@@ -1215,6 +1224,7 @@ public class RatingCustom : Control
         if (memeForme)
         {
             _dernierContexteIcones = null;
+            _fractionsIcones = null;
             Geometry geometrie = BuildShapeGeometry(IconShape, size);
             while (_cells.Count > count)
             {
@@ -1241,6 +1251,7 @@ public class RatingCustom : Control
         _starsPanel.Children.Clear();
         _cells.Clear();
         _dernierContexteIcones = null;
+        _fractionsIcones = null;
         _emptyPaths.Clear();
         _filledPaths.Clear();
         _filledClips.Clear();
@@ -1321,7 +1332,17 @@ public class RatingCustom : Control
             debut = Math.Max(0, (int)Math.Floor(Math.Min(ancien, display)));
             fin = Math.Min(_filledPaths.Count - 1, (int)Math.Ceiling(Math.Max(ancien, display)));
         }
+        double ancienAffiche = memeContexte ? _dernierContexteIcones!.Value.Affiche : double.NaN;
         _dernierContexteIcones = (filledBrush, emptyBrush, hoverBrush, contour, epaisseurContour, size, preview, display, _filledPaths.Count);
+
+        // Rien à redessiner : même contexte, même valeur affichée.
+        if (memeContexte && display == ancienAffiche) return;
+
+        if (_fractionsIcones == null || _fractionsIcones.Length != _filledPaths.Count)
+        {
+            _fractionsIcones = new double[_filledPaths.Count];
+            Array.Fill(_fractionsIcones, double.NaN);
+        }
 
         for (int i = debut; i <= fin; i++)
         {
@@ -1329,13 +1350,25 @@ public class RatingCustom : Control
             // moitié, 0 = vide. (Value = 3,5 : icônes 0-2 pleines,
             // icône 3 à moitié, icône 4 vide.)
             double fraction = Math.Max(0, Math.Min(1, display - i));
-            _emptyPaths[i].Fill = emptyBrush;
-            _filledPaths[i].Fill = preview ? hoverBrush : filledBrush;
-            _filledClips[i].Rect = new Rect(0, 0, size * fraction, size);
-            _emptyPaths[i].Stroke = contour;
-            _emptyPaths[i].StrokeThickness = epaisseurContour;
-            _filledPaths[i].Stroke = contour;
-            _filledPaths[i].StrokeThickness = epaisseurContour;
+            if (memeContexte)
+            {
+                // Contexte égal : pinceaux et contour sont déjà
+                // posés ; seule la découpe suit la fraction, et
+                // seulement si elle change (1 pose au lieu de 7).
+                if (_fractionsIcones[i] == fraction) continue;
+                _filledClips[i].Rect = new Rect(0, 0, size * fraction, size);
+            }
+            else
+            {
+                _emptyPaths[i].Fill = emptyBrush;
+                _filledPaths[i].Fill = preview ? hoverBrush : filledBrush;
+                _filledClips[i].Rect = new Rect(0, 0, size * fraction, size);
+                _emptyPaths[i].Stroke = contour;
+                _emptyPaths[i].StrokeThickness = epaisseurContour;
+                _filledPaths[i].Stroke = contour;
+                _filledPaths[i].StrokeThickness = epaisseurContour;
+            }
+            _fractionsIcones[i] = fraction;
         }
     }
 

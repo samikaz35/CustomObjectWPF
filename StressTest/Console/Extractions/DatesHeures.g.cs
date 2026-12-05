@@ -1,17 +1,17 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de DatePickerCustom.cs:906 le 2026-12-04 — adaptations : DP DateFormat et CurrentCulture -> paramètres ; le try/catch FormatException v57 (C4, format invalide -> analyse libre) est dans le corps verbatim.
-// Extrait de DatePickerCustom.cs:820 le 2026-12-04 — adaptations : corps de SyncText : affectations du champ -> retours ; RefreshWatermark (affichage) retiré ; le try/catch FormatException v57 (C4, repli dd/MM/yyyy) est conservé tel quel.
-// Extrait de DatePickerCustom.cs:1244 le 2026-12-04 — adaptations : corps de CommitText : SetCurrentValue(SelectedDate, date.Date) -> retour de date.Date (v57 C15 : l'heure tapée est abandonnée, SelectedDate reste à minuit) ; SyncText() final (reformatage) -> retour de la date actuelle (frappe invalide jetée).
-// Extrait de TimePickerCustom.cs:932 le 2026-12-04 — adaptations : verbatim sauf visibilité (modulo 24 h de l'affichage et des pas, v57 C14).
-// Extrait de TimePickerCustom.cs:941 le 2026-12-04 — adaptations : verbatim sauf visibilité (heure du jour [00:00, 24:00), v57 C10).
-// Extrait de TimePickerCustom.cs:1071 le 2026-12-04 — adaptations : verbatim sauf visibilité (saisies « 14h30 », « 9h05 », « 14h », « 14h30s05 », v57 C11b).
-// Extrait de TimePickerCustom.cs:1005 le 2026-12-04 — adaptations : DP TimeFormat et CurrentCulture -> paramètres ; la chaîne v57 (formats exacts protégés, heure française, TimeSpan.TryParse rejeté hors journée sans secours libre, analyse libre) est dans le corps verbatim, helpers extraits ci-dessus.
-// Extrait de TimePickerCustom.cs:901 le 2026-12-04 — adaptations : corps de SyncText : affectations -> retours ; l'affichage modulo DansJournee et le catch élargi v57 (FormatException ou ArgumentOutOfRangeException, C14) sont conservés tels quels.
-// Extrait de TimePickerCustom.cs:1434 le 2026-12-04 — adaptations : corps de CommitText : SetCurrentValue(SelectedTime) -> retour ; SyncText() final -> retour de l'heure actuelle.
-// Extrait de TimePickerCustom.cs:1114 le 2026-12-04 — adaptations : corps de StepHour : SetCurrentValue -> retour ; le départ DansJournee v57 (C14) est conservé.
-// Extrait de TimePickerCustom.cs:1130 le 2026-12-04 — adaptations : corps de StepMinute : DP MinuteStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
-// Extrait de TimePickerCustom.cs:1147 le 2026-12-04 — adaptations : corps de StepSecond : SetCurrentValue -> retour ; départ DansJournee v57 conservé.
-// Extrait de TimePickerCustom.cs:1159 le 2026-12-04 — adaptations : corps de StepMillisecond : DP MillisecondStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
+// Extrait de DatePickerCustom.cs:921 le 2026-12-05 — adaptations : DP DateFormat et CurrentCulture -> paramètres ; le try/catch FormatException v57 (C4, format invalide -> analyse libre) est dans le corps verbatim.
+// Extrait de DatePickerCustom.cs:826 le 2026-12-05 — adaptations : corps de SyncText : affectations du champ -> retours ; RefreshWatermark (affichage) retiré ; le try/catch FormatException v57 (C4, repli dd/MM/yyyy) est conservé tel quel.
+// Extrait de DatePickerCustom.cs:1259 le 2026-12-05 — adaptations : corps de CommitText : SetCurrentValue(SelectedDate, date.Date) -> retour de date.Date (v57 C15 : l'heure tapée est abandonnée, SelectedDate reste à minuit) ; SyncText() final (reformatage) -> retour de la date actuelle (frappe invalide jetée).
+// Extrait de TimePickerCustom.cs:947 le 2026-12-05 — adaptations : verbatim sauf visibilité (modulo 24 h de l'affichage et des pas, v57 C14).
+// Extrait de TimePickerCustom.cs:956 le 2026-12-05 — adaptations : verbatim sauf visibilité (heure du jour [00:00, 24:00), v57 C10).
+// Extrait de TimePickerCustom.cs:1086 le 2026-12-05 — adaptations : verbatim sauf visibilité (saisies « 14h30 », « 9h05 », « 14h », « 14h30s05 », v57 C11b).
+// Extrait de TimePickerCustom.cs:1020 le 2026-12-05 — adaptations : DP TimeFormat et CurrentCulture -> paramètres ; la chaîne v57 (formats exacts protégés, heure française, TimeSpan.TryParse rejeté hors journée sans secours libre, analyse libre) est dans le corps verbatim, helpers extraits ci-dessus.
+// Extrait de TimePickerCustom.cs:907 le 2026-12-05 — adaptations : corps de SyncText : affectations -> retours ; l'affichage modulo DansJournee et le catch élargi v57 (FormatException ou ArgumentOutOfRangeException, C14) sont conservés tels quels.
+// Extrait de TimePickerCustom.cs:1449 le 2026-12-05 — adaptations : corps de CommitText : SetCurrentValue(SelectedTime) -> retour ; SyncText() final -> retour de l'heure actuelle.
+// Extrait de TimePickerCustom.cs:1129 le 2026-12-05 — adaptations : corps de StepHour : SetCurrentValue -> retour ; le départ DansJournee v57 (C14) est conservé.
+// Extrait de TimePickerCustom.cs:1145 le 2026-12-05 — adaptations : corps de StepMinute : DP MinuteStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
+// Extrait de TimePickerCustom.cs:1162 le 2026-12-05 — adaptations : corps de StepSecond : SetCurrentValue -> retour ; départ DansJournee v57 conservé.
+// Extrait de TimePickerCustom.cs:1174 le 2026-12-05 — adaptations : corps de StepMillisecond : DP MillisecondStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
 
 #nullable enable
 
@@ -54,25 +54,34 @@ public static class DateExtrait
     public static string FormaterDate(DateTime? selectedDate, string? dateFormat)
     {
                 string format = string.IsNullOrEmpty(dateFormat) ? "dd/MM/yyyy" : dateFormat;
-        if (!selectedDate.HasValue)
-        {
-            return string.Empty;
-        }
-        else
-        {
-            try
+                    if (!selectedDate.HasValue)
             {
-                return selectedDate.Value.ToString(format, CultureInfo.InvariantCulture);
+                return string.Empty;
             }
-            catch (FormatException)
+            else
             {
-                return selectedDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
-            }
-        }
+                try
+                {
+                    return selectedDate.Value.ToString(format, CultureInfo.InvariantCulture);
                 }
+                catch (FormatException)
+                {
+                    return selectedDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+                }
+            }
+                        }
     public static DateTime? CommitDate(string? texte, DateTime? actuelle, string? dateFormat, CultureInfo cultureActuelle)
     {
-                // DisplayDate suit via OnSelectedDateChanged (v56, suivi
+                // Texte non modifié : aucun commit (v59 round 4, VAL-11).
+        // Ouvrir le calendrier déplace le focus dans le calendrier
+        // (PERSO-09) ; le LostFocus du champ commitait alors le
+        // texte affiché, relu à minuit (.Date) : un SelectedDate
+        // posé avec une heure (DateTime.MaxValue) perdait son
+        // heure sans aucun choix de l'utilisateur, avec un
+        // SelectedDateChanged parasite. Un texte intact se
+        // reformate, il ne se commite pas ; le contrat C15 (.Date)
+        // ne s'applique qu'à une frappe réelle.
+        // DisplayDate suit via OnSelectedDateChanged (v56, suivi
         // centralisé) : taper une date d'un autre mois déplace le
         // mois affiché ; un simple passage dans le champ sans
         // changement ne déclenche aucun callback (valeur identique)
@@ -189,26 +198,29 @@ public static class HeureExtrait
     public static string FormaterHeure(TimeSpan? selectedTime, string? timeFormat)
     {
                 string format = string.IsNullOrEmpty(timeFormat) ? "HH:mm" : timeFormat;
-        if (selectedTime.HasValue)
-        {
-            DateTime affichage = DateTime.Today.Add(DansJournee(selectedTime.Value));
-            try
+                    if (selectedTime.HasValue)
             {
-                return affichage.ToString(format, CultureInfo.InvariantCulture);
-            }
-            catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException)
-            {
-                return affichage.ToString("HH:mm", CultureInfo.InvariantCulture);
-            }
-        }
-        else
-        {
-            return string.Empty;
-        }
+                DateTime affichage = DateTime.Today.Add(DansJournee(selectedTime.Value));
+                try
+                {
+                    return affichage.ToString(format, CultureInfo.InvariantCulture);
                 }
+                catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException)
+                {
+                    return affichage.ToString("HH:mm", CultureInfo.InvariantCulture);
+                }
+            }
+            else
+            {
+                return string.Empty;
+            }
+                        }
     public static TimeSpan? CommitHeure(string? texte, TimeSpan? actuelle, string? timeFormat, CultureInfo cultureActuelle)
     {
-                if (string.IsNullOrWhiteSpace(texte))
+                // Texte non modifié : aucun commit (v59 round 4, RA5.8
+        // avec DatePickerCustom VAL-11) — le texte intact se
+        // reformate, il ne réécrit pas SelectedTime.
+        if (string.IsNullOrWhiteSpace(texte))
         {
             return null;
         }

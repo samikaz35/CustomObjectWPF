@@ -723,6 +723,12 @@ public class TimePickerCustom : Control
     #region Champs
 
     private Controls.TextBox? _timeTextBox;
+    // Garde anti-commit fantôme (v59 round 4, RA5.8 avec
+    // DatePickerCustom VAL-11) : sans elle, quitter le champ
+    // commitait le texte affiché — un SelectedTime 23:59:59
+    // affiché « 23:59 » revenait 23:59:00 sans frappe.
+    private bool _texteModifie;
+    private bool _synchronisationTexte;
     private Controls.Button? _clockButton;
     private Popup? _timePopup;
     private Controls.TextBlock? _watermark;
@@ -902,22 +908,31 @@ public class TimePickerCustom : Control
     {
         if (_timeTextBox == null) return;
         string format = string.IsNullOrEmpty(TimeFormat) ? "HH:mm" : TimeFormat;
-        if (SelectedTime.HasValue)
+        _synchronisationTexte = true;
+        try
         {
-            DateTime affichage = DateTime.Today.Add(DansJournee(SelectedTime.Value));
-            try
+            if (SelectedTime.HasValue)
             {
-                _timeTextBox.Text = affichage.ToString(format, CultureInfo.InvariantCulture);
+                DateTime affichage = DateTime.Today.Add(DansJournee(SelectedTime.Value));
+                try
+                {
+                    _timeTextBox.Text = affichage.ToString(format, CultureInfo.InvariantCulture);
+                }
+                catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException)
+                {
+                    _timeTextBox.Text = affichage.ToString("HH:mm", CultureInfo.InvariantCulture);
+                }
             }
-            catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException)
+            else
             {
-                _timeTextBox.Text = affichage.ToString("HH:mm", CultureInfo.InvariantCulture);
+                _timeTextBox.Text = string.Empty;
             }
         }
-        else
+        finally
         {
-            _timeTextBox.Text = string.Empty;
+            _synchronisationTexte = false;
         }
+        _texteModifie = false;
         RefreshWatermark();
     }
 
@@ -1434,6 +1449,14 @@ public class TimePickerCustom : Control
     private void CommitText()
     {
         if (_timeTextBox == null) return;
+        // Texte non modifié : aucun commit (v59 round 4, RA5.8
+        // avec DatePickerCustom VAL-11) — le texte intact se
+        // reformate, il ne réécrit pas SelectedTime.
+        if (!_texteModifie)
+        {
+            SyncText();
+            return;
+        }
         if (string.IsNullOrWhiteSpace(_timeTextBox.Text))
         {
             SetCurrentValue(SelectedTimeProperty, null);
@@ -1482,6 +1505,7 @@ public class TimePickerCustom : Control
     // dès qu'on efface tout, sans attendre de quitter le champ).
     private void OnTextBoxTextChanged(object sender, TextChangedEventArgs e)
     {
+        if (!_synchronisationTexte) _texteModifie = true;
         RefreshWatermark();
     }
 

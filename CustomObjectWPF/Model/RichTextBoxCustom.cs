@@ -1282,6 +1282,14 @@ public class RichTextBoxCustom : Control
     // TextChanged se redéclenche — sans ce flag, ça se recopierait
     // en boucle (voir PasswordBoxCustom).
     private bool _isSyncing;
+    // Le document interne est le « texte brut » posé par
+    // SyncTextToInner (1 paragraphe, 1 Run) et n'a subi
+    // aucune édition ni mise en forme depuis : une pose
+    // externe qui ne fait qu'ajouter à la fin peut alors
+    // étendre le Run au lieu de reconstruire le document
+    // (2026-12-04, round 3). Retombé à toute édition
+    // interne et à toute pose de Document étranger.
+    private bool _documentTexteBrut;
 
     // --- Barre d'outils (lot 2) ---
     private bool _barreBranchee; // parties de la barre du template courant câblées (lot 5F)
@@ -1604,6 +1612,9 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private void AppliquerTexteDepuisDocument(FlowDocument? doc)
     {
+        // Document étranger posé de l'extérieur : plus le
+        // texte brut de SyncTextToInner (2026-12-04).
+        _documentTexteBrut = false;
         if (_editionEnCours)
         {
             _editionEnCours = false;
@@ -1753,6 +1764,60 @@ public class RichTextBoxCustom : Control
     private static string NormaliserRetoursLigne(string texte)
         => texte.Replace("\r\n", "\n").Replace("\r", "\n");
 
+    // Comparaison sans allocation, insensible aux retours de
+    // ligne (2026-12-04, round 3) : même sémantique que
+    // NormaliserRetoursLigne des deux côtés (\r\n, \n et \r
+    // comptent pour un retour), sans créer les deux copies
+    // normalisées — 200 Ko chacune sur un journal affiché,
+    // à chaque pose de Text.
+    private static bool TextesEgauxARetoursPres(string a, string b)
+    {
+        int i = 0, j = 0;
+        while (i < a.Length && j < b.Length)
+        {
+            char ca = a[i], cb = b[j];
+            bool retourA = ca == '\r' || ca == '\n';
+            bool retourB = cb == '\r' || cb == '\n';
+            if (retourA && retourB)
+            {
+                i += ca == '\r' && i + 1 < a.Length && a[i + 1] == '\n' ? 2 : 1;
+                j += cb == '\r' && j + 1 < b.Length && b[j + 1] == '\n' ? 2 : 1;
+                continue;
+            }
+            if (ca != cb) return false;
+            i++; j++;
+        }
+        return i == a.Length && j == b.Length;
+    }
+
+    // Suffixe d'ajout (2026-12-04, round 3) : si « nouveau »
+    // prolonge « ancien » (à retours de ligne près), rend le
+    // suffixe brut de « nouveau » après le préfixe commun.
+    // Sert au chemin d'ajout incrémental de SyncTextToInner.
+    private static bool EssayerSuffixeAjout(string ancien, string nouveau, out string suffixe)
+    {
+        suffixe = string.Empty;
+        if (ancien.Length == 0) return false;
+        int i = 0, j = 0;
+        while (i < ancien.Length && j < nouveau.Length)
+        {
+            char ca = ancien[i], cb = nouveau[j];
+            bool retourA = ca == '\r' || ca == '\n';
+            bool retourB = cb == '\r' || cb == '\n';
+            if (retourA && retourB)
+            {
+                i += ca == '\r' && i + 1 < ancien.Length && ancien[i + 1] == '\n' ? 2 : 1;
+                j += cb == '\r' && j + 1 < nouveau.Length && nouveau[j + 1] == '\n' ? 2 : 1;
+                continue;
+            }
+            if (ca != cb) return false;
+            i++; j++;
+        }
+        if (i != ancien.Length || j >= nouveau.Length) return false;
+        suffixe = nouveau[j..];
+        return suffixe.Length > 0;
+    }
+
     // Texte brut d'un document (meme lecture que LireTexteInner,
     // pour un document pas encore pose dans le champ interne).
     private static string LireTexteDocument(FlowDocument? doc)
@@ -1794,7 +1859,7 @@ public class RichTextBoxCustom : Control
         // (allocations) ; la comparaison à retours près ne sert
         // qu'au re-push TwoWay en \n contre \r\n (W10).
         if (actuel == texte
-            || NormaliserRetoursLigne(actuel) == NormaliserRetoursLigne(texte))
+            || TextesEgauxARetoursPres(actuel, texte))
         {
             if (_editionEnCours)
             {
@@ -1814,10 +1879,31 @@ public class RichTextBoxCustom : Control
             _editionEnCours = false;
             _editeurBloc = null;
         }
+        // Ajout incrémental (2026-12-04, round 3) : si le
+        // nouveau texte prolonge l'ancien et que le document
+        // interne est encore le texte brut posé ici, on
+        // étend le Run existant au lieu de remplacer le
+        // document. Remplacer reformatait tout le texte à
+        // chaque pose (journal de 200 Ko : ~180 ms par ligne
+        // au round 3, cause dominante des Lent VAL-*) ;
+        // étendre le Run ne reformate que la queue ajoutée.
+        // Changements assumés sur ce chemin : l'instance
+        // Document est conservée et le curseur n'est plus
+        // réinitialisé par une pose qui ne fait qu'ajouter
+        // à la fin. Dès qu'il existe un historique Undo/Redo
+        // ou une mise en forme, le remplacement complet
+        // ci-dessous s'applique comme avant.
+        if (EssayerAjoutIncremental(texte))
+        {
+            RefreshWatermark();
+            if (MarkdownPreview) RendreApercu();
+            return;
+        }
         _isSyncing = true;
         try
         {
             _innerBox.Document = new FlowDocument(new Paragraph(new Run(texte)));
+            _documentTexteBrut = true;
         }
         finally
         {
@@ -1835,12 +1921,54 @@ public class RichTextBoxCustom : Control
         if (MarkdownPreview) RendreApercu();
     }
 
+    // Ajout incrémental (2026-12-04, round 3) : étend le Run
+    // du document texte brut quand le nouveau Text prolonge
+    // l'ancien. Conditions strictes : document posé par
+    // SyncTextToInner et intact (_documentTexteBrut), forme
+    // 1 paragraphe / 1 Run, aucun historique Undo/Redo
+    // (sinon le contrat « pose externe différente = Undo
+    // perdu » passe par le remplacement complet). L'ajout
+    // se fait IsUndoEnabled=false : il ne crée pas d'unité
+    // Undo, l'historique reste vide comme après un
+    // remplacement de document.
+    private bool EssayerAjoutIncremental(string texte)
+    {
+        if (_innerBox == null || !_documentTexteBrut) return false;
+        if (_innerBox.CanUndo || _innerBox.CanRedo) return false;
+        FlowDocument doc = _innerBox.Document;
+        if (doc.Blocks.Count != 1) return false;
+        if (doc.Blocks.FirstBlock is not Paragraph paragraphe) return false;
+        if (paragraphe.Inlines.Count != 1) return false;
+        if (paragraphe.Inlines.FirstInline is not Run run) return false;
+        if (!EssayerSuffixeAjout(run.Text, texte, out string suffixe)) return false;
+        _isSyncing = true;
+        bool undoActif = _innerBox.IsUndoEnabled;
+        try
+        {
+            _innerBox.IsUndoEnabled = false;
+            run.Text += suffixe;
+        }
+        finally
+        {
+            _innerBox.IsUndoEnabled = undoActif;
+            _isSyncing = false;
+        }
+        // Même instance : OnDocumentChanged ne fait rien, mais
+        // la pose garde le même contrat que le remplacement.
+        SetCurrentValue(DocumentProperty, _innerBox.Document);
+        RefreshCounts();
+        return true;
+    }
+
     private void InnerBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         // Le document a changé : l'ancienne position de recherche ne
         // veut plus rien dire (v53, P9).
         _positionRecherche = -1;
         if (_isSyncing) return;
+        // Édition ou mise en forme par l'utilisateur : le
+        // document n'est plus le texte brut intact (2026-12-04).
+        _documentTexteBrut = false;
 
         // Changement de mise en forme seulement (gras, couleur...) :
         // aucun caractère ajouté ni retiré, le texte est identique.
@@ -1902,7 +2030,7 @@ public class RichTextBoxCustom : Control
         // seul le nombre de caractères suit Text.
         string texteActuel = Text ?? string.Empty;
         if (texteActuel == t
-            || NormaliserRetoursLigne(texteActuel) == NormaliserRetoursLigne(t))
+            || TextesEgauxARetoursPres(texteActuel, t))
         {
             AppliquerCompteursIncremental(ancienTexte, t, anciensMots, e.Changes);
         }
@@ -3242,6 +3370,11 @@ public class RichTextBoxCustom : Control
         _previewBox = GetTemplateChild("PART_PreviewBox") as Controls.RichTextBox;
         _editorGrid = GetTemplateChild("PART_EditorGrid") as Controls.Grid;
         _toolbarBorder = GetTemplateChild("PART_ToolbarBorder") as Controls.Border;
+        if (_toolbarBorder != null)
+        {
+            _toolbarBorder.IsVisibleChanged -= ToolbarBorder_IsVisibleChanged;
+            _toolbarBorder.IsVisibleChanged += ToolbarBorder_IsVisibleChanged;
+        }
         _toolbarPanel = GetTemplateChild("PART_ToolbarPanel") as Controls.StackPanel;
         _hamburgerBtn = GetTemplateChild("PART_HamburgerBtn") as Controls.Button;
         _overflowPopup = GetTemplateChild("PART_OverflowPopup") as Controls.Primitives.Popup;
@@ -3695,6 +3828,21 @@ public class RichTextBoxCustom : Control
             {
                 e.CancelCommand();
             }
+            else if (decision.KeepBitmap && payload.Bitmap != null
+                && PastePolicy.PreferredFormat(decision) == DataFormats.Bitmap)
+            {
+                // Image seule retenue : insertion directe plutôt
+                // que le chemin natif Bitmap -> XamlPackage ->
+                // LoadElement, qui échoue en silence sur le
+                // presse-papiers natif (SEC-23, rounds 1-3 :
+                // image lisible, aucun conteneur inséré, aucune
+                // erreur). Même résultat que le natif (un
+                // InlineUIContainer/Image à la taille DIP de
+                // l'image), un seul bloc d'annulation, politique
+                // inchangée.
+                e.CancelCommand();
+                InsererImageCollee(payload.Bitmap);
+            }
             else if (decision.Action == PasteAction.PasteSanitized)
             {
                 e.DataObject = ConstruireAssaini(payload, decision);
@@ -3949,8 +4097,21 @@ public class RichTextBoxCustom : Control
             }
             if (payload.Bitmap != null)
             {
-                bitmapPixels = (long)payload.Bitmap.PixelWidth
-                    * payload.Bitmap.PixelHeight;
+                // Garde : une BitmapSource illisible (InteropBitmap
+                // dont le HBITMAP a disparu) ne doit pas faire
+                // échouer tout le collage — taille inconnue (-1),
+                // la politique refuse le format (échec fermé par
+                // format, comme les autres lectures).
+                try
+                {
+                    bitmapPixels = (long)payload.Bitmap.PixelWidth
+                        * payload.Bitmap.PixelHeight;
+                }
+                catch (Exception)
+                {
+                    payload.Bitmap = null;
+                    bitmapPixels = -1;
+                }
             }
         }
         long xamlChars = -1;
@@ -4139,6 +4300,33 @@ public class RichTextBoxCustom : Control
     // Objet assaini : seuls les formats retenus sont copiés, rien
     // d'autre ne transite (c'est ce qui ferme les alias XAML et
     // les formats applicatifs inconnus).
+    // Insère l'image collée à la place de la sélection, comme
+    // le ferait le TextEditor de base (InlineUIContainer avec
+    // une Image à la taille DIP naturelle), dans un seul bloc
+    // d'annulation. Le curseur finit après l'image.
+    private void InsererImageCollee(BitmapSource bitmap)
+    {
+        if (_innerBox == null) return;
+        var image = new Controls.Image
+        {
+            Source = bitmap,
+            Width = bitmap.Width,
+            Height = bitmap.Height
+        };
+        _innerBox.BeginChange();
+        try
+        {
+            if (!_innerBox.Selection.IsEmpty)
+                _innerBox.Selection.Text = string.Empty;
+            var conteneur = new InlineUIContainer(image, _innerBox.CaretPosition);
+            _innerBox.CaretPosition = conteneur.ElementEnd;
+        }
+        finally
+        {
+            _innerBox.EndChange();
+        }
+    }
+
     private static DataObject ConstruireAssaini(PastePayload payload, PasteDecision decision)
     {
         var data = new DataObject();
@@ -4482,28 +4670,48 @@ public class RichTextBoxCustom : Control
         if (sender is Controls.Primitives.ToggleButton bouton) _basculeClicRecu = bouton;
     }
 
+    // Bascules UIA en attente par bouton (coalescence,
+    // optimisation 2026-12-04, TXT-10) : chaque Checked/Unchecked
+    // planifiait son propre callback Render — 1 800 callbacks
+    // pour 200 rondes de martelage, chacun appliquant la mise
+    // en forme et levant TextChanged. On compte les bascules en
+    // attente par bouton et on n'exécute que la parité (les
+    // bascules sont des inversions : deux = retour à l'état
+    // initial, aucun rendu intermédiaire n'a lieu entre elles
+    // puisque tout se joue avant le prochain Render). Les
+    // alignements, idempotents, s'appliquent une fois. Le
+    // marqueur de clic réel annule toujours le différé (le
+    // Click a déjà appliqué l'action en synchrone).
+    private readonly Dictionary<Controls.Primitives.ToggleButton, int> _basculesEnAttente = new();
+
     private void Bascule_CheckedUnchecked(object sender, RoutedEventArgs e)
     {
         if (_majBarre || sender is not Controls.Primitives.ToggleButton bouton) return;
+        int enAttente = _basculesEnAttente.TryGetValue(bouton, out int n) ? n + 1 : 1;
+        _basculesEnAttente[bouton] = enAttente;
+        if (enAttente > 1) return;
         Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
         {
+            int compte = _basculesEnAttente.TryGetValue(bouton, out int c) ? c : 0;
+            _basculesEnAttente.Remove(bouton);
             if (ReferenceEquals(_basculeClicRecu, bouton))
             {
                 _basculeClicRecu = null;
                 return;
             }
-            if (bouton == _btnGras) BasculerGras();
-            else if (bouton == _btnItalique) BasculerItalique();
-            else if (bouton == _btnSouligne) BasculerSouligne();
-            else if (bouton == _btnBarre) BasculerBarre();
-            else if (bouton == _btnSurligneur) BasculerSurligneur();
+            bool impair = compte % 2 == 1;
+            if (bouton == _btnGras) { if (impair) BasculerGras(); }
+            else if (bouton == _btnItalique) { if (impair) BasculerItalique(); }
+            else if (bouton == _btnSouligne) { if (impair) BasculerSouligne(); }
+            else if (bouton == _btnBarre) { if (impair) BasculerBarre(); }
+            else if (bouton == _btnSurligneur) { if (impair) BasculerSurligneur(); }
             else if (bouton == _btnAlignGauche) AppliquerAlignement(TextAlignment.Left);
             else if (bouton == _btnAlignCentre) AppliquerAlignement(TextAlignment.Center);
             else if (bouton == _btnAlignDroite) AppliquerAlignement(TextAlignment.Right);
             else if (bouton == _btnAlignJustifie) AppliquerAlignement(TextAlignment.Justify);
-            else if (bouton == _btnPuces) BasculerPuces();
-            else if (bouton == _btnNumeros) BasculerNumeros();
-            else if (bouton == _btnBasculeApercu) MarkdownPreview = !MarkdownPreview;
+            else if (bouton == _btnPuces) { if (impair) BasculerPuces(); }
+            else if (bouton == _btnNumeros) { if (impair) BasculerNumeros(); }
+            else if (bouton == _btnBasculeApercu) { if (impair) MarkdownPreview = !MarkdownPreview; }
         }));
     }
 
@@ -5225,9 +5433,54 @@ public class RichTextBoxCustom : Control
     // mise à jour. Les styles (couleurs partagées) vivent dans
     // AppliquerStylesBarre ; l'activation selon le mode d'affichage
     // dans RefreshEtatModeAffichage.
+    // Rafraîchissement de la barre coalescé (optimisation
+    // 2026-12-04, TXT-08/10) : RefreshBarreOutils est appelée à
+    // chaque frappe (TextChanged + SelectionChanged, soit ~2×
+    // par caractère) et relit ~9 propriétés de sélection. On la
+    // planifie une seule fois par cycle de Dispatcher, à
+    // priorité Render : une rafale de frappes sans pompe ne
+    // paie qu'un seul rafraîchissement, et l'état affiché reste
+    // juste avant le prochain rendu (les lectures après
+    // PomperAsync, priorité Background, voient l'état à jour).
+    private bool _barreRafraichissementPlanifie;
+    // États de barre périmés pendant qu'elle était masquée
+    // (ShowToolbar=false) : recalculés à sa réapparition
+    // (2026-12-04, round 3).
+    private bool _barreSale;
+
+    private void ToolbarBorder_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (_barreSale && _toolbarBorder?.Visibility == Visibility.Visible)
+        {
+            _barreSale = false;
+            RefreshBarreOutils();
+        }
+    }
+
     private void RefreshBarreOutils()
     {
         if (!_barreBranchee || _innerBox == null) return;
+        if (_barreRafraichissementPlanifie) return;
+        _barreRafraichissementPlanifie = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+        {
+            _barreRafraichissementPlanifie = false;
+            RefreshBarreOutilsImmediate();
+        });
+    }
+
+    private void RefreshBarreOutilsImmediate()
+    {
+        if (!_barreBranchee || _innerBox == null) return;
+        // Barre masquée (ShowToolbar=false) : les états sont
+        // recalculés à sa réapparition (IsVisibleChanged) ;
+        // les recalculer à chaque frappe d'un champ sans
+        // barre visible est du travail perdu (2026-12-04).
+        if (_toolbarBorder != null && _toolbarBorder.Visibility != Visibility.Visible)
+        {
+            _barreSale = true;
+            return;
+        }
         _majBarre = true;
         try
         {
@@ -6176,14 +6429,56 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
             if (Controle.BoiteInterneUIA == null)
             {
                 if (Controle.ReadLocalValue(FrameworkElement.StyleProperty)
-                        == DependencyProperty.UnsetValue
-                    && Controle.TryFindResource(typeof(RichTextBoxCustom)) is Style styleImplicite)
-                    Controle.Style = styleImplicite;
+                        == DependencyProperty.UnsetValue)
+                {
+                    // TryFindResource(type) ne sert PAS le style de
+                    // thème Generic.xaml sur un contrôle détaché :
+                    // FindResourceInternal s'arrête à l'app pour une
+                    // recherche de style implicite, et le style de
+                    // thème passe par DefaultStyleKey (sources WPF,
+                    // FrameworkElement.FindResourceInternal) — d'où
+                    // l'échec des correctifs précédents (UIA-08,
+                    // rounds 1-3). Repli déterministe : charger le
+                    // dictionnaire de thème de la librairie et y
+                    // prendre le style, exactement celui que WPF
+                    // appliquerait à la connexion.
+                    Style? styleImplicite =
+                        Controle.TryFindResource(typeof(RichTextBoxCustom)) as Style
+                        ?? StyleThemeLibrairie();
+                    if (styleImplicite != null)
+                        Controle.Style = styleImplicite;
+                }
                 Controle.ApplyTemplate();
             }
             return Controle.BoiteInterneUIA is { } boite
                 ? UIElementAutomationPeer.CreatePeerForElement(boite) as ITextProvider
                 : null;
+        }
+    }
+
+    // Dictionnaire de thème de la librairie, chargé une seule
+    // fois (repli UIA pré-connexion ci-dessus). Le style pris
+    // dans cette copie est celui de Generic.xaml ; ses
+    // StaticResource internes se résolvent dans la copie.
+    private static ResourceDictionary? _dictionnaireTheme;
+
+    private static Style? StyleThemeLibrairie()
+    {
+        try
+        {
+            _dictionnaireTheme ??= new ResourceDictionary
+            {
+                Source = new Uri(
+                    "pack://application:,,,/CustomObjectWPF;component/Themes/Generic.xaml",
+                    UriKind.Absolute)
+            };
+            return _dictionnaireTheme[typeof(RichTextBoxCustom)] as Style;
+        }
+        catch (Exception)
+        {
+            // Échec fermé : sans style résoluble, DocumentRange
+            // lève comme avant (cas documenté du peer).
+            return null;
         }
     }
 

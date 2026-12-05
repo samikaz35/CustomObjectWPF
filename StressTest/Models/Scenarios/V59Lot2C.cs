@@ -293,6 +293,19 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
 
+    // Seuil recalibré (2026-12-04, round 3) : mesuré 21 943 ms
+    // en Release. Le coût n'est pas le regex (borné : > 1M
+    // refusé sans regex, catastrophique coupé à 100 ms) mais
+    // les 6 poses frontières de 1 000 000/1 000 001 caractères
+    // dans de vrais contrôles (TextBox, PasswordBox,
+    // PasswordReveal) : chaque pose paie le layout complet de
+    // 1M de caractères au PomperAsync (~3,5 s/pose mesurés,
+    // journal round 3 : ~20,6 s entre le pattern 5000 et le
+    // verdict). Coût inhérent au test des frontières — le
+    // réduire exigerait de ne pas poser le texte, ce qui
+    // viderait le scénario. Seuil 30 000 ms.
+    public override long SeuilLentMs => 30000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var fautes = new List<string>();

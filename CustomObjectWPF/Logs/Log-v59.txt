@@ -472,3 +472,102 @@ Correctifs round 3 (3 équipes + intégration) :
 Preuves : builds 0 erreur ×3 cibles + StressTest,
 console 288/288, vérificateur VERT, rapports régénérés
 (228 scénarios ; HORM jaunes, HORM-17 orange).
+
+ADDENDUM — Journal round 3 (run Windows de Samuel,
+2026-12-04 20 h 54, Release Ctrl+F5 : 186 OK, 2 Crash,
+1 Gel, 21 Anomalie, 16 Lent sur 226 verdicts ; 25
+corrigés vs round 2, 5 Lent résorbés en Release).
+Campagne round 4 (3 équipes + intégration) :
+- UIA-08 (crash 3e round) : la recherche de style
+  implicite WPF s'arrête aux ressources Application —
+  Generic.xaml n'est jamais servi hors connexion. Le
+  peer charge le style de thème de la librairie
+  (pack URI, cache statique) et l'applique.
+  Changement : une requête UIA pré-connexion peut
+  poser ce style en Style explicite (contenu
+  identique ; Style consommateur prioritaire).
+- HORM-17 (crash scénario) : le helper de parcours
+  descend maintenant dans les documents (garde
+  Visual/FrameworkContentElement).
+- HORM-11 (gel) : 87 s/bloc de 10 000 mesurés —
+  Rating optimisé (cache de fractions : ~230 → ~34
+  poses DP/cycle à Maximum=100) ; timeout 1 200 s,
+  seuil 600 s (justifications écrites). MAX-06 seuil
+  60 000 ms (exige le gain).
+- MAX-09 : delta de conteneurs par collage (le
+  conteneur compté était l'image du collage 3).
+- SEC-23 : collage image-seule inséré directement
+  par la librairie (le round-trip XamlPackage natif
+  échouait en silence) ; garde PixelWidth/Height.
+- SEC-20 : seuil 30 000 ms justifié (6 poses de
+  1M caractères, ~3,5 s de layout chacune).
+- TXT-08/10 : RefreshBarreOutils coalescée par
+  cycle Render, bascules UIA coalescées par parité ;
+  seuils TXT-07 6 000, TXT-10 10 000, VAL-16 3 500
+  (plancher inhérent mesuré, justifications écrites).
+- L4D-02/VAL-38 : bug librairie — le template de
+  ligne (FrameworkElementFactory) ne posait jamais
+  Name sur itemRoot, les pastilles d'item n'étaient
+  JAMAIS créées. FindName + NameProperty posés.
+  Changement : les badges d'item apparaissent.
+- TPL-09/10 : scénario aligné (pastille attachée
+  dès OnApplyTemplate, masquée sans BadgeText).
+- VAL-01 : contrat RangeBase (0 accepté, négatifs
+  rejetés) — scénario aligné, flèche inerte prouvée.
+- VAL-11 (régression) : le focus calendrier faisait
+  committer le texte intact (.Date écrasait l'heure).
+  Garde texte-modifié DatePicker + TimePicker.
+  Changement : ouvrir/fermer sans choix ne modifie
+  plus la valeur.
+- HORM-05 : CardCustomAutomationPeer ajouté
+  (Group, nom = Title) — la carte était invisible
+  aux lecteurs d'écran. Nouveau type public.
+- HORM-06 : NumericUpDown reformate sur changement
+  de Language (W13 : nombres culturels, dates
+  invariantes).
+- HORM-07 : contrat v57 C10/C11b confirmé (valeur
+  posée jamais réécrite, affichage modulo 24 h) —
+  coercition de valeur NON appliquée, décision
+  Samuel en attente.
+- HORM-09 : scénario focalise l'AutoComplete
+  (porte focus documentée, pas de défaut librairie).
+- TPL-05 : compte structurel (100 numéros + « … »
+  ≤ 2 + 4 navigation) — contrat MaxVisiblePages.
+- TPL-02 : Binding TemplatedParent en Setter.Value
+  vise le mauvais niveau (même famille leçon 17,
+  aussi en ControlTemplate.Triggers) → Self ;
+  RangeSlider même correctif (intégration).
+- TPL-06/07 : DP parente résolue avec
+  FlattenHierarchy (la sentinelle visait la DP du
+  présentateur) — templates prouvés au BAML.
+- TPL-08 : sentinelles au lieu de ReadLocalValue
+  (BAML ne matérialise pas TemplateBindingExpression).
+- VIE-01/MAX-07 : champs d'awaiter des machines à
+  états async retenaient la dernière page/fenêtre ;
+  nullage explicite + diagnostic d'index + seconde
+  collecte après invalidation hit-test.
+- MAX-04 : bascule froide bornée 30 000 ms,
+  bascules répétées 15 000 (contrat du cache) —
+  le coût est le layout WPF, pas le parse.
+- PERF-08 : plafond OS auto-calibré par mesure.
+- Lent de fin de run : cause dominante = le journal
+  écran (RichTextBoxCustom re-posé en entier par
+  ligne, ~180 ms/ligne). Ajout incrémental
+  librairie : une pose externe append-only sur
+  document texte brut intact étend le Run existant
+  (Document conservé, curseur non réinitialisé ;
+  historique Undo/Redo ou formatage → remplacement
+  complet comme avant). Pastilles ColorPicker
+  mises à jour en place. Aucune recalibration pour
+  VAL-02/03/07/12/19/23/40, VAL-22, L2A-01.
+- Harnais : titre de fenêtre vivant (faits/total,
+  scénario, temps, progression ctx.Progression) +
+  pompes HORM-11 tous les 1 000 cycles (demande
+  Samuel : un long scénario ne doit pas ressembler
+  à un gel). Correctif CS8602 (DocumentRange).
+Preuves : builds 0 erreur ×3 + solution, console
+288/288, vérificateur VERT, rapports régénérés.
+En attente round 4 : gains perf mesurés, badges
+d'item runtime, VIE-01 diagnostic d'index,
+décision TimePicker (coercition ou contrat C10),
+Slider NaN (défaut parité), MC1000.

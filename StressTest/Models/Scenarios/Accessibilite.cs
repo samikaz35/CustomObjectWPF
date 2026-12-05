@@ -458,7 +458,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         // template à la demande, et exposer le texte déjà posé.
         var texteTot = UiaAide.Motif<ITextProvider>(UiaAide.PeerDe(rtb), "RichTextBox pré-layout");
         ctx.Verifier(texteTot.DocumentRange != null, "RichTextBox pré-layout : DocumentRange null");
-        string contenuTot = texteTot.DocumentRange.GetText(-1);
+        string contenuTot = texteTot.DocumentRange!.GetText(-1);
         ctx.Verifier(contenuTot.Contains("Bonjour"),
             $"RichTextBox pré-layout : DocumentRange [{contenuTot}] sans « Bonjour »");
         ctx.Zone.Children.Add(rtb);
@@ -466,7 +466,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         AutomationPeer peerRtb = UiaAide.PeerDe(rtb);
         ctx.VerifierEgal(AutomationControlType.Document, peerRtb.GetAutomationControlType(), "RichTextBox type UIA");
         var texte = UiaAide.Motif<ITextProvider>(peerRtb, "RichTextBox");
-        string contenu = texte.DocumentRange.GetText(-1);
+        string contenu = texte.DocumentRange!.GetText(-1);
         ctx.Verifier(contenu.Contains("Bonjour"), $"RichTextBox DocumentRange : [{contenu}] sans « Bonjour »");
         ctx.Verifier(texte.GetSelection() != null, "RichTextBox GetSelection null");
         ctx.Verifier(texte.GetVisibleRanges() != null, "RichTextBox GetVisibleRanges null");

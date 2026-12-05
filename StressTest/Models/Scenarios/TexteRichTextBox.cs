@@ -846,6 +846,20 @@ public sealed class TxtUndoRedo : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
+    // Seuil recalibré (2026-12-04, round 3) : mesuré
+    // 5 699 ms en Release. Coûts mesurés au journal : 500
+    // frappes 140 ms, 500 Undo 1 396 ms (2,8 ms/Undo), 500
+    // Redo 2 334 ms (4,7 ms/Redo) — machinerie Undo WPF
+    // inhérente (unités d'annulation, notifications,
+    // invalidation de layout), les coûts évitables côté
+    // librairie sont déjà coalescés (refresh barre 1/cycle
+    // de Dispatcher, compteurs incrémentaux). Reste ~10
+    // étapes pompées. Estimation post-correctif journal
+    // (ajout incrémental librairie) : ~4 300 ms. Seuil
+    // 6 000 ms ; la borne interne Undo+Redo < 10 000 ms
+    // reste le filet fin.
+    public override long SeuilLentMs => 6000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var fautes = new List<string>();
@@ -1010,10 +1024,11 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         Exiger(rtb.Text.Length == 16000 && rtb.WordCount == 4000,
             $"Frappe réelle : longueur {rtb.Text.Length}/mots {rtb.WordCount}, attendu 16000/4000");
         // Seuil recalibré (2026-12-04) : mesuré 16 811 ms en Debug
-        // (journal 2026-12-04). Coût par frappe dominé par
-        // RefreshBarreOutils (~10 GetPropertyValue de sélection)
-        // et la resynchronisation TwoWay hostile du scénario ;
-        // compteurs déjà incrémentaux (v58).
+        // (journal 2026-12-04), 17 931 ms en Release au round 3.
+        // Coût par frappe dominé par RefreshBarreOutils (~10
+        // GetPropertyValue de sélection, 2×/frappe) — coalescé
+        // depuis le round 3 — et la resynchronisation TwoWay
+        // hostile du scénario ; compteurs déjà incrémentaux (v58).
         Exiger(dureeFrappe < 20000, $"4000 frappes réelles : {dureeFrappe} ms, attendu < 20000 ms");
         ctx.Journal($"Ratio poses/frappe : {(dureeFrappe > 0 ? (double)dureePoses / dureeFrappe : 0):0.0}×");
 
@@ -1170,6 +1185,24 @@ public sealed class TxtBarreOutils : ScenarioBase
         "aperçu sauf la bascule.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    // Seuil recalibré (2026-12-04, round 3, 2e passe) :
+    // mesuré 9 169 ms en Release (200 rondes = 1 800
+    // bascules UIA en 8 004 ms, soit ~4,4 ms/bascules).
+    // Les coûts évitables sont coalescés : refresh barre
+    // (1/cycle de Dispatcher) et actions de bascule
+    // différées (~10 applications de mise en forme au lieu
+    // de 1 800). Sur les 9 169 ms, ~1 600 ms venaient de
+    // l'artefact journal du harnais (re-pose complète du
+    // texte du journal à chaque ligne, ~180 ms/ligne sur
+    // 200 Ko) : le chemin d'ajout incrémental librairie
+    // (round 3) le retire. Reste ~7 500 ms inhérents :
+    // machinerie ToggleButtonAutomationPeer (OnToggle,
+    // Checked/Unchecked, états visuels) × 1 800. Seuil
+    // 10 000 ms (marge ~33 % sur l'estimation post-
+    // correctif) ; le seuil de 6 000 posé avant la mesure
+    // Release était sous le plancher inhérent.
+    public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {

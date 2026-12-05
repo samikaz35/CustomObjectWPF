@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de HelpersInternes.cs:280 le 2026-12-04 — adaptations : plafond de pixels teintés (v59, lot 2C : 4 Mpx), verbatim sauf visibilité.
-// Extrait de HelpersInternes.cs:314 le 2026-12-04 — adaptations : verbatim sauf visibilité (garde anti-bombe de décompression).
-// Extrait de HelpersInternes.cs:328 le 2026-12-04 — adaptations : verbatim sauf visibilité (même boucle que les anciens sites).
-// Extrait de HelpersInternes.cs:348 le 2026-12-04 — adaptations : verbatim sauf visibilité (même verdict que l'ancien scan Button).
+// Extrait de HelpersInternes.cs:280 le 2026-12-05 — adaptations : plafond de pixels teintés (v59, lot 2C : 4 Mpx), verbatim sauf visibilité.
+// Extrait de HelpersInternes.cs:314 le 2026-12-05 — adaptations : verbatim sauf visibilité (garde anti-bombe de décompression).
+// Extrait de HelpersInternes.cs:328 le 2026-12-05 — adaptations : verbatim sauf visibilité (même boucle que les anciens sites).
+// Extrait de HelpersInternes.cs:348 le 2026-12-05 — adaptations : verbatim sauf visibilité (même verdict que l'ancien scan Button).
 
 #nullable enable
 

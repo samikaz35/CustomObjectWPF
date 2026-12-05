@@ -1,26 +1,26 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Langues.cs:162 le 2026-12-04 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
-// Extrait de Langues.cs:203 le 2026-12-04 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
-// Extrait de Langues.cs:244 le 2026-12-04 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
-// Extrait de Langues.cs:285 le 2026-12-04 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
-// Extrait de Langues.cs:331 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Langues.cs:349 le 2026-12-04 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
-// Extrait de Langues.cs:359 le 2026-12-04 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
-// Extrait de Securite.cs:45 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:48 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:51 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:54 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:57 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:60 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:68 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:77 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:90 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:109 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:123 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:137 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:150 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:161 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:180 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Langues.cs:162 le 2026-12-05 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
+// Extrait de Langues.cs:203 le 2026-12-05 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
+// Extrait de Langues.cs:244 le 2026-12-05 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
+// Extrait de Langues.cs:285 le 2026-12-05 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
+// Extrait de Langues.cs:331 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Langues.cs:349 le 2026-12-05 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
+// Extrait de Langues.cs:359 le 2026-12-05 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
+// Extrait de Securite.cs:45 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:48 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:51 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:54 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:57 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:60 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:68 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:77 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:90 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:109 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:123 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:137 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:150 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:161 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:180 le 2026-12-05 — adaptations : verbatim sauf visibilité.
 
 #nullable enable
 

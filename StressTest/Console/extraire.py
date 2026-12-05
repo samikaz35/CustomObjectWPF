@@ -1719,6 +1719,11 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
     ("corps", "DatePickerCustom.cs", "private void SyncText()",
      "    public static string FormaterDate(DateTime? selectedDate, string? dateFormat)",
      [("if (_dateTextBox == null) return;\n", ""),
+      # Garde anti-commit fantôme (round 4) : état UI, hors fonction pure.
+      ("_synchronisationTexte = true;\n", ""),
+      ("        try\n        {\n", ""),
+      ("        }\n        finally\n        {\n            _synchronisationTexte = false;\n        }\n", ""),
+      ("_texteModifie = false;\n", ""),
       ("string format = string.IsNullOrEmpty(DateFormat) ? \"dd/MM/yyyy\" : DateFormat;",
        "string format = string.IsNullOrEmpty(dateFormat) ? \"dd/MM/yyyy\" : dateFormat;"),
       ("if (!SelectedDate.HasValue)", "if (!selectedDate.HasValue)"),
@@ -1736,6 +1741,7 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
      "    public static DateTime? CommitDate(string? texte, DateTime? actuelle, "
      "string? dateFormat, CultureInfo cultureActuelle)",
      [("if (_dateTextBox == null) return;\n", ""),
+      ("        if (!_texteModifie)\n        {\n            SyncText();\n            return;\n        }\n", ""),
       ("string.IsNullOrWhiteSpace(_dateTextBox.Text)",
        "string.IsNullOrWhiteSpace(texte)"),
       ("SetCurrentValue(SelectedDateProperty, null);", "return null;"),
@@ -1780,6 +1786,10 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
     ("corps", "TimePickerCustom.cs", "private void SyncText()",
      "    public static string FormaterHeure(TimeSpan? selectedTime, string? timeFormat)",
      [("if (_timeTextBox == null) return;\n", ""),
+      ("_synchronisationTexte = true;\n", ""),
+      ("        try\n        {\n", ""),
+      ("        }\n        finally\n        {\n            _synchronisationTexte = false;\n        }\n", ""),
+      ("_texteModifie = false;\n", ""),
       ("string format = string.IsNullOrEmpty(TimeFormat) ? \"HH:mm\" : TimeFormat;",
        "string format = string.IsNullOrEmpty(timeFormat) ? \"HH:mm\" : timeFormat;"),
       ("if (SelectedTime.HasValue)", "if (selectedTime.HasValue)"),
@@ -1799,6 +1809,7 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
      "    public static TimeSpan? CommitHeure(string? texte, TimeSpan? actuelle, "
      "string? timeFormat, CultureInfo cultureActuelle)",
      [("if (_timeTextBox == null) return;\n", ""),
+      ("        if (!_texteModifie)\n        {\n            SyncText();\n            return;\n        }\n", ""),
       ("string.IsNullOrWhiteSpace(_timeTextBox.Text)",
        "string.IsNullOrWhiteSpace(texte)"),
       ("SetCurrentValue(SelectedTimeProperty, null);", "return null;"),

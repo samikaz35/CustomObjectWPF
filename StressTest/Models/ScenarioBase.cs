@@ -33,13 +33,16 @@ public sealed class AnomalieException(string message) : Exception(message);
 public sealed class ContexteScenario
 {
     private readonly Action<string> _journal;
+    private readonly Action<string>? _progression;
     private readonly List<string> _fichiersTemp = new();
 
-    internal ContexteScenario(Grid zone, Action<string> journal, CancellationToken annulation)
+    internal ContexteScenario(Grid zone, Action<string> journal, CancellationToken annulation,
+        Action<string>? progression = null)
     {
         Zone = zone;
         _journal = journal;
         Annulation = annulation;
+        _progression = progression;
     }
 
     /// <summary>Zone visuelle du scénario : y ajouter les contrôles à tester.</summary>
@@ -50,6 +53,16 @@ public sealed class ContexteScenario
 
     /// <summary>Écrit une ligne dans le journal horodaté du harnais.</summary>
     public void Journal(string message) => _journal(message);
+
+    /// <summary>
+    /// Signale une progression visible (titre de la fenêtre et ligne
+    /// de statut du harnais) sans écrire au journal. Les scénarios
+    /// longs l'appellent à chaque bloc pour que la fenêtre montre
+    /// qu'elle travaille (demande de Samuel, 2026-12-04 : un
+    /// scénario de plusieurs minutes ne doit pas avoir l'air gelé).
+    /// Sans effet si le harnais n'a pas branché de récepteur.
+    /// </summary>
+    public void Progression(string message) => _progression?.Invoke(message);
 
     /// <summary>Vérifie une attente ; échec = statut Anomalie avec le message.</summary>
     public void Verifier(bool condition, string message)

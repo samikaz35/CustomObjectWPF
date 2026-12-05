@@ -37,10 +37,8 @@ internal static class SecAide
 
     public static T? TrouverEnfant<T>(DependencyObject racine) where T : DependencyObject
     {
-        int n = VisualTreeHelper.GetChildrenCount(racine);
-        for (int i = 0; i < n; i++)
+        foreach (DependencyObject enfant in EnfantsDirects(racine))
         {
-            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
             if (enfant is T trouve) return trouve;
             T? profond = TrouverEnfant<T>(enfant);
             if (profond != null) return profond;
@@ -48,7 +46,7 @@ internal static class SecAide
         return null;
     }
 
-    /// <summary>Tous les descendants visuels du type demandé.</summary>
+    /// <summary>Tous les descendants du type demandé (visuels, ou documentaires si la racine est un document).</summary>
     public static List<T> TousEnfants<T>(DependencyObject racine) where T : DependencyObject
     {
         var liste = new List<T>();
@@ -58,12 +56,34 @@ internal static class SecAide
 
     private static void Collecter<T>(DependencyObject racine, List<T> liste) where T : DependencyObject
     {
-        int n = VisualTreeHelper.GetChildrenCount(racine);
-        for (int i = 0; i < n; i++)
+        foreach (DependencyObject enfant in EnfantsDirects(racine))
         {
-            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
             if (enfant is T trouve) liste.Add(trouve);
             Collecter(enfant, liste);
+        }
+    }
+
+    // Enfants directs selon la nature du nœud (constat HORM-17,
+    // round 3 : GetChildrenCount sur un FlowDocument lève
+    // « n'est pas un objet Visual » — leçon durable n°2, garder
+    // les non-Visual). Visual/Visual3D : enfants visuels.
+    // FrameworkContentElement (FlowDocument, TextElement,
+    // InlineUIContainer) : enfants logiques — le parcours
+    // descend ainsi dans le document collé et dans le Child
+    // visuel d'un InlineUIContainer (un Button instancié depuis
+    // du XAML y serait trouvé). Tout autre nœud : aucun enfant.
+    private static IEnumerable<DependencyObject> EnfantsDirects(DependencyObject racine)
+    {
+        if (racine is Visual || racine is System.Windows.Media.Media3D.Visual3D)
+        {
+            int n = VisualTreeHelper.GetChildrenCount(racine);
+            for (int i = 0; i < n; i++)
+                yield return VisualTreeHelper.GetChild(racine, i);
+        }
+        else if (racine is FrameworkContentElement || racine is FrameworkElement)
+        {
+            foreach (object enfant in LogicalTreeHelper.GetChildren(racine))
+                if (enfant is DependencyObject d) yield return d;
         }
     }
 

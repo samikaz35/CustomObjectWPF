@@ -893,6 +893,28 @@ public class NumericUpDownCustom : Control
         if (_valueBox.Text != texte) _valueBox.Text = texte;
     }
 
+    // Bascule de culture (v59 round 4, HORM-06, contrat W13) :
+    // le nombre suit CurrentCulture, mais rien ne reformattait
+    // l'affichage quand la culture changeait — le texte restait
+    // dans l'ancienne culture (« 1234,5 » fr-CA illisible sous
+    // ar-EG) et un commit le rejetait. WPF ne notifie pas les
+    // changements de Thread.CurrentCulture ; le signal observable
+    // est FrameworkElement.Language, posé par l'application (ou
+    // hérité) lors d'une bascule de culture. On reformate alors,
+    // sauf pendant une frappe en cours (le texte tapé ne doit pas
+    // être écrasé ; le commit suivant lira dans la nouvelle
+    // culture).
+    /// <summary>OnPropertyChanged().</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == LanguageProperty
+            && (_valueBox == null || !_valueBox.IsKeyboardFocusWithin))
+        {
+            SyncTextFromValue();
+        }
+    }
+
     // Plafond de saisie du champ interne (v59, lot 3B) : 256
     // caractères, aligné sur le plafond du Format
     // (BornesSecurite.MaxLongueurFormat). Toute saisie légitime

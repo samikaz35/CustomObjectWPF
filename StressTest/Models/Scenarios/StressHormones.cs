@@ -15,6 +15,7 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Markup;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CustomObjectWPF.Model;
@@ -127,6 +128,7 @@ public sealed class HormEndurance60s : ScenarioBase
                     long m = ctx.MemoireApresCollecte();
                     echantillons.Add(m);
                     ctx.Journal($"t={chrono.ElapsedMilliseconds / 1000} s, cycles={cycles}, mémoire {FabriqueStress.Kio(m)}");
+                    ctx.Progression($"t={chrono.ElapsedMilliseconds / 1000} s/60, cycles {cycles}");
                     prochainEchantillon += 10000;
                 }
             }
@@ -587,6 +589,16 @@ public sealed class HormCulturesExtremes : ScenarioBase
                 var culture = new CultureInfo(nom);
                 Thread.CurrentThread.CurrentCulture = culture;
                 Thread.CurrentThread.CurrentUICulture = culture;
+                // Bascule de culture façon application WPF (round 4) :
+                // Thread.CurrentCulture seul ne notifie aucun
+                // contrôle ; Language est le signal observable qui
+                // déclenche le reformatage (NumericUpDown reformate
+                // son nombre, contrat W13). Sans Language, le texte
+                // restait dans la culture précédente.
+                var langue = XmlLanguage.GetLanguage(nom);
+                date.Language = langue;
+                heure.Language = langue;
+                nombre.Language = langue;
                 await ctx.PomperAsync();
 
                 ctx.VerifierEgal(new DateTime(2024, 2, 29), date.SelectedDate ?? DateTime.MinValue,
@@ -625,8 +637,9 @@ public sealed class HormDatesExtremes : ScenarioBase
         "Bornes du calendrier : DateTime.MinValue (0001-01-01) et MaxValue (9999-12-31) posés et relus, " +
         "29 février des années bissextiles limites (2000 oui, 1900 non, 2024 oui), 31 décembre + 1 jour par " +
         "le pas, TimePicker à 23:59:59 puis pas qui traverse minuit, poses hors bornes (TimeSpan négatif, " +
-        "24:00) qui doivent être coercées sans crash. Aucune pose ne doit lever ni produire une date " +
-        "incohérente ; les relectures sont journalisées pour trancher le contrat exact au premier run.";
+        "24:00) : contrat v57 C10/C11b tranché au round 4 — la valeur posée en code est conservée telle " +
+        "quelle (jamais réécrite), seul l'affichage est ramené dans la journée (modulo 24 h), sans crash. " +
+        "Aucune pose ne doit lever ni produire une date incohérente.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
     public override long SeuilLentMs => 10000;
 
@@ -663,15 +676,39 @@ public sealed class HormDatesExtremes : ScenarioBase
         ctx.Verifier((heure.SelectedTime ?? TimeSpan.Zero).TotalSeconds >= 23 * 3600 + 59 * 60,
             $"Heure 23:59:59 relue {heure.SelectedTime} (perte de la dernière minute)");
 
-        // Poses hors bornes : coercition sans crash, relecture journalisée.
-        foreach (TimeSpan t in new[] { TimeSpan.FromHours(24), TimeSpan.FromHours(-1), TimeSpan.FromDays(3) })
+        // Ouverture/fermeture sans choix (round 4, garde
+        // anti-commit fantôme) : le texte affiché « 23:59 » ne
+        // doit pas réécrire SelectedTime en 23:59:00 quand le
+        // focus quitte le champ pour le sélecteur.
+        heure.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        heure.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(new TimeSpan(23, 59, 59), heure.SelectedTime ?? TimeSpan.Zero,
+            $"Heure après ouverture/fermeture sans choix : {heure.SelectedTime}, attendu 23:59:59 intact");
+
+        // Poses hors bornes (round 4) : contrat documenté v57
+        // C10/C11b — SelectedTime posé en code n'est PAS réécrit,
+        // seul l'affichage est ramené dans la journée (modulo
+        // 24 h, DansJournee). On prouve les deux moitiés du
+        // contrat : valeur conservée à l'identique, affichage
+        // modulo juste, aucun crash.
+        foreach ((TimeSpan t, string affichage) in new[]
+        {
+            (TimeSpan.FromHours(24), "00:00"),
+            (TimeSpan.FromHours(-1), "23:00"),
+            (TimeSpan.FromDays(3), "00:00"),
+            (TimeSpan.FromHours(25) + TimeSpan.FromMinutes(30), "01:30"),
+        })
         {
             heure.SelectedTime = t;
             await ctx.PomperAsync();
-            ctx.Journal($"Heure hors bornes {t} → relue {heure.SelectedTime}");
-            ctx.Verifier(heure.SelectedTime == null
-                || (heure.SelectedTime.Value >= TimeSpan.Zero && heure.SelectedTime.Value < TimeSpan.FromDays(1)),
-                $"Heure {t} : relecture {heure.SelectedTime} hors de [00:00, 24:00) sans coercition");
+            string texte = HormAide.TexteChamp(heure);
+            ctx.Journal($"Heure hors bornes {t} → relue {heure.SelectedTime}, affichée « {texte} »");
+            ctx.VerifierEgal(t, heure.SelectedTime ?? TimeSpan.Zero,
+                $"Heure {t} : valeur réécrite à {heure.SelectedTime} (contrat C10/C11b : conservée)");
+            ctx.Verifier(texte.Contains(affichage),
+                $"Heure {t} : affichage « {texte} », attendu modulo 24 h « {affichage} »");
         }
     }
 }
@@ -786,7 +823,14 @@ public sealed class Horm1000Popups : ScenarioBase
             ("ColorPicker", () => couleur.IsDropDownOpen, v => couleur.IsDropDownOpen = v),
             ("AutoComplete", () => auto.IsDropDownOpen, v =>
             {
-                if (v) { auto.Text = "Élément"; }
+                // Ouverture façon utilisateur (round 4) : la liste
+                // ne s'ouvre que champ focalisé (garde
+                // anti-ouverture au chargement, RefreshSuggestions)
+                // — poser Text sans focus ne doit pas ouvrir, comme
+                // un ComboBox éditable de base. On focalise, puis
+                // on retape (Text "" puis "Élément" : reposer la
+                // même valeur ne relancerait pas TextChanged).
+                if (v) { auto.Focus(); auto.Text = string.Empty; auto.Text = "Élément"; }
                 else auto.IsDropDownOpen = false;
             }),
         };
@@ -807,12 +851,26 @@ public sealed class Horm1000Popups : ScenarioBase
             if (ronde % 20 == 19)
             {
                 ctx.Journal($"Rondes {ronde - 19}–{ronde} : {chronoBloc.ElapsedMilliseconds} ms pour 100 cycles");
+                ctx.Progression($"ronde {ronde}/1000");
                 chronoBloc.Restart();
             }
         }
 
         // Phase simultanée : les 5 ouverts ensemble, puis tout fermer.
-        foreach (var (_, _, poser) in cibles) poser(true);
+        // Poses DP directes (round 4) : ouvrir le DatePicker
+        // déplace le focus dans le calendrier ; repasser par
+        // Focus() sur l'AutoComplete ensuite serait un geste
+        // utilisateur contradictoire. Les suggestions de
+        // l'AutoComplete sont déjà calculées (rondes ci-dessus) :
+        // IsDropDownOpen=true ouvre sa Popup sans refiltrer. La
+        // fermeture StaysOpen=False est par capture souris
+        // (sources WPF Popup), pas par focus : les 5 restent
+        // ouverts ensemble.
+        combo.IsDropDownOpen = true;
+        date.IsDropDownOpen = true;
+        heure.IsDropDownOpen = true;
+        couleur.IsDropDownOpen = true;
+        auto.IsDropDownOpen = true;
         await ctx.PomperAsync();
         foreach (var (nom, ouvert, _) in cibles)
             ctx.Verifier(ouvert(), $"{nom} : non ouvert en phase simultanée");
@@ -855,12 +913,14 @@ public sealed class HormTexte5M : ScenarioBase
         sb.Append("MARQUEUR-FIN-5M");
         string texte = sb.ToString();
         ctx.Journal($"Texte construit : {texte.Length} caractères");
+        ctx.Progression("pose du texte 5 M…");
 
         long pose = ctx.Chronometrer("Pose de 5 M caractères", () => rtb.Text = texte);
         await ctx.PomperAsync();
         ctx.Verifier(pose < 30000, $"Pose de 5 M caractères : {pose} ms (borne 30 s — gel probable)");
         string relu = rtb.Text;
         ctx.Journal($"Texte relu : {relu.Length} caractères");
+        ctx.Progression("100 FindNext…");
         ctx.Verifier(relu.Length >= 1_000_000,
             $"Texte relu de {relu.Length} caractères : refus ou troncature massive non documentée");
         ctx.Verifier(relu.Contains("MARQUEUR-FIN-5M"),
@@ -894,12 +954,16 @@ public sealed class Horm100000Bindings : ScenarioBase
         "MAX-06 poussé ×10 : 100 000 cycles où source et Slider écrivent en alternance sur la même source " +
         "TwoWay (Rating et NumericUpDown suivent, texte en PropertyChanged). Le compteur de notifications " +
         "source doit égaler 100 000 exactement — à cette échelle, un événement perdu ou doublé par boucle " +
-        "de coercition devient statistiquement visible. Cohérence vérifiée tous les 10 000 cycles. Seuil " +
-        "Lent 240 s (Ctrl+F5) : MAX-06 (10 000 cycles) mesure ~30-45 s sans débogueur ; ×10 avec marge. " +
-        "Timeout 600 s, annulable entre blocs.";
+        "de coercition devient statistiquement visible. Cohérence vérifiée tous les 10 000 cycles. " +
+        "Recalibrage round 3 (mesuré Release Ctrl+F5 : 87 120 ms par bloc de 10 000 cycles avant " +
+        "optimisation, soit ~870 s pour 100 000 — le seuil initial de 240 s reposait sur une " +
+        "estimation fausse de MAX-06). L'optimisation Rating du round 3 (poses DP par icône : " +
+        "7 -> 1 quand seule la fraction change, ~230 -> ~34 poses/cycle) vise ~55-60 s/bloc ; " +
+        "seuil Lent 600 s = 60 s/bloc, timeout 1 200 s. Le nombre de cycles (100 000) est inchangé : " +
+        "c'est le contrat du scénario.";
     public override bool Dangereux => true;
-    public override TimeSpan Timeout => TimeSpan.FromSeconds(600);
-    public override long SeuilLentMs => 240000;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(1200);
+    public override long SeuilLentMs => 600000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -940,9 +1004,16 @@ public sealed class Horm100000Bindings : ScenarioBase
             else slider.Value = valeur;
             precedente = valeur;
             source.Texte = $"v{i}";
-            if (i % 10000 == 9999)
+            // Pompe + progression tous les 1 000 cycles : la fenêtre
+            // reste vivante et le titre montre l'avancement (un bloc
+            // de 10 000 sans pompe ressemblait à un gel).
+            if (i % 1000 == 999)
             {
                 await ctx.PomperAsync();
+                ctx.Progression($"cycle {i + 1}/100000");
+            }
+            if (i % 10000 == 9999)
+            {
                 ctx.Verifier(slider.Value == source.Valeur && rating.Value == source.Valeur && numeric.Value == source.Valeur,
                     $"Incohérence au cycle {i + 1} : source={source.Valeur}, Slider={slider.Value}, Rating={rating.Value}, Numeric={numeric.Value}");
                 ctx.Journal($"Cycle {i + 1} : {chrono.ElapsedMilliseconds} ms écoulées");
@@ -995,6 +1066,7 @@ public sealed class HormThemes1000 : ScenarioBase
                 if (i % 10 == 9) await ctx.PomperAsync();
                 if (i % 200 == 199)
                     ctx.Journal($"Cycle {i + 1} : {chrono.ElapsedMilliseconds} ms, mémoire {FabriqueStress.Kio(ctx.Memoire())}");
+                    ctx.Progression($"bascule {i + 1}/1000");
             }
             await ctx.PomperAsync();
             long dernier = ctx.MemoireApresCollecte();

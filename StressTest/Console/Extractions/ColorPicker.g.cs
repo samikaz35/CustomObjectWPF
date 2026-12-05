@@ -1,7 +1,7 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ColorPickerCustom.cs:1523 le 2026-12-04 — adaptations : Media.Color -> uint ARGB (0xAARRGGBB) : Colors.Black -> 0xFF000000, Color.FromArgb(a,r,g,b) -> la valeur uint parsée telle quelle (les décalages de l'original recomposent exactement valeur). Le reste (borne d'entrée par span v59 lot 5B : forme trimée > 9 rejetée sans copie, Trim, #, expansions 3/4 chiffres, préfixe FF des 6 chiffres, uint.TryParse HexNumber invariant — v58 W9 : #AARRGGBB accepté, alpha préservé) est inchangé.
-// Extrait de ColorPickerCustom.cs:1505 le 2026-12-04 — adaptations : Media.Color -> uint ARGB : .A/.R/.G/.B -> extractions par décalage. Alpha opaque -> #RRGGBB, sinon #AARRGGBB (v58 W9 : aller-retour hex sans perte d'alpha).
-// Extrait de ColorPickerCustom.cs:1425 le 2026-12-04 — adaptations : canal RGB sûr (v59, lot 5B) : visibilité public ; corps inchangé (non fini -> 0, fini borné [0, 255] puis tronqué).
+// Extrait de ColorPickerCustom.cs:1523 le 2026-12-05 — adaptations : Media.Color -> uint ARGB (0xAARRGGBB) : Colors.Black -> 0xFF000000, Color.FromArgb(a,r,g,b) -> la valeur uint parsée telle quelle (les décalages de l'original recomposent exactement valeur). Le reste (borne d'entrée par span v59 lot 5B : forme trimée > 9 rejetée sans copie, Trim, #, expansions 3/4 chiffres, préfixe FF des 6 chiffres, uint.TryParse HexNumber invariant — v58 W9 : #AARRGGBB accepté, alpha préservé) est inchangé.
+// Extrait de ColorPickerCustom.cs:1505 le 2026-12-05 — adaptations : Media.Color -> uint ARGB : .A/.R/.G/.B -> extractions par décalage. Alpha opaque -> #RRGGBB, sinon #AARRGGBB (v58 W9 : aller-retour hex sans perte d'alpha).
+// Extrait de ColorPickerCustom.cs:1425 le 2026-12-05 — adaptations : canal RGB sûr (v59, lot 5B) : visibilité public ; corps inchangé (non fini -> 0, fini borné [0, 255] puis tronqué).
 
 #nullable enable
 

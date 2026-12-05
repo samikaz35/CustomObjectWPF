@@ -104,18 +104,53 @@ public sealed class VieNavigation50 : ScenarioBase
             Keyboard.Focus(ctx.Zone);
             await ctx.PomperAsync();
             await ctx.AttendreAsync(200);
+            // Diagnostic d'index (2026-12-04, round 3) : les
+            // références sont ajoutées page par page (33 par
+            // page : page + défilement + panneau + 30
+            // contrôles) ; l'indice i/33 nomme la page qui
+            // survit. Dernière page seule = rétention
+            // transitoire ; pages éparses = vraie fuite.
+            void JournaliserDiagnostic()
+            {
+                var parType = new Dictionary<string, int>();
+                var pages = new SortedSet<int>();
+                for (int i = 0; i < references.Count; i++)
+                {
+                    if (references[i].TryGetTarget(out FrameworkElement? cible))
+                    {
+                        string nom = cible.GetType().Name;
+                        parType[nom] = parType.TryGetValue(nom, out int n) ? n + 1 : 1;
+                        pages.Add(i / 33);
+                    }
+                }
+                ctx.Journal($"Types encore vivants : {string.Join(", ", parType.OrderByDescending(pa => pa.Value).Select(pa => $"{pa.Key}×{pa.Value}"))}");
+                ctx.Journal($"Pages survivantes (indices 0..49) : {string.Join(", ", pages)}");
+            }
+
             long apres = ctx.MemoireApresCollecte();
             int vivantes = FabriqueStress.CompterVivantes(references);
+            ctx.Journal($"Instances de pages encore vivantes : {vivantes} / {references.Count}");
             if (vivantes > 0)
             {
-                var typesVivants = references
-                    .Select(r => r.TryGetTarget(out FrameworkElement? el) ? el.GetType().Name : null)
-                    .Where(n => n != null)
-                    .GroupBy(n => n!)
-                    .Select(g => $"{g.Key}×{g.Count()}");
-                ctx.Journal($"Types encore vivants : {string.Join(", ", typesVivants)}");
+                JournaliserDiagnostic();
+                // Seconde collecte (2026-12-04, round 3) : une
+                // rétention transitoire (pile MouseOver du
+                // MouseDevice sur l'élément retiré, minuteur
+                // one-shot) survit à la première collecte mais
+                // pas à une invalidation du hit-test + pompe +
+                // délai. Une vraie fuite d'abonnement survit
+                // aux deux : le verdict porte sur la seconde,
+                // les deux comptes sont journalisés.
+                ctx.Zone.IsHitTestVisible = false;
+                await ctx.PomperAsync();
+                ctx.Zone.IsHitTestVisible = true;
+                await ctx.PomperAsync();
+                await ctx.AttendreAsync(300);
+                apres = ctx.MemoireApresCollecte();
+                vivantes = FabriqueStress.CompterVivantes(references);
+                ctx.Journal($"Seconde collecte : {vivantes} instance(s) encore vivante(s)");
+                if (vivantes > 0) JournaliserDiagnostic();
             }
-            ctx.Journal($"Instances de pages encore vivantes : {vivantes} / {references.Count}");
             ctx.Verifier(vivantes == 0,
                 $"{vivantes} instance(s) de pages détruites encore vivante(s) après 50 navigations + GC forcé (fuite d'abonnement probable)");
             FabriqueStress.VerifierCroissance(ctx, base0, apres, FabriqueStress.SeuilFuiteOctets, "50 navigations");
@@ -157,6 +192,19 @@ public sealed class VieNavigation50 : ScenarioBase
         }
         ctx.Zone.Children.Remove(page);
         crees.Clear();
+        // Références locales nullées AVANT la dernière pompe
+        // (2026-12-04, round 3) : la machine à états de cette
+        // méthode survit dans la tâche retenue par les await
+        // du scénario (les champs d'awaiter des machines à
+        // états ne sont pas effacés après complétion) ; sans
+        // ce nullage, ses champs page/panneau/defilement/
+        // crees retenaient la dernière page entière (33
+        // instances au round 3, histogramme = une page).
+        // Nullés, la chaîne de tâches ne retient plus rien.
+        page = null!;
+        panneau = null!;
+        defilement = null!;
+        crees = null!;
         await ctx.PomperAsync();
     }
 }
