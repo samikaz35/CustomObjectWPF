@@ -760,13 +760,14 @@ public class PasswordBoxCustom : Control
     // ValidateCustomRegex traite le mot de passe comme invalide).
     // Moteur (décision D15, audit 2e ronde) : NonBacktracking
     // d'abord quand le runtime le fournit (net8/10) et que le
-    // motif le permet — temps linéaire garanti, et pas de
-    // timeout sur ce chemin : mesuré le 2026-12-05, un match
+    // motif le permet — temps linéaire garanti, avec un
+    // timeout généreux de 2 s sur ce chemin : mesuré le 2026-12-05, un match
     // NonBacktracking à froid sur 100 000 caractères prend
     // ~300 ms (2 ms à chaud) ; le timeout de 100 ms calibré
     // pour le moteur classique rendait donc invalides des
     // textes légitimes (plafond documenté 1M). La garantie
-    // linéaire remplace le timeout contre le ReDoS. Repli
+    // linéaire fait le travail anti-ReDoS ; les 2 s restent
+    // un filet contre un DFA pathologique. Repli
     // moteur classique sinon (net6, motif incompatible) :
     // timeout de 100 ms conservé, inchangé.
     // Profondeur d'imbrication des groupes (audit 2026-12-05) :
@@ -822,7 +823,7 @@ public class PasswordBoxCustom : Control
             // rendait invalides des textes légitimes de 100k/1M).
             // Sur net6 (OptionsNonBacktracking == None) : moteur
             // classique, timeout de 100 ms conservé.
-            entree = (new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? Regex.InfiniteMatchTimeout : TimeSpan.FromMilliseconds(100)), null);
+            entree = (new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? TimeSpan.FromSeconds(2) : TimeSpan.FromMilliseconds(100)), null);
         }
         catch (Exception ex) when (ex is NotSupportedException
                                     || (ex is ArgumentException && OptionsNonBacktracking != RegexOptions.None))

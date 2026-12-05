@@ -1,22 +1,22 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de TextBoxCustom.cs:1197 le 2026-12-05 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de TextBoxCustom.cs:1240 le 2026-12-05 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
+// Extrait de TextBoxCustom.cs:1247 le 2026-12-05 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
 // Extrait de TextBoxCustom.cs:1219 le 2026-12-05 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
-// Extrait de TextBoxCustom.cs:1264 le 2026-12-05 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
-// Extrait de TextBoxCustom.cs:1322 le 2026-12-05 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
-// Extrait de TextBoxCustom.cs:1380 le 2026-12-05 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
+// Extrait de TextBoxCustom.cs:1271 le 2026-12-05 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
+// Extrait de TextBoxCustom.cs:1329 le 2026-12-05 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
+// Extrait de TextBoxCustom.cs:1387 le 2026-12-05 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
 // Extrait de PasswordBoxCustom.cs:728 le 2026-12-05 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de PasswordBoxCustom.cs:773 le 2026-12-05 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
+// Extrait de PasswordBoxCustom.cs:780 le 2026-12-05 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
 // Extrait de PasswordBoxCustom.cs:750 le 2026-12-05 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
-// Extrait de PasswordBoxCustom.cs:797 le 2026-12-05 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
-// Extrait de PasswordBoxCustom.cs:861 le 2026-12-05 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
-// Extrait de PasswordBoxCustom.cs:876 le 2026-12-05 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés.
+// Extrait de PasswordBoxCustom.cs:804 le 2026-12-05 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
+// Extrait de PasswordBoxCustom.cs:868 le 2026-12-05 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
+// Extrait de PasswordBoxCustom.cs:883 le 2026-12-05 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés.
 // Extrait de PasswordRevealCustom.cs:1737 le 2026-12-05 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de PasswordRevealCustom.cs:1788 le 2026-12-05 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
+// Extrait de PasswordRevealCustom.cs:1795 le 2026-12-05 — adaptations : garde anti-StackOverflow de compilation regex (audit équipe 1), verbatim.
 // Extrait de PasswordRevealCustom.cs:1765 le 2026-12-05 — adaptations : moteur NonBacktracking résolu par Enum.TryParse (décision D15, audit 2e ronde : net6 -> None + timeout), verbatim.
-// Extrait de PasswordRevealCustom.cs:1812 le 2026-12-05 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
-// Extrait de PasswordRevealCustom.cs:1876 le 2026-12-05 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
-// Extrait de PasswordRevealCustom.cs:1891 le 2026-12-05 — adaptations : verbatim sauf visibilité : l'original décide sur LongueurMotDePasse et matérialise par ExtraireMotDePasseTransitoire (v59, lot 3), repris ici comme membres du simulateur.
+// Extrait de PasswordRevealCustom.cs:1819 le 2026-12-05 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
+// Extrait de PasswordRevealCustom.cs:1883 le 2026-12-05 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
+// Extrait de PasswordRevealCustom.cs:1898 le 2026-12-05 — adaptations : verbatim sauf visibilité : l'original décide sur LongueurMotDePasse et matérialise par ExtraireMotDePasseTransitoire (v59, lot 3), repris ici comme membres du simulateur.
 
 #nullable enable
 
@@ -88,7 +88,7 @@ public sealed class MasqueTexteSim
             // rendait invalides des textes légitimes de 100k/1M).
             // Sur net6 (OptionsNonBacktracking == None) : moteur
             // classique, timeout de 100 ms conservé.
-            compile = new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? Regex.InfiniteMatchTimeout : TimeSpan.FromMilliseconds(100));
+            compile = new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? TimeSpan.FromSeconds(2) : TimeSpan.FromMilliseconds(100));
         }
         catch (Exception ex) when (ex is NotSupportedException
                                     || (ex is ArgumentException && OptionsNonBacktracking != RegexOptions.None))
@@ -268,7 +268,7 @@ public sealed class RegexMotDePasseSim
             // rendait invalides des textes légitimes de 100k/1M).
             // Sur net6 (OptionsNonBacktracking == None) : moteur
             // classique, timeout de 100 ms conservé.
-            entree = (new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? Regex.InfiniteMatchTimeout : TimeSpan.FromMilliseconds(100)), null);
+            entree = (new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? TimeSpan.FromSeconds(2) : TimeSpan.FromMilliseconds(100)), null);
         }
         catch (Exception ex) when (ex is NotSupportedException
                                     || (ex is ArgumentException && OptionsNonBacktracking != RegexOptions.None))
@@ -460,7 +460,7 @@ public sealed class RegexMotDePasseRevealSim
             // rendait invalides des textes légitimes de 100k/1M).
             // Sur net6 (OptionsNonBacktracking == None) : moteur
             // classique, timeout de 100 ms conservé.
-            entree = (new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? Regex.InfiniteMatchTimeout : TimeSpan.FromMilliseconds(100)), null);
+            entree = (new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? TimeSpan.FromSeconds(2) : TimeSpan.FromMilliseconds(100)), null);
         }
         catch (Exception ex) when (ex is NotSupportedException
                                     || (ex is ArgumentException && OptionsNonBacktracking != RegexOptions.None))

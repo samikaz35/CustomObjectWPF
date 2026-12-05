@@ -1,6 +1,6 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de SearchBoxCustom.cs:2238 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe SearchBox, v58).
-// Extrait de PasswordBoxCustom.cs:1263 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe PasswordBox, v58).
+// Extrait de PasswordBoxCustom.cs:1270 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe PasswordBox, v58).
 // Extrait de AutoCompleteBoxCustom.cs:2341 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe AutoComplete, v58).
 // Extrait de NumericUpDownCustom.cs:1467 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe NumericUpDown, v58).
 // Extrait de ComboBoxCustom.cs:3297 le 2026-12-05 — adaptations : verbatim sauf visibilité et nom (largeur fixe ComboBox, v58).
