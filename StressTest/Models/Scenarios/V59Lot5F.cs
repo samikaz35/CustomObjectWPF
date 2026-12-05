@@ -463,7 +463,29 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         rtb.UpdateLayout();
         await ctx.PomperAsync();
 
+        // Filet stabilité (gel L5F-04 round 2) : compteurs
+        // LayoutUpdated/SizeChanged journalisés à chaque étape
+        // pour localiser l'étape qui boucle, et assertion de
+        // stabilité : à taille constante, aucun LayoutUpdated
+        // pendant 2 s.
+        int layouts = 0;
+        int tailles = 0;
+        rtb.LayoutUpdated += (s, e) => layouts++;
+        void Etape(string nom) => ctx.Journal(
+            $"L5F-04 {nom} : layout={layouts} taille={tailles} exceptions={exceptionsDispatcher}");
+        async Task VerifierStabilite(string etiquette)
+        {
+            await ctx.PomperAsync();
+            int avant = layouts;
+            await ctx.AttendreAsync(2000);
+            Exiger(layouts == avant,
+                $"{etiquette} : LayoutUpdated {avant} -> {layouts} en 2 s à taille constante (boucle de layout).");
+            Etape(etiquette);
+        }
+
         Button? btnRecherche = Lot5FAide.Partie<Button>(rtb, "PART_BtnRecherche");
+        StackPanel? panneauBarre = Lot5FAide.Partie<StackPanel>(rtb, "PART_ToolbarPanel");
+        if (panneauBarre != null) panneauBarre.SizeChanged += (s, e) => tailles++;
         Button? btnCouleur = Lot5FAide.Partie<Button>(rtb, "PART_BtnCouleurTexte");
         Button? hamburger = Lot5FAide.Partie<Button>(rtb, "PART_HamburgerBtn");
         StackPanel? debordement = Lot5FAide.Partie<StackPanel>(rtb, "PART_OverflowPanel");
@@ -486,6 +508,10 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
             return;
         }
 
+        // Stabilité à 900 px avant toute popup (gel L5F-04
+        // round 2) : le layout doit être au repos.
+        await VerifierStabilite("stabilité 900 px");
+
         // Recherche à 900 px : ancrée sur le bouton.
         Lot5FAide.Invoquer(btnRecherche);
         await ctx.AttendreAsync(60);
@@ -499,6 +525,7 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         Lot5FAide.Invoquer(btnRecherche);
         await ctx.PomperAsync();
         Exiger(!popupRecherche.IsOpen, "Recherche : popup encore ouverte après 2e invocation (bascule)");
+        Etape("recherche 900 px fermée");
 
         // Recherche à 320 px : bouton dans le menu, réancrage hamburger.
         rtb.Width = 320;
@@ -507,6 +534,7 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         await ctx.PomperAsync();
         Exiger(debordement.Children.Contains(btnRecherche),
             "320 px : PART_BtnRecherche absent du menu hamburger (prémisse du réancrage)");
+        await VerifierStabilite("stabilité 320 px");
         Lot5FAide.Invoquer(hamburger);
         await ctx.AttendreAsync(60);
         Exiger(popupDebordement.IsOpen, "320 px : menu hamburger fermé après invocation du hamburger");
@@ -518,6 +546,7 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         Exiger(!popupDebordement.IsOpen, "Recherche 320 px : menu hamburger encore ouvert");
         popupRecherche.IsOpen = false;
         await ctx.PomperAsync();
+        Etape("recherche 320 px fermée");
 
         // Couleur du texte à 900 px. Bouton unique (2026-12-04) :
         // le clic principal applique la dernière couleur, la zone
@@ -554,6 +583,7 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         Exiger(interne.Selection.IsEmpty,
             "Couleur fermée : sélection non réduite (la couleur appliquée doit se voir sans le bleu de sélection)");
 
+        Etape("couleur terminée");
         ctx.Zone.Dispatcher.UnhandledException -= CompterException;
         Exiger(exceptionsDispatcher == 0,
             $"Exceptions Dispatcher pendant le scénario : {exceptionsDispatcher}, attendu 0 (boucle layout/popup).");

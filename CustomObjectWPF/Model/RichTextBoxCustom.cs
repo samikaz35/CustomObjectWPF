@@ -1505,6 +1505,25 @@ public class RichTextBoxCustom : Control
     private Controls.RichTextBox? _groupeCouleurBoite;
     private string? _debordementCle; // signature du dernier placement de débordement (audit 2026-12-05, équipe 3)
     private double _debordementLargeur = double.NaN;
+    // Largeurs naturelles des éléments de barre, mesurées une
+    // fois (gel L5F-04 round 2, 2026-12-05) : remesurer à
+    // chaque refresh basculait la visibilité des séparateurs
+    // repliés et appelait Measure(Infinity) sur chaque élément,
+    // ce qui re-salissait le layout à chaque cycle. Le cache
+    // est vidé à la réapplication du template et aux
+    // changements de langue/police (RefreshLangueUi,
+    // OnPropertyChanged).
+    private readonly Dictionary<FrameworkElement, double> _largeursBarreCache = new();
+    // Garde anti-boucle dure du débordement (gel L5F-04 round 2) :
+    // si le placement change plus de 6 fois en 2 s à largeur
+    // quasi constante, le placement est gelé jusqu'à un vrai
+    // changement de largeur (> 4 px) — une oscillation
+    // résiduelle ne peut plus entretenir un layout perpétuel.
+    private int _debordementCompteur;
+    private long _debordementFenetreDebut;
+    private double _debordementFenetreLargeur = double.NaN;
+    private bool _debordementGele;
+    private double _debordementLargeurGelee = double.NaN;
 
     // Compteurs de base (ceux de Text) capturés au début de
     // l'édition d'un bloc (v58) : pendant la frappe dans le bloc,
@@ -4594,6 +4613,11 @@ public class RichTextBoxCustom : Control
     {
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) RefreshLangueUi();
+        // Largeurs de barre dépendantes de la police héritée
+        // (libellé de la bascule) : cache vidé (gel L5F-04
+        // round 2).
+        if (e.Property == FontFamilyProperty || e.Property == FontSizeProperty)
+            _largeursBarreCache.Clear();
     }
 
     /// <inheritdoc/>
@@ -7055,6 +7079,11 @@ public class RichTextBoxCustom : Control
 
     private void PanneauBarre_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        // Placement horizontal seulement (gel L5F-04 round 2) :
+        // un changement de hauteur seul (police, contenu) ne
+        // change aucun placement et ne doit pas re-planifier un
+        // refresh — chaque refresh re-salit le layout.
+        if (!e.WidthChanged) return;
         PlanifierRefreshDebordement();
     }
 
@@ -7160,6 +7189,11 @@ public class RichTextBoxCustom : Control
         _separateurs.Clear();
         _debordementCle = null;
         _debordementLargeur = double.NaN;
+        _largeursBarreCache.Clear();
+        _debordementCompteur = 0;
+        _debordementFenetreLargeur = double.NaN;
+        _debordementGele = false;
+        _debordementLargeurGelee = double.NaN;
         var separateurs = new HashSet<FrameworkElement>();
         for (int i = 1; i <= 7; i++)
         {
@@ -8462,6 +8496,9 @@ public class RichTextBoxCustom : Control
     // Loaded. Chaque méthode appelée garde ses champs null.
     private void RefreshLangueUi()
     {
+        // Les libellés de barre changent de langue : largeurs
+        // naturelles à remesurer (gel L5F-04 round 2).
+        _largeursBarreCache.Clear();
         _formatStatutCache = null; // la langue a pu changer (v58)
         _texteTronqueCache = null;
         RefreshTextesBarreOutils();
@@ -9115,6 +9152,34 @@ public class RichTextBoxCustom : Control
 
         bool basculeEpinglee = _basculeMarkdownVisible && _btnBasculeApercu != null;
 
+        // Garde anti-boucle (gel L5F-04 round 2) : placement
+        // gelé après trop de changements rapprochés ; seul un
+        // vrai changement de largeur (> 4 px) dégèle.
+        double largeurActuelle = _toolbarBorder.ActualWidth;
+        if (_debordementGele)
+        {
+            if (Math.Abs(largeurActuelle - _debordementLargeurGelee) <= 4) return;
+            _debordementGele = false;
+            _debordementCompteur = 0;
+            _debordementFenetreDebut = Environment.TickCount64;
+        }
+
+        // Sortie anticipée SANS mesure (gel L5F-04 round 2) :
+        // largeur inchangée et placement déjà conforme à la
+        // signature stockée → aucun Measure, aucune bascule de
+        // visibilité, donc aucune salissure de layout. L'ancien
+        // code mesurait tout (bascule des séparateurs repliés +
+        // Measure(Infinity) par élément) avant de découvrir que
+        // rien ne changeait.
+        if (_debordementCle != null
+            && Math.Abs(largeurActuelle - _debordementLargeur) < 0.5
+            && PlacementConformeCle(_debordementCle, basculeEpinglee, out bool resteReelCle))
+        {
+            _hamburgerBtn.Visibility = resteReelCle
+                ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
+
         // Placement souhaité calculé sans déplacer (audit
         // 2026-12-05, équipe 3) : mesures seules, puis seuls les
         // éléments dont le panneau change sont déplacés ; si la
@@ -9188,6 +9253,34 @@ public class RichTextBoxCustom : Control
             return;
         }
 
+        // Compteur anti-oscillation (gel L5F-04 round 2) : plus
+        // de 6 changements de placement en 2 s = cycle anormal ;
+        // on gèle le placement au lieu de déplacer en boucle.
+        if (cle != _debordementCle)
+        {
+            long maintenant = Environment.TickCount64;
+            // Un vrai redimensionnement (largeur déplacée de
+            // plus de 4 px depuis le début de la fenêtre)
+            // réinitialise le compteur : seule une oscillation
+            // à largeur quasi constante est anormale.
+            if (maintenant - _debordementFenetreDebut > 2000
+                || Math.Abs(largeurBarre - _debordementFenetreLargeur) > 4)
+            {
+                _debordementFenetreDebut = maintenant;
+                _debordementFenetreLargeur = largeurBarre;
+                _debordementCompteur = 0;
+            }
+            _debordementCompteur++;
+            if (_debordementCompteur > 6)
+            {
+                _debordementGele = true;
+                _debordementLargeurGelee = largeurBarre;
+                System.Diagnostics.Trace.WriteLine(
+                    "RichTextBoxCustom : débordement gelé (oscillation de placement détectée).");
+                return;
+            }
+        }
+
         IInputElement? focusAvant = Keyboard.FocusedElement;
         bool focusDansBarre = focusAvant is DependencyObject objetFocus
             && (EstDescendantDe(objetFocus, _toolbarPanel)
@@ -9253,18 +9346,52 @@ public class RichTextBoxCustom : Control
         }
     }
 
-    // Largeur mesurée d'un élément de barre, marges incluses ;
-    // un séparateur replié (Collapsed dans le débordement) est
-    // remesuré visible le temps de la mesure, sans rendu
-    // intermédiaire (même passe synchrone).
-    private static double MesurerLargeurBarre(FrameworkElement item)
+    // Largeur naturelle d'un élément de barre, marges
+    // incluses, mesurée UNE fois puis servie du cache (gel
+    // L5F-04 round 2) : les largeurs du template sont
+    // explicites ou stables (icônes, libellés de langue), donc
+    // indépendantes du panneau courant — le placement calculé
+    // depuis ces largeurs ne peut pas osciller. La première
+    // mesure d'un élément replié le rend visible le temps de
+    // la mesure, sans rendu intermédiaire (même passe
+    // synchrone) ; ensuite le cache évite toute bascule de
+    // visibilité et tout Measure(Infinity) parasite.
+    private double MesurerLargeurBarre(FrameworkElement item)
     {
+        if (_largeursBarreCache.TryGetValue(item, out double cachee)) return cachee;
         Visibility visAvant = item.Visibility;
         if (visAvant == Visibility.Collapsed) item.Visibility = Visibility.Visible;
         item.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double largeur = item.DesiredSize.Width + item.Margin.Left + item.Margin.Right;
         if (visAvant == Visibility.Collapsed) item.Visibility = visAvant;
+        _largeursBarreCache[item] = largeur;
         return largeur;
+    }
+
+    // Conformité du placement courant à une signature stockée,
+    // sans mesure (gel L5F-04 round 2) : resteReel dit si le
+    // débordement contient autre chose que des séparateurs
+    // (visibilité du hamburger).
+    private bool PlacementConformeCle(string cle, bool basculeEpinglee, out bool resteReel)
+    {
+        resteReel = false;
+        if (cle.Length == 0) return false;
+        bool suffixeBascule = cle[^1] == 'B';
+        if (suffixeBascule != basculeEpinglee) return false;
+        string[] bits = cle[..^1].Split(',');
+        if (bits.Length != _barreItems.Count) return false;
+        for (int i = 0; i < _barreItems.Count; i++)
+        {
+            FrameworkElement item = _barreItems[i];
+            bool enDeb = bits[i] == "1";
+            if (enDeb && !_separateurs.Contains(item)) resteReel = true;
+            Panel? cible;
+            if (item == _btnBasculeApercu && !basculeEpinglee) cible = null;
+            else if (enDeb) cible = _overflowPanel;
+            else cible = _toolbarPanel;
+            if (!ReferenceEquals(item.Parent as Panel, cible)) return false;
+        }
+        return true;
     }
 
     private bool PlacementConforme(HashSet<FrameworkElement> enDebordement, bool basculeEpinglee)
