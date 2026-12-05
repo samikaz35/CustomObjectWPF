@@ -977,6 +977,19 @@ def etape3_balayage(ctx, res):
         if ctrl not in dicts:
             res.echec("%s : aucun dictionnaire XAML (contrôle non converti, Generic incomplet)" % ctrl)
 
+    # --- OverrideMetadata en double : le 2e appel lève à
+    # l'initialisation du type (crash runtime + XDG0005 au
+    # designer sur chaque usage). Un seul par DP et par type.
+    for p in sorted(ctx.model_dir.glob("*.cs")):
+        texte = p.read_text(encoding="utf-8", errors="replace")
+        vus = {}
+        for m in re.finditer(r"(\w+)Property\.OverrideMetadata\(\s*typeof\((\w+)\)", texte):
+            cle = (m.group(1), m.group(2))
+            if cle in vus:
+                res.echec("%s : OverrideMetadata en double pour %sProperty sur %s (lève à l'initialisation du type)"
+                          % (p.name, cle[0], cle[1]))
+            vus[cle] = True
+
     # --- par contrôle converti : PART_, DefaultStyleKey, TemplateBinding ---
     for ctrl in sorted(ctx.controls):
         info = ctx.controls[ctrl]

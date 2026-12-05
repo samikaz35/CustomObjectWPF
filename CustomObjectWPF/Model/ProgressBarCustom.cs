@@ -78,15 +78,6 @@ public class ProgressBarCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ProgressBarCustom),
             new FrameworkPropertyMetadata(typeof(ProgressBarCustom)));
-        // Accessibilité (UIA, audit 2026-12-05) : une
-        // progression n'est pas un arrêt Tab (le
-        // ProgressBar de base force Focusable = False) —
-        // sans ceci, Control laisse Focusable = True et
-        // le Tab s'arrête sur un indicateur inerte, que
-        // UIA rapporte comme focalisable au clavier.
-        FocusableProperty.OverrideMetadata(
-            typeof(ProgressBarCustom),
-            new FrameworkPropertyMetadata(false));
     }
     #region Dependency Properties
 

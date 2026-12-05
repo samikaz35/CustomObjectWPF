@@ -2109,6 +2109,14 @@ internal static class TexteAfficheGarde
     // TemplateSelector (sources WPF, même logique).
     internal static void MettreAJourSelecteur(ItemsControl controle)
     {
+        // Au design-time, ne pas poser notre sélecteur : le
+        // designer VS signale XDG0010 dès que DisplayMemberPath
+        // et un ItemTemplateSelector non natif coexistent, même
+        // posé par la librairie. Le rendu design-time passe par
+        // le chemin DisplayMemberPath natif ; le runtime garde
+        // le mécanisme gardé.
+        if (System.ComponentModel.DesignerProperties.GetIsInDesignMode(controle))
+            return;
         if (!string.IsNullOrEmpty(controle.DisplayMemberPath)
             || !string.IsNullOrEmpty(controle.ItemStringFormat))
         {
@@ -2147,7 +2155,8 @@ internal static class TexteAfficheGarde
         }
         else
         {
-            if (controle.ItemTemplateSelector is not SelecteurTexteAfficheGarde)
+            if (controle.ItemTemplateSelector != null
+                && controle.ItemTemplateSelector is not SelecteurTexteAfficheGarde)
             {
                 throw new InvalidOperationException(
                     "ItemTemplateSelector ne peut pas être défini quand DisplayMemberPath est défini.");
