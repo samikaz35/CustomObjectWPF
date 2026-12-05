@@ -1594,6 +1594,21 @@ public sealed class UiaStructurels : ScenarioBase
         UiaAide.ExigerLeve<ArgumentOutOfRangeException>(
             () => defilement.SetScrollPercent(150, ScrollPatternIdentifiers.NoScroll),
             "ScrollViewer : SetScrollPercent(150) doit lever ArgumentOutOfRange");
+        // Combinaisons restantes (vérification crashs 2026-12-05) :
+        // NaN sur l'axe vertical (ParamName verticalPercent) et
+        // pourcentage valide sur l'axe horizontal non défilable
+        // (InvalidOperation, pas ArgumentOutOfRange : la
+        // validation passe, c'est le test défilable qui lève).
+        var erreurNaNVertical = UiaAide.ExigerLeveRetour<ArgumentOutOfRangeException>(
+            () => defilement.SetScrollPercent(ScrollPatternIdentifiers.NoScroll, double.NaN),
+            "ScrollViewer : SetScrollPercent(NaN vertical) doit lever ArgumentOutOfRange");
+        ctx.VerifierEgal("verticalPercent", erreurNaNVertical.ParamName,
+            "ScrollViewer : ParamName de l'erreur NaN vertical");
+        ctx.Verifier(!defilement.HorizontallyScrollable,
+            "ScrollViewer : HorizontallyScrollable vrai alors que le panneau tient en largeur (prémisse du cas suivant)");
+        UiaAide.ExigerLeve<InvalidOperationException>(
+            () => defilement.SetScrollPercent(50, ScrollPatternIdentifiers.NoScroll),
+            "ScrollViewer : SetScrollPercent(50) sur axe horizontal non défilable doit lever InvalidOperation");
         double avantScroll = defileur.VerticalOffset;
         defilement.Scroll(ScrollAmount.NoAmount, ScrollAmount.LargeIncrement);
         await ctx.PomperAsync();

@@ -506,6 +506,11 @@ public sealed class ValRadioGroupeLogique : ScenarioBase
         // groupe est itérative par construction (pile explicite,
         // RadioButtonCustom.RadiosDuGroupe) ; 400 niveaux prouvent
         // les flèches sur arbre profond sans tester la limite WPF.
+        // Marge Debug = marge Release (vérifié 2026-12-05) : les
+        // frames du cycle récursif sont toutes WPF (runtime
+        // partagé optimisé, identique en F5 Debug) et notre code
+        // n'est pas dans le cycle (marche itérative) — 400 niveaux
+        // survivent donc dans les deux modes.
         var pile = new StackPanel();
         var profond1 = new RadioButtonCustom { Content = "P1" };
         var profond2 = new RadioButtonCustom { Content = "P2" };
