@@ -1501,8 +1501,12 @@ public class RichTextBoxCustom : Control
     private FlowDocument? _plageCouleurDoc;
     private bool _changementPopupCouleur; // bascule d'une popup de couleur à l'autre : pas de finalisation entre les deux
     private bool _couleurAppliqueeSession; // au moins une couleur appliquée depuis l'ouverture : la fermeture réduit alors la sélection pour voir le résultat
-    private bool _groupeCouleurOuvert; // session de choix de couleur : un seul bloc Undo (audit 2026-12-05, équipe 3)
-    private Controls.RichTextBox? _groupeCouleurBoite;
+    private bool _groupeCouleurOuvert; // session de choix de couleur : une seule unité Undo (audit 2026-12-05, équipe 3 ; mécanisme revu au gel L5F-04 round 3)
+    private FlowDocument? _groupeCouleurDoc; // document de la session : un remplacement externe réinitialise la pile Undo, l'effondrement est alors sauté
+    private TextPointer? _groupePlageDebut; // plage de la session, copiée à l'ouverture (PopupCouleur_Closed annule _plageCouleur* avant FermerGroupeCouleur)
+    private TextPointer? _groupePlageFin;
+    private int _ticksCouleurTexte; // applications de session ayant créé une unité Undo (plage non vide), par propriété
+    private int _ticksSurligneur;
     private string? _debordementCle; // signature du dernier placement de débordement (audit 2026-12-05, équipe 3)
     private double _debordementLargeur = double.NaN;
     // Largeurs naturelles des éléments de barre, mesurées une
@@ -8092,7 +8096,34 @@ public class RichTextBoxCustom : Control
             RefreshBarreOutils();
             return;
         }
-        plage.ApplyPropertyValue(propriete, pinceau);
+        // Bloc d'annulation COURT, fermé aussitôt (gel
+        // L5F-04 round 3) : TextContainer.BeginChange tient
+        // Dispatcher.DisableProcessing() jusqu'à EndChange
+        // (sources WPF, TextContainer.cs) — un bloc tenu
+        // ouvert pendant toute la session du picker suspend
+        // le Dispatcher en permanence et chaque message
+        // pompé lève « Dispatcher processing has been
+        // suspended ». Chaque tick crée donc sa propre unité
+        // Undo, comptée ici ; FermerGroupeCouleur les
+        // effondre en une seule unité à la fermeture.
+        // Plage vide (curseur seul) : ApplyPropertyValue ne
+        // règle que la mise en forme de frappe, aucune unité
+        // Undo documentaire n'est créée — pas de comptage.
+        bool nonVide = !plage.IsEmpty;
+        _innerBox.BeginChange();
+        try
+        {
+            plage.ApplyPropertyValue(propriete, pinceau);
+        }
+        finally
+        {
+            _innerBox.EndChange();
+        }
+        if (nonVide && _groupeCouleurOuvert)
+        {
+            if (propriete == TextElement.ForegroundProperty) _ticksCouleurTexte++;
+            else if (propriete == TextElement.BackgroundProperty) _ticksSurligneur++;
+        }
         if (plageCapturee)
             _innerBox.Selection.Select(_plageCouleurDebut, _plageCouleurFin);
         _couleurAppliqueeSession = true;
@@ -8100,16 +8131,35 @@ public class RichTextBoxCustom : Control
     }
 
     // Session de choix de couleur (audit 2026-12-05, équipe 3) :
-    // un seul bloc d'annulation pour toute la session (curseurs,
-    // pastilles répétées) au lieu d'une unité Undo par tick.
-    // Ouvert à l'ouverture d'une popup de couleur, fermé à la
-    // fermeture finale (PopupCouleur_Closed) ; l'annulation
-    // Échap restaure la couleur d'ouverture dans le même bloc.
+    // une seule unité d'annulation pour toute la session
+    // (curseurs, pastilles répétées) au lieu d'une unité Undo
+    // par tick. Ouverte à l'ouverture d'une popup de couleur,
+    // fermée à la fermeture finale (PopupCouleur_Closed) ;
+    // l'annulation Échap restaure la couleur d'ouverture.
+    // Mécanisme revu (gel L5F-04 round 3, 2026-12-05) :
+    // l'ancien code tenait BeginChange ouvert pendant toute
+    // la session — or TextContainer.BeginChange appelle
+    // Dispatcher.DisableProcessing() et le tient jusqu'à
+    // EndChange (sources WPF, TextContainer.cs :3303/360) :
+    // le Dispatcher restait suspendu popup ouverte et chaque
+    // message pompé (popup, pompes du harnais) levait
+    // « Dispatcher processing has been suspended » en
+    // boucle. Désormais aucun bloc n'est tenu ouvert :
+    // chaque tick applique dans un bloc court compté
+    // (AppliquerCouleurPlage), et la fermeture effondre les
+    // ticks — annulation des unités de session, puis une
+    // seule application finale (avant-plan et/ou fond dans
+    // le même bloc court) : Ctrl+Z ramène à l'état
+    // d'ouverture exact, Ctrl+Y à la couleur finale, comme
+    // avec l'ancien bloc unique.
     private void OuvrirGroupeCouleur()
     {
         if (_groupeCouleurOuvert || _innerBox == null) return;
-        _groupeCouleurBoite = _innerBox;
-        _groupeCouleurBoite.BeginChange();
+        _groupeCouleurDoc = _innerBox.Document;
+        _groupePlageDebut = _plageCouleurDebut;
+        _groupePlageFin = _plageCouleurFin;
+        _ticksCouleurTexte = 0;
+        _ticksSurligneur = 0;
         _groupeCouleurOuvert = true;
     }
 
@@ -8117,9 +8167,74 @@ public class RichTextBoxCustom : Control
     {
         if (!_groupeCouleurOuvert) return;
         _groupeCouleurOuvert = false;
-        try { _groupeCouleurBoite?.EndChange(); }
-        catch (Exception) { /* boîte abandonnée : rien à fermer */ }
-        _groupeCouleurBoite = null;
+        int ticksTexte = _ticksCouleurTexte;
+        int ticksSurligneur = _ticksSurligneur;
+        _ticksCouleurTexte = 0;
+        _ticksSurligneur = 0;
+        TextPointer? debut = _groupePlageDebut;
+        TextPointer? fin = _groupePlageFin;
+        FlowDocument? doc = _groupeCouleurDoc;
+        _groupePlageDebut = null;
+        _groupePlageFin = null;
+        _groupeCouleurDoc = null;
+        int ticks = ticksTexte + ticksSurligneur;
+        if (ticks <= 0 || _innerBox == null) return;
+        // Document remplacé pendant la session : la pile Undo
+        // a été réinitialisée par le remplacement, les unités
+        // de session n'existent plus — rien à effondrer.
+        if (!ReferenceEquals(_innerBox.Document, doc)) return;
+        try
+        {
+            // Annule les unités de session : retour à l'état
+            // d'ouverture exact (y compris l'absence de
+            // couleur explicite, qu'une simple réapplication
+            // de l'ancienne couleur ne restaurerait pas).
+            for (int i = 0; i < ticks && _innerBox.CanUndo; i++)
+                _innerBox.Undo();
+            bool plageValide = debut != null && fin != null
+                && debut.CompareTo(fin) < 0;
+            TextRange plage = plageValide
+                ? new TextRange(debut, fin)
+                : _innerBox.Selection;
+            if (plage.IsEmpty) return;
+            bool appliquerTexte = ticksTexte > 0
+                && !(plage.GetPropertyValue(TextElement.ForegroundProperty)
+                    is SolidColorBrush avantPlan && avantPlan.Color == _derniereCouleurTexte);
+            bool appliquerSurligneur = ticksSurligneur > 0
+                && !(plage.GetPropertyValue(TextElement.BackgroundProperty)
+                    is SolidColorBrush fond && fond.Color == _dernierSurligneur);
+            if (!appliquerTexte && !appliquerSurligneur)
+            {
+                // Session annulée ou couleur finale déjà
+                // l'état d'ouverture : le document est revenu
+                // à l'original, aucune unité ne subsiste.
+                if (plageValide) _innerBox.Selection.Select(debut, fin);
+                return;
+            }
+            _innerBox.BeginChange();
+            try
+            {
+                if (appliquerTexte)
+                    plage.ApplyPropertyValue(
+                        TextElement.ForegroundProperty,
+                        PinceauHelper.Gele(_derniereCouleurTexte));
+                if (appliquerSurligneur)
+                    plage.ApplyPropertyValue(
+                        TextElement.BackgroundProperty,
+                        PinceauHelper.Gele(_dernierSurligneur));
+            }
+            finally
+            {
+                _innerBox.EndChange();
+            }
+            if (plageValide) _innerBox.Selection.Select(debut, fin);
+        }
+        catch (Exception)
+        {
+            // Boîte abandonnée ou plage périmée : la couleur
+            // finale reste appliquée par les ticks, seule
+            // l'unité Undo unique peut être perdue.
+        }
     }
 
     private void AppliquerCouleurTexte(Media.Color couleur)
