@@ -62,7 +62,7 @@
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="PART_CheckBoxBorder" Property="BorderBrush"
-                                    Value="{Binding BorderHover, RelativeSource={RelativeSource TemplatedParent}}"/>
+                                    Value="{Binding BorderHover, RelativeSource={RelativeSource AncestorType={x:Type local:CheckBoxCustom}}}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -1210,20 +1210,26 @@ public sealed class PerfProgressIndetermine : ScenarioBase
     {
         var references = new List<WeakReference<FrameworkElement>>();
         var crees = new List<FrameworkElement>();
+        // Variables de boucle hors boucle (audit round 5,
+        // famille PERF-10) : nullées avant la dernière pompe.
+        ProgressBarCustom? b = null;
         for (int i = 0; i < 50; i++)
         {
-            var b = new ProgressBarCustom { Width = 300, IsIndeterminate = true };
+            b = new ProgressBarCustom { Width = 300, IsIndeterminate = true };
             crees.Add(b);
             references.Add(new WeakReference<FrameworkElement>(b));
             panneau.Children.Add(b);
         }
+        b = null;
+        CircularProgressBarCustom? c = null;
         for (int i = 0; i < 25; i++)
         {
-            var c = new CircularProgressBarCustom { Width = 48, Height = 48, IsIndeterminate = true };
+            c = new CircularProgressBarCustom { Width = 48, Height = 48, IsIndeterminate = true };
             crees.Add(c);
             references.Add(new WeakReference<FrameworkElement>(c));
             panneau.Children.Add(c);
         }
+        c = null;
         await ctx.PomperAsync();
         panneau.UpdateLayout();
         await ctx.AttendreAsync(500); // laisser les animations tourner

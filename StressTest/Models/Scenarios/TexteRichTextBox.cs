@@ -134,6 +134,16 @@ internal static class TxtAide
         await ctx.PomperAsync();
         await ctx.AttendreAsync(30);
         TextBox? editeur = EditeurBloc(rtb);
+        if (editeur != null)
+        {
+            // Diagnostic focus (audit 2026-12-05) : prouve au
+            // journal que l'éditeur rouvert tient le focus
+            // clavier après établissement (TXT-14/17 : en
+            // session complète, il le perdait avant lecture).
+            object? focusOk = Keyboard.FocusedElement;
+            ctx.Journal($"CommencerEdition : éditeur ouvert, focus={(focusOk == null ? "(null)" : focusOk.GetType().Name)}, " +
+                $"éditeur focalisé={editeur.IsKeyboardFocused}");
+        }
         if (editeur == null)
         {
             object? focus = Keyboard.FocusedElement;

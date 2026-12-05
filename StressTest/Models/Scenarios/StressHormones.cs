@@ -122,6 +122,7 @@ public sealed class HormEndurance60s : ScenarioBase
                 panneau.Children.Add(ephemere);
                 await ctx.PomperAsync();
                 panneau.Children.Remove(ephemere);
+                ephemere = null!; // variable de boucle async : ne pas retenir le dernier éphémère (audit round 5)
                 cycles++;
                 if (chrono.ElapsedMilliseconds >= prochainEchantillon)
                 {
@@ -546,6 +547,29 @@ public sealed class HormParcoursUia : ScenarioBase
             "Button : pattern Invoke absent");
         ((IInvokeProvider)peerBouton.GetPattern(PatternInterface.Invoke)!).Invoke();
         ctx.VerifierEgal(1, clics, "Click après Invoke() UIA");
+
+        // Toast (round 5 + audit) : peer StatusBar, Name = Title,
+        // Value = Message (lecture seule), bouton X exposé en
+        // enfant Invoke qui ferme.
+        var toast = HormAide.Trouver<ToastCustom>(controles);
+        toast.Title = "Titre toast";
+        toast.Message = "Message toast";
+        toast.IsOpen = true;
+        await ctx.PomperAsync();
+        var peerToast = UIElementAutomationPeer.CreatePeerForElement(toast)!;
+        ctx.Verifier(peerToast.GetAutomationControlType() == AutomationControlType.StatusBar,
+            "Toast : type de contrôle UIA != StatusBar");
+        ctx.VerifierEgal("Titre toast", peerToast.GetName(), "Toast : Name UIA != Title");
+        ctx.Verifier(peerToast.GetPattern(PatternInterface.Value) is IValueProvider valeurToast
+            && valeurToast.IsReadOnly && valeurToast.Value == "Message toast",
+            "Toast : Value UIA != Message en lecture seule");
+        List<AutomationPeer>? enfantsToast = peerToast.GetChildren();
+        AutomationPeer? peerX = enfantsToast?.FirstOrDefault(e => e.GetPattern(PatternInterface.Invoke) is IInvokeProvider);
+        ctx.Verifier(peerX != null, "Toast : bouton X absent des enfants UIA");
+        ((IInvokeProvider)peerX!.GetPattern(PatternInterface.Invoke)!).Invoke();
+        await ctx.PomperAsync();
+        ctx.Verifier(!toast.IsOpen, "Toast : Invoke du X UIA n'a pas fermé le toast");
+        ctx.Journal("Toast : peer StatusBar, Name/Value, X Invoke ferme");
     }
 }
 
@@ -792,7 +816,7 @@ public sealed class Horm1000Popups : ScenarioBase
         "200 rondes × 5 contrôles à popup = 1 000 ouvertures/fermetures en rafale, chacune vérifiée " +
         "(IsDropDownOpen vrai après ouverture, faux après fermeture), plus une phase de 10 popups ouverts " +
         "simultanément (2 par type via instances jumelles). À la fin : aucun IsDropDownOpen vrai, aucun " +
-        "Popup orphelin dans l'arbre. Seuil Lent 60 s (Ctrl+F5) : 1 000 cycles popup coûtent quelques " +
+        "Popup orphelin dans l'arbre. Seuil Lent 90 s (Ctrl+F5) : 1 000 cycles popup coûtent quelques " +
         "dizaines de ms pièce ; un dépassement signalerait une fuite de HWND ou un coût croissant par cycle " +
         "(la durée par bloc de 100 est journalisée pour voir la dérive). Round 4 : mesuré 85 754 ms, " +
         "blocs de 100 cycles stables (6 720 à 10 732 ms, sans dérive = pas de fuite) : chaque ronde " +

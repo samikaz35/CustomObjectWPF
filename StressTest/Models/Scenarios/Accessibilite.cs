@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Controls;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -28,6 +29,15 @@ internal static class UiaAide
     public static T Motif<T>(AutomationPeer peer, string quoi) where T : class
         => peer as T ?? throw new AnomalieException(
             $"{quoi} : le peer {peer.GetClassName()} n'offre pas {typeof(T).Name}");
+
+    // Chemin des vrais clients UIA : GetPatternProvider →
+    // GetWrappedPattern → GetPattern. Un peer qui implémente
+    // un motif sans le rendre par GetPattern est invisible
+    // aux lecteurs d'écran (audit 2026-12-05) — Motif<T>
+    // ci-dessus, par cast direct, ne le voyait pas.
+    public static T MotifClient<T>(AutomationPeer peer, PatternInterface motif, string quoi) where T : class
+        => peer.GetPattern(motif) as T ?? throw new AnomalieException(
+            $"{quoi} : GetPattern({motif}) ne rend pas {typeof(T).Name} (motif invisible aux clients UIA)");
 
     public static void ExigerLeve<TException>(Action action, string quoi) where TException : Exception
     {
@@ -291,6 +301,8 @@ public sealed class UiaPopupsValeur : ScenarioBase
         await ctx.PomperAsync();
         AutomationPeer peerCombo = UiaAide.PeerDe(combo);
         ctx.VerifierEgal(AutomationControlType.ComboBox, peerCombo.GetAutomationControlType(), "ComboBox type UIA");
+        UiaAide.MotifClient<IExpandCollapseProvider>(peerCombo, PatternInterface.ExpandCollapse, "ComboBox");
+        UiaAide.MotifClient<IValueProvider>(peerCombo, PatternInterface.Value, "ComboBox");
         var expansionCombo = UiaAide.Motif<IExpandCollapseProvider>(peerCombo, "ComboBox");
         expansionCombo.Expand();
         await ctx.PomperAsync();
@@ -313,6 +325,8 @@ public sealed class UiaPopupsValeur : ScenarioBase
         ctx.Zone.Children.Add(picker);
         await ctx.PomperAsync();
         AutomationPeer peerPicker = UiaAide.PeerDe(picker);
+        UiaAide.MotifClient<IExpandCollapseProvider>(peerPicker, PatternInterface.ExpandCollapse, "ColorPicker");
+        UiaAide.MotifClient<IValueProvider>(peerPicker, PatternInterface.Value, "ColorPicker");
         var expansionPicker = UiaAide.Motif<IExpandCollapseProvider>(peerPicker, "ColorPicker");
         expansionPicker.Expand();
         await ctx.PomperAsync();
@@ -334,6 +348,8 @@ public sealed class UiaPopupsValeur : ScenarioBase
         ctx.Zone.Children.Add(date);
         await ctx.PomperAsync();
         AutomationPeer peerDate = UiaAide.PeerDe(date);
+        UiaAide.MotifClient<IExpandCollapseProvider>(peerDate, PatternInterface.ExpandCollapse, "DatePicker");
+        UiaAide.MotifClient<IValueProvider>(peerDate, PatternInterface.Value, "DatePicker");
         var expansionDate = UiaAide.Motif<IExpandCollapseProvider>(peerDate, "DatePicker");
         expansionDate.Expand();
         await ctx.PomperAsync();
@@ -356,6 +372,8 @@ public sealed class UiaPopupsValeur : ScenarioBase
         ctx.Zone.Children.Add(heure);
         await ctx.PomperAsync();
         AutomationPeer peerHeure = UiaAide.PeerDe(heure);
+        UiaAide.MotifClient<IExpandCollapseProvider>(peerHeure, PatternInterface.ExpandCollapse, "TimePicker");
+        UiaAide.MotifClient<IValueProvider>(peerHeure, PatternInterface.Value, "TimePicker");
         var expansionHeure = UiaAide.Motif<IExpandCollapseProvider>(peerHeure, "TimePicker");
         expansionHeure.Expand();
         await ctx.PomperAsync();
@@ -390,6 +408,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         var fichier = new FilePickerCustom();
         ctx.Zone.Children.Add(fichier);
         await ctx.PomperAsync();
+        UiaAide.MotifClient<IValueProvider>(UiaAide.PeerDe(fichier), PatternInterface.Value, "FilePicker");
         var valeurFichier = UiaAide.Motif<IValueProvider>(UiaAide.PeerDe(fichier), "FilePicker");
         valeurFichier.SetValue(@"C:\temp\rapport.txt");
         await ctx.PomperAsync();
@@ -400,6 +419,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         var tags = new TagBoxCustom();
         ctx.Zone.Children.Add(tags);
         await ctx.PomperAsync();
+        UiaAide.MotifClient<IValueProvider>(UiaAide.PeerDe(tags), PatternInterface.Value, "TagBox");
         var valeurTags = UiaAide.Motif<IValueProvider>(UiaAide.PeerDe(tags), "TagBox");
         valeurTags.SetValue("alpha, beta; gamma");
         await ctx.PomperAsync();
@@ -412,6 +432,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         ctx.Zone.Children.Add(mdp);
         await ctx.PomperAsync();
         AutomationPeer peerMdp = UiaAide.PeerDe(mdp);
+        UiaAide.MotifClient<IValueProvider>(peerMdp, PatternInterface.Value, "PasswordBox");
         ctx.Verifier(peerMdp.IsPassword(), "PasswordBox : IsPassword devrait être vrai");
         var valeurMdp = UiaAide.Motif<IValueProvider>(peerMdp, "PasswordBox");
         ctx.VerifierEgal(string.Empty, valeurMdp.Value, "PasswordBox Value avant saisie");
@@ -425,6 +446,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         ctx.Zone.Children.Add(mdpRevele);
         await ctx.PomperAsync();
         AutomationPeer peerRevele = UiaAide.PeerDe(mdpRevele);
+        UiaAide.MotifClient<IValueProvider>(peerRevele, PatternInterface.Value, "PasswordReveal");
         ctx.Verifier(peerRevele.IsPassword(), "PasswordReveal : IsPassword devrait être vrai");
         var valeurRevele = UiaAide.Motif<IValueProvider>(peerRevele, "PasswordReveal");
         valeurRevele.SetValue("autre-secret");
@@ -436,6 +458,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         var expander = new ExpanderCustom { Header = "Détails", Content = new TextBlock { Text = "Contenu" } };
         ctx.Zone.Children.Add(expander);
         await ctx.PomperAsync();
+        UiaAide.MotifClient<IExpandCollapseProvider>(UiaAide.PeerDe(expander), PatternInterface.ExpandCollapse, "Expander");
         var expansion = UiaAide.Motif<IExpandCollapseProvider>(UiaAide.PeerDe(expander), "Expander");
         ctx.VerifierEgal(ExpandCollapseState.Collapsed, expansion.ExpandCollapseState, "Expander état initial");
         expansion.Expand();
@@ -456,6 +479,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         // null tant que le style de thème n'est pas appliqué) :
         // le peer doit résoudre le style implicite, appliquer le
         // template à la demande, et exposer le texte déjà posé.
+        UiaAide.MotifClient<ITextProvider>(UiaAide.PeerDe(rtb), PatternInterface.Text, "RichTextBox pré-layout");
         var texteTot = UiaAide.Motif<ITextProvider>(UiaAide.PeerDe(rtb), "RichTextBox pré-layout");
         // Maillons journalisés (UIA-08) : si DocumentRange lève
         // encore, le journal dira quel maillon a cédé (style
@@ -475,7 +499,47 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         var texte = UiaAide.Motif<ITextProvider>(peerRtb, "RichTextBox");
         string contenu = texte.DocumentRange!.GetText(-1);
         ctx.Verifier(contenu.Contains("Bonjour"), $"RichTextBox DocumentRange : [{contenu}] sans « Bonjour »");
+        var texteClient = UiaAide.MotifClient<ITextProvider>(peerRtb, PatternInterface.Text, "RichTextBox");
+        ctx.Verifier(texteClient.DocumentRange!.GetText(-1).Contains("Bonjour"),
+            "RichTextBox : GetText par le fournisseur GetPattern(Text) sans « Bonjour »");
         ctx.Verifier(texte.GetSelection() != null, "RichTextBox GetSelection null");
         ctx.Verifier(texte.GetVisibleRanges() != null, "RichTextBox GetVisibleRanges null");
+
+        // --- RichTextBox : RangeFromPoint pré-layout (audit
+        // 2026-12-05) : sans TextView, le TextAdaptor de WPF
+        // lève ArgumentException (point invalide) — c'est le
+        // comportement du RichTextBox de base, acceptable. Ce
+        // qui ne doit JAMAIS arriver : une
+        // InvalidOperationException de template/fournisseur.
+        // Toute autre exception que ArgumentException fait
+        // échouer le scénario.
+        try
+        {
+            var plagePoint = texteTot.RangeFromPoint(new System.Windows.Point(0, 0));
+            ctx.Verifier(plagePoint != null, "RichTextBox pré-layout : RangeFromPoint null");
+            ctx.Journal("RichTextBox pré-layout : RangeFromPoint a rendu une plage");
+        }
+        catch (ArgumentException)
+        {
+            ctx.Journal("RichTextBox pré-layout : RangeFromPoint ArgumentException (parité WPF de base, sans TextView)");
+        }
+
+        // --- RichTextBox : remplacement du Document après
+        // création du peer (audit 2026-12-05, adaptateur
+        // périmé) : le peer natif met en cache son TextAdaptor
+        // lié au TextContainer de sa création ; poser un
+        // nouveau Text (la librairie remplace le Document de
+        // la boîte interne) puis un nouveau Document doit
+        // relire le NOUVEAU texte, pas l'ancien.
+        rtb.Text = "Texte remplacé";
+        await ctx.PomperAsync();
+        string contenuRemplace = texte.DocumentRange!.GetText(-1);
+        ctx.Verifier(contenuRemplace.Contains("remplacé") && !contenuRemplace.Contains("Bonjour"),
+            $"RichTextBox après remplacement de Text : DocumentRange [{contenuRemplace}] périmé (attendu « remplacé », sans « Bonjour »)");
+        rtb.Document = new FlowDocument(new Paragraph(new Run("Document posé")));
+        await ctx.PomperAsync();
+        string contenuDocument = texte.DocumentRange!.GetText(-1);
+        ctx.Verifier(contenuDocument.Contains("Document posé"),
+            $"RichTextBox après pose de Document : DocumentRange [{contenuDocument}] sans « Document posé »");
     }
 }

@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ListBoxCustom.cs:974 le 2026-12-04 — adaptations : verbatim sauf visibilité (résolution de chemin sur l'item : pointés, indexeurs, getters gardés, v58).
-// Extrait de ListBoxCustom.cs:1016 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de ListBoxCustom.cs:1027 le 2026-12-04 — adaptations : verbatim sauf visibilité (propriété publique, repli dictionnaire, getter qui lève -> refusé).
-// Extrait de ListBoxCustom.cs:1055 le 2026-12-04 — adaptations : verbatim sauf visibilité (IList, IDictionary, indexeur Item).
-// Extrait de ListBoxCustom.cs:1099 le 2026-12-04 — adaptations : verbatim sauf visibilité.
-// Extrait de ListBoxCustom.cs:1129 le 2026-12-04 — adaptations : verbatim sauf visibilité (valeur -> texte, ToString gardé).
+// Extrait de ListBoxCustom.cs:980 le 2026-12-05 — adaptations : verbatim sauf visibilité (résolution de chemin sur l'item : pointés, indexeurs, getters gardés, v58).
+// Extrait de ListBoxCustom.cs:1022 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de ListBoxCustom.cs:1033 le 2026-12-05 — adaptations : verbatim sauf visibilité (propriété publique, repli dictionnaire, getter qui lève -> refusé).
+// Extrait de ListBoxCustom.cs:1061 le 2026-12-05 — adaptations : verbatim sauf visibilité (IList, IDictionary, indexeur Item).
+// Extrait de ListBoxCustom.cs:1105 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de ListBoxCustom.cs:1150 le 2026-12-05 — adaptations : verbatim sauf visibilité (valeur -> texte, ToString gardé).
 
 #nullable enable
 
@@ -148,8 +148,23 @@ public static class ListBoxBadgeExtrait
         }
         if (typeCible == typeof(string))
         {
-            convertible = true;
-            return cle.ToString();
+            // Garde locale (audit 2026-12-05) : l'appelant
+            // (ResoudreIndexBadge) enveloppe déjà tout son corps
+            // dans un try/catch et la clé vient d'AnalyserCleBadge
+            // (chaîne ou int boxé, ToString sûrs) — la garde rend
+            // la fonction sûre par elle-même, sans dépendre de
+            // l'appelant.
+            try
+            {
+                string? texteCle = cle.ToString();
+                convertible = texteCle != null;
+                return texteCle;
+            }
+            catch
+            {
+                convertible = false;
+                return null;
+            }
         }
         if (typeCible == typeof(int) && cle is string texte && int.TryParse(texte, out int nombre))
         {

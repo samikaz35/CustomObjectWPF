@@ -888,6 +888,48 @@ public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(ExpanderCustom);
 
+    // GetPattern est le chemin des vrais clients UIA
+    // (GetPatternProvider → GetWrappedPattern → GetPattern) :
+    // sans cette surcharge, le GetPattern de base rend null
+    // et le motif implémenté par ce peer est invisible aux
+    // lecteurs d'écran (audit 2026-12-05 — les scénarios
+    // testaient par cast direct, ce qui masquait le trou).
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface) =>
+        patternInterface == PatternInterface.ExpandCollapse ? this : base.GetPattern(patternInterface);
+
+    // Un peer ne doit jamais lever sur un objet consommateur
+    // hostile (TPL-05) : le GetNameCore de base passe par
+    // GetPlainText, qui appelle Content.ToString() sans garde
+    // (ExpanderCustom est un ContentControl). Repli gardé :
+    // le texte du Header, résolu par la résolution gardée du
+    // ComboBox (getter/ToString hostiles → chaîne vide) —
+    // c'est aussi le nom qu'annonce le peer de l'Expander de
+    // base (texte de l'en-tête).
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try
+        {
+            string nom = base.GetNameCore();
+            if (!string.IsNullOrEmpty(nom)) return nom;
+        }
+        catch
+        {
+            // Repli Header ci-dessous.
+        }
+        object? header = Controle.Header;
+        if (header == null) return string.Empty;
+        return header as string ?? ComboBoxCustom.ResoudreTexteAffiche(header, null);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
+    }
+
     /// <inheritdoc/>
     public ExpandCollapseState ExpandCollapseState => Controle.IsExpanded
         ? ExpandCollapseState.Expanded

@@ -875,6 +875,9 @@ public class ToastCustom : Control
     /// </summary>
     protected override AutomationPeer OnCreateAutomationPeer() => new ToastCustomAutomationPeer(this);
 
+    // Bouton X pour le peer (enfant UIA unique du toast).
+    internal Controls.Button? BoutonFermetureUIA => _closeButton;
+
     #endregion
 
     #region Type (couleurs par défaut selon le genre de message, nouveau v56)
@@ -1876,22 +1879,61 @@ public sealed class ToastCustomAutomationPeer : FrameworkElementAutomationPeer, 
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(ToastCustom);
 
+    // Un peer ne doit jamais lever sur un objet consommateur
+    // hostile (TPL-05) : le GetNameCore de base passe par
+    // LabeledBy (GetName du peer étiquette, qui peut lever).
+    // Repli gardé : Title.
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        string? nom = base.GetNameCore();
-        return !string.IsNullOrEmpty(nom) ? nom : Controle.Title ?? string.Empty;
+        try
+        {
+            string? nom = base.GetNameCore();
+            if (!string.IsNullOrEmpty(nom)) return nom;
+        }
+        catch
+        {
+            // Repli Title ci-dessous.
+        }
+        return Controle.Title ?? string.Empty;
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
     }
 
     /// <inheritdoc/>
     protected override AutomationLiveSetting GetLiveSettingCore()
     {
-        AutomationLiveSetting pose = AutomationProperties.GetLiveSetting(Owner);
-        return pose != AutomationLiveSetting.Off ? pose : AutomationLiveSetting.Polite;
+        // Polite par défaut, mais un Off posé explicitement par
+        // l'application (attribut, style ou binding) est respecté :
+        // GetLiveSetting seul ne distingue pas « non posé » de
+        // « posé à Off » (défaut de la DP), la source de valeur si.
+        var source = DependencyPropertyHelper.GetValueSource(Owner, AutomationProperties.LiveSettingProperty);
+        if (source.BaseValueSource != BaseValueSource.Default)
+            return AutomationProperties.GetLiveSetting(Owner);
+        return AutomationLiveSetting.Polite;
     }
 
     /// <inheritdoc/>
-    protected override List<AutomationPeer>? GetChildrenCore() => null;
+    protected override List<AutomationPeer>? GetChildrenCore()
+    {
+        // Le bouton X est le seul enfant interactif du toast : il
+        // doit rester atteignable au lecteur d'écran (Invoke ferme).
+        // Les textes titre/message sont déjà portés par Name/Value
+        // du peer — les exposer aussi en enfants les ferait
+        // annoncer deux fois.
+        var enfants = new List<AutomationPeer>();
+        if (Controle.BoutonFermetureUIA is { IsVisible: true } bouton)
+        {
+            AutomationPeer? peerBouton = UIElementAutomationPeer.CreatePeerForElement(bouton);
+            if (peerBouton != null) enfants.Add(peerBouton);
+        }
+        return enfants;
+    }
 
     /// <inheritdoc/>
     public bool IsReadOnly => true;

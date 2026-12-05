@@ -6,6 +6,8 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -44,6 +46,9 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_ErrorText", Type = typeof(TextBlock))]
 public class TextBoxCustom : Controls.TextBox
 {
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new TextBoxCustomAutomationPeer(this);
     // v59 : le template vit en XAML (Model/TextBoxCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur TextBoxCustom pour que WPF trouve le style par défaut
@@ -1192,4 +1197,36 @@ public class TextBoxCustom : Controls.TextBox
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="TextBoxCustom"/> :
+/// même contrat que le peer de base (motifs Text et Value), nom et
+/// texte d'aide gardés — un peer ne doit jamais lever sur
+/// un objet consommateur hostile (TPL-05) : le GetNameCore
+/// de base passe par GetPlainText (Content.ToString() sans
+/// garde d'un ContentControl) et LabeledBy (GetName du peer
+/// étiquette), le GetHelpTextCore de base par le ToolTip
+/// FrameworkElement et son GetPlainText. Repli gardé : les
+/// valeurs posées par AutomationProperties, lues
+/// directement.
+/// </summary>
+public class TextBoxCustomAutomationPeer : TextBoxAutomationPeer
+{
+    /// <summary>Crée le peer pour le contrôle donné.</summary>
+    public TextBoxCustomAutomationPeer(TextBoxCustom owner) : base(owner) { }
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
 }

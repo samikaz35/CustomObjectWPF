@@ -1776,6 +1776,20 @@ public class SegmentedControlCustomAutomationPeer : FrameworkElementAutomationPe
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(SegmentedControlCustom);
 
+    // Un peer ne doit jamais lever sur un objet consommateur
+    // hostile (TPL-05) : le GetHelpTextCore de base passe par
+    // le ToolTip FrameworkElement et son GetPlainText
+    // (Content.ToString d'un ContentControl). Repli gardé :
+    // la valeur posée par AutomationProperties, lue
+    // directement. (GetNameCore ci-dessus ne touche aucun
+    // objet consommateur : nom posé ou valeur numérique.)
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(_owner) ?? string.Empty; }
+    }
+
     /// <inheritdoc/>
     protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
 
@@ -1846,6 +1860,20 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
 
     /// <inheritdoc/>
     protected override string GetClassNameCore() => "SegmentedItem";
+
+    // Un peer ne doit jamais lever sur un objet consommateur
+    // hostile (TPL-05) : le GetHelpTextCore de base passe par
+    // le ToolTip FrameworkElement et son GetPlainText
+    // (Content.ToString d'un ContentControl). Repli gardé :
+    // la valeur posée par AutomationProperties, lue
+    // directement. (GetNameCore ci-dessus ne touche aucun
+    // objet consommateur : nom posé ou valeur numérique.)
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
 
     /// <inheritdoc/>
     protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.RadioButton;

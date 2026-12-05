@@ -563,12 +563,17 @@ public sealed class VieFermetureFenetre : ScenarioBase
         var panneau = new StackPanel();
         hote.Children.Add(panneau);
         var crees = new List<FrameworkElement> { hote, panneau };
+        // Variables de boucle hors boucle (audit round 5, famille
+        // VIE-01/PERF-10) : champs de machine à états, nullées
+        // avant la dernière pompe.
+        ProgressBarCustom? b = null;
         for (int i = 0; i < 10; i++)
         {
-            var b = new ProgressBarCustom { Width = 320, IsIndeterminate = true };
+            b = new ProgressBarCustom { Width = 320, IsIndeterminate = true };
             crees.Add(b);
             panneau.Children.Add(b);
         }
+        b = null;
         var riche = new RichTextBoxCustom { Width = 420, Height = 140, Text = $"Fenêtre de stress {tour}" };
         crees.Add(riche);
         panneau.Children.Add(riche);
@@ -597,6 +602,14 @@ public sealed class VieFermetureFenetre : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(!fenetre.IsVisible, $"Tour {tour} : fenêtre encore visible après Close()");
         crees.Clear();
+        // Locaux forts nullés avant la dernière pompe (audit
+        // round 5) : sans cela, la machine à états retient la
+        // fenêtre fermée du dernier tour jusqu'au prochain await
+        // de l'appelant.
+        fenetre = null!;
+        hote = null!;
+        panneau = null!;
+        riche = null!;
         await ctx.PomperAsync();
         ctx.Journal($"Tour {tour} : fermeture propre, retour au harnais OK.");
     }
@@ -1255,12 +1268,14 @@ public sealed class VieFenetres20 : ScenarioBase
         var panneau = new StackPanel();
         var defilement = new ScrollViewerCustom { Content = panneau };
         var crees = new List<FrameworkElement> { defilement, panneau };
+        FrameworkElement? controle = null; // hors boucle (audit round 5, famille VIE-01)
         for (int i = 0; i < 15; i++)
         {
-            var controle = FabriqueStress.CreerControleMixte(tour * 17 + i);
+            controle = FabriqueStress.CreerControleMixte(tour * 17 + i);
             crees.Add(controle);
             panneau.Children.Add(controle);
         }
+        controle = null;
         foreach (var c in crees) references.Add(new WeakReference<FrameworkElement>(c));
 
         var fenetre = new Window
@@ -1281,6 +1296,10 @@ public sealed class VieFenetres20 : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(!fenetre.IsVisible, $"Fenêtre {tour} encore visible après Close()");
         crees.Clear();
+        fenetre = null!;
+        defilement = null!;
+        panneau = null!;
+        await ctx.PomperAsync();
     }
 }
 

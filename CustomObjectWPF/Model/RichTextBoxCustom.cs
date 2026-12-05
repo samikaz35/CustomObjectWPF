@@ -46,6 +46,7 @@ using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Automation;
+using System.Reflection;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -1413,6 +1414,20 @@ public class RichTextBoxCustom : Control
     // pendant l'édition ; _editionPrefixe = retours à la ligne à
     // insérer avant un nouveau bloc ajouté en fin de document.
     private bool _editionEnCours;
+    // Établissement de l'ouverture (audit 2026-12-05, TXT-14/17) :
+    // vrai seulement après un cycle Dispatcher complet à priorité
+    // Background suivant la focalisation différée de l'éditeur.
+    // Avant l'établissement, une perte de focus clavier ne
+    // confirme pas : en session complète, la réévaluation de
+    // focus WPF (ReevaluateFocusCallback, priorité Input) et les
+    // re-layouts du document d'aperçu pendant l'ouverture
+    // déplaçaient le focus (vers l'aperçu, la racine ou null)
+    // avant que l'éditeur soit stable, et l'édition rouverte se
+    // confirmait toute seule avant d'être lue (journal round 4 :
+    // reprise F2/clic fermée en session, ouverte en relance
+    // isolée). Après l'établissement, la sémantique habituelle
+    // s'applique (NewFocus non-null confirme).
+    private bool _editionEtablie;
     private Controls.TextBox? _editeurBloc;
     private int _editionDebut;
     private int _editionLongueur;
@@ -2928,19 +2943,11 @@ public class RichTextBoxCustom : Control
         doc.Blocks.Remove(bloc.Bloc);
         _editeurBloc = editeur;
         _editionEnCours = true;
+        _editionEtablie = false;
         _apercuEditionTouchee = true; // le document d'aperçu va être muté (cache TXT-03)
 
         int caret = Math.Clamp(offsetRendu, 0, editeur.Text.Length);
-        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-        {
-            // Garde (2026-12-04) : si l'édition s'est terminée ou a
-            // été remplacée avant l'exécution différée, ne pas
-            // voler le focus pour un champ périmé.
-            if (!_editionEnCours || _editeurBloc != editeur) return;
-            editeur.Focus();
-            editeur.CaretIndex = caret;
-            conteneur.BringIntoView();
-        });
+        FocaliserEditeurBloc(editeur, conteneur, caret);
     }
 
     /// <summary>
@@ -2973,14 +2980,10 @@ public class RichTextBoxCustom : Control
         _previewBox.Document.Blocks.Add(conteneur);
         _editeurBloc = editeur;
         _editionEnCours = true;
+        _editionEtablie = false;
         _apercuEditionTouchee = true; // le document d'aperçu va être muté (cache TXT-03)
 
-        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-        {
-            if (!_editionEnCours || _editeurBloc != editeur) return;
-            editeur.Focus();
-            conteneur.BringIntoView();
-        });
+        FocaliserEditeurBloc(editeur, conteneur, 0);
     }
 
     // Champ d'édition de la source d'un bloc : texte brut en police
@@ -3077,9 +3080,66 @@ public class RichTextBoxCustom : Control
     // NewFocus non-null et confirme comme avant ; les chemins
     // qui retirent le champ (pose externe, re-rendu) remettent
     // _editionEnCours à false eux-mêmes.
+    // Focalisation différée de l'éditeur de bloc (audit
+    // 2026-12-05, TXT-14/17) : Focus() à priorité Input (après le
+    // layout qui connecte le champ dans l'arbre), réessai unique
+    // à priorité Loaded si le premier Focus() échoue (champ pas
+    // encore focalisable), puis établissement à priorité
+    // Background : passé ce cycle complet, les réévaluations de
+    // focus (Input) et re-layouts (Render/Loaded) de l'ouverture
+    // sont derrière nous et une perte de focus redevient un
+    // geste utilisateur. Toutes les étapes sont gardées par
+    // l'identité de l'éditeur : une édition terminée ou
+    // remplacée entre-temps rend les callbacks inertes.
+    private void FocaliserEditeurBloc(Controls.TextBox editeur, BlockUIContainer conteneur, int caret)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (!_editionEnCours || _editeurBloc != editeur) return;
+            if (!editeur.Focus())
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+                {
+                    if (!_editionEnCours || _editeurBloc != editeur) return;
+                    editeur.Focus();
+                    editeur.CaretIndex = Math.Clamp(caret, 0, editeur.Text.Length);
+                    conteneur.BringIntoView();
+                });
+            }
+            else
+            {
+                editeur.CaretIndex = Math.Clamp(caret, 0, editeur.Text.Length);
+                conteneur.BringIntoView();
+            }
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                if (_editionEnCours && _editeurBloc == editeur)
+                    _editionEtablie = true;
+            });
+        });
+    }
+
     private void EditeurBloc_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (_editionEnCours && sender == _editeurBloc && e.NewFocus != null)
+        if (!_editionEnCours || sender != _editeurBloc) return;
+        if (!_editionEtablie)
+        {
+            // Perte de focus pendant l'établissement de
+            // l'ouverture : pas un geste utilisateur (voir
+            // _editionEtablie). On refocalise l'éditeur au lieu
+            // de confirmer ; si le geste était un clic dans
+            // l'aperçu, le gestionnaire de clic confirme et
+            // rouvre le bloc cliqué, et ce refocus gardé par
+            // l'identité de l'éditeur devient inerte.
+            Controls.TextBox editeur = _editeurBloc;
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                if (_editionEnCours && _editeurBloc == editeur && !editeur.IsKeyboardFocused)
+                    editeur.Focus();
+            });
+            return;
+        }
+        if (e.NewFocus != null)
         {
             TerminerEditionBloc(annuler: false);
         }
@@ -3111,6 +3171,7 @@ public class RichTextBoxCustom : Control
     {
         if (!_editionEnCours) return;
         _editionEnCours = false;
+        _editionEtablie = false;
         Controls.TextBox? editeur = _editeurBloc;
         _editeurBloc = null;
         if (editeur != null)
@@ -3707,7 +3768,9 @@ public class RichTextBoxCustom : Control
         }
         _toolbarPanel = GetTemplateChild("PART_ToolbarPanel") as Controls.StackPanel;
         _hamburgerBtn = GetTemplateChild("PART_HamburgerBtn") as Controls.Button;
+        if (_overflowPopup != null) _overflowPopup.Closed -= OverflowPopup_Closed;
         _overflowPopup = GetTemplateChild("PART_OverflowPopup") as Controls.Primitives.Popup;
+        if (_overflowPopup != null) _overflowPopup.Closed += OverflowPopup_Closed;
         _overflowPanel = GetTemplateChild("PART_OverflowPanel") as Controls.StackPanel;
         _watermark = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
@@ -6341,6 +6404,23 @@ public class RichTextBoxCustom : Control
         if (_overflowPopup != null) _overflowPopup.IsOpen = false;
     }
 
+    // Focus orphelin (audit 2026-12-05, famille VAL-25) : les
+    // boutons relégués au menu hamburger tiennent le focus
+    // clavier pendant l'ouverture ; fermé avec le focus dedans
+    // (bascule hamburger, fermeture programmatique avant
+    // l'ouverture d'une autre popup), il retombe à null. On
+    // rend le focus à la boîte active dans ce seul cas ; les
+    // chemins qui focalisent ensuite (recherche, couleurs)
+    // posent leur propre focus après.
+    private void OverflowPopup_Closed(object? sender, EventArgs e)
+    {
+        if (Keyboard.FocusedElement == null && IsEnabled)
+        {
+            if (MarkdownPreview) _previewBox?.Focus();
+            else _innerBox?.Focus();
+        }
+    }
+
     // Mini boîte de dialogue de recherche (v53, P9) : un champ, deux
     // boutons Suivant / Précédent (FindNext / FindPrevious) et un
     // message « Introuvable » quand il n'y a pas de match. La
@@ -6415,6 +6495,21 @@ public class RichTextBoxCustom : Control
             StaysOpen = false,
             AllowsTransparency = true,
             Child = cadre
+        };
+        // Focus orphelin (audit 2026-12-05, famille VAL-25) : le
+        // champ de recherche tient le focus clavier pendant
+        // l'ouverture ; à la fermeture (Échap, clic extérieur,
+        // bascule), l'élément focalisé est déconnecté et le
+        // focus retombe à null — l'utilisateur ne peut plus
+        // taper dans l'éditeur sans cliquer. On rend le focus à
+        // la boîte active dans ce seul cas.
+        _popupRecherche.Closed += (s, e) =>
+        {
+            if (Keyboard.FocusedElement == null && IsEnabled)
+            {
+                if (MarkdownPreview) _previewBox?.Focus();
+                else _innerBox?.Focus();
+            }
         };
     }
 
@@ -6759,58 +6854,75 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
             // le pose comme Style seulement si aucun Style local
             // n'existe — un Style explicite du consommateur, posé
             // avant ou après, garde toujours la main.
-            if (Controle.BoiteInterneUIA == null)
+            // Toute la résolution est gardée (audit 2026-12-05) :
+            // un template consommateur brisé (StaticResource
+            // manquante, élément qui lève à la construction) ne
+            // doit pas faire lever le peer avec l'exception brute ;
+            // l'échec est conservé et DocumentRange lève avec le
+            // diagnostic complet de chaque maillon.
+            try
             {
-                if (Controle.ReadLocalValue(FrameworkElement.StyleProperty)
-                        == DependencyProperty.UnsetValue)
+                if (Controle.BoiteInterneUIA == null)
                 {
-                    // Résolution du style (sources WPF relues au
-                    // round 5) : TryFindResource(type) explicite
-                    // descend jusqu'à SystemResources, qui sert le
-                    // dictionnaire générique de l'assembly
-                    // (SystemResources.FindDictionaryResource →
-                    // LoadGenericDictionary) — seul le lookup de
-                    // style IMPLICITE (FindImplicitStyleResource)
-                    // s'arrête à l'app. Le style de thème est donc
-                    // normalement trouvé dès la première branche ;
-                    // le chargement pack URI reste un repli
-                    // déterministe si le ThemeInfo de l'assembly
-                    // hôte empêchait la résolution système.
-                    Style? styleImplicite =
-                        Controle.TryFindResource(typeof(RichTextBoxCustom)) as Style
-                        ?? StyleThemeLibrairie();
-                    if (styleImplicite != null)
+                    if (Controle.ReadLocalValue(FrameworkElement.StyleProperty)
+                            == DependencyProperty.UnsetValue)
                     {
-                        Controle.Style = styleImplicite;
-                        // Filet déterministe (UIA-08, round 4 encore
-                        // en crash) : si le cache de style n'a pas
-                        // alimenté TemplateInternal au moment de
-                        // l'appel, ApplyTemplate reste un no-op.
-                        // On pose alors le Template du style
-                        // directement (valeur du setter Template) :
-                        // TemplateInternal devient non-null à coup
-                        // sûr et ApplyTemplate construit l'arbre.
-                        // Le Style posé ci-dessus continue de
-                        // fournir les autres setters.
-                        if (Controle.BoiteInterneUIA == null
-                            && Controle.ReadLocalValue(Control.TemplateProperty)
-                                == DependencyProperty.UnsetValue)
+                        // Résolution du style (sources WPF relues au
+                        // round 5) : TryFindResource(type) explicite
+                        // descend jusqu'à SystemResources, qui sert le
+                        // dictionnaire générique de l'assembly
+                        // (SystemResources.FindDictionaryResource →
+                        // LoadGenericDictionary) — seul le lookup de
+                        // style IMPLICITE (FindImplicitStyleResource)
+                        // s'arrête à l'app. Le style de thème est donc
+                        // normalement trouvé dès la première branche ;
+                        // le chargement pack URI reste un repli
+                        // déterministe si le ThemeInfo de l'assembly
+                        // hôte empêchait la résolution système.
+                        Style? styleImplicite =
+                            Controle.TryFindResource(typeof(RichTextBoxCustom)) as Style
+                            ?? StyleThemeLibrairie();
+                        if (styleImplicite != null)
                         {
-                            foreach (SetterBase sb in styleImplicite.Setters)
+                            Controle.Style = styleImplicite;
+                            // Filet déterministe (UIA-08, round 4 encore
+                            // en crash) : si le cache de style n'a pas
+                            // alimenté TemplateInternal au moment de
+                            // l'appel, ApplyTemplate reste un no-op.
+                            // On pose alors le Template du style
+                            // directement (valeur du setter Template) :
+                            // TemplateInternal devient non-null à coup
+                            // sûr et ApplyTemplate construit l'arbre.
+                            // Le Style posé ci-dessus continue de
+                            // fournir les autres setters.
+                            if (Controle.BoiteInterneUIA == null
+                                && Controle.ReadLocalValue(Control.TemplateProperty)
+                                    == DependencyProperty.UnsetValue)
                             {
-                                if (sb is Setter setter
-                                    && setter.Property == Control.TemplateProperty
-                                    && setter.Value is ControlTemplate modele)
+                                foreach (SetterBase sb in styleImplicite.Setters)
                                 {
-                                    Controle.Template = modele;
-                                    break;
+                                    if (sb is Setter setter
+                                        && setter.Property == Control.TemplateProperty
+                                        && setter.Value is ControlTemplate modele)
+                                    {
+                                        Controle.Template = modele;
+                                        break;
+                                    }
                                 }
                             }
                         }
                     }
+                    _dernierApplyTemplate = Controle.ApplyTemplate();
                 }
-                _dernierApplyTemplate = Controle.ApplyTemplate();
             }
+            catch (Exception ex)
+            {
+                _erreurApplication = $"{ex.GetType().Name} : {ex.Message}";
+                _dernierApplyTemplate = false;
+            }
+            if (Controle.BoiteInterneUIA is not { } boite)
+                return null;
+            RafraichirAdaptateurSiDocumentChange(boite);
             // Le fournisseur s'obtient par GetPattern(Text) sur
             // le peer natif, JAMAIS par cast du peer (round 5,
             // cause racine UIA-08 des rounds 1-4) :
@@ -6822,9 +6934,61 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
             // quel que soit l'état du template : les correctifs
             // template des rounds précédents traitaient un
             // maillon réel mais pas celui qui levait.
-            return Controle.BoiteInterneUIA is { } boite
-                ? UIElementAutomationPeer.CreatePeerForElement(boite)?.GetPattern(PatternInterface.Text) as ITextProvider
-                : null;
+            return UIElementAutomationPeer.CreatePeerForElement(boite)?.GetPattern(PatternInterface.Text) as ITextProvider;
+        }
+    }
+
+    // Adaptateur texte périmé après remplacement du Document
+    // (audit 2026-12-05, maillon UIA-08 restant) : le setter
+    // RichTextBox.Document de WPF remplace le TextContainer
+    // (InitializeTextContainer), mais le peer natif met en cache
+    // son TextAdaptor lié au conteneur de sa création et ne le
+    // recrée que s'il est null — après un remplacement de
+    // Document (pose externe de Text ou de Document, réapplication
+    // du template), l'adaptateur lit l'ancien conteneur et rend
+    // un texte périmé. Le RichTextBox de base a le même défaut ;
+    // la librairie remplace le Document plus souvent (chaque pose
+    // externe de Text différente), donc on force la recréation :
+    // quand le Document observé change, on remet le champ privé
+    // _textPattern du peer natif à null (GetPattern recrée
+    // l'adaptateur sur le conteneur courant). Réflexion gardée :
+    // si le champ est absent (autre version de WPF), on garde
+    // l'adaptateur périmé, parité avec le RichTextBox de base.
+    private FlowDocument? _documentVu;
+    private static FieldInfo? _champTextPattern;
+    private static bool _champTextPatternCherche;
+
+    private void RafraichirAdaptateurSiDocumentChange(RichTextBox boite)
+    {
+        FlowDocument document = boite.Document;
+        if (_documentVu == null)
+        {
+            _documentVu = document;
+            return;
+        }
+        if (ReferenceEquals(_documentVu, document))
+            return;
+        _documentVu = document;
+        try
+        {
+            AutomationPeer? peerInterne = UIElementAutomationPeer.CreatePeerForElement(boite);
+            if (peerInterne == null)
+                return;
+            if (!_champTextPatternCherche)
+            {
+                _champTextPatternCherche = true;
+                _champTextPattern = peerInterne.GetType().GetField(
+                    "_textPattern", BindingFlags.Instance | BindingFlags.NonPublic);
+            }
+            if (_champTextPattern == null)
+                return;
+            object? ancien = _champTextPattern.GetValue(peerInterne);
+            _champTextPattern.SetValue(peerInterne, null);
+            (ancien as IDisposable)?.Dispose();
+        }
+        catch
+        {
+            // Repli : adaptateur périmé conservé (parité base).
         }
     }
 
@@ -6834,11 +6998,21 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     // StaticResource internes se résolvent dans la copie.
     private static ResourceDictionary? _dictionnaireTheme;
 
-    // Diagnostic du dernier échec de résolution (UIA-08) :
-    // le message d'exception de DocumentRange nomme chaque
-    // maillon au lieu d'avaler l'erreur en silence.
+    // Diagnostics des derniers échecs (UIA-08) : le message
+    // d'exception nomme chaque maillon au lieu d'avaler
+    // l'erreur en silence.
     private static string? _erreurStyleTheme;
+    private string? _erreurApplication;
     private bool? _dernierApplyTemplate;
+
+    private string DiagnosticFournisseur() =>
+        "Le fournisseur texte du RichTextBoxCustom est indisponible "
+        + $"(Style local : {Controle.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue}, "
+        + $"Template local : {Controle.ReadLocalValue(Control.TemplateProperty) != DependencyProperty.UnsetValue}, "
+        + $"ApplyTemplate : {(_dernierApplyTemplate?.ToString() ?? "non appelé")}, "
+        + $"boîte interne : {Controle.BoiteInterneUIA != null}, "
+        + $"erreur d'application : {_erreurApplication ?? "aucune"}, "
+        + $"erreur style de thème : {_erreurStyleTheme ?? "aucune"}).";
 
     private static Style? StyleThemeLibrairie()
     {
@@ -6870,15 +7044,40 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(RichTextBoxCustom);
 
+    // GetPattern est le chemin des vrais clients UIA
+    // (GetPatternProvider → GetWrappedPattern → GetPattern) :
+    // sans cette surcharge, le GetPattern de base rend null
+    // et le motif implémenté par ce peer est invisible aux
+    // lecteurs d'écran (audit 2026-12-05 — les scénarios
+    // testaient par cast direct, ce qui masquait le trou).
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface) =>
+        patternInterface == PatternInterface.Text ? this : base.GetPattern(patternInterface);
+
+    // Un peer ne doit jamais lever sur un objet consommateur
+    // hostile (TPL-05) : le GetNameCore de base passe par
+    // LabeledBy (GetName du peer étiquette) et GetPlainText
+    // (Content.ToString d'un ContentControl), le GetHelpTextCore
+    // de base par le ToolTip FrameworkElement et son
+    // GetPlainText. Repli gardé : les valeurs posées par
+    // AutomationProperties, lues directement.
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Controle) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
+    }
+
     /// <inheritdoc/>
     public ITextRangeProvider DocumentRange => FournisseurInterne?.DocumentRange
-        ?? throw new InvalidOperationException(
-            "Le fournisseur texte du RichTextBoxCustom est indisponible "
-            + $"(Style local : {Controle.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue}, "
-            + $"Template local : {Controle.ReadLocalValue(Control.TemplateProperty) != DependencyProperty.UnsetValue}, "
-            + $"ApplyTemplate : {(_dernierApplyTemplate?.ToString() ?? "non appelé")}, "
-            + $"boîte interne : {Controle.BoiteInterneUIA != null}, "
-            + $"erreur style de thème : {_erreurStyleTheme ?? "aucune"}).");
+        ?? throw new InvalidOperationException(DiagnosticFournisseur());
 
     /// <inheritdoc/>
     public SupportedTextSelection SupportedTextSelection =>
@@ -6895,10 +7094,10 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     public ITextRangeProvider RangeFromChild(IRawElementProviderSimple childElement) =>
         FournisseurInterne?.RangeFromChild(childElement)
-        ?? throw new InvalidOperationException("Le template du RichTextBoxCustom n'est pas encore appliqué.");
+        ?? throw new InvalidOperationException(DiagnosticFournisseur());
 
     /// <inheritdoc/>
     public ITextRangeProvider RangeFromPoint(Point point) =>
         FournisseurInterne?.RangeFromPoint(point)
-        ?? throw new InvalidOperationException("Le template du RichTextBoxCustom n'est pas encore appliqué.");
+        ?? throw new InvalidOperationException(DiagnosticFournisseur());
 }

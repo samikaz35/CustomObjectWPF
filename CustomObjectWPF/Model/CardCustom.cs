@@ -485,11 +485,30 @@ public class CardCustomAutomationPeer : FrameworkElementAutomationPeer
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(CardCustom);
 
+    // Un peer ne doit jamais lever sur un objet consommateur
+    // hostile (TPL-05) : le GetNameCore de base passe par
+    // GetPlainText, qui appelle Content.ToString() sans garde
+    // (CardCustom est un ContentControl : un Content hostile
+    // levait dans fireAutomationEvents). Repli gardé : Title.
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        string nom = base.GetNameCore();
-        if (!string.IsNullOrEmpty(nom)) return nom;
+        try
+        {
+            string nom = base.GetNameCore();
+            if (!string.IsNullOrEmpty(nom)) return nom;
+        }
+        catch
+        {
+            // Repli Title ci-dessous.
+        }
         return Controle.Title ?? string.Empty;
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
     }
 }

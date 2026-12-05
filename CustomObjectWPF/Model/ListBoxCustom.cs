@@ -7,6 +7,9 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -41,6 +44,9 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_EmptyText", Type = typeof(TextBlock))]
 public class ListBoxCustom : Controls.ListBox
 {
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new ListBoxCustomAutomationPeer(this);
     // v59 : le template vit en XAML (Model/ListBoxCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur ListBoxCustom pour que WPF trouve le style par défaut
@@ -1106,8 +1112,23 @@ public class ListBoxCustom : Controls.ListBox
         }
         if (typeCible == typeof(string))
         {
-            convertible = true;
-            return cle.ToString();
+            // Garde locale (audit 2026-12-05) : l'appelant
+            // (ResoudreIndexBadge) enveloppe déjà tout son corps
+            // dans un try/catch et la clé vient d'AnalyserCleBadge
+            // (chaîne ou int boxé, ToString sûrs) — la garde rend
+            // la fonction sûre par elle-même, sans dépendre de
+            // l'appelant.
+            try
+            {
+                string? texteCle = cle.ToString();
+                convertible = texteCle != null;
+                return texteCle;
+            }
+            catch
+            {
+                convertible = false;
+                return null;
+            }
         }
         if (typeCible == typeof(int) && cle is string texte && int.TryParse(texte, out int nombre))
         {
@@ -1564,4 +1585,148 @@ public class ListBoxCustom : Controls.ListBox
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="ListBoxCustom"/> :
+/// même contrat que le ListBox de base (motifs Selection et
+/// Scroll, peers d'items), chemins gardés — un peer ne doit
+/// jamais lever sur un objet consommateur hostile (TPL-05) :
+/// nom et aide (GetPlainText/LabeledBy/ToolTip de base), nom
+/// des items (ItemAutomationPeer appelle item.ToString()
+/// sans garde), enfants et sélection (le stockage des peers
+/// d'items de WPF hache les items : un GetHashCode/Equals
+/// hostile levait dans GetChildrenCore, donc dans
+/// fireAutomationEvents, et dans GetSelection).
+/// </summary>
+public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
+{
+    /// <summary>Crée le peer pour la liste donnée.</summary>
+    public ListBoxCustomAutomationPeer(ListBoxCustom owner) : base(owner) { }
+
+    private ListBoxCustom Controle => (ListBoxCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Controle) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override ItemAutomationPeer CreateItemAutomationPeer(object item) =>
+        new ListBoxItemCustomAutomationPeer(item, this);
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch
+        {
+            // Repli dégradé : enfants un par un, l'item hostile
+            // (GetHashCode/Equals qui lève dans le stockage de
+            // WPF) est écarté, les autres restent exposés. Le
+            // groupement de la base est perdu dans ce repli —
+            // il ne se déclenche que si la base lève.
+            var enfants = new List<AutomationPeer>();
+            int compte;
+            try { compte = Controle.Items.Count; }
+            catch { return enfants; }
+            for (int i = 0; i < compte; i++)
+            {
+                try
+                {
+                    AutomationPeer? peer = FindOrCreateItemAutomationPeer(Controle.Items[i]);
+                    if (peer != null) enfants.Add(peer);
+                }
+                catch
+                {
+                    // Item hostile écarté.
+                }
+            }
+            return enfants;
+        }
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        // Selection gardée : l'implémentation de base
+        // (SelectorAutomationPeer, explicite et non
+        // remplaçable) appelle FindOrCreateItemAutomationPeer
+        // par item sélectionné — un GetHashCode hostile y
+        // levait à la lecture du client UIA.
+        if (patternInterface == PatternInterface.Selection)
+            return new FournisseurSelectionGarde(SelectionGardee, () => Controle.SelectionMode != SelectionMode.Single);
+        return base.GetPattern(patternInterface);
+    }
+
+    private IRawElementProviderSimple[] SelectionGardee()
+    {
+        var fournisseurs = new List<IRawElementProviderSimple>();
+        try
+        {
+            foreach (object item in Controle.SelectedItems)
+            {
+                try
+                {
+                    AutomationPeer? peer = FindOrCreateItemAutomationPeer(item);
+                    if (peer != null) fournisseurs.Add(ProviderFromPeer(peer));
+                }
+                catch
+                {
+                    // Item hostile écarté.
+                }
+            }
+        }
+        catch
+        {
+            // Énumération hostile : sélection vide plutôt
+            // qu'une exception vers le client UIA.
+        }
+        return fournisseurs.ToArray();
+    }
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) d'un item de
+/// <see cref="ListBoxCustom"/> : même contrat que le
+/// ListBoxItem de base (motif SelectionItem), nom gardé —
+/// ItemAutomationPeer.GetNameCore appelle item.ToString()
+/// sans garde (et le GetNameCore du conteneur passe par
+/// GetPlainText, Content.ToString() sans garde). Repli :
+/// le texte affiché résolu par la résolution gardée du
+/// ComboBox (getter/ToString hostiles → chaîne vide).
+/// </summary>
+public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
+{
+    private readonly ListBoxCustom _liste;
+
+    /// <summary>Crée le peer pour l'item donné.</summary>
+    public ListBoxItemCustomAutomationPeer(object item, ListBoxCustomAutomationPeer peerListe)
+        : base(item, peerListe)
+    {
+        _liste = (ListBoxCustom)peerListe.Owner;
+    }
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return ComboBoxCustom.ResoudreTexteAffiche(Item, _liste.DisplayMemberPath); }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(_liste) ?? string.Empty; }
+    }
 }

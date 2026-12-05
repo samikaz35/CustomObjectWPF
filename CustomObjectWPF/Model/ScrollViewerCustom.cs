@@ -5,6 +5,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -118,6 +120,9 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_HorizontalScrollBar", Type = typeof(ScrollBar))]
 public class ScrollViewerCustom : Controls.ScrollViewer
 {
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new ScrollViewerCustomAutomationPeer(this);
     // v59 : le template vit en XAML
     // (Model/ScrollViewerCustom.xaml, fusionné par
     // Themes/Generic.xaml). DefaultStyleKey pointe sur
@@ -1067,5 +1072,37 @@ public sealed class ScrollBarCornerRadiusConverter : IMultiValueConverter
     public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
     {
         throw new NotSupportedException();
+    }
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="ScrollViewerCustom"/> :
+/// même contrat que le peer de base (motif Scroll), nom et
+/// texte d'aide gardés — un peer ne doit jamais lever sur
+/// un objet consommateur hostile (TPL-05) : le GetNameCore
+/// de base passe par GetPlainText (Content.ToString() sans
+/// garde d'un ContentControl) et LabeledBy (GetName du peer
+/// étiquette), le GetHelpTextCore de base par le ToolTip
+/// FrameworkElement et son GetPlainText. Repli gardé : les
+/// valeurs posées par AutomationProperties, lues
+/// directement.
+/// </summary>
+public class ScrollViewerCustomAutomationPeer : ScrollViewerAutomationPeer
+{
+    /// <summary>Crée le peer pour le contrôle donné.</summary>
+    public ScrollViewerCustomAutomationPeer(ScrollViewerCustom owner) : base(owner) { }
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
     }
 }

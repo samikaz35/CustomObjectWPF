@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -515,4 +516,36 @@ internal static class IconTintHelper
         }
         return resultat;
     }
+}
+
+/// <summary>
+/// Fournisseur Selection gardé des peers Selector de la
+/// librairie (ListBoxCustom, TabControlCustom) : délègue au
+/// peer, qui écarte les items hostiles (GetHashCode/Equals
+/// qui lève dans le stockage des peers d'items de WPF) au
+/// lieu de lever vers le client UIA (TPL-05). L'implémentation
+/// de base (SelectorAutomationPeer) est explicite et non
+/// remplaçable : GetPattern(Selection) rend ce fournisseur.
+/// </summary>
+internal sealed class FournisseurSelectionGarde : ISelectionProvider
+{
+    private readonly Func<IRawElementProviderSimple[]> _selection;
+    private readonly Func<bool> _selectionMultiple;
+
+    internal FournisseurSelectionGarde(
+        Func<IRawElementProviderSimple[]> selection,
+        Func<bool> selectionMultiple)
+    {
+        _selection = selection;
+        _selectionMultiple = selectionMultiple;
+    }
+
+    /// <inheritdoc/>
+    public IRawElementProviderSimple[] GetSelection() => _selection();
+
+    /// <inheritdoc/>
+    public bool CanSelectMultiple => _selectionMultiple();
+
+    /// <inheritdoc/>
+    public bool IsSelectionRequired => false;
 }

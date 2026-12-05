@@ -1435,6 +1435,14 @@ public class TimePickerCustom : Control
     private void Popup_Closed(object? sender, EventArgs e)
     {
         _suiviPopup.ArreterSuivi();
+        // Focus orphelin (audit 2026-12-05, famille VAL-25) : les
+        // boutons de pas vivent dans la Popup (le chemin clavier
+        // y pose le focus) ; fermée avec le focus dedans, il
+        // retombe à null et la frappe dans le champ devient
+        // impossible sans clic. On rend le focus au contrôle
+        // dans ce seul cas.
+        if (Keyboard.FocusedElement == null && IsEnabled)
+            Focus();
     }
 
     private void OnHourUpClick(object sender, RoutedEventArgs e)
@@ -1724,6 +1732,41 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
 
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(TimePickerCustom);
+
+    // GetPattern est le chemin des vrais clients UIA
+    // (GetPatternProvider → GetWrappedPattern → GetPattern) :
+    // sans cette surcharge, le GetPattern de base rend null
+    // et le motif implémenté par ce peer est invisible aux
+    // lecteurs d'écran (audit 2026-12-05 — les scénarios
+    // testaient par cast direct, ce qui masquait le trou).
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.ExpandCollapse || patternInterface == PatternInterface.Value)
+            return this;
+        return base.GetPattern(patternInterface);
+    }
+
+    // Un peer ne doit jamais lever sur un objet consommateur
+    // hostile (TPL-05) : le GetNameCore de base passe par
+    // LabeledBy (GetName du peer étiquette) et GetPlainText
+    // (Content.ToString d'un ContentControl), le
+    // GetHelpTextCore de base par le ToolTip FrameworkElement
+    // et son GetPlainText. Repli gardé : les valeurs posées
+    // par AutomationProperties, lues directement.
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Controle) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
+    }
 
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();

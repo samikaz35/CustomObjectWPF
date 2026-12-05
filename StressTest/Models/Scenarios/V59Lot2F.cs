@@ -38,8 +38,8 @@ public sealed class Tpl07ContentTemplateHarmonise : ScenarioBase
 {
     public override string Id => "TPL-07";
     public override string Groupe => "Templates XAML";
-    public override string Titre => "ContentTemplate transmis (CheckBox/Radio/Expander/Button) + coercitions Radio";
-    public override string Controle => "CheckBoxCustom, RadioButtonCustom, ExpanderCustom, ButtonCustom";
+    public override string Titre => "ContentTemplate transmis (CheckBox/Radio/Expander/Button/ToggleSwitch) + coercitions Radio";
+    public override string Controle => "CheckBoxCustom, RadioButtonCustom, ExpanderCustom, ButtonCustom, ToggleSwitchCustom";
     public override string Description =>
         "Harmonisation lot 2 v59 : les présentateurs de CheckBox, Radio et du contenu d'Expander " +
         "transmettent ContentTemplate/Selector/StringFormat (TemplateBinding, comme Card TPL-06) ; " +
@@ -80,6 +80,14 @@ public sealed class Tpl07ContentTemplateHarmonise : ScenarioBase
             "CheckBox avec ContentTemplate : rendu par le template absent");
         ctx.Journal("CheckBox : ContentTemplate transmis et appliqué");
 
+        // BorderHover (audit round 5) : le setter du trigger
+        // IsMouseOver lie BorderHover en AncestorType — le
+        // Binding simple en TemplatedParent dans un Setter de
+        // trigger est le motif qui a échoué sur Slider (TPL-02,
+        // rounds 3-4) ; IsMouseOver n'est pas forçable sans
+        // souris réelle, preuve structurelle de la liaison.
+        VerifierLiaisonBorderHover(ctx, check, "CheckBox");
+
         // =============================================================
         // 2) Radio : structure + StringFormat + coercitions.
         // =============================================================
@@ -108,6 +116,7 @@ public sealed class Tpl07ContentTemplateHarmonise : ScenarioBase
         ctx.Verifier(Textes(radio).Contains("0042"),
             $"Radio : StringFormat non appliqué, textes [{string.Join(" | ", Textes(radio))}]");
         ctx.Journal("Radio : ContentStringFormat transmis et appliqué (42 -> 0042)");
+        VerifierLiaisonBorderHover(ctx, radio, "Radio");
 
         radio.BoxSize = double.NaN;
         ctx.VerifierEgal(16.0, radio.BoxSize, "Radio BoxSize NaN -> défaut");
@@ -141,6 +150,12 @@ public sealed class Tpl07ContentTemplateHarmonise : ScenarioBase
         ctx.Verifier(presExp != null, "Expander : ContentPresenter de contenu introuvable");
         VerifierTemplateBinding(ctx, presExp!, ContentPresenter.ContentTemplateProperty, "Expander ContentTemplate");
         VerifierTemplateBinding(ctx, presExp!, ContentPresenter.ContentTemplateSelectorProperty, "Expander ContentTemplateSelector");
+        // Même piège que Radio (audit round 5) : la sentinelle
+        // ContentTemplate pose Template=null sur le présentateur ;
+        // sans passe de layout, l'arbre visuel est encore effacé
+        // et la lecture fonctionnelle verrait un présentateur vide.
+        await ctx.PomperAsync();
+        expander.UpdateLayout();
         ctx.Verifier(Textes(expander).Contains("TEMPLATE-FILM") && Textes(expander).Contains("Arrival"),
             "Expander avec ContentTemplate : rendu par le template absent");
         ctx.Journal("Expander : ContentTemplate du contenu transmis et appliqué");
@@ -160,6 +175,31 @@ public sealed class Tpl07ContentTemplateHarmonise : ScenarioBase
         ctx.Verifier(Textes(bouton).Contains("TEMPLATE-FILM") && Textes(bouton).Contains("Sicario"),
             "Button : ContentTemplate non appliqué (ContentSource automatique)");
         ctx.Journal("Button : ContentTemplate appliqué via ContentSource automatique");
+
+        // =============================================================
+        // 5) ToggleSwitch : présentateur piloté en code (On/OffContent)
+        //    — ContentTemplate/StringFormat transmis par TemplateBinding
+        //    (audit round 5 : le présentateur ne liait rien, un
+        //    ContentTemplate consommateur restait sans effet).
+        // =============================================================
+        var bascule = new ToggleSwitchCustom
+        {
+            Content = new FilmLot2F { Titre = "Tenet", Annee = 2020 },
+            ContentTemplate = templateFilm,
+        };
+        panneau.Children.Add(bascule);
+        await ctx.PomperAsync();
+        bascule.UpdateLayout();
+        ctx.Verifier(Textes(bascule).Contains("TEMPLATE-FILM") && Textes(bascule).Contains("Tenet"),
+            "ToggleSwitch : ContentTemplate non appliqué au présentateur piloté en code");
+        bascule.ContentTemplate = null;
+        bascule.Content = 42;
+        bascule.ContentStringFormat = "{0:0000}";
+        await ctx.PomperAsync();
+        bascule.UpdateLayout();
+        ctx.Verifier(Textes(bascule).Contains("0042"),
+            $"ToggleSwitch : StringFormat non appliqué, textes [{string.Join(" | ", Textes(bascule))}]");
+        ctx.Journal("ToggleSwitch : ContentTemplate et StringFormat transmis au présentateur");
     }
 
     // Présentateur de contenu du contrôle (TemplatedParent = le contrôle).
@@ -241,6 +281,29 @@ public sealed class Tpl07ContentTemplateHarmonise : ScenarioBase
         }
         ctx.Verifier(expression,
             $"{nom} du présentateur n'est pas lié au parent de template (ni expression, ni transmission sentinelle)");
+    }
+
+    // Setter BorderBrush du trigger IsMouseOver : Binding
+    // BorderHover en AncestorType (audit round 5).
+    private static void VerifierLiaisonBorderHover(ContexteScenario ctx, FrameworkElement controle, string nom)
+    {
+        bool ok = false;
+        if (controle is Control c && c.Template != null)
+        {
+            foreach (Trigger tr in c.Template.Triggers.OfType<Trigger>())
+            {
+                if (tr.Property != UIElement.IsMouseOverProperty) continue;
+                foreach (Setter s in tr.Setters.OfType<Setter>())
+                {
+                    if (s.Property == Control.BorderBrushProperty
+                        && s.Value is Binding b
+                        && b.Path?.Path == "BorderHover"
+                        && b.RelativeSource?.AncestorType == controle.GetType())
+                        ok = true;
+                }
+            }
+        }
+        ctx.Verifier(ok, $"{nom} : liaison BorderHover (AncestorType) absente du trigger IsMouseOver");
     }
 
     private static DataTemplate TemplateFilm()

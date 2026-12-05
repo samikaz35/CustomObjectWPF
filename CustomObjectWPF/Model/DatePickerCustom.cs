@@ -1362,6 +1362,41 @@ public class DatePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(DatePickerCustom);
 
+    // GetPattern est le chemin des vrais clients UIA
+    // (GetPatternProvider → GetWrappedPattern → GetPattern) :
+    // sans cette surcharge, le GetPattern de base rend null
+    // et le motif implémenté par ce peer est invisible aux
+    // lecteurs d'écran (audit 2026-12-05 — les scénarios
+    // testaient par cast direct, ce qui masquait le trou).
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.ExpandCollapse || patternInterface == PatternInterface.Value)
+            return this;
+        return base.GetPattern(patternInterface);
+    }
+
+    // Un peer ne doit jamais lever sur un objet consommateur
+    // hostile (TPL-05) : le GetNameCore de base passe par
+    // LabeledBy (GetName du peer étiquette) et GetPlainText
+    // (Content.ToString d'un ContentControl), le
+    // GetHelpTextCore de base par le ToolTip FrameworkElement
+    // et son GetPlainText. Repli gardé : les valeurs posées
+    // par AutomationProperties, lues directement.
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Controle) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
+    }
+
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
 

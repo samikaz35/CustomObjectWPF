@@ -94,10 +94,17 @@
                                     </MultiBinding>
                                 </Setter.Value>
                             </Setter>
+                            <!-- Setter sans TargetName : la cible est le
+                                 contrôle lui-même ; TemplatedParent y
+                                 vaut null (GetTemplatedParent(cible)) et
+                                 la liaison échouait en silence (repli
+                                 noir toujours). Self désigne le
+                                 contrôle (audit round 5, même famille
+                                 que TPL-02). -->
                             <Setter Property="Foreground">
                                 <Setter.Value>
                                     <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
-                                        <Binding Path="SelectedForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="SelectedForeground" RelativeSource="{RelativeSource Self}"/>
                                         <Binding Source="{x:Static Brushes.Black}"/>
                                     </MultiBinding>
                                 </Setter.Value>

@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -155,6 +158,9 @@ public enum TabPosition
 [TemplatePart(Name = "PART_SelectedContentHost", Type = typeof(ContentPresenter))]
 public class TabControlCustom : Controls.TabControl
 {
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new TabControlCustomAutomationPeer(this);
     // v59 : le template vit en XAML (Model/TabControlCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur TabControlCustom pour que WPF trouve le style par défaut
@@ -979,3 +985,180 @@ public sealed class TabContentCornerRadiusConverter : IMultiValueConverter
     }
 }
 
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="TabControlCustom"/> :
+/// même contrat que le TabControl de base (motif Selection,
+/// peers d'onglets), chemins gardés — un peer ne doit jamais
+/// lever sur un objet consommateur hostile (TPL-05) : nom et
+/// aide (GetPlainText/LabeledBy/ToolTip de base), nom des
+/// onglets (ItemAutomationPeer appelle item.ToString() sans
+/// garde ; TabItemAutomationPeer passe par le Header),
+/// enfants et sélection (le stockage des peers d'items de
+/// WPF hache les items : un GetHashCode/Equals hostile
+/// levait dans GetChildrenCore et GetSelection).
+/// </summary>
+public class TabControlCustomAutomationPeer : TabControlAutomationPeer
+{
+    /// <summary>Crée le peer pour le contrôle d'onglets donné.</summary>
+    public TabControlCustomAutomationPeer(TabControlCustom owner) : base(owner) { }
+
+    private TabControlCustom Controle => (TabControlCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Controle) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override ItemAutomationPeer CreateItemAutomationPeer(object item) =>
+        new TabItemCustomAutomationPeer(item, this);
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try { return base.GetChildrenCore(); }
+        catch
+        {
+            // Repli dégradé : onglets un par un, l'item hostile
+            // (GetHashCode/Equals qui lève dans le stockage de
+            // WPF) est écarté, les autres restent exposés. Le
+            // contenu sélectionné que la base ajoute aux enfants
+            // est perdu dans ce repli — il ne se déclenche que
+            // si la base lève.
+            var enfants = new List<AutomationPeer>();
+            int compte;
+            try { compte = Controle.Items.Count; }
+            catch { return enfants; }
+            for (int i = 0; i < compte; i++)
+            {
+                try
+                {
+                    AutomationPeer? peer = FindOrCreateItemAutomationPeer(Controle.Items[i]);
+                    if (peer != null) enfants.Add(peer);
+                }
+                catch
+                {
+                    // Item hostile écarté.
+                }
+            }
+            return enfants;
+        }
+    }
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        // Selection gardée : l'implémentation de base
+        // (SelectorAutomationPeer, explicite et non
+        // remplaçable) appelle FindOrCreateItemAutomationPeer
+        // par item sélectionné — un GetHashCode hostile y
+        // levait à la lecture du client UIA.
+        if (patternInterface == PatternInterface.Selection)
+            return new FournisseurSelectionGarde(SelectionGardee, () => false);
+        return base.GetPattern(patternInterface);
+    }
+
+    private IRawElementProviderSimple[] SelectionGardee()
+    {
+        var fournisseurs = new List<IRawElementProviderSimple>();
+        try
+        {
+            // TabControl : sélection unique, SelectedItem public.
+            object? selection = Controle.SelectedItem;
+            if (selection != null)
+            {
+                AutomationPeer? peer = FindOrCreateItemAutomationPeer(selection);
+                if (peer != null) fournisseurs.Add(ProviderFromPeer(peer));
+            }
+        }
+        catch
+        {
+            // Énumération hostile : sélection vide plutôt
+            // qu'une exception vers le client UIA.
+        }
+        return fournisseurs.ToArray();
+    }
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) d'un onglet de
+/// <see cref="TabControlCustom"/> : même contrat que le
+/// TabItem de base (motif SelectionItem), nom gardé —
+/// ItemAutomationPeer.GetNameCore appelle item.ToString()
+/// sans garde, et le GetNameCore du TabItem passe par le
+/// Header (Content.ToString() sans garde via GetPlainText).
+/// Repli : le texte de l'en-tête résolu par la résolution
+/// gardée du ComboBox (getter/ToString hostiles → chaîne
+/// vide), marqueurs d'accès retirés pour un en-tête chaîne
+/// comme le fait le peer de base.
+/// </summary>
+public class TabItemCustomAutomationPeer : TabItemAutomationPeer
+{
+    private readonly TabControlCustom _controle;
+
+    /// <summary>Crée le peer pour l'onglet donné.</summary>
+    public TabItemCustomAutomationPeer(object item, TabControlCustomAutomationPeer peerControle)
+        : base(item, peerControle)
+    {
+        _controle = (TabControlCustom)peerControle.Owner;
+    }
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch
+        {
+            if (Item is Controls.TabItem onglet)
+            {
+                object? header = onglet.Header;
+                if (header == null) return string.Empty;
+                return header is string texte
+                    ? RetirerMarqueursAcces(texte)
+                    : ComboBoxCustom.ResoudreTexteAffiche(header, null);
+            }
+            return ComboBoxCustom.ResoudreTexteAffiche(Item, null);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(_controle) ?? string.Empty; }
+    }
+
+    // Équivalent gardé de AccessText.RemoveAccessKeyMarker
+    // (interne à WPF) : un « _ » simple est un marqueur
+    // d'accès retiré, « __ » devient un « _ » littéral —
+    // même règle que le peer TabItem de base.
+    private static string RetirerMarqueursAcces(string texte)
+    {
+        var resultat = new System.Text.StringBuilder(texte.Length);
+        for (int i = 0; i < texte.Length; i++)
+        {
+            char c = texte[i];
+            if (c == '_')
+            {
+                if (i + 1 < texte.Length && texte[i + 1] == '_')
+                {
+                    resultat.Append('_');
+                    i++;
+                }
+                continue;
+            }
+            resultat.Append(c);
+        }
+        return resultat.ToString();
+    }
+}

@@ -6,6 +6,8 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -118,6 +120,9 @@ public delegate void SuggestionSelectedEventHandler(object sender, SuggestionSel
 [TemplatePart(Name = "PART_SuggestionListBox", Type = typeof(ListBox))]
 public class AutoCompleteBoxCustom : Controls.TextBox
 {
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new AutoCompleteBoxCustomAutomationPeer(this);
     // v59 (Lot 4C) : le template vit en XAML
     // (Model/AutoCompleteBoxCustom.xaml, fusionné par
     // Themes/Generic.xaml). DefaultStyleKey pointe sur
@@ -2018,4 +2023,36 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     #endregion
 
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="AutoCompleteBoxCustom"/> :
+/// même contrat que le peer de base (motifs Text et Value), nom et
+/// texte d'aide gardés — un peer ne doit jamais lever sur
+/// un objet consommateur hostile (TPL-05) : le GetNameCore
+/// de base passe par GetPlainText (Content.ToString() sans
+/// garde d'un ContentControl) et LabeledBy (GetName du peer
+/// étiquette), le GetHelpTextCore de base par le ToolTip
+/// FrameworkElement et son GetPlainText. Repli gardé : les
+/// valeurs posées par AutomationProperties, lues
+/// directement.
+/// </summary>
+public class AutoCompleteBoxCustomAutomationPeer : TextBoxAutomationPeer
+{
+    /// <summary>Crée le peer pour le contrôle donné.</summary>
+    public AutoCompleteBoxCustomAutomationPeer(AutoCompleteBoxCustom owner) : base(owner) { }
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
 }

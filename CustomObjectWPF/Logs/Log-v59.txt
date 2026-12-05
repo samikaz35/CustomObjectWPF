@@ -637,3 +637,58 @@ hostiles (parite base aujourd'hui ; un enumerateur infini gelerait le thread UI 
 base) ; Slider NaN (parite, defaut) ; MC1000 (version VS + test minimal si persiste).
 Preuves : solution 0 erreur, console 288/288, verifier VERT, rapports regeneres (230 scenarios).
 
+ADDENDUM — AUDIT PROFOND (2026-12-05, demande de Samuel : relire le code au complet et remonter les appels pour chaque gel/crash/anomalie)
+====================================================================
+Verdicts par scenario (cause round 5 complete / partielle / nouvelle) :
+- UIA-08 : cause du crash COMPLETE, 3 maillons restants corriges : (1) TextAdaptor perime apres
+  remplacement du Document (le peer natif cache son adaptateur lie a l'ancien conteneur ; le peer
+  suit le FlowDocument observe et force la recreation) ; (2) ApplyTemplate non garde dans le peer
+  (template consommateur brise = exception brute ; maintenant garde + diagnostic unifie) ;
+  (3) GetPattern(Text) ABSENT : le chemin client reel (GetPatternProvider -> GetPattern) rendait
+  aucun motif Text — le RichTextBox etait muet pour un vrai lecteur d'ecran malgre le crash corrige
+  (les scenarios testaient par cast direct, ce qui masquait le trou). Meme trou sur 9 autres peers
+  (ColorPicker, ComboBox, DatePicker, TimePicker, Expander, FilePicker, PasswordBox,
+  PasswordReveal, TagBox) : GetPattern ajoute partout, filets par le vrai chemin client
+  (UiaAide.MotifClient). RangeFromPoint pre-layout = ArgumentException de parite base, exerce.
+- TPL-05 : cause Segmented COMPLETE ; famille « peer qui leve sur objet hostile » elargie et fermee :
+  GetNameCore de base (Content.ToString non garde) sur Card/Toast/Expander et sur les peers herites
+  Button/CheckBox/Radio/ToggleSwitch/TextBox/SearchBox/AutoComplete/Slider/ScrollViewer/Divider
+  (peers derives gardes, motifs de base preserves) ; peers d'items WPF (ItemAutomationPeer
+  item.ToString + hachage Dictionary par item : GetHashCode hostile levait dans GetChildrenCore) —
+  peers d'items gardes + fournisseur Selection garde ; GetHelpTextCore garde partout (chemin ToolTip
+  GetPlainText). ConvertirCleBadge : pas un trou (cle string/int + try de l'appelant), garde locale
+  ajoutee. Residuel documente : RaiseSelectionEvents interne WPF (parite base exacte).
+  14 nouvelles classes peer publiques ; compteurs proprietes/evenements inchanges.
+- TPL-02 : PARTIELLE — balayage complet des Setter.Value Binding+TargetName : ButtonCustom
+  SelectedForeground liait en TemplatedParent SANS TargetName (cible = controle, GetTemplatedParent
+  = null) : la liaison echouait en silence, texte selectionne toujours noir ; corrige en Self +
+  filet. BorderHover CheckBox/Radio (meme motif que Slider, sans couverture) converti en
+  AncestorType + filet structurel.
+- TPL-06 : COMPLETE (semantique WPF : format lu a l'expansion) ; famille completee : ToggleSwitch
+  transmet maintenant ContentTemplate/Selector/StringFormat (3 TemplateBinding + section scenario).
+- TPL-07 : PARTIELLE — la section Expander enchainait les sentinelles sans passe de layout (le round 5
+  y serait tombe apres le correctif Radio) ; corrige.
+- TPL-08 : COMPLETE. MAX-04 : COMPLETE (aucun contournement du cache : template, Document externe,
+  edition de bloc, theme — tous fermes). PERF-10 : PARTIELLE — meme variable de boucle non nullee
+  dans 4 autres scenarios (TourFermeture, FenetreUnTour, PERF-12, HORM-01), passee au round 4 par
+  l'ordre des awaits ; nullages appliques.
+- TXT-14/17 : voleur de focus nomme — reevaluation de focus WPF (KeyboardDevice.ReevaluateFocus)
+  pendant les re-layouts empiles par le journal ecran de 273 Ko ; l'editeur s'ouvrait, gagnait le
+  focus, le perdait avant la lecture. Garde round 5 (NewFocus != null) INCOMPLETE (vol vers
+  l'apercu/racine non couvert) : garde d'etablissement ajoutee (avant un cycle Dispatcher complet
+  a priorite Background, une perte de focus refocalise au lieu de confirmer ; apres, semantique
+  inchangee, TXT-04 preserve) + reessai Loaded du Focus initial + diagnostic focus en cas de succes.
+- VAL-25 : COMPLETE pour AutoComplete/SearchBox ; famille completee : restauration du focus orphelin
+  ajoutee a ColorPicker, TimePicker, popup de recherche et menu hamburger du RichTextBox.
+- VAL-36 : COMPLETE (point fixe barre verticale, aucune boucle librairie possible).
+- VIE-01/MAX-07 : COMPLETE (famille balayee, aucun autre site de comptage ne retient de variable
+  de boucle ; diagnostics DirectlyOver en place).
+- HORM-09 : cout inherent prouve (blocs stables, aucun levier librairie) ; description alignee 90 s.
+Changements de comportement a valider : motifs UIA Value/ExpandCollapse/Text visibles aux vrais
+clients (10 peers) ; nom UIA Expander replie sur Header ; GetSelection rend tableau vide sans
+selection ; Button SelectedForeground enfin applique ; ToggleSwitch honore ContentTemplate/
+StringFormat ; bouton X du toast atteignable au lecteur d'ecran, LiveSetting=Off respecte ;
+edition de bloc refocalisee pendant la fenetre d'etablissement ; focus restaure apres fermeture des
+popups ColorPicker/TimePicker/recherche/hamburger.
+Preuves : solution 0 erreur, console 288/288, verifier VERT, rapports regeneres (230 scenarios).
+

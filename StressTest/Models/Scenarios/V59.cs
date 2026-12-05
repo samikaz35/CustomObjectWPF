@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -675,6 +676,14 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         ctx.Verifier(fond.Background is SolidColorBrush cyan && cyan.Color == Color.FromRgb(0x00, 0xD1, 0xFF),
             $"Button sélectionné sans fond : cyan #FF00D1FF attendu, obtenu {fond.Background}");
         ctx.VerifierEgal(Brushes.Black, bouton.Foreground, "Button sélectionné : texte noir par défaut");
+        // Filet audit round 5 : SelectedForeground posé doit
+        // s'appliquer (le setter Foreground sans TargetName liait
+        // en TemplatedParent, null sur le contrôle lui-même —
+        // repli noir silencieux ; corrigé en Self).
+        bouton.SelectedForeground = Brushes.White;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Brushes.White, bouton.Foreground, "Button sélectionné : SelectedForeground posé appliqué");
+        bouton.SelectedForeground = null;
         bouton.SelectedBackground = Brushes.Green;
 
         // Pressé tenu : gagne sur la sélection. IsPressedHeld est
@@ -1000,8 +1009,8 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         template.Triggers.Add(vide);
 
         var erreurTrig = new MultiTrigger();
-        erreurTrig.Conditions.Add(new Condition(TextBoxCustom.IsValidProperty, false));
-        erreurTrig.Conditions.Add(new Condition(TextBoxCustom.ShowErrorMessageProperty, true));
+        erreurTrig.Conditions.Add(new System.Windows.Condition(TextBoxCustom.IsValidProperty, false));
+        erreurTrig.Conditions.Add(new System.Windows.Condition(TextBoxCustom.ShowErrorMessageProperty, true));
         erreurTrig.Setters.Add(new Setter { Property = UIElement.VisibilityProperty, TargetName = "PART_ErrorText", Value = Visibility.Visible });
         template.Triggers.Add(erreurTrig);
 
@@ -1784,6 +1793,82 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         ctx.VerifierEgal(string.Empty, peerSeg.GetName(),
             "Segmented peer : GetName sur ToString hostile doit rendre vide sans lever");
+
+        // Filet audit 2026-12-05 (même famille TPL-05) : les
+        // autres chemins peer qui appelaient un objet
+        // consommateur sans garde — GetNameCore de base
+        // (GetPlainText → Content.ToString() d'un
+        // ContentControl), peers d'items WPF (item.ToString(),
+        // hachage des items dans le stockage des peers).
+        // Chaque peer doit répondre sans lever sur contenu ou
+        // item hostile.
+        var carteHostile = new CardCustom { Title = "Carte hostile", Content = new ObjetQuiLeve() };
+        panneau.Children.Add(carteHostile);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("Carte hostile", UIElementAutomationPeer.CreatePeerForElement(carteHostile)!.GetName(),
+            "Card peer : GetName sur Content hostile doit rendre le Title sans lever");
+
+        var expanderHostile = new ExpanderCustom { Header = "En-tête hostile", Content = new ObjetQuiLeve() };
+        panneau.Children.Add(expanderHostile);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("En-tête hostile", UIElementAutomationPeer.CreatePeerForElement(expanderHostile)!.GetName(),
+            "Expander peer : GetName sur Content hostile doit rendre le Header sans lever");
+
+        var boutonHostile = new ButtonCustom { Content = new ObjetQuiLeve() };
+        panneau.Children.Add(boutonHostile);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(string.Empty, UIElementAutomationPeer.CreatePeerForElement(boutonHostile)!.GetName(),
+            "Button peer : GetName sur Content hostile doit rendre vide sans lever");
+
+        var caseHostile = new CheckBoxCustom { Content = new ObjetQuiLeve() };
+        panneau.Children.Add(caseHostile);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(string.Empty, UIElementAutomationPeer.CreatePeerForElement(caseHostile)!.GetName(),
+            "CheckBox peer : GetName sur Content hostile doit rendre vide sans lever");
+
+        // ListBox : item ToString hostile + item GetHashCode
+        // hostile. L'item à hachage hostile est ajouté SANS
+        // pomper ensuite : la génération de conteneurs de WPF
+        // hache les items (parité base, hors peer) et lèverait
+        // pendant le layout ; ce qui est exigé ici, ce sont
+        // les lectures peer (GetChildren, GetName des items,
+        // GetSelection), qui ne doivent pas lever. La liste
+        // est retirée de l'arbre avant tout nouveau pompage.
+        var listeHostile = new ListBoxCustom();
+        listeHostile.Items.Add(new ObjetQuiLeve());
+        panneau.Children.Add(listeHostile);
+        await ctx.PomperAsync();
+        listeHostile.SelectedIndex = 0;
+        listeHostile.Items.Add(new ObjetHashQuiLeve());
+        var peerListe = UIElementAutomationPeer.CreatePeerForElement(listeHostile)!;
+        var enfantsListe = peerListe.GetChildren();
+        ctx.Verifier(enfantsListe != null && enfantsListe.Count >= 1,
+            "ListBox peer : GetChildren sur items hostiles ne doit pas lever et doit exposer l'item sain");
+        foreach (AutomationPeer enfant in enfantsListe!)
+            ctx.VerifierEgal(string.Empty, enfant.GetName(),
+                "ListBox peer item : GetName sur item hostile doit rendre vide sans lever");
+        var selectionListe = (ISelectionProvider)peerListe.GetPattern(PatternInterface.Selection)!;
+        ctx.Verifier(selectionListe.GetSelection().Length == 1,
+            "ListBox peer : GetSelection doit rendre l'item sélectionné sans lever");
+        panneau.Children.Remove(listeHostile);
+
+        // TabControl : en-tête hostile.
+        var ongletsHostiles = new TabControlCustom();
+        ongletsHostiles.Items.Add(new TabItem { Header = new ObjetQuiLeve(), Content = new TextBlock { Text = "Page" } });
+        panneau.Children.Add(ongletsHostiles);
+        await ctx.PomperAsync();
+        var peerOnglets = UIElementAutomationPeer.CreatePeerForElement(ongletsHostiles)!;
+        var enfantsOnglets = peerOnglets.GetChildren();
+        ctx.Verifier(enfantsOnglets != null && enfantsOnglets.Count >= 1,
+            "TabControl peer : GetChildren sur en-tête hostile ne doit pas lever");
+        foreach (AutomationPeer enfant in enfantsOnglets!)
+        {
+            string nomEnfant = enfant.GetName();
+            if (enfant.GetAutomationControlType() == AutomationControlType.TabItem)
+                ctx.VerifierEgal(string.Empty, nomEnfant,
+                    "TabControl peer onglet : GetName sur Header hostile doit rendre vide sans lever");
+        }
+
         seg.ItemsSource = null;
         seg.ImageSize = double.PositiveInfinity;
         await ctx.PomperAsync();
@@ -1815,6 +1900,17 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
     {
         public string Texte => throw new InvalidOperationException("getter hostile (scénario TPL-05)");
         public override string ToString() => throw new InvalidOperationException("ToString hostile (scénario TPL-05)");
+    }
+
+    // Item hostile complet (audit 2026-12-05) : même le
+    // hachage lève — le stockage des peers d'items de WPF
+    // (Dictionary par item) est le chemin visé.
+    private sealed class ObjetHashQuiLeve
+    {
+        public string Texte => throw new InvalidOperationException("getter hostile (scénario TPL-05)");
+        public override string ToString() => throw new InvalidOperationException("ToString hostile (scénario TPL-05)");
+        public override int GetHashCode() => throw new InvalidOperationException("GetHashCode hostile (scénario TPL-05)");
+        public override bool Equals(object? obj) => throw new InvalidOperationException("Equals hostile (scénario TPL-05)");
     }
 
     // Template consommateur Rating : mêmes parties PART_, fond

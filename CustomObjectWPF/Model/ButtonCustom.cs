@@ -5,6 +5,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -40,6 +42,9 @@ public enum IconPosition
 [TemplatePart(Name = "PART_LoadingSpinner", Type = typeof(Ellipse))]
 public class ButtonCustom : Controls.Button
 {
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new ButtonCustomAutomationPeer(this);
     // v59 : le template vit en XAML (Model/ButtonCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur ButtonCustom pour que WPF trouve le style par défaut
@@ -984,4 +989,36 @@ public class ButtonCustom : Controls.Button
 
     #endregion
 
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="ButtonCustom"/> :
+/// même contrat que le peer de base (motif Invoke), nom et
+/// texte d'aide gardés — un peer ne doit jamais lever sur
+/// un objet consommateur hostile (TPL-05) : le GetNameCore
+/// de base passe par GetPlainText (Content.ToString() sans
+/// garde d'un ContentControl) et LabeledBy (GetName du peer
+/// étiquette), le GetHelpTextCore de base par le ToolTip
+/// FrameworkElement et son GetPlainText. Repli gardé : les
+/// valeurs posées par AutomationProperties, lues
+/// directement.
+/// </summary>
+public class ButtonCustomAutomationPeer : ButtonAutomationPeer
+{
+    /// <summary>Crée le peer pour le contrôle donné.</summary>
+    public ButtonCustomAutomationPeer(ButtonCustom owner) : base(owner) { }
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
 }
