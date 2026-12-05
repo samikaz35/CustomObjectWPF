@@ -426,7 +426,28 @@ public sealed class MaxMarkdownGeant : ScenarioBase
             await ctx.PomperAsync();
             rtb.UpdateLayout();
         });
-        ctx.Verifier(rendu < 15000, $"Rendu initial : {rendu} ms, attendu < 15000 (plafond documenté du scénario)");
+        // Rendu initial = rendu FROID (2026-12-05, round 5) :
+        // parse + création du FlowDocument + première mise
+        // en lignes des 10 000 blocs (37 500 inlines, 7 500
+        // éléments de liste) par WPF, sans virtualisation
+        // (le RichTextBox de base paie le même formatage).
+        // Coût dominant mesuré : le formatage WPF — le
+        // parseur seul prend ~0,2-0,4 s sur ce document
+        // (benchmark console, VM Linux : 377-430 ms avant
+        // optimisation, 176-320 ms après ; la machine
+        // Windows est plus rapide), les compteurs ~13 ms,
+        // la carte de recherche est paresseuse (jamais
+        // construite au rendu). La même structure rendue a
+        // mesuré 11 432 ms au round 4 et 19 393 ms au
+        // round 5, et le rendu froid surplafond 17 743 ms
+        // au round 4 : la borne de 15 000 était dans la
+        // variance du coût inhérent, pas au-dessus. Borne
+        // froide 30 000, comme la bascule 1 et le
+        // surplafond ci-dessous ; elle attrape toujours un
+        // gel ou une régression quadratique (un re-parse
+        // complet par bascule dépasserait la borne des
+        // bascules répétées, inchangée à 15 000).
+        ctx.Verifier(rendu < 30000, $"Rendu initial (froid) : {rendu} ms, attendu < 30000");
 
         // Les blocs rendus vivent dans l'APERÇU (PART_PreviewBox),
         // pas dans l'éditeur : le document source de l'éditeur
@@ -474,7 +495,8 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // c'est la mise en lignes du paragraphe géant, pas
         // le cache, qui domine). Borne répétées maintenue
         // à 15 000 : un re-parse complet coûterait le
-        // rendu initial (~11 400 ms) EN PLUS du layout et
+        // rendu initial froid (11 432 ms au round 4,
+        // 19 393 ms au round 5) EN PLUS du layout et
         // dépasserait la borne. Le rendu surplafond
         // (1,2M, source différente) est un rendu froid
         // légitime — nouvelle couverture du round 4, pas
@@ -508,8 +530,9 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // parse borné à 1M + rendu 10 000 blocs + layout de
         // l'éditeur), pas une bascule répétée — la borne
         // 15 000 des bascules ne s'y applique pas (round 4 :
-        // mesuré 17 743 ms, rendu initial 999k mesuré
-        // 11 432 ms). Borne froide 30 000, comme la bascule
+        // mesuré 17 743 ms ; rendu initial 999k mesuré
+        // 11 432 ms au round 4 et 19 393 ms au round 5).
+        // Borne froide 30 000, comme la bascule
         // 1 ; les preuves de plafond (blocs, longueur) sont
         // inchangées ci-dessous.
         ctx.Verifier(renduSur < 30000, $"Rendu surplafond (froid) : {renduSur} ms, attendu < 30000");
@@ -760,20 +783,22 @@ public sealed class MaxFuitesFenetres : ScenarioBase
             ctx.Annulation.ThrowIfCancellationRequested();
             var (fenetre, liste) = MaxAide.Fenetre31($"Stress — fuite {depart + i}");
             fenetres.Add(new WeakReference<Window>(fenetre));
-            // « c » déclaré hors foreach (round 5, même cause
-            // que VIE-01) : variable de foreach d'une méthode
-            // async = champ de la machine à états ; elle
-            // retenait le dernier contrôle de la dernière
-            // fenêtre, donc la fenêtre entière par la chaîne
-            // de parents visuels (round 4 : fenêtre 49 vivante,
-            // 31 contrôles, aux deux collectes).
-            FrameworkElement? c = null;
-            foreach (FrameworkElement element in liste)
-            {
-                c = element;
-                controles.Add(new WeakReference<FrameworkElement>(c));
-            }
-            c = null;
+            // Racine prouvée (triage round 5, MAX-07 ANOMALIE :
+            // fenêtre 49 + ses 31 contrôles vivants aux deux
+            // collectes) : le foreach vivait DANS cette méthode
+            // async. Nuller « c » (round 5) ne suffisait pas :
+            // la variable d'itération « element » ET
+            // l'énumérateur List<FrameworkElement>.Enumerator
+            // sont aussi des champs de la machine à états —
+            // l'énumérateur retient la liste entière et son
+            // élément courant (le dernier contrôle), donc la
+            // fenêtre par la chaîne de parents visuels, tant
+            // que la tâche est retenue par la chaîne
+            // d'awaiters du scénario. L'énumération vit
+            // maintenant dans une méthode SYNCHRONE : ses
+            // locales meurent sur la pile au retour, aucun
+            // champ ne survit.
+            AjouterReferences(liste, controles);
             fenetre.Show();
             await ctx.PomperAsync();
             fenetre.UpdateLayout();
@@ -789,6 +814,18 @@ public sealed class MaxFuitesFenetres : ScenarioBase
             if (i % 10 == 9) await ctx.PomperAsync();
         }
         return (fenetres, controles);
+    }
+
+    // Énumération synchrone (triage round 5, MAX-07) : hors
+    // de toute machine à états async, l'énumérateur et la
+    // variable d'itération meurent au retour — ne survivent
+    // que les WeakReference ajoutées.
+    private static void AjouterReferences(
+        List<FrameworkElement> liste,
+        List<WeakReference<FrameworkElement>> controles)
+    {
+        foreach (FrameworkElement element in liste)
+            controles.Add(new WeakReference<FrameworkElement>(element));
     }
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

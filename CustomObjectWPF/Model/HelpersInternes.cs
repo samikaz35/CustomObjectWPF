@@ -892,16 +892,79 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     // RaiseSelectionEvents de base (appelé par
     // ListBox.OnSelectionChanged dès qu'un client UIA écoute)
     // passe par FindOrCreateItemAutomationPeer pour chaque
-    // item ajouté/retiré/sélectionné et tolère null
-    // (peer?.Raise…) : rendre null écarte l'item hostile au
-    // lieu de faire lever le changement de sélection de
-    // l'application. Même garde sur ListBoxCustom et
+    // item ajouté/retiré/sélectionné. Harmonisation RA5.8
+    // (triage round 5, même trou que ListBox UIA-11 /
+    // TPL-05) : rendre null écartait l'item hostile de
+    // FindItemByProperty et de GetChildrenCore. Repli
+    // racine : créer le peer directement
+    // (CreateItemAutomationPeer ne touche ni hachage ni
+    // Equals de l'item) et le mettre en cache PAR RÉFÉRENCE
+    // (balayage ReferenceEquals, références faibles comme
+    // le stockage natif). Les items normaux gardent le
+    // chemin natif. Même garde sur ListBoxCustom et
     // TabControlCustom.
+    private readonly List<KeyValuePair<WeakReference<object>, ItemAutomationPeer>> _peersParReference = new();
+
     /// <inheritdoc/>
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
     {
+        ItemAutomationPeer? parReference = PeerParReference(item);
+        if (parReference != null) return parReference;
         try { return base.FindOrCreateItemAutomationPeer(item); }
-        catch { return null!; }
+        catch
+        {
+            if (item == null) return null!;
+            try
+            {
+                ItemAutomationPeer peer = CreateItemAutomationPeer(item);
+                _peersParReference.Add(new KeyValuePair<WeakReference<object>, ItemAutomationPeer>(
+                    new WeakReference<object>(item), peer));
+                BrancherWrapperParIndex(peer, item);
+                return peer;
+            }
+            catch { return null!; }
+        }
+    }
+
+    // Peer déjà créé hors stockage natif pour cet item
+    // (même instance) ; les entrées dont l'item a été
+    // collecté sont purgées au passage.
+    private ItemAutomationPeer? PeerParReference(object? item)
+    {
+        if (item == null) return null;
+        ItemAutomationPeer? trouve = null;
+        for (int i = _peersParReference.Count - 1; i >= 0; i--)
+        {
+            if (!_peersParReference[i].Key.TryGetTarget(out object? cible))
+            {
+                _peersParReference.RemoveAt(i);
+                continue;
+            }
+            if (ReferenceEquals(cible, item)) trouve = _peersParReference[i].Value;
+        }
+        return trouve;
+    }
+
+    // Branchement wrapper → peer d'item, comme la base mais
+    // par index : ContainerFromItem compare les items
+    // (EqualsEx) et un Equals hostile y levait ;
+    // ContainerFromIndex ne compare rien. Sans conteneur
+    // réalisé, rien à brancher.
+    private void BrancherWrapperParIndex(ItemAutomationPeer peer, object item)
+    {
+        try
+        {
+            int index = UiaHelper.IndexReferenceItem(Liste, item);
+            if (index < 0) return;
+            if (Liste.ItemContainerGenerator.ContainerFromIndex(index) is UIElement conteneur
+                && UIElementAutomationPeer.CreatePeerForElement(conteneur) is AutomationPeer wrapper)
+                wrapper.EventsSource = peer;
+        }
+        catch
+        {
+            // Branchement au mieux : le peer reste utilisable
+            // sans EventsSource.
+        }
     }
 
     // GetAccessKeyCore de base passe par
@@ -921,11 +984,25 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
+        try
+        {
+            List<AutomationPeer>? enfantsBase = base.GetChildrenCore();
+            if (enfantsBase != null) return enfantsBase;
+            // Base sans liste alors que des items existent
+            // (ItemsHost pas encore posé) : le repli par
+            // index ci-dessous expose les conteneurs
+            // réalisés au lieu de rendre null
+            // (harmonisation RA5.8, TPL-05).
+            if (Liste.Items.Count == 0) return enfantsBase!;
+        }
         catch
         {
+            // Repli gardé ci-dessous.
+        }
+        {
             // Repli dégradé (même patron que ListBoxCustom) :
-            // l'item hostile est écarté, les autres restent
+            // l'item hostile reçoit son peer par référence,
+            // les autres restent
             // exposés au client UIA. Dédupliqué par référence
             // (deux items égaux rendaient deux fois le même
             // peer, et EnsureChildren écrase _index du peer

@@ -467,7 +467,8 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         // LayoutUpdated/SizeChanged journalisés à chaque étape
         // pour localiser l'étape qui boucle, et assertion de
         // stabilité : à taille constante, aucun LayoutUpdated
-        // pendant 2 s.
+        // après l'établissement borné de 500 ms (voir
+        // VerifierStabilite — triage round 5).
         int layouts = 0;
         int tailles = 0;
         rtb.LayoutUpdated += (s, e) => layouts++;
@@ -475,11 +476,33 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
             $"L5F-04 {nom} : layout={layouts} taille={tailles} exceptions={exceptionsDispatcher}");
         async Task VerifierStabilite(string etiquette)
         {
+            // Établissement légitime (triage round 5, L5F-04
+            // ANOMALIE « stabilité couleur ouverte » 23 -> 25) :
+            // l'ouverture de la popup couleur enchaîne des
+            // layouts uniques et bornés — création du PopupRoot
+            // et première mesure/arrange du contenu, palette
+            // interne du picker ouverte en différé Input
+            // (OuvrirPalettePicker), suivi fenêtre attaché à
+            // l'Opened, RefreshDebordement différé Background
+            // coalescé. Le journal le prouve : +2 LayoutUpdated
+            // dans la fenêtre d'ouverture, puis 0 dans la
+            // fenêtre « couleur appliquée » (27 -> 27) à taille
+            // constante et exceptions=0 — un cycle lent
+            // produirait des LayoutUpdated réguliers sur TOUTE
+            // la fenêtre, y compris la dernière seconde. On
+            // laisse donc 500 ms d'établissement (journalisées,
+            // non assertées), puis on exige 0 LayoutUpdated sur
+            // les 1500 ms restantes : le garde attrape toujours
+            // un cycle, il ne masque que l'établissement borné.
             await ctx.PomperAsync();
+            int avantEtablissement = layouts;
+            await ctx.AttendreAsync(500);
             int avant = layouts;
-            await ctx.AttendreAsync(2000);
+            ctx.Journal(
+                $"L5F-04 {etiquette} : établissement 500 ms = {avant - avantEtablissement} LayoutUpdated (borné, non asserté)");
+            await ctx.AttendreAsync(1500);
             Exiger(layouts == avant,
-                $"{etiquette} : LayoutUpdated {avant} -> {layouts} en 2 s à taille constante (boucle de layout).");
+                $"{etiquette} : LayoutUpdated {avant} -> {layouts} sur les 1500 dernières ms à taille constante (boucle de layout).");
             Etape(etiquette);
         }
 

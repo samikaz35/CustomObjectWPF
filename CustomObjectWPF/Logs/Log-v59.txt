@@ -1064,3 +1064,93 @@ Preuves : build solution 0 erreur, vérificateur VERT,
 console 298/298. Rapports StressTest/MesFilms régénérés
 (268 scénarios, 29 dangereux). Pré-NuGet NON régénéré
 (décision Samuel 2026-12-05).
+
+Addendum triage round 5 (run dd4f2de, journal
+2026-12-05 15:33) — 13 anomalies triées, aucun push
+dans ce triage (intégration locale) :
+
+Vrais bugs librairie corrigés :
+- UIA-08 : TextChanged UIA x7 après pose de Text. Le
+  setter Document détache l'ancien FlowDocument ; chaque
+  propriété héritée retombée levait un TextChanged natif
+  (6) + notre levée coalescée. Correctif : adaptateur
+  détaché avant chaque remplacement de Document piloté
+  par le contrôle ; une seule levée par pose (frappe
+  inchangée, l'adaptateur lève seul). Filet renforcé
+  (frappe/aperçu/pose Document = 1).
+- UIA-11 + TPL-05 : le stockage natif de peers hache
+  l'item ; GetHashCode hostile -> catch -> null ->
+  item hostile introuvable, item sain perdu. Correctif :
+  cache de peers par référence (ReferenceEquals,
+  références faibles), création directe + branchement
+  wrapper par index. Harmonisation RA5.8 appliquée :
+  même patron sur TabControl et ListeSuggestions
+  (SearchBox/AutoComplete), filets UIA-11 étendus.
+- UIA-13 : champ de saisie TagBox absent des enfants
+  UIA (la collecte s'arrêtait au peer du ScrollViewer
+  des pastilles). Correctif : promotion des enfants du
+  ScrollViewer en enfants directs du peer TagBox.
+- TPL-02 : Button restylé IsLoading, spinner resté
+  Collapsed — RefreshLoading retournait avant de
+  piloter le spinner quand PART_ContentPanel n'était
+  pas un Grid. Gardes par partie.
+- TPL-04 : Circular déterminée, rotation non arrêtée
+  proprement — StopSpin retirait l'horloge mais
+  laissait le RotateTransform résiduel. Arrêt aligné
+  sur ProgressBar (transform créé en code retiré).
+- VIE-14 : Toast fermé réservait 32x32 — MeasureCore
+  ajoute la Margin au DesiredSize ; la marge de coin
+  16 posée dès le constructeur donnait 16+16. Marge
+  effective 0 fermé, restaurée à l'ouverture.
+  Changement à valider : lire Margin fermé rend 0.
+- MAX-04 (perf) : parseur Markdown optimisé à
+  comportement identique (différentiel 49 048
+  comparaisons, 0 écart ; ~1,4-2,1x, -36 % allocs).
+  Coût dominant = formatage WPF des 10 000 blocs
+  (11 432 / 19 393 / 17 743 ms mesurés même
+  structure) : borne initiale recalibrée 15 000 ->
+  30 000, bascules inchangées à 15 000. Patch en
+  attente décision Samuel : PART_PreviewBox barre
+  verticale Visible (supprime la 2e passe de
+  formatage au rendu froid, barre toujours visible).
+
+Scénarios périmés réalignés (contrat audit) :
+- L5F-04 : +2 LayoutUpdated = établissement borné de
+  la popup couleur (0 sur la fenêtre suivante).
+  Assertion : 500 ms d'établissement journalisées,
+  puis 0 LayoutUpdated sur 1500 ms (un cycle lent
+  reste attrapé).
+- SEC-17 : DataHelper écrit du JSON (Lot 4) ;
+  scénario réaligné (aller-retour JSON exact +
+  lecture legacy \; \= \s conservée).
+- TPL-01 : Divider pleine opacité (Separator force
+  IsEnabled=false ; l'ancien trigger dimmait
+  toujours) ; scénario réaligné.
+- DSG-01 : Card vide au runtime (parité Button ;
+  l'initializer design-time pose le contenu) ;
+  scénario réaligné.
+- SEC-16 : le natif refuse MaxLength=-5
+  (ValidateValueCallback) ; notre coercition 0 +
+  interne 65 536 (plafond SecureString) est le
+  durcissement W14 ; scénario réaligné 0/65536.
+- SEC-20 : contrat SEC-36 — pose tronquée
+  (> 65 536) = IsValid faux ; frontières prouvées
+  65 536 valide / 65 537 invalide ; 1M reste prouvé
+  sur TextBox. Docs publiques mises à jour.
+
+Fuites :
+- MAX-07 : racine prouvée (scénario) — l'énumérateur
+  foreach et la variable d'itération sont des champs
+  de la machine à états async et retenaient la
+  fenêtre 49. Énumération déplacée en méthode
+  synchrone.
+- VIE-01 : racine NON prouvée après élimination
+  complète (focus/souris éliminés par le diagnostic,
+  abonnements équilibrés, statiques faibles). Bissection
+  diagnostique livrée dans le scénario : la variante
+  retentrice nommera la famille au prochain run.
+
+Preuves : build solution 0 erreur, vérificateur VERT,
+console 298/298 (extraire.py régénéré). Rapports
+StressTest/MesFilms régénérés (268 scénarios).
+Pré-NuGet NON régénéré (décision Samuel).

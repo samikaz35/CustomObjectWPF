@@ -1822,6 +1822,10 @@ public class RichTextBoxCustom : Control
             if (_innerBox != null && doc != null
                 && !ReferenceEquals(_innerBox.Document, doc))
             {
+                // UIA-08 : détacher l'adaptateur avant le
+                // remplacement (levées natives du détachement
+                // de l'ancien document, voir le peer).
+                RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_innerBox);
                 try
                 {
                     _innerBox.Document = doc;
@@ -2623,6 +2627,7 @@ public class RichTextBoxCustom : Control
         _isSyncing = true;
         try
         {
+            RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_innerBox);
             _innerBox.Document = new FlowDocument(new Paragraph(new Run(texte)));
             RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_innerBox);
             _documentTexteBrut = true;
@@ -2676,6 +2681,11 @@ public class RichTextBoxCustom : Control
         // texte brut intact) — run.Text reconstruisait la
         // chaîne complète à chaque pose.
         if (!EssayerSuffixeAjout(_texteCache ?? run.Text, texte, out string suffixe)) return false;
+        // UIA-08 : insertion pilotée par le contrôle —
+        // adaptateur détaché avant, une seule levée par
+        // LeverTextChanged (le natif lèverait aussi, et
+        // l'aperçu re-rendu lèverait la sienne).
+        RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_innerBox);
         _isSyncing = true;
         bool undoActif = _innerBox.IsUndoEnabled;
         try
@@ -2770,6 +2780,13 @@ public class RichTextBoxCustom : Control
                 _isSyncing = false;
             }
             SetCurrentValue(DocumentProperty, _innerBox!.Document);
+            // Document posé directement sur la boîte interne
+            // (template consommateur) : l'adaptateur pointe
+            // l'ancien conteneur — le détacher pour que les
+            // lectures suivantes relisent le nouveau document
+            // (les levées natives du détachement, pendant le
+            // setter du consommateur, sont la parité base).
+            RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_innerBox!);
             InvaliderCarteRecherche();
             RefreshCounts();
             RefreshWatermark();
@@ -3044,19 +3061,28 @@ public class RichTextBoxCustom : Control
         LeverEvenementUiaSiNonCouvert(AutomationEvents.TextPatternOnTextSelectionChanged);
     }
 
-    // Coalescence des levées UIA texte (UIA-08, round 5) :
-    // une pose de Text remplace le Document de l'éditeur et
-    // re-rend l'aperçu ; chaque affectation lève TextChanged
-    // sur la boîte interne, donc LeverTextChanged — et
-    // l'adaptateur, nul après RafraichirAdaptateurSiPerime,
-    // ne couvre pas : chaque appel levait son événement
-    // (7 mesurés pour une pose). RaiseAutomationEvent n'est
-    // pas virtuel (sources WPF) : la coalescence se fait
-    // ici, par cycle Dispatcher — la première levée non
-    // couverte planifie l'événement à priorité Background,
-    // les suivantes du même cycle sont absorbées. Quand
-    // l'adaptateur couvre (frappe), le natif lève seul,
-    // inchangé.
+    // Une seule levée UIA texte par changement logique
+    // (UIA-08, round 5). Mécanisme compté des 7 levées pour
+    // une pose de Text : le setter RichTextBox.Document
+    // détache l'ancien FlowDocument de l'arbre logique
+    // (RemoveLogicalChild, RichTextBox.cs:385) — chaque
+    // propriété héritée qui retombe à son défaut sur
+    // l'ancien document lève TextContainer.Changed, et
+    // l'adaptateur encore abonné à l'ancien conteneur
+    // levait TextPatternOnTextChanged à chaque propriété
+    // (6 levées natives), plus la nôtre. La coalescence
+    // Background ci-dessous ne coalesçait que NOS levées.
+    // Correctif racine : DetacherAdaptateurAvantRemplacement
+    // détache l'adaptateur AVANT chaque affectation de
+    // Document et chaque mutation de plage pilotée par le
+    // contrôle — pendant le remplacement, aucun adaptateur
+    // ne lève ; il ne reste que notre levée, coalescée par
+    // cycle Dispatcher (RaiseAutomationEvent n'est pas
+    // virtuel, sources WPF : la coalescence vit dans nos
+    // points de levée). Quand l'adaptateur couvre
+    // (frappe : conteneur inchangé, adaptateur recréé par
+    // la lecture client), le natif lève seul, une fois par
+    // bloc de changement — inchangé.
     private bool _uiaTextePlanifie;
     private bool _uiaSelectionPlanifiee;
 
@@ -3369,6 +3395,7 @@ public class RichTextBoxCustom : Control
                 blocModele.SourceLength,
                 source.Substring(blocModele.SourceStart, blocModele.SourceLength)));
         }
+        RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_previewBox);
         _previewBox.Document = rendu;
         // Nouvelle instance : les segments de la carte de
         // recherche pointent dans l'ancien rendu (audit C,
@@ -3993,6 +4020,7 @@ public class RichTextBoxCustom : Control
             if (!TextesEgauxARetoursPres(plageTexte, _editionSourceOriginale))
                 return false;
 
+            RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_innerBox);
             _isSyncing = true;
             try
             {
@@ -4878,9 +4906,11 @@ public class RichTextBoxCustom : Control
                     && !ReferenceEquals(ancienInner, _innerBox)
                     && ReferenceEquals(ancienInner.Document, Document))
                 {
+                    RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(ancienInner);
                     ancienInner.Document = new FlowDocument();
                     RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(ancienInner);
                 }
+                RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_innerBox);
                 try
                 {
                     _innerBox.Document = Document;
@@ -9835,13 +9865,59 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
             if (conteneurAdaptateur != null && conteneurActuel != null
                 && ReferenceEquals(conteneurAdaptateur, conteneurActuel))
                 return;
-            champ.SetValue(peer, null);
-            DetacherAdaptateur(adaptateur);
-            (adaptateur as IDisposable)?.Dispose();
+            RetirerAdaptateur(peer, champ, adaptateur);
         }
         catch
         {
             // Repli : adaptateur périmé conservé (parité base).
+        }
+    }
+
+    // Retire l'adaptateur du peer natif : champ _textPattern
+    // remis à null (GetPattern(Text) recrée l'adaptateur sur
+    // le conteneur courant à la prochaine lecture client),
+    // abonnement TextContainer.Changed retiré (Dispose ne
+    // retire que TextSelection.Changed, TextAdaptor.cs:54-61).
+    private static void RetirerAdaptateur(AutomationPeer peer, FieldInfo champ, object adaptateur)
+    {
+        champ.SetValue(peer, null);
+        DetacherAdaptateur(adaptateur);
+        (adaptateur as IDisposable)?.Dispose();
+    }
+
+    // Détache l'adaptateur AVANT un remplacement de Document
+    // ou une mutation de plage pilotée par le contrôle
+    // (UIA-08, round 5) : pendant le remplacement, le setter
+    // RichTextBox.Document détache l'ancien FlowDocument de
+    // l'arbre logique — chaque propriété héritée qui
+    // retombe lève TextContainer.Changed sur l'ancien
+    // conteneur, et l'adaptateur encore abonné levait
+    // TextPatternOnTextChanged à chaque propriété (6 levées
+    // natives mesurées pour une pose de Text). Détaché
+    // avant l'affectation, l'adaptateur ne lève plus rien ;
+    // LeverTextChanged lève ensuite une seule fois
+    // (l'adaptateur ne couvre pas, il est nul). La frappe
+    // ne passe pas par ici : l'adaptateur couvre et lève
+    // seul, comme le RichTextBox de base. FromElement (pas
+    // CreatePeerForElement) : aucun peer créé pour un
+    // contrôle qu'aucun client n'a visité.
+    internal static void DetacherAdaptateurAvantRemplacement(Controls.RichTextBox boite)
+    {
+        try
+        {
+            AutomationPeer? peer = UIElementAutomationPeer.FromElement(boite);
+            if (peer == null) return;
+            FieldInfo? champ = ChampTextPattern(peer.GetType());
+            if (champ == null) return;
+            object? adaptateur = champ.GetValue(peer);
+            if (adaptateur == null) return;
+            RetirerAdaptateur(peer, champ, adaptateur);
+        }
+        catch
+        {
+            // Repli : adaptateur conservé (parité base) ;
+            // RafraichirAdaptateurSiPerime après
+            // l'affectation détache l'adaptateur périmé.
         }
     }
 

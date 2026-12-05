@@ -31,8 +31,8 @@ public sealed class DsgTaillesDepot : ScenarioBase
     public override string Controle => "Tous (31 contrôles)";
     public override string Description =>
         "Chaque contrôle instancié sans taille posée mesure une DesiredSize strictement positive (800x600) ; " +
-        "CheckBox/RadioButton/Card portent leur contenu par défaut de style ; Button arrive vide au runtime " +
-        "(parité Button natif — le contenu d'exemple est posé par l'initializer design-time au dépôt VS).";
+        "CheckBox/RadioButton portent leur contenu par défaut de style ; Button et Card arrivent vides au runtime " +
+        "(parité natif / C6 — le contenu d'exemple est posé par l'initializer design-time au dépôt VS).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -112,7 +112,16 @@ public sealed class DsgTaillesDepot : ScenarioBase
             $"ButtonCustom Content par défaut : attendu vide (contrat design-time), obtenu [{contenuBouton}]");
         ctx.VerifierEgal<object?>("CheckBox", await ContenuConnecte(new CheckBoxCustom()), "CheckBoxCustom Content par défaut");
         ctx.VerifierEgal<object?>("RadioButton", await ContenuConnecte(new RadioButtonCustom()), "RadioButtonCustom Content par défaut");
-        ctx.VerifierEgal<object?>("Card", await ContenuConnecte(new CardCustom()), "CardCustom Content par défaut");
+        // Card : même contrat que Button (C6, audit 2026-12-05) —
+        // le Setter Content du style a été retiré (CardCustom.xaml) :
+        // vide au runtime ; au dépôt VS, CustomObjectInitializer
+        // pose Title="Titre" et Content="Contenu de la carte"
+        // (non testable ici, Visual Studio appelle l'initializer).
+        object? contenuCarte = await ContenuConnecte(new CardCustom());
+        ctx.Verifier(contenuCarte == null || contenuCarte is string { Length: 0 },
+            $"CardCustom Content par défaut : attendu vide (contrat design-time C6), obtenu [{contenuCarte}]");
+        var carte = new CardCustom { Content = "Personnalisé" };
+        ctx.VerifierEgal<object?>("Personnalisé", carte.Content, "CardCustom Content consommateur");
 
         // Le consommateur écrase le défaut en posant son contenu.
         var bouton = new ButtonCustom { Content = "Personnalisé" };

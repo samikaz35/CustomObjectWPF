@@ -1121,15 +1121,80 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
     // RaiseSelectionEvents de base (appelé par
     // TabControl.OnSelectionChanged dès qu'un client UIA
     // écoute) passe par FindOrCreateItemAutomationPeer pour
-    // chaque item ajouté/retiré/sélectionné et tolère null
-    // (peer?.Raise…) : rendre null écarte l'item hostile au
-    // lieu de faire lever le changement d'onglet de
-    // l'application.
+    // chaque item ajouté/retiré/sélectionné. Harmonisation
+    // RA5.8 (triage round 5, même trou que ListBox UIA-11 /
+    // TPL-05) : rendre null écartait l'item hostile de
+    // FindItemByProperty et de GetChildrenCore. Repli
+    // racine : créer le peer directement
+    // (CreateItemAutomationPeer ne touche ni hachage ni
+    // Equals de l'item) et le mettre en cache PAR RÉFÉRENCE
+    // (balayage ReferenceEquals, références faibles comme
+    // le stockage natif) — l'item hostile a un peer stable,
+    // nom gardé vide, sans jamais appeler son
+    // GetHashCode/Equals/ToString. Les items normaux
+    // gardent le chemin natif.
+    private readonly List<KeyValuePair<WeakReference<object>, ItemAutomationPeer>> _peersParReference = new();
+
     /// <inheritdoc/>
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
     {
+        ItemAutomationPeer? parReference = PeerParReference(item);
+        if (parReference != null) return parReference;
         try { return base.FindOrCreateItemAutomationPeer(item); }
-        catch { return null!; }
+        catch
+        {
+            if (item == null) return null!;
+            try
+            {
+                ItemAutomationPeer peer = CreateItemAutomationPeer(item);
+                _peersParReference.Add(new KeyValuePair<WeakReference<object>, ItemAutomationPeer>(
+                    new WeakReference<object>(item), peer));
+                BrancherWrapperParIndex(peer, item);
+                return peer;
+            }
+            catch { return null!; }
+        }
+    }
+
+    // Peer déjà créé hors stockage natif pour cet item
+    // (même instance) ; les entrées dont l'item a été
+    // collecté sont purgées au passage.
+    private ItemAutomationPeer? PeerParReference(object? item)
+    {
+        if (item == null) return null;
+        ItemAutomationPeer? trouve = null;
+        for (int i = _peersParReference.Count - 1; i >= 0; i--)
+        {
+            if (!_peersParReference[i].Key.TryGetTarget(out object? cible))
+            {
+                _peersParReference.RemoveAt(i);
+                continue;
+            }
+            if (ReferenceEquals(cible, item)) trouve = _peersParReference[i].Value;
+        }
+        return trouve;
+    }
+
+    // Branchement wrapper → peer d'item, comme la base mais
+    // par index : ContainerFromItem compare les items
+    // (EqualsEx) et un Equals hostile y levait ;
+    // ContainerFromIndex ne compare rien. Sans conteneur
+    // réalisé, rien à brancher.
+    private void BrancherWrapperParIndex(ItemAutomationPeer peer, object item)
+    {
+        try
+        {
+            int index = UiaHelper.IndexReferenceItem(Controle, item);
+            if (index < 0) return;
+            if (Controle.ItemContainerGenerator.ContainerFromIndex(index) is UIElement conteneur
+                && UIElementAutomationPeer.CreatePeerForElement(conteneur) is AutomationPeer wrapper)
+                wrapper.EventsSource = peer;
+        }
+        catch
+        {
+            // Branchement au mieux : le peer reste utilisable
+            // sans EventsSource.
+        }
     }
 
     // GetAccessKeyCore de base passe par
@@ -1149,12 +1214,25 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
+        try
+        {
+            List<AutomationPeer>? enfantsBase = base.GetChildrenCore();
+            if (enfantsBase != null) return enfantsBase;
+            // Base sans liste alors que des items existent
+            // (ItemsHost pas encore posé) : le repli par
+            // index ci-dessous expose les onglets au lieu de
+            // rendre null (harmonisation RA5.8, TPL-05).
+            if (Controle.Items.Count == 0) return enfantsBase!;
+        }
         catch
         {
+            // Repli gardé ci-dessous.
+        }
+        {
             // Repli dégradé : onglets un par un, l'item hostile
-            // (GetHashCode/Equals qui lève dans le stockage de
-            // WPF) est écarté, les autres restent exposés. Le
+            // reçoit son peer par référence
+            // (FindOrCreateItemAutomationPeer ci-dessus), les
+            // autres restent exposés. Le
             // contenu sélectionné reste exposé par le peer de
             // l'onglet actif (TabItemAutomationPeer ajoute les
             // enfants du contenu sous l'onglet, pas ici).

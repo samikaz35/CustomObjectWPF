@@ -128,6 +128,17 @@ public sealed class VieNavigation50 : ScenarioBase
                     }
                 }
                 ctx.Journal($"Types encore vivants : {string.Join(", ", parType.OrderByDescending(pa => pa.Value).Select(pa => $"{pa.Key}×{pa.Value}"))}");
+                // Type dominant nommé (triage round 5) : les ×2
+                // s'expliquent par la composition de la page
+                // (défilement + doublons de la rotation 28 sur
+                // 30 contrôles) — la racine retient le graphe
+                // entier, l'histogramme seul ne la nomme pas ;
+                // la bissection ci-dessous tranche par famille.
+                if (parType.Count > 0)
+                {
+                    var dominant = parType.OrderByDescending(pa => pa.Value).First();
+                    ctx.Journal($"Type dominant : {dominant.Key}×{dominant.Value} (graphe entier retenu, voir bissection)");
+                }
                 ctx.Journal($"Pages survivantes (indices 0..49) : {string.Join(", ", pages)}");
             }
 
@@ -195,8 +206,69 @@ public sealed class VieNavigation50 : ScenarioBase
                 ctx.Journal($"Seconde collecte : {vivantes} instance(s) encore vivante(s)");
                 if (vivantes > 0) JournaliserDiagnostic();
             }
+
+            // Bissection (triage round 5, VIE-01 ANOMALIE
+            // persistante : 33 vivantes = page 49 entière aux
+            // deux collectes, FocusedElement=MainWindow et
+            // DirectlyOver=null — focus et souris éliminés par
+            // le diagnostic racine ; PERF-10 passe avec les
+            // mêmes mixtes déconnectés d'un panneau vivant).
+            // L'élimination par le code laisse la racine hors
+            // des abonnements connus (ThemeChanged équilibré
+            // Loaded/Unloaded, suivi popup fermé hors
+            // ouverture, aucun timer démarré, champs async de
+            // NaviguerAsync nullés) : on nomme donc la famille
+            // retentrice par construction — mêmes conteneurs
+            // (Grid + ScrollViewerCustom + StackPanel), 5
+            // navigations par variante, GC forcé, comptage.
+            // La variante qui retient désigne la racine au
+            // prochain run ; le verdict reste porté par le
+            // comptage principal ci-dessus.
+            string resumeBissection = "";
+            if (vivantes > 0)
+            {
+                var variantes = new (string Nom, Func<List<FrameworkElement>> Fabrique, string? Theme)[]
+                {
+                    ("conteneurs seuls", () => new List<FrameworkElement>(), null),
+                    ("mixtes sans thème", () =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++) liste.Add(FabriqueStress.CreerControleMixte(k));
+                        return liste;
+                    }, null),
+                    ("RichTextBox seul", () => new List<FrameworkElement>
+                    {
+                        new RichTextBoxCustom { Width = 300, Height = 120, Text = "bissection" }
+                    }, null),
+                    ("ItemsControl (Combo+List)", () => new List<FrameworkElement>
+                    {
+                        new ComboBoxCustom { Width = 170, ItemsSource = new List<string> { "Alpha", "Bêta" }, SelectedIndex = 0 },
+                        new ListBoxCustom { Width = 190, Height = 84, ItemsSource = new List<string> { "Ligne 1", "Ligne 2" } }
+                    }, null),
+                    ("Button + thème", () => new List<FrameworkElement>
+                    {
+                        new ButtonCustom { Content = "bissection", Width = 160 }
+                    }, "Dark"),
+                };
+                var retentrices = new List<string>();
+                foreach (var (nomVariante, fabrique, themeVariante) in variantes)
+                {
+                    var refsVariante = new List<WeakReference<FrameworkElement>>();
+                    for (int nav = 0; nav < 5; nav++)
+                        await NaviguerVarianteAsync(ctx, refsVariante, fabrique, themeVariante);
+                    await ctx.AttendreAsync(300);
+                    ctx.MemoireApresCollecte();
+                    int vivantesVariante = FabriqueStress.CompterVivantes(refsVariante);
+                    ctx.Journal($"Bissection [{nomVariante}] : {vivantesVariante} / {refsVariante.Count} vivante(s) après 5 navigations + GC");
+                    if (vivantesVariante > 0) retentrices.Add(nomVariante);
+                }
+                resumeBissection = retentrices.Count > 0
+                    ? $" Bissection : variante(s) retentrice(s) = {string.Join(", ", retentrices)}."
+                    : " Bissection : aucune variante ne retient (racine liée à la combinaison complète ou à la bascule répétée).";
+                ctx.Journal(resumeBissection.Trim());
+            }
             ctx.Verifier(vivantes == 0,
-                $"{vivantes} instance(s) de pages détruites encore vivante(s) après 50 navigations + GC forcé (fuite d'abonnement probable)");
+                $"{vivantes} instance(s) de pages détruites encore vivante(s) après 50 navigations + GC forcé (fuite d'abonnement probable).{resumeBissection}");
             FabriqueStress.VerifierCroissance(ctx, base0, apres, FabriqueStress.SeuilFuiteOctets, "50 navigations");
         }
         finally
@@ -254,6 +326,56 @@ public sealed class VieNavigation50 : ScenarioBase
         // crees retenaient la dernière page entière (33
         // instances au round 3, histogramme = une page).
         // Nullés, la chaîne de tâches ne retient plus rien.
+        controle = null;
+        page = null!;
+        panneau = null!;
+        defilement = null!;
+        crees = null!;
+        await ctx.PomperAsync();
+    }
+
+    /// <summary>
+    /// Navigation de bissection (triage round 5, VIE-01) :
+    /// mêmes conteneurs que <see cref="NaviguerAsync"/>
+    /// (Grid + ScrollViewerCustom + StackPanel), contrôles
+    /// fournis par la fabrique synchrone de la variante.
+    /// Même discipline de nullage avant la dernière pompe :
+    /// aucun champ de machine à états ne retient la page.
+    /// </summary>
+    private static async Task NaviguerVarianteAsync(
+        ContexteScenario ctx,
+        List<WeakReference<FrameworkElement>> references,
+        Func<List<FrameworkElement>> fabrique,
+        string? themePendantAffichage)
+    {
+        var page = new Grid();
+        var panneau = new StackPanel();
+        var defilement = new ScrollViewerCustom { Height = 430, Content = panneau };
+        page.Children.Add(defilement);
+        references.Add(new WeakReference<FrameworkElement>(page));
+        references.Add(new WeakReference<FrameworkElement>(defilement));
+        references.Add(new WeakReference<FrameworkElement>(panneau));
+
+        var crees = fabrique();
+        FrameworkElement? controle = null;
+        for (int i = 0; i < crees.Count; i++)
+        {
+            controle = crees[i];
+            references.Add(new WeakReference<FrameworkElement>(controle));
+            panneau.Children.Add(controle);
+        }
+
+        ctx.Zone.Children.Add(page);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        if (themePendantAffichage != null)
+        {
+            ThemeManager.ApplyTheme(themePendantAffichage);
+            await ctx.PomperAsync();
+            page.UpdateLayout();
+        }
+        ctx.Zone.Children.Remove(page);
+        crees.Clear();
         controle = null;
         page = null!;
         panneau = null!;
@@ -1393,6 +1515,16 @@ public sealed class VieToastCycle : ScenarioBase
         ctx.Journal($"Toast fermé dans StackPanel : taille désirée {toast.DesiredSize.Width}x{toast.DesiredSize.Height}");
         Exiger(toast.DesiredSize.Width <= 1 && toast.DesiredSize.Height <= 1,
             $"Toast fermé réserve {toast.DesiredSize.Width}x{toast.DesiredSize.Height}, attendu ~0");
+        // Filet marge fermée (triage round 5, VIE-14 : le
+        // 32x32 venait de la marge de coin 16 posée par
+        // ApplyPosition — MeasureCore ajoute la Margin après
+        // le (0,0) de MeasureOverride). Fermé, la marge
+        // effective vaut 0 ; la marge consommateur posée
+        // ci-dessous (40) doit être adoptée et reposée à
+        // l'ouverture (vérifié plus bas après réapplication).
+        ctx.Journal($"Toast fermé : Margin effective {toast.Margin} (0 attendu)");
+        Exiger(toast.Margin == new Thickness(0),
+            $"Toast fermé : Margin effective {toast.Margin}, attendu 0 (marge de coin réservée à tort)");
 
         // Margin consommateur préservée après réapplication.
         toast.Margin = new Thickness(40, 40, 40, 40);

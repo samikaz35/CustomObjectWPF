@@ -39,7 +39,7 @@ public sealed class Tpl01PariteTemplatesXaml : ScenarioBase
     public override string Controle => "DividerCustom, CardCustom";
     public override string Description =>
         "Divider : style par défaut (Generic.xaml) appliqué, parties PART_ trouvées, trait pleine largeur, " +
-        "texte/pastille, TextLineGap (2e segment), tirets/couleur/épaisseur, vertical, IsEnabled -> opacité 0.5, " +
+        "texte/pastille, TextLineGap (2e segment), tirets/couleur/épaisseur, vertical, IsEnabled -> opacité 1 (aucun état désactivé visuel, D1), " +
         "CornerRadius sur la pastille. Card : TemplateBinding (Background/Border/CornerRadius/Titre/HeaderBackground), " +
         "trigger titre vide (PART_Title masqué, bandeau conservé — parité), titre null sans crash, contenu affiché, " +
         "Néon sur PART_GlowBorder (pas sur le contrôle), badge attaché à PART_RootGrid. Restylage : Style BasedOn " +
@@ -116,13 +116,21 @@ public sealed class Tpl01PariteTemplatesXaml : ScenarioBase
         ctx.VerifierEgal(new CornerRadius(14), pastille.CornerRadius, "Divider CornerRadius=14 : pastille");
         div.CornerRadius = null;
 
-        // Désactivé : opacité 0.5 sur la racine (trigger du template).
-        div.IsEnabled = false;
-        await ctx.PomperAsync();
-        ctx.VerifierEgal(0.5, racine.Opacity, "Divider IsEnabled=false : opacité racine");
+        // Désactivé : pleine opacité (D1, audit 2026-12-05).
+        // Separator force IsEnabled=false par défaut
+        // (IsEnabledProperty.OverrideMetadata FalseBox, source
+        // dotnet/wpf Separator.cs) : l'ancien trigger
+        // IsEnabled -> 0.5 était toujours actif et tout
+        // séparateur rendait à 50 %. Un séparateur n'a pas
+        // d'état désactivé visuel : opacité 1 dans les deux états.
+        ctx.Verifier(!div.IsEnabled, "Divider : IsEnabled faux par défaut attendu (Separator)");
+        ctx.VerifierEgal(1.0, racine.Opacity, "Divider IsEnabled=false (défaut Separator) : opacité racine pleine");
         div.IsEnabled = true;
         await ctx.PomperAsync();
         ctx.VerifierEgal(1.0, racine.Opacity, "Divider IsEnabled=true : opacité racine");
+        div.IsEnabled = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1.0, racine.Opacity, "Divider IsEnabled=false : opacité racine pleine (D1)");
 
         // Vertical : trait sur la médiane verticale.
         div.Orientation = Orientation.Vertical;
@@ -741,15 +749,28 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         bouton.UpdateLayout();
         Border? fond2 = ValAide.Partie<Border>(bouton, "PART_GlowBorder");
         Ellipse? spinner2 = ValAide.Partie<Ellipse>(bouton, "PART_LoadingSpinner");
-        ctx.Verifier(fond2 != null && spinner2 != null, "Button restylé : parties introuvables");
+        // Filet TPL-02 (round 5) : le template consommateur pose
+        // PART_ContentPanel en StackPanel (le contrat TemplatePart
+        // déclare Grid) et PART_LoadingSpinner en Ellipse
+        // Collapsed. RefreshLoading pilotait les deux parties
+        // ensemble (retour anticipé si le panneau Grid est
+        // absent) : le spinner restait Collapsed. Chaque partie
+        // doit être pilotée indépendamment (gardes par partie).
+        StackPanel? panneau2 = ValAide.Partie<StackPanel>(bouton, "PART_ContentPanel");
+        ctx.Verifier(fond2 != null && spinner2 != null && panneau2 != null, "Button restylé : parties introuvables");
         bouton.IsSelected = true;
         bouton.IsLoading = true;
         await ctx.PomperAsync();
         ctx.VerifierEgal(Brushes.Green, fond2!.Background, "Button restylé sélectionné : fond");
         ctx.VerifierEgal(Visibility.Visible, spinner2!.Visibility, "Button restylé IsLoading : spinner");
+        ctx.Verifier(spinner2.RenderTransform is RotateTransform, "Button restylé IsLoading : rotation du spinner absente");
+        ctx.VerifierEgal(Visibility.Collapsed, panneau2!.Visibility, "Button restylé IsLoading : contenu masqué (panneau non-Grid piloté)");
         ctx.Journal("Button restylé : sélection + loading OK");
         bouton.IsSelected = false;
         bouton.IsLoading = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Collapsed, spinner2.Visibility, "Button restylé chargé : spinner masqué");
+        ctx.VerifierEgal(Visibility.Visible, panneau2.Visibility, "Button restylé chargé : contenu visible");
 
         // Sans parties : aucun crash.
         var styleVideBouton = new Style(typeof(ButtonCustom));
@@ -1527,9 +1548,28 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(arc.RenderTransform is RotateTransform, "Circular indéterminée : rotation absente");
         ctx.VerifierEgal(Visibility.Collapsed, pctAnneau.Visibility, "Circular indéterminée : pas de pourcentage");
+        // Arrêt propre (filet TPL-04, round 5) : horloge retirée
+        // ET transform créé en code retiré, comme
+        // ProgressBarCustom.StopIndeterminateAnimation (RA5.8) —
+        // un RotateTransform résiduel à angle 0 n'est pas un arrêt.
         anneau.IsIndeterminate = false;
         await ctx.PomperAsync();
         ctx.Verifier(arc.RenderTransform == null, "Circular déterminée : rotation non arrêtée");
+        // Reprise puis déchargement : l'horloge Forever ne survit
+        // pas hors arbre (Unloaded), elle repart au rechargement.
+        anneau.IsIndeterminate = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(arc.RenderTransform is RotateTransform, "Circular indéterminée (reprise) : rotation absente");
+        panneau.Children.Remove(anneau);
+        await ctx.PomperAsync();
+        ctx.Verifier(arc.RenderTransform == null, "Circular déchargée : rotation non arrêtée (Unloaded)");
+        panneau.Children.Add(anneau);
+        await ctx.PomperAsync();
+        anneau.UpdateLayout();
+        ctx.Verifier(arc.RenderTransform is RotateTransform, "Circular rechargée indéterminée : rotation non relancée (Loaded)");
+        anneau.IsIndeterminate = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(arc.RenderTransform == null, "Circular déterminée après recharge : rotation non arrêtée");
 
         anneau.Neon = true;
         await ctx.PomperAsync();
@@ -1868,8 +1908,12 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         listeHostile.Items.Add(new ObjetHashQuiLeve());
         var peerListe = UIElementAutomationPeer.CreatePeerForElement(listeHostile)!;
         var enfantsListe = peerListe.GetChildren();
-        ctx.Verifier(enfantsListe != null && enfantsListe.Count >= 1,
-            "ListBox peer : GetChildren sur items hostiles ne doit pas lever et doit exposer l'item sain");
+        ctx.Verifier(enfantsListe != null && enfantsListe.Count == 1,
+            $"ListBox peer : GetChildren sur items hostiles ne doit pas lever et doit exposer l'item sain réalisé (1 enfant attendu, obtenu {enfantsListe?.Count.ToString() ?? "null"})");
+        var enfantsListeBis = peerListe.GetChildren();
+        ctx.Verifier(enfantsListeBis != null && enfantsListeBis.Count == 1
+            && ReferenceEquals(enfantsListe![0], enfantsListeBis[0]),
+            "ListBox peer : peer de l'item sain instable entre deux GetChildren");
         foreach (AutomationPeer enfant in enfantsListe!)
             ctx.VerifierEgal(string.Empty, enfant.GetName(),
                 "ListBox peer item : GetName sur item hostile doit rendre vide sans lever");

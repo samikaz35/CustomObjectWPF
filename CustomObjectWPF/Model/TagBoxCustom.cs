@@ -3180,15 +3180,79 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
         catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
     }
 
-    // Enfants visuels (audit UIA 2026-12-05, équipe D) : le
-    // champ de saisie (Edit + Text) et les boutons × des
-    // pastilles (Invoke retire le tag) doivent être
-    // atteignables au lecteur d'écran — avec GetChildrenCore
-    // vide, retirer UN tag précis était impossible en UIA
-    // (seule la réécriture complète par Value restait).
+    // Enfants visuels (audit UIA 2026-12-05, équipe D ;
+    // UIA-13, round 5) : le champ de saisie (Edit + Text)
+    // et les boutons × des pastilles (Invoke retire le
+    // tag) doivent être atteignables au lecteur d'écran —
+    // avec GetChildrenCore vide, retirer UN tag précis
+    // était impossible en UIA (seule la réécriture
+    // complète par Value restait). La marche visuelle
+    // (CollecterPeersVisuels, miroir de
+    // UIElementAutomationPeer.iterate des sources WPF)
+    // s'arrête au premier peer de chaque branche : le
+    // ScrollViewerCustom des pastilles (PART_TagsScroll) a
+    // un peer, donc le champ et les pastilles sous lui
+    // n'étaient jamais collectés comme enfants directs
+    // (« champ de saisie absent des enfants UIA »).
+    // Promotion : les enfants du peer ScrollViewer sont
+    // splicés à sa place (même patron que la promotion
+    // des enfants texte du RichTextBoxCustom) — champ,
+    // pastilles et barres de défilement deviennent des
+    // enfants directs du composite, dans l'ordre visuel.
+    // Le champ est en plus ajouté explicitement s'il
+    // manque (template consommateur sans ScrollViewer ou
+    // promotion en échec) : un seul Edit de saisie, jamais
+    // en double (dédupliqué par référence). GetChildrenCore
+    // part pendant le layout (fireAutomationEvents, sans
+    // filet) : il ne doit jamais lever.
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
-        => UiaHelper.CollecterPeersVisuels(Controle);
+    {
+        var resultat = new List<AutomationPeer>();
+        var vus = new HashSet<AutomationPeer>();
+        try
+        {
+            foreach (AutomationPeer enfant in UiaHelper.CollecterPeersVisuels(Controle))
+            {
+                if (enfant is ScrollViewerAutomationPeer)
+                {
+                    try
+                    {
+                        List<AutomationPeer>? promus = enfant.GetChildren();
+                        if (promus != null && promus.Count > 0)
+                        {
+                            foreach (AutomationPeer promu in promus)
+                                if (vus.Add(promu)) resultat.Add(promu);
+                            continue;
+                        }
+                    }
+                    catch
+                    {
+                        // Promotion en échec : garder le peer
+                        // ScrollViewer (ses enfants restent
+                        // atteignables en descendant).
+                    }
+                }
+                if (vus.Add(enfant)) resultat.Add(enfant);
+            }
+        }
+        catch
+        {
+            // Filet layout : on rend ce qui a été collecté.
+        }
+        try
+        {
+            if (Controle.ChampSaisieUIA is UIElement champ
+                && UIElementAutomationPeer.CreatePeerForElement(champ) is AutomationPeer peerChamp
+                && vus.Add(peerChamp))
+                resultat.Add(peerChamp);
+        }
+        catch
+        {
+            // Champ illisible : les enfants collectés restent.
+        }
+        return resultat;
+    }
 
     // Focus composite : OnGotKeyboardFocus transfère le
     // focus au champ de saisie, donc UIElement.Focus() rend

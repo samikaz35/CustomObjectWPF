@@ -432,11 +432,12 @@ public static class MarkdownPublicExtrait
             case GenreBloc.Regle:
                 return new RuleBlock(segment.Debut, segment.Longueur);
             case GenreBloc.BlocCode:
-                return new CodeBlock(segment.Debut, segment.Longueur, segment.Lignes.AsReadOnly());
+                return new CodeBlock(segment.Debut, segment.Longueur, segment.Lignes!.AsReadOnly());
             case GenreBloc.Liste:
+                List<string> lignesListe = segment.Lignes!;
                 List<IReadOnlyList<MarkdownInline>> elements =
-                    new List<IReadOnlyList<MarkdownInline>>(segment.Lignes.Count);
-                foreach (string element in segment.Lignes)
+                    new List<IReadOnlyList<MarkdownInline>>(lignesListe.Count);
+                foreach (string element in lignesListe)
                 {
                     // Chaque élément de liste consomme le budget
                     // (un ListItem + un Paragraph au rendu) : sans
@@ -539,7 +540,11 @@ public static class MarkdownPublicExtrait
         public int NiveauTitre;      // Titre seulement (1 à 3)
         public bool ListeNumerotee;  // Liste seulement
         public string Texte = string.Empty; // Paragraphe / Titre / Citation : texte à analyser
-        public List<string> Lignes = new List<string>(); // BlocCode : lignes de code ; Liste : éléments
+        // BlocCode : lignes de code ; Liste : éléments. Créée à
+        // la demande : paragraphes, titres, citations et règles
+        // n'en ont pas — une liste par segment coûtait une
+        // allocation par bloc (MAX-04, 2026-12-05).
+        public List<string>? Lignes;
     }
 
     private static List<Segment> Segmenter(string markdown)
@@ -551,31 +556,46 @@ public static class MarkdownPublicExtrait
         // d'une ligne exclut son retour de ligne (\n, et le
         // \r d'un \r\n) : c'est la ligne que l'ancien Parse
         // voyait après son Replace("\r\n", "\n").Split('\n').
+        // Travail sur spans (MAX-04, 2026-12-05) : l'ancienne
+        // version matérialisait chaque ligne en string
+        // (Substring) puis la TrimEnd/Trim-ait en nouvelles
+        // chaînes — ~46 000 lignes et 7,6 Mo d'allocations sur
+        // le document de MAX-04 pour des classifications qui
+        // n'ont besoin que de lectures. Ici, seules les
+        // chaînes qui survivent dans un segment sont
+        // matérialisées (texte de titre/citation/élément,
+        // lignes de code, texte de paragraphe joint) ; les
+        // Trim/StartsWith/IndexOf sur span ont exactement la
+        // sémantique des versions string (blancs =
+        // char.IsWhiteSpace, recherches ordinales).
         List<int> debuts = new List<int>();
         List<int> fins = new List<int>();
-        List<string> contenus = new List<string>();
         int debutLigne = 0;
         for (int i = 0; i <= markdown.Length; i++)
         {
             if (i == markdown.Length || markdown[i] == '\n')
             {
-                string contenu = markdown.Substring(debutLigne, i - debutLigne);
+                int longueur = i - debutLigne;
                 // Le \r d'un \r\n n'est pas du contenu — ni
                 // celui d'un \r final sans \n (C25 : "a\r"
                 // donnait une Longueur de 2, retour final
                 // inclus).
-                if (contenu.EndsWith("\r", StringComparison.Ordinal))
+                if (longueur > 0 && markdown[debutLigne + longueur - 1] == '\r')
                 {
-                    contenu = contenu.Substring(0, contenu.Length - 1);
+                    longueur--;
                 }
                 debuts.Add(debutLigne);
-                fins.Add(debutLigne + contenu.Length);
-                contenus.Add(contenu);
+                fins.Add(debutLigne + longueur);
                 debutLigne = i + 1;
             }
         }
 
-        List<string> lignesParagraphe = new List<string>();
+        // Texte du paragraphe courant, joint par un espace au
+        // fil des lignes (équivalent du string.Join de
+        // l'ancienne liste de lignes élaguées, sans matérialiser
+        // chaque ligne).
+        StringBuilder paragrapheTexte = new StringBuilder();
+        int paragrapheLignes = 0;
         int paragraphePremiereLigne = -1;
         int paragrapheDerniereLigne = -1;
         Segment? listeCourante = null;
@@ -585,15 +605,16 @@ public static class MarkdownPublicExtrait
 
         void ViderParagraphe()
         {
-            if (lignesParagraphe.Count == 0) return;
+            if (paragrapheLignes == 0) return;
             segments.Add(new Segment
             {
                 Genre = GenreBloc.Paragraphe,
                 Debut = debuts[paragraphePremiereLigne],
                 Longueur = fins[paragrapheDerniereLigne] - debuts[paragraphePremiereLigne],
-                Texte = string.Join(" ", lignesParagraphe)
+                Texte = paragrapheTexte.ToString()
             });
-            lignesParagraphe.Clear();
+            paragrapheTexte.Length = 0;
+            paragrapheLignes = 0;
             paragraphePremiereLigne = -1;
             paragrapheDerniereLigne = -1;
         }
@@ -611,12 +632,13 @@ public static class MarkdownPublicExtrait
                 {
                     Genre = GenreBloc.Liste,
                     ListeNumerotee = numerotee,
-                    Debut = debuts[ligne]
+                    Debut = debuts[ligne],
+                    Lignes = new List<string>()
                 };
                 segments.Add(listeCourante);
             }
             Segment liste = listeCourante!;
-            liste.Lignes.Add(texte);
+            liste.Lignes!.Add(texte);
             liste.Longueur = fins[ligne] - liste.Debut;
         }
 
@@ -650,26 +672,26 @@ public static class MarkdownPublicExtrait
             lignesCode.Clear();
         }
 
-        for (int index = 0; index < contenus.Count; index++)
+        for (int index = 0; index < debuts.Count; index++)
         {
-            string ligne = contenus[index];
+            ReadOnlySpan<char> ligne = markdown.AsSpan(debuts[index], fins[index] - debuts[index]);
 
             // Bloc de code clôturé par ``` (littéral, pas de
             // formatage dedans).
             if (dansBlocCode)
             {
-                if (ligne.TrimStart().StartsWith("```", StringComparison.Ordinal))
+                if (ligne.TrimStart().StartsWith("```"))
                 {
                     dansBlocCode = false;
                     FermerBlocCode(index);
                 }
                 else
                 {
-                    lignesCode.Add(ligne);
+                    lignesCode.Add(ligne.ToString());
                 }
                 continue;
             }
-            if (ligne.TrimStart().StartsWith("```", StringComparison.Ordinal))
+            if (ligne.TrimStart().StartsWith("```"))
             {
                 ViderParagraphe();
                 FermerListe();
@@ -678,8 +700,8 @@ public static class MarkdownPublicExtrait
                 continue;
             }
 
-            string coupe = ligne.TrimEnd();
-            if (string.IsNullOrWhiteSpace(coupe))
+            ReadOnlySpan<char> coupe = ligne.TrimEnd();
+            if (coupe.IsWhiteSpace())
             {
                 ViderParagraphe();
                 FermerListe();
@@ -688,7 +710,7 @@ public static class MarkdownPublicExtrait
 
             // Règle horizontale : ---, *** ou ___ (3
             // caractères ou plus, rien d'autre).
-            string sansEspaces = coupe.Trim();
+            ReadOnlySpan<char> sansEspaces = coupe.Trim();
             if ((sansEspaces.Length >= 3 && TousEgaux(sansEspaces, '-'))
                 || (sansEspaces.Length >= 3 && TousEgaux(sansEspaces, '*'))
                 || (sansEspaces.Length >= 3 && TousEgaux(sansEspaces, '_')))
@@ -719,13 +741,13 @@ public static class MarkdownPublicExtrait
                     NiveauTitre = niveau,
                     Debut = debuts[index],
                     Longueur = fins[index] - debuts[index],
-                    Texte = coupe.Substring(i + 1).Trim()
+                    Texte = coupe.Slice(i + 1).Trim().ToString()
                 });
                 continue;
             }
 
             // Citation > ...
-            if (coupe.StartsWith("> ", StringComparison.Ordinal) || coupe == ">")
+            if (coupe.StartsWith("> ") || (coupe.Length == 1 && coupe[0] == '>'))
             {
                 ViderParagraphe();
                 FermerListe();
@@ -734,17 +756,17 @@ public static class MarkdownPublicExtrait
                     Genre = GenreBloc.Citation,
                     Debut = debuts[index],
                     Longueur = fins[index] - debuts[index],
-                    Texte = coupe.Length > 2 ? coupe.Substring(2) : string.Empty
+                    Texte = coupe.Length > 2 ? coupe.Slice(2).ToString() : string.Empty
                 });
                 continue;
             }
 
             // Puces : - ou * suivis d'un espace.
-            if (coupe.StartsWith("- ", StringComparison.Ordinal)
-                || coupe.StartsWith("* ", StringComparison.Ordinal))
+            if (coupe.StartsWith("- ")
+                || coupe.StartsWith("* "))
             {
                 ViderParagraphe();
-                AjouterElementListe(coupe.Substring(2), false, index);
+                AjouterElementListe(coupe.Slice(2).ToString(), false, index);
                 continue;
             }
 
@@ -754,11 +776,11 @@ public static class MarkdownPublicExtrait
             // ("-1. x", "+1. x", " 1. x" lus comme des listes)
             // et dépendait de la culture du thread pour les
             // chiffres non ASCII.
-            int point = coupe.IndexOf(". ", StringComparison.Ordinal);
-            if (point > 0 && EstNombreAscii(coupe.Substring(0, point)))
+            int point = coupe.IndexOf(". ");
+            if (point > 0 && EstNombreAscii(coupe.Slice(0, point)))
             {
                 ViderParagraphe();
-                AjouterElementListe(coupe.Substring(point + 2), true, index);
+                AjouterElementListe(coupe.Slice(point + 2).ToString(), true, index);
                 continue;
             }
 
@@ -766,9 +788,11 @@ public static class MarkdownPublicExtrait
             // (les lignes consécutives se collent avec un
             // espace, comme en Markdown).
             FermerListe();
-            if (lignesParagraphe.Count == 0) paragraphePremiereLigne = index;
+            if (paragrapheLignes == 0) paragraphePremiereLigne = index;
             paragrapheDerniereLigne = index;
-            lignesParagraphe.Add(coupe.Trim());
+            if (paragrapheLignes > 0) paragrapheTexte.Append(' ');
+            paragrapheTexte.Append(coupe.Trim());
+            paragrapheLignes++;
         }
 
         ViderParagraphe();
@@ -776,7 +800,7 @@ public static class MarkdownPublicExtrait
         {
             // Bloc ``` jamais refermé : on l'affiche quand
             // même.
-            FermerBlocCode(contenus.Count - 1);
+            FermerBlocCode(debuts.Count - 1);
         }
         return segments;
     }
@@ -784,7 +808,7 @@ public static class MarkdownPublicExtrait
     // Marqueur de liste numérotée : 1 à 9 chiffres ASCII
     // (C24) — ni signe, ni espace, ni chiffre d'une autre
     // culture.
-    private static bool EstNombreAscii(string texte)
+    private static bool EstNombreAscii(ReadOnlySpan<char> texte)
     {
         if (texte.Length == 0 || texte.Length > 9) return false;
         foreach (char c in texte)
@@ -797,7 +821,7 @@ public static class MarkdownPublicExtrait
     // Vrai si tous les caractères valent caractere (règle
     // horizontale). Équivalent du All de l'ancien Segmenter,
     // sans LINQ.
-    private static bool TousEgaux(string texte, char caractere)
+    private static bool TousEgaux(ReadOnlySpan<char> texte, char caractere)
     {
         for (int k = 0; k < texte.Length; k++)
         {
@@ -833,13 +857,69 @@ public static class MarkdownPublicExtrait
             return inlines.AsReadOnly();
         }
 
-        StringBuilder tampon = new StringBuilder();
+        // Chemin rapide sans marqueur (titres, éléments de
+        // liste, paragraphes ordinaires : la majorité des
+        // appels sur un document réaliste, MAX-04) : un seul
+        // TextInline, aucune copie — le texte est déjà une
+        // chaîne du segment. Même émission que le balayage
+        // complet ci-dessous (un TextInline, un budget
+        // consommé) ; le cas budget épuisé est déjà traité
+        // plus haut.
+        if (ProchainMarqueur(texte, 0) == texte.Length)
+        {
+            budget.Consommer();
+            inlines.Add(new TextInline(texte));
+            return inlines.AsReadOnly();
+        }
+
+        // Texte brut en attente d'émission. Cas courant : une
+        // tranche contiguë de « texte » (sliceDebut..sliceFin),
+        // émise en un seul Substring — l'ancien StringBuilder
+        // copiait chaque run deux fois (Append puis ToString)
+        // et s'allouait à chaque appel. Le StringBuilder ne
+        // naît que si un marqueur littéral (` * [ sans
+        // fermeture) s'intercale dans le texte en attente.
+        StringBuilder? tampon = null;
+        int sliceDebut = -1;
+        int sliceFin = -1;
         void ViderTexte()
         {
-            if (tampon.Length == 0) return;
-            inlines.Add(new TextInline(tampon.ToString()));
+            if (tampon != null)
+            {
+                if (tampon.Length == 0) return;
+                inlines.Add(new TextInline(tampon.ToString()));
+                budget.Consommer();
+                tampon.Length = 0;
+                return;
+            }
+            if (sliceDebut < 0) return;
+            inlines.Add(new TextInline(texte.Substring(sliceDebut, sliceFin - sliceDebut)));
             budget.Consommer();
-            tampon.Length = 0;
+            sliceDebut = -1;
+            sliceFin = -1;
+        }
+        void AjouterBrut(int debut, int fin)
+        {
+            if (fin <= debut) return;
+            if (tampon != null) { tampon.Append(texte, debut, fin - debut); return; }
+            if (sliceDebut < 0) { sliceDebut = debut; sliceFin = fin; return; }
+            if (sliceFin == debut) { sliceFin = fin; return; }
+            tampon = new StringBuilder();
+            tampon.Append(texte, sliceDebut, sliceFin - sliceDebut);
+            sliceDebut = -1;
+            sliceFin = -1;
+            tampon.Append(texte, debut, fin - debut);
+        }
+        void AjouterLitteral(string litteral)
+        {
+            if (tampon == null)
+            {
+                tampon = new StringBuilder();
+                if (sliceDebut >= 0) tampon.Append(texte, sliceDebut, sliceFin - sliceDebut);
+                sliceDebut = -1;
+                sliceFin = -1;
+            }
+            tampon.Append(litteral);
         }
 
         int i = 0;
@@ -870,7 +950,7 @@ public static class MarkdownPublicExtrait
             if (budget.Epuise)
             {
                 if (ContientMarqueur(texte, i)) budget.Coupe = true;
-                tampon.Append(texte, i, texte.Length - i);
+                AjouterBrut(i, texte.Length);
                 break;
             }
 
@@ -886,7 +966,7 @@ public static class MarkdownPublicExtrait
                     i = fin + 1;
                     continue;
                 }
-                tampon.Append('`');
+                AjouterLitteral("`");
                 i++;
                 continue;
             }
@@ -907,7 +987,7 @@ public static class MarkdownPublicExtrait
                         continue;
                     }
                 }
-                tampon.Append("**");
+                AjouterLitteral("**");
                 i += 2;
                 continue;
             }
@@ -928,7 +1008,7 @@ public static class MarkdownPublicExtrait
                         continue;
                     }
                 }
-                tampon.Append('*');
+                AjouterLitteral("*");
                 i++;
                 continue;
             }
@@ -974,7 +1054,7 @@ public static class MarkdownPublicExtrait
                         rejetUrl = finUrl;
                     }
                 }
-                tampon.Append('[');
+                AjouterLitteral("[");
                 i++;
                 continue;
             }
@@ -988,25 +1068,27 @@ public static class MarkdownPublicExtrait
                 // ProchainMarqueur rend au moins i + 1. Garde
                 // anti-boucle infinie, au cas où l'ordre des
                 // branches changerait un jour.
-                tampon.Append(texte[i]);
+                AjouterBrut(i, i + 1);
                 i++;
                 continue;
             }
-            tampon.Append(texte, i, prochain - i);
+            AjouterBrut(i, prochain);
             i = prochain;
         }
         ViderTexte();
         return inlines.AsReadOnly();
     }
 
+    // Marqueurs inline cherchés par IndexOfAny (recherche
+    // vectorisée de .NET) plutôt qu'une boucle caractère par
+    // caractère : mêmes positions, moins de travail sur les
+    // longs runs de texte brut (MAX-04).
+    private static readonly char[] MarqueursInline = { '`', '*', '[' };
+
     private static int ProchainMarqueur(string texte, int depart)
     {
-        for (int i = depart; i < texte.Length; i++)
-        {
-            char c = texte[i];
-            if (c == '`' || c == '*' || c == '[') return i;
-        }
-        return texte.Length;
+        int index = texte.IndexOfAny(MarqueursInline, depart);
+        return index < 0 ? texte.Length : index;
     }
 
     // Schémas de lien autorisés (C3) : http, https et mailto
@@ -1074,14 +1156,7 @@ public static class MarkdownPublicExtrait
     // de depart (sert à signaler une coupe de budget quand du
     // formatage a réellement été supprimé).
     private static bool ContientMarqueur(string texte, int depart)
-    {
-        for (int i = depart; i < texte.Length; i++)
-        {
-            char c = texte[i];
-            if (c == '`' || c == '*' || c == '[') return true;
-        }
-        return false;
-    }
+        => texte.IndexOfAny(MarqueursInline, depart) >= 0;
 
     private static bool EstSchemaAutorise(Uri uri)
     {

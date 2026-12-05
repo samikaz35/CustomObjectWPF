@@ -728,13 +728,61 @@ public sealed class UiaValeursEtDocument : ScenarioBase
             TextPattern.TextChangedEvent, elementUia!, TreeScope.Element, gestionnaireTexte);
         try
         {
-            rtb.Text = "événement unique";
-            await ctx.PomperAsync();
-            await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
+            async System.Threading.Tasks.Task PoserEtCompter(Action pose)
+            {
+                evenementsTexte = 0;
+                pose();
+                await ctx.PomperAsync();
+                await System.Threading.Tasks.Task.Delay(250);
+                await ctx.PomperAsync();
+            }
+            // Pose de Text en mode source : remplacement du
+            // Document interne. Le setter WPF détache
+            // l'ancien document de l'arbre logique — sans
+            // détachement préalable de l'adaptateur, chaque
+            // propriété héritée qui retombe levait un
+            // TextChanged UIA natif (7 mesurés, round 5).
+            await PoserEtCompter(() => rtb.Text = "événement unique");
             ctx.Journal($"RichTextBox : TextChanged UIA reçus après une pose de Text : {evenementsTexte}");
             ctx.VerifierEgal(1, evenementsTexte,
                 "RichTextBox : TextChanged UIA en double ou absent après une pose de Text");
+
+            // Frappe (mutation du conteneur sans remplacement
+            // de Document) : l'adaptateur natif, recréé par la
+            // lecture DocumentRange, lève seul — le contrôle
+            // ne doit pas doubler.
+            _ = texte.DocumentRange!.GetText(-1);
+            await ctx.PomperAsync();
+            await PoserEtCompter(() =>
+            {
+                var plageFrappe = new TextRange(rtb.Document!.ContentStart, rtb.Document.ContentStart);
+                plageFrappe.Text = "frappe ";
+            });
+            ctx.Verifier((rtb.Text ?? string.Empty).Contains("frappe"),
+                "RichTextBox : frappe simulée absente de Text");
+            ctx.VerifierEgal(1, evenementsTexte,
+                "RichTextBox : TextChanged UIA en double ou absent après une frappe");
+
+            // Pose de Text en aperçu Markdown : éditeur et
+            // aperçu remplacent chacun leur Document — une
+            // seule levée pour le changement logique. La
+            // bascule de mode lève son propre TextChanged
+            // (document servi changé) : elle est absorbée
+            // avant le comptage.
+            rtb.MarkdownPreview = true;
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            await PoserEtCompter(() => rtb.Text = "aperçu événement");
+            ctx.VerifierEgal(1, evenementsTexte,
+                "RichTextBox : TextChanged UIA en double ou absent après une pose de Text en aperçu");
+
+            // Pose de Document en aperçu : même contrat.
+            await PoserEtCompter(() => rtb.Document = new FlowDocument(new Paragraph(new Run("document événement"))));
+            ctx.VerifierEgal(1, evenementsTexte,
+                "RichTextBox : TextChanged UIA en double ou absent après une pose de Document en aperçu");
+            rtb.MarkdownPreview = false;
+            await ctx.PomperAsync();
         }
         finally
         {
@@ -1350,6 +1398,21 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         object? idHostile = hostileTrouve!.GetPropertyValue(AutomationElementIdentifiers.AutomationIdProperty.Id);
         ctx.Verifier(idHostile == null || idHostile as string == string.Empty,
             $"ListBox hostile : AutomationId de l'item hostile inattendu [{idHostile}]");
+        // Peer par référence (round 5) : le nom gardé de
+        // l'item hostile est vide, la recherche par
+        // AutomationId vide ne lève pas, et startAfter sur
+        // l'item hostile (dernier) rend null sans lever.
+        ctx.VerifierEgal(string.Empty,
+            hostileTrouve.GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string,
+            "ListBox hostile : nom UIA de l'item hostile (peer par référence, nom gardé vide)");
+        IRawElementProviderSimple? hostileParId = conteneurHostile.FindItemByProperty(
+            null, AutomationElementIdentifiers.AutomationIdProperty.Id, string.Empty);
+        ctx.Verifier(hostileParId != null,
+            "ListBox hostile : FindItemByProperty(AutomationId vide) sans résultat");
+        IRawElementProviderSimple? apresHostile = conteneurHostile.FindItemByProperty(
+            hostileTrouve, AutomationElementIdentifiers.NameProperty.Id, "Beta");
+        ctx.Verifier(apresHostile == null,
+            "ListBox hostile : FindItemByProperty après l'item hostile doit rendre null sans lever");
         AutomationPeer? peerBetaHostile = null;
         foreach (AutomationPeer enfant in peerHostile.GetChildren())
             if (enfant.GetName() == "Beta") peerBetaHostile = enfant;
@@ -1357,6 +1420,64 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.VerifierEgal(1, peerBetaHostile!.GetPositionInSet(), "ListBox hostile : PositionInSet de Beta");
         ctx.VerifierEgal(2, peerBetaHostile.GetSizeOfSet(), "ListBox hostile : SizeOfSet");
         ctx.Zone.Children.Remove(listeHostile);
+
+        // --- Harmonisation RA5.8 (triage round 5) : même trou
+        // peer par référence sur TabControl et sur la liste de
+        // suggestions SearchBox/AutoComplete. TabControl :
+        // item brut hash-hostile via ItemsSource + onglet sain.
+        var ongletsHostiles = new TabControlCustom
+        {
+            Width = 320, Height = 180, DisplayMemberPath = nameof(ObjetNomme.Nom),
+            ItemsSource = new List<object> { new ObjetNomme { Nom = "Beta" }, new ObjetHashHostile() }
+        };
+        ctx.Zone.Children.Add(ongletsHostiles);
+        await ctx.PomperAsync();
+        AutomationPeer peerOngletsHostiles = UiaAide.PeerDe(ongletsHostiles);
+        var conteneurOnglets = UiaAide.MotifClient<IItemContainerProvider>(
+            peerOngletsHostiles, PatternInterface.ItemContainer, "TabControl hostile");
+        IRawElementProviderSimple? ongletHostileTrouve = conteneurOnglets.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, string.Empty);
+        ctx.Verifier(ongletHostileTrouve != null,
+            "TabControl hostile : FindItemByProperty(nom vide) doit trouver l'item hostile sans lever");
+        ctx.VerifierEgal(string.Empty,
+            ongletHostileTrouve!.GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string,
+            "TabControl hostile : nom UIA de l'item hostile (peer par référence, nom gardé vide)");
+        int ongletsExposes = 0;
+        foreach (AutomationPeer enfant in peerOngletsHostiles.GetChildren())
+            if (enfant.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider) ongletsExposes++;
+        ctx.VerifierEgal(2, ongletsExposes,
+            "TabControl hostile : GetChildren doit exposer l'onglet sain et l'hostile sans lever");
+        ctx.Zone.Children.Remove(ongletsHostiles);
+
+        // --- Suggestions SearchBox : item hash-hostile dans la
+        // liste de suggestions (peer ListeSuggestions).
+        var rechercheHostile = new SearchBoxCustom
+        {
+            Width = 260, ItemsSource = new List<object> { "Beta", new ObjetHashHostile() }
+        };
+        ctx.Zone.Children.Add(rechercheHostile);
+        await ctx.PomperAsync();
+        var expansionHostile = UiaAide.MotifClient<IExpandCollapseProvider>(
+            UiaAide.PeerDe(rechercheHostile), PatternInterface.ExpandCollapse, "SearchBox hostile");
+        expansionHostile.Expand();
+        await ctx.PomperAsync();
+        var listeSuggestions = rechercheHostile.Template.FindName(
+            "PART_SuggestionListBox", rechercheHostile) as ListBox;
+        ctx.Verifier(listeSuggestions != null, "SearchBox hostile : PART_SuggestionListBox introuvable");
+        AutomationPeer peerSuggestions = UiaAide.PeerDe(listeSuggestions!);
+        var conteneurSuggestions = UiaAide.MotifClient<IItemContainerProvider>(
+            peerSuggestions, PatternInterface.ItemContainer, "Suggestions hostiles");
+        IRawElementProviderSimple? suggestionHostile = conteneurSuggestions.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, string.Empty);
+        ctx.Verifier(suggestionHostile != null,
+            "Suggestions hostiles : FindItemByProperty(nom vide) doit trouver l'item hostile sans lever");
+        AutomationPeer? peerBetaSuggestion = null;
+        foreach (AutomationPeer enfant in peerSuggestions.GetChildren())
+            if (enfant.GetName() == "Beta") peerBetaSuggestion = enfant;
+        ctx.Verifier(peerBetaSuggestion != null,
+            "Suggestions hostiles : GetChildren doit exposer Beta sans lever");
+        expansionHostile.Collapse();
+        ctx.Zone.Children.Remove(rechercheHostile);
         ctx.Journal("ListBox/TabControl : Selection, ItemContainer, positions, DisplayMemberPath, hostile OK");
     }
 
@@ -1663,20 +1784,70 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         ctx.Zone.Children.Add(tags);
         await ctx.PomperAsync();
         AutomationPeer peerTags = UiaAide.PeerDe(tags);
-        bool champTags = false;
+        AutomationPeer? champTags = null;
+        AutomationPeer? boutonAlpha = null;
+        int champsSaisie = 0;
         int boutonsRetirer = 0;
         foreach (AutomationPeer enfant in peerTags.GetChildren())
         {
-            if (enfant.GetAutomationControlType() == AutomationControlType.Edit) champTags = true;
+            if (enfant.GetAutomationControlType() == AutomationControlType.Edit)
+            {
+                champsSaisie++;
+                champTags = enfant;
+            }
             if (enfant.GetAutomationControlType() == AutomationControlType.Button
-                && enfant.GetName().Contains("alpha")) boutonsRetirer++;
+                && enfant.GetName().Contains("alpha"))
+            {
+                boutonsRetirer++;
+                boutonAlpha = enfant;
+            }
         }
-        ctx.Verifier(champTags, "TagBox : champ de saisie absent des enfants UIA");
-        ctx.Verifier(boutonsRetirer >= 1,
-            "TagBox : bouton × du tag « alpha » absent ou sans nom portant le tag");
+        ctx.Verifier(champTags != null, "TagBox : champ de saisie absent des enfants UIA");
+        ctx.VerifierEgal(1, champsSaisie,
+            "TagBox : champ de saisie en double dans les enfants UIA (promotion du ScrollViewer)");
+        ctx.VerifierEgal(1, boutonsRetirer,
+            "TagBox : bouton × du tag « alpha » absent, en double ou sans nom portant le tag");
+        champTags!.SetFocus();
+        await ctx.PomperAsync();
+        ctx.Verifier(champTags.HasKeyboardFocus(),
+            "TagBox : HasKeyboardFocus faux sur le champ après SetFocus UIA du champ");
         peerTags.SetFocus();
         await ctx.PomperAsync();
         ctx.Verifier(peerTags.HasKeyboardFocus(), "TagBox : HasKeyboardFocus faux après SetFocus UIA");
+
+        // Invoke du × alpha par le chemin client : retire
+        // alpha seul, un seul événement Value (contrat
+        // audit : pas d'annonces intermédiaires).
+        AutomationProperties.SetAutomationId(tags, "UIA13-TAGS");
+        await ctx.PomperAsync();
+        var elementTags = AutomationElement.RootElement.FindFirst(
+            TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-TAGS"));
+        ctx.Verifier(elementTags != null, "TagBox : élément UIA introuvable par AutomationId");
+        int evenementsValeur = 0;
+        AutomationPropertyChangedEventHandler gestionnaireValeur = (s, e) =>
+        {
+            if (e.Property.Id == ValuePattern.ValueProperty.Id) evenementsValeur++;
+        };
+        Automation.AddAutomationPropertyChangedEventHandler(
+            elementTags!, TreeScope.Element, gestionnaireValeur, ValuePattern.ValueProperty);
+        try
+        {
+            var invocationAlpha = UiaAide.MotifClient<IInvokeProvider>(
+                boutonAlpha!, PatternInterface.Invoke, "TagBox bouton × alpha");
+            invocationAlpha.Invoke();
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            ctx.Verifier(tags.Tags != null && !tags.Tags.Contains("alpha") && tags.Tags.Contains("beta"),
+                "TagBox : Invoke du × alpha n'a pas retiré alpha seul");
+            ctx.VerifierEgal(1, evenementsValeur,
+                "TagBox : événement Value UIA en double ou absent après retrait d'un tag");
+        }
+        finally
+        {
+            Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireValeur);
+        }
 
         // --- SegmentedControl : focus virtuel du segment.
         var segmente = new SegmentedControlCustom();

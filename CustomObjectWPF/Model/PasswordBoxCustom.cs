@@ -327,8 +327,10 @@ public class PasswordBoxCustom : Control
     /// propriété (une string est immuable et non effaçable — pour
     /// un vrai secret, préfère SecurePassword), la pose dans le
     /// PasswordBox interne (son API n'accepte qu'une string) et
-    /// le match CustomRegex (Regex exige une string ; borné à
-    /// 100 000 caractères). Aucune n'est journalisée.
+    /// le match CustomRegex (Regex exige une string ; plafond
+    /// texte 1 000 000, pose au-delà de 65 536 tronquée au
+    /// stockage et invalide — voir CustomRegex). Aucune n'est
+    /// journalisée.
     /// Patron MVVM : un attached behavior côté app qui écoute
     /// PasswordChanged et pousse SecurePassword (ou Password)
     /// dans le ViewModel — la librairie n'impose aucun helper
@@ -611,8 +613,12 @@ public class PasswordBoxCustom : Control
     /// séparément. La saisie n'est jamais bloquée. Plafonds de
     /// sécurité (v59, lot 2C) : un pattern de plus de 4096
     /// caractères est invalide sans compilation (IsRegexValid faux,
-    /// RegexError explique) et un mot de passe de plus de 100 000
-    /// caractères est invalide sans lancer le regex.
+    /// RegexError explique), un mot de passe de plus de
+    /// 1 000 000 de caractères est invalide sans lancer le regex,
+    /// et une pose de plus de 65 536 caractères (plafond
+    /// SecureString : le stockage est tronqué là où le
+    /// PasswordBox natif lèverait) est invalide sans lancer le
+    /// regex sur le préfixe tronqué (SEC-36).
     /// </summary>
     public static readonly DependencyProperty CustomRegexProperty =
         DependencyProperty.Register(

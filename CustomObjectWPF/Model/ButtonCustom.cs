@@ -785,6 +785,12 @@ public class ButtonCustom : Controls.Button
     private Border? _glowBorder;
     private Controls.Grid? _rootGrid;
     private Controls.Grid? _contentPanel;
+    // Même partie vue comme FrameworkElement (round 5, TPL-02) :
+    // la visibilité du chargement se pilote sur la partie
+    // présente, même si un template consommateur pose le
+    // panneau dans un autre type que le Grid du contrat
+    // (RefreshIconPosition, lui, exige le Grid).
+    private FrameworkElement? _contentPanelElement;
     private WPF.Shapes.Ellipse? _spinner;
     private Controls.Image? _iconImage;
     // _contentPresenter sert à RefreshIconPosition (colonne
@@ -816,6 +822,7 @@ public class ButtonCustom : Controls.Button
         _rootGrid = GetTemplateChild("PART_RootGrid") as Controls.Grid;
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         _contentPanel = GetTemplateChild("PART_ContentPanel") as Controls.Grid;
+        _contentPanelElement = GetTemplateChild("PART_ContentPanel") as FrameworkElement;
         _iconImage = GetTemplateChild("PART_IconImage") as Controls.Image;
         _contentPresenter = GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter;
         _spinner = GetTemplateChild("PART_LoadingSpinner") as WPF.Shapes.Ellipse;
@@ -1020,10 +1027,18 @@ public class ButtonCustom : Controls.Button
 
     private void RefreshLoading()
     {
-        if (_spinner == null || _contentPanel == null) return;
+        // Gardes par partie (round 5, TPL-02) : sans spinner, le
+        // contenu reste visible (un template sans la partie ne
+        // peut pas montrer le chargement ; masquer le contenu
+        // laisserait un bouton vide). Avec spinner, chaque
+        // partie présente est pilotée indépendamment — avant, le
+        // retour anticipé « spinner OU panneau Grid absent »
+        // laissait le spinner Collapsed d'un template
+        // consommateur dont le panneau n'est pas un Grid.
+        if (_spinner == null) return;
         if (IsLoading)
         {
-            _contentPanel.Visibility = Visibility.Collapsed;
+            if (_contentPanelElement != null) _contentPanelElement.Visibility = Visibility.Collapsed;
             _spinner.Visibility = Visibility.Visible;
             // La rotation est créée en code (pas dans le template) : un
             // RotateTransform de template est gelé et ne peut pas être
@@ -1049,7 +1064,7 @@ public class ButtonCustom : Controls.Button
         else
         {
             _spinner.Visibility = Visibility.Collapsed;
-            _contentPanel.Visibility = Visibility.Visible;
+            if (_contentPanelElement != null) _contentPanelElement.Visibility = Visibility.Visible;
             StopSpinner(_spinner);
         }
     }

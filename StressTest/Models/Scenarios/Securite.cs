@@ -1439,7 +1439,7 @@ public sealed class Sec16PasswordBoxLimites : ScenarioBase
     public override string Titre => "PasswordBox/Reveal : MaxLength W14 (précédent WPF), PasswordChar nul";
     public override string Controle => "PasswordBoxCustom, PasswordRevealCustom";
     public override string Description =>
-        "MaxLength=-5 (coercé 0), Password plus long que MaxLength posé en code : " +
+        "MaxLength=-5 (coercé 0 côté librairie, champ interne plafonné à 65 536), Password plus long que MaxLength posé en code : " +
         "précédent WPF (v58, W14) — la valeur code est conservée ET affichée en entier " +
         "(champ interne synchronisé), MaxLength ne contraint que la frappe ; baisse de " +
         "MaxLength resynchronisée ; PasswordChar='\\0', bascule révélation sans perte.";
@@ -1457,13 +1457,21 @@ public sealed class Sec16PasswordBoxLimites : ScenarioBase
         Controls.PasswordBox? interne = SecAide.TrouverEnfant<Controls.PasswordBox>(pwd);
         ctx.Verifier(interne != null, "PasswordBox interne introuvable.");
 
-        // MaxLength négatif (W14 v58) : coercé à 0 (illimité),
-        // jamais relayé tel quel au champ natif (qui le refuse).
+        // MaxLength négatif (W14 v58) : le natif ne coerce pas —
+        // TextBox.MaxLengthProperty (dont PasswordBox hérite par
+        // AddOwner) porte ValidateValueCallback >= 0 : -5 lève
+        // ArgumentException (source dotnet/wpf, TextBox.cs
+        // MaxLengthValidateValue). Notre DP coerce à 0 (illimité)
+        // pour ne pas planter par le Binding interne. Le champ
+        // interne reçoit Cap(0) = 65 536 (MaxLengthCapConverter,
+        // audit 2026-12-05, filet SEC-36) : poser 0 laisserait la
+        // frappe/collage dépasser le plafond SecureString et
+        // lever dans le champ natif. 65 536 = illimité effectif.
         pwd.MaxLength = -5;
         await ctx.PomperAsync();
         ctx.Journal($"MaxLength=-5 : relu propriété {pwd.MaxLength}, interne {interne!.MaxLength}.");
-        ctx.Verifier(pwd.MaxLength == 0 && interne.MaxLength == 0,
-            $"MaxLength=-5 : relu {pwd.MaxLength}/interne {interne.MaxLength}, attendu 0/0 (coercé, W14)");
+        ctx.Verifier(pwd.MaxLength == 0 && interne.MaxLength == 65536,
+            $"MaxLength=-5 : relu {pwd.MaxLength}/interne {interne.MaxLength}, attendu 0/65536 (coercé 0, interne plafonné SecureString, W14 + SEC-36)");
         ctx.Verifier(pwd.IsVisible, "Le contrôle doit survivre à MaxLength négatif.");
 
         // Password plus long que MaxLength, posé en code (W14) :
@@ -1517,7 +1525,10 @@ public sealed class Sec16PasswordBoxLimites : ScenarioBase
         ctx.Verifier(reveal.Password.Length == 8 && revealInterne != null && revealInterne.Password.Length == 8,
             $"Reveal W14 : DP {reveal.Password.Length}/interne {revealInterne?.Password.Length}, attendu 8/8 synchronisés");
         reveal.MaxLength = -2;
+        await ctx.PomperAsync();
         ctx.Verifier(reveal.MaxLength == 0, $"Reveal MaxLength=-2 : relu {reveal.MaxLength}, attendu 0 coercé");
+        ctx.Verifier(revealInterne != null && revealInterne.MaxLength == 65536,
+            $"Reveal MaxLength=-2 : interne {revealInterne?.MaxLength}, attendu 65536 plafonné (Cap(0), comme PasswordBox)");
         reveal.MaxLength = 0;
 
         // Bascule révélation : le texte clair apparaît puis disparaît.
@@ -1544,13 +1555,15 @@ public sealed class Sec17DataHelperEchappement : ScenarioBase
 {
     public override string Id => "SEC-17";
     public override string Groupe => "Sécurité";
-    public override string Titre => "DataHelper : échappement \\; \\= \\s et anciennes chaînes";
+    public override string Titre => "DataHelper : écriture JSON v59 et lecture des anciennes chaînes échappées";
     public override string Controle => "DataHelper";
     public override string Description =>
         "Aller-retours SetDataValue/GetDataValue avec séparateurs, retours de ligne, tabulations, " +
-        "espaces de bord et clés hostiles (« a;b », « = ») : l'échappement v57 doit tout faire " +
-        "survivre sans clé parasite ni injection. Anciennes chaînes brutes (SetData) relues pareil " +
-        "quand aucune séquence reconnue n'est présente. La forme sérialisée porte les échappements.";
+        "espaces de bord et clés hostiles (« a;b », « = ») : l'écriture JSON v59 (lot 4) doit tout " +
+        "faire survivre sans clé parasite ni injection, valeurs exactes (espaces de bord compris). " +
+        "La forme sérialisée est du JSON versionné (CustomObjectWPF.Data;v1), plus les échappements " +
+        "v57. Lecture : les anciennes chaînes (SetData) restent relues par ParseDataLegacy, échappements " +
+        "\\; \\= \\s \\n reconnus décodés, « \\ » non reconnu littéral.";
 
     public override Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1587,17 +1600,24 @@ public sealed class Sec17DataHelperEchappement : ScenarioBase
         Exiger(DataHelper.GetDataValue(bouton, "admin") == null,
             $"Injection : clé admin présente après SetDataValue(k, « x;admin=oui »), Data=[{DataHelper.GetData(bouton)}]");
 
-        // Forme sérialisée : les échappements sont visibles.
+        // Forme sérialisée (v59, lot 4) : JSON versionné, valeurs
+        // exactes — « ; » et « = » vivent tels quels dans la
+        // chaîne JSON, les espaces de bord aussi (plus de \\; \\=
+        // \\s à l'écriture ; ils ne sont plus que lus, ci-dessous).
         DataHelper.ClearDataValues(bouton);
         DataHelper.SetDataValue(bouton, "k", "a;b=c");
         string? brut = DataHelper.GetData(bouton);
-        Exiger(brut != null && brut.Contains("\\;") && brut.Contains("\\="),
-            $"Sérialisation de « a;b=c » : échappements \\; et \\= attendus, Data=[{brut}]");
+        Exiger(brut != null && brut.Contains("\"format\":\"CustomObjectWPF.Data;v1\"") && brut.Contains("\"k\":\"a;b=c\""),
+            $"Sérialisation de « a;b=c » : JSON v1 avec valeur exacte attendus, Data=[{brut}]");
+        Exiger(DataHelper.GetDataValue(bouton, "k") == "a;b=c",
+            $"Aller-retour JSON « a;b=c » : relu=[{DataHelper.GetDataValue(bouton, "k")}], attendu exact");
         DataHelper.ClearDataValues(bouton);
         DataHelper.SetDataValue(bouton, "k", " v ");
         brut = DataHelper.GetData(bouton);
-        Exiger(brut != null && brut.Contains("\\s"),
-            $"Sérialisation de «  v  » : espaces de bord en \\s attendus, Data=[{brut}]");
+        Exiger(brut != null && brut.Contains("\"k\":\" v \""),
+            $"Sérialisation de «  v  » : espaces de bord exacts dans le JSON attendus, Data=[{brut}]");
+        Exiger(DataHelper.GetDataValue(bouton, "k") == " v ",
+            $"Aller-retour JSON «  v  » : relu=[{DataHelper.GetDataValue(bouton, "k")}], attendu espaces de bord conservés");
 
         // Rétrocompatibilité : anciennes chaînes brutes relues pareil.
         (string Brut, string Cle, string Attendu)[] anciens =
@@ -1609,6 +1629,12 @@ public sealed class Sec17DataHelperEchappement : ScenarioBase
             ("k = v", "k", "v"),
             ("k=a b", "k", "a b"),
             ("k=\\u00ZZ", "k", "\\u00ZZ"),
+            // Échappements v57 lus par ParseDataLegacy (écriture
+            // JSON seulement depuis le lot 4, lecture inchangée).
+            ("k=a\\;b\\=c", "k", "a;b=c"),
+            ("k=\\sv\\s", "k", " v "),
+            ("a\\;b=1", "a;b", "1"),
+            ("k=a\\\\b", "k", "a\\b"),
         };
         foreach ((string brutAncien, string cle, string attendu) in anciens)
         {

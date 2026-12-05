@@ -1811,20 +1811,96 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         new ListBoxItemCustomAutomationPeer(item, this);
 
     // FindOrCreateItemAutomationPeer gardé (audit UIA, équipe
-    // B) : la base lit ItemPeers[item] — le stockage hache ou
-    // compare l'item (GetHashCode/Equals hostile = exception).
-    // RaiseSelectionEvents de base (appelé par
-    // ListBox.OnSelectionChanged dès qu'un client UIA écoute)
-    // passe par FindOrCreateItemAutomationPeer pour chaque
-    // item ajouté/retiré/sélectionné et tolère null
-    // (peer?.Raise…) : rendre null écarte l'item hostile au
-    // lieu de faire lever le changement de sélection de
-    // l'application.
+    // B ; UIA-11/TPL-05, round 5) : la base lit
+    // ItemPeers[item] — le stockage hache ou compare l'item
+    // (ItemPeersStorage : WeakDictionary dès le premier item
+    // stocké, sources WPF). Un GetHashCode/Equals hostile
+    // levait, et l'ancien repli « rendre null » écartait
+    // l'item hostile de toute lecture UIA :
+    // FindItemByProperty(nom vide) ne le trouvait jamais
+    // (UIA-11), et GetChildrenCore perdait l'item sain
+    // quand le branchement du wrapper de base comparait
+    // l'item hostile (TPL-05). Repli racine : créer le peer
+    // directement (CreateItemAutomationPeer ne touche ni
+    // hachage ni Equals de l'item) et le mettre en cache
+    // PAR RÉFÉRENCE (balayage ReferenceEquals, références
+    // faibles comme le stockage natif) — l'item hostile a
+    // un peer stable, nom gardé vide, sans jamais appeler
+    // son GetHashCode/Equals/ToString. Les items normaux
+    // gardent le chemin natif (stockage, réutilisation,
+    // doublons égaux partagés) : le cache par référence ne
+    // sert qu'aux items que le stockage natif rejette.
+    // RaiseSelectionEvents de base passe par ici pour
+    // chaque item ajouté/retiré/sélectionné : un peer réel
+    // vaut mieux que null, l'événement de sélection de
+    // l'item hostile part sur son fournisseur.
+    private readonly List<KeyValuePair<WeakReference<object>, ItemAutomationPeer>> _peersParReference = new();
+
     /// <inheritdoc/>
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
     {
+        ItemAutomationPeer? parReference = PeerParReference(item);
+        if (parReference != null) return parReference;
         try { return base.FindOrCreateItemAutomationPeer(item); }
-        catch { return null!; }
+        catch
+        {
+            if (item == null) return null!;
+            try
+            {
+                ItemAutomationPeer peer = CreateItemAutomationPeer(item);
+                _peersParReference.Add(new KeyValuePair<WeakReference<object>, ItemAutomationPeer>(
+                    new WeakReference<object>(item), peer));
+                BrancherWrapperParIndex(peer, item);
+                return peer;
+            }
+            catch { return null!; }
+        }
+    }
+
+    // Peer déjà créé hors stockage natif pour cet item
+    // (même instance) ; les entrées dont l'item a été
+    // collecté sont purgées au passage.
+    private ItemAutomationPeer? PeerParReference(object? item)
+    {
+        if (item == null) return null;
+        ItemAutomationPeer? trouve = null;
+        for (int i = _peersParReference.Count - 1; i >= 0; i--)
+        {
+            if (!_peersParReference[i].Key.TryGetTarget(out object? cible))
+            {
+                _peersParReference.RemoveAt(i);
+                continue;
+            }
+            if (ReferenceEquals(cible, item)) trouve = _peersParReference[i].Value;
+        }
+        return trouve;
+    }
+
+    // Branchement wrapper → peer d'item, comme la base
+    // (FindOrCreateItemAutomationPeer pose
+    // wrapperPeer.EventsSource = peer) mais par index :
+    // ContainerFromItem compare les items (EqualsEx dans
+    // ItemContainerGenerator.DoLinearSearch, sources WPF)
+    // et un Equals hostile y levait ; ContainerFromIndex
+    // ne compare rien. Sans conteneur réalisé, rien à
+    // brancher : le branchement se fera au prochain
+    // GetChildrenCore gardé, conteneur présent.
+    private void BrancherWrapperParIndex(ItemAutomationPeer peer, object item)
+    {
+        try
+        {
+            int index = UiaHelper.IndexReferenceItem(Controle, item);
+            if (index < 0) return;
+            if (Controle.ItemContainerGenerator.ContainerFromIndex(index) is UIElement conteneur
+                && UIElementAutomationPeer.CreatePeerForElement(conteneur) is AutomationPeer wrapper)
+                wrapper.EventsSource = peer;
+        }
+        catch
+        {
+            // Branchement au mieux : le peer reste utilisable
+            // sans EventsSource (les événements du wrapper
+            // sont alors attribués au conteneur, pas à l'item).
+        }
     }
 
     // GetAccessKeyCore de base passe par
@@ -1844,12 +1920,27 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
+        try
+        {
+            List<AutomationPeer>? enfantsBase = base.GetChildrenCore();
+            if (enfantsBase != null) return enfantsBase;
+            // Base sans liste alors que des items existent
+            // (ItemsHost pas encore posé : la branche
+            // virtualisée de base rend null) : le repli par
+            // index ci-dessous expose les conteneurs
+            // réalisés au lieu de rendre null (TPL-05).
+            if (Controle.Items.Count == 0) return enfantsBase!;
+        }
         catch
         {
-            // Repli dégradé : enfants un par un, l'item hostile
-            // (GetHashCode/Equals qui lève dans le stockage de
-            // WPF) est écarté, les autres restent exposés. Le
+            // Repli gardé ci-dessous.
+        }
+        {
+            // Repli dégradé : enfants un par un — l'item
+            // hostile reçoit son peer par référence
+            // (FindOrCreateItemAutomationPeer ci-dessus) quand
+            // son conteneur est réalisé, et l'item sain reste
+            // exposé dans tous les cas. Le
             // groupement de la base est perdu dans ce repli —
             // il ne se déclenche que si la base lève.
             // Dédupliqué par référence (deux items égaux

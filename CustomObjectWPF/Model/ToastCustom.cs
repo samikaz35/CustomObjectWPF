@@ -1432,6 +1432,10 @@ public class ToastCustom : Control
     // MeasureCore coerce ensuite par MinWidth/MinHeight et
     // Width/Height explicites du consommateur, comme le
     // natif : un MinWidth explicite continue de gouverner.
+    // Les marges, elles, sont neutralisées par ApplyPosition
+    // (marge effective 0 tant que fermé) : MeasureCore les
+    // ajoute après MeasureOverride, un (0,0) ici ne suffit
+    // pas — c'était le 32x32 du triage round 5.
     /// <inheritdoc/>
     protected override Size MeasureOverride(Size availableSize)
         => IsOpen ? base.MeasureOverride(availableSize) : new Size(0, 0);
@@ -1440,6 +1444,9 @@ public class ToastCustom : Control
     {
         if (newValue)
         {
+            // Restaure la marge de coin effective (0 tant que
+            // fermé, voir ApplyPosition — VIE-14).
+            ApplyPosition();
             StartTimer();
             UpdateProgressFill(1.0);
             // Ouvert avec un hôte : on commence à le suivre (P24).
@@ -1450,6 +1457,9 @@ public class ToastCustom : Control
         }
         else
         {
+            // Marge effective à 0 dès la fermeture : le toast
+            // fermé ne réserve plus ses marges (VIE-14).
+            ApplyPosition();
             StopTimer();
             // Fermé : on arrête de suivre l'hôte et on rend sa
             // transformation (le toast reprend sa place normale).
@@ -1621,6 +1631,21 @@ public class ToastCustom : Control
         Thickness marge = Position is ToastPosition.BottomLeft or ToastPosition.BottomRight
             ? new Thickness(_margeBase.Left, _margeBase.Top, _margeBase.Right, _margeBase.Bottom + decalage)
             : new Thickness(_margeBase.Left, _margeBase.Top + decalage, _margeBase.Right, _margeBase.Bottom);
+
+        // Fermé = aucune place, marges comprises (VIE-14,
+        // triage round 5 : « Toast fermé réserve 32x32 »).
+        // MeasureOverride fermé rend (0,0), mais MeasureCore
+        // ajoute ensuite la Margin au DesiredSize : la marge
+        // de coin posée ici (16 par défaut) réservait 32x32
+        // dans un StackPanel alors que le contenu mesurait 0.
+        // La marge EFFECTIVE vaut donc 0 tant que le toast
+        // est fermé ; _margeBase (marge consommateur adoptée
+        // ou défaut 16) est conservée et repose à
+        // l'ouverture par le ApplyPosition de la transition.
+        // Un MinWidth/Width explicite du consommateur
+        // continue de gouverner via la coercition MeasureCore
+        // (parité native, voir MeasureOverride).
+        if (!IsOpen) marge = new Thickness(0);
 
         // Alignements : ne réécrire que si le consommateur n'a
         // pas posé les siens depuis notre dernière pose.

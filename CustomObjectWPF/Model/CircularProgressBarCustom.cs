@@ -978,6 +978,11 @@ public class CircularProgressBarCustom : Control
     // aucune horloge ne survit à la sortie du mode, au
     // déchargement ou au masquage.
     private bool _spinActif;
+    // Vrai quand le RotateTransform de l'arc a été créé ici
+    // (round 5, TPL-04) : StopSpin ne retire que celui-là — un
+    // transform posé par un template consommateur garde sa
+    // valeur de base, seule l'horloge est retirée.
+    private bool _spinTransformCreeParCode;
 
     private void RefreshSpin()
     {
@@ -993,12 +998,14 @@ public class CircularProgressBarCustom : Control
         if (_fillPath.RenderTransform is RotateTransform existante && !existante.IsFrozen)
         {
             rotate = existante;
+            _spinTransformCreeParCode = false;
         }
         else
         {
             rotate = new RotateTransform();
             _fillPath.RenderTransform = rotate;
             _fillPath.RenderTransformOrigin = new Point(0.5, 0.5);
+            _spinTransformCreeParCode = true;
         }
         var anim = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1))
         {
@@ -1008,14 +1015,24 @@ public class CircularProgressBarCustom : Control
         _spinActif = true;
     }
 
-    // Arrête le spinner : l'animation est retirée, l'angle
-    // retombe à sa valeur de base (0 pour la rotation créée
-    // en code) et l'arc déterminé repart de StartAngle.
+    // Arrête le spinner (arrêt propre, round 5 TPL-04) :
+    // l'horloge est retirée et le transform créé en code est
+    // retiré aussi — même arrêt que
+    // ProgressBarCustom.StopIndeterminateAnimation (RA5.8).
+    // Avant, le RotateTransform résiduel (angle retombé à 0)
+    // restait posé : visuellement arrêté, mais pas un arrêt
+    // propre (et TPL-04 le constatait). Un transform posé par
+    // un template consommateur n'est pas retiré : son angle
+    // retombe à sa valeur de base. L'arc déterminé repart de
+    // StartAngle (RefreshRing).
     private void StopSpin()
     {
         _spinActif = false;
         if (_fillPath?.RenderTransform is RotateTransform rotate && !rotate.IsFrozen)
             rotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        if (_spinTransformCreeParCode && _fillPath != null)
+            _fillPath.RenderTransform = null;
+        _spinTransformCreeParCode = false;
     }
 
     #endregion

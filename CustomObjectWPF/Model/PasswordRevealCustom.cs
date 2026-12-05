@@ -1035,8 +1035,10 @@ public class PasswordRevealCustom : Control
     /// dans les champs internes (leurs API n'acceptent qu'une
     /// string), TextBox.Text pendant la révélation (c'est le
     /// principe du mode visible ; effacé au masquage), le calcul
-    /// de force et le match CustomRegex (bornés à 100 000
-    /// caractères). Aucune n'est journalisée.
+    /// de force (balayée sur 100 000 caractères au plus) et le
+    /// match CustomRegex (plafond texte 1 000 000, pose au-delà
+    /// de 65 536 tronquée au stockage et invalide — voir
+    /// CustomRegex). Aucune n'est journalisée.
     /// Patron MVVM : un attached behavior côté app qui écoute
     /// PasswordChanged et pousse SecurePassword (ou Password)
     /// dans le ViewModel — la librairie n'impose aucun helper
@@ -1618,9 +1620,12 @@ public class PasswordRevealCustom : Control
     /// vérifier la présence séparément. La saisie n'est jamais
     /// bloquée. Plafonds de sécurité (v59, lot 2C) : un pattern de
     /// plus de 4096 caractères est invalide sans compilation
-    /// (IsRegexValid faux, RegexError explique) et un mot de passe
-    /// de plus de 100 000 caractères est invalide sans lancer le
-    /// regex.
+    /// (IsRegexValid faux, RegexError explique), un mot de passe
+    /// de plus de 1 000 000 de caractères est invalide sans
+    /// lancer le regex, et une pose de plus de 65 536 caractères
+    /// (plafond SecureString : le stockage est tronqué là où le
+    /// PasswordBox natif lèverait) est invalide sans lancer le
+    /// regex sur le préfixe tronqué (SEC-36).
     /// </summary>
     public static readonly DependencyProperty CustomRegexProperty =
         DependencyProperty.Register(

@@ -292,7 +292,10 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
         "Pattern de 100000 caractères : invalide proprement (Masque invalide / RegexError " +
         "explicite), sans compilation. Pattern de 4096 caractères : fonctionne. Texte de " +
         "1000001 caractères qui matcherait : invalide sans lancer le regex ; 1000000 : " +
-        "valide (plafond texte 1M, contrat SEC-15 du 2026-12-04). Champ vide avec masque : " +
+        "valide (plafond texte 1M, contrat SEC-15 du 2026-12-04) — TextBox seulement : pour " +
+        "les mots de passe, le stockage SecureString plafonne à 65 536 (SEC-36) : 65 536 " +
+        "valide, 65 537 et 1 000 000 invalides (pose tronquée, regex jamais lancé sur le " +
+        "préfixe), 1 000 001 invalide (longueur brute au-delà de 1M). Champ vide avec masque : " +
         "valide (sémantique documentée, inchangée). " +
         "Pattern catastrophique : toujours borné par le timeout de 100 ms.";
 
@@ -365,10 +368,25 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
         await ctx.PomperAsync();
         Exiger(!pwd.IsValid && pwd.IsRegexValid,
             "PasswordBox mot de passe de 1000001 caractères : attendu invalide, pattern valide (plafond 1M)");
+        // Réaligné round 5 : SEC-20 attendait « 1M valide », écrit
+        // avant le plafond SecureString. Le contrat tranché par
+        // l'audit (SEC-36) : une pose tronquée (> 65 536) est
+        // invalide sans lancer le regex sur le préfixe — IsValid
+        // décrit le mot de passe détenu, pas la valeur posée
+        // perdue. La frontière valide des mots de passe est
+        // donc 65 536 ; 1M reste la borne de longueur brute.
         pwd.Password = new string('a', 1_000_000);
         await ctx.PomperAsync();
+        Exiger(!pwd.IsValid && pwd.IsRegexValid,
+            "PasswordBox mot de passe de 1000000 caractères : attendu invalide (pose tronquée > 65536, SEC-36)");
+        pwd.Password = new string('a', 65536);
+        await ctx.PomperAsync();
         Exiger(pwd.IsValid && pwd.IsRegexValid,
-            "PasswordBox mot de passe de 1000000 caractères : attendu valide (frontière 1M)");
+            "PasswordBox mot de passe de 65536 caractères : attendu valide (frontière stockage SecureString)");
+        pwd.Password = new string('a', 65537);
+        await ctx.PomperAsync();
+        Exiger(!pwd.IsValid && pwd.IsRegexValid,
+            "PasswordBox mot de passe de 65537 caractères : attendu invalide (premier caractère tronqué)");
         pwd.Password = string.Empty;
         await ctx.PomperAsync();
         Exiger(pwd.IsValid, "PasswordBox mot de passe vide : invalide, attendu valide (vide = valide)");
@@ -387,8 +405,16 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
             "PasswordReveal mot de passe de 1000001 caractères : attendu invalide, pattern valide (plafond 1M)");
         reveal.Password = new string('a', 1_000_000);
         await ctx.PomperAsync();
+        Exiger(!reveal.IsValid && reveal.IsRegexValid,
+            "PasswordReveal mot de passe de 1000000 caractères : attendu invalide (pose tronquée > 65536, SEC-36)");
+        reveal.Password = new string('a', 65536);
+        await ctx.PomperAsync();
         Exiger(reveal.IsValid && reveal.IsRegexValid,
-            "PasswordReveal mot de passe de 1000000 caractères : attendu valide (frontière 1M)");
+            "PasswordReveal mot de passe de 65536 caractères : attendu valide (frontière stockage SecureString)");
+        reveal.Password = new string('a', 65537);
+        await ctx.PomperAsync();
+        Exiger(!reveal.IsValid && reveal.IsRegexValid,
+            "PasswordReveal mot de passe de 65537 caractères : attendu invalide (premier caractère tronqué)");
         reveal.CustomRegex = null;
         reveal.Password = new string('a', 200000);
         await ctx.PomperAsync();
