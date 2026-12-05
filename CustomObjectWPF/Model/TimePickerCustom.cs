@@ -137,12 +137,15 @@ public class TimePickerCustom : Control
 
     /// <summary>
     /// L'heure choisie (null = rien). Bindable dans les deux sens.
-    /// Heure du jour, dans [00:00, 24:00) : une saisie tapée hors
-    /// journée est rejetée (voir TryParseTime). Une valeur hors
-    /// journée posée en code ou par Binding n'est pas réécrite,
-    /// mais l'affichage la ramène dans la journée (modulo 24 h :
-    /// 25 h s'affiche 01:00, TimeSpan.MaxValue ne plante plus,
-    /// v57 C10/C11b).
+    /// Heure du jour, toujours dans [00:00, 24:00) : une saisie
+    /// tapée hors journée est rejetée (voir TryParseTime), et
+    /// une valeur hors journée posée en code ou par Binding est
+    /// coercée modulo 24 h (25:30 devient 01:30, -1 h devient
+    /// 23:00, 24:00 devient 00:00, TimeSpan.MaxValue devient
+    /// son heure du jour). Décision de Samuel du 2026-12-04 :
+    /// la valeur elle-même est coercée, pas seulement
+    /// l'affichage (remplace le contrat v57 C10/C11b « valeur
+    /// jamais réécrite »).
     /// </summary>
     public static readonly DependencyProperty SelectedTimeProperty =
         DependencyProperty.Register(
@@ -152,7 +155,20 @@ public class TimePickerCustom : Control
             new FrameworkPropertyMetadata(
                 null,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnSelectedTimeChanged));
+                OnSelectedTimeChanged,
+                CoerceSelectedTime));
+
+    // Coercition [00:00, 24:00) : null reste null, toute durée
+    // est ramenée dans la journée modulo 24 h (DansJournee,
+    // arithmétique en ticks : aucun débordement sur
+    // TimeSpan.MinValue/MaxValue). Une pose déjà dans la
+    // journée passe telle quelle (même valeur, aucun événement
+    // parasite).
+    private static object? CoerceSelectedTime(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is not TimeSpan valeur) return baseValue;
+        return EstDansJournee(valeur) ? valeur : DansJournee(valeur);
+    }
 
     /// <summary>
     /// Format d'affichage de l'heure dans le champ (et format
@@ -939,10 +955,10 @@ public class TimePickerCustom : Control
     /// <summary>
     /// Ramène une durée dans la journée, modulo 24 h (25 h -> 01:00,
     /// -5 h -> 19:00, TimeSpan.MaxValue -> son heure du jour).
-    /// Sert à l'affichage et aux pas des flèches : SelectedTime
-    /// lui-même n'est pas réécrit, seul le rendu est borné
-    /// (v57, C10/C11b). Arithmétique en ticks (long) : aucun
-    /// débordement, même sur TimeSpan.MinValue/MaxValue.
+    /// Sert à la coercition de SelectedTime (CoerceSelectedTime),
+    /// à l'affichage et aux pas des flèches. Arithmétique en
+    /// ticks (long) : aucun débordement, même sur
+    /// TimeSpan.MinValue/MaxValue.
     /// </summary>
     private static TimeSpan DansJournee(TimeSpan valeur)
     {

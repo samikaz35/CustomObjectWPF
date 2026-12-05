@@ -571,3 +571,13 @@ En attente round 4 : gains perf mesurés, badges
 d'item runtime, VIE-01 diagnostic d'index,
 décision TimePicker (coercition ou contrat C10),
 Slider NaN (défaut parité), MC1000.
+
+ADDENDUM — Décision TimePicker (Samuel, 2026-12-04
+21 h 51) : SelectedTime est coercé dans
+[00:00, 24:00) modulo 24 h (CoerceSelectedTime) —
+remplace le contrat v57 C10/C11b « valeur jamais
+réécrite ». 24:00 → 00:00, -1 h → 23:00, 25:30 →
+01:30, MaxValue/MinValue → leur heure du jour ;
+null reste null ; une pose déjà dans la journée
+passe telle quelle. HORM-07 et VAL-12 alignés
+(valeur coercée + affichage prouvés).

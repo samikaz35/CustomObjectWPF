@@ -637,8 +637,8 @@ public sealed class HormDatesExtremes : ScenarioBase
         "Bornes du calendrier : DateTime.MinValue (0001-01-01) et MaxValue (9999-12-31) posés et relus, " +
         "29 février des années bissextiles limites (2000 oui, 1900 non, 2024 oui), 31 décembre + 1 jour par " +
         "le pas, TimePicker à 23:59:59 puis pas qui traverse minuit, poses hors bornes (TimeSpan négatif, " +
-        "24:00) : contrat v57 C10/C11b tranché au round 4 — la valeur posée en code est conservée telle " +
-        "quelle (jamais réécrite), seul l'affichage est ramené dans la journée (modulo 24 h), sans crash. " +
+        "24:00) : décision de Samuel du 2026-12-04 — la valeur est coercée dans [00:00, 24:00) " +
+        "(modulo 24 h : 24:00 → 00:00, -1 h → 23:00, 25:30 → 01:30), sans crash. " +
         "Aucune pose ne doit lever ni produire une date incohérente.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
     public override long SeuilLentMs => 10000;
@@ -687,28 +687,28 @@ public sealed class HormDatesExtremes : ScenarioBase
         ctx.VerifierEgal(new TimeSpan(23, 59, 59), heure.SelectedTime ?? TimeSpan.Zero,
             $"Heure après ouverture/fermeture sans choix : {heure.SelectedTime}, attendu 23:59:59 intact");
 
-        // Poses hors bornes (round 4) : contrat documenté v57
-        // C10/C11b — SelectedTime posé en code n'est PAS réécrit,
-        // seul l'affichage est ramené dans la journée (modulo
-        // 24 h, DansJournee). On prouve les deux moitiés du
-        // contrat : valeur conservée à l'identique, affichage
-        // modulo juste, aucun crash.
-        foreach ((TimeSpan t, string affichage) in new[]
+        // Poses hors bornes : décision de Samuel du
+        // 2026-12-04 — SelectedTime est coercé dans
+        // [00:00, 24:00) modulo 24 h (remplace le contrat
+        // v57 C10/C11b « valeur jamais réécrite »). On
+        // prouve la valeur coercée ET l'affichage, sans
+        // crash.
+        foreach ((TimeSpan t, TimeSpan attendu, string affichage) in new[]
         {
-            (TimeSpan.FromHours(24), "00:00"),
-            (TimeSpan.FromHours(-1), "23:00"),
-            (TimeSpan.FromDays(3), "00:00"),
-            (TimeSpan.FromHours(25) + TimeSpan.FromMinutes(30), "01:30"),
+            (TimeSpan.FromHours(24), TimeSpan.Zero, "00:00"),
+            (TimeSpan.FromHours(-1), new TimeSpan(23, 0, 0), "23:00"),
+            (TimeSpan.FromDays(3), TimeSpan.Zero, "00:00"),
+            (TimeSpan.FromHours(25) + TimeSpan.FromMinutes(30), new TimeSpan(1, 30, 0), "01:30"),
         })
         {
             heure.SelectedTime = t;
             await ctx.PomperAsync();
             string texte = HormAide.TexteChamp(heure);
             ctx.Journal($"Heure hors bornes {t} → relue {heure.SelectedTime}, affichée « {texte} »");
-            ctx.VerifierEgal(t, heure.SelectedTime ?? TimeSpan.Zero,
-                $"Heure {t} : valeur réécrite à {heure.SelectedTime} (contrat C10/C11b : conservée)");
+            ctx.VerifierEgal(attendu, heure.SelectedTime ?? TimeSpan.Zero,
+                $"Heure {t} : valeur relue {heure.SelectedTime}, attendu coercée {attendu}");
             ctx.Verifier(texte.Contains(affichage),
-                $"Heure {t} : affichage « {texte} », attendu modulo 24 h « {affichage} »");
+                $"Heure {t} : affichage « {texte} », attendu « {affichage} »");
         }
     }
 }

@@ -2063,12 +2063,12 @@ public sealed class ValTimePickerExtremes : ScenarioBase
 {
     public override string Id => "VAL-12";
     public override string Groupe => "Valeurs extrêmes";
-    public override string Titre => "TimePicker : poses hors journée (affichage modulo), rejets au commit, pas extrêmes";
+    public override string Titre => "TimePicker : poses hors journée (valeur coercée modulo), rejets au commit, pas extrêmes";
     public override string Controle => "TimePickerCustom";
     public override string Description =>
         "SelectedTime 24:00/25:30/-1h/48:15 et TimeSpan.MaxValue/MinValue posés en code : " +
-        "la propriété garde la valeur posée, l'affichage montre l'heure du jour modulo 24 h " +
-        "sans planter (v57, C14). Saisies « 23:60 », « 24:00 », « 25:00 », « -01:00 », " +
+        "la valeur est coercée dans [00:00, 24:00) modulo 24 h (décision de Samuel du " +
+        "2026-12-04, remplace le contrat v57 C10/C11b), sans planter. Saisies « 23:60 », « 24:00 », « 25:00 », « -01:00 », " +
         "« 1.14:30 » rejetées au commit ; « 14h30 », « 9h05 », « 14h » acceptées (C10/C11b). " +
         "MinuteStep 0/-15/90/int.MaxValue et MillisecondStep aux flèches, TimeFormat invalide.";
 
@@ -2090,25 +2090,25 @@ public sealed class ValTimePickerExtremes : ScenarioBase
         await ctx.PomperAsync();
         Exiger(boite!.Text == "14:30", $"SelectedTime=14:30 : champ relu « {boite.Text} », attendu « 14:30 »");
 
-        // Poses en code hors journée (v57, C14) : la propriété garde
-        // la valeur posée (pas de normalisation silencieuse), le
-        // champ affiche l'heure du jour modulo 24 h.
-        (TimeSpan Pose, string Affiche)[] posesHorsJournee =
+        // Poses en code hors journée : la valeur est coercée
+        // dans [00:00, 24:00) modulo 24 h (décision de Samuel
+        // du 2026-12-04) et le champ affiche l'heure coercée.
+        (TimeSpan Pose, TimeSpan Coercee, string Affiche)[] posesHorsJournee =
         {
-            (TimeSpan.FromHours(24), "00:00"),
-            (new TimeSpan(25, 30, 0), "01:30"),
-            (TimeSpan.FromHours(-1), "23:00"),
-            (new TimeSpan(48, 15, 0), "00:15"),
+            (TimeSpan.FromHours(24), TimeSpan.Zero, "00:00"),
+            (new TimeSpan(25, 30, 0), new TimeSpan(1, 30, 0), "01:30"),
+            (TimeSpan.FromHours(-1), new TimeSpan(23, 0, 0), "23:00"),
+            (new TimeSpan(48, 15, 0), new TimeSpan(0, 15, 0), "00:15"),
         };
-        foreach ((TimeSpan pose, string afficheAttendu) in posesHorsJournee)
+        foreach ((TimeSpan pose, TimeSpan coercee, string afficheAttendu) in posesHorsJournee)
         {
             tp.SelectedTime = pose;
             await ctx.PomperAsync();
             ctx.Journal($"SelectedTime posé {pose} → relu {tp.SelectedTime}, affiché « {boite.Text} »");
-            Exiger(tp.SelectedTime == pose,
-                $"SelectedTime={pose} : relu {tp.SelectedTime}, attendu la valeur posée telle quelle (propriété non normalisée)");
+            Exiger(tp.SelectedTime == coercee,
+                $"SelectedTime={pose} : relu {tp.SelectedTime}, attendu la valeur coercée {coercee}");
             Exiger(boite.Text == afficheAttendu,
-                $"SelectedTime={pose} : champ relu « {boite.Text} », attendu affichage modulo « {afficheAttendu} »");
+                $"SelectedTime={pose} : champ relu « {boite.Text} », attendu « {afficheAttendu} »");
         }
 
         foreach (TimeSpan pose in new[] { TimeSpan.MaxValue, TimeSpan.MinValue })
@@ -2120,8 +2120,8 @@ public sealed class ValTimePickerExtremes : ScenarioBase
                 long ticksJour = ((pose.Ticks % TimeSpan.TicksPerDay) + TimeSpan.TicksPerDay) % TimeSpan.TicksPerDay;
                 string attenduModulo = TimeSpan.FromTicks(ticksJour).ToString("hh\\:mm", CultureInfo.InvariantCulture);
                 ctx.Journal($"SelectedTime={pose} : survécu, champ « {boite.Text} » (modulo attendu « {attenduModulo} »)");
-                Exiger(tp.SelectedTime == pose,
-                    $"SelectedTime={pose} : relu {tp.SelectedTime}, attendu la valeur posée");
+                Exiger(tp.SelectedTime == TimeSpan.FromTicks(ticksJour),
+                    $"SelectedTime={pose} : relu {tp.SelectedTime}, attendu la valeur coercée {TimeSpan.FromTicks(ticksJour)}");
                 Exiger(boite.Text == attenduModulo,
                     $"SelectedTime={pose} : champ relu « {boite.Text} », attendu modulo « {attenduModulo} » sans crash");
             }
