@@ -44,6 +44,7 @@ public sealed class MainViewModel : ViewModelBase
     private bool _inclureDangereux;
     private bool _executionEnCours;
     private string _journalTexte = "";
+    private bool _rafraichissementVuePlanifie;
 
     public MainViewModel(JournalService journal, DialogueService dialogue)
     {
@@ -69,7 +70,7 @@ public sealed class MainViewModel : ViewModelBase
         Groupes = groupes;
 
         foreach (var s in RegistreScenarios.Tous)
-            s.EtatChange += () => _dispatcher.BeginInvoke(() => _vue.View.Refresh());
+            s.EtatChange += PlanifierRafraichissementVue;
 
         _runner.ScenarioDemarre += SurScenarioDemarre;
         _runner.Progression += SurProgression;
@@ -339,6 +340,23 @@ public sealed class MainViewModel : ViewModelBase
         string id = ScenarioSelectionne?.Id ?? "…";
         string prog = _progressionScenario.Length > 0 ? $" · {_progressionScenario}" : "";
         TitreFenetre = $"StressTest — {_faitsRun}/{_totalRun} · {id} · {_chronoScenario.Elapsed:mm\\:ss}{prog}";
+    }
+
+    // Rafraîchissement de la vue coalescé : une tempête
+    // d'exceptions Dispatcher (gel L5F-04) levait EtatChange à
+    // chaque exception et empilait des centaines de Refresh
+    // (reconstruction de la vue groupée + layout de la liste)
+    // qui nourrissaient la boucle de layout. Un seul Refresh
+    // en file à la fois suffit : il relit l'état courant.
+    private void PlanifierRafraichissementVue()
+    {
+        if (_rafraichissementVuePlanifie) return;
+        _rafraichissementVuePlanifie = true;
+        _dispatcher.BeginInvoke(() =>
+        {
+            _rafraichissementVuePlanifie = false;
+            _vue.View.Refresh();
+        });
     }
 
     // ----- Mode automatique -----

@@ -50,6 +50,8 @@ public partial class App : Application
     private const int MaxExceptionsNonGerees = 5;
     private int _exceptionsNonGerees;
     private bool _arretDemande;
+    private string? _signatureDerniereException;
+    private int _repetitionsDerniereException;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -85,6 +87,33 @@ public partial class App : Application
         _exceptionsNonGerees++;
         string scenario = Journal.ScenarioEnCours ?? "(aucun scénario en cours)";
         var vm = (Current.MainWindow as MainWindow)?.ViewModel;
+
+        // Tempête d'exceptions identiques (gel L5F-04 : la même
+        // InvalidOperationException Dispatcher toutes les ~110 ms) :
+        // journaliser la pile complète et re-notifier le scénario à
+        // chaque occurrence fait travailler le harnais (écriture
+        // fichier, miroir écran, Refresh de la liste) pendant que le
+        // Dispatcher est suspendu, ce qui nourrit la boucle de
+        // layout. La première occurrence est journalisée en entier ;
+        // les répétitions sont comptées et résumées périodiquement
+        // (fichier seul, sans toucher à l'écran).
+        string signature = $"{e.Exception.GetType().FullName}|{e.Exception.Message}|{scenario}";
+        if (signature == _signatureDerniereException)
+        {
+            _repetitionsDerniereException++;
+            e.Handled = true;
+            if (_repetitionsDerniereException % 50 == 0)
+                Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] … {_repetitionsDerniereException} répétitions de la même exception Dispatcher pendant {scenario} (comptées, piles non réécrites).");
+            DemanderArretSiTropDeCrashs(vm);
+            return;
+        }
+        if (_repetitionsDerniereException > 0)
+        {
+            Journal.Journaliser($"… {_repetitionsDerniereException} répétition(s) de l'exception Dispatcher précédente (comptées, piles non réécrites).");
+            _repetitionsDerniereException = 0;
+        }
+        _signatureDerniereException = signature;
+
         if (vm != null)
         {
             Journal.Journaliser($"💥 Exception non gérée (Dispatcher) pendant {scenario} : {e.Exception.GetType().FullName} — {e.Exception.Message}");
@@ -100,9 +129,16 @@ public partial class App : Application
         // seul run ; le crash est le constat, jamais avalé en silence.
         e.Handled = true;
 
+        DemanderArretSiTropDeCrashs(vm);
+    }
+
+    private void DemanderArretSiTropDeCrashs(StressTest.ViewModels.MainViewModel? vm)
+    {
         if (_exceptionsNonGerees > MaxExceptionsNonGerees && !_arretDemande)
         {
             _arretDemande = true;
+            if (_repetitionsDerniereException > 0)
+                Journal.Journaliser($"… {_repetitionsDerniereException} répétition(s) de la même exception Dispatcher (comptées, piles non réécrites).");
             Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] ⛔ Plus de {MaxExceptionsNonGerees} exceptions non gérées : arrêt propre du run (le journal fichier contient tout).");
             if (ModeAuto)
                 Shutdown(1);
