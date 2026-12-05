@@ -1153,6 +1153,12 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     private Popup? _popup;
     private Controls.ListBox? _listBox;
+
+    // Accessibilité (UIA, balayage anomalies latentes
+    // 2026-12-05) : la liste de suggestions, exposée
+    // comme enfant UIA du champ quand elle est ouverte
+    // (elle vit dans un Popup, hors de l'arbre visuel).
+    internal UIElement? PartieListeSuggestionsUIA => _listBox;
     private Border? _glowBorder;
 
     // Pastille badge (nouveau v38) : créée une seule fois dans
@@ -2361,10 +2367,21 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 /// valeurs posées par AutomationProperties, lues
 /// directement.
 /// </summary>
-public class AutoCompleteBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandCollapseProvider
+public class AutoCompleteBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandCollapseProvider, IValueProvider
 {
     /// <summary>Crée le peer pour le contrôle donné.</summary>
     public AutoCompleteBoxCustomAutomationPeer(AutoCompleteBoxCustom owner) : base(owner) { }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
 
     // Motif ExpandCollapse (audit v59, équipe A) : le peer
     // héritait seulement Value/Text du TextBox — un client
@@ -2376,6 +2393,12 @@ public class AutoCompleteBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpan
     public override object? GetPattern(PatternInterface patternInterface)
     {
         if (patternInterface == PatternInterface.ExpandCollapse) return this;
+        // Motif Value gardé (balayage anomalies latentes
+        // 2026-12-05) : le SetValue de base pose par le
+        // setter CLR Text et détruit un Binding sur Text —
+        // voir FournisseurValeurTexteGarde.
+        if (patternInterface == PatternInterface.Value)
+            return FournisseurValeur();
         // Motif Scroll gardé (audit UIA, équipe B) : voir
         // FournisseurScrollGarde (NaN de SetScrollPercent).
         if (patternInterface == PatternInterface.Scroll)
@@ -2404,8 +2427,20 @@ public class AutoCompleteBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpan
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
-        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
+        List<AutomationPeer> enfants;
+        try { enfants = base.GetChildrenCore(); }
+        catch { enfants = UiaHelper.CollecterPeersVisuels(Owner); }
+        // Liste de suggestions ouverte (balayage anomalies
+        // latentes 2026-12-05, famille « enfants UIA
+        // manquants ») : la liste vit dans un Popup, hors de
+        // l'arbre visuel du champ — la marche de base ne
+        // l'atteignait jamais, donc ni ses items ni son
+        // motif Selection n'existaient pour un lecteur
+        // d'écran (précédent ComboBoxCustom : la liste
+        // ouverte est enfant du peer).
+        if (Owner is AutoCompleteBoxCustom champ && champ.IsDropDownOpen)
+            UiaHelper.AjouterEnfantGarde(enfants, champ.PartieListeSuggestionsUIA);
+        return enfants;
     }
 
     /// <inheritdoc/>
@@ -2417,16 +2452,45 @@ public class AutoCompleteBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpan
     /// <inheritdoc/>
     public void Expand()
     {
+        // Désactivé = ElementNotEnabledException (balayage
+        // anomalies latentes 2026-12-05) : Expand posait
+        // IsDropDownOpen sans garde et ouvrait la liste
+        // d'un champ désactivé — contrat des autres peers
+        // ExpandCollapse de la librairie (ComboBox,
+        // ColorPicker, DatePicker, TimePicker).
         if (Owner is AutoCompleteBoxCustom champ)
+        {
+            if (!champ.IsEnabled) throw new ElementNotEnabledException();
             champ.SetCurrentValue(AutoCompleteBoxCustom.IsDropDownOpenProperty, true);
+        }
     }
 
     /// <inheritdoc/>
     public void Collapse()
     {
         if (Owner is AutoCompleteBoxCustom champ)
+        {
+            if (!champ.IsEnabled) throw new ElementNotEnabledException();
             champ.SetCurrentValue(AutoCompleteBoxCustom.IsDropDownOpenProperty, false);
+        }
     }
+
+
+    // IValueProvider ré-implémenté (balayage anomalies
+    // latentes 2026-12-05) : l'implémentation explicite de
+    // TextBoxAutomationPeer pose par le setter CLR Text —
+    // un cast direct du peer en IValueProvider (chemin des
+    // harnais de test) détruisait donc encore un Binding,
+    // même avec GetPattern gardé. Délégation au
+    // fournisseur gardé (SetCurrentValue).
+    string IValueProvider.Value => FournisseurValeur().Value;
+
+    bool IValueProvider.IsReadOnly => FournisseurValeur().IsReadOnly;
+
+    void IValueProvider.SetValue(string value) => FournisseurValeur().SetValue(value);
+
+    private FournisseurValeurTexteGarde FournisseurValeur()
+        => new((Controls.TextBox)Owner);
 
     /// <inheritdoc/>
     protected override string GetNameCore()

@@ -1154,3 +1154,17 @@ Preuves : build solution 0 erreur, vérificateur VERT,
 console 298/298 (extraire.py régénéré). Rapports
 StressTest/MesFilms régénérés (268 scénarios).
 Pré-NuGet NON régénéré (décision Samuel).
+
+Addendum 2026-12-05 (anomalies — appui fort, mandat Samuel) :
+- UIA-08 : exactement 1 TextChanged UIA par pose sur les 4 chemins (frappe, bascule aperçu, pose Document, pose Text) ; bascule pendant édition de bloc et pose Document même texte/formatage différent corrigées. Changement de comportement : TextChanged CLR part aussi sur pose Document même texte (cohérent formatage-seul).
+- UIA-11/TPL-05 : cache de peers par référence en valeurs faibles + purge (les items hostiles n'étaient plus libérés sous churn).
+- TPL-02/04 : horloges spinner suivies (plus d'horloge orpheline à l'échange de RenderTransform, transform consommateur restauré, spinner Button en pause hors écran).
+- VIE-14 : Margin=0 explicite fermé adoptée ; Binding Margin survit (poses en SetCurrentValue) ; contrat documenté (README + résumés XML).
+- MAX-04 : différentiel de référence >6 000 cas (charges HORM-14), 0 divergence parseur.
+- MAX-07 : comptage après collecte→pompe→collecte (finalizers).
+- Balayage latent : GetAccessKeyCore gardé (37/37 peers), GetLabeledByCore gardé (33 peers), cores hérités ItemAutomationPeer gardés, ScrollItem gardé, Scroll délégué enveloppé (ParamName), CreatePeerForElement gardé, marche visuelle gardée (Numeric/Pagination/Slider), Expand désactivé lève ElementNotEnabled (Search/AutoComplete).
+- SetValue UIA : TextBox/SearchBox/AutoComplete/Slider ne détruisent plus les bindings TwoWay (fournisseurs gardés SetCurrentValue ; les peers natifs finissent sur le setter CLR). Filet UIA-16.
+- Enfants UIA : listes de suggestions Search/AutoComplete exposées quand ouvertes ; EventsSource du bouton ComboBox. Filet UIA-17.
+- Noms UIA : ± NumericUpDown, curseurs RVB ColorPicker, pastilles RangeSlider (clés), Parcourir FilePicker, boutons de champ ComboBox/ColorPicker, rafraîchissement langue (71 clés ×4). Filet UIA-18.
+- VIE-01 : rétention PopupControlService prouvée par sources (info-bulle en attente/courante mono-emplacement, ShowDuration ~24,8 jours) et neutralisée dans le filet (ToolTipService désactivé sur la Zone et chaque élément des pages) ; morte au run du 2026-12-05 (souris hors fenêtre) — la racine de ce run reste un résidu conteneurs/racine/bascule ; bissection renforcée (variante conteneurs + thème) nommera la famille au prochain run.
+- Scénarios : 272 (UIA-15..18 ajoutés). Console 299/299. Vérificateur VERT.

@@ -1308,6 +1308,36 @@ public class ColorPickerCustom : Control
         if (_labelR != null) _labelR.Text = TexteLangue("ColorPicker_Channel_Red", "R");
         if (_labelV != null) _labelV.Text = TexteLangue("ColorPicker_Channel_Green", "G");
         if (_labelB != null) _labelB.Text = TexteLangue("ColorPicker_Channel_Blue", "B");
+        // Noms UIA des curseurs de canal (balayage anomalies
+        // latentes 2026-12-05, famille « noms UIA vides ») :
+        // les lettres R/V/B sont des TextBlock voisins, pas
+        // des étiquettes — les curseurs s'annonçaient sans
+        // nom, impossibles à distinguer au lecteur d'écran.
+        UiaHelper.PoserNomLocaliseUia(_sliderR, "ColorPicker_SliderRed", "Red channel",
+            TexteLangue("ColorPicker_SliderRed", "Red channel"));
+        UiaHelper.PoserNomLocaliseUia(_sliderV, "ColorPicker_SliderGreen", "Green channel",
+            TexteLangue("ColorPicker_SliderGreen", "Green channel"));
+        UiaHelper.PoserNomLocaliseUia(_sliderB, "ColorPicker_SliderBlue", "Blue channel",
+            TexteLangue("ColorPicker_SliderBlue", "Blue channel"));
+        NommerBoutonChampUIA();
+    }
+
+    // Nom du bouton du champ focalisé (balayage anomalies
+    // latentes 2026-12-05, famille « noms UIA vides ») :
+    // TransmettreNomUia ne transmet que le Name posé sur
+    // le ColorPicker — sans Name, le bouton (arrêt Tab,
+    // contenu Grid sans texte) s'annonçait « bouton »
+    // anonyme. Repli localisé « Choisir une couleur ».
+    // SetCurrentValue par-dessus le Binding (même patron
+    // que NommerBoutonEnTete de l'Expander) ; re-nommé au
+    // changement de Name et de langue.
+    private void NommerBoutonChampUIA()
+    {
+        if (_fieldButton == null) return;
+        string nom = AutomationProperties.GetName(this);
+        if (string.IsNullOrEmpty(nom))
+            nom = TexteLangue("ColorPicker_FieldButton", "Choose a color");
+        _fieldButton.SetCurrentValue(AutomationProperties.NameProperty, nom);
     }
 
     #endregion
@@ -1832,6 +1862,7 @@ public class ColorPickerCustom : Control
     {
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) RefreshLangueUi();
+        if (e.Property == AutomationProperties.NameProperty) NommerBoutonChampUIA();
         // Se désactiver palette ouverte la referme
         // (re-coercition, parité ComboBox de base).
         if (e.Property == IsEnabledProperty) CoerceValue(IsDropDownOpenProperty);
@@ -2349,6 +2380,33 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
         owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
     }
 
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -2430,12 +2488,13 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
         return enfants;
     }
 
+    // Ajout gardé (balayage anomalies latentes
+    // 2026-12-05) : voir UiaHelper.AjouterEnfantGarde —
+    // une partie de template consommateur dont
+    // OnCreateAutomationPeer lève ne doit pas casser
+    // GetChildrenCore pendant UpdateSubtree.
     private static void AjouterEnfant(List<AutomationPeer> enfants, UIElement? element)
-    {
-        if (element != null
-            && UIElementAutomationPeer.CreatePeerForElement(element) is AutomationPeer peer)
-            enfants.Add(peer);
-    }
+        => UiaHelper.AjouterEnfantGarde(enfants, element);
 
     /// <inheritdoc/>
     protected override bool HasKeyboardFocusCore() => Controle.IsKeyboardFocusWithin;

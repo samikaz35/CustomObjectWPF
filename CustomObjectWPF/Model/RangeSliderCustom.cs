@@ -1366,6 +1366,24 @@ public class RangeSliderCustom : Control
         {
             PositionThumbs();
         }
+
+        if (e.Property == LanguageProperty)
+        {
+            NommerPoucesUIA();
+        }
+    }
+
+    // Noms UIA localisés des pastilles (balayage anomalies
+    // latentes 2026-12-05) : pose initiale et
+    // rafraîchissement au changement de Language, sans
+    // écraser un nom du consommateur (variantes connues,
+    // voir UiaHelper.PoserNomLocaliseUia).
+    private void NommerPoucesUIA()
+    {
+        UiaHelper.PoserNomLocaliseUia(_lowerThumb, "RangeSlider_LowerThumb", "Lower bound",
+            StringTable.Get("RangeSlider_LowerThumb", "Lower bound", null, Language.IetfLanguageTag));
+        UiaHelper.PoserNomLocaliseUia(_upperThumb, "RangeSlider_UpperThumb", "Upper bound",
+            StringTable.Get("RangeSlider_UpperThumb", "Upper bound", null, Language.IetfLanguageTag));
     }
 
     // --- Accessibilité (UIA, v59 durcissement) ---
@@ -1518,8 +1536,6 @@ public class RangeSliderCustom : Control
             // Focusable = true au constructeur).
             _lowerThumb.Focusable = true;
             _lowerThumb.IsTabStop = true;
-            if (string.IsNullOrEmpty(AutomationProperties.GetName(_lowerThumb)))
-                AutomationProperties.SetName(_lowerThumb, "Borne basse");
         }
         if (_upperThumb != null)
         {
@@ -1529,9 +1545,14 @@ public class RangeSliderCustom : Control
             _upperThumb.GotKeyboardFocus += Thumb_GotKeyboardFocus;
             _upperThumb.Focusable = true;
             _upperThumb.IsTabStop = true;
-            if (string.IsNullOrEmpty(AutomationProperties.GetName(_upperThumb)))
-                AutomationProperties.SetName(_upperThumb, "Borne haute");
         }
+        // Noms UIA des pastilles (balayage anomalies
+        // latentes 2026-12-05, famille « noms UIA vides ») :
+        // « Borne basse/haute » en dur, en français, jamais
+        // rafraîchis — noms localisés par la table de
+        // chaînes, posés après GetTemplateChild (piège
+        // UIA-10).
+        NommerPoucesUIA();
         // Le clic est écouté sur la grille entière, pas juste sur
         // la piste de 6 px (RA7.1, même fix que le SliderCustom).
         if (_grid != null) _grid.MouseLeftButtonDown += Track_MouseDown;
@@ -2119,6 +2140,33 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
         _owner = owner;
         _owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
     }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {

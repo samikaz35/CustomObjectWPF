@@ -44,6 +44,32 @@ public sealed class VieNavigation50 : ScenarioBase
         try
         {
             var references = new List<WeakReference<FrameworkElement>>();
+            // Info-bulles désactivées dans la zone (traque VIE-01,
+            // 2026-12-05) : PopupControlService (singleton du
+            // Dispatcher) retient l'élément survolé dans un
+            // emplacement unique — info-bulle en attente
+            // (_pendingToolTip, minuteur InitialShowDelay) puis
+            // courante (_currentToolTip : Owner + Binding.Source +
+            // PlacementTarget vers l'élément). Le retrait de la
+            // page déclenche un Synchronize AbsoluteMove ; si le
+            // point souris ne touche plus rien, OnMouseMove est
+            // sauté et l'attente survit, puis ShowDuration vaut
+            // Int32.MaxValue : aucune expiration ne libère la
+            // page, et le congédiement exige une entrée souris
+            // (déplacement hors zone sûre, clic, Deactivate).
+            // Sources WPF (PopupControlService.cs, MouseDevice.cs,
+            // ToolTipService.cs) : la rétention ne dépend que de
+            // la position de la souris — nondéterminisme que le
+            // filet ne doit pas mesurer. ToolTipService.IsEnabled
+            // à faux sur chaque élément (FindToolTipOwner refuse
+            // l'élément) empêche toute création d'attente/courante :
+            // le filet mesure les fuites de navigation de la
+            // librairie, pas le service d'info-bulles du framework.
+            // Au run du 2026-12-05 la souris était hors fenêtre
+            // (DirectlyOver=null, fonds hit-testables) : cette
+            // racine était morte ce jour-là ; la désactivation la
+            // rend morte dans toutes les positions.
+            ToolTipService.SetIsEnabled(ctx.Zone, false);
 
             // Échauffement : templates et caches statiques.
             // Fonction locale + tâche nullée (voir plus bas) : la
@@ -219,6 +245,31 @@ public sealed class VieNavigation50 : ScenarioBase
             // ouverture, aucun timer démarré, champs async de
             // NaviguerAsync nullés) : on nomme donc la famille
             // retentrice par construction — mêmes conteneurs
+            // Traque du 2026-12-05 (éliminations prouvées par
+            // les sources WPF, pas par raisonnement seul) :
+            // LayoutManager draine ses files à chaque passe
+            // (ReuseRequest nulle Target ; LayoutEventList est
+            // une liste de WeakReference) ; ResourceReference-
+            // Expression se désabonne de Freezable.Changed au
+            // changement d'arbre logique (InvalidateMentorCache
+            // -> StopListeningForFreezableChanges) et les
+            // contextes Freezable en liste sont faibles
+            // (FreezableContextPair.Owner) ; CommandManager et
+            // AccessKeyManager ne retiennent que des
+            // WeakReference ; MediaContext rend depuis la
+            // racine et le cob d'un nœud retiré est supprimé
+            // explicitement ; PopupControlService est mort
+            // souris hors fenêtre et désactivé ci-dessus ;
+            // chaîne async prouvée morte en IL (champs de
+            // NaviguerAsync nullés avant la dernière attente) ;
+            // balayages librairie complets (statiques sans
+            // élément, += en cycles ou équilibrés, BeginInvoke
+            // finis/coalescés, horloges gardées). PERF-10 passe
+            // avec les mêmes mixtes : la racine restante est
+            // donc liée aux conteneurs détruits, au retrait de
+            // la racine de page, à la bascule répétée ou à
+            // leur combinaison — les variantes ci-dessous
+            // tranchent entre ces familles au prochain run.
             // (Grid + ScrollViewerCustom + StackPanel), 5
             // navigations par variante, GC forcé, comptage.
             // La variante qui retient désigne la racine au
@@ -249,6 +300,7 @@ public sealed class VieNavigation50 : ScenarioBase
                     {
                         new ButtonCustom { Content = "bissection", Width = 160 }
                     }, "Dark"),
+                    ("conteneurs + thème", () => new List<FrameworkElement>(), "Dark"),
                 };
                 var retentrices = new List<string>();
                 foreach (var (nomVariante, fabrique, themeVariante) in variantes)
@@ -275,6 +327,21 @@ public sealed class VieNavigation50 : ScenarioBase
         {
             FabriqueStress.RestaurerTheme(themeInitial);
         }
+    }
+
+    // Désactive les info-bulles sur tout l'arbre visuel de la
+    // page (voir le commentaire dans ExecuterAsync) : posé
+    // élément par élément après UpdateLayout (les parties de
+    // template existent), donc indépendant de l'héritage de
+    // ToolTipService.IsEnabled. Remontée protégée contre les
+    // non-Visual (leçon v54).
+    private static void DesactiverInfoBulles(DependencyObject racine)
+    {
+        ToolTipService.SetIsEnabled(racine, false);
+        if (racine is not Visual && racine is not System.Windows.Media.Media3D.Visual3D) return;
+        int enfants = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < enfants; i++)
+            DesactiverInfoBulles(VisualTreeHelper.GetChild(racine, i));
     }
 
     /// <summary>Une navigation : page affichée, pompée, retirée. Ne garde que des WeakReference.</summary>
@@ -309,6 +376,7 @@ public sealed class VieNavigation50 : ScenarioBase
         ctx.Zone.Children.Add(page);
         await ctx.PomperAsync();
         page.UpdateLayout();
+        DesactiverInfoBulles(page);
         if (themePendantAffichage != null)
         {
             ThemeManager.ApplyTheme(themePendantAffichage);
@@ -368,6 +436,7 @@ public sealed class VieNavigation50 : ScenarioBase
         ctx.Zone.Children.Add(page);
         await ctx.PomperAsync();
         page.UpdateLayout();
+        DesactiverInfoBulles(page);
         if (themePendantAffichage != null)
         {
             ThemeManager.ApplyTheme(themePendantAffichage);
@@ -1537,6 +1606,43 @@ public sealed class VieToastCycle : ScenarioBase
         ctx.Journal($"Margin après réapplication : {toast.Margin}");
         Exiger(toast.Margin.Left >= 40 && toast.Margin.Top >= 40,
             $"Margin consommateur écrasée : {toast.Margin}, attendu >= 40");
+
+        // Margin 0 explicite posée fermé (re-vérification
+        // 2026-12-05, VIE-14) : adoptée comme marge de coin,
+        // l'ouverture ne restaure pas 16.
+        toast.IsOpen = false;
+        await ctx.PomperAsync();
+        Exiger(toast.Margin == new Thickness(0),
+            $"Toast fermé (avant Margin 0) : Margin effective {toast.Margin}, attendu 0");
+        toast.Margin = new Thickness(0);
+        toast.IsOpen = true;
+        await ctx.PomperAsync();
+        Exiger(toast.Margin == new Thickness(0),
+            $"Margin 0 posée fermé non adoptée : {toast.Margin}, attendu 0 à l'ouverture");
+
+        // Binding sur Margin (re-vérification 2026-12-05) :
+        // les poses du contrôle passent par SetCurrentValue,
+        // le Binding survit aux fermetures ; une poussée de
+        // la source pendant la fermeture est adoptée sans
+        // réserver d'espace, et reposée à l'ouverture.
+        toast.Tag = new Thickness(33, 33, 33, 33);
+        toast.SetBinding(FrameworkElement.MarginProperty,
+            new Binding("Tag") { Source = toast });
+        await ctx.PomperAsync();
+        Exiger(toast.Margin.Left == 33,
+            $"Binding Margin : {toast.Margin}, attendu 33");
+        toast.IsOpen = false;
+        await ctx.PomperAsync();
+        Exiger(toast.Margin == new Thickness(0),
+            $"Toast fermé avec Binding Margin : marge effective {toast.Margin}, attendu 0");
+        toast.Tag = new Thickness(55, 55, 55, 55);
+        await ctx.PomperAsync();
+        Exiger(toast.Margin == new Thickness(0),
+            $"Binding poussé fermé : marge effective {toast.Margin}, attendu 0");
+        toast.IsOpen = true;
+        await ctx.PomperAsync();
+        Exiger(toast.Margin.Left == 55,
+            $"Binding Margin après réouverture : {toast.Margin}, attendu 55 (Binding détruit ou adoption ratée)");
 
         // Pause/reprise du minuteur.
         toast.Duration = 1.2;

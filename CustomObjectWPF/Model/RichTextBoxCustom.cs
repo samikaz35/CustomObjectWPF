@@ -1816,6 +1816,17 @@ public class RichTextBoxCustom : Control
         InvaliderCarteRecherche();
         string nouveauTexte = LireTexteDocument(doc);
         bool texteChange = false;
+        // Instance de document effectivement remplacée dans
+        // le champ (re-vérification 2026-12-05, UIA-08) :
+        // une pose de Document au même texte mais à la mise
+        // en forme différente ne levait rien — ni TextChanged
+        // ni l'événement UIA — alors qu'une frappe
+        // formatage-seul lève les deux (InnerBox_TextChanged,
+        // texteChange: false). Le remplacement d'instance
+        // lève donc aussi, en formatage-seul. Avant le
+        // template, l'instance posée compte comme remplacée
+        // (elle sera posée au champ à l'application).
+        bool documentRemplace = _innerBox == null && doc != null;
         _isSyncing = true;
         try
         {
@@ -1829,6 +1840,7 @@ public class RichTextBoxCustom : Control
                 try
                 {
                     _innerBox.Document = doc;
+                    documentRemplace = true;
                 }
                 catch (ArgumentException)
                 {
@@ -1846,6 +1858,7 @@ public class RichTextBoxCustom : Control
                         try
                         {
                             _innerBox.Document = clone;
+                            documentRemplace = true;
                             SetCurrentValue(DocumentProperty, clone);
                             clonePose = true;
                         }
@@ -1905,6 +1918,7 @@ public class RichTextBoxCustom : Control
         RefreshWatermark();
         if (MarkdownPreview) RendreApercu();
         if (texteChange) LeverTextChanged();
+        else if (documentRemplace) LeverTextChanged(texteChange: false);
     }
 
     // Clone borné d'un FlowDocument déjà hébergé (audit
@@ -3276,9 +3290,19 @@ public class RichTextBoxCustom : Control
                 is RichTextBoxCustomAutomationPeer peerUia)
             {
                 peerUia.ResetChildrenCache();
-                if (AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextChanged))
+                // Re-vérification 2026-12-05 (UIA-08) : bascule
+                // pendant une édition de bloc modifiée —
+                // TerminerEditionBloc ci-dessus a déjà planifié
+                // la levée coalescée (Background) via
+                // LeverTextChanged ; lever aussi ici en direct
+                // donnait 2 TextChanged UIA pour un seul
+                // changement logique. La levée planifiée suffit
+                // (elle part après le re-rendu de l'aperçu).
+                if (!_uiaTextePlanifie
+                    && AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextChanged))
                     peerUia.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextChanged);
-                if (AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextSelectionChanged))
+                if (!_uiaSelectionPlanifiee
+                    && AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextSelectionChanged))
                     peerUia.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
             }
         }
@@ -8689,6 +8713,8 @@ public class RichTextBoxCustom : Control
         if (_texteBasculeApercu != null) _texteBasculeApercu.Text = TexteLangue("RichTextBox_Toolbar_Markdown", "Source ⇄ Preview");
         Nommer(_hamburgerBtn, TexteLangue("RichTextBox_Toolbar_MoreTools", "More tools"));
         if (_texteTitreRecherche != null) _texteTitreRecherche.Text = TexteLangue("RichTextBox_Search_Title", "Search in the text");
+        if (_champRecherche != null) AutomationProperties.SetName(_champRecherche,
+            TexteLangue("RichTextBox_Search_Title", "Search in the text"));
         if (_btnRechercheSuivant != null) _btnRechercheSuivant.Content = TexteLangue("RichTextBox_Search_Next", "Next");
         if (_btnRecherchePrecedent != null) _btnRecherchePrecedent.Content = TexteLangue("RichTextBox_Search_Previous", "Previous");
     }
@@ -9068,6 +9094,14 @@ public class RichTextBoxCustom : Control
             // recherche dans le document.
             MaxLength = 10_000
         };
+        // Nom UIA du champ (balayage anomalies latentes
+        // 2026-12-05, famille « noms UIA vides ») : sans
+        // étiquette, le champ focalisé s'annonçait sans
+        // nom ; le titre de la popup sert de libellé.
+        // Rafraîchi avec les textes de la barre
+        // (RefreshTextesBarreOutils).
+        AutomationProperties.SetName(_champRecherche,
+            TexteLangue("RichTextBox_Search_Title", "Search in the text"));
         // La popup vit dans son propre arbre : les gardes du
         // RichTextBoxCustom n'y descendent pas toujours, le
         // champ porte donc ses propres gardes (audit B).
@@ -9635,6 +9669,33 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
 {
     /// <summary>Crée le peer pour le RichTextBox donné.</summary>
     public RichTextBoxCustomAutomationPeer(RichTextBoxCustom owner) : base(owner) { }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
 
     private RichTextBoxCustom Controle => (RichTextBoxCustom)Owner;
 
@@ -10226,7 +10287,14 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
                 object? scroll = LierBoite(boite)?.GetPattern(PatternInterface.Scroll);
                 if (scroll is AutomationPeer peerScroll)
                     peerScroll.EventsSource = this;
-                return scroll;
+                // Scroll gardé (balayage anomalies latentes
+                // 2026-12-05) : le ScrollViewer de la boîte
+                // rend son SetScrollPercent tel quel — NaN y
+                // passe les bornes (voir
+                // FournisseurScrollGarde).
+                return scroll is IScrollProvider fournisseur
+                    ? new FournisseurScrollGarde(fournisseur)
+                    : scroll;
             }
             catch (Exception ex)
             {

@@ -1283,6 +1283,12 @@ public class SearchBoxCustom : Controls.TextBox
     private Popup? _suggestionPopup;
     private Controls.ListBox? _suggestionListBox;
 
+    // Accessibilité (UIA, balayage anomalies latentes
+    // 2026-12-05) : la liste de suggestions, exposée
+    // comme enfant UIA du champ quand elle est ouverte
+    // (elle vit dans un Popup, hors de l'arbre visuel).
+    internal UIElement? PartieListeSuggestionsUIA => _suggestionListBox;
+
     // Pastille badge (nouveau v38) : créée une seule fois dans
     // OnApplyTemplate, ajoutée à la grille racine.
     private Controls.Border? _badge;
@@ -1880,19 +1886,12 @@ public class SearchBoxCustom : Controls.TextBox
         // Noms UIA des boutons loupe/X (audit UIA, équipe B) :
         // contenu Image seule, peers de base sans nom —
         // boutons sans libellé au balayage du lecteur
-        // d'écran. Noms localisés par la table de chaînes
-        // (patron TagBox), sauf si le template pose déjà un
-        // nom.
-        if (_searchButton != null && string.IsNullOrEmpty(AutomationProperties.GetName(_searchButton)))
-        {
-            AutomationProperties.SetName(_searchButton,
-                StringTable.Get("SearchBox_Search", "Search", null, Language.IetfLanguageTag));
-        }
-        if (_clearButton != null && string.IsNullOrEmpty(AutomationProperties.GetName(_clearButton)))
-        {
-            AutomationProperties.SetName(_clearButton,
-                StringTable.Get("TextBox_Clear", "Clear text", null, Language.IetfLanguageTag));
-        }
+        // d'écran. Noms localisés, posés après
+        // GetTemplateChild (piège UIA-10) et rafraîchis au
+        // changement de Language (balayage anomalies
+        // latentes 2026-12-05 : posés une seule fois, ils
+        // restaient dans l'ancienne langue).
+        NommerBoutonsUIA();
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         _searchImage = GetTemplateChild("PART_SearchImage") as Controls.Image;
         _clearImage = GetTemplateChild("PART_ClearImage") as Controls.Image;
@@ -2050,10 +2049,24 @@ public class SearchBoxCustom : Controls.TextBox
     // Padding/BorderThickness entrent dans la taille
     // responsive des boutons, recalculée seulement au
     // SizeChanged avant.
+    // Noms UIA localisés des boutons loupe/X (balayage
+    // anomalies latentes 2026-12-05) : pose initiale et
+    // rafraîchissement au changement de Language, sans
+    // écraser un nom du consommateur (variantes connues,
+    // voir UiaHelper.PoserNomLocaliseUia).
+    private void NommerBoutonsUIA()
+    {
+        UiaHelper.PoserNomLocaliseUia(_searchButton, "SearchBox_Search", "Search",
+            StringTable.Get("SearchBox_Search", "Search", null, Language.IetfLanguageTag));
+        UiaHelper.PoserNomLocaliseUia(_clearButton, "TextBox_Clear", "Clear text",
+            StringTable.Get("TextBox_Clear", "Clear text", null, Language.IetfLanguageTag));
+    }
+
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (e.Property == LanguageProperty) NommerBoutonsUIA();
         if (e.Property == IsEnabledProperty)
         {
             if (!IsEnabled) SetCurrentValue(IsDropDownOpenProperty, false);
@@ -3018,10 +3031,21 @@ public class SearchBoxCustom : Controls.TextBox
 /// valeurs posées par AutomationProperties, lues
 /// directement.
 /// </summary>
-public class SearchBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandCollapseProvider
+public class SearchBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandCollapseProvider, IValueProvider
 {
     /// <summary>Crée le peer pour le contrôle donné.</summary>
     public SearchBoxCustomAutomationPeer(SearchBoxCustom owner) : base(owner) { }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
 
     // Motif ExpandCollapse (audit v59, équipe A) : le peer
     // héritait seulement Value/Text du TextBox — un client
@@ -3033,6 +3057,12 @@ public class SearchBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandColla
     public override object? GetPattern(PatternInterface patternInterface)
     {
         if (patternInterface == PatternInterface.ExpandCollapse) return this;
+        // Motif Value gardé (balayage anomalies latentes
+        // 2026-12-05) : le SetValue de base pose par le
+        // setter CLR Text et détruit un Binding sur Text —
+        // voir FournisseurValeurTexteGarde.
+        if (patternInterface == PatternInterface.Value)
+            return FournisseurValeur();
         // Motif Scroll gardé (audit UIA, équipe B) : voir
         // FournisseurScrollGarde (NaN de SetScrollPercent).
         if (patternInterface == PatternInterface.Scroll)
@@ -3061,8 +3091,20 @@ public class SearchBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandColla
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
-        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
+        List<AutomationPeer> enfants;
+        try { enfants = base.GetChildrenCore(); }
+        catch { enfants = UiaHelper.CollecterPeersVisuels(Owner); }
+        // Liste de suggestions ouverte (balayage anomalies
+        // latentes 2026-12-05, famille « enfants UIA
+        // manquants ») : la liste vit dans un Popup, hors de
+        // l'arbre visuel du champ — la marche de base ne
+        // l'atteignait jamais, donc ni ses items ni son
+        // motif Selection n'existaient pour un lecteur
+        // d'écran (précédent ComboBoxCustom : la liste
+        // ouverte est enfant du peer).
+        if (Owner is SearchBoxCustom champ && champ.IsDropDownOpen)
+            UiaHelper.AjouterEnfantGarde(enfants, champ.PartieListeSuggestionsUIA);
+        return enfants;
     }
 
     /// <inheritdoc/>
@@ -3074,16 +3116,45 @@ public class SearchBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandColla
     /// <inheritdoc/>
     public void Expand()
     {
+        // Désactivé = ElementNotEnabledException (balayage
+        // anomalies latentes 2026-12-05) : Expand posait
+        // IsDropDownOpen sans garde et ouvrait la liste
+        // d'un champ désactivé — contrat des autres peers
+        // ExpandCollapse de la librairie (ComboBox,
+        // ColorPicker, DatePicker, TimePicker).
         if (Owner is SearchBoxCustom champ)
+        {
+            if (!champ.IsEnabled) throw new ElementNotEnabledException();
             champ.SetCurrentValue(SearchBoxCustom.IsDropDownOpenProperty, true);
+        }
     }
 
     /// <inheritdoc/>
     public void Collapse()
     {
         if (Owner is SearchBoxCustom champ)
+        {
+            if (!champ.IsEnabled) throw new ElementNotEnabledException();
             champ.SetCurrentValue(SearchBoxCustom.IsDropDownOpenProperty, false);
+        }
     }
+
+
+    // IValueProvider ré-implémenté (balayage anomalies
+    // latentes 2026-12-05) : l'implémentation explicite de
+    // TextBoxAutomationPeer pose par le setter CLR Text —
+    // un cast direct du peer en IValueProvider (chemin des
+    // harnais de test) détruisait donc encore un Binding,
+    // même avec GetPattern gardé. Délégation au
+    // fournisseur gardé (SetCurrentValue).
+    string IValueProvider.Value => FournisseurValeur().Value;
+
+    bool IValueProvider.IsReadOnly => FournisseurValeur().IsReadOnly;
+
+    void IValueProvider.SetValue(string value) => FournisseurValeur().SetValue(value);
+
+    private FournisseurValeurTexteGarde FournisseurValeur()
+        => new((Controls.TextBox)Owner);
 
     /// <inheritdoc/>
     protected override string GetNameCore()

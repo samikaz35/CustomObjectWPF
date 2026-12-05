@@ -858,6 +858,15 @@ public sealed class MaxFuitesFenetres : ScenarioBase
         await ctx.PomperAsync();
         await ctx.AttendreAsync(500); // minuteurs one-shot (Toast, popups) : laisser finir
         long apres = ctx.MemoireApresCollecte();
+        // Pompe après collecte (re-vérification 2026-12-05,
+        // MAX-07) : les finalizers (HwndSource,
+        // DispatcherObject) postent des opérations
+        // Dispatcher qui retiennent leurs cibles jusqu'à la
+        // pompe suivante — compter sans pomper confondait
+        // rétention transitoire et fuite. Pompe + collecte
+        // avant le comptage.
+        await ctx.PomperAsync();
+        apres = ctx.MemoireApresCollecte();
 
         int fenetresVivantes = fenetres.Count(r => r.TryGetTarget(out _));
         int controlesVivants = FabriqueStress.CompterVivantes(controles);
@@ -876,6 +885,8 @@ public sealed class MaxFuitesFenetres : ScenarioBase
             // elle, les deux comptes sont journalisés.
             await ctx.PomperAsync();
             await ctx.AttendreAsync(300);
+            apres = ctx.MemoireApresCollecte();
+            await ctx.PomperAsync();
             apres = ctx.MemoireApresCollecte();
             fenetresVivantes = fenetres.Count(r => r.TryGetTarget(out _));
             controlesVivants = FabriqueStress.CompterVivantes(controles);

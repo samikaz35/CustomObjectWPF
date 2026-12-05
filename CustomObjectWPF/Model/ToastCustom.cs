@@ -230,6 +230,15 @@ public class ToastCustom : Control
     /// à écrire Mode=TwoWay — la fermeture passe par
     /// SetCurrentValue, qui met à jour la source au lieu de
     /// détruire le Binding.
+    /// Fermé, le toast ne réserve aucune place : sa Margin
+    /// EFFECTIVE vaut 0 tant qu'il est fermé (lire Margin
+    /// après fermeture rend donc 0, pas la marge de coin) ;
+    /// la marge du consommateur (ou 16 par défaut) est
+    /// conservée et repose à l'ouverture, dans tous les
+    /// chemins (IsOpen direct, Show, réouverture après la
+    /// fin de Duration). Une Margin posée pendant que le
+    /// toast est fermé — y compris 0, ou par Binding — est
+    /// adoptée comme nouvelle marge de coin.
     /// </summary>
     public static readonly DependencyProperty IsOpenProperty =
         DependencyProperty.Register(
@@ -291,6 +300,11 @@ public class ToastCustom : Control
     /// (HorizontalAlignment / VerticalAlignment + Margin 16, l'écart
     /// au bord de la fenêtre) — pour un autre écart, pose Margin
     /// APRÈS Position dans le XAML (le dernier attribut posé gagne).
+    /// La Margin posée devient la marge de coin : elle est
+    /// reposée à chaque ouverture (avec le décalage
+    /// d'empilement des Show du même coin, quand il y en a
+    /// un), et la Margin effective vaut 0 tant que le toast
+    /// est fermé (voir IsOpen).
     /// </summary>
     public static readonly DependencyProperty PositionProperty =
         DependencyProperty.Register(
@@ -1070,6 +1084,14 @@ public class ToastCustom : Control
             SuivrePinceau(BorderBrushProperty, () => _bordureGereeParType, v => _bordureGereeParType = v);
         else if (e.Property == LanguageProperty)
             NommerBoutonFermetureUIA();
+        else if (e.Property == MarginProperty && !_poseMargeInterne)
+        {
+            // Adoption immédiate d'une Margin consommateur
+            // (re-vérification 2026-12-05, VIE-14 ; voir
+            // _poseMargeInterne, région Position).
+            _margeBase = Margin;
+            if (!IsOpen && Margin != new Thickness(0)) ApplyPosition();
+        }
     }
 
     private void SuivrePinceau(DependencyProperty propriete, Func<bool> gereParType, Action<bool> poserGereParType)
@@ -1594,6 +1616,23 @@ public class ToastCustom : Control
     // XAML, le contournement documenté était cassé.
     private Thickness _margePosee = new(16, 16, 16, 16);
     private Thickness _margeBase = new(16, 16, 16, 16);
+    // Vrai pendant les poses de Margin d'ApplyPosition :
+    // le watcher ci-dessous ne doit pas les prendre pour
+    // des poses consommateur.
+    private bool _poseMargeInterne;
+
+    // Adoption immédiate d'une Margin consommateur
+    // (re-vérification 2026-12-05, VIE-14) : l'adoption par
+    // comparaison dans ApplyPosition ratait deux cas — une
+    // Margin de 0 posée pendant que le toast est fermé
+    // (égale à la marge effective posée par le contrôle,
+    // l'ouverture restaurait 16) et une Margin poussée par
+    // un Binding pendant la fermeture (la marge effective
+    // ne revenait à 0 qu'à la prochaine transition). Toute
+    // pose externe est adoptée comme marge de coin dès
+    // qu'elle arrive ; fermé, ApplyPosition repose 0.
+    // (branche Margin dans OnPropertyChanged ci-dessus,
+    // région Type : un seul override par classe.)
     private HorizontalAlignment _alignementHPose = HorizontalAlignment.Right;
     private VerticalAlignment _alignementVPose = VerticalAlignment.Top;
     private bool _positionPosee;
@@ -1651,15 +1690,26 @@ public class ToastCustom : Control
         // pas posé les siens depuis notre dernière pose.
         if (!_positionPosee || HorizontalAlignment == _alignementHPose)
         {
-            if (HorizontalAlignment != alignementH) HorizontalAlignment = alignementH;
+            if (HorizontalAlignment != alignementH)
+                SetCurrentValue(HorizontalAlignmentProperty, alignementH);
             _alignementHPose = alignementH;
         }
         if (!_positionPosee || VerticalAlignment == _alignementVPose)
         {
-            if (VerticalAlignment != alignementV) VerticalAlignment = alignementV;
+            if (VerticalAlignment != alignementV)
+                SetCurrentValue(VerticalAlignmentProperty, alignementV);
             _alignementVPose = alignementV;
         }
-        if (Margin != marge) Margin = marge;
+        if (Margin != marge)
+        {
+            // SetCurrentValue : un Binding consommateur sur
+            // Margin survit aux poses du contrôle (avant, le
+            // SetValue du setter CLR le détruisait à la
+            // première fermeture).
+            _poseMargeInterne = true;
+            try { SetCurrentValue(MarginProperty, marge); }
+            finally { _poseMargeInterne = false; }
+        }
         _margePosee = marge;
         _positionPosee = true;
 
@@ -2258,6 +2308,17 @@ public sealed class ToastCustomAutomationPeer : FrameworkElementAutomationPeer, 
     /// <summary>Crée le peer UIA du toast.</summary>
     public ToastCustomAutomationPeer(ToastCustom owner) : base(owner) { }
 
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
     private ToastCustom Controle => (ToastCustom)Owner;
 
     /// <inheritdoc/>
@@ -2347,10 +2408,7 @@ public sealed class ToastCustomAutomationPeer : FrameworkElementAutomationPeer, 
         // annoncer deux fois.
         var enfants = new List<AutomationPeer>();
         if (Controle.BoutonFermetureUIA is { IsVisible: true } bouton)
-        {
-            AutomationPeer? peerBouton = UIElementAutomationPeer.CreatePeerForElement(bouton);
-            if (peerBouton != null) enfants.Add(peerBouton);
-        }
+            UiaHelper.AjouterEnfantGarde(enfants, bouton);
         return enfants;
     }
 

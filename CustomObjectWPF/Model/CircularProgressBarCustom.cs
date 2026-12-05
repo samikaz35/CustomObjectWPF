@@ -978,11 +978,20 @@ public class CircularProgressBarCustom : Control
     // aucune horloge ne survit à la sortie du mode, au
     // déchargement ou au masquage.
     private bool _spinActif;
-    // Vrai quand le RotateTransform de l'arc a été créé ici
-    // (round 5, TPL-04) : StopSpin ne retire que celui-là — un
-    // transform posé par un template consommateur garde sa
-    // valeur de base, seule l'horloge est retirée.
-    private bool _spinTransformCreeParCode;
+    // Transform effectivement animé (re-vérification
+    // 2026-12-05, TPL-04) : StopSpin arrête l'horloge sur
+    // CELUI-CI, pas sur le RenderTransform courant — si le
+    // consommateur remplace le RenderTransform pendant le
+    // spin, l'ancienne horloge Forever restait orpheline
+    // (elle retient son transform pour toujours).
+    private RotateTransform? _spinRotate;
+    // Transform consommateur remplacé par le nôtre (gelé ou
+    // non-rotation) : restauré à l'arrêt au lieu d'être
+    // perdu (avant : RenderTransform = null écrasait un
+    // RotateTransform gelé de template et son angle de base).
+    private Transform? _spinTransformRemplace;
+    private bool _spinTransformRemplacePose;
+    private Point _spinOrigineRemplacee;
 
     private void RefreshSpin()
     {
@@ -992,26 +1001,33 @@ public class CircularProgressBarCustom : Control
             StopSpin();
             return;
         }
-        if (_spinActif) return;
+        if (_spinActif && ReferenceEquals(_fillPath.RenderTransform, _spinRotate)) return;
+        // Transform échangé pendant le spin : arrêter
+        // l'ancienne horloge avant d'en lancer une autre.
+        if (_spinActif) StopSpin();
 
         RotateTransform rotate;
         if (_fillPath.RenderTransform is RotateTransform existante && !existante.IsFrozen)
         {
             rotate = existante;
-            _spinTransformCreeParCode = false;
+            _spinTransformRemplace = null;
+            _spinTransformRemplacePose = false;
         }
         else
         {
+            _spinTransformRemplace = _fillPath.RenderTransform;
+            _spinTransformRemplacePose = true;
+            _spinOrigineRemplacee = _fillPath.RenderTransformOrigin;
             rotate = new RotateTransform();
             _fillPath.RenderTransform = rotate;
             _fillPath.RenderTransformOrigin = new Point(0.5, 0.5);
-            _spinTransformCreeParCode = true;
         }
         var anim = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1))
         {
             RepeatBehavior = RepeatBehavior.Forever
         };
         rotate.BeginAnimation(RotateTransform.AngleProperty, anim);
+        _spinRotate = rotate;
         _spinActif = true;
     }
 
@@ -1028,11 +1044,30 @@ public class CircularProgressBarCustom : Control
     private void StopSpin()
     {
         _spinActif = false;
-        if (_fillPath?.RenderTransform is RotateTransform rotate && !rotate.IsFrozen)
-            rotate.BeginAnimation(RotateTransform.AngleProperty, null);
-        if (_spinTransformCreeParCode && _fillPath != null)
-            _fillPath.RenderTransform = null;
-        _spinTransformCreeParCode = false;
+        // Horloge arrêtée sur le transform animé suivi, même
+        // si le RenderTransform courant a été échangé depuis.
+        if (_spinRotate != null && !_spinRotate.IsFrozen)
+            _spinRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        if (_fillPath != null && ReferenceEquals(_fillPath.RenderTransform, _spinRotate))
+        {
+            if (_spinTransformRemplacePose)
+            {
+                // Restaurer le transform consommateur remplacé
+                // (Identity par défaut = aucun transform posé :
+                // on repose null, l'arrêt propre de TPL-04).
+                _fillPath.RenderTransform =
+                    _spinTransformRemplace != null
+                    && !ReferenceEquals(_spinTransformRemplace, Transform.Identity)
+                        ? _spinTransformRemplace
+                        : null;
+                _fillPath.RenderTransformOrigin = _spinOrigineRemplacee;
+            }
+            // Sinon : transform consommateur réutilisé —
+            // l'horloge retirée, son angle de base demeure.
+        }
+        _spinRotate = null;
+        _spinTransformRemplace = null;
+        _spinTransformRemplacePose = false;
     }
 
     #endregion
@@ -1252,6 +1287,33 @@ public class CircularProgressBarCustomAutomationPeer : FrameworkElementAutomatio
     {
         _owner = owner;
     }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
 
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(CircularProgressBarCustom);

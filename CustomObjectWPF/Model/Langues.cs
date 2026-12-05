@@ -224,6 +224,14 @@ internal static class StringTable
         { "Pagination_HiddenPages", "Pages masquées" },
         { "Segmented_Type", "contrôle segmenté" },
         { "Progress_Indeterminate", "Indéterminé" },
+        { "NumericUpDown_Up", "Augmenter la valeur" },
+        { "NumericUpDown_Down", "Diminuer la valeur" },
+        { "ColorPicker_SliderRed", "Canal rouge" },
+        { "ColorPicker_SliderGreen", "Canal vert" },
+        { "ColorPicker_SliderBlue", "Canal bleu" },
+        { "ColorPicker_FieldButton", "Choisir une couleur" },
+        { "RangeSlider_LowerThumb", "Borne basse" },
+        { "RangeSlider_UpperThumb", "Borne haute" },
     };
 
     private static readonly Dictionary<string, string> En = new()
@@ -291,6 +299,14 @@ internal static class StringTable
         { "Pagination_HiddenPages", "Hidden pages" },
         { "Segmented_Type", "segmented control" },
         { "Progress_Indeterminate", "Indeterminate" },
+        { "NumericUpDown_Up", "Increase value" },
+        { "NumericUpDown_Down", "Decrease value" },
+        { "ColorPicker_SliderRed", "Red channel" },
+        { "ColorPicker_SliderGreen", "Green channel" },
+        { "ColorPicker_SliderBlue", "Blue channel" },
+        { "ColorPicker_FieldButton", "Choose a color" },
+        { "RangeSlider_LowerThumb", "Lower bound" },
+        { "RangeSlider_UpperThumb", "Upper bound" },
     };
 
     private static readonly Dictionary<string, string> De = new()
@@ -358,6 +374,14 @@ internal static class StringTable
         { "Pagination_HiddenPages", "Ausgeblendete Seiten" },
         { "Segmented_Type", "segmentierte Steuerung" },
         { "Progress_Indeterminate", "Unbestimmt" },
+        { "NumericUpDown_Up", "Wert erhöhen" },
+        { "NumericUpDown_Down", "Wert verringern" },
+        { "ColorPicker_SliderRed", "Rotkanal" },
+        { "ColorPicker_SliderGreen", "Grünkanal" },
+        { "ColorPicker_SliderBlue", "Blaukanal" },
+        { "ColorPicker_FieldButton", "Farbe auswählen" },
+        { "RangeSlider_LowerThumb", "Untere Grenze" },
+        { "RangeSlider_UpperThumb", "Obere Grenze" },
     };
 
     private static readonly Dictionary<string, string> Es = new()
@@ -425,6 +449,14 @@ internal static class StringTable
         { "Pagination_HiddenPages", "Páginas ocultas" },
         { "Segmented_Type", "control segmentado" },
         { "Progress_Indeterminate", "Indeterminado" },
+        { "NumericUpDown_Up", "Aumentar el valor" },
+        { "NumericUpDown_Down", "Disminuir el valor" },
+        { "ColorPicker_SliderRed", "Canal rojo" },
+        { "ColorPicker_SliderGreen", "Canal verde" },
+        { "ColorPicker_SliderBlue", "Canal azul" },
+        { "ColorPicker_FieldButton", "Elegir un color" },
+        { "RangeSlider_LowerThumb", "Límite inferior" },
+        { "RangeSlider_UpperThumb", "Límite superior" },
     };
 
     /// <summary>

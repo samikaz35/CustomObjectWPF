@@ -904,14 +904,10 @@ public class TextBoxCustom : Controls.TextBox
             // avant la réassignation, il visait l'ancien bouton
             // — null à la première application — et le bouton
             // réel restait sans nom). Contenu Image seule : le
-            // peer de base rendait un nom vide. Nom localisé
-            // par la table de chaînes, sauf si le template pose
-            // déjà un nom.
-            if (string.IsNullOrEmpty(AutomationProperties.GetName(_clearButton)))
-            {
-                AutomationProperties.SetName(_clearButton,
-                    StringTable.Get("TextBox_Clear", "Clear text", null, Language.IetfLanguageTag));
-            }
+            // peer de base rendait un nom vide. Nom localisé,
+            // rafraîchi au changement de Language (balayage
+            // anomalies latentes 2026-12-05).
+            NommerBoutonEffacerUIA();
         }
         TextChanged += TextBox_TextChanged;
         CompileMask();
@@ -1173,10 +1169,20 @@ public class TextBoxCustom : Controls.TextBox
     // entrent dans le calcul de sa taille responsive, qui ne
     // se recalculait qu'au SizeChanged — un Padding changé
     // à taille constante laissait un X de l'ancienne taille.
+    // Nom UIA localisé du bouton X (balayage anomalies
+    // latentes 2026-12-05) : pose initiale et
+    // rafraîchissement au changement de Language, sans
+    // écraser un nom du consommateur (variantes connues,
+    // voir UiaHelper.PoserNomLocaliseUia).
+    private void NommerBoutonEffacerUIA()
+        => UiaHelper.PoserNomLocaliseUia(_clearButton, "TextBox_Clear", "Clear text",
+            StringTable.Get("TextBox_Clear", "Clear text", null, Language.IetfLanguageTag));
+
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (e.Property == LanguageProperty) NommerBoutonEffacerUIA();
         if (e.Property == IsReadOnlyProperty) RefreshClearButton();
         else if (e.Property == PaddingProperty || e.Property == BorderThicknessProperty)
             RefreshClearButtonSize();
@@ -1488,10 +1494,21 @@ public class TextBoxCustom : Controls.TextBox
 /// valeurs posées par AutomationProperties, lues
 /// directement.
 /// </summary>
-public class TextBoxCustomAutomationPeer : TextBoxAutomationPeer
+public class TextBoxCustomAutomationPeer : TextBoxAutomationPeer, IValueProvider
 {
     /// <summary>Crée le peer pour le contrôle donné.</summary>
     public TextBoxCustomAutomationPeer(TextBoxCustom owner) : base(owner) { }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
 
     /// <inheritdoc/>
     protected override string GetNameCore()
@@ -1523,6 +1540,12 @@ public class TextBoxCustomAutomationPeer : TextBoxAutomationPeer
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)
     {
+        // Motif Value gardé (balayage anomalies latentes
+        // 2026-12-05) : le SetValue de base pose par le
+        // setter CLR Text et détruit un Binding sur Text —
+        // voir FournisseurValeurTexteGarde.
+        if (patternInterface == PatternInterface.Value)
+            return FournisseurValeur();
         if (patternInterface == PatternInterface.Scroll)
         {
             return base.GetPattern(patternInterface) is IScrollProvider interne
@@ -1552,6 +1575,23 @@ public class TextBoxCustomAutomationPeer : TextBoxAutomationPeer
         try { return base.GetChildrenCore(); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
+
+
+    // IValueProvider ré-implémenté (balayage anomalies
+    // latentes 2026-12-05) : l'implémentation explicite de
+    // TextBoxAutomationPeer pose par le setter CLR Text —
+    // un cast direct du peer en IValueProvider (chemin des
+    // harnais de test) détruisait donc encore un Binding,
+    // même avec GetPattern gardé. Délégation au
+    // fournisseur gardé (SetCurrentValue).
+    string IValueProvider.Value => FournisseurValeur().Value;
+
+    bool IValueProvider.IsReadOnly => FournisseurValeur().IsReadOnly;
+
+    void IValueProvider.SetValue(string value) => FournisseurValeur().SetValue(value);
+
+    private FournisseurValeurTexteGarde FournisseurValeur()
+        => new((Controls.TextBox)Owner);
 
     // Note (intégration audit équipe 1) : WPF n'expose aucun
     // IsDataValidForFormCore sur AutomationPeer (vérifié dans

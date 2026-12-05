@@ -1771,6 +1771,17 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     /// <summary>Crée le peer pour la liste donnée.</summary>
     public ListBoxCustomAutomationPeer(ListBoxCustom owner) : base(owner) { }
 
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
     private ListBoxCustom Controle => (ListBoxCustom)Owner;
 
     /// <inheritdoc/>
@@ -1834,7 +1845,16 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     // chaque item ajouté/retiré/sélectionné : un peer réel
     // vaut mieux que null, l'événement de sélection de
     // l'item hostile part sur son fournisseur.
-    private readonly List<KeyValuePair<WeakReference<object>, ItemAutomationPeer>> _peersParReference = new();
+    // Références faibles des DEUX côtés (re-vérification
+    // 2026-12-05, UIA-11) : ItemAutomationPeer retient son
+    // item en référence forte (champ _item des sources WPF),
+    // donc une valeur forte rendait la WeakReference de la
+    // clé immortelle — chaque item hostile vu restait retenu
+    // pour la vie du peer (fuite sous churn). Valeur faible :
+    // le peer survit tant qu'un client UIA, le wrapper du
+    // conteneur réalisé ou l'appel en cours le tient ; sinon
+    // il est recréé à la demande, comme le stockage natif.
+    private readonly List<KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>> _peersParReference = new();
 
     /// <inheritdoc/>
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
@@ -1848,8 +1868,8 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             try
             {
                 ItemAutomationPeer peer = CreateItemAutomationPeer(item);
-                _peersParReference.Add(new KeyValuePair<WeakReference<object>, ItemAutomationPeer>(
-                    new WeakReference<object>(item), peer));
+                _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
+                    new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peer)));
                 BrancherWrapperParIndex(peer, item);
                 return peer;
             }
@@ -1858,20 +1878,48 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     }
 
     // Peer déjà créé hors stockage natif pour cet item
-    // (même instance) ; les entrées dont l'item a été
-    // collecté sont purgées au passage.
+    // (même instance) ; les entrées dont l'item ou le peer
+    // a été collecté sont purgées au passage, et — passé un
+    // seuil, pour borner le coût — celles dont l'item a
+    // quitté la source (un item retiré puis abandonné par
+    // le consommateur ne doit pas rester dans le cache :
+    // ReferenceEqualityComparer ne touche ni GetHashCode ni
+    // Equals des items, l'ensemble est sûr pour les items
+    // hostiles ; l'item cherché est exempté, RaiseSelectionEvents
+    // demande le peer d'items déjà retirés).
     private ItemAutomationPeer? PeerParReference(object? item)
     {
         if (item == null) return null;
         ItemAutomationPeer? trouve = null;
         for (int i = _peersParReference.Count - 1; i >= 0; i--)
         {
-            if (!_peersParReference[i].Key.TryGetTarget(out object? cible))
+            if (!_peersParReference[i].Key.TryGetTarget(out object? cible)
+                || !_peersParReference[i].Value.TryGetTarget(out ItemAutomationPeer? peer))
             {
                 _peersParReference.RemoveAt(i);
                 continue;
             }
-            if (ReferenceEquals(cible, item)) trouve = _peersParReference[i].Value;
+            if (ReferenceEquals(cible, item)) trouve = peer;
+        }
+        if (_peersParReference.Count > 64)
+        {
+            var presents = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            try
+            {
+                for (int i = 0; i < Controle.Items.Count; i++)
+                {
+                    object? present = Controle.Items[i];
+                    if (present != null) presents.Add(present);
+                }
+            }
+            catch { return trouve; }
+            for (int i = _peersParReference.Count - 1; i >= 0; i--)
+            {
+                if (_peersParReference[i].Key.TryGetTarget(out object? cible)
+                    && !presents.Contains(cible)
+                    && !ReferenceEquals(cible, item))
+                    _peersParReference.RemoveAt(i);
+            }
         }
         return trouve;
     }
@@ -1990,6 +2038,16 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         // compare les items hors garde (audit UIA, équipe B).
         if (patternInterface == PatternInterface.ItemContainer)
             return new FournisseurItemContainerGarde(ChercherItemGarde);
+        // Scroll gardé (balayage anomalies latentes
+        // 2026-12-05) : la base rend le peer du ScrollViewer
+        // interne tel quel — son SetScrollPercent laisse
+        // passer NaN (voir FournisseurScrollGarde).
+        if (patternInterface == PatternInterface.Scroll)
+        {
+            return base.GetPattern(patternInterface) is IScrollProvider interne
+                ? new FournisseurScrollGarde(interne)
+                : null;
+        }
         return base.GetPattern(patternInterface);
     }
 
@@ -2129,10 +2187,108 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (patternInterface == PatternInterface.SelectionItem)
             return FournisseurItemGarde();
-        if (patternInterface == PatternInterface.VirtualizedItem)
-            return base.GetPattern(patternInterface) != null ? FournisseurItemGarde() : null;
-        return base.GetPattern(patternInterface);
+        // VirtualizedItem et ScrollItem (balayage anomalies
+        // latentes 2026-12-05) : le GetPattern de base passe
+        // par GetWrapperPeer() → ContainerFromItem (Equals
+        // des items) pour VirtualizedItem, et rend le peer
+        // lui-même pour ScrollItem, dont ScrollIntoView
+        // appelle parent.ScrollIntoView(Item) — même
+        // comparaison hostile. Le fournisseur gardé couvre
+        // les trois motifs ; le motif n'est offert que si
+        // la base l'offre (item virtualisé).
+        if (patternInterface == PatternInterface.VirtualizedItem
+            || patternInterface == PatternInterface.ScrollItem)
+        {
+            object? motifBase;
+            try { motifBase = base.GetPattern(patternInterface); }
+            catch { return FournisseurItemGarde(); }
+            return motifBase != null ? FournisseurItemGarde() : null;
+        }
+        // Autres motifs de base (SynchronizedInput passe
+        // aussi par le wrapper) : jamais d'exception
+        // d'objet hostile vers le client.
+        try { return base.GetPattern(patternInterface); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return null; }
     }
+
+    // Cores hérités d'ItemAutomationPeer (balayage anomalies
+    // latentes 2026-12-05) : GetBoundingRectangleCore,
+    // GetClickablePointCore, IsOffscreenCore,
+    // HasKeyboardFocusCore, IsKeyboardFocusableCore,
+    // IsEnabledCore, GetAcceleratorKeyCore et
+    // GetOrientationCore de base passent par GetWrapper()
+    // → ContainerFromItem (comparaison Equals linéaire des
+    // items) : un Equals hostile levait vers le client
+    // UIA. Replis neutres, ElementNotAvailable conservé
+    // (item réellement hors arbre).
+    /// <inheritdoc/>
+    protected override string GetAcceleratorKeyCore()
+    {
+        try { return base.GetAcceleratorKeyCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override AutomationOrientation GetOrientationCore()
+    {
+        try { return base.GetOrientationCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return AutomationOrientation.None; }
+    }
+
+    /// <inheritdoc/>
+    protected override Rect GetBoundingRectangleCore()
+    {
+        try { return base.GetBoundingRectangleCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return Rect.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override Point GetClickablePointCore()
+    {
+        try { return base.GetClickablePointCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return new Point(double.NaN, double.NaN); }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsOffscreenCore()
+    {
+        try { return base.IsOffscreenCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return true; }
+    }
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore()
+    {
+        try { return base.HasKeyboardFocusCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return false; }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsKeyboardFocusableCore()
+    {
+        try { return base.IsKeyboardFocusableCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return false; }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsEnabledCore()
+    {
+        try { return base.IsEnabledCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return _liste.IsEnabled; }
+    }
+
+    /// <inheritdoc/>
+    protected override void SetFocusCore()
+        => UiaHelper.FocaliserItemGarde(_liste, Item, () => FournisseurItemGarde().Realize());
 
     private FournisseurSelectionItemGarde FournisseurItemGarde() =>
         new(this,

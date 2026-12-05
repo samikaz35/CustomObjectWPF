@@ -998,11 +998,25 @@ public class NumericUpDownCustom : Control
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.Property == LanguageProperty
-            && (_valueBox == null || !_valueBox.IsKeyboardFocusWithin))
+        if (e.Property == LanguageProperty)
         {
-            SyncTextFromValue();
+            NommerBoutonsPasUIA();
+            if (_valueBox == null || !_valueBox.IsKeyboardFocusWithin)
+                SyncTextFromValue();
         }
+    }
+
+    // Noms UIA localisés des boutons ± (balayage anomalies
+    // latentes 2026-12-05) : pose initiale et
+    // rafraîchissement au changement de Language, sans
+    // écraser un nom du consommateur (variantes connues,
+    // voir UiaHelper.PoserNomLocaliseUia).
+    private void NommerBoutonsPasUIA()
+    {
+        UiaHelper.PoserNomLocaliseUia(_upButton, "NumericUpDown_Up", "Increase value",
+            StringTable.Get("NumericUpDown_Up", "Increase value", null, Language.IetfLanguageTag));
+        UiaHelper.PoserNomLocaliseUia(_downButton, "NumericUpDown_Down", "Decrease value",
+            StringTable.Get("NumericUpDown_Down", "Decrease value", null, Language.IetfLanguageTag));
     }
 
     // Plafond de saisie du champ interne (v59, lot 3B) : 256
@@ -1250,6 +1264,12 @@ public class NumericUpDownCustom : Control
         }
         if (_upButton != null) _upButton.Click += UpButton_Click;
         if (_downButton != null) _downButton.Click += DownButton_Click;
+        // Noms UIA des boutons ± (balayage anomalies
+        // latentes 2026-12-05, famille « noms UIA vides ») :
+        // contenu Path seul, aucun nom — le lecteur d'écran
+        // annonçait « bouton » sans dire l'action. Posés
+        // après GetTemplateChild (piège UIA-10).
+        NommerBoutonsPasUIA();
         // Survol du champ (ShowButtonsOnHover) : branché une fois ici,
         // le gardien est dans RefreshStepButtons.
         MouseEnter += Control_MouseEnter;
@@ -1501,6 +1521,33 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
         _owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
     }
 
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -1594,6 +1641,22 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
         // du wrapper vaut faux pendant la frappe, UIA doit
         // rapporter le focus du composite (audit 2026-12-05).
         => _owner.IsKeyboardFocusWithin;
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // La marche visuelle de base crée le peer de chaque
+        // enfant visuel sans garde : un enfant d'un
+        // template consommateur dont OnCreateAutomationPeer
+        // lève faisait échouer GetChildrenCore, donc
+        // UpdateSubtree à chaque layout (balayage anomalies
+        // latentes 2026-12-05 — ce peer n'avait pas de
+        // surcharge, les enfants internes n'existaient que
+        // par cette marche non gardée). Repli gardé enfant
+        // par enfant.
+        try { return base.GetChildrenCore(); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
+    }
 
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)

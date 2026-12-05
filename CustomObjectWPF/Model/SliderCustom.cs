@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -1274,6 +1275,33 @@ public class SliderCustomAutomationPeer : SliderAutomationPeer
         owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
     }
 
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -1295,5 +1323,37 @@ public class SliderCustomAutomationPeer : SliderAutomationPeer
     {
         try { return base.GetHelpTextCore(); }
         catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
+
+    // Motif RangeValue gardé (balayage anomalies latentes
+    // 2026-12-05) : le SetValueCore de RangeBase pose par
+    // le setter CLR Value et détruit un Binding sur Value
+    // (SliderAutomationPeer ne le remplace pas) — voir
+    // FournisseurPlageGarde.
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.RangeValue)
+        {
+            return base.GetPattern(patternInterface) is IRangeValueProvider interne
+                ? new FournisseurPlageGarde((SliderCustom)Owner, interne)
+                : null;
+        }
+        return base.GetPattern(patternInterface);
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // La marche visuelle de base crée le peer de chaque
+        // enfant visuel sans garde : un enfant d'un
+        // template consommateur dont OnCreateAutomationPeer
+        // lève faisait échouer GetChildrenCore, donc
+        // UpdateSubtree à chaque layout (balayage anomalies
+        // latentes 2026-12-05 — même garde que les autres
+        // peers à marche de base). Repli gardé enfant par
+        // enfant.
+        try { return base.GetChildrenCore(); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

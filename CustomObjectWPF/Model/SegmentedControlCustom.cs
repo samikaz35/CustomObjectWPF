@@ -1900,6 +1900,17 @@ public class SegmentedControlCustomAutomationPeer : FrameworkElementAutomationPe
         _owner = owner;
     }
 
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(SegmentedControlCustom);
 
@@ -2041,6 +2052,20 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
     {
         _owner = owner;
         _index = index;
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05). Peer périmé =
+    // ElementNotAvailable, comme les autres lectures de ce
+    // peer ; sinon repli : aucune étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+    {
+        ExigerActuel();
+        return UiaHelper.EtiquetteGardee(Owner)!;
     }
 
     /// <inheritdoc/>

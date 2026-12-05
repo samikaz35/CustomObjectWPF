@@ -1299,6 +1299,33 @@ public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         RelierChampInterne();
     }
 
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -1351,8 +1378,18 @@ public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         // caractère par caractère (points masqués) ni suivre
         // le caret. Le TextAdaptor du PasswordBox natif ne
         // rend jamais le clair (IsPassword).
-        if (patternInterface == PatternInterface.Text || patternInterface == PatternInterface.Scroll)
+        if (patternInterface == PatternInterface.Text)
             return PeerInterne()?.GetPattern(patternInterface);
+        // Scroll gardé (balayage anomalies latentes
+        // 2026-12-05) : le peer interne rend son
+        // ScrollViewer tel quel — SetScrollPercent y laisse
+        // passer NaN (voir FournisseurScrollGarde).
+        if (patternInterface == PatternInterface.Scroll)
+        {
+            return PeerInterne()?.GetPattern(patternInterface) is IScrollProvider interne
+                ? new FournisseurScrollGarde(interne)
+                : null;
+        }
         return base.GetPattern(patternInterface);
     }
 

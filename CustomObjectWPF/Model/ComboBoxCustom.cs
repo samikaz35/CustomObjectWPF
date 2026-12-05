@@ -1563,6 +1563,40 @@ public class ComboBoxCustom : Control
             (FrameworkElementAutomationPeer.FromElement(this) as ComboBoxCustomAutomationPeer)
                 ?.LeverChangementSelectionUIA(ancienIndex, newIndex);
         }
+        // Le nom de repli du bouton du champ suit la
+        // sélection (balayage anomalies latentes 2026-12-05).
+        NommerBoutonChampUIA();
+    }
+
+    // Nom du bouton du champ focalisé (balayage anomalies
+    // latentes 2026-12-05, famille « noms UIA vides ») :
+    // TransmettreNomUia ne transmet que le Name posé sur
+    // le ComboBox — sans Name, le bouton (arrêt Tab,
+    // contenu Grid sans texte) s'annonçait « bouton »
+    // anonyme alors que la valeur choisie est visible.
+    // Repli : le texte de la sélection, comme le nom de
+    // repli d'un ComboBox natif sans étiquette.
+    // SetCurrentValue par-dessus le Binding de
+    // TransmettreNomUia (même patron que
+    // NommerBoutonEnTete de l'Expander) : un Name posé ou
+    // retiré après coup re-déclenche ce nommage via
+    // OnPropertyChanged, et le Binding continue de
+    // transmettre HelpText/LabeledBy.
+    private void NommerBoutonChampUIA()
+    {
+        if (_fieldButton == null) return;
+        string nom = AutomationProperties.GetName(this);
+        if (string.IsNullOrEmpty(nom)) nom = TexteValeurUIA();
+        _fieldButton.SetCurrentValue(AutomationProperties.NameProperty, nom);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == AutomationProperties.NameProperty
+            || e.Property == LanguageProperty)
+            NommerBoutonChampUIA();
     }
 
     private void OnItemsSourceChangedInternal(
@@ -2734,6 +2768,12 @@ public class ComboBoxCustom : Control
     // ouverte) — voir GetChildrenCore du peer.
     internal UIElement? PartieEditionUIA => _editBox;
     internal UIElement? PartieListeUIA => _listBox;
+    // Bouton du champ (balayage anomalies latentes
+    // 2026-12-05) : le peer y rattache son EventsSource —
+    // en mode non éditable, c'est l'arrêt Tab et ses
+    // événements de focus doivent porter le peer du
+    // ComboBox (nom + Value), pas un bouton anonyme.
+    internal UIElement? PartieBoutonChampUIA => _fieldButton;
 
     // Accessibilité (UIA) : texte exposé par le motif Value — le
     // texte tapé en mode éditable, sinon le texte affiché de
@@ -2874,8 +2914,19 @@ public class ComboBoxCustom : Control
         if (!IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, true);
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
         {
-            object? item = ItemUIA(index);
-            if (item != null) _listBox?.ScrollIntoView(item);
+            // Défilement par index (balayage anomalies
+            // latentes 2026-12-05) : ScrollIntoView(item)
+            // passe par ContainerFromItem (Equals des
+            // items) — un Equals hostile levait une
+            // exception Dispatcher non gérée dans cette
+            // action différée. ConteneurItemUIA résout par
+            // référence/occurrence, sans comparaison.
+            try { (ConteneurItemUIA(index) as FrameworkElement)?.BringIntoView(); }
+            catch
+            {
+                // Défilement au mieux : la liste est ouverte,
+                // l'item reste atteignable au clavier.
+            }
         }));
     }
 
@@ -2936,6 +2987,7 @@ public class ComboBoxCustom : Control
         // c'est l'arrêt Tab, l'événement de focus part de
         // son peer (audit UIA 2026-12-05, équipe D).
         UiaHelper.TransmettreNomUia(_fieldButton);
+        NommerBoutonChampUIA();
         _popup = GetTemplateChild("PART_Popup") as Popup;
         _listBox = GetTemplateChild("PART_ListBox") as Controls.ListBox;
         _displayText = GetTemplateChild("PART_DisplayText") as Controls.TextBlock;
@@ -3460,6 +3512,33 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
     }
 
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -3497,7 +3576,16 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             // liste est fermée ; la liste ouverte porte son
             // propre peer Scroll dans l'arbre).
             if (Controle.IsDropDownOpen) return null;
-            try { return Controle.PeerListeUIA()?.GetPattern(PatternInterface.Scroll); }
+            // Scroll gardé (balayage anomalies latentes
+            // 2026-12-05) : le peer de la liste rend son
+            // ScrollViewer tel quel — SetScrollPercent y
+            // laisse passer NaN (voir FournisseurScrollGarde).
+            try
+            {
+                return Controle.PeerListeUIA()?.GetPattern(PatternInterface.Scroll) is IScrollProvider interne
+                    ? new FournisseurScrollGarde(interne)
+                    : null;
+            }
             catch { return null; }
         }
         return base.GetPattern(patternInterface);
@@ -3607,12 +3695,13 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         // item). Sans ces enfants, le focus clavier
         // atterrissait sur des peers orphelins sans étiquette.
         var enfants = new List<AutomationPeer>();
-        if (Controle.IsEditable && Controle.PartieEditionUIA is UIElement edition
-            && UIElementAutomationPeer.CreatePeerForElement(edition) is AutomationPeer peerEdition)
-            enfants.Add(peerEdition);
-        if (Controle.IsDropDownOpen && Controle.PartieListeUIA is UIElement liste
-            && UIElementAutomationPeer.CreatePeerForElement(liste) is AutomationPeer peerListe)
-            enfants.Add(peerListe);
+        // Créations de peers gardées (balayage anomalies
+        // latentes 2026-12-05) : GetChildrenCore tourne
+        // pendant UpdateSubtree sans filet d'exception.
+        if (Controle.IsEditable)
+            UiaHelper.AjouterEnfantGarde(enfants, Controle.PartieEditionUIA);
+        if (Controle.IsDropDownOpen)
+            UiaHelper.AjouterEnfantGarde(enfants, Controle.PartieListeUIA);
         else if (!Controle.IsDropDownOpen)
         {
             // Liste fermée (audit UIA 2026-12-05, équipe D) :
@@ -3624,6 +3713,29 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             // prennent le relais (pas de doublon d'items).
             foreach (int index in Controle.IndicesVisiblesUIA())
                 enfants.Add(PeerItemUIA(index));
+        }
+        // Bouton du champ (balayage anomalies latentes
+        // 2026-12-05, famille « enfants UIA manquants ») :
+        // en mode non éditable, c'est l'arrêt Tab — ses
+        // événements de focus partaient de son peer propre,
+        // anonyme et sans valeur, au lieu de ce peer
+        // (nom + Value + Selection). EventsSource le
+        // rattache ici, comme le bouton d'en-tête de
+        // l'Expander ; le bouton n'est pas ajouté aux
+        // enfants (les items virtuels portent déjà la
+        // navigation, précédent ComboBoxAutomationPeer).
+        if (Controle.PartieBoutonChampUIA is UIElement boutonChamp)
+        {
+            try
+            {
+                if (UIElementAutomationPeer.CreatePeerForElement(boutonChamp) is AutomationPeer peerBouton)
+                    peerBouton.EventsSource = this;
+            }
+            catch
+            {
+                // Branchement au mieux : le focus reste
+                // lisible sur le bouton lui-même.
+            }
         }
         return enfants;
     }

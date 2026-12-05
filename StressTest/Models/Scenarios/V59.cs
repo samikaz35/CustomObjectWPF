@@ -794,6 +794,28 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         ctx.VerifierEgal(Visibility.Collapsed, spinner2.Visibility, "Button restylé chargé : spinner masqué");
         ctx.VerifierEgal(Visibility.Visible, panneau2.Visibility, "Button restylé chargé : contenu visible");
 
+        // Horloge du spinner sous ancêtre masqué
+        // (re-vérification 2026-12-05, TPL-02) : pas de
+        // rotation invisible — l'arrêt suit IsVisibleChanged,
+        // la reprise suit le réaffichage (même garde que
+        // CircularProgressBarCustom, RA5.8).
+        bouton.IsLoading = true;
+        await ctx.PomperAsync();
+        var rotationBouton = (RotateTransform)spinner2.RenderTransform!;
+        ctx.Verifier(rotationBouton.HasAnimatedProperties,
+            "Button IsLoading : horloge du spinner absente");
+        panneau.Visibility = Visibility.Collapsed;
+        await ctx.PomperAsync();
+        ctx.Verifier(!rotationBouton.HasAnimatedProperties,
+            "Button masqué (ancêtre Collapsed) : horloge du spinner encore active");
+        panneau.Visibility = Visibility.Visible;
+        await ctx.PomperAsync();
+        ctx.Verifier(spinner2.RenderTransform is RotateTransform rotationRelancee
+            && rotationRelancee.HasAnimatedProperties,
+            "Button réaffiché : spinner non relancé");
+        bouton.IsLoading = false;
+        await ctx.PomperAsync();
+
         // Sans parties : aucun crash.
         var styleVideBouton = new Style(typeof(ButtonCustom));
         styleVideBouton.Setters.Add(new Setter(Control.TemplateProperty, TemplateSansParties(typeof(ButtonCustom))));
@@ -1592,6 +1614,45 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         anneau.IsIndeterminate = false;
         await ctx.PomperAsync();
         ctx.Verifier(arc.RenderTransform == null, "Circular déterminée après recharge : rotation non arrêtée");
+
+        // Transforms consommateurs (re-vérification
+        // 2026-12-05, TPL-04) : une rotation non gelée est
+        // réutilisée et son angle de base survit à l'arrêt ;
+        // une rotation gelée est remplacée pendant le spin
+        // puis restaurée ; un échange de RenderTransform
+        // pendant le spin n'orpheline pas l'horloge.
+        var rotationConsommateur = new RotateTransform(30);
+        arc.RenderTransform = rotationConsommateur;
+        anneau.IsIndeterminate = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(arc.RenderTransform, rotationConsommateur),
+            "Circular : rotation consommateur non réutilisée");
+        anneau.IsIndeterminate = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(arc.RenderTransform, rotationConsommateur)
+            && rotationConsommateur.Angle == 30 && !rotationConsommateur.HasAnimatedProperties,
+            "Circular : angle de base du transform consommateur non conservé à l'arrêt");
+        var rotationGelee = new RotateTransform(45);
+        rotationGelee.Freeze();
+        arc.RenderTransform = rotationGelee;
+        anneau.IsIndeterminate = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(arc.RenderTransform is RotateTransform
+            && !ReferenceEquals(arc.RenderTransform, rotationGelee),
+            "Circular : rotation gelée non remplacée pendant le spin");
+        anneau.IsIndeterminate = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(arc.RenderTransform, rotationGelee),
+            "Circular : rotation gelée consommateur non restaurée à l'arrêt");
+        anneau.IsIndeterminate = true;
+        await ctx.PomperAsync();
+        var rotationAnimee = (RotateTransform)arc.RenderTransform!;
+        arc.RenderTransform = new RotateTransform(10);
+        anneau.IsIndeterminate = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(!rotationAnimee.HasAnimatedProperties,
+            "Circular : horloge orpheline après échange de RenderTransform pendant le spin");
+        arc.RenderTransform = null;
 
         anneau.Neon = true;
         await ctx.PomperAsync();

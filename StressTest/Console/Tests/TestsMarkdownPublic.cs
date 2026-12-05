@@ -873,4 +873,433 @@ public static class TestsMarkdownPublic
         Cadre.VerifierEgal("a", PlatBloc(coupeSurr.Blocks[0]), "Coupe surrogates : « a » sans demi-caractère");
         Cadre.Verifier(coupeSurr.Truncated, "Coupe surrogates : Truncated vrai");
     }
+    // -----------------------------------------------------------------
+    // Différentiel contre une référence naïve (re-vérification
+    // 2026-12-05, MAX-04) : le parseur optimisé (spans,
+    // mémoïsation des fermants, chemin rapide sans marqueur)
+    // est comparé, bloc par bloc et inline par inline
+    // (types, bornes source, textes, URI), à une
+    // réimplémentation directe de la spécification documentée
+    // dans MarkdownParser.Parse (classification des lignes,
+    // première fermeture, marqueur sans fermeture ou à
+    // contenu vide littéral, schémas http/https/mailto).
+    // Corpus : les charges pathologiques de HORM-14
+    // (citations et listes emboîtées, emphases croisées,
+    // liens malformés), les crochets massifs, les tableaux
+    // (aucun bloc tableau : des paragraphes à pipes
+    // littéraux), les cas limites de blocs/liens, et deux
+    // fuzz seedés (jetons et caractères). Budget illimité :
+    // la référence ne modélise pas MaxInlines (couvert par
+    // Test_MarkdownPublic_Limites et BudgetInlinesEtLiensDurcis).
+    // -----------------------------------------------------------------
+
+    public static void Test_MarkdownPublic_DifferentielReference()
+    {
+        int comparaisons = 0;
+        void Comparer(string md, int profondeurMax = 16)
+        {
+            comparaisons++;
+            var options = new MarkdownOptions
+            {
+                MaxInputLength = 0,
+                MaxBlocks = 0,
+                MaxInlines = 0,
+                MaxInlineDepth = profondeurMax
+            };
+            string reel = SerDoc(P(md, options));
+            string reference = RefDoc(md, Math.Clamp(profondeurMax, 1, 64));
+            string apercu = md.Length <= 120 ? md : md[..120] + "…";
+            Cadre.VerifierEgal(reference, reel,
+                $"Différentiel Markdown (profondeur {profondeurMax}) : md=[{apercu.Replace("\n", "\\n").Replace("\r", "\\r")}]");
+        }
+
+        // Charges HORM-14 (mêmes formes que le scénario).
+        Comparer(string.Concat(Enumerable.Repeat("> ", 500)) + "fond de la citation");
+        Comparer(string.Join("\n", Enumerable.Range(0, 200).Select(i => new string(' ', i * 2) + $"- niveau {i}")));
+        Comparer(string.Concat(Enumerable.Repeat("*a **b *c** d* ", 200)));
+        Comparer(string.Concat(Enumerable.Repeat("[x](javascript:alert(1)) [y](http:// [z]( ", 250)));
+        Comparer(string.Concat(Enumerable.Repeat("# Titre\n\n```\ncode <b>gras</b>\n```\n\n", 50)));
+        Comparer("> a\n> b\n\n- x\n- y\n\n1. un\n- mixte\n2. deux");
+
+        // Tableaux : pas de bloc tableau dans le modèle, des
+        // paragraphes dont les pipes restent littéraux (le
+        // séparateur |---|---| n'est pas une règle : il
+        // contient des pipes).
+        Comparer("| Nom | Valeur |\n| --- | --- |\n| a | **b** |\n| [x](https://exemple.com) | `c` |");
+        Comparer("|---|---|---|\n|1|2|3|");
+        Comparer("a | b\n--- | ---\n1 | 2");
+        Comparer("`a|b` et a \\| b");
+        Comparer("| *a* | [b](mailto:x@y.ca) |\n| --- | --- |");
+
+        // Crochets massifs et liens malformés.
+        Comparer(new string('[', 5000));
+        Comparer(new string(']', 5000));
+        Comparer(string.Concat(Enumerable.Repeat("[a](", 1000)));
+        Comparer(string.Concat(Enumerable.Repeat("[]()", 500)));
+        Comparer("[[[[a](https://exemple.com)");
+        Comparer("[a](https://exemple.com/(x))");
+        Comparer("[a](https://exemple.com) ](javascript:x)");
+        Comparer("[[a]](https://exemple.com)");
+        Comparer("[a[b](https://exemple.com)");
+        Comparer("[a](https://exemple.com \"titre\")");
+        Comparer("[a]( https://exemple.com )");
+        Comparer("[a](HTTPS://EXEMPLE.COM/Chemin)");
+        Comparer("[a](https://exemple.com/\u0001)");
+        Comparer("[a](https://exemple.com/\u007f)");
+        Comparer("[a](/page) [b](notes.md) [c](file:///etc/passwd)");
+        Comparer("[](https://exemple.com) [a]()");
+        Comparer("[**gras**](https://exemple.com) **[a](https://exemple.com)** `[a](https://exemple.com)`");
+        Comparer("[a](mailto:x@y.ca?attach=C:\\secret.txt) [b](mailto:x@y.ca?subject=Salut&attach=1) [c](mailto:x@y.ca?subject=Salut)");
+        Comparer("[a](https://exemple.com/" + new string('a', 8000) + ")");
+        Comparer("[a](https://exemple.com/" + new string('a', 8200) + ")");
+
+        // Emphases croisées, imbriquées, vides, profondeurs.
+        foreach (string cas in new[]
+        {
+            "***a***", "**a*b**", "*a**b*", "****", "** **", "* *", "**a", "a**",
+            "*a*b*c*", "**a **b** c**", "`*a*`", "**`x`**", "*`x`*", "a*b", "**a*b*c**"
+        })
+            Comparer(cas);
+        string profond = string.Concat(Enumerable.Repeat("**", 40)) + "a" + string.Concat(Enumerable.Repeat("**", 40));
+        Comparer(profond);
+        Comparer(profond, 3);
+        Comparer(profond, 1);
+        Comparer(string.Concat(Enumerable.Repeat("*a **b *c** d* ", 100)), 2);
+
+        // Cas limites de blocs.
+        foreach (string cas in new[]
+        {
+            "#### x", "#x", " # x", "##  double espace", ">> x", ">", "> ", "-a", "*a",
+            "1. x\n2. y\n- z\n3. w", "1234567890. x", "01. x", "1 . x", "-1. x",
+            "```csharp\ncode\n```", "```\ncode", "  ```\ncode\n  ```", "````\ncode\n````",
+            "----", " *** ", "***x", "___", "--", "para\n# titre\nsuite",
+            "para\n- item\nsuite", "para\n> cit\nsuite", "\t- x", "  \n\na",
+            "# Titre\r\n\r\nun\r\ndeux\r\n\r\n- a\r\n- b", "a\rb", "```\ncode\n```\ntexte",
+            "- a\n\n- b", "1. a\n\n2. b", "> a\n\n> b", "para\n\n\n\npara2"
+        })
+            Comparer(cas);
+
+        // Fuzz jetons : soupe de marqueurs seedée.
+        string[] jetons =
+        {
+            "*", "**", "`", "[", "]", "(", ")", "a", " ", "\n", "# ", "- ", "> ",
+            "```", "https://exemple.com", "javascript:x", "|", "---", "1. ", "\r\n", "\t", "b"
+        };
+        var rnd = new Random(20261205);
+        for (int cas = 0; cas < 4000; cas++)
+        {
+            int nombre = rnd.Next(1, 41);
+            var sb = new StringBuilder();
+            for (int j = 0; j < nombre; j++) sb.Append(jetons[rnd.Next(jetons.Length)]);
+            Comparer(sb.ToString(), cas % 8 == 0 ? 2 : 16);
+        }
+
+        // Fuzz caractères (même alphabet que FuzzBornes + pipes).
+        foreach (string s in Cadre.FuzzChaines(77, 2000, 160, "*#[]()>`- \nabc123.\r\t|"))
+            Comparer(s);
+
+        Cadre.Verifier(comparaisons >= 6000,
+            $"Différentiel Markdown : {comparaisons} comparaisons (attendu >= 6000)");
+    }
+
+    // Sérialisation du modèle réel (types + bornes + contenu).
+    private static string SerDoc(MarkdownDocument doc)
+        => string.Join("\u0003", doc.Blocks.Select(SerBloc));
+
+    private static string SerBloc(MarkdownBlock bloc) => bloc switch
+    {
+        ParagraphBlock p => $"P@{p.SourceStart}+{p.SourceLength}:{SerInlines(p.Inlines)}",
+        HeadingBlock h => $"H{h.Level}@{h.SourceStart}+{h.SourceLength}:{SerInlines(h.Inlines)}",
+        QuoteBlock q => $"Q@{q.SourceStart}+{q.SourceLength}:{SerInlines(q.Inlines)}",
+        RuleBlock r => $"R@{r.SourceStart}+{r.SourceLength}",
+        CodeBlock c => $"K@{c.SourceStart}+{c.SourceLength}:{string.Join("\u0001", c.Lines)}",
+        ListBlock l => $"L{(l.Ordered ? "o" : "u")}@{l.SourceStart}+{l.SourceLength}:{string.Join("\u0002", l.Items.Select(SerInlines))}",
+        _ => throw new TestEchecException($"Type de bloc inconnu : {bloc.GetType().Name}")
+    };
+
+    private static string SerInlines(IReadOnlyList<MarkdownInline> inlines)
+        => string.Concat(inlines.Select(SerInline));
+
+    private static string SerInline(MarkdownInline inline) => inline switch
+    {
+        TextInline t => $"T[{t.Text}]",
+        CodeInline c => $"C[{c.Text}]",
+        BoldInline b => $"B[{SerInlines(b.Inlines)}]",
+        ItalicInline i => $"I[{SerInlines(i.Inlines)}]",
+        LinkInline l => $"L[{l.Text}|{l.Uri.AbsoluteUri}]",
+        _ => throw new TestEchecException($"Type inline inconnu : {inline.GetType().Name}")
+    };
+
+    // Référence naïve : segmentation selon la spécification
+    // documentée (ordre de classification, Trim, bornes C25).
+    private static string RefDoc(string md, int profondeurMax)
+    {
+        var blocs = new List<string>();
+        var debuts = new List<int>();
+        var fins = new List<int>();
+        int debutLigne = 0;
+        for (int i = 0; i <= md.Length; i++)
+        {
+            if (i == md.Length || md[i] == '\n')
+            {
+                int longueur = i - debutLigne;
+                if (longueur > 0 && md[debutLigne + longueur - 1] == '\r') longueur--;
+                debuts.Add(debutLigne);
+                fins.Add(debutLigne + longueur);
+                debutLigne = i + 1;
+            }
+        }
+        string Ligne(int idx) => md.Substring(debuts[idx], fins[idx] - debuts[idx]);
+
+        var paragraphe = new List<string>();
+        int paragraphePremiere = -1, paragrapheDerniere = -1;
+        List<string>? liste = null;
+        bool listeNumerotee = false;
+        int listePremiere = -1, listeDerniere = -1;
+        bool dansCode = false;
+        var lignesCode = new List<string>();
+        int codePremiere = -1;
+
+        void ViderParagraphe()
+        {
+            if (paragraphe.Count == 0) return;
+            blocs.Add($"P@{debuts[paragraphePremiere]}+{fins[paragrapheDerniere] - debuts[paragraphePremiere]}:{RefInlines(string.Join(" ", paragraphe), 0, profondeurMax)}");
+            paragraphe.Clear();
+            paragraphePremiere = -1;
+        }
+        void FermerListe()
+        {
+            if (liste == null) return;
+            blocs.Add($"L{(listeNumerotee ? "o" : "u")}@{debuts[listePremiere]}+{fins[listeDerniere] - debuts[listePremiere]}:{string.Join("\u0002", liste.Select(t => RefInlines(t, 0, profondeurMax)))}");
+            liste = null;
+        }
+        void AjouterListe(string texte, bool numerotee, int ligne)
+        {
+            if (liste == null || listeNumerotee != numerotee)
+            {
+                FermerListe();
+                liste = new List<string>();
+                listeNumerotee = numerotee;
+                listePremiere = ligne;
+            }
+            liste.Add(texte);
+            listeDerniere = ligne;
+        }
+        void FermerCode(int derniere)
+        {
+            int fin = fins[derniere];
+            if (fin > debuts[codePremiere] && md[fin - 1] == '\n')
+            {
+                fin--;
+                if (fin > debuts[codePremiere] && md[fin - 1] == '\r') fin--;
+            }
+            else if (fin > debuts[codePremiere] && md[fin - 1] == '\r')
+            {
+                fin--;
+            }
+            blocs.Add($"K@{debuts[codePremiere]}+{fin - debuts[codePremiere]}:{string.Join("\u0001", lignesCode)}");
+            lignesCode.Clear();
+        }
+
+        for (int index = 0; index < debuts.Count; index++)
+        {
+            string ligne = Ligne(index);
+            if (dansCode)
+            {
+                if (ligne.TrimStart().StartsWith("```")) { dansCode = false; FermerCode(index); }
+                else lignesCode.Add(ligne);
+                continue;
+            }
+            if (ligne.TrimStart().StartsWith("```"))
+            {
+                ViderParagraphe();
+                FermerListe();
+                dansCode = true;
+                codePremiere = index;
+                continue;
+            }
+            string coupe = ligne.TrimEnd();
+            if (coupe.All(char.IsWhiteSpace))
+            {
+                ViderParagraphe();
+                FermerListe();
+                continue;
+            }
+            string sansEspaces = coupe.Trim();
+            if (sansEspaces.Length >= 3
+                && (sansEspaces.All(c => c == '-') || sansEspaces.All(c => c == '*') || sansEspaces.All(c => c == '_')))
+            {
+                ViderParagraphe();
+                FermerListe();
+                blocs.Add($"R@{debuts[index]}+{fins[index] - debuts[index]}");
+                continue;
+            }
+            int niveau = 0;
+            while (niveau < coupe.Length && coupe[niveau] == '#') niveau++;
+            if (niveau >= 1 && niveau <= 3 && niveau < coupe.Length && coupe[niveau] == ' ')
+            {
+                ViderParagraphe();
+                FermerListe();
+                blocs.Add($"H{niveau}@{debuts[index]}+{fins[index] - debuts[index]}:{RefInlines(coupe.Substring(niveau + 1).Trim(), 0, profondeurMax)}");
+                continue;
+            }
+            if (coupe.StartsWith("> ") || coupe == ">")
+            {
+                ViderParagraphe();
+                FermerListe();
+                blocs.Add($"Q@{debuts[index]}+{fins[index] - debuts[index]}:{RefInlines(coupe.Length > 2 ? coupe.Substring(2) : string.Empty, 0, profondeurMax)}");
+                continue;
+            }
+            if (coupe.StartsWith("- ") || coupe.StartsWith("* "))
+            {
+                ViderParagraphe();
+                AjouterListe(coupe.Substring(2), false, index);
+                continue;
+            }
+            int point = coupe.IndexOf(". ");
+            if (point > 0 && RefNombreAscii(coupe.Substring(0, point)))
+            {
+                ViderParagraphe();
+                AjouterListe(coupe.Substring(point + 2), true, index);
+                continue;
+            }
+            FermerListe();
+            if (paragraphe.Count == 0) paragraphePremiere = index;
+            paragrapheDerniere = index;
+            paragraphe.Add(coupe.Trim());
+        }
+        ViderParagraphe();
+        FermerListe();
+        if (dansCode) FermerCode(debuts.Count - 1);
+        return string.Join("\u0003", blocs);
+    }
+
+    private static bool RefNombreAscii(string texte)
+    {
+        if (texte.Length == 0 || texte.Length > 9) return false;
+        foreach (char c in texte)
+            if (c < '0' || c > '9') return false;
+        return true;
+    }
+
+    // Référence naïve inline : première fermeture après
+    // l'ouverture, contenu vide ou sans fermeture littéral,
+    // gras avant italique, libellé de lien brut.
+    private static string RefInlines(string texte, int profondeur, int profondeurMax)
+    {
+        var sb = new StringBuilder();
+        var tampon = new StringBuilder();
+        void Vider()
+        {
+            if (tampon.Length == 0) return;
+            sb.Append("T[").Append(tampon).Append(']');
+            tampon.Clear();
+        }
+        int i = 0;
+        while (i < texte.Length)
+        {
+            char c = texte[i];
+            if (c == '`')
+            {
+                int fin = texte.IndexOf('`', i + 1);
+                if (fin > i + 1)
+                {
+                    Vider();
+                    sb.Append("C[").Append(texte, i + 1, fin - (i + 1)).Append(']');
+                    i = fin + 1;
+                    continue;
+                }
+                tampon.Append('`');
+                i++;
+                continue;
+            }
+            if (c == '*' && i + 1 < texte.Length && texte[i + 1] == '*')
+            {
+                if (profondeur < profondeurMax)
+                {
+                    int fin = texte.IndexOf("**", i + 2, StringComparison.Ordinal);
+                    if (fin > i + 2)
+                    {
+                        Vider();
+                        sb.Append("B[").Append(RefInlines(texte.Substring(i + 2, fin - (i + 2)), profondeur + 1, profondeurMax)).Append(']');
+                        i = fin + 2;
+                        continue;
+                    }
+                }
+                tampon.Append("**");
+                i += 2;
+                continue;
+            }
+            if (c == '*')
+            {
+                if (profondeur < profondeurMax)
+                {
+                    int fin = texte.IndexOf('*', i + 1);
+                    if (fin > i + 1)
+                    {
+                        Vider();
+                        sb.Append("I[").Append(RefInlines(texte.Substring(i + 1, fin - (i + 1)), profondeur + 1, profondeurMax)).Append(']');
+                        i = fin + 1;
+                        continue;
+                    }
+                }
+                tampon.Append('*');
+                i++;
+                continue;
+            }
+            if (c == '[')
+            {
+                int finTexte = texte.IndexOf(']', i + 1);
+                if (finTexte > i + 1 && finTexte + 1 < texte.Length && texte[finTexte + 1] == '(')
+                {
+                    int finUrl = texte.IndexOf(')', finTexte + 2);
+                    if (finUrl > finTexte + 2
+                        && RefUri(texte.Substring(finTexte + 2, finUrl - (finTexte + 2)), out Uri? uri)
+                        && uri != null)
+                    {
+                        Vider();
+                        sb.Append("L[").Append(texte, i + 1, finTexte - (i + 1)).Append('|').Append(uri.AbsoluteUri).Append(']');
+                        i = finUrl + 1;
+                        continue;
+                    }
+                }
+                tampon.Append('[');
+                i++;
+                continue;
+            }
+            tampon.Append(c);
+            i++;
+        }
+        Vider();
+        return sb.ToString();
+    }
+
+    private static bool RefUri(string urlBrute, out Uri? uri)
+    {
+        uri = null;
+        string url = urlBrute.Trim();
+        if (url.Length == 0 || url.Length > 8192) return false;
+        bool mailto = url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
+        if (!mailto
+            && !url.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
+            && !url.StartsWith("https:", StringComparison.OrdinalIgnoreCase)) return false;
+        foreach (char c in url)
+            if (c < 0x20 || c == 0x7F) return false;
+        if (mailto)
+        {
+            int question = url.IndexOf('?');
+            if (question >= 0)
+            {
+                foreach (string parametre in url.Substring(question + 1).Split('&', ';'))
+                {
+                    int egal = parametre.IndexOf('=');
+                    string nom = egal < 0 ? parametre : parametre.Substring(0, egal);
+                    if (nom.Equals("attach", StringComparison.OrdinalIgnoreCase)) return false;
+                }
+            }
+        }
+        if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || uri == null) return false;
+        return uri.Scheme == "http" || uri.Scheme == "https" || uri.Scheme == "mailto";
+    }
+
 }

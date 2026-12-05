@@ -1228,6 +1228,17 @@ public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     /// <summary>Crée le peer pour l'Expander donné.</summary>
     public ExpanderCustomAutomationPeer(ExpanderCustom owner) : base(owner) { }
 
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
     private ExpanderCustom Controle => (ExpanderCustom)Owner;
 
     /// <inheritdoc/>

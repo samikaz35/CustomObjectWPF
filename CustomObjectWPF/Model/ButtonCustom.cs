@@ -792,6 +792,17 @@ public class ButtonCustom : Controls.Button
     // (RefreshIconPosition, lui, exige le Grid).
     private FrameworkElement? _contentPanelElement;
     private WPF.Shapes.Ellipse? _spinner;
+    // Suivi du spinner (re-vérification 2026-12-05, TPL-02) :
+    // transform effectivement animé (l'arrêt vise celui-ci,
+    // un échange de RenderTransform pendant le chargement
+    // laissait l'horloge Forever orpheline), transform
+    // consommateur remplacé à restaurer à l'arrêt, et
+    // activité (pas de relance à angle 0 à chaque Loaded).
+    private Media.RotateTransform? _spinnerRotate;
+    private Media.Transform? _spinnerTransformRemplace;
+    private bool _spinnerTransformRemplacePose;
+    private Point _spinnerOrigineRemplacee;
+    private bool _spinnerActif;
     private Controls.Image? _iconImage;
     // _contentPresenter sert à RefreshIconPosition (colonne
     // du présentateur selon IconPosition, B6) — avant, le
@@ -816,7 +827,7 @@ public class ButtonCustom : Controls.Button
         // Forever de l'ancien spinner reste orpheline (horloge
         // qui retient l'ancien arbre) et l'échelle du clic
         // survit à la réapplication.
-        StopSpinner(_spinner);
+        StopSpinner();
         ResetPressed();
         _themeForeground.Refresh();
         _rootGrid = GetTemplateChild("PART_RootGrid") as Controls.Grid;
@@ -837,6 +848,8 @@ public class ButtonCustom : Controls.Button
         Unloaded += OnUnloadedLoading;
         Loaded -= OnLoadedLoading;
         Loaded += OnLoadedLoading;
+        IsVisibleChanged -= OnIsVisibleChangedLoading;
+        IsVisibleChanged += OnIsVisibleChangedLoading;
         RefreshNeon();
         AttachBadge(GetTemplateChild("PART_RootGrid") as Controls.Grid);
         RefreshIconPosition();
@@ -1009,21 +1022,47 @@ public class ButtonCustom : Controls.Button
     // B3 (audit 2026-12-05) : arrêt factorisé du spinner —
     // même corps à l'Unloaded, à la réapplication du
     // template et à la fin du chargement.
-    private static void StopSpinner(WPF.Shapes.Ellipse? spinner)
+    private void StopSpinner()
     {
-        if (spinner?.RenderTransform is Media.RotateTransform rotate && !rotate.IsFrozen)
-            rotate.BeginAnimation(Media.RotateTransform.AngleProperty, null);
+        _spinnerActif = false;
+        if (_spinnerRotate != null && !_spinnerRotate.IsFrozen)
+            _spinnerRotate.BeginAnimation(Media.RotateTransform.AngleProperty, null);
+        if (_spinner != null && ReferenceEquals(_spinner.RenderTransform, _spinnerRotate))
+        {
+            if (_spinnerTransformRemplacePose)
+            {
+                _spinner.RenderTransform =
+                    _spinnerTransformRemplace != null
+                    && !ReferenceEquals(_spinnerTransformRemplace, Media.Transform.Identity)
+                        ? _spinnerTransformRemplace
+                        : null;
+                _spinner.RenderTransformOrigin = _spinnerOrigineRemplacee;
+            }
+            // Sinon : rotation consommateur réutilisée —
+            // horloge retirée, angle de base conservé.
+        }
+        _spinnerRotate = null;
+        _spinnerTransformRemplace = null;
+        _spinnerTransformRemplacePose = false;
     }
 
     private void OnUnloadedLoading(object sender, RoutedEventArgs e)
     {
-        StopSpinner(_spinner);
+        StopSpinner();
         // B13 : un bouton retiré de l'arbre pendant un clic
         // tenu ne garde pas son échelle au retour.
         ResetPressed();
     }
 
     private void OnLoadedLoading(object sender, RoutedEventArgs e) => RefreshLoading();
+
+    // Ancêtre Collapsed (onglet masqué) : pas d'horloge
+    // invisible (re-vérification 2026-12-05, TPL-02 — même
+    // garde que CircularProgressBarCustom/ProgressBarCustom,
+    // RA5.8 ; avant, le spinner tournait sous un ancêtre
+    // masqué jusqu'au Unloaded).
+    private void OnIsVisibleChangedLoading(object sender, DependencyPropertyChangedEventArgs e)
+        => RefreshLoading();
 
     private void RefreshLoading()
     {
@@ -1040,17 +1079,34 @@ public class ButtonCustom : Controls.Button
         {
             if (_contentPanelElement != null) _contentPanelElement.Visibility = Visibility.Collapsed;
             _spinner.Visibility = Visibility.Visible;
+            // Pas d'horloge invisible ou détachée : l'état
+            // visuel est posé, la rotation repart au
+            // Loaded/IsVisibleChanged (RefreshLoading relit
+            // l'état).
+            if (!IsVisible || !IsLoaded)
+            {
+                StopSpinner();
+                return;
+            }
+            if (_spinnerActif && ReferenceEquals(_spinner.RenderTransform, _spinnerRotate)) return;
+            if (_spinnerActif) StopSpinner();
             // La rotation est créée en code (pas dans le template) : un
             // RotateTransform de template est gelé et ne peut pas être
             // animé (InvalidOperationException). On remplace aussi une
-            // rotation gelée si jamais il y en a une.
+            // rotation gelée si jamais il y en a une — le transform
+            // remplacé est restauré à l'arrêt (StopSpinner).
             Media.RotateTransform rotate;
             if (_spinner.RenderTransform is Media.RotateTransform r && !r.IsFrozen)
             {
                 rotate = r;
+                _spinnerTransformRemplace = null;
+                _spinnerTransformRemplacePose = false;
             }
             else
             {
+                _spinnerTransformRemplace = _spinner.RenderTransform;
+                _spinnerTransformRemplacePose = true;
+                _spinnerOrigineRemplacee = _spinner.RenderTransformOrigin;
                 rotate = new Media.RotateTransform();
                 _spinner.RenderTransform = rotate;
                 _spinner.RenderTransformOrigin = new Point(0.5, 0.5);
@@ -1060,12 +1116,14 @@ public class ButtonCustom : Controls.Button
                 RepeatBehavior = Media.Animation.RepeatBehavior.Forever
             };
             rotate.BeginAnimation(Media.RotateTransform.AngleProperty, anim);
+            _spinnerRotate = rotate;
+            _spinnerActif = true;
         }
         else
         {
             _spinner.Visibility = Visibility.Collapsed;
             if (_contentPanelElement != null) _contentPanelElement.Visibility = Visibility.Visible;
-            StopSpinner(_spinner);
+            StopSpinner();
         }
     }
 
@@ -1206,6 +1264,17 @@ public class ButtonCustomAutomationPeer : ButtonAutomationPeer
 {
     /// <summary>Crée le peer pour le contrôle donné.</summary>
     public ButtonCustomAutomationPeer(ButtonCustom owner) : base(owner) { }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
 
     /// <inheritdoc/>
     protected override string GetNameCore()

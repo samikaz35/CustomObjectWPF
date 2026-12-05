@@ -1086,6 +1086,15 @@ public class ProgressBarCustom : Control
     private double _courseDebut;
     private double _courseFin;
     private bool _animationIndeterminateActive;
+    // Transform effectivement animé + transform consommateur
+    // remplacé (re-vérification 2026-12-05, TPL-04/RA5.8) :
+    // l'arrêt vise le transform suivi (un échange de
+    // RenderTransform pendant l'animation laissait
+    // l'horloge Forever orpheline) et restaure le transform
+    // remplacé au lieu de le perdre.
+    private Media.TranslateTransform? _translateAnime;
+    private Media.Transform? _transformRemplace;
+    private bool _transformRemplacePose;
 
     private void RefreshIndeterminateAnimation()
     {
@@ -1102,12 +1111,25 @@ public class ProgressBarCustom : Control
         if (_indeterminateBorder.RenderTransform is Media.TranslateTransform tr && !tr.IsFrozen)
         {
             translate = tr;
+            if (!ReferenceEquals(_translateAnime, translate))
+            {
+                _transformRemplace = null;
+                _transformRemplacePose = false;
+            }
         }
         else
         {
+            _transformRemplace = _indeterminateBorder.RenderTransform;
+            _transformRemplacePose = true;
             translate = new Media.TranslateTransform();
             _indeterminateBorder.RenderTransform = translate;
         }
+        // Transform échangé depuis le dernier lancement :
+        // arrêter l'ancienne horloge avant d'en lancer une
+        // autre (elle retiendrait son transform pour toujours).
+        if (_translateAnime != null && !ReferenceEquals(_translateAnime, translate)
+            && !_translateAnime.IsFrozen)
+            _translateAnime.BeginAnimation(Media.TranslateTransform.XProperty, null);
         double blockWidth = double.IsFinite(_indeterminateBorder.Width)
             ? _indeterminateBorder.Width : 0;
         double width = double.IsFinite(ActualWidth) ? Math.Max(0, ActualWidth) : 0;
@@ -1127,6 +1149,7 @@ public class ProgressBarCustom : Control
             BeginTime = TimeSpan.FromSeconds(-fraction * 1.2)
         };
         translate.BeginAnimation(Media.TranslateTransform.XProperty, anim);
+        _translateAnime = translate;
         _animationIndeterminateActive = true;
     }
 
@@ -1136,10 +1159,21 @@ public class ProgressBarCustom : Control
     private void StopIndeterminateAnimation()
     {
         _animationIndeterminateActive = false;
-        if (_indeterminateBorder == null) return;
-        if (_indeterminateBorder.RenderTransform is Media.TranslateTransform translate && !translate.IsFrozen)
-            translate.BeginAnimation(Media.TranslateTransform.XProperty, null);
-        _indeterminateBorder.RenderTransform = null;
+        if (_translateAnime != null && !_translateAnime.IsFrozen)
+            _translateAnime.BeginAnimation(Media.TranslateTransform.XProperty, null);
+        if (_indeterminateBorder != null
+            && ReferenceEquals(_indeterminateBorder.RenderTransform, _translateAnime))
+        {
+            _indeterminateBorder.RenderTransform =
+                _transformRemplacePose
+                && _transformRemplace != null
+                && !ReferenceEquals(_transformRemplace, Media.Transform.Identity)
+                    ? _transformRemplace
+                    : null;
+        }
+        _translateAnime = null;
+        _transformRemplace = null;
+        _transformRemplacePose = false;
     }
 
     #endregion
@@ -1176,6 +1210,33 @@ public class ProgressBarCustomAutomationPeer : FrameworkElementAutomationPeer, I
     {
         _owner = owner;
     }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
 
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(ProgressBarCustom);

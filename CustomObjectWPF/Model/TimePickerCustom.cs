@@ -1935,6 +1935,33 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
         owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
     }
 
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA (audit UIA, équipe B) — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -2006,12 +2033,13 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
         return enfants;
     }
 
+    // Ajout gardé (balayage anomalies latentes
+    // 2026-12-05) : voir UiaHelper.AjouterEnfantGarde —
+    // une partie de template consommateur dont
+    // OnCreateAutomationPeer lève ne doit pas casser
+    // GetChildrenCore pendant UpdateSubtree.
     private static void AjouterEnfant(List<AutomationPeer> enfants, UIElement? element)
-    {
-        if (element != null
-            && UIElementAutomationPeer.CreatePeerForElement(element) is AutomationPeer peer)
-            enfants.Add(peer);
-    }
+        => UiaHelper.AjouterEnfantGarde(enfants, element);
 
     /// <inheritdoc/>
     protected override bool HasKeyboardFocusCore() => Controle.IsKeyboardFocusWithin;

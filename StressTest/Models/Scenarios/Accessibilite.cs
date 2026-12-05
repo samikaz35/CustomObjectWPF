@@ -781,6 +781,51 @@ public sealed class UiaValeursEtDocument : ScenarioBase
             await PoserEtCompter(() => rtb.Document = new FlowDocument(new Paragraph(new Run("document événement"))));
             ctx.VerifierEgal(1, evenementsTexte,
                 "RichTextBox : TextChanged UIA en double ou absent après une pose de Document en aperçu");
+
+            // Bascule pendant une édition de bloc modifiée
+            // (re-vérification 2026-12-05, UIA-08) : la
+            // confirmation planifie la levée coalescée et la
+            // bascule levait en plus en direct — 2 événements
+            // pour un seul changement logique. Une seule
+            // levée attendue, et le texte confirmé conservé.
+            TextBox? editeurUia = await TxtAide.CommencerEditionAsync(rtb, ctx);
+            ctx.Verifier(editeurUia != null,
+                "RichTextBox bascule-édition : F2 n'a pas ouvert l'éditeur de bloc");
+            if (editeurUia != null)
+            {
+                editeurUia.Text = "bloc modifié bascule";
+                await ctx.PomperAsync();
+                await PoserEtCompter(() => rtb.MarkdownPreview = false);
+                ctx.VerifierEgal(1, evenementsTexte,
+                    "RichTextBox : TextChanged UIA en double ou absent après bascule pendant édition modifiée");
+                ctx.Verifier((rtb.Text ?? string.Empty).Contains("bloc modifié bascule"),
+                    "RichTextBox : confirmation pendant bascule perdue");
+            }
+            else
+            {
+                rtb.MarkdownPreview = false;
+                await ctx.PomperAsync();
+            }
+
+            // Pose de Document en source : même contrat.
+            await PoserEtCompter(() => rtb.Document = new FlowDocument(new Paragraph(new Run("document source"))));
+            ctx.VerifierEgal(1, evenementsTexte,
+                "RichTextBox : TextChanged UIA en double ou absent après une pose de Document en source");
+
+            // Pose de Document au même texte, mise en forme
+            // différente (re-vérification 2026-12-05) : le
+            // remplacement d'instance lève une fois, comme
+            // une frappe formatage-seul — avant, zéro levée.
+            await PoserEtCompter(() => rtb.Document = new FlowDocument(
+                new Paragraph(new Run("document source") { FontWeight = FontWeights.Bold })));
+            ctx.VerifierEgal(1, evenementsTexte,
+                "RichTextBox : TextChanged UIA absent après pose de Document même texte, gras différent");
+
+            // Bascule seule : le document servi change de
+            // boîte, une levée.
+            await PoserEtCompter(() => rtb.MarkdownPreview = true);
+            ctx.VerifierEgal(1, evenementsTexte,
+                "RichTextBox : TextChanged UIA en double ou absent après bascule source vers aperçu");
             rtb.MarkdownPreview = false;
             await ctx.PomperAsync();
         }
@@ -1419,6 +1464,36 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Verifier(peerBetaHostile != null, "ListBox hostile : peer Beta absent des enfants");
         ctx.VerifierEgal(1, peerBetaHostile!.GetPositionInSet(), "ListBox hostile : PositionInSet de Beta");
         ctx.VerifierEgal(2, peerBetaHostile.GetSizeOfSet(), "ListBox hostile : SizeOfSet");
+
+        // Cache de peers par référence borné sous churn
+        // (re-vérification 2026-12-05, UIA-11) : la valeur du
+        // cache était forte et ItemAutomationPeer retient
+        // son item — chaque item hostile vu restait retenu
+        // pour la vie du peer. 150 items hostiles créent
+        // leurs peers (recherche sans résultat = balayage
+        // complet), puis sont retirés : après le déclenchement
+        // suivant, le cache ne doit garder que l'item vivant.
+        var champCache = peerHostile.GetType().GetField("_peersParReference",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ctx.Verifier(champCache != null, "ListBox hostile : champ _peersParReference introuvable");
+        int CompterCache() => ((System.Collections.ICollection)champCache!.GetValue(peerHostile)!).Count;
+        for (int i = 0; i < 150; i++) listeHostile.Items.Add(new ObjetHashHostile());
+        await ctx.PomperAsync();
+        conteneurHostile.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-churn");
+        ctx.Journal($"Cache peers par référence après 150 hostiles : {CompterCache()} entrées");
+        ctx.Verifier(CompterCache() > 64,
+            $"ListBox hostile : cache non alimenté par le churn ({CompterCache()} entrées, le filet ne prouve rien)");
+        listeHostile.Items.Clear();
+        listeHostile.Items.Add("Beta");
+        listeHostile.Items.Add(new ObjetHashHostile());
+        await ctx.PomperAsync();
+        conteneurHostile.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, string.Empty);
+        await ctx.PomperAsync();
+        ctx.Journal($"Cache peers par référence après retrait des hostiles : {CompterCache()} entrées");
+        ctx.Verifier(CompterCache() <= 2,
+            $"ListBox hostile : cache de peers non borné après churn ({CompterCache()} entrées, attendu <= 2)");
         ctx.Zone.Children.Remove(listeHostile);
 
         // --- Harmonisation RA5.8 (triage round 5) : même trou
@@ -1822,6 +1897,15 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             "TagBox : champ de saisie en double dans les enfants UIA (promotion du ScrollViewer)");
         ctx.VerifierEgal(1, boutonsRetirer,
             "TagBox : bouton × du tag « alpha » absent, en double ou sans nom portant le tag");
+        // Nom du champ : transmis du composite par
+        // TransmettreNomUia (Binding TemplatedParent) — le
+        // champ est reparenté dans le WrapPanel à chaque
+        // reconstruction des pastilles, le filet prouve que
+        // la transmission survit (re-vérification 2026-12-05).
+        AutomationProperties.SetName(tags, "Étiquettes du document");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("Étiquettes du document", champTags!.GetName(),
+            "TagBox : nom UIA du champ de saisie (transmis du composite)");
         champTags!.SetFocus();
         await ctx.PomperAsync();
         ctx.Verifier(champTags.HasKeyboardFocus(),
@@ -1909,3 +1993,632 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         ctx.Journal("Transverses équipe D : LabeledBy, SetFocus façades, Selection ComboBox, enfants composites OK");
     }
 }
+
+// =====================================================================
+// UIA-15 — Balayage anomalies latentes (famille 1) : peers qui
+// lèvent sur objet hostile, cousins non couverts par l'audit
+// UIA (LabeledBy direct, AccessKey des peers restants, Cores
+// d'items hérités, ScrollItem, Scroll NaN délégués, Expand
+// désactivé, défilement ComboBox par item).
+// =====================================================================
+public sealed class UiaPeersHostilesCousins : ScenarioBase
+{
+    public override string Id => "UIA-15";
+    public override string Groupe => "Accessibilité";
+    public override string Titre => "Peers hostiles (cousins) : LabeledBy, AccessKey, Cores d'items, ScrollItem, Scroll NaN";
+    public override string Controle => "TextBoxCustom, NumericUpDownCustom, SliderCustom, ComboBoxCustom, ButtonCustom, ListBoxCustom, RichTextBoxCustom, PasswordBoxCustom, SearchBoxCustom, AutoCompleteBoxCustom";
+    public override string Description =>
+        "Une étiquette LabeledBy dont OnCreateAutomationPeer lève ne casse ni GetLabeledBy ni GetName ; " +
+        "un handler AccessKeyPressed hostile ne casse pas GetAccessKey ; sur un item hostile, ScrollItem, " +
+        "VirtualizedItem, les Cores hérités (bornes, point cliquable, focus, état) et SetFocus ne rendent " +
+        "que des réponses UIA légitimes ; SetScrollPercent(NaN) lève ArgumentOutOfRange avec le bon " +
+        "ParamName sur RichTextBox, ListBox et PasswordBox ; Expand sur champ désactivé lève " +
+        "ElementNotEnabled ; ScrollIntoView d'un item ComboBox hostile ouvre sans exception Dispatcher.";
+
+    // Élément étiquette hostile : son OnCreateAutomationPeer
+    // lève — le GetLabeledByCore de base (CreatePeerForElement
+    // sans garde) cassait la lecture directe de LabeledBy.
+    private sealed class ElementEtiquetteHostile : FrameworkElement
+    {
+        protected override AutomationPeer OnCreateAutomationPeer()
+            => throw new NotSupportedException("OnCreateAutomationPeer hostile");
+    }
+
+    // Item hostile : NotSupportedException (distincte des
+    // InvalidOperationException UIA légitimes que les
+    // gardes laissent passer) pour distinguer une fuite
+    // hostile d'une réponse UIA normale.
+    private sealed class ObjetHostileCousins
+    {
+        public override int GetHashCode() => throw new NotSupportedException("GetHashCode hostile");
+        public override bool Equals(object? obj) => throw new NotSupportedException("Equals hostile");
+        public override string ToString() => throw new NotSupportedException("ToString hostile");
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        // Lecture UIA qui ne doit jamais laisser passer
+        // l'exception de l'objet hostile ; ElementNotAvailable
+        // est une réponse légitime.
+        void LireSansHostile(Func<object?> lecture, string quoi)
+        {
+            try { lecture(); }
+            catch (NotSupportedException)
+            {
+                throw new AnomalieException($"{quoi} : exception de l'objet hostile vers le client UIA");
+            }
+            catch (ElementNotAvailableException)
+            {
+                // Réponse UIA légitime.
+            }
+        }
+
+        // --- LabeledBy hostile : lecture directe + nom.
+        var etiquette = new ElementEtiquetteHostile();
+        var champTexte = new TextBoxCustom();
+        var numerique = new NumericUpDownCustom { Value = 3 };
+        var curseur = new SliderCustom { Minimum = 0, Maximum = 100, Value = 10 };
+        var combo = new ComboBoxCustom { ItemsSource = new[] { "Rouge", "Vert" } };
+        var bouton = new ButtonCustom { Content = "Valider" };
+        foreach (FrameworkElement controle in new FrameworkElement[] { champTexte, numerique, curseur, combo, bouton })
+        {
+            AutomationProperties.SetLabeledBy(controle, etiquette);
+            ctx.Zone.Children.Add(controle);
+        }
+        ctx.Zone.Children.Add(etiquette);
+        await ctx.PomperAsync();
+        foreach (FrameworkElement controle in new FrameworkElement[] { champTexte, numerique, curseur, combo, bouton })
+        {
+            AutomationPeer peer = UiaAide.PeerDe(controle);
+            string nomControle = controle.GetType().Name;
+            LireSansHostile(() => peer.GetLabeledBy(), $"{nomControle} : GetLabeledBy sur étiquette hostile");
+            ctx.Verifier(peer.GetLabeledBy() == null,
+                $"{nomControle} : GetLabeledBy devrait rendre null sur étiquette hostile");
+            LireSansHostile(() => peer.GetName(), $"{nomControle} : GetName sur étiquette hostile");
+        }
+
+        // --- AccessKey hostile : handler AccessKeyPressed qui lève.
+        foreach (FrameworkElement controle in new FrameworkElement[] { numerique, curseur })
+        {
+            string nomControle = controle.GetType().Name;
+            System.Windows.Input.AccessKeyManager.Register("N", controle);
+            System.Windows.Input.AccessKeyPressedEventHandler gestionnaireHostile =
+                (s, e) => throw new NotSupportedException("AccessKeyPressed hostile");
+            System.Windows.Input.AccessKeyManager.AddAccessKeyPressedHandler(controle, gestionnaireHostile);
+            try
+            {
+                AutomationPeer peer = UiaAide.PeerDe(controle);
+                LireSansHostile(() => peer.GetAccessKey(), $"{nomControle} : GetAccessKey sur handler hostile");
+                ctx.VerifierEgal(string.Empty, peer.GetAccessKey(),
+                    $"{nomControle} : GetAccessKey devrait retomber sur la valeur posée (vide)");
+            }
+            finally
+            {
+                System.Windows.Input.AccessKeyManager.RemoveAccessKeyPressedHandler(controle, gestionnaireHostile);
+                System.Windows.Input.AccessKeyManager.Unregister("N", controle);
+            }
+        }
+
+        // --- Item hostile : Cores hérités, ScrollItem, VirtualizedItem, SetFocus.
+        var liste = new ListBoxCustom { Width = 260, Height = 120 };
+        liste.Items.Add("Beta");
+        ctx.Zone.Children.Add(liste);
+        await ctx.PomperAsync();
+        liste.Items.Add(new ObjetHostileCousins());
+        AutomationPeer peerListe = UiaAide.PeerDe(liste);
+        AutomationPeer? peerHostile = null;
+        foreach (AutomationPeer enfant in peerListe.GetChildren())
+        {
+            LireSansHostile(() => enfant.GetName(), "ListBox hostile : GetName d'enfant");
+            if (enfant.GetPattern(PatternInterface.SelectionItem) != null
+                && enfant.GetPositionInSet() == 2)
+                peerHostile = enfant;
+        }
+        ctx.Verifier(peerHostile != null, "ListBox hostile : peer de l'item hostile absent des enfants");
+        LireSansHostile(() => peerHostile!.GetBoundingRectangle(), "Item hostile : GetBoundingRectangle");
+        LireSansHostile(() => peerHostile!.GetClickablePoint(), "Item hostile : GetClickablePoint");
+        LireSansHostile(() => peerHostile!.IsOffscreen(), "Item hostile : IsOffscreen");
+        LireSansHostile(() => peerHostile!.HasKeyboardFocus(), "Item hostile : HasKeyboardFocus");
+        LireSansHostile(() => peerHostile!.IsKeyboardFocusable(), "Item hostile : IsKeyboardFocusable");
+        LireSansHostile(() => peerHostile!.IsEnabled(), "Item hostile : IsEnabled");
+        LireSansHostile(() => peerHostile!.GetAcceleratorKey(), "Item hostile : GetAcceleratorKey");
+        LireSansHostile(() => peerHostile!.GetOrientation(), "Item hostile : GetOrientation");
+        LireSansHostile(() => peerHostile!.GetPattern(PatternInterface.SynchronizedInput),
+            "Item hostile : GetPattern(SynchronizedInput)");
+        var defilement = UiaAide.MotifClient<IScrollItemProvider>(
+            peerHostile!, PatternInterface.ScrollItem, "Item hostile ScrollItem");
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => defilement.ScrollIntoView(),
+            "Item hostile : ScrollIntoView doit rendre ElementNotAvailable, pas l'exception hostile");
+        var virtualise = UiaAide.MotifClient<IVirtualizedItemProvider>(
+            peerHostile!, PatternInterface.VirtualizedItem, "Item hostile VirtualizedItem");
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => virtualise.Realize(),
+            "Item hostile : Realize doit rendre ElementNotAvailable, pas l'exception hostile");
+        try { peerHostile!.SetFocus(); }
+        catch (ElementNotAvailableException) { /* légitime : item non réalisable */ }
+        catch (InvalidOperationException) { /* légitime : SetFocus failed */ }
+        catch (NotSupportedException)
+        {
+            throw new AnomalieException("Item hostile : SetFocus laisse passer l'exception hostile");
+        }
+        ctx.Zone.Children.Remove(liste);
+        await ctx.PomperAsync();
+
+        // --- ComboBox : ScrollIntoView d'un item hostile (défilement par index).
+        var comboHostile = new ComboBoxCustom
+        {
+            Width = 260,
+            ItemsSource = new List<object> { "Beta", new ObjetHostileCousins() }
+        };
+        ctx.Zone.Children.Add(comboHostile);
+        await ctx.PomperAsync();
+        AutomationPeer peerComboHostile = UiaAide.PeerDe(comboHostile);
+        AutomationPeer? itemComboHostile = null;
+        foreach (AutomationPeer enfant in peerComboHostile.GetChildren())
+            if (enfant.GetPattern(PatternInterface.SelectionItem) != null
+                && enfant.GetPositionInSet() == 2)
+                itemComboHostile = enfant;
+        ctx.Verifier(itemComboHostile != null, "ComboBox hostile : peer virtuel de l'item hostile absent");
+        var defilementCombo = UiaAide.MotifClient<IScrollItemProvider>(
+            itemComboHostile!, PatternInterface.ScrollItem, "ComboBox item hostile ScrollItem");
+        defilementCombo.ScrollIntoView();
+        await ctx.PomperAsync();
+        ctx.Verifier(comboHostile.IsDropDownOpen,
+            "ComboBox hostile : ScrollIntoView n'a pas ouvert la liste");
+        ctx.Zone.Children.Remove(comboHostile);
+        await ctx.PomperAsync();
+
+        // --- Scroll NaN : ParamName du contrat sur les Scroll délégués.
+        var rtb = new RichTextBoxCustom
+        {
+            Width = 320, Height = 80,
+            Text = string.Join(" ", Enumerable.Repeat("ligne de texte défilante", 60))
+        };
+        ctx.Zone.Children.Add(rtb);
+        var listeLongue = new ListBoxCustom { Width = 260, Height = 100 };
+        for (int i = 0; i < 30; i++) listeLongue.Items.Add($"Item {i}");
+        ctx.Zone.Children.Add(listeLongue);
+        var motDePasse = new PasswordBoxCustom { Width = 260 };
+        ctx.Zone.Children.Add(motDePasse);
+        await ctx.PomperAsync();
+        foreach ((FrameworkElement controle, string nomControle) in new (FrameworkElement, string)[]
+            { (rtb, "RichTextBox"), (listeLongue, "ListBox"), (motDePasse, "PasswordBox") })
+        {
+            var scroll = UiaAide.MotifClient<IScrollProvider>(
+                UiaAide.PeerDe(controle), PatternInterface.Scroll, $"{nomControle} Scroll");
+            var exH = UiaAide.ExigerLeveRetour<ArgumentOutOfRangeException>(
+                () => scroll.SetScrollPercent(double.NaN, 0), $"{nomControle} : SetScrollPercent(NaN, 0)");
+            ctx.VerifierEgal("horizontalPercent", exH.ParamName,
+                $"{nomControle} : ParamName de SetScrollPercent(NaN, 0)");
+            var exV = UiaAide.ExigerLeveRetour<ArgumentOutOfRangeException>(
+                () => scroll.SetScrollPercent(0, double.NaN), $"{nomControle} : SetScrollPercent(0, NaN)");
+            ctx.VerifierEgal("verticalPercent", exV.ParamName,
+                $"{nomControle} : ParamName de SetScrollPercent(0, NaN)");
+        }
+
+        // --- Expand désactivé : ElementNotEnabled, liste fermée.
+        var recherche = new SearchBoxCustom { IsEnabled = false, ItemsSource = new[] { "Alpha" } };
+        var completion = new AutoCompleteBoxCustom { IsEnabled = false, ItemsSource = new[] { "Alpha" } };
+        ctx.Zone.Children.Add(recherche);
+        ctx.Zone.Children.Add(completion);
+        await ctx.PomperAsync();
+        var expansionRecherche = UiaAide.MotifClient<IExpandCollapseProvider>(
+            UiaAide.PeerDe(recherche), PatternInterface.ExpandCollapse, "SearchBox désactivée");
+        UiaAide.ExigerLeve<ElementNotEnabledException>(() => expansionRecherche.Expand(),
+            "SearchBox désactivée : Expand doit lever ElementNotEnabled");
+        ctx.Verifier(!recherche.IsDropDownOpen, "SearchBox désactivée : la liste s'est ouverte");
+        var expansionCompletion = UiaAide.MotifClient<IExpandCollapseProvider>(
+            UiaAide.PeerDe(completion), PatternInterface.ExpandCollapse, "AutoCompleteBox désactivée");
+        UiaAide.ExigerLeve<ElementNotEnabledException>(() => expansionCompletion.Expand(),
+            "AutoCompleteBox désactivée : Expand doit lever ElementNotEnabled");
+        ctx.Verifier(!completion.IsDropDownOpen, "AutoCompleteBox désactivée : la liste s'est ouverte");
+
+        ctx.Journal("Peers hostiles cousins : LabeledBy, AccessKey, Cores d'items, ScrollItem, Scroll NaN, Expand désactivé OK");
+    }
+}
+
+// =====================================================================
+// UIA-16 — Balayage anomalies latentes (famille 2) : SetValue UIA
+// qui détruit un binding. Les peers de base TextBox/Slider
+// posent par le setter CLR (SetValue) : un Binding TwoWay sur
+// Text/Value mourait au premier SetValue d'un lecteur d'écran.
+// =====================================================================
+public sealed class UiaBindingsPreserves : ScenarioBase
+{
+    public override string Id => "UIA-16";
+    public override string Groupe => "Accessibilité";
+    public override string Titre => "Bindings préservés : Value/RangeValue SetValue en SetCurrentValue";
+    public override string Controle => "TextBoxCustom, SearchBoxCustom, AutoCompleteBoxCustom, SliderCustom";
+    public override string Description =>
+        "Un Binding TwoWay sur Text (TextBox, SearchBox, AutoCompleteBox) et sur Value (Slider) survit à " +
+        "Value.SetValue / RangeValue.SetValue UIA : la source est mise à jour, puis un changement de source " +
+        "se reflète encore dans le contrôle. Contrats de base conservés : null = ArgumentNullException, " +
+        "désactivé = ElementNotEnabledException, hors bornes = ArgumentOutOfRangeException.";
+
+    private sealed class SourceLiee : INotifyPropertyChanged
+    {
+        private string _texte = string.Empty;
+        private double _valeur;
+
+        public string Texte
+        {
+            get => _texte;
+            set { _texte = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Texte))); }
+        }
+
+        public double Valeur
+        {
+            get => _valeur;
+            set { _valeur = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Valeur))); }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        // --- Champs texte : TextBox, SearchBox, AutoCompleteBox.
+        foreach (string nomControle in new[] { "TextBox", "SearchBox", "AutoCompleteBox" })
+        {
+            var source = new SourceLiee { Texte = "avant" };
+            TextBox champ = nomControle switch
+            {
+                "SearchBox" => new SearchBoxCustom(),
+                "AutoCompleteBox" => new AutoCompleteBoxCustom(),
+                _ => new TextBoxCustom(),
+            };
+            BindingOperations.SetBinding(champ, TextBox.TextProperty, new Binding(nameof(SourceLiee.Texte))
+            {
+                Source = source,
+                Mode = BindingMode.TwoWay,
+                UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged,
+            });
+            ctx.Zone.Children.Add(champ);
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("avant", champ.Text, $"{nomControle} : texte initial du binding");
+            var valeur = UiaAide.MotifClient<IValueProvider>(
+                UiaAide.PeerDe(champ), PatternInterface.Value, $"{nomControle} Value");
+            valeur.SetValue("apres");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("apres", source.Texte,
+                $"{nomControle} : la source n'a pas reçu la valeur UIA (binding détruit par SetValue ?)");
+            source.Texte = "encore";
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("encore", champ.Text,
+                $"{nomControle} : le binding ne reflète plus la source après SetValue UIA");
+            ctx.Verifier(BindingOperations.GetBinding(champ, TextBox.TextProperty) != null,
+                $"{nomControle} : le Binding sur Text a disparu après SetValue UIA");
+            // Cast direct du peer (chemin des harnais) : la
+            // ré-implémentation explicite d'IValueProvider
+            // doit aussi poser en SetCurrentValue.
+            var valeurCast = UiaAide.PeerDe(champ) as IValueProvider
+                ?? throw new AnomalieException($"{nomControle} : peer sans IValueProvider en cast direct");
+            valeurCast.SetValue("cast");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("cast", source.Texte,
+                $"{nomControle} : SetValue en cast direct a détruit le binding");
+            ctx.Zone.Children.Remove(champ);
+            await ctx.PomperAsync();
+        }
+
+        // --- Contrats Value de base (TextBox).
+        var champContrat = new TextBoxCustom { Text = "x" };
+        ctx.Zone.Children.Add(champContrat);
+        await ctx.PomperAsync();
+        var valeurContrat = UiaAide.MotifClient<IValueProvider>(
+            UiaAide.PeerDe(champContrat), PatternInterface.Value, "TextBox Value (contrats)");
+        UiaAide.ExigerLeve<ArgumentNullException>(() => valeurContrat.SetValue(null!),
+            "TextBox : SetValue(null) doit lever ArgumentNullException");
+        champContrat.IsEnabled = false;
+        await ctx.PomperAsync();
+        UiaAide.ExigerLeve<ElementNotEnabledException>(() => valeurContrat.SetValue("y"),
+            "TextBox désactivé : SetValue doit lever ElementNotEnabled");
+        champContrat.IsEnabled = true;
+        champContrat.IsReadOnly = true;
+        await ctx.PomperAsync();
+        UiaAide.ExigerLeve<ElementNotEnabledException>(() => valeurContrat.SetValue("y"),
+            "TextBox lecture seule : SetValue doit lever ElementNotEnabled");
+        ctx.Zone.Children.Remove(champContrat);
+
+        // --- Slider : RangeValue TwoWay.
+        var sourcePlage = new SourceLiee { Valeur = 10 };
+        var curseur = new SliderCustom { Minimum = 0, Maximum = 100 };
+        BindingOperations.SetBinding(curseur, Slider.ValueProperty, new Binding(nameof(SourceLiee.Valeur))
+        {
+            Source = sourcePlage,
+            Mode = BindingMode.TwoWay,
+            UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged,
+        });
+        ctx.Zone.Children.Add(curseur);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(10.0, curseur.Value, "Slider : valeur initiale du binding");
+        var plage = UiaAide.MotifClient<IRangeValueProvider>(
+            UiaAide.PeerDe(curseur), PatternInterface.RangeValue, "Slider RangeValue");
+        plage.SetValue(42);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(42.0, sourcePlage.Valeur,
+            "Slider : la source n'a pas reçu la valeur UIA (binding détruit par SetValue ?)");
+        sourcePlage.Valeur = 7;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(7.0, curseur.Value,
+            "Slider : le binding ne reflète plus la source après SetValue UIA");
+        ctx.Verifier(BindingOperations.GetBinding(curseur, Slider.ValueProperty) != null,
+            "Slider : le Binding sur Value a disparu après SetValue UIA");
+        UiaAide.ExigerLeve<ArgumentOutOfRangeException>(() => plage.SetValue(101),
+            "Slider : SetValue hors bornes doit lever ArgumentOutOfRange");
+        curseur.IsEnabled = false;
+        await ctx.PomperAsync();
+        UiaAide.ExigerLeve<ElementNotEnabledException>(() => plage.SetValue(50),
+            "Slider désactivé : SetValue doit lever ElementNotEnabled");
+
+        ctx.Journal("Bindings préservés : Value/RangeValue UIA en SetCurrentValue, contrats de base OK");
+    }
+}
+
+// =====================================================================
+// UIA-17 — Balayage anomalies latentes (famille 3) : enfants UIA
+// manquants. La liste de suggestions SearchBox/AutoComplete
+// (Popup) devient enfant du peer quand elle est ouverte ; les
+// enfants internes de NumericUpDown/Pagination existent par la
+// marche gardée ; le bouton du champ ComboBox rattache ses
+// événements de focus au peer du ComboBox (EventsSource).
+// =====================================================================
+public sealed class UiaEnfantsComposites : ScenarioBase
+{
+    public override string Id => "UIA-17";
+    public override string Groupe => "Accessibilité";
+    public override string Titre => "Enfants UIA : suggestions SearchBox/AutoComplete, Numeric/Pagination, EventsSource ComboBox";
+    public override string Controle => "SearchBoxCustom, AutoCompleteBoxCustom, NumericUpDownCustom, PaginationCustom, ComboBoxCustom";
+    public override string Description =>
+        "Liste de suggestions ouverte = enfant List du peer avec ses items nommés (SearchBox, " +
+        "AutoCompleteBox) ; NumericUpDown expose son champ Edit et ses deux boutons ± ; Pagination " +
+        "expose ses boutons de page ; le peer du bouton du champ ComboBox porte EventsSource = peer " +
+        "du ComboBox (focus annoncé avec nom et valeur).";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        // --- SearchBox : suggestions ouvertes en enfants.
+        var recherche = new SearchBoxCustom
+        {
+            Width = 300,
+            ItemsSource = new[] { "Alpha", "Alpine", "Beta" },
+        };
+        ctx.Zone.Children.Add(recherche);
+        await ctx.PomperAsync();
+        recherche.Text = "Alp";
+        await ctx.PomperAsync();
+        var expansionRecherche = UiaAide.MotifClient<IExpandCollapseProvider>(
+            UiaAide.PeerDe(recherche), PatternInterface.ExpandCollapse, "SearchBox");
+        expansionRecherche.Expand();
+        await ctx.PomperAsync();
+        ctx.Verifier(recherche.IsDropDownOpen, "SearchBox : liste non ouverte après Expand");
+        AutomationPeer? listeRecherche = null;
+        foreach (AutomationPeer enfant in UiaAide.PeerDe(recherche).GetChildren())
+            if (enfant.GetAutomationControlType() == AutomationControlType.List) listeRecherche = enfant;
+        ctx.Verifier(listeRecherche != null,
+            "SearchBox : la liste de suggestions ouverte n'est pas un enfant UIA du champ");
+        var nomsRecherche = new List<string>();
+        foreach (AutomationPeer item in listeRecherche!.GetChildren())
+            nomsRecherche.Add(item.GetName());
+        ctx.Verifier(nomsRecherche.Contains("Alpha") && nomsRecherche.Contains("Alpine"),
+            $"SearchBox : items de suggestion absents ou sans nom [{string.Join(", ", nomsRecherche)}]");
+        ctx.Verifier(!nomsRecherche.Contains("Beta"),
+            "SearchBox : Beta (filtré) présent dans les suggestions");
+        expansionRecherche.Collapse();
+        await ctx.PomperAsync();
+
+        // --- AutoCompleteBox : même filet.
+        var completion = new AutoCompleteBoxCustom
+        {
+            Width = 300,
+            ItemsSource = new[] { "Alpha", "Alpine", "Beta" },
+        };
+        ctx.Zone.Children.Add(completion);
+        await ctx.PomperAsync();
+        completion.Text = "Alp";
+        await ctx.PomperAsync();
+        var expansionCompletion = UiaAide.MotifClient<IExpandCollapseProvider>(
+            UiaAide.PeerDe(completion), PatternInterface.ExpandCollapse, "AutoCompleteBox");
+        expansionCompletion.Expand();
+        await ctx.PomperAsync();
+        ctx.Verifier(completion.IsDropDownOpen, "AutoCompleteBox : liste non ouverte après Expand");
+        AutomationPeer? listeCompletion = null;
+        foreach (AutomationPeer enfant in UiaAide.PeerDe(completion).GetChildren())
+            if (enfant.GetAutomationControlType() == AutomationControlType.List) listeCompletion = enfant;
+        ctx.Verifier(listeCompletion != null,
+            "AutoCompleteBox : la liste de suggestions ouverte n'est pas un enfant UIA du champ");
+        var nomsCompletion = new List<string>();
+        foreach (AutomationPeer item in listeCompletion!.GetChildren())
+            nomsCompletion.Add(item.GetName());
+        ctx.Verifier(nomsCompletion.Contains("Alpha") && nomsCompletion.Contains("Alpine"),
+            $"AutoCompleteBox : items de suggestion absents ou sans nom [{string.Join(", ", nomsCompletion)}]");
+        expansionCompletion.Collapse();
+        await ctx.PomperAsync();
+
+        // --- NumericUpDown : champ + boutons ± en enfants.
+        var numerique = new NumericUpDownCustom { Value = 5 };
+        ctx.Zone.Children.Add(numerique);
+        await ctx.PomperAsync();
+        int champsNumerique = 0;
+        int boutonsNumerique = 0;
+        foreach (AutomationPeer enfant in UiaAide.PeerDe(numerique).GetChildren())
+        {
+            if (enfant.GetAutomationControlType() == AutomationControlType.Edit) champsNumerique++;
+            if (enfant.GetAutomationControlType() == AutomationControlType.Button
+                && enfant.GetPattern(PatternInterface.Invoke) != null) boutonsNumerique++;
+        }
+        ctx.VerifierEgal(1, champsNumerique, "NumericUpDown : champ Edit absent des enfants UIA");
+        ctx.VerifierEgal(2, boutonsNumerique, "NumericUpDown : boutons ± absents des enfants UIA");
+
+        // --- Pagination : boutons de page en enfants.
+        var pagination = new PaginationCustom { TotalPages = 10, CurrentPage = 3 };
+        ctx.Zone.Children.Add(pagination);
+        await ctx.PomperAsync();
+        int boutonsPagination = 0;
+        foreach (AutomationPeer enfant in UiaAide.PeerDe(pagination).GetChildren())
+            if (enfant.GetAutomationControlType() == AutomationControlType.Button) boutonsPagination++;
+        ctx.Verifier(boutonsPagination >= 3,
+            $"Pagination : boutons de page absents des enfants UIA ({boutonsPagination})");
+
+        // --- ComboBox : EventsSource du bouton du champ.
+        var combo = new ComboBoxCustom { ItemsSource = new[] { "Rouge", "Vert" }, SelectedIndex = 1 };
+        ctx.Zone.Children.Add(combo);
+        await ctx.PomperAsync();
+        combo.ApplyTemplate();
+        AutomationPeer peerCombo = UiaAide.PeerDe(combo);
+        _ = peerCombo.GetChildren(); // le branchement EventsSource se fait dans GetChildrenCore
+        var boutonChamp = combo.Template.FindName("PART_FieldButton", combo) as Button;
+        ctx.Verifier(boutonChamp != null, "ComboBox : PART_FieldButton introuvable");
+        AutomationPeer peerBouton = UiaAide.PeerDe(boutonChamp!);
+        ctx.Verifier(ReferenceEquals(peerBouton.EventsSource, peerCombo),
+            "ComboBox : le bouton du champ ne rattache pas ses événements au peer du ComboBox");
+
+        ctx.Journal("Enfants composites : suggestions, Numeric/Pagination, EventsSource ComboBox OK");
+    }
+}
+
+// =====================================================================
+// UIA-18 — Balayage anomalies latentes (famille 4) : noms UIA
+// vides des boutons internes (Numeric ±, curseurs ColorPicker,
+// pastilles RangeSlider, bouton Parcourir à contenu image,
+// bouton du champ ComboBox, X TextBox et × TagBox rafraîchis
+// au changement de langue).
+// =====================================================================
+public sealed class UiaNomsBoutonsInternes : ScenarioBase
+{
+    public override string Id => "UIA-18";
+    public override string Groupe => "Accessibilité";
+    public override string Titre => "Noms UIA des boutons internes : ±, curseurs, pastilles, Parcourir, champs";
+    public override string Controle => "NumericUpDownCustom, ColorPickerCustom, RangeSliderCustom, FilePickerCustom, ComboBoxCustom, TextBoxCustom, TagBoxCustom";
+    public override string Description =>
+        "Boutons ± nommés en français puis en anglais après bascule de Language ; curseurs R/V/B du " +
+        "ColorPicker nommés par canal et bouton du champ nommé « Choisir une couleur » puis par le Name " +
+        "posé ; pastilles RangeSlider nommées dans la langue courante ; bouton Parcourir à contenu Image " +
+        "nommé, contenu texte nommé par son contenu ; bouton du champ ComboBox nommé par la sélection " +
+        "puis par le Name posé ; X TextBox et × TagBox suivent la langue.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        static System.Windows.Markup.XmlLanguage Langue(string etiquette)
+            => System.Windows.Markup.XmlLanguage.GetLanguage(etiquette);
+
+        List<string> NomsEnfants(AutomationPeer peer, AutomationControlType type)
+        {
+            var noms = new List<string>();
+            foreach (AutomationPeer enfant in peer.GetChildren())
+                if (enfant.GetAutomationControlType() == type) noms.Add(enfant.GetName());
+            return noms;
+        }
+
+        // --- NumericUpDown : ± FR puis EN.
+        var numerique = new NumericUpDownCustom { Value = 5, Language = Langue("fr-FR") };
+        ctx.Zone.Children.Add(numerique);
+        await ctx.PomperAsync();
+        var nomsFr = NomsEnfants(UiaAide.PeerDe(numerique), AutomationControlType.Button);
+        ctx.Verifier(nomsFr.Contains("Augmenter la valeur") && nomsFr.Contains("Diminuer la valeur"),
+            $"NumericUpDown : boutons ± sans nom français [{string.Join(", ", nomsFr)}]");
+        numerique.Language = Langue("en-US");
+        await ctx.PomperAsync();
+        var nomsEn = NomsEnfants(UiaAide.PeerDe(numerique), AutomationControlType.Button);
+        ctx.Verifier(nomsEn.Contains("Increase value") && nomsEn.Contains("Decrease value"),
+            $"NumericUpDown : boutons ± non renommés en anglais [{string.Join(", ", nomsEn)}]");
+
+        // --- ColorPicker : curseurs par canal + bouton du champ.
+        var picker = new ColorPickerCustom { Language = Langue("fr-FR") };
+        ctx.Zone.Children.Add(picker);
+        await ctx.PomperAsync();
+        var expansionPicker = UiaAide.MotifClient<IExpandCollapseProvider>(
+            UiaAide.PeerDe(picker), PatternInterface.ExpandCollapse, "ColorPicker");
+        expansionPicker.Expand();
+        await ctx.PomperAsync();
+        var nomsCurseurs = NomsEnfants(UiaAide.PeerDe(picker), AutomationControlType.Slider);
+        ctx.VerifierEgal(3, nomsCurseurs.Count, "ColorPicker : curseurs de canal absents des enfants");
+        ctx.Verifier(nomsCurseurs.Contains("Canal rouge") && nomsCurseurs.Contains("Canal vert")
+                && nomsCurseurs.Contains("Canal bleu"),
+            $"ColorPicker : curseurs sans nom de canal [{string.Join(", ", nomsCurseurs)}]");
+        var nomsBoutonsPicker = NomsEnfants(UiaAide.PeerDe(picker), AutomationControlType.Button);
+        ctx.Verifier(nomsBoutonsPicker.Contains("Choisir une couleur"),
+            $"ColorPicker : bouton du champ sans nom de repli [{string.Join(", ", nomsBoutonsPicker)}]");
+        AutomationProperties.SetName(picker, "Couleur du fond");
+        await ctx.PomperAsync();
+        nomsBoutonsPicker = NomsEnfants(UiaAide.PeerDe(picker), AutomationControlType.Button);
+        ctx.Verifier(nomsBoutonsPicker.Contains("Couleur du fond"),
+            $"ColorPicker : le Name posé ne remplace pas le repli du bouton du champ [{string.Join(", ", nomsBoutonsPicker)}]");
+        expansionPicker.Collapse();
+        await ctx.PomperAsync();
+
+        // --- RangeSlider : pastilles FR puis EN.
+        var plage = new RangeSliderCustom
+        {
+            Minimum = 0, Maximum = 100, LowerValue = 20, UpperValue = 80, Language = Langue("fr-FR"),
+        };
+        ctx.Zone.Children.Add(plage);
+        await ctx.PomperAsync();
+        plage.ApplyTemplate();
+        var pouceBas = plage.Template.FindName("PART_LowerThumb", plage) as FrameworkElement;
+        var pouceHaut = plage.Template.FindName("PART_UpperThumb", plage) as FrameworkElement;
+        ctx.Verifier(pouceBas != null && pouceHaut != null, "RangeSlider : pastilles introuvables");
+        ctx.VerifierEgal("Borne basse", UiaAide.PeerDe(pouceBas!).GetName(), "RangeSlider : nom pastille basse (fr)");
+        ctx.VerifierEgal("Borne haute", UiaAide.PeerDe(pouceHaut!).GetName(), "RangeSlider : nom pastille haute (fr)");
+        plage.Language = Langue("en-US");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("Lower bound", UiaAide.PeerDe(pouceBas!).GetName(), "RangeSlider : nom pastille basse (en)");
+        ctx.VerifierEgal("Upper bound", UiaAide.PeerDe(pouceHaut!).GetName(), "RangeSlider : nom pastille haute (en)");
+
+        // --- FilePicker : contenu Image nommé, contenu texte par son contenu.
+        var fichier = new FilePickerCustom { Language = Langue("fr-FR"), ButtonContent = new Image() };
+        ctx.Zone.Children.Add(fichier);
+        await ctx.PomperAsync();
+        var nomsFichier = NomsEnfants(UiaAide.PeerDe(fichier), AutomationControlType.Button);
+        ctx.Verifier(nomsFichier.Contains("Parcourir…"),
+            $"FilePicker : bouton Parcourir (contenu Image) sans nom [{string.Join(", ", nomsFichier)}]");
+        fichier.ButtonContent = "Ouvrir le fichier";
+        await ctx.PomperAsync();
+        nomsFichier = NomsEnfants(UiaAide.PeerDe(fichier), AutomationControlType.Button);
+        ctx.Verifier(nomsFichier.Contains("Ouvrir le fichier"),
+            $"FilePicker : bouton à contenu texte non nommé par son contenu [{string.Join(", ", nomsFichier)}]");
+
+        // --- ComboBox : bouton du champ nommé par la sélection, puis par le Name.
+        var combo = new ComboBoxCustom { ItemsSource = new[] { "Rouge", "Vert" }, SelectedIndex = 1 };
+        ctx.Zone.Children.Add(combo);
+        await ctx.PomperAsync();
+        combo.ApplyTemplate();
+        var boutonChamp = combo.Template.FindName("PART_FieldButton", combo) as Button;
+        ctx.Verifier(boutonChamp != null, "ComboBox : PART_FieldButton introuvable");
+        ctx.VerifierEgal("Vert", UiaAide.PeerDe(boutonChamp!).GetName(),
+            "ComboBox : bouton du champ sans nom de repli (sélection)");
+        AutomationProperties.SetName(combo, "Choix de couleur");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("Choix de couleur", UiaAide.PeerDe(boutonChamp!).GetName(),
+            "ComboBox : le Name posé ne remplace pas le repli du bouton du champ");
+
+        // --- TextBox : X suit la langue.
+        var champ = new TextBoxCustom { Text = "abc", Language = Langue("fr-FR") };
+        ctx.Zone.Children.Add(champ);
+        await ctx.PomperAsync();
+        var nomsChamp = NomsEnfants(UiaAide.PeerDe(champ), AutomationControlType.Button);
+        ctx.Verifier(nomsChamp.Contains("Effacer le texte"),
+            $"TextBox : bouton X sans nom français [{string.Join(", ", nomsChamp)}]");
+        champ.Language = Langue("en-US");
+        await ctx.PomperAsync();
+        nomsChamp = NomsEnfants(UiaAide.PeerDe(champ), AutomationControlType.Button);
+        ctx.Verifier(nomsChamp.Contains("Clear text"),
+            $"TextBox : bouton X non renommé en anglais [{string.Join(", ", nomsChamp)}]");
+
+        // --- TagBox : × suit la langue.
+        var tags = new TagBoxCustom { Language = Langue("fr-FR") };
+        tags.Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "alpha" };
+        ctx.Zone.Children.Add(tags);
+        await ctx.PomperAsync();
+        var nomsTags = NomsEnfants(UiaAide.PeerDe(tags), AutomationControlType.Button);
+        ctx.Verifier(nomsTags.Exists(n => n.Contains("alpha") && n.StartsWith("Retirer")),
+            $"TagBox : bouton × sans libellé français [{string.Join(", ", nomsTags)}]");
+        tags.Language = Langue("en-US");
+        await ctx.PomperAsync();
+        nomsTags = NomsEnfants(UiaAide.PeerDe(tags), AutomationControlType.Button);
+        ctx.Verifier(nomsTags.Exists(n => n.Contains("alpha") && n.StartsWith("Remove")),
+            $"TagBox : bouton × non renommé en anglais [{string.Join(", ", nomsTags)}]");
+
+        ctx.Journal("Noms boutons internes : ±, curseurs, pastilles, Parcourir, champs, X/× bilingues OK");
+    }
+}
+
